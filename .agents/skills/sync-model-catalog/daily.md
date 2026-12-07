@@ -119,13 +119,32 @@ compose project can use its images. Step 7 puts it back as it was.
 ```
 
 `last_run.outcome` is `no_change`, `pr_opened`, `pr_updated`, `dry_run` or `error`. Held prices
-are in the code (`HELD_PRICES`), not in the state. An owner item stays until a run checks it
-and no longer reports it, and keeps its first date. `finish` keeps an item that today's run did
-not check: all of them after a run that ends with `error`, and the items of a step that wrote
-no output (step 3: `held_price`, `price_check`, `model_removed`; step 4: `unplaced_family`;
-step 6: the `harness_update_*` and `probe_failed` items; step 7: `no_credit`,
-`model_run_failed` and the `stack_*` items). A `model_run_failed` item stays until a real-run
-case of its model passes.
+are in the code (`HELD_PRICES`), not in the state.
+
+An open owner item stays until today's data resolves it, and keeps its first date. The draft
+does not need to repeat an open item: `finish` keeps every item of the state that today's data
+does not resolve. Write today's new items in the draft, and the open items whose `detail`
+changed. After a run that ends with `error`, only the branch rule below can resolve an item.
+`finish` (`is_resolved` in `daily_state.py`) resolves an item by these rules:
+
+| `kind` | Resolved when |
+| --- | --- |
+| `held_price` | Today's `catalog-changes.json` does not list the model in `held_prices`. |
+| `price_check` | Today's generated catalog has no such model, or its input and output prices are not below its cache-read price. |
+| `model_removed` | Today's generated catalog lists the model again (not retired), or no model list file names it any more. |
+| `unplaced_family` | Today's `proposal.json` does not list the model in `unplaced`. |
+| `harness_update_pending` | Today's `harness.json` has no `pending` entry for that package and version. |
+| `harness_update_failed` | Today's `harness.json` has no `updates_needed` or `pending` entry for that package and version. |
+| `probe_failed` | Today's `harness.json` has no `errors` entry for that harness. |
+| `model_run_failed` | A real-run case of the model passed today. |
+| `no_credit` | A real-run case of that provider passed today. |
+| `stack_refused`, `stack_merge_conflict`, `stack_not_restored` | The branch in the subject is gone from origin, or every pull request of it is merged or closed. |
+| `stack_refused`, `stack_merge_conflict`, `stack_not_clean` | Step 7 deployed today (`model-runs/results.json` exists). |
+| `stack_not_restored` | `$AGENTA_MODEL_SYNC_HOME/stack-before` is gone: the stack is back. |
+| `merge_conflict`, `run_check_skipped` | The run did not end with `error`. `finish` adds `run_check_skipped` again when it still applies. |
+| any other kind | Never by `finish`: the owner removes it from the state. |
+
+A step that did not run resolves nothing of its kinds: its output file is absent.
 
 The models of open `model_run_failed` and `price_check` items stay out of the recommended
 lists: `start` prints them as `exclude`, and step 4 passes each one to `--exclude`. Step 7 runs
@@ -323,7 +342,12 @@ It rewrites each changed list in `PROVIDER_DEFAULT_MODELS` (`capabilities.py`) a
 `supported_llm_models` additions, and adds the drafts to `pi_models.curated.json` as text.
 Leave out `--overlay` when there are no drafts. `recommended-changes.json` gives, per provider,
 the list before and after, the ids that enter (`added`) and leave (`removed`) it, the ids held
-out by `--exclude`, and the first model before and after. Steps 7, 8 and 9 read it.
+out by `--exclude`, the first model before and after, and `first_reason`: one sentence on why
+the first model changes. For OpenRouter, `proposal.json` gives `first_rank`, the usage rank of
+today's first model (null when it is no longer among the most used). When that model falls
+out of the top 3, the most used model becomes first. That is not a swap of two ranks: copy
+`first_reason` into the "Why" column of the pull request, and do not write "swap". Steps 7, 8
+and 9 read it.
 
 The job applies removals; it does not hold them. A saved agent or connection can still use a
 model that left a recommended list, so the pull request lists every removed id under "Needs
@@ -425,13 +449,32 @@ step ends, and the draft report gets `real_run.not_run_reason` with that reason:
   new layers (the pnpm install and the final layer), and a change of the harness install layer
   about 3 GB more, plus build cache. `model-sync-runner:before` keeps the old image until the
   restore.
-- `git diff --name-only origin/<release_branch>...HEAD -- api/oss/databases/postgres/migrations api/ee/databases/postgres/migrations hosting`
-  is empty (else owner item `stack_refused`). Workers, cron and web bind-mount the same worktree,
-  so a merge reaches them too, and a reset cannot undo a migration.
-- The same command with `"$(git -C "$AGENTA_MODEL_CHECK_STACK_DIR" rev-parse HEAD)" origin/<release_branch>`
-  in place of `origin/<release_branch>...HEAD` is empty (else owner item `stack_refused`). A stack
-  that is behind or ahead of the release branch on these paths would get migrations from the
-  merge that the first check does not see.
+- `uv run $SKILL/daily_state.py stack-check --release-branch <release_branch>` prints
+  `refused: false` (else owner item `stack_refused`, with `branch_files` and `stack_files` in
+  `detail`). It compares two pairs on the paths that change the running test stack (`paths` in
+  its output): what the branch changes against `origin/<release_branch>`, and how the stack's
+  `HEAD` (`$AGENTA_MODEL_CHECK_STACK_DIR`) differs from `origin/<release_branch>`. A stack that
+  is behind or ahead of the release branch on these paths would get those changes from the
+  merge.
+
+  The paths are the files that the deploy of step 7 really uses, as `run.sh` picks them from
+  `$AGENTA_MODEL_CHECK_RUNSH_ARGS`:
+
+  - the migrations (`api/oss/databases/postgres/migrations`,
+    `api/ee/databases/postgres/migrations`): the api container runs them on start, and a reset
+    of the stack cannot undo them;
+  - `hosting/docker-compose/run.sh`;
+  - the compose file of the license and image flags
+    (`hosting/docker-compose/<license>/docker-compose.<stage>.yml`) and each `--compose-file`:
+    a recreate reads them;
+  - the Dockerfiles that those compose files build (`context` plus `dockerfile`): a rebuild of
+    the runner uses its Dockerfile.
+
+  Other files under `hosting/` do not change the running stack, so they do not refuse the
+  deploy: env examples (the stack reads its own env file, which is not in the repository),
+  Kubernetes, Railway and the compose files of other editions and stages. The code that the
+  containers bind-mount (api, services, the runner's `src`) is the point of the merge, so it is
+  not on the list.
 
 Deploy, run the cases, then put the stack back. `env $(...compose-unset)` keeps the session's
 variables out of the containers:
@@ -539,6 +582,25 @@ Commit with conventional messages and no attribution lines. Push with
 `git push -u origin <branch>`; check that `git ls-remote --heads origin <branch>` equals
 `git rev-parse HEAD`. Never force-push. A failed push or `gh` command goes in `errors`.
 
+The commit and the push need Node.js 22.13 or newer and `gitleaks` on `PATH`: the pre-commit
+hook runs `gitleaks` for the secret scan, and the pre-push hook runs `pnpm`, which refuses an
+older Node.js. Check both before the commit. When the check fails, put the Node.js 22 `bin`
+folder (for example `$HOME/.nvm/versions/node/<version>/bin`) and the folder of `gitleaks`
+(for example `$HOME/go/bin`) first on `PATH` in each command of this step. When `gitleaks` is
+not on the box, write that in `errors`; never skip the hooks.
+
+```bash
+SKILL=.agents/skills/sync-model-catalog; set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"; cd "$AGENTA_MODEL_SYNC_WORKTREE"
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 13) ? 0 : 1)' && command -v gitleaks
+git add -A && git commit -m "<message>"
+git push -u origin <branch>
+test "$(git ls-remote --heads origin <branch> | cut -f1)" = "$(git rev-parse HEAD)"
+```
+
+For the rate card branch, end the env line with `cd "$AGENTA_MODEL_SYNC_WORKTREE-rate-card"`
+instead. Always write the variable: the env file can set the worktree to another folder than
+the default.
+
 | | Catalog | Rate card |
 | --- | --- | --- |
 | Branch | `chore/model-catalog-<date>` | `fix/rate-card-<date>` |
@@ -585,7 +647,7 @@ changes, each model that leaves a recommended list (`removed` in `recommended-ch
 with the provider), and each model the real-run check did not prove.)
 
 ### First default (the model a new agent starts with): before -> after
-| Provider | Before | After |
+| Provider | Before | After | Why |
 
 ### Prices
 | Day | Model | Field | Before | After | Source | Note |
@@ -679,9 +741,9 @@ from the step outputs in `$RUN`, writes `runs/<date>/report.json` and `report.md
 - The cases of `real_run.cases` that have no result are `not_run`. When the reason is not the
   daily limit, `finish` adds the owner item `run_check_skipped` with the count and the reason,
   so the owner sees which share of today's models no real run proves.
-- Under "Needs your decision": each first model that changes, and each model that leaves a
-  recommended list, per provider (from `recommended-changes.json`).
-- Owner items of a step that wrote no output stay (see State file).
+- Under "Needs your decision": each first model that changes, with its `first_reason`, and
+  each model that leaves a recommended list, per provider (from `recommended-changes.json`).
+- Every open owner item stays until today's data resolves it (see State file).
 
 ## Stop rules
 
@@ -698,7 +760,7 @@ Stop the part, not the run, unless the rule says `error`.
 | A family that the tier table does not place, and its tier is not clear from the vendor's page | Leave it unplaced; owner item `unplaced_family`. |
 | `start` exits with an `error` (no release branch, or the release branch lacks a file of the job) | Outcome `error`, with that line in `errors`. |
 | `$SKILL/daily.md` is missing in the job worktree | Outcome `error`. |
-| Step 7 cannot run (disk, migration, stack not clean, merge conflict) | Every case `not_run`; `real_run.not_run_reason` in the draft. The pull request still opens and names the models no real run proves. |
+| Step 7 cannot run (disk, `stack-check` refused, stack not clean, merge conflict) | Every case `not_run`; `real_run.not_run_reason` in the draft. The pull request still opens and names the models no real run proves. |
 | A merge conflict on the catalog branch | `git merge --abort`; outcome `error`; owner item `merge_conflict`. |
 | A test that a list change breaks, other than a LiteLLM id | Outcome `error`. |
 | A script fails | Outcome `error` with the command and its last error line in `errors`. |

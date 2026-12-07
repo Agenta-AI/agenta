@@ -17,6 +17,7 @@ Commands, run from the repository root:
     uv run .agents/skills/sync-model-catalog/daily_state.py finish --report <draft.json> [--dry-run]
     uv run .agents/skills/sync-model-catalog/daily_state.py compose-unset
     uv run .agents/skills/sync-model-catalog/daily_state.py deploy-mode --release-branch <release branch>
+    uv run .agents/skills/sync-model-catalog/daily_state.py stack-check --release-branch <release branch>
 
 `start` refuses an env file that sets a variable the docker-compose files read, creates the
 state file when it is absent, clears pull requests that are no longer open, finds the open
@@ -33,7 +34,8 @@ the real-run case count, errors) and the step outputs in the run folder that exi
 (`catalog-changes.json`, `proposal.json`, `recommended-changes.json`, `harness.json`,
 `model-runs/results.json`). A job worktree with work that is not pushed is an error. It
 derives the outcome, writes both report files, updates the state file and prints `report.md`.
-An owner item that a step checks stays in the state when that step wrote no output.
+Every open owner item of the state stays until today's data resolves it (`is_resolved`); the
+draft does not need to repeat it.
 
 `--dry-run`: `start` saves nothing to the state file, and `finish` gives outcome `dry_run`,
 lists work that is not pushed without an error, writes the report and leaves the state file
@@ -47,6 +49,10 @@ mount, and `run.sh` needs the shell's own variables.
 `deploy-mode`, run from the job worktree, prints how step 7 deploys the runner. The runner
 image holds `services/runner` (also `config/pi-models.generated.json`), so a branch that changes
 a file there needs `--rebuild runner`; a recreate would run the catalog of the old image.
+
+`stack-check`, run from the job worktree, prints the files that make step 7 refuse the deploy:
+the migrations, compose files and Dockerfiles of the test stack (`stack_paths`) that the
+branch changes, or that the test stack's HEAD differs in from the release branch.
 """
 
 from __future__ import annotations
@@ -57,11 +63,13 @@ import datetime
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 REPO = "Agenta-AI/agenta"
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -83,24 +91,19 @@ REQUIRED_FILES = (
     f"{SKILL_DIR}/pi_dropped_models.py",
     "services/runner/scripts/cut-pi-cost-patch-fixtures.ts",
 )
-# The step output that shows a step ran, and the owner item kinds that step checks. When the
-# output is absent, the step did not check those items, so they stay.
-STEP_ITEM_KINDS = {
-    "catalog-changes.json": ("held_price", "price_check", "model_removed"),
-    "proposal.json": ("unplaced_family",),
-    "harness.json": (
-        "harness_update_pending",
-        "harness_update_failed",
-        "probe_failed",
-    ),
-    "model-runs/results.json": (
-        "no_credit",
-        "model_run_failed",
-        "stack_not_clean",
-        "stack_merge_conflict",
-        "stack_not_restored",
-        "stack_refused",
-    ),
+# Today's generated catalog and the files of the lists a `model_removed` item names.
+SDK_CATALOG = "sdks/python/agenta/sdk/agents/data/pi_models.generated.json"
+MODEL_LIST_FILES = (
+    "api/oss/src/core/gateways/llms/catalog.py",  # AGENTA_CATALOG
+    "sdks/python/agenta/sdk/utils/assets.py",
+    "sdks/python/agenta/sdk/agents/capabilities.py",
+)
+# Step 7 owner items whose subject names the catalog branch: the position of the branch in
+# the subject's words.
+STACK_ITEM_BRANCH = {
+    "stack_refused": 0,
+    "stack_merge_conflict": 0,
+    "stack_not_restored": -1,
 }
 # Owner item kinds that take a model out of a recommended list. The item names the model.
 EXCLUDING_KINDS = ("model_run_failed", "price_check")
@@ -113,6 +116,16 @@ AGENTA_CATALOG = "api/oss/src/core/gateways/llms/catalog.py"
 # compose files mount `${HOME}/.pi/agent` (the Pi logins) into the runner.
 KEEP_VARIABLES = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "PWD", "TMPDIR", "LANG")
 RUNNER_DIR = "services/runner/"
+# Step 7 refuses a merge into the test stack that changes one of these paths: a migration
+# cannot be undone by a reset, and `run.sh` reads the compose files and builds from the
+# Dockerfiles. `stack_paths` adds the compose files and Dockerfiles of the stack's `run.sh`
+# flags. Other files under `hosting/` (env examples, Kubernetes, Railway) do not change the
+# running docker-compose stack.
+MIGRATION_DIRS = (
+    "api/oss/databases/postgres/migrations",
+    "api/ee/databases/postgres/migrations",
+)
+RUNSH = "hosting/docker-compose/run.sh"
 # Free disk that step 7 needs, in GB, by the deploy of the runner.
 DEPLOY_DISK_GB = {"recreate": 3, "rebuild": 12}
 
@@ -154,19 +167,121 @@ def newest_release(refs: List[str]) -> Optional[str]:
     return max(versions)[1] if versions else None
 
 
+@dataclass
+class RunFacts:
+    """What today's run found, for deciding whether an open owner item is resolved. A field
+    is None when today's run did not produce it: the step did not run, or the run stopped
+    with an error. An item whose facts are None stays open."""
+
+    # False when the run stopped with an error: no step output counts then.
+    completed: bool = False
+    catalog_changes: Optional[Dict[str, Any]] = None
+    proposal: Optional[Dict[str, Any]] = None
+    harness: Optional[Dict[str, Any]] = None
+    run_results: Optional[List[Dict[str, Any]]] = None
+    # Today's generated catalog by model id.
+    catalog: Optional[Dict[str, Dict[str, Any]]] = None
+    # The text of MODEL_LIST_FILES.
+    model_lists: Optional[str] = None
+    # Whether `$AGENTA_MODEL_SYNC_HOME/stack-before` exists: the test stack is not restored.
+    stack_not_restored: bool = True
+    # Whether a branch still has an open pull request, or exists without one.
+    branch_open: Callable[[str], bool] = field(default=lambda branch: True)
+
+
+def price_below_cache_read(pricing: Optional[Dict[str, Any]]) -> bool:
+    if not pricing or not pricing.get("cache_read_per_mtok"):
+        return False
+    cache_read = pricing["cache_read_per_mtok"]
+    return any(
+        pricing.get(key) is not None and pricing[key] < cache_read
+        for key in ("input_per_mtok", "output_per_mtok")
+    )
+
+
+def is_resolved(item: Dict[str, Any], facts: RunFacts) -> bool:
+    """Whether today's data shows that an open owner item is resolved. The subjects follow
+    the owner item table of daily.md, so the first word names the model, provider, harness,
+    package or branch."""
+    kind = item["kind"]
+    words = item["subject"].split()
+    first = words[0].rstrip(":") if words else ""
+    model = item.get("model") or first
+    if kind in STACK_ITEM_BRANCH and not facts.branch_open(
+        words[STACK_ITEM_BRANCH[kind]]
+    ):
+        return True
+    if kind == "held_price":
+        if facts.catalog_changes is None:
+            return False
+        held = {entry["id"] for entry in facts.catalog_changes.get("held_prices", [])}
+        return model not in held
+    if kind == "price_check":
+        if facts.catalog is None:
+            return False
+        entry = facts.catalog.get(model)
+        return entry is None or not price_below_cache_read(entry.get("pricing"))
+    if kind == "model_removed":
+        if facts.catalog is None or facts.model_lists is None:
+            return False
+        entry = facts.catalog.get(model)
+        if entry is not None and not entry.get("retired"):
+            return True  # the provider lists it again
+        provider, _, name = model.partition("/")
+        spellings = {model, f"{AGENTA_MODEL_PREFIXES.get(provider, provider)}/{name}"}
+        return not any(f'"{s}"' in facts.model_lists for s in spellings)
+    if kind == "unplaced_family":
+        if facts.proposal is None:
+            return False
+        unplaced = {
+            entry["id"]
+            for provider in facts.proposal.get("providers", {}).values()
+            for entry in provider.get("unplaced", [])
+        }
+        return model not in unplaced
+    if kind in ("harness_update_pending", "harness_update_failed"):
+        if facts.harness is None or len(words) < 2:
+            return False
+        version = words[1].rstrip(":")
+        entries = facts.harness.get("pending", [])
+        if kind == "harness_update_failed":
+            entries = [*entries, *facts.harness.get("updates_needed", [])]
+        return not any(e["versions"].get(first) == version for e in entries)
+    if kind == "probe_failed":
+        if facts.harness is None:
+            return False
+        return first not in {e["harness"] for e in facts.harness.get("errors", [])}
+    if kind == "model_run_failed":
+        return facts.run_results is not None and any(
+            c["status"] == "pass" and c["case"]["model"] == model
+            for c in facts.run_results
+        )
+    if kind == "no_credit":
+        return facts.run_results is not None and any(
+            c["status"] == "pass" and c["case"]["provider"] == first
+            for c in facts.run_results
+        )
+    if kind == "stack_not_restored":
+        return not facts.stack_not_restored
+    if kind in ("stack_not_clean", "stack_merge_conflict", "stack_refused"):
+        # Step 7 wrote results only after the stack passed every precondition.
+        return facts.run_results is not None
+    if kind in ("merge_conflict", "run_check_skipped"):
+        # A run past step 2 merged the release branch; `finish` adds `run_check_skipped`
+        # again when it still applies.
+        return facts.completed
+    return False
+
+
 def merge_owner_items(
     previous: List[Dict[str, Any]],
     today: List[Dict[str, Any]],
     date: str,
-    keep_unreported: bool,
-    unchecked_kinds: tuple = (),
-    passed_models: tuple = (),
+    facts: RunFacts,
 ) -> List[Dict[str, Any]]:
-    """Today's items, each keeping the first date it was reported. An item that today's
-    run does not report again is resolved and leaves the list, unless today's run could not
-    check it: the run stopped early (`keep_unreported`), the step that checks its kind did not
-    run (`unchecked_kinds`), or it is a failed model that no real run has passed since
-    (`passed_models`)."""
+    """Today's items, then every open item of the state that today's data does not resolve.
+    Each item keeps the first date it was reported. The session does not need to copy an
+    open item into the draft: an item leaves only when `is_resolved` says so."""
     first_seen = {(i["kind"], i["subject"]): i["first_seen"] for i in previous}
     items = [
         {
@@ -179,19 +294,10 @@ def merge_owner_items(
         for item in today
     ]
     reported = {(i["kind"], i["subject"]) for i in items}
-
-    def unchecked(item: Dict[str, Any]) -> bool:
-        if keep_unreported or item["kind"] in unchecked_kinds:
-            return True
-        return (
-            item["kind"] == "model_run_failed"
-            and item.get("model") not in passed_models
-        )
-
     items += [
         i
         for i in previous
-        if (i["kind"], i["subject"]) not in reported and unchecked(i)
+        if (i["kind"], i["subject"]) not in reported and not is_resolved(i, facts)
     ]
     return items
 
@@ -249,7 +355,6 @@ def run_outputs(run_dir: Path, real_run: Optional[Dict[str, Any]]) -> Dict[str, 
     out: Dict[str, Any] = {
         "run_check": {status: 0 for status in RUN_STATUSES},
         "run_check_missing": None,
-        "passed_models": [],
         "recommended": {},
         "installed_pi_price_differences": [],
         "versions_seen": None,
@@ -258,9 +363,6 @@ def run_outputs(run_dir: Path, real_run: Optional[Dict[str, Any]]) -> Dict[str, 
     cases = json.loads(results.read_text())["cases"] if results.exists() else []
     for case in cases:
         out["run_check"][case["status"]] += 1
-    out["passed_models"] = sorted(
-        {c["case"]["model"] for c in cases if c["status"] == "pass"}
-    )
     planned = (real_run or {}).get("cases", 0)
     missing = max(planned - len(cases), 0)
     if missing:
@@ -347,6 +449,7 @@ def render_report(report: Dict[str, Any]) -> str:
     decisions += [
         f"- The first model (the default of a new agent) of {provider} changes: "
         f"{change['first_before']} -> {change['first_after']}"
+        + (f". {change['first_reason']}." if change.get("first_reason") else "")
         for provider, change in first_changes.items()
     ]
     decisions += [
@@ -464,6 +567,84 @@ def deploy_mode(changed_files: List[str]) -> Dict[str, Any]:
         "runsh_runner": f"--{runner} runner",
         "disk_gb_needed": DEPLOY_DISK_GB[runner],
         "runner_files": runner_files,
+    }
+
+
+def stack_paths(runsh_args: str, root: Path) -> List[str]:
+    """The paths whose change reaches the test stack that `run.sh <runsh_args>` deploys: the
+    migrations, `run.sh`, the compose files it reads (as `run.sh` picks them from the license
+    and image flags, plus `--compose-file`), and the Dockerfiles those compose files build."""
+    args = shlex.split(runsh_args)
+    license, image, local, ssl = "oss", "gh", False, False
+    extra: List[str] = []
+    for arg, value in zip(args, [*args[1:], ""]):
+        if arg == "--license":
+            license = value
+        elif arg in ("--oss", "--ee"):
+            license = arg[2:]
+        elif arg in ("--dev", "--gh"):
+            image = arg[2:]
+        elif arg == "--image":
+            image = value
+        elif arg == "--local":
+            local = True
+        elif arg == "--ssl":
+            ssl = True
+        elif arg == "--compose-file":
+            extra.append(value)
+    stage = (
+        "dev" if image == "dev" else "gh.local" if local else "gh.ssl" if ssl else "gh"
+    )
+    compose_dir = f"hosting/docker-compose/{license}"
+    compose = [f"{compose_dir}/docker-compose.{stage}.yml"] + [
+        name if "/" in name else f"{compose_dir}/{name}" for name in extra
+    ]
+    dockerfiles = set()
+    for path in compose:
+        if not (root / path).exists():
+            continue
+        context = None
+        for line in (root / path).read_text().splitlines():
+            line = line.strip()
+            if match := re.match(r"context:\s*(\S+)", line):
+                context = match.group(1)
+            elif (match := re.match(r"dockerfile:\s*(\S+)", line)) and context:
+                dockerfiles.add(
+                    os.path.normpath(
+                        os.path.join(os.path.dirname(path), context, match.group(1))
+                    )
+                )
+                context = None
+    return [*MIGRATION_DIRS, RUNSH, *compose, *sorted(dockerfiles)]
+
+
+def git_diff_names(*revisions: str, paths: List[str]) -> List[str]:
+    result = subprocess.run(
+        ["git", "diff", "--name-only", *revisions, "--", *paths],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.split()
+
+
+def stack_check(release_branch: str) -> Dict[str, Any]:
+    """The files that make step 7 refuse the deploy: what the branch changes, and what the
+    test stack's HEAD differs in from the release branch, on the paths of `stack_paths`."""
+    paths = stack_paths(os.environ.get("AGENTA_MODEL_CHECK_RUNSH_ARGS", ""), REPO_ROOT)
+    stack_head = subprocess.run(
+        ["git", "-C", os.environ["AGENTA_MODEL_CHECK_STACK_DIR"], "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    branch_files = git_diff_names(f"origin/{release_branch}...HEAD", paths=paths)
+    stack_files = git_diff_names(stack_head, f"origin/{release_branch}", paths=paths)
+    return {
+        "refused": bool(branch_files or stack_files),
+        "branch_files": branch_files,
+        "stack_files": stack_files,
+        "paths": paths,
     }
 
 
@@ -680,6 +861,65 @@ def cases(run_dir: Path, skip_harness: List[str]) -> Dict[str, Any]:
     }
 
 
+def branch_open(branch: str) -> bool:
+    """False when origin no longer has the branch, or every pull request of it is merged or
+    closed. True when gh or git cannot tell: the item then stays."""
+    try:
+        heads = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "ls-remote", "--heads", "origin", branch],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        if not heads.strip():
+            return False
+        prs = json.loads(
+            subprocess.run(
+                ["gh", "pr", "list", "--repo", REPO, "--head", branch]
+                + ["--state", "all", "--json", "state"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return True
+    return not prs or any(pr["state"] == "OPEN" for pr in prs)
+
+
+def run_facts(run_dir: Path, completed: bool) -> RunFacts:
+    """What `finish` reads to decide which open owner items today's run resolved: the step
+    outputs in the run folder and, after a run without an error, the job worktree's files."""
+
+    def read(name: str) -> Optional[Dict[str, Any]]:
+        path = run_dir / name
+        return json.loads(path.read_text()) if completed and path.exists() else None
+
+    results = read("model-runs/results.json")
+    sdk_catalog = REPO_ROOT / SDK_CATALOG
+    list_files = [REPO_ROOT / path for path in MODEL_LIST_FILES]
+    worktree_ok = completed and sdk_catalog.exists()
+    return RunFacts(
+        completed=completed,
+        catalog_changes=read("catalog-changes.json"),
+        proposal=read("proposal.json"),
+        harness=read("harness.json"),
+        run_results=results["cases"] if results else None,
+        catalog=(
+            {m["id"]: m for m in json.loads(sdk_catalog.read_text())["models"]}
+            if worktree_ok
+            else None
+        ),
+        model_lists=(
+            "\n".join(path.read_text() for path in list_files)
+            if worktree_ok and all(path.exists() for path in list_files)
+            else None
+        ),
+        stack_not_restored=(home() / "stack-before").exists(),
+        branch_open=branch_open,
+    )
+
+
 def job_worktrees() -> List[Path]:
     catalog = Path(os.environ.get("AGENTA_MODEL_SYNC_WORKTREE") or home() / "worktree")
     return [catalog, Path(f"{catalog}-rate-card")]
@@ -700,7 +940,6 @@ def finish(draft_path: Path, dry_run: bool = False) -> str:
         )
     outputs = run_outputs(run_dir, draft.get("real_run"))
     versions = outputs.pop("versions_seen")
-    passed_models = outputs.pop("passed_models")
     today_items = list(draft.get("owner_items", []))
     missing = outputs["run_check_missing"]
     if missing and missing["reason"] != "daily limit":
@@ -735,14 +974,7 @@ def finish(draft_path: Path, dry_run: bool = False) -> str:
         state["owner_items"],
         today_items,
         draft["date"],
-        keep_unreported=report["outcome"] == "error",
-        unchecked_kinds=tuple(
-            kind
-            for output, kinds in STEP_ITEM_KINDS.items()
-            if not (run_dir / output).exists()
-            for kind in kinds
-        ),
-        passed_models=tuple(passed_models),
+        run_facts(run_dir, completed=report["outcome"] != "error"),
     )
     save_json(run_dir / "report.json", report)
     text = render_report(report)
@@ -771,6 +1003,10 @@ def main() -> int:
         "deploy-mode", help="recreate or rebuild the runner in step 7"
     )
     deploy_parser.add_argument("--release-branch", required=True)
+    stack_parser = commands.add_parser(
+        "stack-check", help="the files that make step 7 refuse the deploy"
+    )
+    stack_parser.add_argument("--release-branch", required=True)
     args = parser.parse_args()
     if args.command == "start":
         started = start(args.dry_run)
@@ -785,6 +1021,8 @@ def main() -> int:
     elif args.command == "deploy-mode":
         changed = branch_changed_files(args.release_branch)
         print(json.dumps(deploy_mode(changed), indent=2))
+    elif args.command == "stack-check":
+        print(json.dumps(stack_check(args.release_branch), indent=2))
     else:
         names = compose_unset_names(compose_variables(REPO_ROOT), set(os.environ))
         print(" ".join(f"-u {name}" for name in names))

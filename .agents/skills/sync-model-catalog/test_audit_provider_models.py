@@ -397,6 +397,38 @@ def test_openrouter_keeps_the_first_model_only_while_it_is_in_the_top_3():
         ranked[1],
     ]
     assert gone["proposed"][0] == ranked[0]
+    assert third["first_rank"] == 3
+    assert fourth["first_rank"] == 4
+    assert gone["first_rank"] is None
+
+
+def test_the_first_model_change_says_where_the_old_first_model_ranks_now():
+    live = [{"id": f"v/m{n}"} for n in range(6)]
+    catalog = {f"openrouter/{model['id']}" for model in live}
+    ranked = [f"openrouter/v/m{n}" for n in range(6)]
+    fifth = audit.openrouter_proposal(live, catalog, [ranked[4], *ranked[:4]])
+    gone = audit.openrouter_proposal(live, catalog, ["openrouter/v/gone", ranked[0]])
+    held = audit.openrouter_proposal(live, catalog, [ranked[1], ranked[0]])
+
+    def reason(provider_proposal, exclude=()):
+        changes = audit.recommended_changes(
+            {"providers": {"openrouter": provider_proposal}}, list(exclude)
+        )
+        return changes["openrouter"]["first_reason"]
+
+    assert reason(fifth) == (
+        "`openrouter/v/m4` is now 5th by usage, outside the top 3, so the most used "
+        "model, `openrouter/v/m0`, becomes first"
+    )
+    assert reason(gone) == (
+        "`openrouter/v/gone` is no longer among the 6 most used models, so the most "
+        "used model, `openrouter/v/m0`, becomes first"
+    )
+    assert reason(held) is None
+    assert reason(held, exclude=[ranked[1]]) == (
+        "`openrouter/v/m1` is held out by an open owner item, so `openrouter/v/m0` "
+        "becomes first"
+    )
 
 
 def test_recommended_changes_name_what_enters_and_leaves_each_list():
@@ -426,6 +458,7 @@ def test_recommended_changes_name_what_enters_and_leaves_each_list():
             "excluded": ["openai/gpt-6-luna"],
             "first_before": "openai/gpt-6.2-astra",
             "first_after": "openai/gpt-6.1-terra",
+            "first_reason": "the tier rule of step 4 puts `openai/gpt-6.1-terra` first",
         }
     }
 
