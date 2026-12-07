@@ -22,9 +22,9 @@ from oss.src.core.secrets.dtos import (
 
 # Server-controlled metadata rides inside encrypted JSON, so no schema migration is needed.
 # Rows without the keys read as management=None, and as write_only=False EXCEPT on a kind the
-# server never lets be readable, where the absence is read as write-only instead. See
-# `is_always_write_only`: that is what lets an already-stored OAuth grant be safe without a
-# migration.
+# server never lets be readable (such as provider keys, OAuth grants, and MCP tokens), where
+# the absence is read as write-only instead. See `is_always_write_only`: that is what lets
+# already-stored rows of those kinds be safe without a migration.
 _WRITE_ONLY_KEY = "write_only"
 _MANAGEMENT_KEY = "management"
 
@@ -95,12 +95,17 @@ def map_secrets_dto_to_dbe_update(
     stored_data = json.loads(secrets_dbe.data)
 
     # Carried over rather than re-decided, because `write_only` is the creator's choice and an
-    # update must not change it. The one exception is the kind that may never be readable: a
-    # row stored before the rule carries no mark, and writing the payload back without one
-    # would keep it unmarked for good. The kind comes off the row, not the request, so a body
-    # cannot move a secret into or out of this.
-    write_only = is_always_write_only(secrets_dbe.kind) or bool(
-        stored_data.get(_WRITE_ONLY_KEY)
+    # update must not change it. The one exception is a kind that may never be readable: a row
+    # stored before the rule carries no mark, and writing the payload back without one would
+    # keep it unmarked for good. Both the stored kind and any requested kind are checked so a
+    # body cannot move a secret into or out of this rule.
+    write_only = (
+        is_always_write_only(secrets_dbe.kind)
+        or (
+            update_secret_dto.secret is not None
+            and is_always_write_only(update_secret_dto.secret.kind)
+        )
+        or bool(stored_data.get(_WRITE_ONLY_KEY))
     )
     management_data = stored_data.get(_MANAGEMENT_KEY)
     management = (
@@ -121,6 +126,13 @@ def map_secrets_dto_to_dbe_update(
                 )
             elif hasattr(secrets_dbe, key):
                 setattr(secrets_dbe, key, value)
+    elif write_only and not stored_data.get(_WRITE_ONLY_KEY):
+        # Even a header-only update persists the write-only mark on a legacy unmarked row.
+        secrets_dbe.data = _data_payload(
+            stored_data,
+            write_only=True,
+            management=management,
+        )
 
 
 def _secret_kind(kind) -> SecretKind:
