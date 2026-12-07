@@ -38,7 +38,7 @@
     "archive": "Arquivar",
     "archiveSkill": "Arquivar habilidade",
     "archiveTitle": "Arquivar {{name}}?",
-    "archiveMessage": "Ela sai do registro e os agentes não podem mais executá-la. O nome continua reservado e, ao restaurá-la, todo o histórico volta.",
+    "archiveMessage": "Ela sai do registro e os agentes não podem mais executá-la. Ao restaurá-la, todo o histórico volta.",
     "filterAria": "Filtrar habilidades",
     "filterSource": "Origem",
     "filterAllSources": "Todas as origens",
