@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type {RenderItem} from "@agenta/chat/model"
-import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {ChangeResultHostContext} from "@/features/chat/changeResultHost"
@@ -53,6 +53,19 @@ describe("the replies card and the composer share one state", () => {
         render(<Conversation send={send} />)
         await act(async () => composerReply?.onAccept())
         expect(composerReply).toBeNull()
+        await waitFor(() => expect(screen.queryByText("Snake plant")).toBeNull())
+        expect(send).not.toHaveBeenCalled()
+    })
+
+    it("sends nothing from a tap on the fading card after Tab", async () => {
+        const send = vi.fn()
+        render(<Conversation send={send} />)
+        const reply = screen.getByText("Peace lily")
+        await act(async () => composerReply?.onAccept())
+        // The card fades out after the close: a tap on it in that time must not send.
+        await act(async () => {
+            fireEvent.click(reply)
+        })
         expect(send).not.toHaveBeenCalled()
     })
 

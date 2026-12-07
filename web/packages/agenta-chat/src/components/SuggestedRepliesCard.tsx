@@ -5,8 +5,7 @@ import {Button, MENU_ITEM, cn} from "@agenta/ui/ui"
 import {ArrowBendDownRight, X} from "@phosphor-icons/react"
 import {MotionConfig, motion} from "motion/react"
 
-import {SESSION_EXIT_FADE} from "../assets/exitFade"
-import {SESSION_SPRING} from "../assets/motion"
+import {SESSION_EXIT_FADE, SESSION_SPRING} from "../assets/motion"
 
 export interface SuggestedRepliesCardProps {
     replies: readonly string[]

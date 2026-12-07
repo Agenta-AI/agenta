@@ -28,7 +28,7 @@ export function SuggestionTabPlugin({suggestion, onAccept}: SuggestionTabPluginP
 
     useEffect(() => {
         const accept = (event: KeyboardEvent | null) => {
-            if (!event || !suggestion || !editor.isEditable()) return false
+            if (!event || !editor.isEditable()) return false
             if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return false
             if (event.isComposing) return false
             const empty = editor.getEditorState().read(() => $getRoot().getTextContent() === "")

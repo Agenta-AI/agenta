@@ -400,7 +400,8 @@ def is_housekeeping_tool(tool_name: object) -> bool:
 # Platform ops whose result only a person in the app sees, by call ref: an author's own tool with
 # the same name stays. A session that a channel, a trigger, another session or an API key created
 # has no such person, so its runs never get them.
-PERSON_ONLY_CALL_REFS = frozenset({"tools.agenta.suggest_replies"})
+SUGGEST_REPLIES_CALL_REF = "tools.agenta.suggest_replies"
+PERSON_ONLY_CALL_REFS = frozenset({SUGGEST_REPLIES_CALL_REF})
 # A session with no row yet reads ``manual``: the first turn of an API or channel session is the
 # known gap.
 _PERSON_ORIGINS = frozenset({"manual"})
