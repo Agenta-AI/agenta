@@ -69,7 +69,7 @@ When the agent calls a tool, the first of these that applies decides:
 
 ## Approve or deny a call while the agent runs
 
-When a tool needs approval, the run pauses. The conversation shows a card titled `Approval needed to continue`. The status reads `Waiting for your input`, and the tool's row reads `Awaiting approval`.
+When a tool needs approval, the run pauses. The conversation shows a card that reads `Needs your approval`, and the status reads `Waiting for you`.
 
 <Image
   style={{ display: "block", margin: "24px 0" }}
@@ -80,6 +80,7 @@ When a tool needs approval, the run pauses. The conversation shows a card titled
 
 - Expand `See what changes` to read the arguments the agent wants to pass, as JSON.
 - Click `Approve` to continue the run. Click `Deny` to block the action.
+- Tick `Always auto-approve` before you click `Approve` to stop being asked for this tool. Agenta saves the tool as `Allow` in the agent's configuration, so it runs without asking for everyone who uses the agent, and in its automations. To be asked again, open the tool on the agent's Configuration page and set its permission to `Always ask` or `Follow agent policy`.
 - Anything you type while the card is open is queued until you answer.
 
 ## Next
