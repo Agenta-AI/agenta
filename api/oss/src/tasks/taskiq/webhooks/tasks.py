@@ -20,6 +20,7 @@ import httpx
 from oss.src.core.shared.dtos import Status
 from oss.src.core.webhooks.delivery import (
     PreparedWebhookRequestError,
+    format_webhook_response_body,
     prepare_webhook_request,
     send_webhook_request,
 )
@@ -43,9 +44,14 @@ def _log_response(
     *,
     delivery_id: UUID,
     url: str,
+    resolved_ip: str,
 ) -> None:
     status = response.status_code
-    body_preview = response.text[:500]
+    body_preview = format_webhook_response_body(
+        response,
+        resolved_ip=resolved_ip,
+        max_length=500,
+    )
 
     if 100 <= status < 200 or 200 <= status < 300:
         # log.debug(
@@ -134,10 +140,19 @@ async def deliver_webhook(
 
         response_info = WebhookDeliveryResponseInfo(
             status_code=response.status_code,
-            body=response.text[:2000],
+            body=format_webhook_response_body(
+                response,
+                resolved_ip=prepared.resolved_ip,
+                max_length=2000,
+            ),
         )
 
-        _log_response(response, delivery_id=delivery_id, url=url)
+        _log_response(
+            response,
+            delivery_id=delivery_id,
+            url=url,
+            resolved_ip=prepared.resolved_ip,
+        )
 
         final_data = prepared.data.model_copy(update={"response": response_info})
 

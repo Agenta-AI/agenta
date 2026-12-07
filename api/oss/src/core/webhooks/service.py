@@ -20,6 +20,7 @@ from oss.src.core.secrets.services import VaultService
 from oss.src.core.shared.dtos import Status, Windowing
 from oss.src.core.webhooks.delivery import (
     PreparedWebhookRequestError,
+    format_webhook_response_body,
     prepare_webhook_request,
     send_webhook_request,
 )
@@ -273,7 +274,11 @@ class WebhooksService:
             )
             response_info = WebhookDeliveryResponseInfo(
                 status_code=response.status_code,
-                body=response.text[:2000],
+                body=format_webhook_response_body(
+                    response,
+                    resolved_ip=prepared.resolved_ip,
+                    max_length=2000,
+                ),
             )
 
             return await _finalize_delivery(

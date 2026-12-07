@@ -60,6 +60,22 @@ def _is_blocked_ip(
     )
 
 
+def is_internal_ip(ip_str: str) -> bool:
+    """Classify a literal IP against the blocked/internal address ranges.
+
+    Always evaluates the address predicates strictly (`allow_insecure=False`),
+    independent of `AGENTA_INSECURE_EGRESS_ALLOWED`: covers private, loopback,
+    link-local, metadata, CGNAT (100.64.0.0/10), reserved, multicast, and
+    unspecified addresses (including IPv4-mapped IPv6). Unparseable inputs
+    fail closed (`True`).
+    """
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except (ValueError, TypeError):
+        return True
+    return _is_blocked_ip(ip, allow_insecure=False)
+
+
 def resolve_validated_ip(
     url: str, *, allow_insecure: Optional[bool] = None, label: str = "Webhook URL"
 ) -> str:
