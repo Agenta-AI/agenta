@@ -59,7 +59,8 @@ vi.mock("@agenta/shared/state", async (importOriginal) => {
 })
 vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    useMediaQuery: () => page.phone,
+    // The page asks for the compact window; every other query stays the wide window.
+    useWindowMatch: () => page.phone,
 }))
 vi.mock("@agenta/ui/composed", async (importOriginal) => ({
     ...(await importOriginal<object>()),

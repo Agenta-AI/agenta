@@ -3,7 +3,7 @@ import {useState} from "react"
 import {useTypewriter} from "../../hooks/useTypewriter"
 import RevealCollapse from "../RevealCollapse"
 
-import {ActivityNode, LIVE_TEXT_CLASS, StepCaret, StepRow} from "./activityIcons"
+import {ActivityNode, StepCaret, StepRow} from "./activityIcons"
 
 /** Streams the text only while a step is live; a settled thought is plain text. */
 const LiveText = ({text, urgent}: {text: string; urgent?: boolean}) => {
@@ -31,19 +31,17 @@ export const ActivityThoughtStep = ({
     return (
         <div className="flex min-w-0 flex-col gap-2">
             <StepRow open={open} onToggle={() => setOpen((v) => !v)}>
-                <ActivityNode icon="brain" />
+                <ActivityNode icon="brain" state={live || streaming ? "running" : "idle"} />
                 <span
                     // The agent's own words: prose, `text-body` (KIT-11).
-                    className={`min-w-0 max-w-[44ch] truncate text-body text-foreground transition-colors group-hover/row:text-muted-foreground ${
-                        live || streaming ? LIVE_TEXT_CLASS : ""
-                    }`}
+                    className="min-w-0 max-w-[44ch] truncate text-body text-foreground transition-colors group-hover/row:text-muted-foreground"
                 >
                     {line}
                 </span>
                 <StepCaret open={open} />
             </StepRow>
             <RevealCollapse open={open}>
-                <div className="whitespace-pre-wrap break-words pl-8 text-body text-muted-foreground">
+                <div className="whitespace-pre-wrap break-words pl-7 text-body text-muted-foreground">
                     {text}
                 </div>
             </RevealCollapse>

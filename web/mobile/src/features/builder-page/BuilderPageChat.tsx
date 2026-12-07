@@ -157,37 +157,36 @@ export const BuilderPageChat = ({
     }
 
     const chip = chipAgent ? (
-        <span
-            data-testid="builder-page-context-chip"
-            className={cn(chipClass, "self-start pr-1")}
-            title={`${t("builder.context.title")}: ${chipAgent.name}`}
-        >
-            <AgentPicker
-                onPick={pickAgent}
-                selectedId={chipAgent.id}
-                trigger={
-                    <Button
-                        variant="ghost"
-                        type="button"
-                        aria-label={t("builder.page.changeAgent")}
-                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground size-auto shrink font-[inherit] text-[length:inherit]"
-                    >
-                        <span className="truncate">{chipAgent.name}</span>
-                    </Button>
-                }
-            />
+        <span data-testid="builder-page-context-chip" className={cn(chipClass, "self-start pr-1")}>
+            <SimpleTooltip title={`${t("builder.context.title")}: ${chipAgent.name}`}>
+                <span className="inline-flex min-w-0">
+                    <AgentPicker
+                        onPick={pickAgent}
+                        selectedId={chipAgent.id}
+                        trigger={
+                            <button
+                                type="button"
+                                aria-label={t("builder.page.changeAgent")}
+                                className="focus-ring flex min-w-0 cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-meta text-inherit [font-family:inherit] hover:text-foreground"
+                            >
+                                <span className="truncate">{chipAgent.name}</span>
+                            </button>
+                        }
+                    />
+                </span>
+            </SimpleTooltip>
             <SimpleTooltip title={t("builder.context.remove")}>
                 <Button
                     variant="ghost"
-                    type="button"
+                    size="icon-xs"
                     aria-label={t("builder.context.remove")}
                     onClick={() => {
                         setPickedAgent(null)
                         setChipRemoved(true)
                     }}
-                    className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="-my-1 text-muted-foreground hover:text-foreground"
                 >
-                    <X aria-hidden size={12} />
+                    <X aria-hidden />
                 </Button>
             </SimpleTooltip>
         </span>
@@ -229,7 +228,7 @@ export const BuilderPageChat = ({
                                 // Above the composer (B01), only in a new chat once it has loaded.
                                 aboveComposer={
                                     isNew ? (
-                                        <div className="px-3 pb-2">
+                                        <div className="@container/builder-chat px-3 pb-2">
                                             {newAgent ? (
                                                 <NewAgentIdeas
                                                     userId={userId}

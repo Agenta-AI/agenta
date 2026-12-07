@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The builder page says when a save of the builder's own configuration failed (an approval
- * card's "Always auto-approve", for example), and its button retries the save.
+ * The builder page says when a save of the builder's own configuration failed (a tool grant, for
+ * example), and its button retries the save.
  *
  * The workflow molecule, the draft, the commit and auto-save are the real ones. Only the commit
  * request (`axios.post`) is replaced: the first one fails, the retry lands.
@@ -82,8 +82,9 @@ describe("BuilderSaveFailed", () => {
         expect(container.textContent).toContain("Not saved")
 
         fail = false
-        const retry = container.querySelector<HTMLButtonElement>(
-            'button[aria-label="Retry saving changes"]',
+        // The button's name: the visible "Not saved" and the screen reader's retry words.
+        const retry = [...container.querySelectorAll("button")].find(
+            (button) => button.textContent === "Not savedRetry saving changes",
         )
         expect(retry).not.toBeNull()
         await act(async () => {

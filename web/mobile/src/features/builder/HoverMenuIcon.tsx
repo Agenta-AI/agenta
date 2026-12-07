@@ -5,6 +5,7 @@ import {
     useState,
     type FocusEvent,
     type KeyboardEvent,
+    type MouseEvent,
     type PointerEvent,
     type ReactNode,
 } from "react"
@@ -46,7 +47,8 @@ const keepFocus = {onOpenAutoFocus: (event: Event) => event.preventDefault()} as
  * An icon button with a menu below it (design D10). The menu opens when the mouse rests on the
  * icon and when the icon gets keyboard focus; the arrow keys then move into it. It stays open
  * while the pointer moves into it and closes a moment after the pointer leaves both. The icon
- * keeps its own click, and its tooltip stays shut while the menu is open.
+ * keeps its own click, and its tooltip stays shut while the menu is open. On touch (TOUCH-02) a
+ * tap on the icon opens the menu; a tap while the menu is open runs the icon's own click.
  */
 export const HoverMenuIcon = ({
     items,
@@ -64,6 +66,8 @@ export const HoverMenuIcon = ({
     const menuId = useId()
     // The focus the menu gives back to the icon does not open the menu again.
     const refocusing = useRef(false)
+    // Read on pointer down, before an outside tap closes the menu.
+    const touchTap = useRef<{touch: boolean; wasOpen: boolean}>({touch: false, wasOpen: false})
 
     const clearTimer = () => {
         if (timer.current) clearTimeout(timer.current)
@@ -98,6 +102,17 @@ export const HoverMenuIcon = ({
         clearTimer()
         timer.current = setTimeout(show, 0)
     }
+    const notePointer = (event: PointerEvent) => {
+        touchTap.current = {touch: event.pointerType === "touch", wasOpen: open}
+    }
+    const tapOpen = (event: MouseEvent) => {
+        const tap = touchTap.current
+        touchTap.current = {touch: false, wasOpen: false}
+        if (!tap.touch || tap.wasOpen) return
+        event.preventDefault()
+        event.stopPropagation()
+        show()
+    }
     const enterMenu = (event: KeyboardEvent) => {
         if (!open || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
         const rows = document
@@ -117,6 +132,8 @@ export const HoverMenuIcon = ({
             data-testid={testId}
             onPointerEnter={hoverOpen}
             onPointerLeave={hoverClose}
+            onPointerDownCapture={notePointer}
+            onClickCapture={tapOpen}
             onFocusCapture={focusOpen}
             onKeyDown={enterMenu}
         >

@@ -101,7 +101,8 @@ export const SentContextDivider = ({
  * The `userMessageAccessory` of a builder chat: a divider where the subject changes from the
  * last earlier sent message, including to none (the chip removed), so the sticky divider never
  * names a subject the messages under it were not sent with. The first message gets one when it
- * has a subject.
+ * has a subject. `earlier` is the whole history, so a group that starts above the rendered
+ * turns draws no second divider.
  */
 export const sentContextDivider = (message: UIMessage, earlier: UIMessage[]): ReactNode => {
     if (!isSent(message)) return null

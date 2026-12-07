@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 //
-// The result rows of answered change calls in a /m turn. A turn with no change call
-// renders as before; an answered builder edit gets its row after the fold, with the actions the
-// conversation allows.
+// The results of answered change calls in a /m turn. A turn with no change call renders as
+// before; a failed builder edit keeps its line, a saved one is a pill whose receipt holds the
+// actions the conversation allows.
 import {act} from "react"
 
 import {buildTurnViewModels, createExecutedToolIdentityCache} from "@agenta/chat/model"
@@ -102,7 +102,7 @@ describe("mobile TurnRow: change results", () => {
             send: (text) => sent.push(text),
         })
         const text = element.textContent ?? ""
-        expect(text).toContain("Not saved")
+        expect(text).toContain("Could not save Support triage")
         expect(text).toContain("Someone changed the agent after the builder read it.")
         const button = [...element.querySelectorAll("button")].find(
             (node) => node.textContent === "Try again",
@@ -117,11 +117,11 @@ describe("mobile TurnRow: change results", () => {
 
     it("offers no Try again to a reader who cannot send", () => {
         const element = renderTurn([conflictCall])
-        expect(element.textContent).toContain("Not saved")
+        expect(element.textContent).toContain("Could not save Support triage")
         expect(element.textContent).not.toContain("Try again")
     })
 
-    it("opens the version history on the saved version, and Revert on the one before", () => {
+    it("opens the version history on the saved version, and Revert on the one before", async () => {
         const savedCall = {
             ...conflictCall,
             state: "output-available",
@@ -134,13 +134,18 @@ describe("mobile TurnRow: change results", () => {
         }
         const store = createStore()
         const element = renderTurn([savedCall], {readOnly: false}, store)
+        // The answer names nothing: a frame later the pill shows under it.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(element.textContent).toContain("Updated Support triage")
+        const pill = element.querySelector<HTMLButtonElement>('[data-testid="change-result-pill"]')
+        // A keyboard click opens the receipt, which holds View and Revert.
+        act(() => pill!.click())
         const click = (label: string) =>
             act(() =>
-                [...element.querySelectorAll("button")]
+                [...document.body.querySelectorAll("button")]
                     .find((node) => node.textContent === label)!
                     .click(),
             )
-        expect(element.textContent).toContain("Saved as v5")
         click("View")
         expect(store.get(versionHistoryOpenAtomFamily("agent-1"))).toBe(true)
         expect(store.get(versionHistorySelectedAtomFamily("agent-1"))).toBe("rev-5")

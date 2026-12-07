@@ -1,23 +1,14 @@
 import {useEffect, useMemo, useRef, useState, type MutableRefObject} from "react"
 
 import {
-    AgentConfigSkeleton,
     SectionMarksContext,
     type MarkableSectionKey,
     type SectionMarks,
 } from "@agenta/entity-ui/drill-in"
-import {
-    DriveSessionProvider,
-    SessionFilesPane,
-    sessionFilesPaneOpenAtomFamily,
-} from "@agenta/entity-ui/drive"
 import {formatNumber, useT} from "@agenta/i18n"
 import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {LoadError} from "@agenta/ui/components/presentational"
 import {PANE_FOOTER_CLASS, PaneFooterSlotContext} from "@agenta/ui/view-stack"
-import {useSetAtom} from "jotai"
 
 import {AccessTab} from "../agent-layout/AccessTab"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
@@ -36,11 +27,14 @@ import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {followAction} from "./followBuilder"
 import type {PaneTabRequest} from "./nextSteps"
+import {PaneDrives} from "./PaneDrives"
 import {PaneNewSessionButton} from "./PaneNewSessionButton"
 import {PaneSessionList} from "./PaneSessionList"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
 import {PaneSessionSwitcher} from "./PaneSessionSwitcher"
+import {AgentPaneConfigFailed} from "./states/AgentPaneConfigFailed"
+import {AgentPaneConfigSkeleton} from "./states/AgentPaneConfigSkeleton"
 
 /** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
 const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
@@ -90,7 +84,6 @@ export const AgentPane = ({
     onTabRequestDone?: () => void
 }) => {
     const t = useT(builderPageCatalog, agentLayoutPanelCatalog)
-    const tControls = useT(schemaControlsCatalog)
     const [tab, setTab] = useState<PaneTab>("agent")
     const {revisionId, pin, failed, retry} = useConfigurationRevision(agentId)
     const sessionPick = usePaneSessionPick(projectId, agentId)
@@ -221,23 +214,8 @@ export const AgentPane = ({
               }
             : null
     let body
-    if (needsRevision && failed)
-        body = (
-            <div className="p-4">
-                <LoadError
-                    framed
-                    title={tControls("entityUi.schemaControls.configCouldNotLoad")}
-                    onRetry={retry}
-                />
-            </div>
-        )
-    else if (needsRevision && !revisionId)
-        body = (
-            // The loaded tab's 16 px line; the cards hang 10 px out of it, as loaded.
-            <div className="h-full px-4">
-                <AgentConfigSkeleton />
-            </div>
-        )
+    if (needsRevision && failed) body = <AgentPaneConfigFailed onRetry={retry} />
+    else if (needsRevision && !revisionId) body = <AgentPaneConfigSkeleton />
     else if (tab === "agent" && revisionId)
         body = (
             <SectionMarksContext.Provider value={sectionMarks}>
@@ -363,21 +341,5 @@ export const AgentPane = ({
                 )}
             </AgentConfigHost>
         </div>
-    )
-}
-
-/**
- * The Drives pane tab: the agent's own drives in the Files pane. No session: the builder chat's
- * session holds the builder's files, not the agent's. Its open state is the page's own
- * (`builder-page:<agent>`), so opening it here does not open the Files pane on the agent's pages.
- */
-const PaneDrives = ({agentId, revisionId}: {agentId: string; revisionId: string | null}) => {
-    const scope = `builder-page:${agentId}`
-    const setOpen = useSetAtom(sessionFilesPaneOpenAtomFamily(scope))
-    useEffect(() => setOpen(true), [setOpen])
-    return (
-        <DriveSessionProvider sessionId="" artifactId={agentId} revisionId={revisionId}>
-            <SessionFilesPane scope={scope} sessionId="" closeControl="none" />
-        </DriveSessionProvider>
     )
 }

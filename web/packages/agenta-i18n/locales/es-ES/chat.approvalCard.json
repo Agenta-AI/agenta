@@ -3,8 +3,6 @@
     "anAgent": "un agente",
     "answerSavedRetry": "Respuesta guardada, hace falta reintentar",
     "answerSavedRetryHint": "La respuesta está guardada. Envía tu siguiente mensaje para reintentar la continuación.",
-    "answerSavedWaiting": "La respuesta está guardada. Esperando la siguiente actualización del agente…",
-    "answeredWaiting": "Respondido, esperando al agente",
     "approve": "Aprobar",
     "approveAll": "Aprobar todo",
     "cancel": "Cancelar",

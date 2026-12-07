@@ -30,12 +30,12 @@ export const BuilderSaveFailed = ({revisionId}: {revisionId: string}) => {
             <Button
                 variant="ghost"
                 size="compact"
-                aria-label={t("playground.agentHeader.retrySaving")}
                 onClick={() => void retrySave({revisionId})}
-                className="shrink-0 gap-1.5 text-meta text-muted-foreground"
+                className="shrink-0"
             >
-                <WarningCircle size={12} className="shrink-0 text-destructive" />
+                <WarningCircle aria-hidden className="text-destructive" />
                 <span>{t("playground.agentHeader.notSaved")}</span>
+                <span className="sr-only">{t("playground.agentHeader.retrySaving")}</span>
             </Button>
         </SimpleTooltip>
     )

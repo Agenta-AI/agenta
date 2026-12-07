@@ -9,19 +9,20 @@ import {
     useState,
     useSyncExternalStore,
     type ComponentProps,
-    type MouseEvent,
     type ReactNode,
 } from "react"
 
 import {
-    BlockedChatLink,
     decodeDriveHref,
     isExternalHref,
     isProtocolRelativeHref,
     withExplicitRelativeLinks,
 } from "@agenta/entity-ui/drive"
+import {createT, textVersionAtom} from "@agenta/i18n"
+import chatChatMarkdownCatalog from "@agenta/i18n/catalogs/chat.chatMarkdown"
 import {useSettledValue} from "@agenta/shared/hooks"
 import type {CodeHighlighterPlugin} from "@streamdown/code"
+import {useAtomValue} from "jotai"
 import {
     defaultRehypePlugins,
     Streamdown,
@@ -31,30 +32,28 @@ import {
 } from "streamdown"
 
 import {
+    ChatAnchor,
+    LinkResolverContext,
+    ResolvedSpan,
+    type UseChatMarkdownLinkResolver,
+} from "./ChatAnchor"
+import {
     detectMarkdownPlugins,
     lazyMarkdownPlugin,
     useLazyMarkdownPlugin,
 } from "./chatMarkdownPlugins"
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
+import {
+    MENTION_TAG,
+    MentionElement,
+    rehypeResultMentions,
+    useResultMentions,
+} from "./resultMentions"
 
-/** Host-supplied renderer for a code span / relative href that may name an agent file. */
-export interface ChatMarkdownLinkResolver {
-    /** Render `value` as a file link when it resolves, else `fallback`; may resolve asynchronously. */
-    renderCode: (value: string, fallback: ReactNode) => ReactNode
-    /** Content under a block for the values it names; each value renders at its first mention. */
-    renderFollowUps?: (values: string[]) => ReactNode
-    /** Whether a value can have a follow-up at all; the rest never join the claims. */
-    claimsFollowUp?: (value: string) => boolean
-    /** What a plain click does on a link the host shows itself, instead of navigating; else null. */
-    openLink?: (href: string) => (() => void) | null
-}
+export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 
-/** Hook the host passes in to publish its resolver; returns null when no drive is mounted. */
-export type UseChatMarkdownLinkResolver = () => ChatMarkdownLinkResolver | null
-
-// Context (not a prop) so the components map below can stay module-scope and identity-stable.
-const LinkResolverContext = createContext<UseChatMarkdownLinkResolver | null>(null)
+const tNow = createT(chatChatMarkdownCatalog)
 
 /** Publishes a resolver to {@link chatMarkdownComponents} outside a full `ChatMarkdown` render. */
 export const ChatMarkdownLinkResolverProvider = LinkResolverContext.Provider
@@ -78,20 +77,6 @@ const childrenToText = (children: ReactNode): string => {
     return ""
 }
 
-// Split out so the host hook is called unconditionally, and only where a resolver can apply.
-const ResolvedSpan = ({
-    useResolver,
-    value,
-    fallback,
-}: {
-    useResolver: UseChatMarkdownLinkResolver
-    value: string
-    fallback: ReactNode
-}) => {
-    const link = useResolver()
-    return <>{link ? link.renderCode(value, fallback) : fallback}</>
-}
-
 /** Inline code chip; a resolver may turn a file-naming span into a compact inline file reference. */
 const InlineCode = ({className, children}: {className?: string; children?: ReactNode}) => {
     const useResolver = useContext(LinkResolverContext)
@@ -100,116 +85,6 @@ const InlineCode = ({className, children}: {className?: string; children?: React
     if (!useResolver || !text) return fallback
     return <ResolvedSpan useResolver={useResolver} value={text} fallback={fallback} />
 }
-
-/** Only real anchor attributes — Streamdown also passes renderer internals we must not spread. */
-interface AnchorProps {
-    href?: string
-    /** The href as the markdown wrote it, before harden rewrote it; see `rehypeAuthoredHrefs`. */
-    authoredHref?: string
-    title?: string
-    className?: string
-    children?: ReactNode
-}
-
-/** A click with a modifier key or another button stays the browser's (new tab, new window). */
-const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) =>
-    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-
-/** Plain link, opened in a new tab; also the fallback when a relative href isn't a known file.
- * With `onOpen`, a plain click calls it instead; the browser's own gestures keep the new tab. */
-const ExternalLink = ({
-    href,
-    title,
-    className,
-    children,
-    onOpen,
-}: AnchorProps & {onOpen?: (() => void) | null}) => (
-    <a
-        href={href}
-        title={title}
-        className={className}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={
-            onOpen
-                ? (event) => {
-                      if (!isPlainClick(event)) return
-                      event.preventDefault()
-                      onOpen()
-                  }
-                : undefined
-        }
-    >
-        {children}
-    </a>
-)
-
-// Split out so the host hook is called unconditionally, and only where a resolver is mounted.
-const ResolvedWebLink = ({
-    useResolver,
-    ...props
-}: AnchorProps & {useResolver: UseChatMarkdownLinkResolver}) => {
-    const link = useResolver()
-    const target = props.authoredHref ?? props.href
-    return <ExternalLink {...props} onOpen={target ? link?.openLink?.(target) : null} />
-}
-
-/** A web link; the host may open it in place. */
-const WebLink = (props: AnchorProps) => {
-    const useResolver = useContext(LinkResolverContext)
-    if (!useResolver || !props.href) return <ExternalLink {...props} />
-    return <ResolvedWebLink useResolver={useResolver} {...props} />
-}
-
-// The host's own link comes first: a path the host opens is not a sandbox path.
-const ResolvedDriveLink = ({
-    useResolver,
-    href,
-    fallback,
-    ...rest
-}: AnchorProps & {href: string; useResolver: UseChatMarkdownLinkResolver; fallback: ReactNode}) => {
-    const link = useResolver()
-    // Harden turns `./m/...`, `m/...` and `//host/m/...` into the same `/m/...`: the host decides
-    // on what the markdown wrote.
-    const open = link?.openLink?.(rest.authoredHref ?? href)
-    if (open) return <ExternalLink href={href} {...rest} onOpen={open} />
-    // Harden percent-encodes the href through `new URL()`; drive paths are raw.
-    return <>{link ? link.renderCode(decodeDriveHref(href), fallback) : fallback}</>
-}
-
-/** A relative href may NAME a file — resolve it through the same resolver inline code uses. */
-const DriveLink = ({href, ...rest}: AnchorProps) => {
-    const useResolver = useContext(LinkResolverContext)
-    // A slash-prefixed href is a sandbox path, not a web URL: keep it inert rather than navigating.
-    const fallback = href?.startsWith("/") ? (
-        <>{rest.children}</>
-    ) : (
-        <ExternalLink href={href} {...rest} />
-    )
-    if (!useResolver || !href) return fallback
-    return <ResolvedDriveLink useResolver={useResolver} href={href} fallback={fallback} {...rest} />
-}
-
-/** Split so a link costs nothing where no host resolver is mounted.
- *
- * The host check runs FIRST, on the raw href, before anything here can normalise or decode it. It
- * runs on the authored href too, because harden drops the host of `//host/path` and hands back
- * `/path`. A target that names a host is refused outright and rendered the way harden renders the
- * targets it refuses (#6666); nothing downstream, the host's `openLink` included, ever sees it. */
-const Anchor = ({href, authoredHref = href, title, className, children}: AnchorProps) =>
-    isProtocolRelativeHref(authoredHref) || isProtocolRelativeHref(href) ? (
-        <BlockedChatLink href={authoredHref} className={className}>
-            {children}
-        </BlockedChatLink>
-    ) : isExternalHref(href) ? (
-        <WebLink href={href} authoredHref={authoredHref} title={title} className={className}>
-            {children}
-        </WebLink>
-    ) : (
-        <DriveLink href={href} authoredHref={authoredHref} title={title} className={className}>
-            {children}
-        </DriveLink>
-    )
 
 /** The slice of a hast element the follow-up scan reads. */
 interface HastNode {
@@ -426,7 +301,8 @@ interface AuthoredHrefNode {
  * Keeps each anchor's href as written: after sanitize, before the relative-link respelling and
  * harden. Harden rewrites `//host/path`, `./path` and `path` all to `/path`, so without this the
  * anchor could not tell a path of this app from one that named another host. The anchor reads it
- * back with `authoredHrefOf`; it never reaches the DOM.
+ * back with `authoredHrefOf`, and `rehypeResultMentions` (after harden) carries it onto a mention;
+ * it never reaches the DOM.
  */
 const rehypeAuthoredHrefs = () => (tree: AuthoredHrefNode) => {
     const walk = (node: AuthoredHrefNode) => {
@@ -452,9 +328,14 @@ export const chatMarkdownComponents: Components = {
         <InlineCode className={className}>{children}</InlineCode>
     ),
     a: ({href, title, className, children, node}) => (
-        <Anchor href={href} authoredHref={authoredHrefOf(node)} title={title} className={className}>
+        <ChatAnchor
+            href={href}
+            authoredHref={authoredHrefOf(node)}
+            title={title}
+            className={className}
+        >
             {children}
-        </Anchor>
+        </ChatAnchor>
     ),
     p: Paragraph,
     li: ListItem,
@@ -471,6 +352,8 @@ export const chatMarkdownComponents: Components = {
             {children}
         </ChatTableCell>
     ),
+    // The rehype plugin's wrapper around a result the answer names (R2).
+    ...({[MENTION_TAG]: MentionElement} as Components),
 }
 
 /** Streamdown's own list, with the authored-href record and the link gates BEFORE its harden
@@ -516,10 +399,14 @@ const rehypeHttpsOnly = () => (tree: HttpsOnlyNode) => {
                     : (node.children ?? [])
             node.tagName = "span"
             node.properties = {
-                title: `Blocked URL: ${String(target ?? "")}`,
-                className: ["text-gray-500"],
+                title: tNow("chat.chatMarkdown.blockedUrl", {url: String(target ?? "")}),
+                className: ["text-muted-foreground"],
             }
-            node.children = [...label, {type: "text", value: " [blocked]"}]
+            node.children = [
+                ...label,
+                {type: "text", value: " "},
+                {type: "text", value: tNow("chat.chatMarkdown.blocked")},
+            ]
             // A blocked link keeps its children, and one of them may be an image.
         }
         for (const child of node.children ?? []) walk(child)
@@ -638,7 +525,7 @@ export interface ChatMarkdownProps {
  *
  * Sanitization is Streamdown's default rehype pipeline (`rehype-raw → rehype-sanitize (GitHub
  * schema) → rehype-harden`): document-affecting tags, handlers, and javascript: URLs are stripped.
- * `Anchor` adds the one gate harden does not apply, on a target that resolves to a host (#6666).
+ * `ChatAnchor` adds the one gate harden does not apply, on a target that resolves to a host (#6666).
  *
  * Memoized on props so settled parts of a streaming message skip re-parsing on every token.
  */
@@ -655,6 +542,18 @@ const ChatMarkdown = ({
     const needs = detectMarkdownPlugins(content)
     const math = useLazyMarkdownPlugin(mathPlugin, needs.math)
     const code = useLazyMarkdownPlugin(codePlugin, needs.code)
+    // The blocked-link words are read when the tree is built: a new language builds it again.
+    const textVersion = useAtomValue(textVersionAtom)
+    // What this turn saved: the answer's first mention of each becomes its pill.
+    const mentions = useResultMentions()
+    const mentionKey = mentions.map((item) => `${item.id}=${item.text}`).join("|")
+    const rehypePlugins = useMemo(() => {
+        const base = httpsOnly ? MD_REHYPE_PLUGINS_HTTPS_ONLY : MD_REHYPE_PLUGINS
+        const list = mentions.map(({id, text}) => ({id, text}))
+        return list.length
+            ? ([...base, [rehypeResultMentions, {mentions: list}]] as typeof base)
+            : [...base]
+    }, [httpsOnly, mentionKey, textVersion])
     const plugins = useMemo(() => ({math, code}), [math, code])
     return (
         <LinkResolverContext.Provider value={useLinkResolver ?? null}>
@@ -664,11 +563,11 @@ const ChatMarkdown = ({
                         .filter(Boolean)
                         .join(" ")}
                     components={chatMarkdownComponents}
-                    rehypePlugins={httpsOnly ? MD_REHYPE_PLUGINS_HTTPS_ONLY : MD_REHYPE_PLUGINS}
+                    rehypePlugins={rehypePlugins}
                     plugins={plugins}
-                    // Finished blocks are memoized on their text, so a plugin that lands after
-                    // them only takes effect on a new tree.
-                    key={`${Boolean(math)}:${Boolean(code)}`}
+                    // Finished blocks are memoized on their text, so a plugin or mention that lands
+                    // after them only takes effect on a new tree.
+                    key={`${Boolean(math)}:${Boolean(code)}:${mentionKey}`}
                     controls={MD_CONTROLS}
                     icons={icons}
                     shikiTheme={SHIKI_THEMES}

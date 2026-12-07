@@ -11,13 +11,17 @@ import {
 } from "@agenta/playground-ui/agent-version-history/store"
 import {useSetAtom} from "jotai"
 
+import {useNextStepsActions} from "../builder-page/nextSteps"
+
 import {ChangeResultHostContext} from "./changeResultHost"
 
 // Sent and saved as the person's message, and read by the model: never translated.
 const TRY_AGAIN_MESSAGE = "Read the agent again and propose the same change on its latest version."
 
 /**
- * The result rows of one turn's change calls, with the /m actions: View opens the
+ * The results of one turn's change calls, with the /m actions. A saved change is a pill the
+ * answer names (the turn's `ResultMentionsProvider`); any other state keeps its line.
+ * The /m actions: View opens the
  * version history on the saved version; Revert opens it on the version before, whose own
  * "Revert to vN" asks first (the production revert); Try again asks the builder to read the
  * agent again. The history drawer is the one the page header mounts for its agent.
@@ -37,10 +41,18 @@ export const ChangeResults = ({
     const [retried, setRetried] = useState(false)
     const openHistory = useSetAtom(openAgentVersionHistoryAtom)
     const selectVersion = useSetAtom(selectAgentVersionAtom)
+    // A builder chat shows the agent in its side pane; the version history lives in that pane.
+    const pane = useNextStepsActions()
     const actions = useMemo<ChangeResultActions>(() => {
         const showVersion = (version: ChangeVersionRef) => {
-            selectVersion(version)
-            openHistory(version.workflowId)
+            const open = () => {
+                selectVersion({workflowId: version.workflowId, revisionId: version.revisionId})
+                openHistory(version.workflowId)
+            }
+            // The history drawer is the pane's: nothing opens when the pane keeps its tab.
+            const shown = pane?.openAgent({id: version.workflowId, name: version.name ?? ""})
+            if (shown) void shown.then((ok) => ok && open())
+            else open()
         }
         return {
             onView: showVersion,
@@ -53,7 +65,8 @@ export const ChangeResults = ({
                           send(TRY_AGAIN_MESSAGE)
                       }
                     : undefined,
+            onOpenAgent: pane?.openAgent,
         }
-    }, [readOnly, send, latest, finished, retried, openHistory, selectVersion])
-    return <ChangeResultRows parts={parts} actions={actions} finished={finished} touch />
+    }, [readOnly, send, latest, finished, retried, openHistory, selectVersion, pane])
+    return <ChangeResultRows parts={parts} actions={actions} finished={finished} />
 }

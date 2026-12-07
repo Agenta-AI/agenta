@@ -16,6 +16,11 @@ import ChatMarkdown, {
     chatMarkdownComponents,
     type ChatMarkdownLinkResolver,
 } from "../../src/components/ChatMarkdown"
+import {
+    MENTION_TAG,
+    MentionElement,
+    rehypeResultMentions,
+} from "../../src/components/resultMentions"
 
 const resolved: string[] = []
 
@@ -302,5 +307,42 @@ describe("chat markdown links the host opens in place, through the full renderer
         expect(anchor?.getAttribute("target")).toBe("_blank")
         expect(plainClick(anchor as Element)).toBe(true)
         expect(opened).toEqual([URL_])
+    })
+})
+
+describe("a result mention keeps the href the markdown wrote", () => {
+    const PATH = "/m/w/ws-1/p/project-1/agents/0190a8b2-0000-7000-8000-00000000bbbb"
+
+    it("carries the authored href onto the mention wrapper", () => {
+        const tree = {
+            type: "root",
+            children: [
+                {
+                    type: "element",
+                    tagName: "a",
+                    properties: {href: PATH, dataAuthoredHref: `//other.example${PATH}`},
+                    children: [{type: "text", value: "Support bot"}],
+                },
+            ],
+        }
+        rehypeResultMentions({mentions: [{id: "m1", text: "Support bot"}]})(tree as never)
+        expect(tree.children[0]).toMatchObject({
+            tagName: MENTION_TAG,
+            properties: {dataHref: PATH, dataAuthoredHref: `//other.example${PATH}`},
+        })
+    })
+
+    it("blocks a mention that is not the pill when its authored href names another host", () => {
+        const html = renderToStaticMarkup(
+            createElement(MentionElement, {
+                "data-mention": "m1",
+                "data-href": PATH,
+                "data-authored-href": `//other.example${PATH}`,
+                children: "Support bot",
+            }),
+        )
+        expect(html).not.toContain("<a")
+        expect(html).toContain("[blocked]")
+        expect(html).not.toContain("data-authored-href")
     })
 })

@@ -18,7 +18,7 @@ export const PaneNewSessionButton = ({pick}: {pick: PaneSessionPick}) => {
                 aria-label={t("agentSidebar.newSession")}
                 onClick={pick.startNew}
             >
-                <Plus size={16} />
+                <Plus aria-hidden />
             </Button>
         </SimpleTooltip>
     )

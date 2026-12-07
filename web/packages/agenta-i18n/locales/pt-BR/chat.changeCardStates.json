@@ -3,7 +3,6 @@
     "changesCount_one": "{{count}} alteração",
     "changesCount_many": "{{count}} alterações",
     "changesCount_other": "{{count}} alterações",
-    "denied": "Você recusou esta alteração",
     "filesCount_one": "{{count}} arquivo",
     "filesCount_many": "{{count}} arquivos",
     "filesCount_other": "{{count}} arquivos",
@@ -15,8 +14,6 @@
     "linesRemoved_many": "{{count}} linhas removidas",
     "linesRemoved_other": "{{count}} linhas removidas",
     "notSaved": "Não salvo",
-    "nothingSaved": "Nada foi salvo.",
-    "openRow": "Abra uma linha para ver os detalhes",
     "readOnly": "Só o dono pode aprovar",
     "readOnlyDetail": "Você pode ler este chat.",
     "reasonAccessDenied": "Você não pode alterar este agente.",
@@ -33,5 +30,10 @@
     "waiting": "Aguardando o agente",
     "createdSchedule": "Agendamento {{name}} criado",
     "createdTrigger": "Gatilho {{name}} criado",
-    "wroteFile": "{{path}} gravado"
+    "wroteFile": "{{path}} gravado",
+    "openAgent": "Abrir agente",
+    "savingName": "Salvando {{name}}",
+    "createdName": "{{name}} criado",
+    "updatedName": "{{name}} atualizado",
+    "notSavedName": "Não foi possível salvar {{name}}"
 }

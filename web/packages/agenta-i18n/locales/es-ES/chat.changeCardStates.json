@@ -3,7 +3,6 @@
     "changesCount_one": "{{count}} cambio",
     "changesCount_many": "{{count}} cambios",
     "changesCount_other": "{{count}} cambios",
-    "denied": "Rechazaste este cambio",
     "filesCount_one": "{{count}} archivo",
     "filesCount_many": "{{count}} archivos",
     "filesCount_other": "{{count}} archivos",
@@ -15,8 +14,6 @@
     "linesRemoved_many": "{{count}} líneas eliminadas",
     "linesRemoved_other": "{{count}} líneas eliminadas",
     "notSaved": "No guardado",
-    "nothingSaved": "No se guardó nada.",
-    "openRow": "Abre una fila para ver sus detalles",
     "readOnly": "Solo el propietario puede aprobar",
     "readOnlyDetail": "Puedes leer este chat.",
     "reasonAccessDenied": "No puedes cambiar este agente.",
@@ -33,5 +30,10 @@
     "waiting": "Esperando al agente",
     "createdSchedule": "Se creó la programación {{name}}",
     "createdTrigger": "Se creó el disparador {{name}}",
-    "wroteFile": "Se escribió {{path}}"
+    "wroteFile": "Se escribió {{path}}",
+    "openAgent": "Abrir agente",
+    "savingName": "Guardando {{name}}",
+    "createdName": "Se creó {{name}}",
+    "updatedName": "Se actualizó {{name}}",
+    "notSavedName": "No se pudo guardar {{name}}"
 }
