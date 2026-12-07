@@ -48,7 +48,7 @@ def _assert_ok(response):
     return response.json()
 
 
-def _create_provider_key(authed_api, *, write_only: bool) -> Dict[str, Any]:
+def _create_provider_key(authed_api) -> Dict[str, Any]:
     slug = f"legacy-openai-{uuid4().hex[:8]}"
     created = _assert_ok(
         authed_api(
@@ -56,7 +56,6 @@ def _create_provider_key(authed_api, *, write_only: bool) -> Dict[str, Any]:
             "/secrets/",
             json={
                 "header": {"name": slug},
-                "write_only": write_only,
                 "secret": {
                     "kind": "provider_key",
                     "data": {
@@ -71,46 +70,43 @@ def _create_provider_key(authed_api, *, write_only: bool) -> Dict[str, Any]:
 
 
 @pytest.fixture
-def readable_provider_key(authed_api) -> Iterator[Dict[str, Any]]:
-    """A provider key this caller may read back, so the resolved value can be asserted.
-
-    `write_only` is selected at creation and defaults to `True`, in which case the vault
-    hands back a preview and never the value. That default is not a gateway behaviour and
-    predates this branch; see the write-only test below, which covers it.
-    """
-    created = _create_provider_key(authed_api, write_only=False)
+def stored_provider_key(authed_api) -> Iterator[Dict[str, Any]]:
+    """A provider key in the project vault. Provider keys are always write-only, so only a
+    caller with the run's resolve grant reads the value back."""
+    created = _create_provider_key(authed_api)
     try:
         yield created
     finally:
         authed_api("DELETE", f"/secrets/{created['id']}")
 
 
-@pytest.fixture
-def write_only_provider_key(authed_api) -> Iterator[Dict[str, Any]]:
-    created = _create_provider_key(authed_api, write_only=True)
-    try:
-        yield created
-    finally:
-        authed_api("DELETE", f"/secrets/{created['id']}")
+def _run_credential(authed_api) -> str:
+    """The run credential (`Secret`) the API mints for a run. It carries the resolve grant."""
+    response = authed_api(
+        "GET",
+        "/access/permissions/check",
+        params={"action": "run_service", "resource_type": "service"},
+    )
+    return _assert_ok(response)["credentials"]
 
 
-def _resolver(cls_account) -> VaultConnectionResolver:
+def _resolver(cls_account, authorization: str) -> VaultConnectionResolver:
     return VaultConnectionResolver(
         PlatformConnection(
             base_url=cls_account["api_url"],
-            authorization=cls_account["credentials"],
+            authorization=authorization,
         )
     )
 
 
 async def test_a_model_resolves_from_the_vault_key_when_the_plane_is_off(
-    cls_account, readable_provider_key
+    cls_account, authed_api, stored_provider_key
 ):
-    resolved = await _resolver(cls_account).resolve(
+    resolved = await _resolver(cls_account, _run_credential(authed_api)).resolve(
         model=ModelRef(
             provider="openai",
             model="gpt-4o",
-            connection={"mode": "agenta", "slug": readable_provider_key["slug"]},
+            connection={"mode": "agenta", "slug": stored_provider_key["slug"]},
         ),
         context=RuntimeAuthContext(harness="pi_core", backend="local"),
     )
@@ -126,13 +122,13 @@ async def test_a_model_resolves_from_the_vault_key_when_the_plane_is_off(
 
 
 async def test_a_write_only_key_refuses_on_the_vault_path_rather_than_the_gateway_one(
-    cls_account, write_only_provider_key, monkeypatch
+    cls_account, stored_provider_key, monkeypatch
 ):
     """The default case, and the one that proves which path ran.
 
-    A write-only secret is never handed to this caller in plaintext — the vault reveals it
-    only to a credential carrying the run's resolve grant, which the API mints per invocation
-    and no external caller can present. That rule predates the gateway and is unchanged here.
+    A provider key is never handed to an API key caller in plaintext. The vault reveals it
+    only to a credential carrying the run's resolve grant, which the API mints for a run (the
+    test above uses one). That rule does not depend on the gateway.
 
     What matters for this release is WHICH refusal arrives. `WriteOnlySecretError` naming this
     secret's slug can only be reached by reading `GET /secrets/`, building the catalog and
@@ -144,16 +140,16 @@ async def test_a_write_only_key_refuses_on_the_vault_path_rather_than_the_gatewa
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
 
     with pytest.raises(WriteOnlySecretError) as raised:
-        await _resolver(cls_account).resolve(
+        await _resolver(cls_account, cls_account["credentials"]).resolve(
             model=ModelRef(
                 provider="openai",
                 model="gpt-4o",
-                connection={"mode": "agenta", "slug": write_only_provider_key["slug"]},
+                connection={"mode": "agenta", "slug": stored_provider_key["slug"]},
             ),
             context=RuntimeAuthContext(harness="pi_core", backend="local"),
         )
 
-    assert raised.value.slug == write_only_provider_key["slug"]
+    assert raised.value.slug == stored_provider_key["slug"]
 
 
 async def test_the_resolve_route_refuses_with_the_code_the_sdk_acts_on(cls_account):

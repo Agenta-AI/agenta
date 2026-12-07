@@ -377,7 +377,7 @@ def test_partition_drops_redacted_entries_and_names_them():
     assert [s["data"]["kind"] for s in usable] == ["anthropic", "mistral"]
 
 
-def test_partition_keeps_unconfigured_write_only_entries_without_naming_them():
+def test_partition_keeps_only_keyless_custom_providers_among_unconfigured_entries():
     empty_provider = {
         "kind": "provider_key",
         "slug": "empty-openai",
@@ -402,7 +402,7 @@ def test_partition_keeps_unconfigured_write_only_entries_without_naming_them():
         [empty_provider, keyless_custom]
     )
 
-    assert usable == [empty_provider, keyless_custom]
+    assert usable == [keyless_custom]
     assert redacted_names == []
 
 

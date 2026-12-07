@@ -202,7 +202,9 @@ def _build_client(monkeypatch, dao: _InMemoryDBESecretsDAO):
     async def _check_action_access(*, permission, **_kwargs):
         return permission in Permission.default_permissions(active_role["role"])
 
-    monkeypatch.setattr(vault_router_module, "check_action_access", _check_action_access)
+    monkeypatch.setattr(
+        vault_router_module, "check_action_access", _check_action_access
+    )
 
     app = FastAPI()
 
@@ -438,7 +440,10 @@ def test_updating_a_legacy_unmarked_provider_row_makes_it_write_only(
     assert persisted.get("write_only") is True
     assert persisted["provider"]["key"] == expected_plaintext
     if kind == "custom_provider":
-        assert persisted["provider"]["extras"]["aws_secret_access_key"] == LEGACY_CUSTOM_EXTRA
+        assert (
+            persisted["provider"]["extras"]["aws_secret_access_key"]
+            == LEGACY_CUSTOM_EXTRA
+        )
 
 
 @pytest.mark.parametrize(
@@ -549,10 +554,7 @@ def test_runtime_secret_resolve_still_receives_raw_key_for_legacy_rows(monkeypat
     )
     assert runtime_after_update.status_code == 200
     assert runtime_after_update.json()["write_only"] is True
-    assert (
-        runtime_after_update.json()["data"]["provider"]["key"]
-        == LEGACY_STANDARD_KEY
-    )
+    assert runtime_after_update.json()["data"]["provider"]["key"] == LEGACY_STANDARD_KEY
 
 
 def test_updating_readable_custom_secret_into_provider_key_persists_write_only():

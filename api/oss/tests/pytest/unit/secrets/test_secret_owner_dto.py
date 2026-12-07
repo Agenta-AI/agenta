@@ -15,7 +15,9 @@ from oss.src.core.secrets.enums import SecretOwnerKind
 from oss.src.utils.caching import _deserialize, _serialize
 
 
-def _secret(*, owner=None, write_only=False, kind="provider_key", **extra) -> SecretResponseDTO:
+def _secret(
+    *, owner=None, write_only=False, kind="provider_key", **extra
+) -> SecretResponseDTO:
     data = (
         {"kind": "openai", "provider": {"key": "sk-m5sentinel-owner-dto"}}
         if kind == "provider_key"
