@@ -384,21 +384,22 @@ def check_project_items(
 
 def _asks_or_denies(list_name: str, item: Any) -> bool:
     """Whether every permission of an integration or MCP server item is ``ask`` or
-    ``deny``; true for an item of any other list. An absent map is empty, and a map that
-    is not an object is false, so a malformed item is refused like an unset permission."""
+    ``deny``; true for an item of any other list. An omitted map is empty, and a map that
+    is not an object, ``null`` included, is false, so a malformed item is refused like an
+    unset permission."""
     if not isinstance(item, dict):
         return True
     if list_name == "tools":
-        policy = _map_or_none(item.get("policy"))
-        permissions = _map_or_none(policy and policy.get("permissions"))
-        tools = _map_or_none(permissions and permissions.get("tools"))
-        if policy is None or permissions is None or tools is None:
+        policy = _map_at(item, "policy")
+        permissions = _map_at(policy, "permissions")
+        tools = _map_at(permissions, "tools")
+        if tools is None:
             return False
         values = [permissions.get("default"), *tools.values()]
     elif list_name == "mcps":
-        policy = _map_or_none(item.get("policy"))
-        tool_permissions = _map_or_none(policy and policy.get("tool_permissions"))
-        if policy is None or tool_permissions is None:
+        policy = _map_at(item, "policy")
+        tool_permissions = _map_at(policy, "tool_permissions")
+        if tool_permissions is None:
             return False
         values = [policy.get("permission"), *tool_permissions.values()]
         if policy.get("new_tool_permission") is not None:
@@ -410,11 +411,14 @@ def _asks_or_denies(list_name: str, item: Any) -> bool:
     )
 
 
-def _map_or_none(value: Any) -> Optional[Dict[str, Any]]:
-    """``value`` as a map: an absent value is empty, and anything but an object is
-    None."""
-    if value is None:
+def _map_at(container: Optional[Dict[str, Any]], key: str) -> Optional[Dict[str, Any]]:
+    """The map at ``key``: empty when ``key`` is omitted, None when ``container`` is None
+    or the value is not an object."""
+    if container is None:
+        return None
+    if key not in container:
         return {}
+    value = container[key]
     return value if isinstance(value, dict) else None
 
 
