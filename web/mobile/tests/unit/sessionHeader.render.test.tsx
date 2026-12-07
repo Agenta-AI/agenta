@@ -89,6 +89,7 @@ vi.mock("@/features/context/useProjectPermission", () => ({
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {SessionHeader} from "@/features/agent-layout/SessionHeader"
+import {agentExportRequestAtom} from "@/features/agents/agentExportState"
 
 afterEach(() => {
     cleanup()
@@ -110,12 +111,15 @@ const panel = (over: Partial<AgentPanelApi> = {}): AgentPanelApi => ({
     ...over,
 })
 
+let lastStore: ReturnType<typeof createStore>
+
 const renderHeader = (
     apiIn: AgentPanelApi,
     {hidden = false, builder = false, inspector = false, saveFailed = false, running = false} = {},
 ) => {
     let api = apiIn
     const store = createStore()
+    lastStore = store
     if (saveFailed) store.set(agentAutoCommitStatusAtomFamily("rev-1"), "error")
     if (running) store.set(setSessionStatusAtom, {id: "s-1", status: "running"})
     store.set(activeUserIdAtom, "qa-user")
@@ -131,7 +135,6 @@ const renderHeader = (
                     onUpdate={() => undefined}
                     autoUpdate={false}
                     agentHidden={hidden}
-                    canSend
                     workspaceId="w"
                     projectId="p"
                 />
@@ -190,6 +193,17 @@ describe("the session header", () => {
         expect(screen.getByRole("menuitem", {name: "Export agent"})).toBeTruthy()
         expect(screen.queryByRole("menuitem", {name: "Rename"})).toBeNull()
         expect(screen.queryByRole("menuitem", {name: "Archive agent"})).toBeNull()
+    })
+
+    it("opens the Export agent modal for this agent, sending no chat message", async () => {
+        renderHeader(panel())
+        openAgentMenu()
+        fireEvent.click(await screen.findByRole("menuitem", {name: "Export agent"}))
+        expect(lastStore.get(agentExportRequestAtom)).toEqual({
+            agentId: "agent-1",
+            name: "Agent",
+            base: "/w/w/p/p",
+        })
     })
 
     it("offers Inspect session in the session menu while the debug preference is on", async () => {

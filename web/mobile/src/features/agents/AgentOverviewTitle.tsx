@@ -29,6 +29,7 @@ export const AgentOverviewTitle = ({
     onOpenChat,
     onEditConfig,
     onPublish,
+    onExport,
 }: {
     agentId: string
     name: string
@@ -40,6 +41,8 @@ export const AgentOverviewTitle = ({
     onEditConfig: () => void
     /** Opens the Publish panel; the kebab offers it below `lg`, where the Channels card is hidden. */
     onPublish?: () => void
+    /** Opens the Export agent modal. */
+    onExport: () => void
 }) => {
     const t = useT(agentsOverview)
     const renameAgent = useRenameAgent()
@@ -160,6 +163,7 @@ export const AgentOverviewTitle = ({
                     onPublish={wide ? undefined : onPublish}
                     onRename={() => handleSelect("rename")}
                     onEditDescription={wide ? () => handleSelect("describe") : undefined}
+                    onExport={onExport}
                     onCloseAutoFocus={handleCloseAutoFocus}
                     className="mt-0.5 lg:mt-0.5"
                 />
