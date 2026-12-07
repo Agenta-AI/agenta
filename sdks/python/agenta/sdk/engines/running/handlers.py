@@ -1258,14 +1258,14 @@ def auto_contains_any_v0(
             got=substrings,
         )
 
-    substrings = [s.strip() for s in substrings]
-
     if not all(isinstance(s, str) for s in substrings):
         raise InvalidConfigurationParameterV0Error(
             path="substrings",
             expected="list[str]",
             got=substrings,
         )
+
+    substrings = [s.strip() for s in substrings]
 
     case_sensitive = parameters.get("case_sensitive", True) is True
 
@@ -1315,14 +1315,14 @@ def auto_contains_all_v0(
             got=substrings,
         )
 
-    substrings = [s.strip() for s in substrings]
-
     if not all(isinstance(s, str) for s in substrings):
         raise InvalidConfigurationParameterV0Error(
             path="substrings",
             expected="list[str]",
             got=substrings,
         )
+
+    substrings = [s.strip() for s in substrings]
 
     case_sensitive = parameters.get("case_sensitive", True) is True
 
@@ -1425,6 +1425,10 @@ def auto_json_diff_v0(
             raise InvalidInputV0Error(
                 path=correct_answer_key, expected="dict", got=correct_answer
             ) from e
+        if not isinstance(correct_answer_dict, dict):
+            raise InvalidInputV0Error(
+                path=correct_answer_key, expected="dict", got=correct_answer
+            )
 
     if not isinstance(outputs, str) and not isinstance(outputs, dict):
         raise InvalidOutputsV0Error(expected=["dict", "str"], got=outputs)
@@ -1435,10 +1439,14 @@ def auto_json_diff_v0(
             outputs_dict = loads(outputs)
         except json.JSONDecodeError as e:
             raise InvalidOutputsV0Error(expected="dict", got=outputs) from e
+        if not isinstance(outputs_dict, dict):
+            raise InvalidOutputsV0Error(expected="dict", got=outputs)
 
-    threshold = parameters.get("threshold") or 0.5
+    threshold = parameters.get("threshold", 0.5)
+    if threshold is None:
+        threshold = 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, float):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
