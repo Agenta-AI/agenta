@@ -377,21 +377,32 @@ def test_partition_drops_redacted_entries_and_names_them():
     assert [s["data"]["kind"] for s in usable] == ["anthropic", "mistral"]
 
 
-def test_partition_drops_an_unconfigured_write_only_entry_without_naming_it():
+def test_partition_keeps_unconfigured_write_only_entries_without_naming_them():
+    empty_provider = {
+        "kind": "provider_key",
+        "slug": "empty-openai",
+        "header": {"name": "Empty OpenAI"},
+        "data": {"kind": "openai", "provider": {}},
+        "write_only": True,
+        "value_status": {"configured": False},
+    }
+    keyless_custom = {
+        "kind": "custom_provider",
+        "slug": "self-hosted-vllm",
+        "header": {"name": "Self-Hosted vLLM"},
+        "data": {
+            "kind": "openai",
+            "provider": {"url": "https://vllm.example.com/v1", "extras": {}},
+            "models": [{"slug": "llama-3"}],
+        },
+        "write_only": True,
+        "value_status": {"configured": False},
+    }
     usable, redacted_names = _split_write_only_redacted(
-        [
-            {
-                "kind": "provider_key",
-                "slug": "empty-openai",
-                "header": {"name": "Empty OpenAI"},
-                "data": {"kind": "openai", "provider": {}},
-                "write_only": True,
-                "value_status": {"configured": False},
-            }
-        ]
+        [empty_provider, keyless_custom]
     )
 
-    assert usable == []
+    assert usable == [empty_provider, keyless_custom]
     assert redacted_names == []
 
 
