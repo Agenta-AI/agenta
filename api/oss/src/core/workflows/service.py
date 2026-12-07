@@ -4411,6 +4411,10 @@ class WorkflowsService:
             editable=editable,
             full_data=workflow_revision_commit.delta is None,
         )
+        # The project's skill references get their names, as on an agent commit.
+        stored_data = await self.fill_skill_reference_names(
+            project_id=project_id, data=stored_data
+        )
         check_project_items(
             code=code_data,
             stored=stored_data,

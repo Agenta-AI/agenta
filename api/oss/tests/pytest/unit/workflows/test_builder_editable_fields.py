@@ -2070,6 +2070,10 @@ async def test_an_agent_commit_with_mixed_builder_ids_gets_the_agent_hint(servic
             MCPS,
             {**MCP, "policy": {"permission": "deny", "new_tool_permission": "allow"}},
         ),
+        # A malformed MCP policy is refused the same way, not with an unhandled error.
+        (MCPS, {**MCP, "policy": "ask"}),
+        (MCPS, {**MCP, "policy": {"permission": "ask", "tool_permissions": "ask"}}),
+        (MCPS, {**MCP, "policy": {"permission": ["ask"]}}),
     ],
 )
 async def test_an_integration_or_mcp_server_that_may_allow_is_refused(

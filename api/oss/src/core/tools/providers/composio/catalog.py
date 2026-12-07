@@ -342,7 +342,15 @@ class ComposioCatalogClient:
         # Strip deprecated actions (belt-and-suspenders on top of the API param)
         items_raw = [item for item in items_raw if not item.get("is_deprecated")]
 
-        items = [_parse_action(item, integration_key) for item in items_raw]
+        try:
+            items = [_parse_action(item, integration_key) for item in items_raw]
+        except (AttributeError, TypeError, ValueError) as e:
+            # A field of the wrong type, such as a numeric slug.
+            raise AdapterError(
+                provider_key="composio",
+                operation="list_actions",
+                detail=f"unexpected catalog item: {e}",
+            ) from e
 
         log.debug(
             "[composio] list_actions(%s) cursor=%s items=%d total=%d next=%s",

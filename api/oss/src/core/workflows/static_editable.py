@@ -384,26 +384,36 @@ def check_project_items(
 
 def _asks_or_denies(list_name: str, item: Any) -> bool:
     """Whether every permission of an integration or MCP server item is ``ask`` or
-    ``deny``; true for an item of any other list."""
+    ``deny``; true for an item of any other list. A policy or permission map that is not
+    an object is false, so a malformed item is refused like an unset permission."""
     if not isinstance(item, dict):
         return True
     if list_name == "tools":
-        permissions = (item.get("policy") or {}).get("permissions") or {}
-        values = [
-            permissions.get("default"),
-            *(permissions.get("tools") or {}).values(),
-        ]
+        policy = item.get("policy") or {}
+        if not isinstance(policy, dict):
+            return False
+        permissions = policy.get("permissions") or {}
+        if not isinstance(permissions, dict):
+            return False
+        tools = permissions.get("tools") or {}
+        if not isinstance(tools, dict):
+            return False
+        values = [permissions.get("default"), *tools.values()]
     elif list_name == "mcps":
         policy = item.get("policy") or {}
-        values = [
-            policy.get("permission"),
-            *(policy.get("tool_permissions") or {}).values(),
-        ]
+        if not isinstance(policy, dict):
+            return False
+        tool_permissions = policy.get("tool_permissions") or {}
+        if not isinstance(tool_permissions, dict):
+            return False
+        values = [policy.get("permission"), *tool_permissions.values()]
         if policy.get("new_tool_permission") is not None:
             values.append(policy["new_tool_permission"])
     else:
         return True
-    return all(value in PROJECT_ITEM_PERMISSIONS for value in values)
+    return all(
+        isinstance(value, str) and value in PROJECT_ITEM_PERMISSIONS for value in values
+    )
 
 
 def new_project_embeds(

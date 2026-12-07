@@ -727,7 +727,7 @@ def _hackernews_catalog() -> List[ToolCatalogAction]:
             ("GET_NEW_STORIES", "The newest Hacker News stories."),
             ("GET_TOP_STORIES", "The stories on the Hacker News front page."),
             ("GET_BEST_STORIES", "The highest voted Hacker News stories."),
-            ("GET_USER", "Fetch a Hacker News user profile."),
+            ("GET_USER", "Fetches a Hacker News user profile."),
         ]
     ]
 
@@ -811,6 +811,23 @@ async def test_a_query_that_shares_only_an_action_word_answers_nothing(monkeypat
         router,
         _search_call(
             query="get weather",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_an_inflected_action_word_alone_answers_nothing(monkeypatch):
+    """ "fetches" is an action word like "fetch", so it does not count as a match."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="fetches weather",
             integration="hackernews",
             toolkit_versions={"hackernews": PINNED},
         ),

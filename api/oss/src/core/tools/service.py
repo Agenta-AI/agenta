@@ -132,6 +132,10 @@ _DEFAULT_LIMIT_ALTERNATIVES = 3
 # `v2` is the entry shape (`ToolCatalogEntry.description`), not a toolkit version.
 _CATALOG_CACHE_NAMESPACE = "tools:catalog:all:v2"
 
+# Under the runner's 30 s wait for `gateway.search`, so a slow catalog fallback still
+# answers in time.
+_SEARCH_BUDGET_SECONDS = 25.0
+
 # The concrete version the ``latest`` alias of one integration points at. Every
 # ``gateway_connection`` resolve asks for it, once per agent turn, and it changes only
 # when the provider publishes a new toolkit version. A run pins whatever this answers
@@ -1081,13 +1085,24 @@ class ToolsService:
             toolkit_versions=toolkit_versions,
         )
         fallback_count = 0
-        if not results and integration_key:
-            results = await self._search_pinned_catalog(
-                provider_key=provider_key,
-                query=query,
-                toolkit_versions=toolkit_versions,
-                integration_key=integration_key,
-            )
+        # The runner waits 30 s for the whole call, so the fallback gets what is left.
+        remaining = _SEARCH_BUDGET_SECONDS - (perf_counter() - started)
+        if not results and integration_key and remaining > 0:
+            try:
+                results = await asyncio.wait_for(
+                    self._search_pinned_catalog(
+                        provider_key=provider_key,
+                        query=query,
+                        toolkit_versions=toolkit_versions,
+                        integration_key=integration_key,
+                    ),
+                    timeout=remaining,
+                )
+            except asyncio.TimeoutError:
+                log.warning(
+                    "[gateway.search] catalog fallback ran out of time",
+                    integration=integration_key,
+                )
             fallback_count = len(results)
         log.info(
             "[gateway.search] provider search returned",

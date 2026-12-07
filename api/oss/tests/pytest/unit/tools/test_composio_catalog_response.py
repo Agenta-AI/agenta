@@ -29,7 +29,13 @@ def _adapter(content: bytes) -> ComposioToolsAdapter:
 
 @pytest.mark.parametrize(
     "content",
-    [b"<html>maintenance</html>", b'"not a listing"', b"[1, 2]"],
+    [
+        b"<html>maintenance</html>",
+        b'"not a listing"',
+        b"[1, 2]",
+        # A field of the wrong type in an item of the right shape.
+        b'{"items": [{"slug": 7, "name": "Bad"}]}',
+    ],
 )
 async def test_a_listing_body_of_another_shape_is_an_adapter_error(content):
     with pytest.raises(AdapterError):
