@@ -3,8 +3,6 @@
     "anAgent": "エージェント",
     "answerSavedRetry": "回答は保存されました。再試行が必要です",
     "answerSavedRetryHint": "回答は保存されました。次のメッセージを送信すると、続行を再試行します。",
-    "answerSavedWaiting": "回答は保存されました。エージェントの次の更新を待っています…",
-    "answeredWaiting": "回答済み。エージェントを待っています",
     "approve": "承認",
     "approveAll": "すべて承認",
     "cancel": "キャンセル",

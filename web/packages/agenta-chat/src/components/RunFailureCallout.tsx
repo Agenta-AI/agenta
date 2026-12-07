@@ -19,7 +19,7 @@ import {agentNeedsSetupTitle} from "@agenta/entity-ui/needs-setup"
 import {createT, useT} from "@agenta/i18n"
 import chatRunFailureCalloutCatalog from "@agenta/i18n/catalogs/chat.runFailureCallout"
 import {Button} from "@agenta/ui/ui"
-import {XCircle} from "@phosphor-icons/react"
+import {WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {SESSION_ADMISSION_REJECTED_CODE, SESSION_TURN_IN_USE_CODE} from "../model/error"
@@ -165,7 +165,7 @@ export const RunFailureCallout = ({
 
     return (
         <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-4 py-3">
-            <XCircle size={16} weight="fill" className="mt-px shrink-0 text-destructive" />
+            <WarningCircle aria-hidden size={16} className="mt-px shrink-0 text-destructive" />
             <div className="flex min-w-0 flex-col items-start gap-0.5">
                 <span className="text-label text-destructive">
                     {title ??
@@ -201,27 +201,37 @@ export const RunFailureCallout = ({
                     </Button>
                 )}
                 {offerOwnKey && (
-                    <Button size="sm" variant="outline" className="mt-1" onClick={onAddKey}>
+                    <Button size="compact" variant="outline" className="mt-1" onClick={onAddKey}>
                         {t("chat.runFailureCallout.addYourKey")}
                     </Button>
                 )}
                 {offerSignIn && (
-                    <Button size="sm" variant="outline" className="mt-1" onClick={onSignIn}>
+                    <Button size="compact" variant="outline" className="mt-1" onClick={onSignIn}>
                         {t("chat.runFailureCallout.openAiProviders")}
                     </Button>
                 )}
                 {offerBuyCredits && (
-                    <Button size="sm" variant="outline" className="mt-1" onClick={onBuyCredits}>
+                    <Button
+                        size="compact"
+                        variant="outline"
+                        className="mt-1"
+                        onClick={onBuyCredits}
+                    >
                         {t("chat.runFailureCallout.buyCredits")}
                     </Button>
                 )}
                 {limitTitle && onOpenBilling && (
-                    <Button size="sm" variant="outline" className="mt-1" onClick={onOpenBilling}>
+                    <Button
+                        size="compact"
+                        variant="outline"
+                        className="mt-1"
+                        onClick={onOpenBilling}
+                    >
                         {t("chat.runFailureCallout.plansAndBilling")}
                     </Button>
                 )}
                 {offerRetry && (
-                    <Button size="sm" variant="outline" className="mt-1" onClick={onRetry}>
+                    <Button size="compact" variant="outline" className="mt-1" onClick={onRetry}>
                         {t("chat.runFailureCallout.tryAgain")}
                     </Button>
                 )}

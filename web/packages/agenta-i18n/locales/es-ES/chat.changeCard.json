@@ -59,5 +59,11 @@
     "titleRemoveTool": "Quitar una herramienta",
     "viewFullDiff_one": "Ver el diff completo · {{count}} línea",
     "viewFullDiff_many": "Ver el diff completo · {{count}} líneas",
-    "viewFullDiff_other": "Ver el diff completo · {{count}} líneas"
+    "viewFullDiff_other": "Ver el diff completo · {{count}} líneas",
+    "createNamed": "Crear {{agent}}",
+    "updateNamed": "Actualizar {{agent}}",
+    "newAgent": "Agente nuevo",
+    "savesAsLower": "se guarda como v{{version}}",
+    "visibleToProject": "Todos en este proyecto lo verán",
+    "visibleToYou": "Solo tú lo verás"
 }

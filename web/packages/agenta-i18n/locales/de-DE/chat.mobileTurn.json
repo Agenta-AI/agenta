@@ -5,6 +5,7 @@
     "noResponse": "Keine Antwort: Der Agent hat seinen Durchgang ohne Antwort beendet.",
     "retryMessage": "Nachricht erneut senden",
     "savedAttachments": "Gespeicherte Anhänge",
+    "sendFailedNote": "Nachricht nicht gesendet. Versuch es noch einmal.",
     "somethingWentWrong": "Etwas ist schiefgelaufen.",
     "stopped": "Beendet",
     "textSaved": "Ihr Text und Ihre Anhänge sind gespeichert."

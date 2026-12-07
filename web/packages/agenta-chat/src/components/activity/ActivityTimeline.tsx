@@ -31,18 +31,11 @@ import {turnSpanAtomFamily, useTurnStage, useTurnStageSince} from "../../state/t
 import RevealCollapse from "../RevealCollapse"
 
 import {ActivityClientStep} from "./ActivityClientStep"
-import {
-    ActivityNode,
-    LIVE_TEXT_CLASS,
-    StepCaret,
-    WaitingGlyph,
-    type WaitingKind,
-} from "./activityIcons"
+import {ActivityNode, StepCaret, WaitingGlyph, type WaitingKind} from "./activityIcons"
 import {ActivityThoughtStep} from "./ActivityThoughtStep"
 import {ActivityToolStep} from "./ActivityToolStep"
 
 const ROW_PX = 22
-const STEP_ENTER_MS = 360
 
 const SWAP_MS = 150
 const SWAP_EASE = "ease-in-out"
@@ -55,12 +48,10 @@ const SWAP_BLUR = 2
 const SwapLabel = ({
     text,
     suffix = "",
-    shimmer,
 }: {
     text: string
     /** The clock, riding inside the eased box; tabular digits keep a tick from moving anything. */
     suffix?: string
-    shimmer: boolean
 }) => {
     const reduced = useReducedMotion()
     const [shown, setShown] = useState(text)
@@ -156,7 +147,7 @@ const SwapLabel = ({
         >
             <span
                 ref={wordsRef}
-                className={`block min-w-0 truncate ${shimmer ? LIVE_TEXT_CLASS : ""}`}
+                className="block min-w-0 truncate"
                 style={{height: ROW_PX, lineHeight: `${ROW_PX}px`}}
             >
                 {shown}
@@ -181,9 +172,9 @@ const StepReveal = ({
 }) => {
     const shown = useRevealed(animate)
     return (
-        <HeightCollapse open={shown} animate={animate} durationMs={STEP_ENTER_MS} slideY={6}>
+        <HeightCollapse open={shown} animate={animate} slideY={4}>
             <div
-                className={`transition-opacity duration-[360ms] ease-out ${first ? "" : "pt-4.5"} ${
+                className={`transition-opacity duration-[var(--duration-base)] ease-out ${first ? "" : "pt-3"} ${
                     shown ? "opacity-100" : "opacity-0"
                 }`}
             >
@@ -462,7 +453,7 @@ export const ActivityTimeline = ({
                   ? {text: tNow("chat.activity.working"), format: "working"}
                   : liveStep(verbStep, verbAgentName)
     if (line) {
-        title = <SwapLabel shimmer suffix={clock} text={line.text} />
+        title = <SwapLabel suffix={clock} text={line.text} />
     } else if (failed && !count) {
         // Failed before any step: there is no work to name, only the failure.
         title = <span className="text-destructive">{failed.label}</span>
@@ -501,7 +492,7 @@ export const ActivityTimeline = ({
                     // Nothing to open yet (no step, no raw failure): a plain line, not a toggle.
                     disabled={!nodes}
                     aria-expanded={nodes ? open : undefined}
-                    className={`-ml-1.5 flex w-fit max-w-full min-w-0 cursor-pointer disabled:cursor-default items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1.5 text-left text-label text-muted-foreground group/row`}
+                    className={`focus-ring-inset -ml-1.5 flex w-fit max-w-full min-w-0 cursor-pointer disabled:cursor-default items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-1.5 text-left text-label text-muted-foreground group/row`}
                 >
                     {awaiting ? (
                         <WaitingGlyph kind={waitingKind(steps)} />
@@ -538,10 +529,8 @@ export const ActivityTimeline = ({
                     {nodes > 1 ? (
                         <div
                             aria-hidden
-                            className={`absolute bottom-3.5 top-3.5 w-px bg-border-muted ${
-                                live ? "ag-activity-wire-live" : ""
-                            }`}
-                            style={{left: 11.5}}
+                            className="absolute bottom-3 top-3 w-px bg-border-muted"
+                            style={{left: 9.5}}
                         />
                     ) : null}
                     {steps.map((step, i) => (
@@ -563,14 +552,13 @@ export const ActivityTimeline = ({
                                 <ActivityToolStep
                                     part={step.part}
                                     files={step.files}
-                                    live={liveTail && i === steps.length - 1}
                                     durationMs={step.durationMs}
                                 />
                             )}
                         </StepReveal>
                     ))}
                     {detail ? (
-                        <div className={`flex min-w-0 items-start gap-2 ${count ? "pt-4.5" : ""}`}>
+                        <div className={`flex min-w-0 items-start gap-2 ${count ? "pt-3" : ""}`}>
                             <ActivityNode icon="platform" state="failed" />
                             <pre className="m-0 max-h-60 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words ag-surface-inset rounded-md px-3 py-2 font-mono text-code text-muted-foreground">
                                 {detail}
