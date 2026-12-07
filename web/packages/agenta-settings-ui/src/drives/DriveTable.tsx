@@ -3,7 +3,7 @@ import {useMemo, useState} from "react"
 import {driveVisibility, projectMountsQueryAtom} from "@agenta/entities/drive"
 import {type Mount} from "@agenta/entities/session"
 import {UserAuthorLabel, useIsCurrentUser} from "@agenta/entities/shared"
-import {workflowMolecule} from "@agenta/entities/workflow"
+import {workflowArtifactQueryAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useDriveNames} from "@agenta/entity-ui/drive"
 import {formatLocale, useT} from "@agenta/i18n"
@@ -22,7 +22,7 @@ import {
     type ListTableGroup,
 } from "@agenta/ui/list-table"
 import {useIsPhone} from "@agenta/ui/phone"
-import {Badge, Button} from "@agenta/ui/ui"
+import {Badge, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {
     FolderOpen,
     HardDrive,
@@ -100,23 +100,30 @@ const UsedBy = ({mount}: {mount: Mount}) => {
     const key = ids.join(",")
     const namesAtom = useMemo(
         () =>
-            atom((get) =>
-                key
-                    .split(",")
-                    .filter(Boolean)
-                    .map((id) => get(workflowMolecule.selectors.artifactName(id)) || ""),
-            ),
+            atom((get) => {
+                const list = key.split(",").filter(Boolean)
+                return {
+                    names: list.map((id) => get(workflowMolecule.selectors.artifactName(id)) || ""),
+                    firstLoading: Boolean(
+                        list[0] && get(workflowArtifactQueryAtomFamily(list[0])).isPending,
+                    ),
+                }
+            }),
         [key],
     )
-    const names = useAtomValue(namesAtom) ?? []
+    const {names = [], firstLoading = false} = useAtomValue(namesAtom) ?? {}
     const [first, ...others] = ids
     if (!first) return <span className="text-label text-muted-foreground">{t("common.none")}</span>
     return (
         <span className="flex min-w-0 items-center gap-2 text-label">
             <AgentChip workflowId={first} size={20} />
-            <span className="truncate text-foreground" title={names[0] || undefined}>
-                {names[0]}
-            </span>
+            {firstLoading ? (
+                <SkeletonBlock className="h-3 w-24" />
+            ) : (
+                <span className="truncate text-foreground" title={names[0] || undefined}>
+                    {names[0]}
+                </span>
+            )}
             {others.length ? (
                 <SimpleTooltip title={names.slice(1).filter(Boolean).join(", ") || undefined}>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -145,7 +152,7 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
     const phone = useIsPhone()
     const query = useAtomValue(projectMountsQueryAtom)
     // The names on screen, so a search finds an agent's drive by its agent's name.
-    const names = useDriveNames(query.data ?? [])
+    const {names, loading: namesLoading} = useDriveNames(query.data ?? [])
     const [search, setSearch] = useState("")
     const [filter, setFilter] = useState<DriveVisibilityFilter>("all")
     const {columns, shows, wide} = usePhoneColumns(
@@ -258,7 +265,8 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                     minWidth={0}
                     showGroupCount
                     onOpenRow={onOpen}
-                    loading={query.isPending}
+                    // Rows wait for agents' names, so an agent's drive does not show its stored name first.
+                    loading={query.isPending || namesLoading}
                     // A phone shows one column: a lone header there says nothing.
                     hideHeader={!wide}
                     skeleton={{mark: true}}

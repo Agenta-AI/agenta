@@ -29,8 +29,10 @@ vi.mock("@agenta/entities/workflow", () => ({
 
 vi.mock("@agenta/entity-ui/drive", () => ({
     // An agent's own drive goes by its agent's name.
-    useDriveNames: (mounts: {id: string; name: string; agent_id?: string}[]) =>
-        Object.fromEntries(mounts.map((m) => [m.id, m.agent_id ?? m.name])),
+    useDriveNames: (mounts: {id: string; name: string; agent_id?: string}[]) => ({
+        names: Object.fromEntries(mounts.map((m) => [m.id, m.agent_id ?? m.name])),
+        loading: state.namesLoading,
+    }),
 }))
 
 vi.mock("@agenta/entity-ui/agent", () => ({
@@ -39,8 +41,12 @@ vi.mock("@agenta/entity-ui/agent", () => ({
     ),
 }))
 
-const state: {query: {data: unknown[] | undefined; isPending: boolean; isError: boolean}} = {
+const state: {
+    query: {data: unknown[] | undefined; isPending: boolean; isError: boolean}
+    namesLoading: boolean
+} = {
     query: {data: [], isPending: false, isError: false},
+    namesLoading: false,
 }
 
 vi.mock("jotai", async (importOriginal) => ({
@@ -107,7 +113,10 @@ const openRowMenu = (name: string) => {
 
 const menuItems = () => screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    state.namesLoading = false
+})
 
 describe("DriveTable", () => {
     it("shows each drive with its chip, users and creator, and no slug", () => {
@@ -133,6 +142,14 @@ describe("DriveTable", () => {
         expect(text.indexOf("Price lists")).toBeLessThan(text.indexOf("Agent volumes"))
         expect(text.indexOf("Agent volumes")).toBeLessThan(text.indexOf("docs-agent"))
         expect(screen.queryByText("Docs Q&A")).toBeNull()
+    })
+
+    it("shows skeleton rows, not stored names, until agents' names load", () => {
+        state.namesLoading = true
+        show()
+        expect(screen.queryByText("Price lists")).toBeNull()
+        expect(screen.queryByText("docs-agent")).toBeNull()
+        expect(screen.queryByText("Shared volumes")).toBeNull()
     })
 
     it("narrows to private drives", () => {

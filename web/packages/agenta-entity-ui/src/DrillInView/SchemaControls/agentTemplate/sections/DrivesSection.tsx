@@ -64,7 +64,7 @@ export const useAgentDriveRows = (
     const parameters = {agent}
     const state = useAtomValue(agentDrivesStateForParameters(parameters, artifactId))
     const config = agentDriveConfig(parameters)
-    const names = useDriveNames([
+    const {names, loading: namesLoading} = useDriveNames([
         ...(state.homeMount ? [state.homeMount] : []),
         ...state.linked.map((drive) => drive.mount),
     ])
@@ -83,7 +83,7 @@ export const useAgentDriveRows = (
                       },
                   ]
                 : [],
-            loading: state.isPending,
+            loading: state.isPending || namesLoading,
             legacyHomeSlug: state.isPending || state.isError ? undefined : (home?.slug ?? null),
         }
     }
@@ -100,7 +100,7 @@ export const useAgentDriveRows = (
     })
     // The home drive first, as the files pane shows it.
     rows.sort((a, b) => Number(b.home) - Number(a.home))
-    return {rows, loading: state.isPending, legacyHomeSlug: null}
+    return {rows, loading: state.isPending || namesLoading, legacyHomeSlug: null}
 }
 
 export interface DrivesSectionParams {
@@ -196,7 +196,7 @@ export const DrivesSectionBody = ({
     if (drives.loading) {
         return (
             <div role="status" aria-busy className="flex flex-col gap-2">
-                <ItemRowSkeleton count={1} />
+                <ItemRowSkeleton count={Math.max(drives.rows.length, 1)} />
             </div>
         )
     }

@@ -28,6 +28,7 @@ import {
     SelectSeparator,
     SelectTrigger,
     SelectValue,
+    SkeletonBlock,
 } from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {LockSimple, Plus} from "@phosphor-icons/react"
@@ -84,8 +85,15 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     const slug = params.slug ?? picked
     const access = pickedAccess ?? editing?.access ?? "read"
     const mounts = projectMounts.data ?? []
-    const names = useDriveNames(mounts)
-    useViewTitle(editing ? editing.name : t("entityUi.agentDrives.attachTitle"))
+    const {names, loading: namesLoading} = useDriveNames(mounts)
+    // A listed drive's title waits for its name, so the stored name does not flash first.
+    useViewTitle(
+        params.slug
+            ? editing && !drives.loading
+                ? editing.name
+                : ""
+            : t("entityUi.agentDrives.attachTitle"),
+    )
 
     const listed = new Set(drives.rows.map((row) => row.slug))
     const options = params.slug
@@ -145,60 +153,70 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     return (
         <div className="flex flex-col gap-3 px-4 py-3">
             <Field label={t("entityUi.agentDrives.drive")} htmlFor={DRIVE_FIELD_ID}>
-                <Select
-                    value={slug}
-                    onValueChange={(value) => {
-                        if (value === NEW_DRIVE) setCreating(true)
-                        else setPicked(value)
-                    }}
-                    disabled={Boolean(params.slug) || writer.readOnly || projectMounts.isPending}
-                >
-                    <SelectTrigger
-                        id={DRIVE_FIELD_ID}
-                        size="compact"
-                        className="[&>span:first-child]:flex [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+                {projectMounts.isPending || namesLoading ? (
+                    <SkeletonBlock
+                        role="status"
+                        aria-busy
+                        className="h-control w-full rounded-control"
+                    />
+                ) : (
+                    <Select
+                        value={slug}
+                        onValueChange={(value) => {
+                            if (value === NEW_DRIVE) setCreating(true)
+                            else setPicked(value)
+                        }}
+                        disabled={Boolean(params.slug) || writer.readOnly}
                     >
-                        <SelectValue placeholder={t("entityUi.agentDrives.selectDrive")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {/* First, so a long list of agent drives does not bury it. */}
-                        {canCreate ? (
-                            <>
-                                <SelectItem
-                                    value={NEW_DRIVE}
-                                    className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
-                                >
-                                    <Plus
-                                        size={14}
-                                        aria-hidden
-                                        className="shrink-0 text-muted-foreground"
-                                    />
-                                    <span>{t("entityUi.agentDrives.createNewDrive")}</span>
-                                </SelectItem>
-                                {options.length > 0 ? <SelectSeparator /> : null}
-                            </>
-                        ) : null}
-                        {optionGroups.map((group, index) => (
-                            <SelectGroup key={group.key}>
-                                {index > 0 ? <SelectSeparator /> : null}
-                                {/* Editing shows the one listed drive: a heading says nothing. */}
-                                {params.slug ? null : <SelectLabel>{group.label}</SelectLabel>}
-                                {group.mounts.map((mount) => (
+                        <SelectTrigger
+                            id={DRIVE_FIELD_ID}
+                            size="compact"
+                            className="[&>span:first-child]:flex [&>span:first-child]:min-w-0 [&>span:first-child]:flex-1 [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+                        >
+                            <SelectValue placeholder={t("entityUi.agentDrives.selectDrive")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {/* First, so a long list of agent drives does not bury it. */}
+                            {canCreate ? (
+                                <>
                                     <SelectItem
-                                        key={mount.id}
-                                        value={mount.slug ?? ""}
+                                        value={NEW_DRIVE}
                                         className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
                                     >
-                                        <span className="min-w-0 truncate">{names[mount.id]}</span>
-                                        <span className="ml-auto flex">
-                                            <PrivateChip mount={mount} />
-                                        </span>
+                                        <Plus
+                                            size={14}
+                                            aria-hidden
+                                            className="shrink-0 text-muted-foreground"
+                                        />
+                                        <span>{t("entityUi.agentDrives.createNewDrive")}</span>
                                     </SelectItem>
-                                ))}
-                            </SelectGroup>
-                        ))}
-                    </SelectContent>
-                </Select>
+                                    {options.length > 0 ? <SelectSeparator /> : null}
+                                </>
+                            ) : null}
+                            {optionGroups.map((group, index) => (
+                                <SelectGroup key={group.key}>
+                                    {index > 0 ? <SelectSeparator /> : null}
+                                    {/* Editing shows the one listed drive: a heading says nothing. */}
+                                    {params.slug ? null : <SelectLabel>{group.label}</SelectLabel>}
+                                    {group.mounts.map((mount) => (
+                                        <SelectItem
+                                            key={mount.id}
+                                            value={mount.slug ?? ""}
+                                            className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+                                        >
+                                            <span className="min-w-0 truncate">
+                                                {names[mount.id]}
+                                            </span>
+                                            <span className="ml-auto flex">
+                                                <PrivateChip mount={mount} />
+                                            </span>
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
             </Field>
 
             <Field label={t("entityUi.agentDrives.access")}>
