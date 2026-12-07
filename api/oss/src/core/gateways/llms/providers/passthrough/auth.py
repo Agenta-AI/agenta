@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import math
 import time
 from contextlib import asynccontextmanager
 from typing import (
@@ -20,6 +21,7 @@ import httpx
 
 from oss.src.core.gateways.egress import (
     EgressRefusedError,
+    EgressTarget,
     classify_transport_error,
     egress_client,
     open_egress,
@@ -234,13 +236,19 @@ async def _guarded_credential_document(
 
 
 _VERTEX_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+_VERTEX_TOKEN_AUDIENCE = "https://oauth2.googleapis.com/token"
 _VERTEX_JWT_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 _VERTEX_JWT_LIFETIME_SECONDS = 3600
 _VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
 _VERTEX_REFRESH_MARGIN_SECONDS = 225  # 3m45s, matching google-auth's refresh threshold
+_VERTEX_EXPIRY_SKEW_SECONDS = 10
 _VERTEX_TOKEN_TIMEOUT_SECONDS = 30.0
 _VERTEX_TOKEN_RESPONSE_MAX_BYTES = 64 * 1024
 _VERTEX_TOKEN_CACHE_MAX_SIZE = 256
+# google-auth retries the token request up to three times on these answers.
+_VERTEX_TOKEN_ATTEMPTS = 3
+_VERTEX_TOKEN_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+_VERTEX_TOKEN_RETRY_DELAY_SECONDS = 0.5
 
 
 class _VertexTokenMinter:
@@ -255,8 +263,8 @@ class _VertexTokenMinter:
     def __init__(self, *, transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
         self._transport = transport
         # Keys are a digest of the credential document and project, so the private key
-        # is not kept in these maps.
-        self._tokens: Dict[Tuple[str, str], Tuple[str, float]] = {}
+        # is not kept in these maps. Values are (token, refresh_at, expires_at).
+        self._tokens: Dict[Tuple[str, str], Tuple[str, float, float]] = {}
         # One lock per key while a mint for that key runs or waits; the entry is removed
         # when its last user leaves, so failed or rotated credentials leave nothing behind.
         self._locks: Dict[Tuple[str, str], Tuple[asyncio.Lock, int]] = {}
@@ -277,31 +285,36 @@ class _VertexTokenMinter:
             else:
                 self._locks[cache_key] = (lock, users - 1)
 
-    def _get_cached_token(self, cache_key: Tuple[str, str]) -> Optional[str]:
+    def _fresh_token(self, cache_key: Tuple[str, str]) -> Optional[str]:
+        """A cached token that is not yet due for refresh."""
         entry = self._tokens.get(cache_key)
-        if entry is None:
-            return None
-        token, expires_at = entry
-        if time.monotonic() + _VERTEX_REFRESH_MARGIN_SECONDS < expires_at:
-            return token
+        if entry is not None and time.monotonic() < entry[1]:
+            return entry[0]
+        return None
+
+    def _unexpired_token(self, cache_key: Tuple[str, str]) -> Optional[str]:
+        """A cached token that is due for refresh but still valid, used when refresh fails."""
+        entry = self._tokens.get(cache_key)
+        if entry is not None and time.monotonic() < entry[2]:
+            return entry[0]
         return None
 
     def _store_token(
-        self, cache_key: Tuple[str, str], token: str, expires_at: float
+        self, cache_key: Tuple[str, str], token: str, expires_in: float
     ) -> None:
         now = time.monotonic()
+        expires_at = now + expires_in - _VERTEX_EXPIRY_SKEW_SECONDS
+        # A short-lived token is refreshed halfway through its life, so callers that
+        # waited for this mint can still use it.
+        refresh_at = (
+            now + expires_in - min(_VERTEX_REFRESH_MARGIN_SECONDS, expires_in / 2)
+        )
         if len(self._tokens) >= _VERTEX_TOKEN_CACHE_MAX_SIZE:
-            expired = [
-                k
-                for k, (_, exp) in self._tokens.items()
-                if now + _VERTEX_REFRESH_MARGIN_SECONDS >= exp
-            ]
-            for k in expired:
-                self._tokens.pop(k, None)
+            for key in [k for k, entry in self._tokens.items() if now >= entry[2]]:
+                self._tokens.pop(key, None)
             while len(self._tokens) >= _VERTEX_TOKEN_CACHE_MAX_SIZE:
-                oldest = next(iter(self._tokens))
-                self._tokens.pop(oldest, None)
-        self._tokens[cache_key] = (token, expires_at)
+                self._tokens.pop(next(iter(self._tokens)), None)
+        self._tokens[cache_key] = (token, refresh_at, expires_at)
 
     @staticmethod
     def _sign_assertion(
@@ -338,13 +351,134 @@ class _VertexTokenMinter:
             "iat": now,
             "exp": now + _VERTEX_JWT_LIFETIME_SECONDS,
             "iss": client_email,
-            "aud": token_uri,
+            # google-auth signs this audience whatever `token_uri` the document names.
+            "aud": _VERTEX_TOKEN_AUDIENCE,
             "scope": _VERTEX_SCOPE,
         }
         assertion = jwt.encode(signer, payload)
         return token_uri, (
             assertion.decode("ascii") if isinstance(assertion, bytes) else assertion
         )
+
+    async def _post_assertion(
+        self, target: EgressTarget, assertion: str, *, provider_key: Optional[str]
+    ) -> bytes:
+        """One POST of the assertion to the checked address; returns the raw 200 body."""
+        headers = httpx.Headers(target.headers)
+        headers["Accept"] = "application/json"
+        # The size limit below counts raw bytes, so the body must not be compressed.
+        headers["Accept-Encoding"] = "identity"
+        async with egress_client(
+            timeout=_VERTEX_TOKEN_TIMEOUT_SECONDS, transport=self._transport
+        ) as client:
+            async with client.stream(
+                "POST",
+                target.url,
+                data={"grant_type": _VERTEX_JWT_GRANT_TYPE, "assertion": assertion},
+                headers=headers,
+                extensions=target.extensions,
+            ) as response:
+                if 300 <= response.status_code < 400:
+                    raise LLMUpstreamError(
+                        provider_key=provider_key,
+                        status_code=None,
+                        detail="vertex token exchange refused: token_uri returned a redirect",
+                    )
+                if response.status_code != 200:
+                    raise LLMUpstreamError(
+                        provider_key=provider_key,
+                        status_code=response.status_code,
+                        detail=(
+                            "vertex token exchange failed with status "
+                            f"{response.status_code}"
+                        ),
+                    )
+                encoding = response.headers.get("content-encoding", "identity")
+                if encoding.strip().lower() not in ("", "identity"):
+                    raise LLMUpstreamError(
+                        provider_key=provider_key,
+                        status_code=None,
+                        detail="vertex token endpoint returned a compressed response",
+                    )
+                chunks: List[bytes] = []
+                total = 0
+                async for chunk in response.aiter_raw():
+                    total += len(chunk)
+                    if total > _VERTEX_TOKEN_RESPONSE_MAX_BYTES:
+                        raise LLMUpstreamError(
+                            provider_key=provider_key,
+                            status_code=None,
+                            detail="vertex token endpoint response exceeded size limit",
+                        )
+                    chunks.append(chunk)
+                return b"".join(chunks)
+
+    async def _exchange(
+        self, token_uri: str, assertion: str, *, provider_key: Optional[str]
+    ) -> Tuple[str, float]:
+        """Trade the assertion for (access_token, expires_in), retrying brief failures."""
+        try:
+            target = await open_egress(token_uri)
+        except EgressRefusedError as exc:
+            raise LLMUpstreamError(
+                provider_key=provider_key,
+                status_code=None,
+                detail=f"vertex credential URL refused: {exc.relay_detail}",
+            ) from exc
+
+        for attempt in range(1, _VERTEX_TOKEN_ATTEMPTS + 1):
+            last = attempt == _VERTEX_TOKEN_ATTEMPTS
+            try:
+                raw_body = await self._post_assertion(
+                    target, assertion, provider_key=provider_key
+                )
+                break
+            except LLMUpstreamError as exc:
+                if last or exc.status_code not in _VERTEX_TOKEN_RETRY_STATUSES:
+                    raise
+            except httpx.RequestError as exc:
+                if last:
+                    failure = classify_transport_error(exc)
+                    raise LLMUpstreamError(
+                        provider_key=provider_key,
+                        status_code=None,
+                        detail=f"vertex token exchange failed: {failure.detail}",
+                    ) from exc
+            await asyncio.sleep(_VERTEX_TOKEN_RETRY_DELAY_SECONDS * attempt)
+
+        try:
+            body = json.loads(raw_body)
+        except (TypeError, ValueError) as exc:
+            raise LLMUpstreamError(
+                provider_key=provider_key,
+                status_code=None,
+                detail="vertex token endpoint returned invalid JSON",
+            ) from exc
+
+        access_token = body.get("access_token") if isinstance(body, dict) else None
+        if not isinstance(access_token, str) or not access_token:
+            raise LLMUpstreamError(
+                provider_key=provider_key,
+                status_code=None,
+                detail="vertex token endpoint response did not include an access_token",
+            )
+
+        raw_expires = body.get("expires_in")
+        if raw_expires is None:
+            return access_token, float(_VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS)
+        try:
+            expires_in = float(raw_expires)
+        except (TypeError, ValueError, OverflowError):
+            expires_in = float("nan")
+        if isinstance(raw_expires, bool) or not (
+            math.isfinite(expires_in) and expires_in > 0
+        ):
+            raise LLMUpstreamError(
+                provider_key=provider_key,
+                status_code=None,
+                detail="vertex token endpoint returned an invalid expires_in",
+            )
+        return access_token, expires_in
 
     async def get_access_token_async(
         self,
@@ -357,116 +491,30 @@ class _VertexTokenMinter:
             json.dumps(credentials, sort_keys=True).encode("utf-8")
         ).hexdigest()
         cache_key = (digest, project_id)
-        cached = self._get_cached_token(cache_key)
+        cached = self._fresh_token(cache_key)
         if cached is not None:
             return cached, project_id
 
         async with self._locked(cache_key):
-            cached = self._get_cached_token(cache_key)
+            cached = self._fresh_token(cache_key)
             if cached is not None:
                 return cached, project_id
 
             token_uri, assertion = self._sign_assertion(
                 credentials, provider_key=provider_key
             )
-
             try:
-                target = await open_egress(token_uri)
-            except EgressRefusedError as exc:
-                raise LLMUpstreamError(
-                    provider_key=provider_key,
-                    status_code=None,
-                    detail=f"vertex credential URL refused: {exc.relay_detail}",
-                ) from exc
-
-            headers = httpx.Headers(target.headers)
-            headers["Accept"] = "application/json"
-
-            try:
-                async with egress_client(
-                    timeout=_VERTEX_TOKEN_TIMEOUT_SECONDS,
-                    transport=self._transport,
-                ) as client:
-                    async with client.stream(
-                        "POST",
-                        target.url,
-                        data={
-                            "grant_type": _VERTEX_JWT_GRANT_TYPE,
-                            "assertion": assertion,
-                        },
-                        headers=headers,
-                        extensions=target.extensions,
-                    ) as response:
-                        if 300 <= response.status_code < 400:
-                            raise LLMUpstreamError(
-                                provider_key=provider_key,
-                                status_code=None,
-                                detail=(
-                                    "vertex token exchange refused: "
-                                    "token_uri returned a redirect"
-                                ),
-                            )
-                        if response.status_code != 200:
-                            raise LLMUpstreamError(
-                                provider_key=provider_key,
-                                status_code=response.status_code,
-                                detail=(
-                                    "vertex token exchange failed with status "
-                                    f"{response.status_code}"
-                                ),
-                            )
-                        chunks: List[bytes] = []
-                        total = 0
-                        async for chunk in response.aiter_bytes():
-                            total += len(chunk)
-                            if total > _VERTEX_TOKEN_RESPONSE_MAX_BYTES:
-                                raise LLMUpstreamError(
-                                    provider_key=provider_key,
-                                    status_code=response.status_code,
-                                    detail=(
-                                        "vertex token endpoint response exceeded "
-                                        "size limit"
-                                    ),
-                                )
-                            chunks.append(chunk)
-                        raw_body = b"".join(chunks)
-            except httpx.RequestError as exc:
-                failure = classify_transport_error(exc)
-                raise LLMUpstreamError(
-                    provider_key=provider_key,
-                    status_code=None,
-                    detail=f"vertex token exchange failed: {failure.detail}",
-                ) from exc
-
-            try:
-                body = json.loads(raw_body)
-            except (TypeError, ValueError) as exc:
-                raise LLMUpstreamError(
-                    provider_key=provider_key,
-                    status_code=None,
-                    detail="vertex token endpoint returned invalid JSON",
-                ) from exc
-
-            access_token = body.get("access_token") if isinstance(body, dict) else None
-            if not isinstance(access_token, str) or not access_token:
-                raise LLMUpstreamError(
-                    provider_key=provider_key,
-                    status_code=None,
-                    detail="vertex token endpoint response did not include an access_token",
+                access_token, expires_in = await self._exchange(
+                    token_uri, assertion, provider_key=provider_key
                 )
+            except LLMUpstreamError:
+                # A failed refresh does not fail the call while the old token is valid.
+                still_valid = self._unexpired_token(cache_key)
+                if still_valid is not None:
+                    return still_valid, project_id
+                raise
 
-            raw_expires = body.get("expires_in")
-            try:
-                expires_in = (
-                    float(raw_expires)
-                    if raw_expires is not None
-                    else float(_VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS)
-                )
-            except (TypeError, ValueError):
-                expires_in = float(_VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS)
-
-            expires_at = time.monotonic() + max(0.0, expires_in)
-            self._store_token(cache_key, access_token, expires_at)
+            self._store_token(cache_key, access_token, expires_in)
             return access_token, project_id
 
 

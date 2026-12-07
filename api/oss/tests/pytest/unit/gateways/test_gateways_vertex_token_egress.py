@@ -13,6 +13,7 @@ from typing import Dict, List, Tuple
 from urllib.parse import parse_qs
 from uuid import uuid4
 
+import httpx
 import pytest
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -20,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from google.auth import jwt as google_jwt
 
+from oss.src.core.gateways.egress import EgressTarget
 from oss.src.core.gateways.llms.dtos import (
     LLMDeploymentKind,
     LLMEndpointSettings,
@@ -452,8 +454,11 @@ async def test_vertex_normal_token_exchange_succeeds_and_caches(
     try:
         monkeypatch.setenv("SSL_CERT_FILE", str(ca_path))
 
+        token_lookups: List[str] = []
+
         def _token_dns(name, port, *args, **kwargs):
             if name == host:
+                token_lookups.append(name)
                 return [
                     (
                         socket.AF_INET,
@@ -480,6 +485,9 @@ async def test_vertex_normal_token_exchange_succeeds_and_caches(
         assert first == {"Authorization": "Bearer ya29.valid-vertex-token"}
         assert second == {"Authorization": "Bearer ya29.valid-vertex-token"}
         assert len(received) == 1
+        # Only the checks resolve the name: the document check on each call and the token
+        # exchange on the first. The client dials the checked IP and never resolves it.
+        assert len(token_lookups) == 3
         assert received[0]["path"] == "/token"
         assert received[0]["host"] == f"{host}:{token_port}"
         assert received[0]["form"]["grant_type"] == [
@@ -488,7 +496,7 @@ async def test_vertex_normal_token_exchange_succeeds_and_caches(
         assertion = received[0]["form"]["assertion"][0]
         claims = google_jwt.decode(assertion, certs=public_pem, verify=True)
         assert claims["iss"] == "vertex-test@acme.iam.gserviceaccount.com"
-        assert claims["aud"] == f"https://{host}:{token_port}/token"
+        assert claims["aud"] == "https://oauth2.googleapis.com/token"
         assert claims["scope"] == "https://www.googleapis.com/auth/cloud-platform"
         # The lock entry goes away once the mint is done, and the cache holds no
         # credential text.
@@ -553,3 +561,133 @@ async def test_vertex_exempt_host_and_insecure_opt_in_still_work(
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---------------------------------------------------------------------------
+# Token exchange answers: retries, lifetimes and refresh failures
+# ---------------------------------------------------------------------------
+
+
+def _answer(status: int, body: bytes = b"", headers=None) -> httpx.Response:
+    # A streamed body, as a real connection gives; the minter reads raw bytes.
+    return httpx.Response(status, headers=headers, stream=httpx.ByteStream(body))
+
+
+def _token_answer(**fields) -> httpx.Response:
+    return _answer(200, json.dumps(fields).encode())
+
+
+def _mock_minter(monkeypatch, handler) -> "auth_module._VertexTokenMinter":
+    async def _checked(url):
+        return EgressTarget(
+            url="https://203.0.113.10/token",
+            headers=httpx.Headers({"Host": "oauth2.googleapis.com"}),
+            original_url=url,
+            pinned_address="203.0.113.10",
+        )
+
+    monkeypatch.setattr(auth_module, "open_egress", _checked)
+    monkeypatch.setattr(auth_module, "_VERTEX_TOKEN_RETRY_DELAY_SECONDS", 0)
+    return auth_module._VertexTokenMinter(transport=httpx.MockTransport(handler))
+
+
+async def _mint(minter, private_pem):
+    document = _service_account(
+        private_pem, token_uri="https://oauth2.googleapis.com/token"
+    )
+    token, _ = await minter.get_access_token_async(
+        credentials=document, project_id="acme"
+    )
+    return token
+
+
+@pytest.mark.asyncio
+async def test_vertex_token_exchange_retries_a_brief_server_error(
+    monkeypatch, sa_keypair
+):
+    answers = [_answer(503), _token_answer(access_token="t1")]
+    minter = _mock_minter(monkeypatch, lambda request: answers.pop(0))
+
+    assert await _mint(minter, sa_keypair[0]) == "t1"
+    assert answers == []
+
+
+@pytest.mark.asyncio
+async def test_vertex_token_exchange_does_not_retry_a_client_error(
+    monkeypatch, sa_keypair
+):
+    calls: List[int] = []
+
+    def _handler(request):
+        calls.append(1)
+        return _answer(400, b'{"error": "invalid_grant"}')
+
+    minter = _mock_minter(monkeypatch, _handler)
+    with pytest.raises(LLMUpstreamError):
+        await _mint(minter, sa_keypair[0])
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("expires_in", ["1e309", -5, 0, "soon", True])
+async def test_vertex_token_exchange_refuses_an_invalid_lifetime(
+    monkeypatch, sa_keypair, expires_in
+):
+    raw = (
+        b'{"access_token": "t1", "expires_in": '
+        + (
+            expires_in.encode()
+            if isinstance(expires_in, str) and expires_in != "soon"
+            else json.dumps(expires_in).encode()
+        )
+        + b"}"
+    )
+    minter = _mock_minter(monkeypatch, lambda request: _answer(200, raw))
+
+    with pytest.raises(LLMUpstreamError):
+        await _mint(minter, sa_keypair[0])
+    assert minter._tokens == {}
+
+
+@pytest.mark.asyncio
+async def test_vertex_token_exchange_refuses_a_compressed_answer(
+    monkeypatch, sa_keypair
+):
+    minter = _mock_minter(
+        monkeypatch,
+        lambda request: _answer(200, b"...", headers={"Content-Encoding": "gzip"}),
+    )
+    with pytest.raises(LLMUpstreamError):
+        await _mint(minter, sa_keypair[0])
+
+
+@pytest.mark.asyncio
+async def test_vertex_short_lived_token_is_reused_by_the_next_caller(
+    monkeypatch, sa_keypair
+):
+    calls: List[int] = []
+
+    def _handler(request):
+        calls.append(1)
+        return _token_answer(access_token="short", expires_in=180)
+
+    minter = _mock_minter(monkeypatch, _handler)
+    assert await _mint(minter, sa_keypair[0]) == "short"
+    assert await _mint(minter, sa_keypair[0]) == "short"
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_vertex_failed_refresh_keeps_a_still_valid_token(monkeypatch, sa_keypair):
+    answers = [_token_answer(access_token="old", expires_in=3600)]
+    minter = _mock_minter(monkeypatch, lambda request: answers.pop(0))
+    assert await _mint(minter, sa_keypair[0]) == "old"
+
+    # The token is now due for refresh but not expired, and the endpoint is down.
+    key = next(iter(minter._tokens))
+    token, _, expires_at = minter._tokens[key]
+    minter._tokens[key] = (token, 0.0, expires_at)
+    answers.extend([_answer(503)] * auth_module._VERTEX_TOKEN_ATTEMPTS)
+
+    assert await _mint(minter, sa_keypair[0]) == "old"
+    assert answers == []
