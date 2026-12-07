@@ -68,13 +68,13 @@ A tap on a reply SHALL send the reply text as a normal user message, which start
 - **WHEN** the person sends their own message instead
 - **THEN** the card is no longer shown
 
-### Requirement: Offer the recommended reply in the composer on Tab
+### Requirement: Offer the recommended reply in the composer on Tab or Right arrow
 
-The tool SHALL ask for the recommended reply first. While the card is open, the composer is empty and the device has a keyboard, the composer SHALL show the first reply as its placeholder, followed by a quiet "Tab" word. A plain Tab in the empty composer SHALL type that reply in without sending it, and SHALL close the card. In every other case Tab SHALL keep its normal behavior. A touch-only device, a gated composer, staged quotes, a parked run or dictation SHALL show no reply in the composer.
+The tool SHALL ask for the recommended reply first. While the card is open, the composer is empty and the device has a keyboard, the composer SHALL show the first reply as its placeholder, with no key hint. A plain Tab or Right arrow in the empty composer SHALL type that reply in without sending it, and SHALL close the card. In every other case Tab and Right arrow SHALL keep their normal behavior. A touch-only device, a gated composer, staged quotes, a parked run or dictation SHALL show no reply in the composer.
 
-#### Scenario: Tab types the reply in
+#### Scenario: Tab or Right arrow types the reply in
 
-- **WHEN** the card is open, the composer is empty and the person presses Tab
+- **WHEN** the card is open, the composer is empty and the person presses Tab or Right arrow
 - **THEN** the first reply is in the composer, nothing is sent, and the card hides
 
 #### Scenario: Tab with text keeps its normal behavior

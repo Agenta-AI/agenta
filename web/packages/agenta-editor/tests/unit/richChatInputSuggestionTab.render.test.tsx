@@ -29,19 +29,20 @@ const setup = () => {
             fireEvent.keyDown(editable, {key: "Tab", code: "Tab", keyCode: 9, ...init})
         })
     }
-    return {container, editable, onSubmit, onAccept, ref, pressTab}
+    const pressRight = async () => {
+        await act(async () => {
+            fireEvent.keyDown(editable, {key: "ArrowRight", code: "ArrowRight", keyCode: 39})
+        })
+    }
+    return {container, editable, onSubmit, onAccept, ref, pressTab, pressRight}
 }
 
-describe("the composer offers the suggested reply on Tab", () => {
-    it("shows the suggestion and a plain Tab word in place of the placeholder", () => {
+describe("the composer offers the suggested reply on Tab or Right arrow", () => {
+    it("shows only the suggestion in place of the placeholder, with no key hint", () => {
         const {container, editable} = setup()
         expect(editable.getAttribute("aria-placeholder")).toBe(SUGGESTION)
-        expect(container.textContent).toContain(`${SUGGESTION}Tab`)
-        // A quiet word, not a key cap.
-        const tabCap = Array.from(container.querySelectorAll("kbd")).find(
-            (node) => node.textContent === "Tab",
-        )
-        expect(tabCap).toBeUndefined()
+        expect(container.textContent).toContain(SUGGESTION)
+        expect(container.textContent).not.toContain(`${SUGGESTION}Tab`)
     })
 
     it("types the suggestion into an empty composer without sending it", async () => {
@@ -52,13 +53,22 @@ describe("the composer offers the suggested reply on Tab", () => {
         expect(onSubmit).not.toHaveBeenCalled()
     })
 
+    it("types the suggestion in on Right arrow too", async () => {
+        const {ref, onSubmit, onAccept, pressRight} = setup()
+        await pressRight()
+        expect(ref.current?.getMarkdown()).toBe(SUGGESTION)
+        expect(onAccept).toHaveBeenCalledTimes(1)
+        expect(onSubmit).not.toHaveBeenCalled()
+    })
+
     it("leaves typed text alone", async () => {
-        const {ref, onAccept, pressTab} = setup()
+        const {ref, onAccept, pressTab, pressRight} = setup()
         await act(async () => {
             await ref.current?.setMarkdown("hello")
         })
         expect(ref.current?.getMarkdown()).toBe("hello")
         await pressTab()
+        await pressRight()
         expect(ref.current?.getMarkdown()).not.toContain(SUGGESTION)
         expect(onAccept).not.toHaveBeenCalled()
     })
