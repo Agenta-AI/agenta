@@ -452,6 +452,39 @@ def _agent_drives(agent: dict) -> Tuple[Optional[List[Any]], Optional[str]]:
     return drives, home_drive
 
 
+def _unnamed_skill_ref(entry: Any) -> bool:
+    if not isinstance(entry, dict) or AG_EMBED_KEY not in entry:
+        return False
+    name = entry.get("name")
+    return not (isinstance(name, str) and name)
+
+
+def _skill_label(skill: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """The ``name`` and ``description`` a skill reference carries for display."""
+    label: Dict[str, str] = {}
+    for field in ("name", "description"):
+        value = (skill or {}).get(field)
+        if isinstance(value, str) and value:
+            label[field] = value
+    return label
+
+
+async def _referenced_skill(resolve, entry: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The skill payload an ``@ag.embed`` entry references, or None when it does not
+    resolve to a skill."""
+    embeds = find_object_embeds({"skill": entry})
+    if len(embeds) != 1 or not embeds[0].references:
+        return None
+    try:
+        revision = await resolve(embeds[0].references)
+    except EmbedError:
+        return None
+    if not (revision.get("flags") or {}).get("is_skill"):
+        return None
+    skill = ((revision.get("data") or {}).get("parameters") or {}).get("skill")
+    return skill if isinstance(skill, dict) else None
+
+
 def _with_agent_config(data: Any, agent: dict) -> Any:
     """``data`` (a dict or a revision data model) with ``parameters.agent`` replaced."""
     if hasattr(data, "model_copy"):
@@ -888,6 +921,34 @@ class WorkflowsService:
                 artifact_id=str(artifact_id),
                 exc_info=True,
             )
+
+    async def fill_skill_reference_names(self, *, project_id: UUID, data: Any) -> Any:
+        """``data`` with the skill's ``name`` and ``description`` beside each ``@ag.embed``
+        skill that has no ``name``. Readers label a reference by that sibling name and
+        show the bare slug without it."""
+        agent = _agent_config(data)
+        skills = agent.get("skills") if agent else None
+        if not isinstance(skills, list) or not any(map(_unnamed_skill_ref, skills)):
+            return data
+        resolve = create_universal_resolver(
+            project_id=project_id,
+            include_archived=True,
+            workflows_service=self,
+        )
+        filled = []
+        for entry in skills:
+            if _unnamed_skill_ref(entry):
+                label = _skill_label(await _referenced_skill(resolve, entry))
+                entry = {
+                    **entry,
+                    **{
+                        k: v
+                        for k, v in label.items()
+                        if k == "name" or not entry.get(k)
+                    },
+                }
+            filled.append(entry)
+        return _with_agent_config(data, {**agent, "skills": filled})
 
     async def fill_agent_revision_drives(
         self,
@@ -4484,6 +4545,9 @@ class WorkflowsService:
                 artifact_id=_revision_commit.artifact_id,
             )
             if self._dump_flags(_revision_commit.flags).get("is_agent"):
+                _revision_commit.data = await self.fill_skill_reference_names(
+                    project_id=project_id, data=_revision_commit.data
+                )
                 _revision_commit.data = await self.fill_agent_revision_drives(
                     project_id=project_id,
                     artifact_id=_revision_commit.artifact_id,
