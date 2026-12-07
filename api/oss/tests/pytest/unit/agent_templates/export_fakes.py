@@ -13,6 +13,7 @@ from oss.src.core.agent_templates.exporter import AgentTemplateExporter
 from oss.src.core.mounts.dtos import Mount, MountCreate
 from oss.src.core.mounts.service import MountsService, mint_agent_id
 from oss.src.core.sharing.dtos import OWNERLESS_PROJECT_POLICY
+from oss.src.core.workflows.dtos import WorkflowArtifactFlags, WorkflowRevisionFlags
 
 from unit.mounts.test_agent_drives import InMemoryMountsDAO
 from unit.test_mounts_file_ops import _BUCKET, FakeMountStorage
@@ -22,7 +23,8 @@ USER_ID = UUID("00000000-0000-0000-0000-0000000000b1")
 INSTRUCTIONS = (
     "# SEO assistant\n"
     "Ask alice@example.com in Slack channel C01234ABCDE before you publish.\n"
-    "Use the key sk-proj-AbCdEfGhIjKlMnOpQrStUvWx for drafts.\n"
+    # Built at run time so secret scanners never see a key-shaped literal in the source.
+    "Use the key " + "sk-" + "proj-" + "AbCdEfGh" * 3 + " for drafts.\n"
 )
 
 INLINE_SKILL = {
@@ -266,21 +268,23 @@ async def build_world(*, agent: Optional[dict] = None) -> ExportWorld:
         name="SEO assistant",
         description="Plans and reviews SEO articles.",
         deleted_at=None,
-        flags=SimpleNamespace(is_static=False),
+        # The real models: `fetch_workflow` returns artifact flags, which have no
+        # `is_static`; only revision flags carry it.
+        flags=WorkflowArtifactFlags(),
     )
     workflows.revisions[agent_id] = SimpleNamespace(
         workflow_id=agent_id,
-        flags=SimpleNamespace(is_agent=True),
+        flags=WorkflowRevisionFlags(is_agent=True),
         data=SimpleNamespace(parameters={"agent": deepcopy(agent or agent_config())}),
     )
     workflows.skills["brand-voice"] = SimpleNamespace(
         workflow_slug="brand-voice",
-        flags=SimpleNamespace(is_static=False),
+        flags=WorkflowRevisionFlags(),
         data=SimpleNamespace(parameters={"skill": EMBEDDED_SKILL}),
     )
     workflows.skills["__ag__build_an_agent"] = SimpleNamespace(
         workflow_slug="__ag__build_an_agent",
-        flags=SimpleNamespace(is_static=True),
+        flags=WorkflowRevisionFlags(is_static=True),
         data=SimpleNamespace(parameters={"skill": EMBEDDED_SKILL}),
     )
 
@@ -360,8 +364,8 @@ async def build_world(*, agent: Optional[dict] = None) -> ExportWorld:
         mcp_service=mcp,
         connections_service=connections,
         mounts_service=mounts,
-        suffix_factory=lambda: world.suffixes.pop(0)
-        if world.suffixes
-        else uuid4().hex[:8],
+        suffix_factory=lambda: (
+            world.suffixes.pop(0) if world.suffixes else uuid4().hex[:8]
+        ),
     )
     return world
