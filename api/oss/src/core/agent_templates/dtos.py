@@ -309,3 +309,189 @@ class TemplateValidationResult(BaseModel):
     digest: str | None = None
     supported_schema_versions: list[str]
     issues: list[TemplateValidationIssue] = Field(default_factory=list)
+
+
+# --- Agent export ------------------------------------------------------------------
+
+_TEMPLATE_KEY_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+# Safe in a file name: the zip is served as `<key>-<version>.zip`.
+_TEMPLATE_VERSION_PATTERN = r"^[0-9A-Za-z][0-9A-Za-z.+_-]*$"
+
+AgentTemplateExportExcludedKind = Literal[
+    "runtime_setting",
+    "subagent",
+    "automation",
+    "mcp_server",
+    "connection",
+    "skill",
+    "agent_files",
+]
+
+
+class AgentTemplateExportMetadata(BaseModel):
+    """The package identity, editable before export."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=64, pattern=_TEMPLATE_KEY_PATTERN)
+    name: str = Field(min_length=1, max_length=200)
+    version: str = Field(min_length=1, max_length=64, pattern=_TEMPLATE_VERSION_PATTERN)
+    description: str = Field(min_length=1, max_length=1000)
+
+
+class AgentTemplateExportSelection(BaseModel):
+    """Which parts go into the package. A list left out (null) takes the default parts;
+    an empty list takes none. Agent files are leaf file paths only and default to none."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    include_instructions: bool = True
+    include_skill_names: list[str] | None = Field(default=None, max_length=256)
+    include_connection_keys: list[str] | None = Field(default=None, max_length=256)
+    include_mcp_server_names: list[str] | None = Field(default=None, max_length=256)
+    include_automation_keys: list[str] | None = Field(default=None, max_length=256)
+    include_agent_file_paths: list[str] = Field(default_factory=list, max_length=256)
+
+
+class AgentTemplateExportInstructions(BaseModel):
+    content: str
+    size: int
+    is_included_by_default: bool = True
+
+
+class AgentTemplateExportSkillPreview(BaseModel):
+    name: str
+    description: str
+    file_count: int
+    size: int
+    is_included_by_default: bool = True
+
+
+class AgentTemplateExportConnectionOption(BaseModel):
+    """One way to meet a connection: a gateway integration or an MCP server in mcp.json."""
+
+    kind: Literal["gateway", "mcp"]
+    provider: str | None = None
+    integration: str | None = None
+    server: str | None = None
+
+
+class AgentTemplateExportPermissions(BaseModel):
+    default: str | None = None
+    tools: dict[str, str] = Field(default_factory=dict)
+
+
+class AgentTemplateExportConnectionPreview(BaseModel):
+    key: str
+    required: bool
+    purpose: str
+    options: list[AgentTemplateExportConnectionOption]
+    permissions: AgentTemplateExportPermissions | None = None
+    setup_notes: str | None = None
+    is_included_by_default: bool = True
+
+
+class AgentTemplateExportMCPServerPreview(BaseModel):
+    name: str
+    url: str
+    transport: Literal["streamable-http"] = "streamable-http"
+    is_included_by_default: bool = True
+
+
+class AgentTemplateExportAutomationPreview(BaseModel):
+    key: str
+    name: str
+    required: bool
+    trigger_type: Literal["schedule", "subscription"]
+    summary: str
+    inputs_fields: Any = None
+    setup_notes: str | None = None
+    is_included_by_default: bool = True
+
+
+class AgentTemplateExportFileEntry(BaseModel):
+    """One home-drive tree entry. `path`, `is_folder` and `size` match `MountFile`."""
+
+    path: str
+    is_folder: bool = False
+    size: int = 0
+    is_selectable: bool = True
+    reason: str | None = None
+
+
+class AgentTemplateExportContents(BaseModel):
+    instructions: AgentTemplateExportInstructions
+    skills: list[AgentTemplateExportSkillPreview] = Field(default_factory=list)
+    connections: list[AgentTemplateExportConnectionPreview] = Field(
+        default_factory=list
+    )
+    mcp_servers: list[AgentTemplateExportMCPServerPreview] = Field(default_factory=list)
+    automations: list[AgentTemplateExportAutomationPreview] = Field(
+        default_factory=list
+    )
+    agent_files: list[AgentTemplateExportFileEntry] = Field(default_factory=list)
+    is_agent_files_truncated: bool = False
+
+
+class AgentTemplateExportExcludedItem(BaseModel):
+    kind: AgentTemplateExportExcludedKind
+    name: str
+    reason: str
+
+
+class AgentTemplateExportPossibleSecret(BaseModel):
+    """An advisory match of a known credential format. `path` is package-relative."""
+
+    code: str
+    path: str
+    line: int
+    excerpt: str
+    message: str
+
+
+class AgentTemplateExportLimits(BaseModel):
+    max_files: int
+    max_file_bytes: int
+    max_total_bytes: int
+    max_archive_bytes: int
+
+
+class AgentTemplateExportPreviewResult(BaseModel):
+    metadata: AgentTemplateExportMetadata
+    contents: AgentTemplateExportContents
+    excluded: list[AgentTemplateExportExcludedItem] = Field(default_factory=list)
+    possible_secrets: list[AgentTemplateExportPossibleSecret] = Field(
+        default_factory=list
+    )
+    is_scan_incomplete: bool = False
+    possible_secrets_note: str | None = None
+    limits: AgentTemplateExportLimits
+
+
+class AgentTemplateExportArchive(BaseModel):
+    """A validated package as deterministic zip bytes."""
+
+    content: bytes
+    key: str
+    version: str
+    digest: str
+
+    @property
+    def filename(self) -> str:
+        return f"{self.key}-{self.version}.zip"
+
+
+class AgentTemplateDirectoryExportResult(BaseModel):
+    """A validated package written unzipped into a fresh folder of the session drive."""
+
+    output_dir: str
+    files: list[str]
+    key: str
+    version: str
+    digest: str
+    excluded: list[AgentTemplateExportExcludedItem] = Field(default_factory=list)
+    possible_secrets: list[AgentTemplateExportPossibleSecret] = Field(
+        default_factory=list
+    )
+    is_scan_incomplete: bool = False
+    possible_secrets_note: str | None = None

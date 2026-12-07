@@ -64,6 +64,7 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}commit_revision",
         f"{PLATFORM_OP_NAMESPACE}create_app",
         f"{PLATFORM_OP_NAMESPACE}list_starters",
+        f"{PLATFORM_OP_NAMESPACE}export_agent_package",
         f"{PLATFORM_OP_NAMESPACE}list_agents",
         f"{PLATFORM_OP_NAMESPACE}read_agent_config",
         f"{PLATFORM_OP_NAMESPACE}create_agent",
@@ -1757,6 +1758,70 @@ _LIST_STARTERS_INPUT_SCHEMA: Dict[str, Any] = {
 }
 
 
+# Agent export. A copy of `EXPORT_AGENT_PACKAGE_TOOL_DEFINITION` in the API's
+# `core/agent_templates/handlers.py`; an API unit test asserts the two stay equal.
+_EXPORT_AGENT_PACKAGE_DESCRIPTION = (
+    "Write an agent's template package, already valid and unzipped, into a new folder "
+    "of this session's drive in one call. Returns `output_dir` and the file list. "
+    "Then edit the files in `output_dir`, add SETUP.md, zip the folder contents and "
+    "check the zip with validate_template. Each call creates a new folder; it never "
+    "writes into an existing one."
+)
+
+_EXPORT_NAME_LIST_SCHEMA: Dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string"},
+}
+
+_EXPORT_AGENT_PACKAGE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "agent": {
+            "type": "string",
+            "description": "The agent's slug or id. Leave it out to export yourself.",
+        },
+        "parent_dir": {
+            "type": "string",
+            "default": "templates",
+            "description": (
+                "Folder of the session drive that gets the new package folder "
+                "`<parent_dir>/<key>-<suffix>`."
+            ),
+        },
+        "metadata": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": "Optional package identity; each field left out keeps the agent's value.",
+            "properties": {
+                "key": {"type": "string"},
+                "name": {"type": "string"},
+                "version": {"type": "string"},
+                "description": {"type": "string"},
+            },
+        },
+        "selection": {
+            "type": "object",
+            "additionalProperties": False,
+            "description": (
+                "Optional parts to include. A list left out takes the default: every "
+                "skill, portable MCP server, connection and automation. Agent files "
+                "are leaf file paths and default to none."
+            ),
+            "properties": {
+                "include_instructions": {"type": "boolean", "default": True},
+                "include_skill_names": _EXPORT_NAME_LIST_SCHEMA,
+                "include_connection_keys": _EXPORT_NAME_LIST_SCHEMA,
+                "include_mcp_server_names": _EXPORT_NAME_LIST_SCHEMA,
+                "include_automation_keys": _EXPORT_NAME_LIST_SCHEMA,
+                "include_agent_file_paths": _EXPORT_NAME_LIST_SCHEMA,
+            },
+        },
+        "session_id": _BOUND_FROM_RUN_SCHEMA,
+        "caller_agent_id": _BOUND_FROM_RUN_SCHEMA,
+    },
+}
+
 # Channel agent tools: post, read and search through the Slack and Telegram bots the running
 # agent is connected to. The server finds the bots from the run's workflow artifact, so the model
 # never names a bot, a connection or a raw Slack or Telegram id; destinations, threads and
@@ -3090,6 +3155,18 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             },
             read_only=True,
             timeout_ms=15000,
+        ),
+        PlatformOp(
+            op="export_agent_package",
+            description=_EXPORT_AGENT_PACKAGE_DESCRIPTION,
+            handler=f"{PLATFORM_OP_NAMESPACE}export_agent_package",
+            input_schema=_EXPORT_AGENT_PACKAGE_INPUT_SCHEMA,
+            context_bindings={
+                "session_id": "$ctx.session.id",
+                "caller_agent_id": "$ctx.workflow.artifact.id",
+            },
+            read_only=False,
+            timeout_ms=30000,
         ),
         PlatformOp(
             op="discover_tools",

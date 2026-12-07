@@ -371,6 +371,8 @@ ADDITIONAL_BUILDER_AGENT_TOOLS: tuple = (
     "create_agent_schedule",
     "create_agent_subscription",
     "suggest_next_steps",
+    "export_agent_package",
+    "validate_template",
 )
 # What a new agent's entry holds. The defaults live in the saved entry, never in the resolver.
 DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {

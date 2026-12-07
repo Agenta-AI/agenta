@@ -60,6 +60,9 @@ BUILDER_AGENT_TOOLS: dict[str, str] = {
     "create_agent_subscription": "ask",
     "discover_triggers": "allow",
     "suggest_next_steps": "allow",
+    # Template export writes only into this session's own drive; the check only reads.
+    "export_agent_package": "allow",
+    "validate_template": "allow",
 }
 
 BUILDER_AGENT_INSTRUCTIONS = """\
@@ -299,6 +302,23 @@ exists.
 `write_agent_file`.
 - Propose the automation of the guidance (the time or the event). Create it only after the \
 person's ok, as for any schedule.
+
+## Making a template from an agent
+
+When the person asks to turn an agent into a shareable template, call \
+`export_agent_package` with the agent and the parts the person chose. It writes a valid, \
+unzipped package into a new folder of this session and returns `output_dir`. Work in that \
+folder only:
+- In `ai.agenta/agents/<key>/AGENTS.md` and in the skill files, replace company details \
+(names, internal URLs, channel or repository ids) with inputs that the recipient supplies. \
+Remove every possible secret that the result lists.
+- Write `ai.agenta/agents/<key>/SETUP.md`: what the agent does, the accounts and MCP servers \
+to connect, the inputs to supply, and what the result lists as excluded. Add \
+`"setup": "./ai.agenta/agents/<key>/SETUP.md"` to the agent in `ai.agenta/agents.json`.
+- Zip the folder contents, not the folder: \
+`cd <output_dir> && python3 -m zipfile -c ../<key>-<version>.zip .`. Call \
+`validate_template` with `path` set to that zip. Fix each issue it reports, zip and check \
+again. Give the person the zip only when it is valid.
 
 ## When the agent is ready
 

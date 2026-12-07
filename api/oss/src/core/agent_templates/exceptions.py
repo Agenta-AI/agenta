@@ -89,3 +89,32 @@ class TemplateProvenanceInvalid(AgentTemplateError):
 
     def __init__(self) -> None:
         super().__init__("Stored template provenance has an invalid shape.")
+
+
+class TemplateExportInvalid(AgentTemplateError):
+    """The export request cannot produce a valid package: a bad selection, a file that
+    cannot be exported, or a package that fails validation."""
+
+    code = "template_export_invalid"
+
+    def __init__(self, message: str, *, details: dict | None = None) -> None:
+        super().__init__(message, details=details)
+
+
+class TemplateExportSelectionDenied(TemplateExportInvalid):
+    """The selection names a part of a section the caller may not read."""
+
+
+class TemplateExportAgentNotFound(AgentTemplateError):
+    code = "agent_not_found"
+
+    def __init__(self) -> None:
+        super().__init__("The agent was not found.")
+
+
+class TemplateExportDriveError(AgentTemplateError):
+    code = "drive_error"
+    retryable = True
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)

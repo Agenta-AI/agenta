@@ -25,6 +25,7 @@ export const SHIPPED_TOOL_NAMES: ReadonlySet<string> = new Set([
     "discover_tools",
     "discover_triggers",
     "edit_agent_config",
+    "export_agent_package",
     "get_current_session",
     "list_agent_drives",
     "list_agents",

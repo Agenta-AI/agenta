@@ -108,6 +108,24 @@ class MountFileList(BaseModel):
     total_capped: bool = False
 
 
+class MountShallowEntries(BaseModel):
+    """One directory level of a mount, paths relative to the mount root."""
+
+    files: List[MountFile] = Field(default_factory=list)
+    folders: List[str] = Field(default_factory=list)
+
+
+class MountBoundedTree(BaseModel):
+    """A breadth-first listing of a mount that stopped at a fixed entry budget.
+
+    `entries` holds files and folders in visit order. Folders the caller marked as skipped
+    are listed but never descended. `is_truncated` is true when the budget stopped the walk;
+    the number of entries it did not visit is unknown."""
+
+    entries: List[MountFile] = Field(default_factory=list)
+    is_truncated: bool = False
+
+
 class MountArchiveSource(BaseModel):
     """One mount to include in a download-all archive: which mount, which folder within it
     (`source_path`; "" = the whole mount), and the prefix its files sit under in the zip (the folded

@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from oss.src.core.agent_templates.exceptions import (
     AgentTemplateError,
     TemplateCreateConflict,
+    TemplateExportInvalid,
     TemplatePackageInvalid,
     TemplateProvenanceInvalid,
     TemplateSkillCreationFailed,
@@ -186,5 +187,19 @@ def template_load_error_response(
             message=exc.message,
             retryable=exc.retryable,
             details=exc.details,
+        )
+    return None
+
+
+def template_export_error_response(exc: Exception) -> JSONResponse | None:
+    """The answer of the export routes for a refused export. A missing agent is answered
+    by the route as a plain 404, so it never says whether the agent exists."""
+    if isinstance(exc, TemplateExportInvalid):
+        return _response(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code=TemplateExportInvalid.code,
+            message=exc.message,
+            details=exc.details,
+            next_step="Change the selection or metadata as the message says, then export again.",
         )
     return None

@@ -31,6 +31,7 @@ def test_the_build_kit_keeps_every_tool_it_has_today():
         "list_starters",
         "create_app",
         "validate_template",
+        "export_agent_package",
     )
 
 

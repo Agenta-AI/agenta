@@ -1,0 +1,788 @@
+"""`AgentTemplateExporter`: preview, selection rules, bounded scanning, the deterministic
+zip, and the create-only folder claim of the session-directory export."""
+
+import asyncio
+import json
+import zipfile
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+import pytest
+
+from oss.src.core.access.dtos import ResourceKind
+from oss.src.core.access.permissions.types import Permission
+from oss.src.core.agent_templates.archive import PackageTreeWriter, extract_zip
+from oss.src.core.agent_templates.compiler import TemplateCompiler
+from oss.src.core.agent_templates.dtos import (
+    AgentTemplateExportMetadata,
+    AgentTemplateExportSelection,
+    InternalTemplateSource,
+    ResolvedTemplateSource,
+)
+from oss.src.core.agent_templates.exceptions import (
+    TemplateExportAgentNotFound,
+    TemplateExportDriveError,
+    TemplateExportInvalid,
+    TemplateExportSelectionDenied,
+)
+from oss.src.core.agent_templates.exporter import MAX_PREVIEW_SCAN_BYTES
+from oss.src.core.agent_templates.models import TemplateBindingPlan
+from oss.src.core.agent_templates.parser import TemplatePackageParser
+from oss.src.core.agent_templates.sources import package_digest
+from oss.src.core.agent_templates.validation import AgentTemplateValidator
+from oss.src.core.mounts.types import MountStorageUnavailable
+from oss.src.core.store.types import StoreObjectTooLarge
+from oss.src.core.workflows.dtos import WorkflowRevisionData
+
+from oss.tests.pytest.unit.agent_templates.export_fakes import (
+    INSTRUCTIONS,
+    FakeAccess,
+    build_world,
+)
+
+MIB = 1024 * 1024
+
+
+def _metadata(**overrides) -> AgentTemplateExportMetadata:
+    return AgentTemplateExportMetadata(
+        **{
+            "key": "seo-assistant",
+            "name": "SEO assistant",
+            "version": "1.0.0",
+            "description": "Plans and reviews SEO articles.",
+            **overrides,
+        }
+    )
+
+
+async def _preview(world, access=None):
+    return await world.exporter.preview(
+        project_id=world.project_id,
+        agent_id=world.agent_id,
+        access=access or FakeAccess(),
+    )
+
+
+async def _zip(world, selection=None, access=None, metadata=None):
+    return await world.exporter.export_zip(
+        project_id=world.project_id,
+        agent_id=world.agent_id,
+        access=access or FakeAccess(),
+        metadata=metadata or _metadata(),
+        selection=selection or AgentTemplateExportSelection(),
+    )
+
+
+def _unzip(content: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(BytesIO(content)) as archive:
+        return {info.filename: archive.read(info) for info in archive.infolist()}
+
+
+# -- preview --------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_preview_lists_every_section_and_omits_project_bindings():
+    world = await build_world()
+    world.put("guides/style-guide.md", b"# Style\n")
+    world.put("guides/tone.md", b"Warm.\n")
+    world.put("notes/brand-voice.md", b"Short.\n")
+    world.put(".tools/setup.sh", b"echo hi\n")
+    world.put("reports/q1.pdf", b"x" * (2 * MIB))
+
+    result = await _preview(world)
+
+    assert result.metadata.model_dump() == {
+        "key": "seo-assistant",
+        "name": "SEO assistant",
+        "version": "1.0.0",
+        "description": "Plans and reviews SEO articles.",
+    }
+    assert result.contents.instructions.content == INSTRUCTIONS
+    # The platform skill is supplied by Agenta and left out without a note.
+    assert [s.name for s in result.contents.skills] == ["article-brief", "brand-voice"]
+    assert [s.name for s in result.contents.mcp_servers] == ["docs-mcp"]
+    assert result.contents.mcp_servers[0].url == "https://docs.example.com/mcp"
+    connections = {c.key: c for c in result.contents.connections}
+    assert set(connections) == {"github", "docs-mcp"}
+    assert connections["github"].permissions.model_dump() == {
+        "default": "allow",
+        "tools": {"X": "ask"},
+    }
+    assert connections["docs-mcp"].permissions.default == "ask"
+    assert [(a.key, a.trigger_type) for a in result.contents.automations] == [
+        ("new-issue", "subscription"),
+        ("weekly-plan", "schedule"),
+    ]
+    excluded = {(item.kind, item.name) for item in result.excluded}
+    assert ("mcp_server", "firecrawl") in excluded
+    assert ("connection", "firecrawl") in excluded
+    assert ("automation", "New message") in excluded
+    assert ("runtime_setting", "llm") in excluded
+    assert ("runtime_setting", "calculator") in excluded
+    dumped = result.model_dump_json()
+    for binding in (
+        "github-acme",
+        "{secret}",
+        str(world.connections.connections[0].id),
+    ):
+        assert binding not in dumped
+
+    files = {entry.path: entry for entry in result.contents.agent_files}
+    assert files[".tools"].is_folder and not files[".tools"].is_selectable
+    assert files[".tools"].reason == "Internal tools folder."
+    assert ".tools/setup.sh" not in files
+    assert files["reports/q1.pdf"].is_selectable is False
+    assert files["reports/q1.pdf"].reason == "Larger than the 1 MiB per-file limit."
+    assert files["guides"].is_folder and files["guides"].is_selectable
+    assert files["guides/style-guide.md"].size == len(b"# Style\n")
+    assert result.contents.is_agent_files_truncated is False
+    assert result.is_scan_incomplete is False
+    assert result.limits.max_file_bytes == MIB
+
+
+@pytest.mark.asyncio
+async def test_possible_secret_paths_tell_instructions_from_a_home_file_named_agents_md():
+    world = await build_world()
+    world.put("AGENTS.md", b"# notes\n")
+    world.put("docs/AGENTS.md", b"token ghp_" + b"a" * 36 + b"\n")
+
+    result = await _preview(world)
+
+    paths = {(item.code, item.path, item.line) for item in result.possible_secrets}
+    assert ("openai_api_key", "ai.agenta/agents/seo-assistant/AGENTS.md", 3) in paths
+    assert (
+        "github_token",
+        "ai.agenta/agents/seo-assistant/files/docs/AGENTS.md",
+        1,
+    ) in paths
+    # The email and the channel id in the instructions are company details, not secrets.
+    assert {item.code for item in result.possible_secrets} == {
+        "openai_api_key",
+        "github_token",
+    }
+    files = {entry.path: entry for entry in result.contents.agent_files}
+    # A root AGENTS.md is a reserved workspace path and cannot be exported.
+    assert files["AGENTS.md"].is_selectable is False
+
+
+@pytest.mark.asyncio
+async def test_binary_files_are_marked_after_the_scan_reads_them():
+    world = await build_world()
+    world.put("data/blob.bin", b"\x00\x01\x02")
+    world.put("data/latin1.txt", "caf\xe9".encode("latin-1"))
+
+    files = {e.path: e for e in (await _preview(world)).contents.agent_files}
+
+    assert files["data/blob.bin"].reason == "Binary or non-UTF-8 file."
+    assert files["data/latin1.txt"].is_selectable is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "denied, kind",
+    [
+        (Permission.VIEW_TRIGGERS, "automation"),
+        (Permission.VIEW_MCP_ENDPOINTS, "mcp_server"),
+        (Permission.VIEW_MOUNTS, "agent_files"),
+    ],
+)
+async def test_preview_omits_a_section_the_caller_may_not_read(denied, kind):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+
+    result = await _preview(world, FakeAccess(denied_actions={denied}))
+
+    assert any(item.kind == kind for item in result.excluded)
+    dumped = result.model_dump_json()
+    if kind == "automation":
+        assert result.contents.automations == []
+        assert "Weekly plan" not in dumped
+    if kind == "mcp_server":
+        assert result.contents.mcp_servers == []
+        assert "docs.example.com" not in dumped
+        assert "firecrawl" not in dumped
+        assert [c.key for c in result.contents.connections] == ["github"]
+    if kind == "agent_files":
+        assert result.contents.agent_files == []
+        assert "tone.md" not in dumped
+
+
+@pytest.mark.asyncio
+async def test_preview_hides_files_when_the_drive_or_its_agent_share_is_denied():
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    for access in (
+        FakeAccess().deny(ResourceKind.MOUNT, world.drive.id),
+        FakeAccess().deny(ResourceKind.AGENT, world.agent_id, Permission.VIEW_MOUNTS),
+    ):
+        result = await _preview(world, access)
+
+        assert result.contents.agent_files == []
+        assert [item.kind for item in result.excluded].count("agent_files") == 1
+
+
+@pytest.mark.asyncio
+async def test_hidden_unknown_and_cross_project_agents_are_not_found():
+    world = await build_world()
+    other = await build_world()
+
+    cases = [
+        (world, FakeAccess().deny(ResourceKind.AGENT, world.agent_id)),
+        (world, FakeAccess(denied_actions={Permission.VIEW_WORKFLOWS})),
+    ]
+    for case_world, access in cases:
+        with pytest.raises(TemplateExportAgentNotFound):
+            await _preview(case_world, access)
+    with pytest.raises(TemplateExportAgentNotFound):
+        await world.exporter.preview(
+            project_id=world.project_id, agent_id=other.agent_id, access=FakeAccess()
+        )
+    with pytest.raises(TemplateExportAgentNotFound):
+        await world.exporter.preview(
+            project_id=world.project_id, agent_id=uuid4(), access=FakeAccess()
+        )
+    world.workflows.revisions[world.agent_id].flags.is_agent = False
+    with pytest.raises(TemplateExportAgentNotFound):
+        await _preview(world)
+
+
+# -- bounded preview ------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_wide_drive_is_truncated_and_reported_without_an_exact_count():
+    world = await build_world()
+    for index in range(2_100):
+        world.put(f"f-{index:05d}.md", b"x")
+
+    result = await _preview(world)
+
+    assert len(result.contents.agent_files) == 2000
+    assert result.contents.is_agent_files_truncated is True
+    assert result.is_scan_incomplete is True
+    note = result.possible_secrets_note
+    assert note and "preview limit" in note
+    assert not any(char.isdigit() for char in note)
+
+
+class _OverflowingReads:
+    """Wraps a mounts service: every read overflows its limit, the way a file that grew
+    after listing does when the store sends no Content-Length."""
+
+    def __init__(self, inner, *, overflow=None, delay=None):
+        self._inner = inner
+        self.overflow = overflow or set()
+        self.delay = delay or {}
+        self.reads: list[tuple[str, int]] = []
+        self.active = 0
+        self.max_active = 0
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    async def read_file_bytes(self, *, project_id, mount_id, path, max_bytes=None):
+        self.reads.append((path, max_bytes))
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            if path in self.delay:
+                await asyncio.sleep(self.delay[path])
+            if path in self.overflow:
+                await asyncio.sleep(0.01)
+                raise StoreObjectTooLarge(max_bytes)
+            return await self._inner.read_file_bytes(
+                project_id=project_id, mount_id=mount_id, path=path, max_bytes=max_bytes
+            )
+        finally:
+            self.active -= 1
+
+
+@pytest.mark.asyncio
+async def test_overflowing_reads_keep_their_whole_reservation_charged():
+    world = await build_world()
+    names = [f"grew-{index}.md" for index in range(9)]
+    for name in names:
+        world.put(name, b"x")
+    reads = _OverflowingReads(world.mounts, overflow=set(names))
+    world.exporter._mounts = reads
+
+    result = await _preview(world)
+
+    files = {e.path: e for e in result.contents.agent_files}
+    limit = MIB + 1
+    # Seven full reservations, then one smaller one with what is left; nothing is refunded.
+    assert sorted(max_bytes for _, max_bytes in reads.reads) == sorted(
+        [MIB] * 7 + [MAX_PREVIEW_SCAN_BYTES - 7 * limit - 1]
+    )
+    assert sum(max_bytes + 1 for _, max_bytes in reads.reads) == MAX_PREVIEW_SCAN_BYTES
+    too_large = [
+        e for e in files.values() if e.reason == "Larger than the 1 MiB per-file limit."
+    ]
+    assert len(too_large) == 7
+    # The read cut short by the scan budget leaves the file selectable but unscanned.
+    assert sum(1 for e in files.values() if e.is_selectable) == 2
+    assert result.is_scan_incomplete is True
+    assert "read limit" in result.possible_secrets_note
+    assert reads.max_active <= 8
+
+
+@pytest.mark.asyncio
+async def test_seven_slow_small_reads_and_one_large_file_are_all_scanned():
+    world = await build_world()
+    small = [f"a-{index}.md" for index in range(7)]
+    for name in small:
+        world.put(name, b"note\n")
+    big = b"AKIAIOSFODNN7EXAMPLE\n" + b"y" * (MIB - 21)
+    assert len(big) == MIB
+    world.put("z-big.md", big)
+    reads = _OverflowingReads(world.mounts, delay={name: 0.05 for name in small})
+    world.exporter._mounts = reads
+
+    result = await _preview(world)
+
+    assert result.is_scan_incomplete is False
+    assert result.possible_secrets_note is None
+    assert {path for path, _ in reads.reads} == {*small, "z-big.md"}
+    assert all(max_bytes == MIB for _, max_bytes in reads.reads)
+    assert any(
+        item.path == "ai.agenta/agents/seo-assistant/files/z-big.md"
+        for item in result.possible_secrets
+    )
+    files = {e.path: e for e in result.contents.agent_files}
+    assert files["z-big.md"].is_selectable is True
+
+
+# -- zip export -----------------------------------------------------------------------
+
+
+def _full_selection(**overrides) -> AgentTemplateExportSelection:
+    return AgentTemplateExportSelection(
+        **{
+            "include_agent_file_paths": [
+                "guides/style-guide.md",
+                "guides/tone.md",
+                "notes/brand-voice.md",
+            ],
+            **overrides,
+        }
+    )
+
+
+async def _world_with_files():
+    world = await build_world()
+    world.put("guides/style-guide.md", b"# Style\n")
+    world.put("guides/tone.md", b"Warm.\n")
+    world.put("notes/brand-voice.md", b"Short.\n")
+    world.put("notes/customer-call.md", b"Call notes.\n")
+    world.put(".tools/setup.sh", b"echo hi\n")
+    return world
+
+
+@pytest.mark.asyncio
+async def test_zip_is_deterministic_and_round_trips_through_validate_and_load():
+    world = await _world_with_files()
+
+    first = await _zip(world, _full_selection())
+    second = await _zip(world, _full_selection())
+
+    assert first.content == second.content
+    assert first.filename == "seo-assistant-1.0.0.zip"
+    members = _unzip(first.content)
+    assert sorted(members) == list(members)
+    assert {
+        path
+        for path in members
+        if path.startswith("ai.agenta/agents/seo-assistant/files/")
+    } == {
+        "ai.agenta/agents/seo-assistant/files/guides/style-guide.md",
+        "ai.agenta/agents/seo-assistant/files/guides/tone.md",
+        "ai.agenta/agents/seo-assistant/files/notes/brand-voice.md",
+    }
+    with zipfile.ZipFile(BytesIO(first.content)) as archive:
+        for info in archive.infolist():
+            assert info.date_time == (2020, 1, 1, 0, 0, 0)
+            assert (info.external_attr >> 16) & 0o777 == 0o644
+
+    with TemporaryDirectory() as tmp:
+        writer = PackageTreeWriter(Path(tmp) / "package")
+        extract_zip(first.content, writer)
+        root = writer.finish()
+        assert package_digest(root) == first.digest
+        resolved = ResolvedTemplateSource(
+            source=InternalTemplateSource(key="seo-assistant"),
+            root=root,
+            version="1.0.0",
+            digest=first.digest,
+            package_key="seo-assistant",
+        )
+        package = TemplatePackageParser().parse(resolved)
+
+        class _Resolver:
+            def open(self, **_):
+                class _Context:
+                    async def __aenter__(self_inner):
+                        return resolved
+
+                    async def __aexit__(self_inner, *args):
+                        return False
+
+                return _Context()
+
+        validation = await AgentTemplateValidator(
+            source_resolver=_Resolver(), package_parser=TemplatePackageParser()
+        ).validate(project_id=world.project_id, source=resolved.source)
+        assert validation.valid is True and validation.issues == []
+        assert validation.digest == first.digest
+
+    assert package.agent.instructions == INSTRUCTIONS
+    assert [skill.name for skill in package.skills] == ["article-brief", "brand-voice"]
+    assert package.skills[0].files[0].path == "references/outline.md"
+    assert set(package.mcp_servers) == {"docs-mcp"}
+    assert [c.key for c in package.agent.connections] == ["docs-mcp", "github"]
+    assert {a.key for a in package.agent.automations} == {"new-issue", "weekly-plan"}
+    assert {f.path for f in package.workspace.files} == {
+        "guides/style-guide.md",
+        "guides/tone.md",
+        "notes/brand-voice.md",
+    }
+    compiled = TemplateCompiler().compile(
+        package=package,
+        base_revision=WorkflowRevisionData(
+            parameters={"agent": {"llm": {"model": "openai/gpt-5"}}}
+        ),
+        bindings=TemplateBindingPlan(),
+        installed_skills=[],
+        first_message="Set up the agent.",
+    )
+    assert compiled.revision_data.parameters["agent"]["instructions"]["agents_md"] == (
+        INSTRUCTIONS
+    )
+    manifest = json.loads(members["ai.agenta/agents.json"])
+    dumped = json.dumps(manifest) + members["plugin.json"].decode()
+    assert "github-acme" not in dumped and "{secret}" not in dumped
+
+
+@pytest.mark.asyncio
+async def test_a_possible_secret_never_blocks_the_zip():
+    world = await build_world()
+
+    archive = await _zip(world)
+
+    assert (
+        b"sk-proj-"
+        in _unzip(archive.content)["ai.agenta/agents/seo-assistant/AGENTS.md"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_unchecked_instructions_and_empty_lists_export_a_bare_agent():
+    world = await build_world()
+
+    archive = await _zip(
+        world,
+        AgentTemplateExportSelection(
+            include_instructions=False,
+            include_skill_names=[],
+            include_connection_keys=[],
+            include_mcp_server_names=[],
+            include_automation_keys=[],
+        ),
+        metadata=_metadata(key="bare", version="2.0.0-beta.1"),
+    )
+
+    members = _unzip(archive.content)
+    assert sorted(members) == [
+        "ai.agenta/agents.json",
+        "ai.agenta/agents/bare/AGENTS.md",
+        "plugin.json",
+    ]
+    assert members["ai.agenta/agents/bare/AGENTS.md"] == b""
+    assert json.loads(members["plugin.json"])["version"] == "2.0.0-beta.1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path, reason",
+    [
+        ("guides", "This is a folder; select its files."),
+        (".tools/setup.sh", "Internal tools folder."),
+        ("AGENTS.md", "Reserved startup or configuration path."),
+        ("data/blob.bin", "Binary or non-UTF-8 file."),
+        ("grown.md", "Larger than the 1 MiB per-file limit."),
+        ("missing.md", "The file does not exist."),
+        ("../escape.md", "This path cannot be stored in a template."),
+    ],
+)
+async def test_export_takes_leaf_files_only_and_rechecks_live_bytes(path, reason):
+    world = await _world_with_files()
+    world.put("AGENTS.md", b"# notes\n")
+    world.put("data/blob.bin", b"\x00\x01")
+    world.put("grown.md", b"x" * (MIB + 1))
+
+    with pytest.raises(TemplateExportInvalid) as caught:
+        await _zip(world, AgentTemplateExportSelection(include_agent_file_paths=[path]))
+
+    assert caught.value.code == "template_export_invalid"
+    assert caught.value.details["reason"] == reason
+    assert caught.value.details["value"] == path
+
+
+@pytest.mark.asyncio
+async def test_a_connection_on_an_excluded_mcp_server_never_blocks_the_default_export():
+    world = await build_world()
+
+    archive = await _zip(world)
+
+    manifest = json.loads(_unzip(archive.content)["ai.agenta/agents.json"])
+    keys = [c["key"] for c in manifest["agents"]["seo-assistant"]["connections"]]
+    assert keys == ["docs-mcp", "github"]
+    assert "firecrawl" not in json.dumps(manifest)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "selection",
+    [
+        {"include_mcp_server_names": ["firecrawl"]},
+        {"include_connection_keys": ["firecrawl"]},
+        {"include_connection_keys": ["docs-mcp"], "include_mcp_server_names": []},
+        {"include_automation_keys": ["new-issue"], "include_connection_keys": []},
+        {"include_automation_keys": ["new-message"]},
+        {"include_skill_names": ["build-an-agent"]},
+        {"include_skill_names": ["article-brief", "article-brief"]},
+    ],
+)
+async def test_an_inconsistent_or_excluded_explicit_selection_is_refused(selection):
+    world = await build_world()
+
+    with pytest.raises(TemplateExportInvalid) as caught:
+        await _zip(world, AgentTemplateExportSelection(**selection))
+
+    assert not isinstance(caught.value, TemplateExportSelectionDenied)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "denied, selection",
+    [
+        (Permission.VIEW_TRIGGERS, {"include_automation_keys": ["weekly-plan"]}),
+        (Permission.VIEW_MCP_ENDPOINTS, {"include_mcp_server_names": ["docs-mcp"]}),
+        (Permission.VIEW_MOUNTS, {"include_agent_file_paths": ["guides/tone.md"]}),
+    ],
+)
+async def test_an_explicit_part_of_an_unreadable_section_is_refused(denied, selection):
+    world = await _world_with_files()
+    access = FakeAccess(denied_actions={denied})
+
+    with pytest.raises(TemplateExportSelectionDenied):
+        await _zip(world, AgentTemplateExportSelection(**selection), access=access)
+
+    # Leaving the unreadable section to its default still exports the rest.
+    await _zip(world, access=access)
+
+
+@pytest.mark.asyncio
+async def test_package_limits_are_refused_as_an_invalid_export():
+    world = await build_world()
+    paths = []
+    for index in range(5):
+        world.put(f"big/{index}.md", b"z" * (MIB - 10))
+        paths.append(f"big/{index}.md")
+
+    with pytest.raises(TemplateExportInvalid) as caught:
+        await _zip(world, AgentTemplateExportSelection(include_agent_file_paths=paths))
+
+    assert caught.value.details["reason"] == "template_source_limit_exceeded"
+
+
+# -- session directory export ---------------------------------------------------------
+
+
+async def _to_dir(world, mount, *, selection=None, metadata=None, parent_dir=None):
+    return await world.exporter.export_to_directory(
+        project_id=world.project_id,
+        agent_id=world.agent_id,
+        access=FakeAccess(),
+        mount_id=mount.id,
+        parent_dir=parent_dir,
+        metadata=metadata,
+        selection=selection,
+    )
+
+
+@pytest.mark.asyncio
+async def test_directory_export_writes_the_validated_package_into_a_new_folder():
+    world = await _world_with_files()
+    mount = await world.session_mount()
+    world.suffixes = ["7f3a9c12"]
+
+    result = await _to_dir(world, mount, selection=_full_selection())
+
+    assert result.output_dir == "templates/seo-assistant-7f3a9c12"
+    written = world.files(mount, "templates/seo-assistant-7f3a9c12/")
+    assert sorted(path.split("/", 2)[2] for path in written) == result.files
+    assert "plugin.json" in result.files
+    assert result.digest.startswith("sha256:")
+    assert {(s.code, s.path) for s in result.possible_secrets} == {
+        ("openai_api_key", "ai.agenta/agents/seo-assistant/AGENTS.md")
+    }
+    assert any(item.kind == "mcp_server" for item in result.excluded)
+
+
+@pytest.mark.asyncio
+async def test_concurrent_exports_forced_to_one_suffix_never_mix_files():
+    world = await build_world()
+    mount = await world.session_mount()
+    world.suffixes = ["same", "same", "other", "third"]
+
+    with_skill, without_skill = await asyncio.gather(
+        _to_dir(world, mount),
+        _to_dir(
+            world, mount, selection=AgentTemplateExportSelection(include_skill_names=[])
+        ),
+    )
+
+    assert with_skill.output_dir != without_skill.output_dir
+    for result in (with_skill, without_skill):
+        written = world.files(mount, result.output_dir + "/")
+        assert sorted(path[len(result.output_dir) + 1 :] for path in written) == (
+            result.files
+        )
+    assert any(f.startswith("skills/") for f in with_skill.files)
+    assert not any(f.startswith("skills/") for f in without_skill.files)
+
+
+@pytest.mark.asyncio
+async def test_a_prefix_holding_a_leftover_file_gets_no_plugin_json():
+    world = await build_world()
+    mount = await world.session_mount()
+    world.put("templates/seo-assistant-busy/notes.md", b"mine", mount=mount)
+    world.suffixes = ["busy", "free"]
+
+    result = await _to_dir(world, mount)
+
+    assert result.output_dir == "templates/seo-assistant-free"
+    assert world.files(mount, "templates/seo-assistant-busy/") == {
+        "templates/seo-assistant-busy/notes.md": b"mine"
+    }
+
+
+@pytest.mark.asyncio
+async def test_five_refused_claims_answer_a_drive_error():
+    world = await build_world()
+    mount = await world.session_mount()
+    world.suffixes = [f"s{index}" for index in range(6)]
+    for index in range(6):
+        world.put(f"templates/seo-assistant-s{index}/x.md", b"x", mount=mount)
+
+    with pytest.raises(TemplateExportDriveError):
+        await _to_dir(world, mount)
+
+    assert world.suffixes == ["s5"]
+
+
+class _RacingMounts:
+    """Adds a file to the claimed folder right after `plugin.json` is written, the race
+    the post-claim check exists for; fails one later write when asked to."""
+
+    def __init__(self, inner, world, mount, *, race_once=False, fail_write=None):
+        self._inner = inner
+        self._world = world
+        self._mount = mount
+        self.race_once = race_once
+        self.fail_write = fail_write
+        self.writes: list[str] = []
+        self.deletes = 0
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    async def delete_path(self, **kwargs):
+        self.deletes += 1
+        return await self._inner.delete_path(**kwargs)
+
+    async def write_file(self, **kwargs):
+        path = kwargs["path"]
+        if self.fail_write and path.endswith(self.fail_write):
+            self.fail_write = None
+            raise MountStorageUnavailable()
+        written = await self._inner.write_file(**kwargs)
+        self.writes.append(path)
+        if self.race_once and path.endswith("/plugin.json"):
+            self.race_once = False
+            self._world.put(
+                path.rsplit("/", 1)[0] + "/intruder.md", b"!", mount=self._mount
+            )
+        return written
+
+
+@pytest.mark.asyncio
+async def test_a_post_claim_race_leaves_the_folder_untouched_and_moves_on():
+    world = await build_world()
+    mount = await world.session_mount()
+    racing = _RacingMounts(world.mounts, world, mount, race_once=True)
+    world.exporter._mounts = racing
+    world.suffixes = ["raced", "clean"]
+
+    result = await _to_dir(world, mount)
+
+    assert result.output_dir == "templates/seo-assistant-clean"
+    rejected = world.files(mount, "templates/seo-assistant-raced/")
+    assert set(rejected) == {
+        "templates/seo-assistant-raced/plugin.json",
+        "templates/seo-assistant-raced/intruder.md",
+    }
+    assert racing.deletes == 0
+    assert [p for p in racing.writes if "raced" in p] == [
+        "templates/seo-assistant-raced/plugin.json"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_write_answers_a_drive_error_and_a_retry_writes_a_clean_folder():
+    world = await build_world()
+    mount = await world.session_mount()
+    racing = _RacingMounts(world.mounts, world, mount, fail_write="/mcp.json")
+    world.exporter._mounts = racing
+    world.suffixes = ["broken", "retry"]
+
+    with pytest.raises(TemplateExportDriveError):
+        await _to_dir(world, mount)
+    result = await _to_dir(world, mount)
+
+    assert result.output_dir == "templates/seo-assistant-retry"
+    written = world.files(mount, "templates/seo-assistant-retry/")
+    assert sorted(p.split("/", 2)[2] for p in written) == result.files
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "parent_dir", ["/abs", "../up", "a/../b", ".git", "agent-files/x", "x\x01y", 7]
+)
+async def test_an_unsafe_parent_dir_is_refused_before_anything_is_written(parent_dir):
+    world = await build_world()
+    mount = await world.session_mount()
+
+    with pytest.raises(TemplateExportInvalid):
+        await _to_dir(world, mount, parent_dir=parent_dir)
+
+    assert world.files(mount) == {}
+
+
+@pytest.mark.asyncio
+async def test_partial_metadata_overrides_keep_the_agent_values():
+    world = await build_world()
+    mount = await world.session_mount()
+    world.suffixes = ["v2"]
+
+    result = await _to_dir(
+        world, mount, metadata={"version": "2.0.0"}, parent_dir="out"
+    )
+
+    assert result.output_dir == "out/seo-assistant-v2"
+    assert result.version == "2.0.0"
+    with pytest.raises(TemplateExportInvalid):
+        await _to_dir(world, mount, metadata={"key": "Not A Key"})
