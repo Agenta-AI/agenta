@@ -152,6 +152,10 @@ const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
         name: "entityUi.buildKit.sendSessionMessageName",
         description: "entityUi.buildKit.sendSessionMessageDescription",
     },
+    set_wakeup: {
+        name: "entityUi.buildKit.setWakeupName",
+        description: "entityUi.buildKit.setWakeupDescription",
+    },
     wait_for_sessions: {
         name: "entityUi.buildKit.waitForSessionsName",
         description: "entityUi.buildKit.waitForSessionsDescription",

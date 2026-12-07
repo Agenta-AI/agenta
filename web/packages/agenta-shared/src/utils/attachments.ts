@@ -4,12 +4,22 @@
  * Walks an arbitrary payload, converts embedded base64 data URIs to object URLs,
  * and collects the file/image attachments it found along the way.
  */
-import {dataUriToObjectUrl, isBase64} from "./dataUri"
+import {
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isBase64,
+    resolveSafeAttachmentMimeType,
+} from "./dataUri"
 
 export interface FileAttachment {
     filename: string
     data: string
     format?: string
+    /**
+     * Effective MIME type derived from the payload's data URI header when present
+     * (normalized through the inert-type allowlist), or from `format` otherwise.
+     */
+    mimeType?: string
     size?: number | string
 }
 
@@ -119,20 +129,30 @@ export const sanitizeDataWithBlobUrls = <T = unknown>(
                 const sanitized = walk(value)
                 cloned[key] = sanitized
             })
-            const fileData = cloned.file_data ?? cloned.fileData
-            const fileId = cloned.file_id ?? cloned.fileId
             const filename = cloned.filename ?? cloned.name ?? cloned.file_name
             const format = cloned.format ?? cloned.file_format
             const size = cloned.size ?? cloned.file_size
-            const dataCandidate = typeof fileId === "string" && fileId ? fileId : fileData
+            // Read the candidate from the original node: the walk above has already
+            // replaced a base64 value with a blob URL, which hides the data URI's MIME type.
+            const rawNode = node as UnknownRecord
+            const fileId = rawNode.file_id ?? rawNode.fileId
+            const dataCandidate =
+                typeof fileId === "string" && fileId
+                    ? fileId
+                    : (rawNode.file_data ?? rawNode.fileData)
             if (typeof dataCandidate === "string" && dataCandidate.length) {
                 const shouldConvert = isBase64(dataCandidate)
                 const resolved = shouldConvert ? getOrCreateBlobUrl(dataCandidate) : dataCandidate
+                const declaredFormat = asOptionalString(format)
+                const effectiveMimeType = /^data:/i.test(dataCandidate)
+                    ? resolveSafeAttachmentMimeType(extractDataUriMimeType(dataCandidate))
+                    : declaredFormat
                 if (!seenFileData.has(resolved)) {
                     seenFileData.add(resolved)
                     fileAttachments.push({
                         filename: asOptionalString(filename) || "Document",
-                        format: asOptionalString(format),
+                        format: declaredFormat,
+                        mimeType: effectiveMimeType,
                         size: asOptionalSize(size),
                         data: resolved,
                     })

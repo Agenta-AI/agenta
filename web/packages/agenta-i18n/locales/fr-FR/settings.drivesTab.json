@@ -2,5 +2,7 @@
     "archiveTitle": "Archiver {{name}} ?",
     "archiveBody": "Les agents qui l’utilisent ne pourront plus ouvrir ses fichiers.",
     "archived": "Volume archivé",
-    "archiveFailed": "Impossible d’archiver le volume"
+    "archiveFailed": "Impossible d’archiver le volume",
+    "created": "Volume créé",
+    "saved": "Volume enregistré"
 }

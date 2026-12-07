@@ -7,6 +7,7 @@
     "backendNoAttachments": "This backend does not support attachments yet.",
     "cannotEditQueued": "This queued message cannot be edited.",
     "couldNotStartRecording": "Could not start recording.",
+    "dictationLanguageUnsupported": "Your browser can't dictate in this language. Choose another dictation language in Settings > Preferences.",
     "editAboutToRun": "This message is about to run and can't be edited.",
     "editFailed": "Your edit wasn't saved. Edit to try again.",
     "exceedsFileLimit": "exceeds the {{count}}-file limit",

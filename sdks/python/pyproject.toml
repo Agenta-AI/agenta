@@ -1,6 +1,6 @@
 [project]
 name = "agenta"
-version = "0.133.1"
+version = "0.133.3"
 description = "Agenta is the open-source workspace for your agents. Build agents through chat, improve them with feedback, and share them with your team."
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
@@ -35,7 +35,7 @@ dependencies = [
     "orjson>=3,<4",
     "python-jsonpath>=2,<3",
     "daytona>=0.197,<0.198",
-    "RestrictedPython>=8,<9",
+    "RestrictedPython>=8.4,<9",
 ]
 
 [project.optional-dependencies]

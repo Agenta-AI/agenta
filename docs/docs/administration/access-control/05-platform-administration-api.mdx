@@ -15,11 +15,12 @@ Admin endpoints are protected by a shared secret key. Before using the API, set 
 
 ```bash
 # In your deployment environment (e.g. docker-compose, Kubernetes, .env)
-AGENTA_AUTH_KEY=your-secure-secret-key
+# Use the output of: openssl rand -hex 32
+AGENTA_AUTH_KEY=<output of openssl rand -hex 32>
 ```
 
 :::warning
-The default value is `replace-me`. **You must change this before using admin endpoints in production.** Use a long, random string (e.g. 32+ characters generated with `openssl rand -hex 32`).
+`AGENTA_AUTH_KEY` has no default value. Example `.env` files ship the placeholder `replace-me`, and the API refuses to start while `AGENTA_AUTH_KEY` is unset or still `replace-me`. Generate a strong random value (for example with `openssl rand -hex 32`).
 :::
 
 ## Authentication

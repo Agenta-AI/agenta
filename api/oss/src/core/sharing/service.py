@@ -233,7 +233,9 @@ class SharingService(ResourcePolicyInterface):
             return None
         if (
             action == Permission.USE_MOUNTS
-            and _is_channel_turn(principal, context)
+            and await self._is_channel_turn_for_drive(
+                principal=principal, context=context, project_id=project_id
+            )
             and _binding_creator(principal) == policy.owner_user_id
             and await self._runs_private_agent_listing(
                 principal=principal,
@@ -244,6 +246,29 @@ class SharingService(ResourcePolicyInterface):
         ):
             return None
         return DecisionReason.RESOURCE_DENIED
+
+    async def _is_channel_turn_for_drive(
+        self,
+        *,
+        principal: PrincipalRef,
+        context: Optional[RunContext],
+        project_id: UUID,
+    ) -> bool:
+        """The binding's own channel turn, or a `schedule` run of the binding in its own
+        channel session. The session is the request's `run_session_id` claim: the
+        server signs it, and it names a session only when the run may run it."""
+
+        if _is_channel_turn(principal, context):
+            return True
+        access = get_request_access()
+        if access is None or access.principal != principal:
+            return False
+        return await self.is_own_channel_schedule_run(
+            principal=principal,
+            context=context,
+            project_id=project_id,
+            session_id=access.run_session_id,
+        )
 
     async def _runs_private_agent_listing(
         self,
@@ -706,6 +731,31 @@ class SharingService(ResourcePolicyInterface):
             project_id=project_id, session_id=session_id
         )
         return None if access is None else access.policy
+
+    async def is_own_channel_schedule_run(
+        self,
+        *,
+        principal: PrincipalRef,
+        context: Optional[RunContext],
+        project_id: UUID,
+        session_id: Optional[str],
+    ) -> bool:
+        """A `schedule` run of a channel binding in that binding's own channel session
+        (a wake-up, or a "still running" schedule, set from that channel). Rules A2 and
+        D2 check it as the binding's own channel turn. Reads the session through the
+        same cache as every access decision."""
+
+        if (
+            not session_id
+            or context is None
+            or context.origin != RunOrigin.SCHEDULE
+            or principal.kind != PrincipalKind.INSTALLATION
+        ):
+            return False
+        access = await self._session_access(
+            project_id=project_id, session_id=str(session_id)
+        )
+        return access is not None and access.channel_binding_id == principal.id
 
     async def session_grants(
         self,
