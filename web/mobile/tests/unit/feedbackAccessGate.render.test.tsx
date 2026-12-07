@@ -3,8 +3,9 @@
 import {act} from "react"
 
 import {buildTurnViewModels, createExecutedToolIdentityCache} from "@agenta/chat/model"
+import {queryClient as hostQueryClient} from "@agenta/shared/api"
 import {activeUserIdAtom, projectIdAtom, sessionAtom} from "@agenta/shared/state"
-import {QueryClient} from "@tanstack/react-query"
+import {QueryClientProvider} from "@tanstack/react-query"
 import type {UIMessage} from "ai"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -13,8 +14,6 @@ import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {TurnRow} from "@/features/chat/TurnRow"
-
-import {WithQueryClient} from "../support/queryClient"
 
 const access = vi.hoisted(() => ({checkPermissions: vi.fn()}))
 
@@ -29,9 +28,12 @@ vi.mock("@agenta/sdk/resources", async (original) => ({
 
 let root: ReturnType<typeof createRoot> | undefined
 let host: HTMLDivElement | undefined
+const client = hostQueryClient
+const defaults = hostQueryClient.getDefaultOptions()
 
 beforeEach(() => {
     access.checkPermissions.mockReset()
+    client.setDefaultOptions({...defaults, queries: {...defaults.queries, retry: false}})
 })
 
 afterEach(() => {
@@ -39,6 +41,9 @@ afterEach(() => {
     root = undefined
     host?.remove()
     host = undefined
+    // Clear the shared cache so one test's permission answer never carries into the next.
+    client.clear()
+    client.setDefaultOptions(defaults)
 })
 
 const renderSettledTurn = () => {
@@ -53,8 +58,7 @@ const renderSettledTurn = () => {
         executedFor: createExecutedToolIdentityCache(),
     })
     const store = createStore()
-    // A fresh client per render, so one test's permission answer never carries into the next.
-    store.set(queryClientAtom, new QueryClient({defaultOptions: {queries: {retry: false}}}))
+    store.set(queryClientAtom, client)
     store.set(activeUserIdAtom, "qa-user")
     store.set(projectIdAtom, "project-1")
     store.set(sessionAtom, true)
@@ -63,11 +67,11 @@ const renderSettledTurn = () => {
     root = createRoot(host)
     flushSync(() => {
         root!.render(
-            <WithQueryClient>
+            <QueryClientProvider client={client}>
                 <Provider store={store}>
                     <TurnRow turn={turn} sessionId="session-1" />
                 </Provider>
-            </WithQueryClient>,
+            </QueryClientProvider>,
         )
     })
     return host
