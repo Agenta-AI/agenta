@@ -319,6 +319,12 @@ export const BuilderPage = ({
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
     }
+    /** Opens the agent's tab in the pane on the right, with the pane open. */
+    const showAgent = async (agent: AgentRef) => {
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
     // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
     const store = useStore()
     const swapTo = (agentId: string) => {
@@ -353,7 +359,8 @@ export const BuilderPage = ({
     // The rows of a next steps block (design D7), one stable value for the chat.
     const nextSteps: NextStepsActions = {
         testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
-        openAgent: (agent) => swapTo(agent.id),
+        // Next to the chat, in the pane: the chat stays where it is.
+        openAgent: (agent) => void showAgent(agent),
         openAgentInNewTab: (agent) => openAgentTab(agent.id),
         openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
     }

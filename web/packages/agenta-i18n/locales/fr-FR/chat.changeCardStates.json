@@ -33,5 +33,14 @@
     "waiting": "En attente de l’agent",
     "createdSchedule": "Planification {{name}} créée",
     "createdTrigger": "Déclencheur {{name}} créé",
-    "wroteFile": "{{path}} écrit"
+    "wroteFile": "{{path}} écrit",
+    "saving": "Enregistrement",
+    "created": "Créé",
+    "updated": "Mis à jour",
+    "deniedShort": "Refusé",
+    "startedSession": "Session lancée de",
+    "openAgent": "Ouvrir l'agent",
+    "wroteVerb": "Écrit",
+    "createdScheduleVerb": "Planification créée",
+    "createdTriggerVerb": "Déclencheur créé"
 }

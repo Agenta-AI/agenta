@@ -25,5 +25,14 @@
     "waiting": "エージェントを待っています",
     "createdSchedule": "スケジュール {{name}} を作成しました",
     "createdTrigger": "トリガー {{name}} を作成しました",
-    "wroteFile": "{{path}} を書き込みました"
+    "wroteFile": "{{path}} を書き込みました",
+    "saving": "保存中",
+    "created": "作成済み",
+    "updated": "更新済み",
+    "deniedShort": "拒否済み",
+    "startedSession": "セッションを開始:",
+    "openAgent": "エージェントを開く",
+    "wroteVerb": "書き込み:",
+    "createdScheduleVerb": "スケジュール作成:",
+    "createdTriggerVerb": "トリガー作成:"
 }

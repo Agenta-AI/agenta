@@ -8,14 +8,18 @@
 import {createContext, useContext, useEffect, useState, type ReactNode} from "react"
 
 import {computeTextDiffLines} from "@agenta/editor/diff"
-import {useT} from "@agenta/i18n"
+import {useT, type CatalogKey, type TranslationValues} from "@agenta/i18n"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
+import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
 import chatPhoneDetailCatalog from "@agenta/i18n/catalogs/chat.phoneDetail"
+import {IconTile} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
 import {
     ArrowRight,
     Compass,
+    CaretRight,
     Cpu,
     FileText,
     Gear,
@@ -38,7 +42,7 @@ import type {
     ApprovalChangeSection,
 } from "../skin/types"
 
-const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
+export const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
     instructions: FileText,
     model: Cpu,
     skills: Compass,
@@ -112,7 +116,45 @@ export const groupChanges = (changes: ApprovalChange[]): ChangeBlock[] => {
             if (!block.risks.some((known) => known.message === risk.message)) block.risks.push(risk)
         }
     }
-    return blocks
+    return mergeValueRows(blocks)
+}
+
+const onlyValues = (block: ChangeBlock) =>
+    block.changes.every((change) => change.detail?.kind === "value_change")
+
+/**
+ * The model and its settings (the reasoning) read as one row: "claude-haiku-5-5 → default ·
+ * Reasoning low". Consecutive model blocks of plain values join under the first one's name.
+ */
+const mergeValueRows = (blocks: ChangeBlock[]): ChangeBlock[] => {
+    const merged: ChangeBlock[] = []
+    for (const block of blocks) {
+        const last = merged[merged.length - 1]
+        if (
+            last &&
+            last.section === "model" &&
+            block.section === "model" &&
+            last.path[0] === block.path[0] &&
+            onlyValues(last) &&
+            onlyValues(block)
+        ) {
+            merged[merged.length - 1] = {
+                ...last,
+                path: last.path.slice(0, 1),
+                changes: [...last.changes, ...block.changes],
+                risks: [
+                    ...last.risks,
+                    ...block.risks.filter(
+                        (risk) => !last.risks.some((known) => known.message === risk.message),
+                    ),
+                ],
+                fails: last.fails || block.fails,
+            }
+            continue
+        }
+        merged.push(block)
+    }
+    return merged
 }
 
 interface DiffRow {
@@ -168,16 +210,32 @@ export const diffRows = (
     return {full, short}
 }
 
-const DiffRows = ({rows, inset = "px-2"}: {rows: DiffRow[]; inset?: string}) => (
+/** A quiet diff: tinted text only, no row fill (a diff inside an opened row). */
+const QUIET_ADD_ROW = "text-success"
+const QUIET_DEL_ROW = "text-destructive"
+
+const DiffRows = ({
+    rows,
+    inset = "px-2",
+    quiet = false,
+}: {
+    rows: DiffRow[]
+    inset?: string
+    quiet?: boolean
+}) => (
     <>
         {rows.map((row, index) => (
             <div
                 key={index}
                 className={`flex ${inset} ${
                     row.type === "added"
-                        ? ADD_ROW
+                        ? quiet
+                            ? QUIET_ADD_ROW
+                            : ADD_ROW
                         : row.type === "removed"
-                          ? DEL_ROW
+                          ? quiet
+                              ? QUIET_DEL_ROW
+                              : DEL_ROW
                           : "text-muted-foreground"
                 }`}
             >
@@ -224,16 +282,16 @@ const TextDiff = ({
     return (
         <div className={`flex flex-col ${bleed ? "" : "gap-1"}`}>
             <div
-                className={`max-h-80 overflow-auto font-mono ${
+                className={`font-mono ${bleed ? "max-h-80 overflow-auto" : "overflow-x-auto"} ${
                     bleed
                         ? `border-0 border-y border-solid border-border-muted bg-[var(--ag-surface-raised)] py-1 text-meta ${
                               phone ? "leading-[1.7]" : "leading-[1.8]"
                           }`
-                        : "rounded-md border border-solid border-border-muted bg-secondary py-1 text-caption leading-[1.7]"
+                        : "rounded-md bg-secondary py-1.5 text-caption leading-[1.7]"
                 }`}
                 data-testid="change-diff"
             >
-                <DiffRows rows={shown} inset={bleed ? CARD_INSET : undefined} />
+                <DiffRows rows={shown} inset={bleed ? CARD_INSET : undefined} quiet={!bleed} />
             </div>
             {more ? (
                 <button
@@ -300,7 +358,7 @@ const ValueChange = ({detail}: {detail: Extract<ApprovalChangeDetail, {kind: "va
         {detail.label ? <span className="text-muted-foreground">{detail.label}</span> : null}
         {detail.old !== undefined ? (
             <span
-                className="whitespace-pre-wrap break-all font-mono text-destructive line-through"
+                className="whitespace-pre-wrap break-all font-mono text-muted-foreground"
                 data-testid="change-old"
             >
                 {detail.old}
@@ -315,7 +373,7 @@ const ValueChange = ({detail}: {detail: Extract<ApprovalChangeDetail, {kind: "va
         ) : null}
         {detail.new !== undefined ? (
             <span
-                className="whitespace-pre-wrap break-all font-mono text-success"
+                className="whitespace-pre-wrap break-all font-mono text-foreground"
                 data-testid="change-new"
             >
                 {detail.new}
@@ -324,32 +382,20 @@ const ValueChange = ({detail}: {detail: Extract<ApprovalChangeDetail, {kind: "va
     </div>
 )
 
-const Item = ({
-    detail,
-    section,
-}: {
-    detail: Extract<ApprovalChangeDetail, {kind: "item"}>
-    section: ApprovalChangeSection
-}) => {
+const Item = ({detail}: {detail: Extract<ApprovalChangeDetail, {kind: "item"}>}) => {
     const t = useT(chatChangeCardCatalog)
     const added = detail.change === "added"
-    const SectionIcon = SECTION_ICON[section]
     const note = added ? (detail.address ?? detail.description) : t("chat.changeCard.itemRemoved")
     return (
         <div className="flex min-w-0 flex-col gap-1" data-testid={`change-item-${detail.change}`}>
             <div className="flex min-w-0 items-center gap-2">
                 <span
                     aria-hidden
-                    className={`flex size-4 shrink-0 items-center justify-center rounded ${
-                        added ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
-                    }`}
+                    className={`flex shrink-0 items-center ${added ? "text-success" : "text-destructive"}`}
                 >
-                    {added ? <Plus size={11} /> : <X size={11} />}
+                    {added ? <Plus size={12} /> : <X size={12} />}
                 </span>
-                <SectionIcon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
-                <span className="truncate text-label font-medium text-foreground">
-                    {detail.name}
-                </span>
+                <span className="truncate text-label text-foreground">{detail.name}</span>
                 {note ? (
                     <span
                         className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
@@ -360,10 +406,10 @@ const Item = ({
                 ) : null}
             </div>
             {added && detail.address && detail.description ? (
-                <span className="pl-12 text-meta text-muted-foreground">{detail.description}</span>
+                <span className="pl-5 text-meta text-muted-foreground">{detail.description}</span>
             ) : null}
             {added && detail.files?.length ? (
-                <div className="flex flex-col gap-0.5 pl-12 text-meta">
+                <div className="flex flex-col gap-0.5 pl-5 text-meta">
                     {detail.files.map((file) => (
                         <span key={file.path} className="flex flex-wrap items-baseline gap-x-2">
                             <span className="font-mono text-foreground">{file.path}</span>
@@ -382,12 +428,10 @@ const Item = ({
 
 const Detail = ({
     detail,
-    section,
     screenTitle,
     bleed,
 }: {
     detail: ApprovalChangeDetail
-    section: ApprovalChangeSection
     /** The title of the change's full screen detail on a phone. */
     screenTitle: string
     bleed: boolean
@@ -404,7 +448,7 @@ const Detail = ({
         case "item":
             return (
                 <div className={bleed ? `${CARD_INSET} py-1.5` : ""}>
-                    <Item detail={detail} section={section} />
+                    <Item detail={detail} />
                 </div>
             )
         default:
@@ -436,7 +480,7 @@ const ChangeHeader = ({
                 <HeaderIcon size={small ? 12 : 14} />
             </span>
             <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-label font-semibold text-foreground">{title}</span>
+                <span className="truncate text-label font-medium text-foreground">{title}</span>
                 {joined ? (
                     <span
                         // 12 / 16, the canvas's secondary line.
@@ -507,7 +551,6 @@ export const Block = ({
                 <Detail
                     key={index}
                     detail={change.detail}
-                    section={change.section}
                     screenTitle={blockLabel(block)}
                     bleed={bleed}
                 />
@@ -526,79 +569,303 @@ export const removesOnly = (changes: ApprovalChange[]): boolean =>
     changes.length > 0 &&
     changes.every((change) => change.detail?.kind === "item" && change.detail.change === "removed")
 
+type Translate = (
+    key: CatalogKey<typeof chatChangeCardStatesCatalog> | CatalogKey<typeof chatChangeCardCatalog>,
+    values?: TranslationValues,
+) => string
+
+/** The short line a row shows beside its label: what the change does, in a few words. */
+export const blockSummary = (block: ChangeBlock, t: Translate): string | undefined => {
+    const detail = block.changes.find((change) => change.detail)?.detail
+    if (!detail) return undefined
+    switch (detail.kind) {
+        case "text_diff": {
+            const rows = diffRows(detail).full
+            const added = rows.filter((row) => row.type === "added").length
+            const removed = rows.filter((row) => row.type === "removed").length
+            const addedText = t("chat.changeCardStates.linesAdded", {count: added})
+            if (added && removed)
+                return t("chat.changeCardStates.linesAddedRemoved", {
+                    added: addedText,
+                    removed,
+                })
+            if (added) return addedText
+            if (removed) return t("chat.changeCardStates.linesRemoved", {count: removed})
+            return undefined
+        }
+        case "value_change": {
+            const value = (d: typeof detail) =>
+                d.old !== undefined && d.new !== undefined
+                    ? t("chat.changeCardStates.valueFromTo", {old: d.old, new: d.new})
+                    : d.new
+            // A merged row (the model and its reasoning): each later value names its field.
+            const rest = block.changes
+                .map((change) => change.detail)
+                .filter((d): d is typeof detail => d?.kind === "value_change" && d !== detail)
+                .map((d) => `${d.label} ${d.new ?? ""}`.trim())
+            return [value(detail), ...rest].filter(Boolean).join(" · ")
+        }
+        case "item":
+            if (detail.change === "removed") return t("chat.changeCard.itemRemoved")
+            if (detail.files?.length)
+                return t("chat.changeCardStates.filesCount", {count: detail.files.length})
+            return detail.address ?? detail.description
+        default:
+            return undefined
+    }
+}
+
+/**
+ * One change as a summary row: the section's icon, the label and a few words, and the caret on the
+ * right. On the desktop it opens in place to the change's full detail; on a phone it opens the
+ * detail full screen (M05).
+ */
+/** A row's label: the block's path, and the field a lone value change names (Model › Reasoning). */
+const rowLabel = (block: ChangeBlock): string => {
+    const values = block.changes.filter((change) => change.detail?.kind === "value_change")
+    const field =
+        values.length === 1 && values[0].detail?.kind === "value_change"
+            ? values[0].detail.label
+            : undefined
+    const last = block.path[block.path.length - 1]
+    return field && field !== last ? [...block.path, field].join(" › ") : blockLabel(block)
+}
+
+/** Whether opening the row shows more than its summary: a diff or an item, not a lone value. */
+const opensToMore = (block: ChangeBlock): boolean =>
+    block.changes.some(
+        (change) => change.detail?.kind === "text_diff" || change.detail?.kind === "item",
+    ) ||
+    // Plain values all read in the summary; other fields under one row still open.
+    (!(block.section === "model" && onlyValues(block)) &&
+        block.changes.filter((change) => change.detail?.kind === "value_change").length > 1)
+
+export const ChangeSummaryRow = ({
+    block,
+    defaultOpen = false,
+}: {
+    block: ChangeBlock
+    /** The card's only change: shown open. */
+    defaultOpen?: boolean
+}) => {
+    const t = useT(chatChangeCardStatesCatalog, chatChangeCardCatalog)
+    const tDetail = useT(chatPhoneDetailCatalog)
+    const phone = useIsPhone()
+    const [open, setOpen] = useState(defaultOpen && !phone)
+    // A move across the phone width closes the row rather than turning one view into the other.
+    useEffect(() => setOpen(defaultOpen && !phone), [phone])
+    const SectionIcon = SECTION_ICON[block.section]
+    const label = rowLabel(block)
+    const summary = blockSummary(block, t)
+    const inPlace = open && !phone
+    const rowCls = "flex min-h-control-sm w-full min-w-0 items-center gap-2 rounded-md px-2"
+    // A lone value reads whole in the summary: the row has nothing more to open.
+    if (!opensToMore(block)) {
+        return (
+            <div className="flex min-w-0 flex-col" data-testid="change-block-row">
+                <div className={rowCls}>
+                    <SectionIcon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
+                    <span className="shrink-0 truncate text-label text-foreground">{label}</span>
+                    <span
+                        className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
+                        title={summary}
+                    >
+                        {summary}
+                    </span>
+                </div>
+                {block.risks.map((risk) => (
+                    <div key={risk.message} className="pb-1 pl-7.5 pr-2">
+                        <RiskLine>{risk.message}</RiskLine>
+                    </div>
+                ))}
+            </div>
+        )
+    }
+    return (
+        <div className="flex min-w-0 flex-col" data-testid="change-block-row">
+            <button
+                type="button"
+                onClick={() => setOpen((value) => !value)}
+                aria-expanded={phone ? undefined : open}
+                className={`${rowCls} cursor-pointer border-0 bg-transparent text-left hover:bg-accent`}
+            >
+                <SectionIcon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
+                <span className="shrink-0 truncate text-label text-foreground">{label}</span>
+                <span
+                    className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
+                    title={summary}
+                >
+                    {summary}
+                </span>
+                <CaretRight
+                    size={12}
+                    aria-hidden
+                    className={`shrink-0 text-muted-foreground transition-transform ${
+                        inPlace ? "rotate-90" : ""
+                    }`}
+                />
+            </button>
+            {phone ? (
+                <Sheet open={open} onOpenChange={setOpen}>
+                    <SheetContent
+                        side="right"
+                        data-testid="change-phone-detail"
+                        className={PHONE_DETAIL_SHEET_CLASS}
+                        aria-describedby={undefined}
+                    >
+                        <PhoneScreenHeader
+                            title={
+                                <SheetTitle asChild className="font-semibold">
+                                    <span>{label}</span>
+                                </SheetTitle>
+                            }
+                            onBack={() => setOpen(false)}
+                            backTitle={tDetail("chat.phoneDetail.chat")}
+                        />
+                        <div className={PHONE_DETAIL_BODY_CLASS}>
+                            <InPhoneDetail.Provider value>
+                                <Block block={block} small={false} />
+                            </InPhoneDetail.Provider>
+                        </div>
+                    </SheetContent>
+                </Sheet>
+            ) : null}
+            {phone ? null : (
+                <HeightCollapse open={inPlace}>
+                    <div className="relative mb-2 mr-2 pl-7.5 pt-0.5 before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-border-muted before:content-['']">
+                        <BlockDetail block={block} />
+                    </div>
+                </HeightCollapse>
+            )}
+            {inPlace
+                ? null
+                : // A closed row still says its risk: "Approve all" never hides a warning line.
+                  block.risks.map((risk) => (
+                      <div key={risk.message} className="pb-1 pl-7.5 pr-2">
+                          <RiskLine>{risk.message}</RiskLine>
+                      </div>
+                  ))}
+        </div>
+    )
+}
+
+/** A block's detail with no header: what a summary row shows when it opens. */
+export const BlockDetail = ({block}: {block: ChangeBlock}) => (
+    <div className="flex min-w-0 flex-col gap-2">
+        {block.changes.map((change, index) =>
+            change.detail ? (
+                <Detail
+                    key={index}
+                    detail={change.detail}
+                    screenTitle={blockLabel(block)}
+                    bleed={false}
+                />
+            ) : null,
+        )}
+        {block.risks.map((risk) => (
+            <RiskLine key={risk.message}>{risk.message}</RiskLine>
+        ))}
+    </div>
+)
+
+/** The header every approval card shares: the Mark, the title and a meta line. */
+export const ApprovalHeader = ({
+    icon: HeaderIcon,
+    title,
+    meta,
+}: {
+    icon: Icon
+    title: string
+    meta?: string
+}) => (
+    <div className="flex min-w-0 items-center gap-3 px-3 pb-2 pt-3">
+        <IconTile size={24} aria-hidden>
+            <HeaderIcon />
+        </IconTile>
+        <div className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-label font-medium text-foreground" title={title}>
+                {title}
+            </span>
+            {meta ? (
+                <span className="truncate text-meta text-muted-foreground" title={meta}>
+                    {meta}
+                </span>
+            ) : null}
+        </div>
+    </div>
+)
+
+/** The scroll area under an approval header: rows from edge to edge, capped in height. */
+export const APPROVAL_BODY_CLASS =
+    "ag-scroll-quiet flex max-h-60 min-w-0 flex-col overflow-y-auto px-1"
+
 export const ChangeSections = ({
     changes,
     proposedValues,
     cannotApply,
     agentName,
     header,
-    sentence,
+    savesAs,
 }: {
     changes: ApprovalChange[]
     proposedValues?: boolean
     cannotApply?: boolean
-    /** The name of the agent the changes are for, for the header of a card with several. */
+    /** The name of the agent the changes are for. */
     agentName?: string
     /** The card's own header (`create_agent`); the changes then show under it. */
-    header?: {title: string; path: string[]}
-    /** The sentence a card with its own header shows as its detail. */
-    sentence?: string
+    header?: {title: string; path: string[]; note?: string}
+    /** The version the approval saves, for the header's meta line. */
+    savesAs?: number
 }) => {
     const t = useT(chatChangeCardCatalog)
+    const tStates = useT(chatChangeCardStatesCatalog)
     const blocks = groupChanges(changes)
-    // One block is the card: its header is the card's header. Its path starts at the section, as
-    // the C01 and M05 frames draw it.
-    const single = !header && blocks.length === 1
-    const cardHeader = header ? (
-        <ChangeHeader icon={Sparkle} title={header.title} path={header.path} />
-    ) : !single && blocks.length > 1 && agentName ? (
-        <ChangeHeader
-            icon={Sparkle}
-            title={t("chat.changeCard.changesTo", {count: blocks.length, agent: agentName})}
-        />
-    ) : null
-    // One block draws the C01 card: header, a diff band from edge to edge, the rest inset. Any
-    // other card keeps its parts inside the card's inset.
-    const notes = (
-        <>
-            {proposedValues ? (
-                <p className="m-0 text-meta text-muted-foreground" data-testid="change-proposed">
-                    {t("chat.changeCard.proposedValues")}
-                </p>
-            ) : null}
-            {cannotApply ? (
-                <p className="m-0 text-meta text-destructive" data-testid="change-cannot-apply">
-                    {t("chat.changeCard.cannotApply")}
-                </p>
-            ) : null}
-        </>
-    )
-    if (single) {
-        return (
-            <div className="flex min-w-0 flex-col" data-testid="change-sections">
-                <div className="flex max-h-105 min-w-0 flex-col overflow-y-auto">
-                    <Block block={blocks[0]} small={false} bleed />
-                </div>
-                {proposedValues || cannotApply ? (
-                    <div className={`flex flex-col gap-1 ${CARD_INSET} py-2`}>{notes}</div>
-                ) : null}
-            </div>
-        )
-    }
+    const created = header?.path[0]
+    const title = created
+        ? t("chat.changeCard.createNamed", {agent: created})
+        : agentName
+          ? t("chat.changeCard.updateNamed", {agent: agentName})
+          : (blocks[0]?.title ?? "")
+    const count = tStates("chat.changeCardStates.changesCount", {count: blocks.length})
+    const meta = created
+        ? [t("chat.changeCard.newAgent"), header?.note].filter(Boolean).join(" · ")
+        : [
+              count,
+              savesAs !== undefined ? t("chat.changeCard.savesAsLower", {version: savesAs}) : "",
+          ]
+              .filter(Boolean)
+              .join(" · ")
     return (
-        <div
-            className={`flex min-w-0 flex-col gap-3 ${CARD_INSET} pb-3 pt-2.5`}
-            data-testid="change-sections"
-        >
-            {cardHeader}
-            {header && sentence ? (
-                <p className="m-0 text-label leading-relaxed text-muted-foreground">{sentence}</p>
+        <div className="flex min-w-0 flex-col" data-testid="change-sections">
+            <ApprovalHeader icon={Sparkle} title={title} meta={meta} />
+            {proposedValues || cannotApply ? (
+                <div className="flex flex-col gap-1 px-3 pb-1.5">
+                    {proposedValues ? (
+                        <p
+                            className="m-0 text-meta text-muted-foreground"
+                            data-testid="change-proposed"
+                        >
+                            {t("chat.changeCard.proposedValues")}
+                        </p>
+                    ) : null}
+                    {cannotApply ? (
+                        <p
+                            className="m-0 text-meta text-destructive"
+                            data-testid="change-cannot-apply"
+                        >
+                            {t("chat.changeCard.cannotApply")}
+                        </p>
+                    ) : null}
+                </div>
             ) : null}
-            {notes}
             {blocks.length ? (
-                <div className="flex max-h-105 min-w-0 flex-col gap-3 overflow-y-auto">
+                <div className={APPROVAL_BODY_CLASS}>
                     {blocks.map((block, index) => (
-                        <Block key={`${block.path.join("›")}-${index}`} block={block} small />
+                        <ChangeSummaryRow
+                            key={`${block.path.join("›")}-${index}`}
+                            block={block}
+                            defaultOpen={blocks.length === 1}
+                        />
                     ))}
                 </div>
             ) : null}

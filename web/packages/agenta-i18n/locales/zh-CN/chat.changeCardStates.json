@@ -25,5 +25,14 @@
     "waiting": "正在等待 Agent",
     "createdSchedule": "已创建定时任务 {{name}}",
     "createdTrigger": "已创建触发器 {{name}}",
-    "wroteFile": "已写入 {{path}}"
+    "wroteFile": "已写入 {{path}}",
+    "saving": "正在保存",
+    "created": "已创建",
+    "updated": "已更新",
+    "deniedShort": "已拒绝",
+    "startedSession": "已启动会话:",
+    "openAgent": "打开 Agent",
+    "wroteVerb": "已写入",
+    "createdScheduleVerb": "已创建定时任务",
+    "createdTriggerVerb": "已创建触发器"
 }

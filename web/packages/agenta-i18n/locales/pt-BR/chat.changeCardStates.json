@@ -33,5 +33,14 @@
     "waiting": "Aguardando o agente",
     "createdSchedule": "Agendamento {{name}} criado",
     "createdTrigger": "Gatilho {{name}} criado",
-    "wroteFile": "{{path}} gravado"
+    "wroteFile": "{{path}} gravado",
+    "saving": "Salvando",
+    "created": "Criado",
+    "updated": "Atualizado",
+    "deniedShort": "Negado",
+    "startedSession": "Sessão iniciada de",
+    "openAgent": "Abrir agente",
+    "wroteVerb": "Gravado",
+    "createdScheduleVerb": "Agendamento criado",
+    "createdTriggerVerb": "Gatilho criado"
 }

@@ -36,6 +36,12 @@ import {
 } from "./chatMarkdownPlugins"
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
+import {
+    MENTION_TAG,
+    MentionElement,
+    rehypeResultMentions,
+    useResultMentions,
+} from "./resultMentions"
 
 /** Host-supplied renderer for a code span / relative href that may name an agent file. */
 export interface ChatMarkdownLinkResolver {
@@ -376,6 +382,8 @@ export const chatMarkdownComponents: Components = {
             {children}
         </ChatTableCell>
     ),
+    // The rehype plugin's wrapper around a result the answer names (R2).
+    ...({[MENTION_TAG]: MentionElement} as Components),
 }
 
 /** Streamdown's own list, plus one plugin BEFORE its harden gate; the prop replaces the defaults. */
@@ -555,6 +563,16 @@ const ChatMarkdown = ({
     const math = useLazyMarkdownPlugin(mathPlugin, needs.math)
     const code = useLazyMarkdownPlugin(codePlugin, needs.code)
     const plugins = useMemo(() => ({math, code}), [math, code])
+    // What this turn saved: the answer's first mention of each becomes its pill.
+    const mentions = useResultMentions()
+    const mentionKey = mentions.map((item) => `${item.id}=${item.text}`).join("|")
+    const rehypePlugins = useMemo(() => {
+        const base = httpsOnly ? MD_REHYPE_PLUGINS_HTTPS_ONLY : MD_REHYPE_PLUGINS
+        if (!mentionKey) return base
+        const list = mentions.map(({id, text}) => ({id, text}))
+        return [...base, [rehypeResultMentions, {mentions: list}]] as typeof base
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the mentions' words
+    }, [httpsOnly, mentionKey])
     return (
         <LinkResolverContext.Provider value={useLinkResolver ?? null}>
             <FollowUpClaimsContext.Provider value={claims}>
@@ -563,11 +581,11 @@ const ChatMarkdown = ({
                         .filter(Boolean)
                         .join(" ")}
                     components={chatMarkdownComponents}
-                    rehypePlugins={httpsOnly ? MD_REHYPE_PLUGINS_HTTPS_ONLY : MD_REHYPE_PLUGINS}
+                    rehypePlugins={rehypePlugins}
                     plugins={plugins}
                     // Finished blocks are memoized on their text, so a plugin that lands after
                     // them only takes effect on a new tree.
-                    key={`${Boolean(math)}:${Boolean(code)}`}
+                    key={`${Boolean(math)}:${Boolean(code)}:${mentionKey}`}
                     controls={MD_CONTROLS}
                     icons={icons}
                     shikiTheme={SHIKI_THEMES}

@@ -91,7 +91,15 @@ export const describeCreateAgent = (
         sentence: `${create} ${audience}`,
         items,
         agentName: name,
-        header: {title: tCard("chat.changeCard.titleCreateAgent"), path: [name]},
+        header: {
+            title: tCard("chat.changeCard.titleCreateAgent"),
+            path: [name],
+            note: tCard(
+                stringField(input, "visibility") === "project"
+                    ? "chat.changeCard.visibleToProject"
+                    : "chat.changeCard.visibleToYou",
+            ),
+        },
         changes: described.changes,
         // Nothing to label when the new agent has no operations.
         proposedValues: described.proposedValues && described.changes.length > 0,

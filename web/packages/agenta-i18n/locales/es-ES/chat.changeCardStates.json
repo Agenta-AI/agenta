@@ -33,5 +33,14 @@
     "waiting": "Esperando al agente",
     "createdSchedule": "Se creó la programación {{name}}",
     "createdTrigger": "Se creó el disparador {{name}}",
-    "wroteFile": "Se escribió {{path}}"
+    "wroteFile": "Se escribió {{path}}",
+    "saving": "Guardando",
+    "created": "Creado",
+    "updated": "Actualizado",
+    "deniedShort": "Rechazado",
+    "startedSession": "Sesión iniciada de",
+    "openAgent": "Abrir agente",
+    "wroteVerb": "Se escribió",
+    "createdScheduleVerb": "Programación creada",
+    "createdTriggerVerb": "Disparador creado"
 }

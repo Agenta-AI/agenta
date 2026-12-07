@@ -168,7 +168,7 @@ export interface ApprovalPreview {
      * their names. */
     driveRefs?: string[]
     /** The card's own header, for a call that is more than its changes (`create_agent`). */
-    header?: {title: string; path: string[]}
+    header?: {title: string; path: string[]; note?: string}
     /**
      * The revision the change is made on: from the server preview, else the call's
      * `base_revision_id`. The host reads its version and the agent's latest version.
