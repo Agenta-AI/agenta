@@ -248,6 +248,7 @@ from oss.src.core.embeds.exceptions import (
     EmbedReferenceInconsistentError,
     NonEmbeddableWorkflowReferenceError,
 )
+from oss.src.core.embeds.service import _artifact_id_of, embedded_agent_visible
 from oss.src.core.embeds.utils import (
     create_universal_resolver,
     AG_EMBED_KEY,
@@ -930,9 +931,20 @@ class WorkflowsService:
         skills = agent.get("skills") if agent else None
         if not isinstance(skills, list) or not any(map(_unnamed_skill_ref, skills)):
             return data
+
+        async def entity_visible(entity: Any) -> bool:
+            artifact_id = _artifact_id_of(entity)
+            if artifact_id is None:
+                return True
+            return await embedded_agent_visible(
+                project_id=project_id, artifact_id=artifact_id
+            )
+
+        # The committer may label a reference only with a skill they may read.
         resolve = create_universal_resolver(
             project_id=project_id,
             include_archived=True,
+            entity_visible=entity_visible,
             workflows_service=self,
         )
         filled = []
