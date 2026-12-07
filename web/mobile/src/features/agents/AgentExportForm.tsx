@@ -190,7 +190,17 @@ export const AgentExportForm = ({
                             limit: formatExportSize(limits.max_total_bytes),
                         })}
                     </span>
-                    {budget.over ? (
+                    {budget.instructionsTooLarge ? (
+                        <span
+                            data-testid="export-instructions-too-large"
+                            className="text-meta text-warning"
+                        >
+                            {t("agents.export.instructionsTooLarge", {
+                                limit: formatExportSize(limits.max_file_bytes),
+                            })}
+                        </span>
+                    ) : null}
+                    {budget.over && !budget.instructionsTooLarge ? (
                         <span data-testid="export-over-limit" className="text-meta text-warning">
                             {t("agents.export.overLimit", {
                                 max: limits.max_files,

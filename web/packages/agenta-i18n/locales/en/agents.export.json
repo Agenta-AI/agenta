@@ -48,5 +48,6 @@
     "errorNotFound": "This agent does not exist, or you cannot see it.",
     "errorForbidden": "You do not have access to export this agent.",
     "errorInvalidRequest": "The package details are not valid. Check the fields and try again.",
-    "errorUnexpected": "Something went wrong. Try again."
+    "errorUnexpected": "Something went wrong. Try again.",
+    "instructionsTooLarge": "The instructions are larger than the {{limit}} per-file limit. Shorten them or uncheck Include instructions."
 }

@@ -24,6 +24,9 @@ import {agentExportPreviewQueryAtomFamily, type AgentExportRequest} from "./agen
 import {AgentExportError} from "./states/AgentExportError"
 import {AgentExportSkeleton} from "./states/AgentExportSkeleton"
 
+/** What the Builder's page context calls the agent; English on purpose, the model reads it. */
+const BUILDER_AGENT_LABEL = "Selected agent"
+
 /**
  * Export agent: a preview of the package, the parts and files to put in it, then a `.zip` download
  * or a hand-off to the Builder, which prepares a shareable template from the same choices.
@@ -88,7 +91,8 @@ export const AgentExportModal = ({
             chatId: newBuilderSessionId(),
             text,
             executionText: withContextLine(
-                agentPageContext({id: request.agentId, name: request.name}, false),
+                // A fixed label: the agent's name is editable, so it stays out of the model text.
+                agentPageContext({id: request.agentId, name: BUILDER_AGENT_LABEL}, false),
                 executionText,
             ),
             agent: {id: request.agentId},

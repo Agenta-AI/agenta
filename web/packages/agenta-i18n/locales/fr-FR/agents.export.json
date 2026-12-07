@@ -51,5 +51,6 @@
     "errorNotFound": "Cet agent n’existe pas, ou vous ne pouvez pas le voir.",
     "errorForbidden": "Vous n’avez pas l’accès pour exporter cet agent.",
     "errorInvalidRequest": "Les détails du paquet ne sont pas valides. Vérifiez les champs, puis réessayez.",
-    "errorUnexpected": "Une erreur s’est produite. Réessayez."
+    "errorUnexpected": "Une erreur s’est produite. Réessayez.",
+    "instructionsTooLarge": "Les instructions dépassent la limite de {{limit}} par fichier. Raccourcissez-les ou décochez Inclure les instructions."
 }

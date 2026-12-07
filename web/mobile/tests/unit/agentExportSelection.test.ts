@@ -138,8 +138,10 @@ describe("the package budget", () => {
     it("counts the instructions, the checked skills and the checked agent files", () => {
         const choices = {...initialChoices(preview), files: new Set(["guides/tone.md"])}
         expect(packageBudget(choices, preview, entries)).toEqual({
-            files: 1 + 2 + 1 + 1,
+            // plugin.json, agents.json and AGENTS.md, mcp.json, the skills' 2 + 1 files, one file.
+            files: 3 + 1 + 3 + 1,
             bytes: instructionBytes + 2048 + 512 + 900,
+            instructionsTooLarge: false,
             over: false,
         })
     })
@@ -166,6 +168,72 @@ describe("the package budget", () => {
     it("is over the limit on the file count too", () => {
         const tight = {...preview, limits: {...preview.limits, max_files: 3}}
         expect(packageBudget(initialChoices(tight), tight, entries).over).toBe(true)
+    })
+
+    describe("at the 256-file limit", () => {
+        // No skills; `count` one-byte agent files.
+        const sized = (count: number) => {
+            const agentFiles = Array.from({length: count}, (_, i) => ({
+                path: `notes/n${i}.md`,
+                is_folder: false,
+                size: 1,
+                is_selectable: true,
+                reason: null,
+            }))
+            const base = {
+                ...preview,
+                contents: {...preview.contents, skills: [], agent_files: agentFiles},
+                limits: {...preview.limits, max_files: 256},
+            }
+            const tree = buildExportFileTree(agentFiles)
+            const choices = (instructions: boolean, mcp: boolean) => ({
+                ...initialChoices(base),
+                includeInstructions: instructions,
+                mcpServers: new Set(mcp ? ["docs-mcp"] : []),
+                files: new Set(agentFiles.map((file) => file.path)),
+            })
+            return (instructions: boolean, mcp: boolean) =>
+                packageBudget(choices(instructions, mcp), base, tree.entries)
+        }
+
+        it("allows 253 files with instructions checked: 3 written files make 256", () => {
+            const budget = sized(253)(true, false)
+            expect(budget.files).toBe(256)
+            expect(budget.over).toBe(false)
+            expect(sized(254)(true, false).over).toBe(true)
+        })
+
+        it("still counts the empty instructions file when instructions are unchecked", () => {
+            expect(sized(253)(false, false).files).toBe(256)
+            expect(sized(254)(false, false).over).toBe(true)
+        })
+
+        it("adds mcp.json when an MCP server is checked", () => {
+            expect(sized(253)(true, true).files).toBe(257)
+            expect(sized(253)(true, true).over).toBe(true)
+            expect(sized(252)(true, true).over).toBe(false)
+        })
+    })
+
+    it("flags instructions over the per-file limit even when the total fits", () => {
+        const big = {
+            ...preview,
+            contents: {
+                ...preview.contents,
+                instructions: {
+                    ...preview.contents.instructions,
+                    content: "a".repeat(preview.limits.max_file_bytes + 1),
+                },
+                skills: [],
+            },
+            limits: {...preview.limits, max_total_bytes: 4 * 1024 * 1024},
+        }
+        const budget = packageBudget(initialChoices(big), big, entries)
+        expect(budget.bytes).toBeLessThan(big.limits.max_total_bytes)
+        expect(budget.instructionsTooLarge).toBe(true)
+        expect(budget.over).toBe(true)
+        const without = {...initialChoices(big), includeInstructions: false}
+        expect(packageBudget(without, big, entries).over).toBe(false)
     })
 })
 

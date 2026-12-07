@@ -16,9 +16,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  */
 export const exportErrorText = (error: unknown): ExportErrorText => {
     if (!isRecord(error)) return {kind: "unexpected"}
-    const {status, code, message} = error
-    if (typeof code === "string" && PEOPLE_WORDED_CODES.has(code) && typeof message === "string")
-        return {kind: "server", message}
+    const {status, code, serverMessage} = error
+    if (typeof code === "string" && PEOPLE_WORDED_CODES.has(code)) {
+        // Only the body's own sentence; a refusal without one gets the fixed validation sentence.
+        if (typeof serverMessage === "string" && serverMessage.trim())
+            return {kind: "server", message: serverMessage}
+        return {kind: "invalidRequest"}
+    }
     if (status === 404) return {kind: "notFound"}
     if (status === 403) return {kind: "forbidden"}
     if (status === 422) return {kind: "invalidRequest"}

@@ -106,26 +106,34 @@ export const toggleLeaves = (leaves: string[], checked: ReadonlySet<string>): Se
 export interface PackageBudget {
     files: number
     bytes: number
+    /** The checked instructions alone pass the per-file limit. */
+    instructionsTooLarge: boolean
     over: boolean
 }
+
+/** plugin.json, ai.agenta/agents.json and the instructions file (empty when not included). */
+const ALWAYS_WRITTEN_FILES = 3
 
 const utf8 = new TextEncoder()
 
 /**
- * Counts what the server counts before it reads agent files: the instructions (UTF-8 bytes), the
- * checked skills' files, then the checked agent files. Generated files (plugin.json and the like)
- * are not known here, so the server stays the final check.
+ * Counts what the server writes: the three files every package has, mcp.json when an MCP server
+ * is checked, the checked skills' files and the checked agent files. Bytes are the instructions
+ * (UTF-8, when included), the skills and the agent files; the server stays the final check.
  */
 export const packageBudget = (
     choices: AgentExportChoices,
     preview: AgentTemplateExportPreviewResult,
     entries: ReadonlyMap<string, AgentTemplateExportFileEntry>,
 ): PackageBudget => {
-    let files = 0
+    const {limits} = preview
+    let files = ALWAYS_WRITTEN_FILES + (choices.mcpServers.size > 0 ? 1 : 0)
     let bytes = 0
+    let instructionsTooLarge = false
     if (choices.includeInstructions) {
-        files += 1
-        bytes += utf8.encode(preview.contents.instructions.content).length
+        const size = utf8.encode(preview.contents.instructions.content).length
+        bytes += size
+        instructionsTooLarge = size > limits.max_file_bytes
     }
     for (const skill of preview.contents.skills) {
         if (!choices.skills.has(skill.name)) continue
@@ -136,8 +144,12 @@ export const packageBudget = (
         files += 1
         bytes += entries.get(path)?.size ?? 0
     }
-    const {limits} = preview
-    return {files, bytes, over: files > limits.max_files || bytes > limits.max_total_bytes}
+    return {
+        files,
+        bytes,
+        instructionsTooLarge,
+        over: instructionsTooLarge || files > limits.max_files || bytes > limits.max_total_bytes,
+    }
 }
 
 /** Where each possible secret shows in the modal. */

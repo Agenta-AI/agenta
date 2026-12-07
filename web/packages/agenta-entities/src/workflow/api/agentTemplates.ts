@@ -278,23 +278,28 @@ export class AgentTemplateExportError extends Error {
     readonly status: number | null
     readonly code: string | null
     readonly details: Record<string, unknown>
+    /** The response body's own sentence; null when the body had none (an HTML page, a trace). */
+    readonly serverMessage: string | null
 
     constructor({
         message,
         status,
         code,
         details,
+        serverMessage = null,
     }: {
         message: string
         status: number | null
         code: string | null
         details?: Record<string, unknown>
+        serverMessage?: string | null
     }) {
         super(message)
         this.name = "AgentTemplateExportError"
         this.status = status
         this.code = code
         this.details = details ?? {}
+        this.serverMessage = serverMessage
     }
 }
 
@@ -344,8 +349,10 @@ export const toAgentTemplateExportError = async (
         body = error.body
     }
     const fallback = error instanceof Error && error.message ? error.message : String(error)
+    const serverMessage = bodyMessage(body)
     return new AgentTemplateExportError({
-        message: bodyMessage(body) ?? fallback,
+        message: serverMessage ?? fallback,
+        serverMessage,
         status,
         code: isRecord(body) && typeof body.code === "string" ? body.code : null,
         details: isRecord(body) && isRecord(body.details) ? body.details : undefined,

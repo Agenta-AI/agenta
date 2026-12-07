@@ -51,5 +51,6 @@
     "errorNotFound": "Este agente não existe ou você não pode vê-lo.",
     "errorForbidden": "Você não tem acesso para exportar este agente.",
     "errorInvalidRequest": "Os detalhes do pacote não são válidos. Confira os campos e tente de novo.",
-    "errorUnexpected": "Algo deu errado. Tente de novo."
+    "errorUnexpected": "Algo deu errado. Tente de novo.",
+    "instructionsTooLarge": "As instruções passam do limite de {{limit}} por arquivo. Encurte-as ou desmarque Incluir instruções."
 }

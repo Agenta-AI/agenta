@@ -216,6 +216,23 @@ describe("exportAgentTemplate", () => {
         expect(error.code).toBe("template_export_invalid")
         expect(error.message).toBe(body.message)
         expect(error.details).toEqual({path: "guides"})
+        expect(error.serverMessage).toBe(body.message)
+    })
+
+    it("keeps no server sentence when the refusal body has none", async () => {
+        axiosPostMock.mockRejectedValue(
+            Object.assign(new Error("Request failed: Traceback (most recent call last)"), {
+                response: {
+                    status: 422,
+                    data: new Blob([JSON.stringify({code: "template_export_invalid"})]),
+                },
+            }),
+        )
+
+        const error = await exportAgentTemplate("project-1", request).catch((e) => e)
+
+        expect(error.code).toBe("template_export_invalid")
+        expect(error.serverMessage).toBeNull()
     })
 
     it("joins FastAPI validation messages", async () => {

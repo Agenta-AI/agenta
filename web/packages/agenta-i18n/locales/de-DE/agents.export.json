@@ -48,5 +48,6 @@
     "errorNotFound": "Dieser Agent existiert nicht, oder Sie können ihn nicht sehen.",
     "errorForbidden": "Sie haben keinen Zugriff, um diesen Agent zu exportieren.",
     "errorInvalidRequest": "Die Paketdetails sind ungültig. Prüfen Sie die Felder und versuchen Sie es erneut.",
-    "errorUnexpected": "Etwas ist schiefgelaufen. Versuchen Sie es erneut."
+    "errorUnexpected": "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
+    "instructionsTooLarge": "Die Anweisungen sind größer als das Limit von {{limit}} pro Datei. Kürzen Sie sie oder entfernen Sie das Häkchen bei „Anweisungen einschließen“."
 }
