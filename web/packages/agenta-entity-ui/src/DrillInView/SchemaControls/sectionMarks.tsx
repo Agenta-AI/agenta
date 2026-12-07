@@ -11,6 +11,7 @@ import {createContext, useContext} from "react"
 
 import type {AgentTemplateSectionDescriptor} from "./agentTemplate/AgentTemplateSectionList"
 import type {PanelSectionKey} from "./agentTemplate/sectionChanges"
+import {SectionTitleBadge} from "./agentTemplate/SectionTitleBadge"
 
 /**
  * The panel's section keys: its accordion keys and Secrets (`PanelSectionKey` leaves Secrets out,
@@ -27,11 +28,9 @@ export interface SectionMarks {
 
 export const SectionMarksContext = createContext<SectionMarks | null>(null)
 
+// The same badge as "Needs setup", in the info tone.
 const Mark = ({label}: {label: string}) => (
-    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-normal text-info">
-        <span aria-hidden className="size-2 rounded-round bg-info" />
-        {label}
-    </span>
+    <SectionTitleBadge label={label} tone="info" className="shrink-0" />
 )
 
 /**
