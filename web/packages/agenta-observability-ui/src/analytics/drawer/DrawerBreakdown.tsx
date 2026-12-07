@@ -16,8 +16,8 @@ import {
     type AnalyticsWindow,
 } from "@agenta/observability/analytics"
 import {Segmented} from "@agenta/ui/composed"
-import {cn} from "@agenta/ui/ui"
-import {CaretRight} from "@phosphor-icons/react"
+import {Button, cn} from "@agenta/ui/ui"
+import {CaretRight, WarningCircle} from "@phosphor-icons/react"
 
 import {SERIES_COLORS, analyticsColor} from "../colors"
 import {unitLabel} from "../labels"
@@ -44,8 +44,9 @@ interface RunRow {
     label: string
     runs: number
     failed: number
-    cost: number
-    tokens: number
+    /** Null when the split failed: unknown, not zero. */
+    cost: number | null
+    tokens: number | null
 }
 
 const RUN_COLUMNS = [
@@ -67,7 +68,7 @@ const rowValue = (row: RunRow, metric: AnalyticsMetric): number | null => {
         case "cost":
             return row.cost
         case "avgcost":
-            return row.runs ? row.cost / row.runs : null
+            return row.runs && row.cost !== null ? row.cost / row.runs : null
         default:
             return row.cost
     }
@@ -139,6 +140,8 @@ const RunTable = ({
     const top = useMemo(() => order.slice(0, limit), [order, limit])
     const split = useAnalyticsSplit(dim, top, window, filters, true, focus)
     const totals = data.overview.totals
+    // A failed split leaves every key without cost and tokens; zeros would hand it all to "Other".
+    const splitFailed = Boolean(split.status.error)
 
     const rows = useMemo<RunRow[]>(() => {
         const out: RunRow[] = top.map((key) => ({
@@ -146,8 +149,8 @@ const RunTable = ({
             label: dim === "agent" ? agentName(key) : key,
             runs: sum(runs[key] ?? []),
             failed: sum(failed[key] ?? []),
-            cost: sum(split.cost[key] ?? []),
-            tokens: sum(split.tokens[key] ?? []),
+            cost: splitFailed ? null : sum(split.cost[key] ?? []),
+            tokens: splitFailed ? null : sum(split.tokens[key] ?? []),
         }))
         const rest = {
             key: OTHER,
@@ -157,8 +160,10 @@ const RunTable = ({
                     : t("observabilityUi.analytics.unattributed"),
             runs: totals.runs - sum(out.map((r) => r.runs)),
             failed: totals.failed - sum(out.map((r) => r.failed)),
-            cost: Math.max(0, totals.cost - sum(out.map((r) => r.cost))),
-            tokens: Math.max(0, totals.tokens - sum(out.map((r) => r.tokens))),
+            cost: splitFailed ? null : Math.max(0, totals.cost - sum(out.map((r) => r.cost ?? 0))),
+            tokens: splitFailed
+                ? null
+                : Math.max(0, totals.tokens - sum(out.map((r) => r.tokens ?? 0))),
         }
         if (rest.runs > 0) out.push(rest)
         return out
@@ -168,6 +173,7 @@ const RunTable = ({
         order.length,
         runs,
         failed,
+        splitFailed,
         split.cost,
         split.tokens,
         totals,
@@ -228,7 +234,8 @@ const RunTable = ({
                 {sorted.map((row, i) => {
                     const drillable =
                         row.key !== OTHER && !(focus?.dim === dim && focus.key === row.key)
-                    const share = shareTotal ? (rowValue(row, shareKey) ?? 0) / shareTotal : 0
+                    const shareValue = rowValue(row, shareKey)
+                    const share = shareTotal ? (shareValue ?? 0) / shareTotal : 0
                     const rate = successRate(row.runs, row.failed)
                     return (
                         <button
@@ -268,14 +275,14 @@ const RunTable = ({
                                 {formatMetric("success", rate)}
                             </span>
                             <span className="text-right tabular-nums">
-                                {formatCompact(row.tokens)}
+                                {row.tokens === null ? "—" : formatCompact(row.tokens)}
                             </span>
                             <span className="text-right tabular-nums">{formatMoney(row.cost)}</span>
                             <span className="text-right tabular-nums">
-                                {formatMoney(row.runs ? row.cost / row.runs : null)}
+                                {formatMoney(rowValue(row, "avgcost"))}
                             </span>
                             <span className="text-right text-muted-foreground tabular-nums">
-                                {Math.round(share * 100)}%
+                                {shareValue === null ? "—" : `${Math.round(share * 100)}%`}
                             </span>
                             <span className="text-muted-foreground">
                                 {drillable ? <CaretRight size={12} /> : null}
@@ -284,6 +291,14 @@ const RunTable = ({
                     )
                 })}
             </div>
+            {splitFailed ? (
+                <div className="mt-2 flex items-center gap-2 text-muted-foreground">
+                    <WarningCircle size={14} />
+                    <Button variant="outline" size="xs" onClick={split.status.refetch}>
+                        {t("observabilityUi.analytics.retry")}
+                    </Button>
+                </div>
+            ) : null}
             {order.length > LIMIT ? (
                 <button
                     type="button"
