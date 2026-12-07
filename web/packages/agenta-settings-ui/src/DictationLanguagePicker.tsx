@@ -1,4 +1,4 @@
-import {formatLocale, useT} from "@agenta/i18n"
+import {activeLanguageAtom, useT} from "@agenta/i18n"
 import settingsPreferencesCatalog from "@agenta/i18n/catalogs/settings.preferences"
 import {
     browserDictationLanguage,
@@ -6,7 +6,7 @@ import {
     dictationLanguageAtom,
 } from "@agenta/shared/state"
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@agenta/ui/ui"
-import {useAtom} from "jotai"
+import {useAtom, useAtomValue} from "jotai"
 
 import {SettingsSection} from "./shared/SettingsSection"
 
@@ -14,8 +14,8 @@ import {SettingsSection} from "./shared/SettingsSection"
 const BROWSER_DEFAULT = "browser"
 
 /** Names a locale ("English (India)") in the UI language, so the list needs no translation. */
-const localeNamer = (): ((code: string) => string) => {
-    const names = new Intl.DisplayNames(formatLocale(), {type: "language"})
+const localeNamer = (uiLanguage: string): ((code: string) => string) => {
+    const names = new Intl.DisplayNames(uiLanguage, {type: "language"})
     return (code) => {
         try {
             return names.of(code) ?? code
@@ -28,7 +28,7 @@ const localeNamer = (): ((code: string) => string) => {
 export const DictationLanguagePicker = () => {
     const t = useT(settingsPreferencesCatalog)
     const [dictationLanguage, setDictationLanguage] = useAtom(dictationLanguageAtom)
-    const localeName = localeNamer()
+    const localeName = localeNamer(useAtomValue(activeLanguageAtom))
     const label = (value: string) =>
         value === BROWSER_DEFAULT
             ? t("settings.preferences.dictationBrowserLanguage", {
