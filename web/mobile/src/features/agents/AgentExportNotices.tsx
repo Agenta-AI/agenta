@@ -19,6 +19,7 @@ export const AgentExportNotices = ({
     /** Matches the modal has no row for. */
     unplaced: readonly AgentTemplateExportPossibleSecret[]
     scanIncomplete: boolean
+    /** The server's own sentence for what went unscanned; shown as is when present. */
     note: string | null
 }) => {
     const t = useT(agentsExport)
@@ -44,7 +45,7 @@ export const AgentExportNotices = ({
                     showIcon
                     data-testid="export-scan-incomplete"
                     message={t("agents.export.scanIncomplete")}
-                    description={note ?? t("agents.export.scanIncompleteBody")}
+                    description={note?.trim() ? note : t("agents.export.scanIncompleteBody")}
                 />
             ) : null}
         </>

@@ -229,6 +229,7 @@ const exportPreviewSchema = z.object({
                     "connection",
                     "skill",
                     "agent_files",
+                    "tool",
                 ]),
                 name: z.string(),
                 reason: z.string(),

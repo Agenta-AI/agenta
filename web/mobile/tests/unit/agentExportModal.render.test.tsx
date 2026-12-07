@@ -209,6 +209,19 @@ describe("AgentExportModal", () => {
         ).toBeTruthy()
     })
 
+    it("falls back to its own scan sentence when the server sends no note", async () => {
+        api.preview
+            .mockReset()
+            .mockResolvedValue({...exportPreviewFixture(), possible_secrets_note: ""})
+        await renderModal()
+        const note = screen.getByTestId("export-scan-incomplete")
+        expect(
+            within(note).getByText(
+                "Some agent files were not checked because the preview limit was reached.",
+            ),
+        ).toBeTruthy()
+    })
+
     it("keeps the modal open with the server's sentence on a 422", async () => {
         api.exportZip.mockReset().mockRejectedValue(
             Object.assign(new Error("Agent file 'guides' is a folder; select files only."), {

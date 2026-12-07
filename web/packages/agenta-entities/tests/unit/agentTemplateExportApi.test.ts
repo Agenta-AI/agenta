@@ -62,6 +62,21 @@ describe("previewAgentTemplateExport", () => {
         expect(preview.contents.instructions.is_included_by_default).toBe(true)
     })
 
+    it("accepts a left-out tool", async () => {
+        previewMock.mockResolvedValue({
+            ...minimalPreview,
+            excluded: [
+                {kind: "tool", name: "browser", reason: "Platform tools stay with the project."},
+            ],
+        })
+
+        const preview = await previewAgentTemplateExport("project-1", "agent-1")
+
+        expect(preview.excluded).toEqual([
+            {kind: "tool", name: "browser", reason: "Platform tools stay with the project."},
+        ])
+    })
+
     it("turns a Fern error into a structured export error", async () => {
         previewMock.mockRejectedValue(
             Object.assign(new Error("Status 404"), {
