@@ -11,6 +11,7 @@ import {defaultIntegrationPermissions, mergeToolPermission} from "../integration
 import {
     addGatewayConnectionAccount,
     buildIntegrationRows,
+    clampGatewayPermissions,
     findGatewayConnectionIndex,
     integrationRowsOf,
     parseGatewayConnection,
@@ -55,7 +56,8 @@ export function useAgentTools({
     /**
      * Add an integration, or point the entry `target` names at another connection. Either way it
      * is ONE write to ONE entry. A swap keeps the policy the author already set and changes the
-     * connection slug alone. A second account of an integration is {@link addIntegrationAccount}.
+     * connection slug, with the policy kept within the container's limit: the swap changes the
+     * entry, so the builder checks its permissions again. A second account of an integration is {@link addIntegrationAccount}.
      */
     const setIntegrationConnection = useCallback(
         (target: GatewayConnectionTarget, connectionSlug: string) => {
@@ -65,8 +67,9 @@ export function useAgentTools({
                 upsertGatewayConnection(tools, {
                     ...target,
                     connection: connectionSlug,
-                    permissions:
-                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
+                    permissions: existing?.permissions
+                        ? clampGatewayPermissions(existing.permissions, allowedPermissions)
+                        : defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
@@ -132,8 +135,9 @@ export function useAgentTools({
                     ...target,
                     connection: "",
                     accountSource: "user",
-                    permissions:
-                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
+                    permissions: existing?.permissions
+                        ? clampGatewayPermissions(existing.permissions, allowedPermissions)
+                        : defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
