@@ -13,9 +13,30 @@
 .pa .acts .b1 svg {
   display: block;
 }
+.pa .pp-tag {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  height: 22px;
+  padding: 0 8px;
+}
 .pa .pp-tag.bad {
   background: var(--pp-bad-bg);
   color: var(--pp-bad);
+}
+.pa .pa-done {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pp-good);
+  white-space: nowrap;
+}
+.pa .pa-step-ctx {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--lp-dim);
 }
 .pa em.pp-good {
   font-style: normal;
@@ -200,10 +221,13 @@
 }
 .pa .pa-compose span {
   flex: 1;
-  height: 8px;
-  max-width: 45%;
-  border-radius: 4px;
-  background: var(--lp-surface-4);
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--lp-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pa .pa-compose i {
   display: inline-flex;
@@ -533,6 +557,9 @@
   height: 32px;
   border-left: 1.4px dashed var(--lp-line-strong);
 }
+.pa .pa-hub-ln-mob {
+  display: none;
+}
 .pa .pa-hub-out {
   align-self: stretch;
 }
@@ -549,13 +576,18 @@
   font-weight: 500;
 }
 .pa .pa-hub-out p {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   font-size: 13px;
   line-height: 19px;
   color: var(--lp-mut);
 }
-.pa .pa-hub-out .wt {
-  margin-left: 0;
+.pa .pa-hub-foot {
+  align-self: stretch;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--lp-line-soft);
+  font-size: 12px;
+  color: var(--lp-dim);
 }
 
 /* Messy inputs: examples picked with the pills */
@@ -633,7 +665,23 @@
 .pa .pa-prod .pp-vis > .pa-trg-w {
   flex: 1 1 auto;
 }
-/* The analytics card: bars of daily cost, cheaper after the switch */
+/* The analytics card: bars of daily cost in Agenta's real Analytics colors */
+.pa .pa-chart-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 14px 6px;
+  font-size: 11px;
+  line-height: 1;
+}
+.pa .pa-avg-lbl {
+  color: var(--lp-dim);
+}
+.pa .pa-switch-lbl {
+  font-weight: 500;
+  color: var(--pp-good);
+}
 .pa .pa-bars {
   position: relative;
   display: flex;
@@ -641,18 +689,17 @@
   gap: 6px;
   flex: 1 1 auto;
   min-height: 92px;
-  margin: 26px 14px 12px;
-  padding-top: 8px;
+  margin: 0 14px 12px;
+  padding-top: 4px;
 }
 .pa .pa-bars > i {
   flex: 1 1 0;
   min-width: 0;
   border-radius: 3px 3px 1px 1px;
-  background: var(--lp-line-strong);
+  background: #7e90a4;
 }
 .pa .pa-bars > i.ok {
-  background: var(--pp-good);
-  opacity: 0.55;
+  background: #88ad94;
 }
 .pa .pa-avg {
   position: absolute;
@@ -660,35 +707,15 @@
   right: 0;
   bottom: 62%;
   border-top: 1px dashed var(--lp-line-strong);
-}
-.pa .pa-avg em,
-.pa .pa-switch em {
-  position: absolute;
-  bottom: 4px;
-  font-size: 10.5px;
-  font-style: normal;
-  line-height: 1;
-  white-space: nowrap;
-}
-.pa .pa-avg em {
-  left: 0;
-  padding-right: 6px;
-  background: var(--lp-surface);
-  color: var(--lp-dim);
+  pointer-events: none;
 }
 .pa .pa-switch {
   position: absolute;
-  top: -14px;
+  top: 0;
   bottom: 0;
   margin-left: -3px;
-  border-left: 1.5px dashed var(--pp-good);
-}
-.pa .pa-switch em {
-  top: -4px;
-  bottom: auto;
-  left: 6px;
-  font-weight: 500;
-  color: var(--pp-good);
+  border-left: 1.5px dashed #88ad94;
+  pointer-events: none;
 }
 .pa .pa-save {
   display: flex;
@@ -873,6 +900,20 @@
   }
 }
 @media (max-width: 860px) {
+  .pa .pp-pills {
+    overflow-x: visible;
+    justify-content: center;
+  }
+  .pa .pp-pills [role="tablist"] {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .pa .pp-pills.pa-ex-pills {
+    justify-content: flex-start;
+  }
+  .pa .pp-pills.pa-ex-pills [role="tablist"] {
+    justify-content: flex-start;
+  }
   .pa .pa-fit-mm {
     zoom: 1;
   }
@@ -945,7 +986,11 @@
     gap: 6px;
   }
   .pa .pa-hub-fan {
-    height: 24px;
+    display: none;
+  }
+  .pa .pa-hub-ln-mob {
+    display: block;
+    height: 22px;
   }
   .pa .pa-shared-top {
     grid-template-columns: minmax(0, 1fr);

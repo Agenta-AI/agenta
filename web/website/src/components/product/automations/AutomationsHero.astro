@@ -75,7 +75,7 @@ const checkB = icon("check", 12);
               <li><span class="pp-ck" set:html={check} />3 of 3 sample invoices matched</li>
             </ul>
             <div class="pa-compose" aria-hidden="true">
-              <span></span>
+              <span>Ask to change a rule, schedule, or approval...</span>
               <i set:html={icon("arrow", 13)} />
             </div>
           </div>
@@ -145,9 +145,9 @@ const checkB = icon("check", 12);
                       <span>{r.sub}</span>
                     </div>
                     {r.waiting ? (
-                      <span class="pp-tag y"><i />{r.state}</span>
+                      <span class="pp-tag y">{r.state}</span>
                     ) : (
-                      <span class="pp-tag ok"><i />{r.state}</span>
+                      <span class="pa-done">{r.state}</span>
                     )}
                   </div>
                 ))

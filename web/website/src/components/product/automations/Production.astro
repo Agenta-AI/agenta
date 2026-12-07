@@ -9,7 +9,6 @@ import { agentaMark, icon } from "./icons";
 
 const check = icon("check", 11);
 const checkB = icon("check", 12);
-const cross = icon("cross", 10);
 // Daily cost, as a share of the tallest day; the last four days run on Sonnet.
 const days = [0.53, 0.7, 0.6, 0.9, 0.77, 0.97, 0.8, 1, 0.43, 0.37, 0.4, 0.33];
 const switchAt = 8;
@@ -36,25 +35,19 @@ const switchAt = 8;
         </div>
         <div class="pp-vis">
           <div class="ncard pa-card">
-            <div class="ch2"><b>Invoice automation</b><span>Today, 09:14</span></div>
+            <div class="ch2"><b>Lead enrichment automation</b><span>Today, 09:14</span></div>
             <div class="apb">
-              <div class="pp-rows pa-trace">
-                <div class="pp-row">
-                  <b><span class="pp-ck" set:html={check} />New supplier invoice arrives</b>
-                  <span>Orders inbox</span>
-                </div>
-                <div class="pp-row bad">
-                  <b><span class="pa-x" set:html={cross} />Read PDF and verify PO totals</b>
-                  <span>Checks line items and tax</span>
-                </div>
+              <div class="pa-step-ctx">
+                <span>Step 2 of 4 · Update HubSpot fields</span>
+                <span>Trace inspected</span>
               </div>
               <div class="pp-err">
                 <b><i></i>Last run failed</b>
-                <span>Acme Supply moved the PO number from page 1 to page 2.</span>
+                <span>HubSpot renamed 'company_size' to 'employee_band'.</span>
               </div>
               <div class="pa-fix">
-                <b><Fragment set:html={check} />Proposed instruction update</b>
-                <span>Scan all invoice pages for the PO number before matching totals.</span>
+                <b><Fragment set:html={check} />Proposed fix</b>
+                <span>Map qualification output to 'employee_band' and re-run 2 queued leads.</span>
               </div>
               <div class="acts pa-acts">
                 <span class="b1"><Fragment set:html={checkB} />Approve fix &amp; retest</span>
@@ -81,11 +74,13 @@ const switchAt = 8;
               <div><b>128</b><span>runs</span></div>
               <div><b>96%</b><span>succeeded</span></div>
             </div>
+            <div class="pa-chart-meta" aria-hidden="true">
+              <span class="pa-avg-lbl">Avg $1.36 / day</span>
+              <span class="pa-switch-lbl">Switched to Sonnet</span>
+            </div>
             <div class="pa-bars" aria-label="Daily cost chart" role="img">
-              <span class="pa-avg"><em>Avg $1.36 / day</em></span>
-              <span class="pa-switch" style={`left:${(switchAt / days.length) * 100}%`}>
-                <em>Switched to Sonnet</em>
-              </span>
+              <span class="pa-avg" aria-hidden="true"></span>
+              <span class="pa-switch" style={`left:${(switchAt / days.length) * 100}%`} aria-hidden="true"></span>
               {days.map((h, i) => <i class:list={[i >= switchAt && "ok"]} style={`height:${h * 100}%`} />)}
             </div>
             <div class="pa-save">

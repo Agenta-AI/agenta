@@ -106,13 +106,14 @@ const inputs = [
           <path d="M150 0V44"></path>
           <path d="M250 0C250 26 150 18 150 44"></path>
         </svg>
+        <span class="pa-hub-ln pa-hub-ln-mob" aria-hidden="true"></span>
         <span class="pa-hub-core" set:html={agentaMark(22, 18)} />
         <span class="pa-hub-ln" aria-hidden="true"></span>
         <div class="ncard pa-hub-out">
           <div class="apb">
             <b><span class="pp-ck" set:html={check} />+$420 freight matched</b>
             <p>Matches rush shipping approved in Tuesday's vendor email.</p>
-            <span class="wt"><i></i>Ready for Finance sign-off</span>
+            <span class="pa-hub-foot">Evidence attached for Finance</span>
           </div>
         </div>
       </div>
@@ -149,7 +150,7 @@ const inputs = [
                 <div class="ncard pp-vs">
                   <div class="ch2">
                     <b>Rule-based workflow</b>
-                    <span class="pp-tag bad"><i />{ex.rule.status}</span>
+                    <span class="pp-tag bad">{ex.rule.status}</span>
                   </div>
                   <div class="pp-steps">
                     {ex.rule.steps.map((s, j) => (
@@ -166,7 +167,7 @@ const inputs = [
                 <div class="ncard pp-vs on">
                   <div class="ch2">
                     <b>Agenta automation</b>
-                    <span class="pp-tag ok"><i />{ex.agent.status}</span>
+                    <span class="pp-tag ok">{ex.agent.status}</span>
                   </div>
                   <div class="pp-steps">
                     {ex.agent.steps.map((s, j) => (
