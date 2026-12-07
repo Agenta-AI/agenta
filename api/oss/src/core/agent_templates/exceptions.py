@@ -1,3 +1,6 @@
+from uuid import UUID
+
+
 class AgentTemplateError(Exception):
     code = "agent_template_error"
     retryable = False
@@ -89,3 +92,31 @@ class TemplateProvenanceInvalid(AgentTemplateError):
 
     def __init__(self) -> None:
         super().__init__("Stored template provenance has an invalid shape.")
+
+
+class TemplateAgentNeedsSetup(AgentTemplateError):
+    """The agent was created, but the agent service refused its first turn because the
+    model needs setup. The same request with the same key starts the turn once it is set up."""
+
+    code = "agent_needs_setup"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        workflow_id: UUID,
+        workflow_slug: str,
+        revision_id: UUID,
+        session_id: str,
+        failure_details: dict | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            details={
+                **(failure_details or {}),
+                "workflow_id": str(workflow_id),
+                "workflow_slug": workflow_slug,
+                "revision_id": str(revision_id),
+                "session_id": session_id,
+            },
+        )

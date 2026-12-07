@@ -21,6 +21,7 @@ from oss.src.core.agent_templates.dtos import (
     TemplateValidationResult,
 )
 from oss.src.core.agent_templates.exceptions import (
+    TemplateAgentNeedsSetup,
     TemplateCreateConflict,
     TemplatePackageInvalid,
     TemplateSourceNotFound,
@@ -214,6 +215,38 @@ async def test_domain_failures_have_stable_transport_errors(
     assert {"code", "message", "retryable", "details"} <= set(response.json())
     if response.json()["retryable"]:
         assert response.json()["next_step"]
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_needs_setup_answers_422_with_the_created_agent(monkeypatch):
+    workflow_id, revision_id = uuid4(), uuid4()
+    loader = AsyncMock()
+    loader.load.side_effect = TemplateAgentNeedsSetup(
+        "The model needs setup before this agent can run.",
+        workflow_id=workflow_id,
+        workflow_slug="sample",
+        revision_id=revision_id,
+        session_id="session-1",
+        failure_details={"requirements": []},
+    )
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader))
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "agent_needs_setup"
+    assert body["retryable"] is False
+    assert body["next_step"]
+    assert body["details"] == {
+        "requirements": [],
+        "workflow_id": str(workflow_id),
+        "workflow_slug": "sample",
+        "revision_id": str(revision_id),
+        "session_id": "session-1",
+    }
 
 
 @pytest.mark.asyncio
