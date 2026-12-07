@@ -1,41 +1,24 @@
-import type {ReactNode} from "react"
-
+import {AgentExportDialog} from "@/features/agents/AgentExportDialog"
 import {AgentExportForm} from "@/features/agents/AgentExportForm"
 import {AgentExportError} from "@/features/agents/states/AgentExportError"
 import {AgentExportSkeleton} from "@/features/agents/states/AgentExportSkeleton"
-import type {AgentTemplateExportPreview} from "@agenta/entities/workflow"
-import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@agenta/ui/ui"
+import type {AgentTemplateExportPreviewResult} from "@agenta/entities/workflow"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {expect, userEvent, within} from "storybook/test"
 
-import {exportPreviewFixture} from "../../fixtures/agentExport"
+import {exportPreviewFixture} from "../../../mobile/tests/support/agentExportPreview"
 
 const noop = () => undefined
-
-/** The modal's own frame (`AgentExportModal`), with the body each state draws. */
-const Frame = ({children}: {children: ReactNode}) => (
-    <Dialog open>
-        <DialogContent
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            className="max-h-[calc(100dvh-32px)] max-w-content-sm gap-0 overflow-hidden p-0"
-        >
-            <DialogHeader className="gap-1 px-4 pb-3 pt-4 pr-12">
-                <DialogTitle>Export SEO assistant</DialogTitle>
-                <DialogDescription>Choose what goes into the template package.</DialogDescription>
-            </DialogHeader>
-            {children}
-        </DialogContent>
-    </Dialog>
-)
+const NAME = "SEO assistant"
 
 const Loaded = ({
     preview,
     error = null,
 }: {
-    preview: AgentTemplateExportPreview
-    error?: string | null
+    preview: AgentTemplateExportPreviewResult
+    error?: {title: string; detail?: string} | null
 }) => (
-    <Frame>
+    <AgentExportDialog name={NAME} onClose={noop}>
         <AgentExportForm
             preview={preview}
             busy={null}
@@ -43,10 +26,10 @@ const Loaded = ({
             onExport={noop}
             onPrepareWithBuilder={noop}
         />
-    </Frame>
+    </AgentExportDialog>
 )
 
-const clean = (): AgentTemplateExportPreview => {
+const clean = (): AgentTemplateExportPreviewResult => {
     const preview = exportPreviewFixture()
     return {
         ...preview,
@@ -60,6 +43,12 @@ const clean = (): AgentTemplateExportPreview => {
         is_scan_incomplete: false,
         possible_secrets_note: null,
     }
+}
+
+/** Skills big enough that the package is over its byte limit before any agent file. */
+const overLimit = (): AgentTemplateExportPreviewResult => {
+    const preview = clean()
+    return {...preview, limits: {...preview.limits, max_total_bytes: 2048}}
 }
 
 const meta = {
@@ -85,9 +74,17 @@ export const WithNotices: Story = {
 /** A clean agent: no possible secrets, no files, nothing left out. */
 export const Clean: Story = {args: {preview: clean()}}
 
+/** The selected parts are over the package limit: both actions wait until fewer are selected. */
+export const OverLimit: Story = {args: {preview: overLimit()}}
+
 /** The server refused the export; the modal keeps the choices and shows its sentence. */
 export const ExportRefused: Story = {
-    args: {error: "Agent file 'guides' is a folder; select files only."},
+    args: {
+        error: {
+            title: "Could not export the agent.",
+            detail: "Agent file 'guides' is a folder; select files only.",
+        },
+    },
 }
 
 /** A compact window: the actions stack, full width. */
@@ -98,21 +95,24 @@ export const CompactWindow: Story = {
 /** The preview is loading. */
 export const Loading: Story = {
     render: () => (
-        <Frame>
+        <AgentExportDialog name={NAME} onClose={noop}>
             <div className="px-4 pb-4">
                 <AgentExportSkeleton />
             </div>
-        </Frame>
+        </AgentExportDialog>
     ),
 }
 
 /** The preview could not load. */
 export const LoadFailed: Story = {
     render: () => (
-        <Frame>
+        <AgentExportDialog name={NAME} onClose={noop}>
             <div className="px-4 pb-4">
-                <AgentExportError message="Agent not found." onRetry={noop} />
+                <AgentExportError
+                    message="This agent does not exist, or you cannot see it."
+                    onRetry={noop}
+                />
             </div>
-        </Frame>
+        </AgentExportDialog>
     ),
 }

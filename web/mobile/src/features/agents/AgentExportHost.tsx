@@ -20,7 +20,8 @@ export const AgentExportHost = () => {
         <AgentExportModal
             key={request.agentId}
             request={request}
-            onClose={() => setRequest(null)}
+            // Only this request: a late close from a dismissed dialog must not close a newer one.
+            onClose={() => setRequest((current) => (current === request ? null : current))}
         />
     )
 }

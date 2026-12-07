@@ -538,7 +538,7 @@ export {
     type AgentTemplateExportFileEntry,
     type AgentTemplateExportMetadata,
     type AgentTemplateExportPossibleSecret,
-    type AgentTemplateExportPreview,
+    type AgentTemplateExportPreviewResult,
     type AgentTemplateExportSelection,
     type AgentTemplateRepositoryScan,
     type AgentTemplateSource,
@@ -589,7 +589,6 @@ export {workflowSnapshotAdapter} from "./snapshotAdapter"
 export {
     ALL_TEMPLATES_CATEGORY,
     PROVIDERS,
-    SAVE_AS_TEMPLATE_MESSAGE,
     SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE,
     TEMPLATE_CATEGORY_ORDER,
     agentTemplateByKey,

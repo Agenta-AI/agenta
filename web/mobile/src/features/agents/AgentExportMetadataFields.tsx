@@ -3,9 +3,7 @@ import {useT} from "@agenta/i18n"
 import agentsExport from "@agenta/i18n/catalogs/agents.export"
 import {Field, Input, Textarea} from "@agenta/ui/ui"
 
-import type {MetadataProblem} from "./agentExportSelection"
-
-type Problems = Partial<Record<keyof AgentTemplateExportMetadata, MetadataProblem>>
+import type {MetadataProblems} from "./agentExportMetadata"
 
 /** The package's key, name, version and description, editable before export. */
 export const AgentExportMetadataFields = ({
@@ -15,12 +13,14 @@ export const AgentExportMetadataFields = ({
     onChange,
 }: {
     metadata: AgentTemplateExportMetadata
-    problems: Problems
+    problems: MetadataProblems
     /** Problems show once the person tried to export, not while they type. */
     showProblems: boolean
     onChange: (next: AgentTemplateExportMetadata) => void
 }) => {
     const t = useT(agentsExport)
+    const invalid = (field: keyof AgentTemplateExportMetadata) =>
+        showProblems && Boolean(problems[field])
     const errorOf = (field: keyof AgentTemplateExportMetadata) => {
         const problem = showProblems ? problems[field] : undefined
         if (problem === "required") return t("agents.export.fieldRequired")
@@ -41,7 +41,7 @@ export const AgentExportMetadataFields = ({
                 <Input
                     value={metadata.name}
                     maxLength={200}
-                    aria-invalid={Boolean(errorOf("name"))}
+                    aria-invalid={invalid("name")}
                     onChange={(event) => set("name")(event.target.value)}
                 />
             </Field>
@@ -51,7 +51,7 @@ export const AgentExportMetadataFields = ({
                     maxLength={64}
                     spellCheck={false}
                     autoCapitalize="none"
-                    aria-invalid={Boolean(errorOf("key"))}
+                    aria-invalid={invalid("key")}
                     className="font-mono"
                     onChange={(event) => set("key")(event.target.value)}
                 />
@@ -62,7 +62,7 @@ export const AgentExportMetadataFields = ({
                     maxLength={64}
                     spellCheck={false}
                     autoCapitalize="none"
-                    aria-invalid={Boolean(errorOf("version"))}
+                    aria-invalid={invalid("version")}
                     className="font-mono"
                     onChange={(event) => set("version")(event.target.value)}
                 />
@@ -76,7 +76,7 @@ export const AgentExportMetadataFields = ({
                     value={metadata.description}
                     maxLength={1000}
                     rows={2}
-                    aria-invalid={Boolean(errorOf("description"))}
+                    aria-invalid={invalid("description")}
                     onChange={(event) => set("description")(event.target.value)}
                 />
             </Field>

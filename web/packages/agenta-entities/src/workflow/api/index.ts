@@ -69,7 +69,6 @@ export {
 
 export {
     AgentTemplateExportError,
-    contentDispositionFilename,
     exportAgentTemplate,
     loadAgentTemplate,
     previewAgentTemplateExport,
@@ -83,7 +82,7 @@ export {
     type AgentTemplateExportFileEntry,
     type AgentTemplateExportMetadata,
     type AgentTemplateExportPossibleSecret,
-    type AgentTemplateExportPreview,
+    type AgentTemplateExportPreviewResult,
     type AgentTemplateExportSelection,
     type AgentTemplateLoadRequest,
     type AgentTemplateLoadResult,

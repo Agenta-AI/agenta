@@ -16,7 +16,6 @@ vi.mock("@agenta/shared/api", () => ({
 
 import {
     AgentTemplateExportError,
-    contentDispositionFilename,
     exportAgentTemplate,
     previewAgentTemplateExport,
 } from "../../src/workflow/api/agentTemplates"
@@ -60,6 +59,55 @@ describe("previewAgentTemplateExport", () => {
         expect(preview.is_scan_incomplete).toBe(false)
         expect(preview.possible_secrets_note).toBeNull()
         expect(preview.contents.instructions.is_included_by_default).toBe(true)
+    })
+
+    it("keeps connection permissions and automation inputs", async () => {
+        previewMock.mockResolvedValue({
+            ...minimalPreview,
+            contents: {
+                ...minimalPreview.contents,
+                connections: [
+                    {
+                        key: "docs",
+                        required: true,
+                        purpose: "Reads docs.",
+                        options: [{kind: "mcp", server: "docs-mcp"}],
+                        permissions: {default: "ask", tools: {search: "allow"}},
+                    },
+                ],
+                automations: [
+                    {
+                        key: "weekly",
+                        name: "Weekly",
+                        required: false,
+                        trigger_type: "schedule",
+                        summary: "Mondays",
+                        inputs_fields: {topic: {type: "string"}},
+                    },
+                ],
+            },
+        })
+
+        const preview = await previewAgentTemplateExport("project-1", "agent-1")
+
+        expect(preview.contents.connections[0].permissions).toEqual({
+            default: "ask",
+            tools: {search: "allow"},
+        })
+        expect(preview.contents.automations[0].inputs_fields).toEqual({topic: {type: "string"}})
+    })
+
+    it("refuses an MCP server with a transport templates cannot hold", async () => {
+        previewMock.mockResolvedValue({
+            ...minimalPreview,
+            contents: {
+                ...minimalPreview.contents,
+                mcp_servers: [{name: "docs", url: "https://docs.example.com", transport: "sse"}],
+            },
+        })
+        await expect(previewAgentTemplateExport("project-1", "agent-1")).rejects.toBeInstanceOf(
+            AgentTemplateExportError,
+        )
     })
 
     it("accepts a left-out tool", async () => {
@@ -133,6 +181,15 @@ describe("exportAgentTemplate", () => {
         })
     })
 
+    it("reads an unquoted Content-Disposition file name", async () => {
+        axiosPostMock.mockResolvedValue({
+            data: new Blob(["PK"]),
+            headers: {"content-disposition": "attachment; filename=seo-3.zip"},
+        })
+
+        expect((await exportAgentTemplate("project-1", request)).filename).toBe("seo-3.zip")
+    })
+
     it("names the file <key>-<version>.zip when the headers are not readable", async () => {
         axiosPostMock.mockResolvedValue({data: new Blob(["PK"]), headers: {}})
 
@@ -173,16 +230,5 @@ describe("exportAgentTemplate", () => {
 
         expect(error.message).toBe("String should match pattern")
         expect(error.code).toBeNull()
-    })
-})
-
-describe("contentDispositionFilename", () => {
-    it.each([
-        ['attachment; filename="a-1.0.0.zip"', "a-1.0.0.zip"],
-        ["attachment; filename=b-2.zip", "b-2.zip"],
-        ["attachment", null],
-        [null, null],
-    ])("reads %s", (header, expected) => {
-        expect(contentDispositionFilename(header)).toBe(expected)
     })
 })

@@ -38,7 +38,7 @@ describe("the roster's Export agent", () => {
         const actions = {
             canEdit: true,
             openPlayground: vi.fn(),
-            exportAgent: vi.fn(),
+            openExport: vi.fn(),
             restore: vi.fn(async () => undefined),
         }
         expect(agentMenuProps(row({archived: true}), actions).onExport).toBeUndefined()

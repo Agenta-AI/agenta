@@ -187,6 +187,13 @@ const exportPreviewSchema = z.object({
                             server: z.string().nullable().optional(),
                         }),
                     ),
+                    permissions: z
+                        .object({
+                            default: z.string().nullable().default(null),
+                            tools: z.record(z.string(), z.string()).default({}),
+                        })
+                        .nullable()
+                        .default(null),
                     setup_notes: z.string().nullable().optional(),
                     is_included_by_default: z.boolean().default(true),
                 }),
@@ -197,7 +204,7 @@ const exportPreviewSchema = z.object({
                 z.object({
                     name: z.string(),
                     url: z.string(),
-                    transport: z.string().default("streamable-http"),
+                    transport: z.literal("streamable-http").default("streamable-http"),
                     is_included_by_default: z.boolean().default(true),
                 }),
             )
@@ -210,6 +217,7 @@ const exportPreviewSchema = z.object({
                     required: z.boolean(),
                     trigger_type: z.enum(["schedule", "subscription"]),
                     summary: z.string(),
+                    inputs_fields: z.unknown().default(null),
                     setup_notes: z.string().nullable().optional(),
                     is_included_by_default: z.boolean().default(true),
                 }),
@@ -257,11 +265,11 @@ const exportPreviewSchema = z.object({
     }),
 })
 
-export type AgentTemplateExportPreview = z.infer<typeof exportPreviewSchema>
+export type AgentTemplateExportPreviewResult = z.infer<typeof exportPreviewSchema>
 export type AgentTemplateExportFileEntry = z.infer<typeof exportFileEntrySchema>
 export type AgentTemplateExportPossibleSecret =
-    AgentTemplateExportPreview["possible_secrets"][number]
-export type AgentTemplateExportExcludedItem = AgentTemplateExportPreview["excluded"][number]
+    AgentTemplateExportPreviewResult["possible_secrets"][number]
+export type AgentTemplateExportExcludedItem = AgentTemplateExportPreviewResult["excluded"][number]
 export type AgentTemplateExportMetadata = AgentaApi.AgentTemplateExportMetadata
 export type AgentTemplateExportSelection = AgentaApi.AgentTemplateExportSelection
 
@@ -348,7 +356,7 @@ export const toAgentTemplateExportError = async (
 export async function previewAgentTemplateExport(
     projectId: string,
     agentId: string,
-): Promise<AgentTemplateExportPreview> {
+): Promise<AgentTemplateExportPreviewResult> {
     let data: unknown
     try {
         data = await getWorkflowsClient().previewAgentTemplateExport(
@@ -387,7 +395,7 @@ const headerOf = (headers: unknown, name: string): string | null => {
 }
 
 /** The `filename="..."` of a Content-Disposition header, when it names one. */
-export const contentDispositionFilename = (header: string | null): string | null => {
+const contentDispositionFilename = (header: string | null): string | null => {
     if (!header) return null
     const match = /filename="?([^";]+)"?/i.exec(header)
     return match?.[1]?.trim() || null

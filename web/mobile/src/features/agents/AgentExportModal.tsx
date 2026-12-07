@@ -6,15 +6,20 @@ import agentsExport from "@agenta/i18n/catalogs/agents.export"
 import {projectIdAtom} from "@agenta/shared/state"
 import {downloadBlob} from "@agenta/shared/utils"
 import {message} from "@agenta/ui/app-message"
-import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 
 import {newBuilderSessionId} from "../builder/newBuilderSession"
 import {useOpenBuilderWithMessage} from "../builder/openBuilderWithMessage"
 import {agentPageContext, withContextLine} from "../builder/pageContext"
 
-import {AgentExportForm, type AgentExportSubmit} from "./AgentExportForm"
-import {builderExportMessage} from "./agentExportSelection"
+import {builderExportMessage} from "./agentExportBuilderMessage"
+import {AgentExportDialog} from "./AgentExportDialog"
+import {exportErrorText} from "./agentExportErrors"
+import {
+    AgentExportForm,
+    type AgentExportActionError,
+    type AgentExportSubmit,
+} from "./AgentExportForm"
 import {agentExportPreviewQueryAtomFamily, type AgentExportRequest} from "./agentExportState"
 import {AgentExportError} from "./states/AgentExportError"
 import {AgentExportSkeleton} from "./states/AgentExportSkeleton"
@@ -35,7 +40,17 @@ export const AgentExportModal = ({
     const preview = useAtomValue(agentExportPreviewQueryAtomFamily(request.agentId))
     const openBuilder = useOpenBuilderWithMessage(request.base)
     const [busy, setBusy] = useState<"export" | "builder" | null>(null)
-    const [error, setError] = useState<string | null>(null)
+    const [error, setError] = useState<AgentExportActionError | null>(null)
+
+    /** A sentence safe to show for a failed request: never the raw body of an unknown response. */
+    const errorSentence = (caught: unknown): string => {
+        const text = exportErrorText(caught)
+        if (text.kind === "server") return text.message
+        if (text.kind === "notFound") return t("agents.export.errorNotFound")
+        if (text.kind === "forbidden") return t("agents.export.errorForbidden")
+        if (text.kind === "invalidRequest") return t("agents.export.errorInvalidRequest")
+        return t("agents.export.errorUnexpected")
+    }
 
     const exportZip = async ({metadata, selection}: AgentExportSubmit) => {
         if (!projectId || busy) return
@@ -52,7 +67,10 @@ export const AgentExportModal = ({
             onClose()
         } catch (caught) {
             // The modal stays open with the choices, so the person can fix what the server named.
-            setError((await toAgentTemplateExportError(caught)).message)
+            setError({
+                title: t("agents.export.exportFailed"),
+                detail: errorSentence(await toAgentTemplateExportError(caught)),
+            })
             setBusy(null)
         }
     }
@@ -61,58 +79,50 @@ export const AgentExportModal = ({
         if (busy) return
         setBusy("builder")
         setError(null)
-        const agent = {id: request.agentId, name: request.name}
-        const {text, executionText} = builderExportMessage({agent, metadata, selection})
+        const {text, executionText} = builderExportMessage({
+            agentId: request.agentId,
+            metadata,
+            selection,
+        })
         const navigated = await openBuilder({
             chatId: newBuilderSessionId(),
             text,
-            executionText: withContextLine(agentPageContext(agent, false), executionText),
-            agent: {id: agent.id},
+            executionText: withContextLine(
+                agentPageContext({id: request.agentId, name: request.name}, false),
+                executionText,
+            ),
+            agent: {id: request.agentId},
         })
         if (navigated) {
             onClose()
             return
         }
-        setError(t("agents.export.builderOpenFailed"))
+        setError({title: t("agents.export.builderOpenFailed")})
         setBusy(null)
     }
 
     return (
-        <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-            <DialogContent
-                data-testid="agent-export-modal"
-                // Focus the dialog, not the Name field: a keystroke must not replace the selected name.
-                onOpenAutoFocus={(event) => {
-                    event.preventDefault()
-                    ;(event.currentTarget as HTMLElement | null)?.focus()
-                }}
-                className="max-h-[calc(100dvh-32px)] max-w-content-sm gap-0 overflow-hidden p-0"
-            >
-                <DialogHeader className="gap-1 px-4 pb-3 pt-4 pr-12">
-                    <DialogTitle>{t("agents.export.title", {name: request.name})}</DialogTitle>
-                    <DialogDescription>{t("agents.export.subtitle")}</DialogDescription>
-                </DialogHeader>
-                {preview.data ? (
-                    <AgentExportForm
-                        preview={preview.data}
-                        busy={busy}
-                        error={error}
-                        onExport={(submit) => void exportZip(submit)}
-                        onPrepareWithBuilder={(submit) => void prepareWithBuilder(submit)}
-                    />
-                ) : (
-                    <div className="px-4 pb-4">
-                        {preview.isError ? (
-                            <AgentExportError
-                                message={preview.error.message}
-                                onRetry={() => void preview.refetch()}
-                            />
-                        ) : (
-                            <AgentExportSkeleton />
-                        )}
-                    </div>
-                )}
-            </DialogContent>
-        </Dialog>
+        <AgentExportDialog name={request.name} onClose={onClose}>
+            {preview.data ? (
+                <AgentExportForm
+                    preview={preview.data}
+                    busy={busy}
+                    error={error}
+                    onExport={(submit) => void exportZip(submit)}
+                    onPrepareWithBuilder={(submit) => void prepareWithBuilder(submit)}
+                />
+            ) : (
+                <div className="px-4 pb-4">
+                    {preview.isError ? (
+                        <AgentExportError
+                            message={errorSentence(preview.error)}
+                            onRetry={() => void preview.refetch()}
+                        />
+                    ) : (
+                        <AgentExportSkeleton />
+                    )}
+                </div>
+            )}
+        </AgentExportDialog>
     )
 }

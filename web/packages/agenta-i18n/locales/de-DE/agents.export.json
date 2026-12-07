@@ -22,11 +22,7 @@
     "automationsHint": "Automatisierungen werden ausgeschaltet exportiert.",
     "agentFiles": "Agent-Dateien",
     "agentFilesHint": "Standardmäßig ist nichts ausgewählt. Wählen Sie nur die Dateien, die Sie teilen möchten.",
-    "filesSelected_one": "{{count}} Datei, {{size}} von {{limit}}",
-    "filesSelected_other": "{{count}} Dateien, {{size}} von {{limit}}",
     "noAgentFiles": "Dieser Agent hat keine Dateien.",
-    "filesOverLimit": "Ein Paket enthält höchstens {{max}} Dateien und {{limit}}. Wählen Sie weniger Dateien.",
-    "filesTruncated": "Einige Dateien werden nicht angezeigt, weil das Vorschaulimit erreicht wurde.",
     "openFolder": "{{name}} öffnen",
     "closeFolder": "{{name}} schließen",
     "nothingSelectable": "Keine Datei in diesem Ordner kann exportiert werden.",
@@ -37,7 +33,6 @@
     "possibleSecretLine": "Zeile {{line}}: {{message}}",
     "possibleSecretAt": "{{path}}, Zeile {{line}}: {{message}}",
     "scanIncomplete": "Nicht jede Datei wurde auf Geheimnisse geprüft",
-    "scanIncompleteBody": "Einige Agent-Dateien wurden nicht geprüft, weil das Vorschaulimit erreicht wurde.",
     "loadFailed": "Die Exportvorschau konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "exportFailed": "Der Agent konnte nicht exportiert werden.",
@@ -46,5 +41,12 @@
     "exportZip": "Exportieren (.zip)",
     "exporting": "Wird exportiert …",
     "downloaded": "{{filename}} heruntergeladen",
-    "builderOpenFailed": "Der Builder konnte nicht geöffnet werden. Versuchen Sie es erneut."
+    "builderOpenFailed": "Der Builder konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+    "packageSize_one": "Paket: {{count}} Datei, {{size}} von {{limit}}",
+    "packageSize_other": "Paket: {{count}} Dateien, {{size}} von {{limit}}",
+    "overLimit": "Das Paket überschreitet das Limit von {{max}} Dateien und {{limit}}. Wählen Sie weniger Teile oder Dateien.",
+    "errorNotFound": "Dieser Agent existiert nicht, oder Sie können ihn nicht sehen.",
+    "errorForbidden": "Sie haben keinen Zugriff, um diesen Agent zu exportieren.",
+    "errorInvalidRequest": "Die Paketdetails sind ungültig. Prüfen Sie die Felder und versuchen Sie es erneut.",
+    "errorUnexpected": "Etwas ist schiefgelaufen. Versuchen Sie es erneut."
 }

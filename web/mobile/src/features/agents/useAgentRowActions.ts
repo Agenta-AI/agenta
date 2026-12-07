@@ -16,7 +16,7 @@ export interface AgentRowActions {
     canEdit: boolean
     openPlayground: (row: AgentListRow) => void
     /** Opens the Export agent modal for the row's agent. */
-    exportAgent: (row: AgentListRow) => void
+    openExport: (row: AgentListRow) => void
     restore: (row: AgentListRow) => Promise<void>
 }
 
@@ -27,7 +27,7 @@ export const useAgentRowActions = (base: string, projectId: string): AgentRowAct
     const canEdit = useProjectPermission(projectId, "edit_workflows")
     const restoreAgent = useRestoreWorkflow()
     const restoring = useRef(new Set<string>())
-    const openExport = useOpenAgentExport()
+    const openExportModal = useOpenAgentExport()
 
     const openPlayground = useCallback(
         (row: AgentListRow) => {
@@ -36,9 +36,9 @@ export const useAgentRowActions = (base: string, projectId: string): AgentRowAct
         [base],
     )
 
-    const exportAgent = useCallback(
-        (row: AgentListRow) => openExport({agentId: row.id, name: row.name, base}),
-        [base, openExport],
+    const openExport = useCallback(
+        (row: AgentListRow) => openExportModal({agentId: row.id, name: row.name, base}),
+        [base, openExportModal],
     )
 
     const restore = useCallback(
@@ -57,8 +57,8 @@ export const useAgentRowActions = (base: string, projectId: string): AgentRowAct
     )
 
     return useMemo(
-        () => ({canEdit, openPlayground, exportAgent, restore}),
-        [canEdit, openPlayground, exportAgent, restore],
+        () => ({canEdit, openPlayground, openExport, restore}),
+        [canEdit, openPlayground, openExport, restore],
     )
 }
 
@@ -77,6 +77,6 @@ export const agentMenuProps = (
         ? {archived: true, onRestore: actions.canEdit ? () => void actions.restore(row) : undefined}
         : {
               onOpenPlayground: () => actions.openPlayground(row),
-              onExport: () => actions.exportAgent(row),
+              onExport: () => actions.openExport(row),
               canArchive: actions.canEdit,
           }

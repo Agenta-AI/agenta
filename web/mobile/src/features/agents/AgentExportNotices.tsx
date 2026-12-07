@@ -12,14 +12,12 @@ import {AgentExportSecretHint} from "./AgentExportSecretHint"
 export const AgentExportNotices = ({
     secretCount,
     unplaced,
-    scanIncomplete,
     note,
 }: {
     secretCount: number
     /** Matches the modal has no row for. */
     unplaced: readonly AgentTemplateExportPossibleSecret[]
-    scanIncomplete: boolean
-    /** The server's own sentence for what went unscanned; shown as is when present. */
+    /** The server's own sentence for what went unscanned. Set exactly when the scan is incomplete. */
     note: string | null
 }) => {
     const t = useT(agentsExport)
@@ -39,13 +37,13 @@ export const AgentExportNotices = ({
                     }
                 />
             ) : null}
-            {scanIncomplete ? (
+            {note ? (
                 <Alert
                     type="info"
                     showIcon
                     data-testid="export-scan-incomplete"
                     message={t("agents.export.scanIncomplete")}
-                    description={note?.trim() ? note : t("agents.export.scanIncompleteBody")}
+                    description={note}
                 />
             ) : null}
         </>

@@ -21,10 +21,7 @@
     "automationsHint": "オートメーションはオフの状態でエクスポートされます。",
     "agentFiles": "エージェントのファイル",
     "agentFilesHint": "初期状態では何も選択されていません。共有したいファイルだけを選択してください。",
-    "filesSelected_other": "{{count}} 個のファイル、{{size}} / {{limit}}",
     "noAgentFiles": "このエージェントにはファイルがありません。",
-    "filesOverLimit": "1 つのパッケージに入るのは最大 {{max}} 個のファイルと {{limit}} までです。選択するファイルを減らしてください。",
-    "filesTruncated": "プレビューの上限に達したため、一部のファイルは表示されていません。",
     "openFolder": "{{name}} を開く",
     "closeFolder": "{{name}} を閉じる",
     "nothingSelectable": "このフォルダーにはエクスポートできるファイルがありません。",
@@ -34,7 +31,6 @@
     "possibleSecretLine": "{{line}} 行目: {{message}}",
     "possibleSecretAt": "{{path}}、{{line}} 行目: {{message}}",
     "scanIncomplete": "すべてのファイルを確認できませんでした",
-    "scanIncompleteBody": "プレビューの上限に達したため、一部のエージェントのファイルは確認されていません。",
     "loadFailed": "エクスポートのプレビューを読み込めませんでした。",
     "retry": "再試行",
     "exportFailed": "エージェントをエクスポートできませんでした。",
@@ -43,5 +39,11 @@
     "exportZip": "エクスポート (.zip)",
     "exporting": "エクスポート中…",
     "downloaded": "{{filename}} をダウンロードしました",
-    "builderOpenFailed": "Builder を開けませんでした。もう一度お試しください。"
+    "builderOpenFailed": "Builder を開けませんでした。もう一度お試しください。",
+    "packageSize_other": "パッケージ: {{count}} 個のファイル、{{size}} / {{limit}}",
+    "overLimit": "パッケージが上限 ({{max}} 個のファイルと {{limit}}) を超えています。選択する項目やファイルを減らしてください。",
+    "errorNotFound": "このエージェントは存在しないか、表示する権限がありません。",
+    "errorForbidden": "このエージェントをエクスポートする権限がありません。",
+    "errorInvalidRequest": "パッケージの詳細が正しくありません。項目を確認して、もう一度お試しください。",
+    "errorUnexpected": "問題が発生しました。もう一度お試しください。"
 }

@@ -6,7 +6,6 @@ import {
     templateConnections,
     templateProviderSlugs,
     PROVIDERS,
-    SAVE_AS_TEMPLATE_MESSAGE,
     SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE,
     TEMPLATE_CATEGORY_ORDER,
     templateCategories,
@@ -140,8 +139,7 @@ describe("connectionNeedLabel", () => {
 })
 
 describe("template menu requests", () => {
-    it("both name the create-template skill", () => {
-        expect(SAVE_AS_TEMPLATE_MESSAGE).toContain("create-template skill")
+    it("the marketplace request names the create-template skill", () => {
         expect(SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE).toContain("create-template skill")
     })
 

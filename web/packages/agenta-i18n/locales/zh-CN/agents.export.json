@@ -21,10 +21,7 @@
     "automationsHint": "自动化导出后处于关闭状态。",
     "agentFiles": "Agent 文件",
     "agentFilesHint": "默认不勾选任何内容。只勾选你想分享的文件。",
-    "filesSelected_other": "{{count}} 个文件，{{size}} / {{limit}}",
     "noAgentFiles": "此 Agent 没有文件。",
-    "filesOverLimit": "一个包最多包含 {{max}} 个文件和 {{limit}}。请少勾选一些文件。",
-    "filesTruncated": "由于已达到预览上限，部分文件未列出。",
     "openFolder": "打开 {{name}}",
     "closeFolder": "关闭 {{name}}",
     "nothingSelectable": "此文件夹中没有可导出的文件。",
@@ -34,7 +31,6 @@
     "possibleSecretLine": "第 {{line}} 行：{{message}}",
     "possibleSecretAt": "{{path}}，第 {{line}} 行：{{message}}",
     "scanIncomplete": "并非所有文件都已检查",
-    "scanIncompleteBody": "由于已达到预览上限，部分 Agent 文件未被检查。",
     "loadFailed": "无法加载导出预览。",
     "retry": "重试",
     "exportFailed": "无法导出 Agent。",
@@ -43,5 +39,11 @@
     "exportZip": "导出 (.zip)",
     "exporting": "正在导出…",
     "downloaded": "已下载 {{filename}}",
-    "builderOpenFailed": "无法打开 Builder。请重试。"
+    "builderOpenFailed": "无法打开 Builder。请重试。",
+    "packageSize_other": "包：{{count}} 个文件，{{size}} / {{limit}}",
+    "overLimit": "包超出了 {{max}} 个文件和 {{limit}} 的上限。请少选一些部分或文件。",
+    "errorNotFound": "此 Agent 不存在，或你无权查看。",
+    "errorForbidden": "你无权导出此 Agent。",
+    "errorInvalidRequest": "包详情无效。请检查字段后重试。",
+    "errorUnexpected": "出了点问题。请重试。"
 }

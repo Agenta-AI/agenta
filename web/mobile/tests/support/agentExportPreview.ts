@@ -1,7 +1,7 @@
-import type {AgentTemplateExportPreview} from "@agenta/entities/workflow"
+import type {AgentTemplateExportPreviewResult} from "@agenta/entities/workflow"
 
-/** The Export agent preview stories render: every section, a possible secret in each place, unselectable files. */
-export const exportPreviewFixture = (): AgentTemplateExportPreview => ({
+/** One export preview with every section, a possible secret in each place and some unselectable files. Shared by the unit tests and the stories. */
+export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
     metadata: {
         key: "seo-assistant",
         name: "SEO assistant",
@@ -39,6 +39,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreview => ({
                     {kind: "gateway", provider: "composio", integration: "notion"},
                     {kind: "mcp", server: "docs-mcp"},
                 ],
+                permissions: {default: "ask", tools: {}},
                 setup_notes: null,
                 is_included_by_default: true,
             },
@@ -58,6 +59,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreview => ({
                 required: false,
                 trigger_type: "schedule",
                 summary: "Every Monday at 09:00",
+                inputs_fields: null,
                 setup_notes: null,
                 is_included_by_default: true,
             },

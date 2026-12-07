@@ -3,7 +3,7 @@ import type {
     AgentTemplateExportFileEntry,
     AgentTemplateExportMetadata,
     AgentTemplateExportPossibleSecret,
-    AgentTemplateExportPreview,
+    AgentTemplateExportPreviewResult,
     AgentTemplateExportSelection,
 } from "@agenta/entities/workflow"
 
@@ -19,7 +19,7 @@ export interface AgentExportChoices {
 }
 
 /** The parts the preview includes by default; no agent file is checked by default. */
-export const initialChoices = (preview: AgentTemplateExportPreview): AgentExportChoices => {
+export const initialChoices = (preview: AgentTemplateExportPreviewResult): AgentExportChoices => {
     const {contents} = preview
     const picked = <T extends {is_included_by_default: boolean}>(
         items: T[],
@@ -37,8 +37,8 @@ export const initialChoices = (preview: AgentTemplateExportPreview): AgentExport
 }
 
 /** The MCP servers a connection's options name. */
-export const connectionServers = (
-    connection: AgentTemplateExportPreview["contents"]["connections"][number],
+const connectionServers = (
+    connection: AgentTemplateExportPreviewResult["contents"]["connections"][number],
 ): string[] =>
     connection.options
         .map((option) => (option.kind === "mcp" ? option.server : null))
@@ -46,7 +46,7 @@ export const connectionServers = (
 
 /** The MCP servers a connection needs that are not checked. The server refuses such a connection. */
 export const missingServers = (
-    connection: AgentTemplateExportPreview["contents"]["connections"][number],
+    connection: AgentTemplateExportPreviewResult["contents"]["connections"][number],
     mcpServers: ReadonlySet<string>,
 ): string[] => connectionServers(connection).filter((server) => !mcpServers.has(server))
 
@@ -102,14 +102,42 @@ export const toggleLeaves = (leaves: string[], checked: ReadonlySet<string>): Se
     return next
 }
 
-/** The listed size of the checked files. */
-export const checkedSize = (
-    checked: ReadonlySet<string>,
+/** The files and bytes of the package that the choices already fix, against the preview limits. */
+export interface PackageBudget {
+    files: number
+    bytes: number
+    over: boolean
+}
+
+const utf8 = new TextEncoder()
+
+/**
+ * Counts what the server counts before it reads agent files: the instructions (UTF-8 bytes), the
+ * checked skills' files, then the checked agent files. Generated files (plugin.json and the like)
+ * are not known here, so the server stays the final check.
+ */
+export const packageBudget = (
+    choices: AgentExportChoices,
+    preview: AgentTemplateExportPreviewResult,
     entries: ReadonlyMap<string, AgentTemplateExportFileEntry>,
-): number => {
-    let total = 0
-    for (const path of checked) total += entries.get(path)?.size ?? 0
-    return total
+): PackageBudget => {
+    let files = 0
+    let bytes = 0
+    if (choices.includeInstructions) {
+        files += 1
+        bytes += utf8.encode(preview.contents.instructions.content).length
+    }
+    for (const skill of preview.contents.skills) {
+        if (!choices.skills.has(skill.name)) continue
+        files += skill.file_count
+        bytes += skill.size
+    }
+    for (const path of choices.files) {
+        files += 1
+        bytes += entries.get(path)?.size ?? 0
+    }
+    const {limits} = preview
+    return {files, bytes, over: files > limits.max_files || bytes > limits.max_total_bytes}
 }
 
 /** Where each possible secret shows in the modal. */
@@ -119,7 +147,7 @@ export interface SecretPlacement {
     /** Keyed by the agent file's own path, the `files/` prefix removed. */
     files: ReadonlyMap<string, AgentTemplateExportPossibleSecret[]>
     /** A path the modal has no row for; it shows in the notice at the top. */
-    other: AgentTemplateExportPossibleSecret[]
+    unplaced: AgentTemplateExportPossibleSecret[]
 }
 
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
@@ -142,16 +170,16 @@ export const placeSecrets = (
     const instructions: AgentTemplateExportPossibleSecret[] = []
     const skills = new Map<string, AgentTemplateExportPossibleSecret[]>()
     const files = new Map<string, AgentTemplateExportPossibleSecret[]>()
-    const other: AgentTemplateExportPossibleSecret[] = []
+    const unplaced: AgentTemplateExportPossibleSecret[] = []
     for (const secret of secrets) {
         if (secret.path === instructionsPath) instructions.push(secret)
         else if (secret.path.startsWith(filesRoot))
             push(files, secret.path.slice(filesRoot.length), secret)
         else if (secret.path.startsWith("skills/") && secret.path.split("/").length > 2)
             push(skills, secret.path.split("/")[1], secret)
-        else other.push(secret)
+        else unplaced.push(secret)
     }
-    return {instructions, skills, files, other}
+    return {instructions, skills, files, unplaced}
 }
 
 /** Paths of the agent files with a match, folders included, so a closed folder shows the mark. */
@@ -170,7 +198,7 @@ const sorted = (values: ReadonlySet<string>) => [...values].sort()
 /** The explicit selection both the download and the Builder hand-off send. */
 export const exportSelection = (
     choices: AgentExportChoices,
-    preview: AgentTemplateExportPreview,
+    preview: AgentTemplateExportPreviewResult,
 ): Required<AgentTemplateExportSelection> => {
     const connections = preview.contents.connections.filter(
         (connection) =>
@@ -186,53 +214,3 @@ export const exportSelection = (
         include_agent_file_paths: sorted(choices.files),
     }
 }
-
-export const TEMPLATE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-export const TEMPLATE_VERSION_PATTERN = /^[0-9A-Za-z][0-9A-Za-z.+_-]*$/
-
-export type MetadataProblem = "required" | "keyFormat" | "versionFormat"
-
-/** The first problem of each metadata field, matching the server's rules. */
-export const metadataProblems = (
-    metadata: AgentTemplateExportMetadata,
-): Partial<Record<keyof AgentTemplateExportMetadata, MetadataProblem>> => {
-    const problems: Partial<Record<keyof AgentTemplateExportMetadata, MetadataProblem>> = {}
-    for (const field of ["key", "name", "version", "description"] as const) {
-        if (!metadata[field].trim()) problems[field] = "required"
-    }
-    if (!problems.key && !TEMPLATE_KEY_PATTERN.test(metadata.key)) problems.key = "keyFormat"
-    if (!problems.version && !TEMPLATE_VERSION_PATTERN.test(metadata.version))
-        problems.version = "versionFormat"
-    return problems
-}
-
-/** The metadata as sent: names and descriptions trimmed. */
-export const cleanMetadata = (
-    metadata: AgentTemplateExportMetadata,
-): AgentTemplateExportMetadata => ({
-    key: metadata.key.trim(),
-    name: metadata.name.trim(),
-    version: metadata.version.trim(),
-    description: metadata.description.trim(),
-})
-
-/**
- * The Builder's first message. English on purpose: the model reads it, and it names the exact
- * tool arguments.
- */
-export const builderExportMessage = ({
-    agent,
-    metadata,
-    selection,
-}: {
-    agent: {id: string; name: string}
-    metadata: AgentTemplateExportMetadata
-    selection: Required<AgentTemplateExportSelection>
-}): {text: string; executionText: string} => ({
-    text: `Prepare "${agent.name}" as a shareable template.`,
-    executionText: [
-        `Prepare the agent "${agent.name}" (id ${agent.id}) as a shareable template.`,
-        "Call export_agent_package with these arguments, then follow the create-template skill on the files it writes:",
-        JSON.stringify({agent: agent.id, metadata, selection}, null, 2),
-    ].join("\n\n"),
-})

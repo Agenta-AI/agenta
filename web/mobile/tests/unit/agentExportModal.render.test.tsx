@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {projectIdAtom} from "@agenta/shared/state"
 import {QueryClient} from "@tanstack/react-query"
-import {cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -40,11 +40,18 @@ vi.mock("@/features/builder/openBuilderWithMessage", () => ({
     useOpenBuilderWithMessage: () => api.openBuilder,
 }))
 vi.mock("@/features/builder/newBuilderSession", () => ({newBuilderSessionId: () => "chat-1"}))
+// The host loads the modal with next/dynamic; here it renders the modal module directly.
+vi.mock("next/dynamic", async () => {
+    const modal = await import("@/features/agents/AgentExportModal")
+    return {default: () => modal.AgentExportModal}
+})
 
+import {AgentExportHost} from "@/features/agents/AgentExportHost"
 import {AgentExportModal} from "@/features/agents/AgentExportModal"
+import {agentExportRequestAtom} from "@/features/agents/agentExportState"
 import {CONTEXT_LINE_PREFIX} from "@/features/builder/pageContext"
 
-import {exportPreviewFixture} from "./agentExportFixture"
+import {exportPreviewFixture} from "../support/agentExportPreview"
 
 /** A store with the project set and its own query cache, so no test sees another's preview. */
 const makeStore = () => {
@@ -103,7 +110,7 @@ describe("AgentExportModal", () => {
     })
 
     it("shows a failed preview with a retry that reads it again", async () => {
-        api.preview.mockReset().mockRejectedValueOnce(new Error("Agent not found."))
+        api.preview.mockReset().mockRejectedValueOnce({status: 404, code: null, message: "x"})
         api.preview.mockResolvedValueOnce(exportPreviewFixture())
         const store = makeStore()
         render(
@@ -112,7 +119,9 @@ describe("AgentExportModal", () => {
             </Provider>,
         )
         const error = await screen.findByTestId("export-load-error")
-        expect(within(error).getByText("Agent not found.")).toBeTruthy()
+        expect(
+            within(error).getByText("This agent does not exist, or you cannot see it."),
+        ).toBeTruthy()
         click(within(error).getByRole("button", {name: "Retry"}))
         expect(await screen.findByRole("textbox", {name: "Key"})).toBeTruthy()
         expect(api.preview).toHaveBeenCalledTimes(2)
@@ -167,7 +176,8 @@ describe("AgentExportModal", () => {
         expect(checkbox("guides").getAttribute("aria-checked")).toBe("mixed")
         click(checkbox("guides"))
         expect(checkbox("guides/tone.md").getAttribute("aria-checked")).toBe("true")
-        expect(screen.getByTestId("export-files-total").textContent).toContain("2 files")
+        // Instructions (1), two skills (2 + 1 files) and the two checked files.
+        expect(screen.getByTestId("export-package-size").textContent).toContain("6 files")
     })
 
     it("disables rows that cannot be exported and says why", async () => {
@@ -205,19 +215,6 @@ describe("AgentExportModal", () => {
         expect(
             within(note).getByText(
                 "Some agent files were not scanned because the preview read limit was reached.",
-            ),
-        ).toBeTruthy()
-    })
-
-    it("falls back to its own scan sentence when the server sends no note", async () => {
-        api.preview
-            .mockReset()
-            .mockResolvedValue({...exportPreviewFixture(), possible_secrets_note: ""})
-        await renderModal()
-        const note = screen.getByTestId("export-scan-incomplete")
-        expect(
-            within(note).getByText(
-                "Some agent files were not checked because the preview limit was reached.",
             ),
         ).toBeTruthy()
     })
@@ -271,7 +268,7 @@ describe("AgentExportModal", () => {
         const [message] = api.openBuilder.mock.calls[0]
         expect(message.chatId).toBe("chat-1")
         expect(message.agent).toEqual({id: "agent-1"})
-        expect(message.text).toBe('Prepare "SEO assistant" as a shareable template.')
+        expect(message.text).toBe("Prepare this agent as a shareable template.")
         expect(message.executionText.startsWith(CONTEXT_LINE_PREFIX)).toBe(true)
         expect(message.executionText).toContain("export_agent_package")
         expect(message.executionText).toContain(
@@ -279,5 +276,94 @@ describe("AgentExportModal", () => {
         )
         expect(api.exportZip).not.toHaveBeenCalled()
         await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    })
+
+    it("never shows the raw body of an unexpected failure", async () => {
+        api.exportZip.mockReset().mockRejectedValue({
+            status: 502,
+            code: null,
+            message: "<html>Bad gateway at proxy-7</html>",
+        })
+        await renderModal()
+        click(exportButton())
+        const error = await screen.findByTestId("export-action-error")
+        expect(within(error).getByText("Something went wrong. Try again.")).toBeTruthy()
+        expect(within(error).queryByText(/proxy-7/)).toBeNull()
+    })
+
+    it("titles a failed Builder hand-off by that action, not as a failed export", async () => {
+        api.openBuilder.mockReset().mockResolvedValue(false)
+        await renderModal()
+        click(screen.getByRole("button", {name: "Prepare as template with Builder"}))
+        const error = await screen.findByTestId("export-action-error")
+        expect(within(error).getByText("Could not open the Builder. Try again.")).toBeTruthy()
+        expect(within(error).queryByText("Could not export the agent.")).toBeNull()
+    })
+
+    it("blocks both actions when skills and instructions alone pass the package limit", async () => {
+        api.preview.mockReset().mockResolvedValue({
+            ...exportPreviewFixture(),
+            limits: {...exportPreviewFixture().limits, max_total_bytes: 2048},
+        })
+        await renderModal()
+        const builder = screen.getByRole("button", {name: "Prepare as template with Builder"})
+        expect(screen.getByTestId("export-over-limit")).toBeTruthy()
+        expect(exportButton().hasAttribute("disabled")).toBe(true)
+        expect(builder.hasAttribute("disabled")).toBe(true)
+        click(exportButton())
+        click(builder)
+        expect(api.exportZip).not.toHaveBeenCalled()
+        expect(api.openBuilder).not.toHaveBeenCalled()
+
+        // Unchecking the big skill brings the package back under the limit.
+        click(screen.getByText("article-brief"))
+        click(screen.getByText("style-check"))
+        expect(screen.queryByTestId("export-over-limit")).toBeNull()
+        expect(exportButton().hasAttribute("disabled")).toBe(false)
+    })
+})
+
+describe("AgentExportHost", () => {
+    it("a late export of a dismissed dialog does not close the newer one", async () => {
+        let finish: (value: unknown) => void = noop
+        api.exportZip.mockReset().mockReturnValue(
+            new Promise((resolve) => {
+                finish = resolve
+            }),
+        )
+        const store = makeStore()
+        render(
+            <Provider store={store}>
+                <AgentExportHost />
+            </Provider>,
+        )
+        const first = {agentId: "agent-a", name: "Agent A", base: "/w/w1/p/p1"}
+        act(() => store.set(agentExportRequestAtom, first))
+        await screen.findByRole("textbox", {name: "Key"})
+        click(exportButton())
+        await waitFor(() => expect(api.exportZip).toHaveBeenCalledOnce())
+
+        // Dismiss A while its download runs, then open B and edit it.
+        act(() => store.set(agentExportRequestAtom, null))
+        const second = {agentId: "agent-b", name: "Agent B", base: "/w/w1/p/p1"}
+        act(() => store.set(agentExportRequestAtom, second))
+        const name = await screen.findByRole("textbox", {name: "Name"})
+        fireEvent.change(name, {target: {value: "B edits"}})
+
+        await act(async () => {
+            finish({
+                blob: new Blob(["PK"]),
+                filename: "a-1.0.0.zip",
+                key: "a",
+                version: "1.0.0",
+                digest: null,
+            })
+        })
+
+        expect(store.get(agentExportRequestAtom)).toBe(second)
+        expect(screen.getByText("Export Agent B")).toBeTruthy()
+        expect((screen.getByRole("textbox", {name: "Name"}) as HTMLInputElement).value).toBe(
+            "B edits",
+        )
     })
 })

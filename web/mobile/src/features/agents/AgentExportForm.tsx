@@ -1,40 +1,46 @@
 import {useMemo, useState} from "react"
 
-import {humanSize} from "@agenta/entities/drive"
 import type {
     AgentTemplateExportMetadata,
-    AgentTemplateExportPreview,
+    AgentTemplateExportPreviewResult,
     AgentTemplateExportSelection,
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import agentsExport from "@agenta/i18n/catalogs/agents.export"
-import {Alert, Button} from "@agenta/ui/ui"
+import {Alert, Button, cn} from "@agenta/ui/ui"
 import {DownloadSimple} from "@phosphor-icons/react"
 
 import {AgentExportExcludedList} from "./AgentExportExcludedList"
 import {AgentExportFileTree} from "./AgentExportFileTree"
 import {AgentExportInstructions} from "./AgentExportInstructions"
+import {cleanMetadata, metadataProblems} from "./agentExportMetadata"
 import {AgentExportMetadataFields} from "./AgentExportMetadataFields"
 import {AgentExportNotices} from "./AgentExportNotices"
-import {AgentExportPartRow} from "./AgentExportPartRow"
+import {AgentExportPartList} from "./AgentExportPartList"
 import {AgentExportSection} from "./AgentExportSection"
 import {
     buildExportFileTree,
-    cleanMetadata,
     exportSelection,
     initialChoices,
-    metadataProblems,
     missingServers,
+    packageBudget,
     placeSecrets,
     type AgentExportChoices,
 } from "./agentExportSelection"
+import {formatExportSize} from "./agentExportSize"
 
 export interface AgentExportSubmit {
     metadata: AgentTemplateExportMetadata
     selection: Required<AgentTemplateExportSelection>
 }
 
-type SetKey = "skills" | "connections" | "mcpServers" | "automations"
+/** The failed action's sentence: a title, and the reason when there is one. */
+export interface AgentExportActionError {
+    title: string
+    detail?: string
+}
+
+type PartKey = "skills" | "connections" | "mcpServers" | "automations"
 
 /**
  * The body and the actions of the Export agent modal, for one loaded preview. It owns the
@@ -47,18 +53,18 @@ export const AgentExportForm = ({
     onExport,
     onPrepareWithBuilder,
 }: {
-    preview: AgentTemplateExportPreview
+    preview: AgentTemplateExportPreviewResult
     /** The action in flight, if any. Both actions wait while one runs. */
     busy: "export" | "builder" | null
-    /** The last refused action's sentence, shown above the actions. */
-    error: string | null
+    /** The last failed action, shown above the actions. */
+    error: AgentExportActionError | null
     onExport: (submit: AgentExportSubmit) => void
     onPrepareWithBuilder: (submit: AgentExportSubmit) => void
 }) => {
     const t = useT(agentsExport)
     const [choices, setChoices] = useState<AgentExportChoices>(() => initialChoices(preview))
     const [tried, setTried] = useState(false)
-    const {contents} = preview
+    const {contents, limits} = preview
     const tree = useMemo(() => buildExportFileTree(contents.agent_files), [contents.agent_files])
     const secrets = useMemo(
         () => placeSecrets(preview.possible_secrets, preview.metadata.key),
@@ -66,8 +72,9 @@ export const AgentExportForm = ({
     )
     const problems = metadataProblems(choices.metadata)
     const invalid = Object.keys(problems).length > 0
+    const budget = packageBudget(choices, preview, tree.entries)
 
-    const toggle = (key: SetKey, name: string, on: boolean) =>
+    const toggle = (key: PartKey) => (name: string, on: boolean) =>
         setChoices((current) => {
             const next = new Set(current[key])
             if (on) next.add(name)
@@ -77,7 +84,8 @@ export const AgentExportForm = ({
 
     const submit = (action: (value: AgentExportSubmit) => void) => {
         setTried(true)
-        if (invalid) return
+        // The server checks the limits again; this only stops a request it would refuse.
+        if (invalid || budget.over) return
         action({
             metadata: cleanMetadata(choices.metadata),
             selection: exportSelection(choices, preview),
@@ -89,9 +97,8 @@ export const AgentExportForm = ({
             <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-2">
                 <AgentExportNotices
                     secretCount={preview.possible_secrets.length}
-                    unplaced={secrets.other}
-                    scanIncomplete={preview.is_scan_incomplete || contents.is_agent_files_truncated}
-                    note={preview.possible_secrets_note}
+                    unplaced={secrets.unplaced}
+                    note={preview.is_scan_incomplete ? preview.possible_secrets_note : null}
                 />
                 <AgentExportSection title={t("agents.export.details")}>
                     <AgentExportMetadataFields
@@ -109,105 +116,96 @@ export const AgentExportForm = ({
                     }
                     secrets={secrets.instructions}
                 />
-                {contents.skills.length ? (
-                    <AgentExportSection title={t("agents.export.skills")}>
-                        <ul className="m-0 list-none p-0">
-                            {contents.skills.map((skill) => (
-                                <AgentExportPartRow
-                                    key={skill.name}
-                                    title={skill.name}
-                                    meta={t("agents.export.skillMeta", {
-                                        count: skill.file_count,
-                                        size: humanSize(skill.size),
-                                    })}
-                                    checked={choices.skills.has(skill.name)}
-                                    onCheckedChange={(on) => toggle("skills", skill.name, on)}
-                                    secrets={secrets.skills.get(skill.name)}
-                                />
-                            ))}
-                        </ul>
-                    </AgentExportSection>
-                ) : null}
-                {contents.mcp_servers.length ? (
-                    <AgentExportSection title={t("agents.export.mcpServers")}>
-                        <ul className="m-0 list-none p-0">
-                            {contents.mcp_servers.map((server) => (
-                                <AgentExportPartRow
-                                    key={server.name}
-                                    title={server.name}
-                                    meta={server.url}
-                                    checked={choices.mcpServers.has(server.name)}
-                                    onCheckedChange={(on) => toggle("mcpServers", server.name, on)}
-                                />
-                            ))}
-                        </ul>
-                    </AgentExportSection>
-                ) : null}
-                {contents.connections.length ? (
-                    <AgentExportSection title={t("agents.export.connections")}>
-                        <ul className="m-0 list-none p-0">
-                            {contents.connections.map((connection) => {
-                                const missing = missingServers(connection, choices.mcpServers)
-                                return (
-                                    <AgentExportPartRow
-                                        key={connection.key}
-                                        title={connection.key}
-                                        meta={connection.purpose}
-                                        checked={choices.connections.has(connection.key)}
-                                        onCheckedChange={(on) =>
-                                            toggle("connections", connection.key, on)
-                                        }
-                                        disabledReason={
-                                            missing.length
-                                                ? t("agents.export.needsServer", {
-                                                      name: missing.join(", "),
-                                                  })
-                                                : null
-                                        }
-                                    />
-                                )
-                            })}
-                        </ul>
-                    </AgentExportSection>
-                ) : null}
-                {contents.automations.length ? (
-                    <AgentExportSection
-                        title={t("agents.export.automations")}
-                        caption={t("agents.export.automationsHint")}
-                    >
-                        <ul className="m-0 list-none p-0">
-                            {contents.automations.map((automation) => (
-                                <AgentExportPartRow
-                                    key={automation.key}
-                                    title={automation.name}
-                                    meta={automation.summary}
-                                    checked={choices.automations.has(automation.key)}
-                                    onCheckedChange={(on) =>
-                                        toggle("automations", automation.key, on)
-                                    }
-                                />
-                            ))}
-                        </ul>
-                    </AgentExportSection>
-                ) : null}
+                <AgentExportPartList
+                    title={t("agents.export.skills")}
+                    items={contents.skills.map((skill) => ({
+                        key: skill.name,
+                        title: skill.name,
+                        meta: t("agents.export.skillMeta", {
+                            count: skill.file_count,
+                            size: formatExportSize(skill.size),
+                        }),
+                        checked: choices.skills.has(skill.name),
+                        secrets: secrets.skills.get(skill.name),
+                    }))}
+                    onCheckedChange={toggle("skills")}
+                />
+                <AgentExportPartList
+                    title={t("agents.export.mcpServers")}
+                    items={contents.mcp_servers.map((server) => ({
+                        key: server.name,
+                        title: server.name,
+                        meta: server.url,
+                        checked: choices.mcpServers.has(server.name),
+                    }))}
+                    onCheckedChange={toggle("mcpServers")}
+                />
+                <AgentExportPartList
+                    title={t("agents.export.connections")}
+                    items={contents.connections.map((connection) => {
+                        const missing = missingServers(connection, choices.mcpServers)
+                        return {
+                            key: connection.key,
+                            title: connection.key,
+                            meta: connection.purpose,
+                            checked: choices.connections.has(connection.key),
+                            disabledReason: missing.length
+                                ? t("agents.export.needsServer", {name: missing.join(", ")})
+                                : null,
+                        }
+                    })}
+                    onCheckedChange={toggle("connections")}
+                />
+                <AgentExportPartList
+                    title={t("agents.export.automations")}
+                    caption={t("agents.export.automationsHint")}
+                    items={contents.automations.map((automation) => ({
+                        key: automation.key,
+                        title: automation.name,
+                        meta: automation.summary,
+                        checked: choices.automations.has(automation.key),
+                    }))}
+                    onCheckedChange={toggle("automations")}
+                />
                 <AgentExportFileTree
                     tree={tree}
                     checked={choices.files}
                     onCheckedChange={(files) => setChoices((current) => ({...current, files}))}
                     secrets={secrets.files}
-                    truncated={contents.is_agent_files_truncated}
-                    limits={preview.limits}
                 />
                 <AgentExportExcludedList items={preview.excluded} />
             </div>
             <div className="flex flex-col gap-3 px-4 pb-4 pt-2">
+                <div className="flex flex-col gap-0.5">
+                    <span
+                        data-testid="export-package-size"
+                        className={cn(
+                            "text-meta tabular-nums",
+                            budget.over ? "text-warning" : "text-muted-foreground",
+                        )}
+                    >
+                        {t("agents.export.packageSize", {
+                            count: budget.files,
+                            size: formatExportSize(budget.bytes),
+                            limit: formatExportSize(limits.max_total_bytes),
+                        })}
+                    </span>
+                    {budget.over ? (
+                        <span data-testid="export-over-limit" className="text-meta text-warning">
+                            {t("agents.export.overLimit", {
+                                max: limits.max_files,
+                                limit: formatExportSize(limits.max_total_bytes),
+                            })}
+                        </span>
+                    ) : null}
+                </div>
                 {error ? (
                     <Alert
                         type="error"
                         showIcon
                         data-testid="export-action-error"
-                        message={t("agents.export.exportFailed")}
-                        description={error}
+                        message={error.title}
+                        description={error.detail}
                     />
                 ) : tried && invalid ? (
                     <p className="m-0 text-meta text-destructive">
@@ -218,12 +216,16 @@ export const AgentExportForm = ({
                     <Button
                         type="button"
                         variant="outline"
-                        disabled={busy !== null}
+                        disabled={busy !== null || budget.over}
                         onClick={() => submit(onPrepareWithBuilder)}
                     >
                         {t("agents.export.prepareWithBuilder")}
                     </Button>
-                    <Button type="button" disabled={busy !== null} onClick={() => submit(onExport)}>
+                    <Button
+                        type="button"
+                        disabled={busy !== null || budget.over}
+                        onClick={() => submit(onExport)}
+                    >
                         <DownloadSimple aria-hidden />
                         {busy === "export"
                             ? t("agents.export.exporting")
