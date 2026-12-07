@@ -26,12 +26,17 @@ The pane shows the parts of the builder that a project can change. **Integration
 1. Click the plus on **Skills**. The list shows the skills in your project.
 2. Add the skill.
 
-The builder refuses a skill whose name starts with `builder-`, or a skill it already has. Rename the skill first. To write a new skill, see [Manage skills](/guides/manage-skills).
+The builder refuses a skill whose name starts with `builder-`. Rename the skill first.
+
+The builder also refuses a skill it already has. A rename does not change this, because the builder matches the skill itself, not its name. Keep the skill that is there, or remove it before you add it again.
+
+To write a new skill, see [Manage skills](/guides/manage-skills).
 
 ## Attach a volume
 
 1. Click the plus on **Volumes** (`Attach a volume`).
 2. Pick the volume and its access.
+3. Click **Attach**.
 
 The builder can use only volumes that everyone in the project can see. A private volume is refused. The builder can have up to 8 volumes, and its own volume counts as one. To create a volume, see [Share files between agents](/guides/share-files-between-agents).
 
@@ -41,4 +46,4 @@ Every integration and MCP server you add starts on `Always ask`, so the builder 
 
 Everyone in the project uses the same builder, so a tool you add runs in their sessions too. If each call needs approval, a person decides whether it runs. For how approvals work, see [Control what an agent can do](/guides/control-what-an-agent-can-do).
 
-Changes save on their own.
+After you add an item or click **Attach**, the change saves on its own.
