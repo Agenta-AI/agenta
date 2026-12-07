@@ -7,6 +7,7 @@
     "backendNoAttachments": "このバックエンドはまだ添付ファイルに対応していません。",
     "cannotEditQueued": "この待機中のメッセージは編集できません。",
     "couldNotStartRecording": "録音を開始できませんでした。",
+    "dictationLanguageUnsupported": "このブラウザーはこの言語で音声入力できません。［設定］>［環境設定］で別の音声入力の言語を選んでください。",
     "editAboutToRun": "このメッセージはまもなく実行されるため、編集できません。",
     "editFailed": "編集は保存されませんでした。もう一度編集してください。",
     "exceedsFileLimit": "は {{count}} 件のファイル上限を超えています",

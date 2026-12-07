@@ -2,6 +2,7 @@ import {useCallback, useEffect, useRef, useState} from "react"
 
 import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
+import {browserDictationLanguage} from "@agenta/shared/state"
 
 const tNow = createT(chatMessagesCatalog)
 
@@ -87,7 +88,10 @@ export interface VoiceInput {
     reset: () => void
 }
 
-export function useVoiceInput(): VoiceInput {
+/** `lang` is a BCP 47 locale such as `en-IN`; empty follows the browser language. */
+export function useVoiceInput(lang?: string | null): VoiceInput {
+    const langRef = useRef(lang)
+    langRef.current = lang
     const ctorRef = useRef<SpeechRecognitionCtor | undefined>(undefined)
     if (ctorRef.current === undefined) ctorRef.current = getRecognitionCtor()
     const supported = !!ctorRef.current
@@ -144,7 +148,7 @@ export function useVoiceInput(): VoiceInput {
         const rec = new Ctor()
         rec.continuous = true
         rec.interimResults = true
-        rec.lang = (typeof navigator !== "undefined" && navigator.language) || "en-US"
+        rec.lang = langRef.current || browserDictationLanguage()
 
         // The retry budget is for getting STARTED, not for the silence-restarts that follow.
         rec.onstart = () => {
@@ -180,7 +184,9 @@ export function useVoiceInput(): VoiceInput {
             setError(
                 e.error === "not-allowed"
                     ? tNow("chat.messages.micDenied")
-                    : tNow("chat.messages.voiceError"),
+                    : e.error === "language-not-supported"
+                      ? tNow("chat.messages.dictationLanguageUnsupported")
+                      : tNow("chat.messages.voiceError"),
             )
         }
 
