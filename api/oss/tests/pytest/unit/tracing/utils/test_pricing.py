@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import litellm
 import pytest
 from agenta.sdk.agents.model_catalog import claude_model_catalog
@@ -147,6 +150,9 @@ def test_litellm_keeps_its_own_entries():
 
 
 def test_catalog_prices_skip_providers_litellm_does_not_know():
+    # Catalog prices are registered on first use; price something so they are in place.
+    resolve_pricing_model("gpt-6.2-sol")
+
     assert not any(key.startswith("openai-codex/") for key in litellm.model_cost)
 
 
@@ -192,3 +198,13 @@ def test_one_hour_cache_writes_use_the_one_hour_rate():
     assert price_tokens(**kwargs, one_hour_cache_writes=True) == pytest.approx(
         (2.0 + 0.2 + 4.0, 10.0)
     )
+
+
+def test_importing_the_pricing_module_does_not_import_litellm():
+    # Importing litellm downloads its price table; the module must defer that to first use.
+    code = (
+        "import sys\n"
+        "import oss.src.core.tracing.utils.pricing\n"
+        "assert 'litellm' not in sys.modules, 'litellm imported at module import'\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
