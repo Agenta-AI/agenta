@@ -169,8 +169,11 @@ const agentNameBelow = (span: TraceSpanNode): string | null => {
 
 /**
  * The span's model info, or null when the span has no model. Reads the LLM call
- * (`ag.meta.request.model`, provider `ag.meta.system`), then the agent workflow root
- * (`ag.data.parameters.agent.llm`), then a prompt app (`ag.meta.configuration.model`).
+ * (`ag.meta.request.model`), then the agent workflow root (`ag.data.parameters.agent.llm`), then a
+ * prompt app. Ingestion moves a prompt app's `ag.meta.configuration` to `ag.data.parameters`, so
+ * its model is stored at `ag.data.parameters.prompt.llm_config.model`; the unmoved
+ * `ag.meta.configuration` is the last fallback. The provider is `ag.meta.system`, then the
+ * Logfire `ag.meta.provider.name`, then the OpenInference string `ag.meta.provider`.
  */
 export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => {
     const ag = getAg(span)
@@ -179,11 +182,17 @@ export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => 
     const model =
         readText(ag.meta, "request", "model") ??
         readText(parameters, "agent", "llm", "model") ??
+        readText(parameters, "prompt", "llm_config", "model") ??
+        readText(ag.meta, "configuration", "prompt", "llm_config", "model") ??
         readText(ag.meta, "configuration", "model")
     if (!model) return null
     return {
         model,
-        provider: readText(ag.meta, "system") ?? readText(parameters, "agent", "llm", "provider"),
+        provider:
+            readText(ag.meta, "system") ??
+            readText(ag.meta, "provider", "name") ??
+            readText(ag.meta, "provider") ??
+            readText(parameters, "agent", "llm", "provider"),
         harness:
             readText(parameters, "agent", "harness", "kind") ??
             readText(span.attributes, "gen_ai", "agent", "name") ??

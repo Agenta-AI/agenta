@@ -52,9 +52,32 @@ describe("getSpanModelInfo", () => {
         expect(getSpanModelInfo(root)?.harness).toBe("pi")
     })
 
-    it("reads a prompt app's configured model", () => {
+    it("reads a prompt app's model where ingestion stores its configuration", () => {
+        // Ingestion moves `ag.meta.configuration` to `ag.data.parameters`.
+        const app = span({
+            span_type: "workflow",
+            attributes: {ag: {data: {parameters: {prompt: {llm_config: {model: "gpt-4o"}}}}}},
+        })
+        expect(getSpanModelInfo(app)?.model).toBe("gpt-4o")
+    })
+
+    it("falls back to an unmoved `ag.meta.configuration` model", () => {
         const app = span({attributes: {ag: {meta: {configuration: {model: "gpt-4o"}}}}})
         expect(getSpanModelInfo(app)?.model).toBe("gpt-4o")
+    })
+
+    it("reads the provider the Logfire adapter writes (`ag.meta.provider.name`)", () => {
+        const llm = span({
+            attributes: {ag: {meta: {request: {model: "gpt-4o"}, provider: {name: "openai"}}}},
+        })
+        expect(getSpanModelInfo(llm)?.provider).toBe("openai")
+    })
+
+    it("reads a string-valued `ag.meta.provider`", () => {
+        const llm = span({
+            attributes: {ag: {meta: {request: {model: "gpt-4o"}, provider: "openai"}}},
+        })
+        expect(getSpanModelInfo(llm)?.provider).toBe("openai")
     })
 
     it("returns null for a span with no model", () => {

@@ -65,6 +65,16 @@ const hover = async (trigger: HTMLElement) => {
     })
 }
 
+// A tap or click on the trigger toggles the card, with no open delay.
+const click = async (element: HTMLElement) => {
+    await act(async () => {
+        element.click()
+    })
+}
+
+// The open card. It renders in a portal under document.body, not in the grid host.
+const openCard = () => document.querySelector<HTMLElement>('[data-slot="hover-card-content"]')
+
 beforeEach(() => {
     harness.links = {}
     configureTraceDrawerReferences({AnnotationResultRow: null})
@@ -293,12 +303,45 @@ describe("span metrics grid", () => {
         )
         const trigger = host.querySelector('[data-testid="span-tokens"]') as HTMLElement
         expect(trigger.textContent).toBe("1.4K")
-        expect(host.textContent).not.toContain("Cache read")
+        // The card renders in a portal, so look in the whole document, not the grid host.
+        expect(openCard()).toBeNull()
 
         await hover(trigger)
-        const card = document.body.textContent ?? ""
+        const card = openCard()?.textContent ?? ""
         expect(card).toContain("Cache read")
         expect(card).toContain("Output")
+    })
+
+    it("gives screen readers the token breakdown as the trigger's description", async () => {
+        await render(
+            <SpanMetricsGrid
+                span={span({
+                    attributes: {
+                        ag: {
+                            metrics: {
+                                duration: {cumulative: 2000},
+                                tokens: {
+                                    incremental: {
+                                        total: 1400,
+                                        prompt: 1200,
+                                        completion: 200,
+                                        cache_read: 1000,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })}
+            />,
+        )
+        const trigger = host.querySelector('[data-testid="span-tokens"]') as HTMLElement
+        expect(trigger.tagName).toBe("BUTTON")
+        const description = document.getElementById(
+            trigger.getAttribute("aria-describedby") as string,
+        )
+        expect(description?.className).toContain("sr-only")
+        expect(description?.textContent).toContain("Cache read")
+        expect(openCard()).toBeNull()
     })
 
     it("lays the cells out as Type, Status, Model, Tokens, Latency, Cost, Start, End", async () => {
@@ -349,11 +392,44 @@ describe("span metrics grid", () => {
         expect(trigger.className).toContain("truncate")
 
         await hover(trigger)
-        const card = document.querySelector('[data-testid="span-model-details"]') as HTMLElement
+        const card = openCard() as HTMLElement
         expect(card.textContent).toContain("Model")
         expect(card.textContent).toContain("Provideropenai")
         expect(card.textContent).not.toContain("Harness")
         expect(card.textContent).not.toContain("Thinking")
+    })
+
+    it("opens the model card on a tap or click and closes it on a second one", async () => {
+        await render(
+            <SpanMetricsGrid
+                span={span({
+                    attributes: {
+                        ag: {
+                            meta: {request: {model: "gpt-6.1-sol"}, system: "openai"},
+                            metrics: {duration: {cumulative: 2000}},
+                        },
+                    },
+                })}
+            />,
+        )
+        const trigger = host.querySelector('[data-testid="span-model"]') as HTMLElement
+        expect(openCard()).toBeNull()
+        expect(trigger.getAttribute("aria-expanded")).toBe("false")
+
+        await click(trigger)
+        expect(openCard()?.textContent).toContain("Provideropenai")
+        expect(trigger.getAttribute("aria-expanded")).toBe("true")
+
+        await click(trigger)
+        expect(trigger.getAttribute("aria-expanded")).toBe("false")
+
+        // A tap outside the card closes it.
+        await click(trigger)
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10))
+            host.dispatchEvent(new MouseEvent("pointerdown", {bubbles: true}))
+        })
+        expect(trigger.getAttribute("aria-expanded")).toBe("false")
     })
 
     it("shows provider, harness by its settings name and thinking for an agent root span", async () => {
@@ -382,7 +458,7 @@ describe("span metrics grid", () => {
             />,
         )
         await hover(host.querySelector('[data-testid="span-model"]') as HTMLElement)
-        const card = document.querySelector('[data-testid="span-model-details"]') as HTMLElement
+        const card = openCard() as HTMLElement
         expect(card.textContent).toContain("opus")
         expect(card.textContent).toContain("Provideranthropic")
         expect(card.textContent).toContain("HarnessClaude Code")

@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import {useId, useRef, useState, type ReactNode} from "react"
 
 import {harnessMetaFor} from "@agenta/entity-ui/harness-meta"
 import {useT} from "@agenta/i18n"
@@ -31,33 +31,63 @@ const Cell = ({label, children}: {label: string; children: ReactNode}) => (
     </div>
 )
 
-/** A one-line value with a dotted underline that opens `content` on hover or keyboard focus. */
+/**
+ * A one-line value with a dotted underline that opens `content` in a card. A mouse opens it on
+ * hover; a tap or click toggles it, and a tap outside closes it, so touch screens reach it too.
+ * Screen readers get the same content as the button's description.
+ */
 const HoverValue = ({
     value,
     content,
     contentClassName,
+    align = "start",
     testId,
 }: {
     value: ReactNode
     content: ReactNode
     contentClassName?: string
+    align?: "start" | "end"
     testId: string
-}) => (
-    <HoverCard openDelay={300} closeDelay={100}>
-        <HoverCardTrigger asChild>
-            <span
-                tabIndex={0}
-                data-testid={testId}
-                className="block max-w-full cursor-default truncate underline decoration-muted-foreground decoration-dotted underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-                {value}
+}) => {
+    const [open, setOpen] = useState(false)
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    const descriptionId = useId()
+    return (
+        <>
+            <HoverCard open={open} onOpenChange={setOpen} openDelay={300} closeDelay={100}>
+                <HoverCardTrigger asChild>
+                    <button
+                        ref={triggerRef}
+                        type="button"
+                        data-testid={testId}
+                        aria-expanded={open}
+                        aria-describedby={descriptionId}
+                        onClick={() => setOpen((current) => !current)}
+                        className="block max-w-full cursor-pointer truncate border-0 bg-transparent p-0 text-left text-label text-foreground underline decoration-muted-foreground decoration-dotted underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {value}
+                    </button>
+                </HoverCardTrigger>
+                <HoverCardContent
+                    align={align}
+                    collisionPadding={8}
+                    className={contentClassName}
+                    // A tap on the trigger is "outside" the card; let its click toggle instead.
+                    onPointerDownOutside={(event) => {
+                        if (triggerRef.current?.contains(event.target as Node)) {
+                            event.preventDefault()
+                        }
+                    }}
+                >
+                    {content}
+                </HoverCardContent>
+            </HoverCard>
+            <span id={descriptionId} className="sr-only">
+                {content}
             </span>
-        </HoverCardTrigger>
-        <HoverCardContent align="start" className={contentClassName}>
-            {content}
-        </HoverCardContent>
-    </HoverCard>
-)
+        </>
+    )
+}
 
 /** The model's hover card: the full name, then provider, harness and thinking level when known. */
 const ModelDetails = ({info}: {info: SpanModelInfo}) => {
@@ -73,7 +103,7 @@ const ModelDetails = ({info}: {info: SpanModelInfo}) => {
     ].filter((row): row is {id: string; name: string; value: string} => Boolean(row.value))
 
     return (
-        <div data-testid="span-model-details">
+        <div>
             <div
                 className={cn(
                     "px-3 py-2.5",
@@ -156,6 +186,7 @@ const SpanMetricsGrid = ({span}: {span: TraceSpanNode}) => {
                     {breakdown ? (
                         <HoverValue
                             testId="span-tokens"
+                            align="end"
                             value={tokens}
                             content={<TokenBreakdownList breakdown={breakdown} />}
                             contentClassName="w-auto px-3 py-2 text-label"
