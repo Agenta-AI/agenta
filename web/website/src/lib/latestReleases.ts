@@ -52,7 +52,8 @@ export const RELEASES_FALLBACK: ReleaseRow[] = [
     version: "v0.130.0",
     date: "Nov 22, 2026",
     title: "New models for your agents",
-    summary: "Localized model provider views and ask-before-edit tool policies for Codex agents.",
+    summary:
+      "Localized model provider views and ask-before-edit tool policies for Codex agents.",
   },
   {
     version: "v0.129.0",
@@ -84,7 +85,9 @@ export function shortSummary(markdown: string): string {
     .replace(/&lt;/g, "<")
     .replace(/\s+/g, " ")
     .trim();
-  const sentences = text.match(/[^.!?]+[.!?]+(\s|$)/g)?.map((s) => s.trim()) ?? [text];
+  const sentences = text
+    .match(/[^.!?]+[.!?]+(\s|$)/g)
+    ?.map((s) => s.trim()) ?? [text];
   const two = sentences.slice(0, 2).join(" ");
   return sentences.length > 1 && two.length <= 160 ? two : sentences[0];
 }
@@ -101,7 +104,10 @@ export function getLatestReleases(count = 6): ReleaseRow[] {
   try {
     const dir = resolve(process.cwd(), "../../docs/blog/entries");
     if (!existsSync(dir)) return RELEASES_FALLBACK.slice(0, count);
-    const byVersion = new Map<string, { date: string; title: string; body: string }>();
+    const byVersion = new Map<
+      string,
+      { date: string; title: string; body: string }
+    >();
     for (const name of readdirSync(dir)) {
       if (!name.endsWith(".mdx")) continue;
       let entry;
@@ -121,7 +127,10 @@ export function getLatestReleases(count = 6): ReleaseRow[] {
         });
     }
     const rows = [...byVersion.entries()]
-      .sort(([va, a], [vb, b]) => b.date.localeCompare(a.date) || newerFirst(va, vb))
+      .sort(
+        ([va, a], [vb, b]) =>
+          b.date.localeCompare(a.date) || newerFirst(va, vb),
+      )
       .slice(0, count)
       .map(([version, e]) => ({
         version,

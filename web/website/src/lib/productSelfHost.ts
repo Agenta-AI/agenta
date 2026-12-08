@@ -32,10 +32,16 @@ export const DEPLOY_TABS: TermTab[] = [
     label: "Coding agent",
     copy: agentPrompt.join("\n"),
     lines: [
-      { kind: "comment", text: "# Paste into Claude Code. It walks you through setup and testing." },
+      {
+        kind: "comment",
+        text: "# Paste into Claude Code. It walks you through setup and testing.",
+      },
       { kind: "command", prompt: "$", text: agentPrompt[0] },
       { kind: "command", prompt: ">", text: agentPrompt[1] },
-      { kind: "output", text: "→ Agenta running at https://agenta.yourcompany.com" },
+      {
+        kind: "output",
+        text: "→ Agenta running at https://agenta.yourcompany.com",
+      },
     ],
   },
   {
@@ -43,7 +49,10 @@ export const DEPLOY_TABS: TermTab[] = [
     label: "Docker Compose",
     guide: "https://agenta.ai/docs/self-host/quick-start",
     lines: [
-      { kind: "comment", text: "# Clone hosting files, set AGENTA_SERVICES_INTERNAL_KEY, start the stack" },
+      {
+        kind: "comment",
+        text: "# Clone hosting files, set AGENTA_SERVICES_INTERNAL_KEY, start the stack",
+      },
       {
         kind: "command",
         prompt: "$",
@@ -67,7 +76,10 @@ export const DEPLOY_TABS: TermTab[] = [
     label: "Kubernetes (Helm)",
     guide: "https://agenta.ai/docs/self-host/guides/deploy-to-kubernetes",
     lines: [
-      { kind: "comment", text: "# Official Helm chart with automatic database migrations" },
+      {
+        kind: "comment",
+        text: "# Official Helm chart with automatic database migrations",
+      },
       {
         kind: "command",
         prompt: "$",
@@ -78,7 +90,10 @@ export const DEPLOY_TABS: TermTab[] = [
         prompt: "$",
         text: "helm install agenta hosting/kubernetes/helm --namespace agenta --create-namespace -f hosting/kubernetes/oss/.values.oss.yaml",
       },
-      { kind: "output", text: "→ Cluster deployed with Traefik ingress at https://agenta.yourcompany.com" },
+      {
+        kind: "output",
+        text: "→ Cluster deployed with Traefik ingress at https://agenta.yourcompany.com",
+      },
     ],
   },
 ];
@@ -104,7 +119,12 @@ export interface Audience {
   title: string;
   body: string;
   points: string[];
-  card?: { title: string; meta: string; metaTone?: "ok" | "mono"; rows: MockRow[] };
+  card?: {
+    title: string;
+    meta: string;
+    metaTone?: "ok" | "mono";
+    rows: MockRow[];
+  };
   industries?: Industry[];
 }
 
@@ -149,7 +169,8 @@ export const AUDIENCES: Audience[] = [
   },
   {
     tab: "Regulated industries",
-    title: "Private agent workspaces for insurance, healthcare, banking, and legal",
+    title:
+      "Private agent workspaces for insurance, healthcare, banking, and legal",
     body: "Teams in insurance, healthcare, banking, and legal run Agenta inside their perimeter, connect on-prem models, and keep full traces of every agent decision for compliance reviews.",
     points: [
       "Connect on-prem Ollama, vLLM, or NVIDIA NIM endpoints",
@@ -290,7 +311,8 @@ export const EDITIONS = {
 /** `answer` is HTML (two answers hold inline code or a link). */
 export const SELF_HOST_FAQS: { question: string; answer: string }[] = [
   {
-    question: "How is open-source Agenta different from Agenta Cloud and Enterprise?",
+    question:
+      "How is open-source Agenta different from Agenta Cloud and Enterprise?",
     answer:
       "Open-source Agenta includes every product feature: AI Builder, agents, automations, shared workspace, channels, integrations, MCP gateway, tracing, and evaluations. Agenta Cloud runs the platform for you. Self-hosted Enterprise runs on your servers and adds governance controls (advanced roles, per-organization SSO, audit logs, multiple organizations), custom domains, deployment help, and a custom SLA.",
   },
@@ -325,7 +347,8 @@ export const SELF_HOST_FAQS: { question: string; answer: string }[] = [
       "Your prompts, chats, agent files, traces, secrets, and user details stay on your servers and are never sent to Agenta. By default, instances send anonymous health heartbeats and check for new releases. Turn both off in your environment file with <code>AGENTA_TELEMETRY_ENABLED=false</code> and <code>AGENTA_UPDATE_CHECK_ENABLED=false</code>.",
   },
   {
-    question: "Can I use self-hosted models like Ollama or my AI subscriptions?",
+    question:
+      "Can I use self-hosted models like Ollama or my AI subscriptions?",
     answer:
       'Yes. Connect local or on-prem models through Ollama or any OpenAI-compatible endpoint, bring API keys from supported providers, or connect the Claude and ChatGPT subscriptions you already pay for. See <a href="/product/models">Models and subscriptions</a> for details.',
   },

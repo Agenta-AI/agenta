@@ -107,7 +107,6 @@ const defaultLayer = all.find(on)?.layer ?? "runtime";
           <div class:list={["pm-pane", on(n) && "on"]} data-pane={n.id}>
             <div class="pm-pane-tx">
               <span class:list={["pp-tag", n.layer === "agent" && "y"]}>
-                <i />
                 {n.layer === "agent" ? "Your agent" : LAYER_LABELS.runtime}
               </span>
               <h3>{n.label}</h3>
@@ -159,7 +158,7 @@ const defaultLayer = all.find(on)?.layer ?? "runtime";
                       </Fragment>
                     ))}
                   </div>
-                  {n.config.tag && <span class="pp-tag ok"><i />{n.config.tag}</span>}
+                  {n.config.tag && <span class="pp-tag ok">{n.config.tag}</span>}
                 </div>
               )}
               {n.config.kind === "tree" && (

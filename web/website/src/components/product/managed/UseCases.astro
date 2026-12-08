@@ -58,7 +58,7 @@ const check = icon("check", 12);
             <div class="ncard pp-panel-card">
               <div class="ch2">
                 <b>{u.card.title}</b>
-                {u.card.meta && <span class="pp-tag ok"><i />{u.card.meta}</span>}
+                {u.card.meta && <span class="pp-tag ok">{u.card.meta}</span>}
                 {u.card.marks && (
                   <span class="pm-marks">
                     {u.card.marks.map((m) => (
@@ -76,7 +76,6 @@ const check = icon("check", 12);
                         {r.mark && <Mark name={r.mark} size={13} />}
                         {r.tone ? (
                           <span class:list={["pp-tag", r.tone === "ok" && "ok", r.tone === "y" && "y"]}>
-                            {r.tone === "ok" && <i />}
                             {r.value}
                           </span>
                         ) : (

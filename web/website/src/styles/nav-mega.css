@@ -118,7 +118,7 @@
   transition: color 0.15s;
 }
 .ag-mega__head em {
-  font: 500 11px/1 var(--font-mono);
+  font: 500 11px/1 var(--font-sans);
   font-style: normal;
   color: var(--lp-mut);
 }
@@ -216,7 +216,7 @@ a.ag-mega__head:focus-visible svg {
   transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .ag-art .cap {
-  font: 500 10px / 14px var(--font-mono);
+  font: 500 10px / 14px var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.72;
@@ -239,7 +239,7 @@ a.ag-mega__head:focus-visible svg {
   box-sizing: border-box;
 }
 .ag-art .p em {
-  font: 400 11px / 1 var(--font-mono);
+  font: 400 11px / 1 var(--font-sans);
   color: var(--lp-mut);
   margin-left: 4px;
 }
@@ -757,7 +757,7 @@ a.ag-mega__head:focus-visible svg {
   text-decoration: none;
 }
 .ag-mm-head em {
-  font: 500 11px/1 var(--font-mono);
+  font: 500 11px/1 var(--font-sans);
   font-style: normal;
   color: var(--lp-mut);
 }

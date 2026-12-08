@@ -14,7 +14,7 @@
   color: var(--lp-text);
 }
 .pm .pm-cap {
-  font: 500 10.5px / 14px var(--font-mono);
+  font: 500 10.5px / 14px var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lp-dim);
@@ -355,7 +355,7 @@
   padding: 0 4px;
 }
 .pm .pm-via em {
-  font: 400 10.5px / 13px var(--font-mono);
+  font: 400 10.5px / 13px var(--font-sans);
   font-style: normal;
   color: var(--lp-dim);
   text-align: center;
@@ -678,7 +678,7 @@
   gap: 10px;
 }
 .pm .pm-lanes span {
-  font: 500 10.5px / 1 var(--font-mono);
+  font: 500 10.5px / 1 var(--font-sans);
   color: var(--lp-dim);
 }
 .pm .pm-lanes i {

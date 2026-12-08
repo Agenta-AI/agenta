@@ -44,7 +44,7 @@
   color: var(--lp-text);
 }
 .pb .pb-cmp-h > span {
-  font: 500 10.5px / 1 var(--font-mono);
+  font: 500 10.5px / 1 var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lp-dim);

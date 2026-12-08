@@ -64,7 +64,7 @@ const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" strok
                 <div class="ch2">
                   <b>{a.card.title}</b>
                   {a.card.metaTone === "ok" ? (
-                    <span class="pp-tag ok"><i />{a.card.meta}</span>
+                    <span class="pp-tag ok">{a.card.meta}</span>
                   ) : (
                     <span>{a.card.meta}</span>
                   )}
@@ -84,7 +84,6 @@ const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" strok
                             r.tone === "info" && "y",
                           ]}
                         >
-                          {r.dot && <i />}
                           {r.tag}
                         </span>
                       </div>

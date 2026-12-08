@@ -60,9 +60,13 @@ html body .lp.pp .ctlx .nhd p {
   padding: 0 7px;
   border-radius: 5px;
   background: var(--lp-surface-4);
-  font: 500 10.5px / 1 var(--font-mono);
+  font: 500 11.5px / 1 var(--font-sans);
   color: var(--lp-body);
   white-space: nowrap;
+}
+/* only real code or data (a config key, a version, a wire format) stays mono */
+.pp .pp-tag.mono {
+  font: 500 10.5px / 1 var(--font-mono);
 }
 .pp .pp-tag.y {
   background: var(--yellow-400);
@@ -72,12 +76,6 @@ html body .lp.pp .ctlx .nhd p {
   background: var(--pp-good-bg);
   color: var(--pp-good);
 }
-.pp .pp-tag > i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
 .pp .pp-good {
   color: var(--pp-good);
 }
@@ -85,7 +83,7 @@ html body .lp.pp .ctlx .nhd p {
 /* a caption over a card's rows, and the rows */
 .pp .pp-cap {
   padding: 12px 14px 4px;
-  font: 500 10.5px / 14px var(--font-mono);
+  font: 500 10.5px / 14px var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lp-dim);

@@ -30,7 +30,10 @@ export function formatContributors(count: number): string {
 
 const get = (path: string) =>
   fetch(`https://api.github.com/repos/${REPO}${path}`, {
-    headers: { Accept: "application/vnd.github+json", "User-Agent": "agenta-website-build" },
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "agenta-website-build",
+    },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
@@ -39,7 +42,9 @@ async function readStars(): Promise<string> {
     const res = await get("");
     if (!res.ok) return GITHUB_FALLBACK.stars;
     const count = (await res.json())?.stargazers_count;
-    return typeof count === "number" && count > 0 ? formatStars(count) : GITHUB_FALLBACK.stars;
+    return typeof count === "number" && count > 0
+      ? formatStars(count)
+      : GITHUB_FALLBACK.stars;
   } catch {
     return GITHUB_FALLBACK.stars;
   }
@@ -50,9 +55,13 @@ async function readContributors(): Promise<string> {
   try {
     const res = await get("/contributors?per_page=1");
     if (!res.ok) return GITHUB_FALLBACK.contributors;
-    const last = /[?&]page=(\d+)>;\s*rel="last"/.exec(res.headers.get("link") ?? "");
+    const last = /[?&]page=(\d+)>;\s*rel="last"/.exec(
+      res.headers.get("link") ?? "",
+    );
     const count = last ? Number(last[1]) : 0;
-    return count >= 10 ? formatContributors(count) : GITHUB_FALLBACK.contributors;
+    return count >= 10
+      ? formatContributors(count)
+      : GITHUB_FALLBACK.contributors;
   } catch {
     return GITHUB_FALLBACK.contributors;
   }
@@ -62,9 +71,11 @@ let cached: Promise<GitHubStats> | undefined;
 
 /** Stars and contributors of the repository. Never rejects. */
 export function getGitHubStats(): Promise<GitHubStats> {
-  cached ??= Promise.all([readStars(), readContributors()]).then(([stars, contributors]) => ({
-    stars,
-    contributors,
-  }));
+  cached ??= Promise.all([readStars(), readContributors()]).then(
+    ([stars, contributors]) => ({
+      stars,
+      contributors,
+    }),
+  );
   return cached;
 }
