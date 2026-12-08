@@ -341,4 +341,8 @@
   .pc .pc-contrast {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* stacked, the two cards no longer need one height: no empty space in the short one */
+  .pc .pc-contrast > .fg-card {
+    min-height: 0;
+  }
 }
