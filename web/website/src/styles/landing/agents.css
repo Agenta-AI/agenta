@@ -1,6 +1,6 @@
 /* WorkWithAgents — ported from the landing design board (iteration 1). */
 .sx-share { margin:0px; background:var(--lp-surface-3); }
-.sx-share .y { background:var(--yellow-400); color:var(--ink-900);}
+.sx-share .y { background:var(--lp-surface-6); color:var(--lp-text);}
 .sx-share .b { background:var(--lp-surface-6); }
 .sx-share .fg-hd { max-width:720px; margin:0px auto 72px; text-align:center; display:flex; flex-direction:column; gap:16px; align-items:center; }
 .sx-share .fg-hd h2 { margin:0px; font:400 52px / 1.06 "GT Alpina", serif; letter-spacing:-0.01em; }
@@ -26,12 +26,12 @@
 .sx-share .v7 { overflow:hidden; height:380px !important; padding:0px !important; }
 .sx-share .dep7 { position:relative; width:100%; height:100%; }
 .sx-share .fc7 { position:absolute; background:var(--lp-surface); border-radius:12px; box-shadow:rgba(63, 70, 75, 0.1) 0px 0px 0px 1px, rgba(63, 70, 75, 0.1) 0px 1px 3px; font:400 12.5px / 18px var(--font-sans); color:var(--lp-text); overflow:hidden; }
-.sx-share .tag { margin-left:auto; font:500 10.5px / 1 "Geist Mono", monospace; color:var(--lp-mut); background:var(--lp-surface-4); border-radius:5px; padding:4px 6px; }
+.sx-share .tag { margin-left:auto; font:400 11px / 1 var(--font-sans); color:var(--lp-mut); background:var(--lp-surface-4); border-radius:5px; padding:4px 6px; }
 .sx-share .fld { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:10px 12px; height:34px; padding:0px 4px 0px 11px; border-radius:8px; box-shadow:var(--lp-line) 0px 0px 0px 1px inset; background:var(--lp-surface-2); color:var(--lp-dim); }
 .sx-share .fld svg { color:var(--lp-dim); margin-right:6px; }
 .sx-share .av7 { width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font:600 10px / 1 var(--font-sans); flex:0 0 auto; color:var(--lp-text); }
 .sx-share .av7.b { background:var(--lp-surface-6); }
-.sx-share .av7.y { background:var(--yellow-400); color:var(--ink-900);}
+.sx-share .av7.y { background:var(--lp-surface-6); color:var(--lp-text);}
 .sx-share .av7.r { background:var(--lp-avatar); }
 .sx-share .av7.k { background:var(--lp-fixed-ink); border-radius:5px; box-shadow:inset 0 0 0 1px var(--lp-line); }
 .sx-share .d3 { display:inline-flex; gap:3px; }
@@ -163,12 +163,12 @@
 .sx-share .dpb { padding:8px 10px 10px; display:flex; flex-direction:column; gap:4px; }
 .sx-share .dpb b { font:400 14px / 1.2 "GT Alpina", serif; }
 .sx-share .dpb span { display:flex; gap:8px; font-size:11px; color:var(--lp-body); }
-.sx-share .dpb i { font:500 9.5px / 15px "Geist Mono", monospace; color:var(--lp-dim); width:34px; }
+.sx-share .dpb i { font:400 10.5px / 15px var(--font-sans); font-style:normal; color:var(--lp-dim); width:34px; }
 .sx-share .bpv { padding-bottom:9px; }
 .sx-share .bb { display:grid; grid-template-columns:38px 1fr; align-items:center; gap:8px; padding:7px 10px 0px; font-size:10.5px; color:var(--lp-mut); }
 .sx-share .bb i { height:7px; border-radius:4px; background:var(--lp-surface-4); overflow:hidden; }
 .sx-share .bb s { display:block; height:100%; border-radius:4px; background:var(--lp-surface-6); }
-.sx-share .bb.ov s { background:var(--yellow-400); color:var(--ink-900);}
+.sx-share .bb.ov s { background:var(--lp-ink-bg); }
 .sx-share .cmp7 { position:relative; }
 .sx-share .spl .pn7:last-child { overflow:visible; }
 .sx-share .dots8 { display:flex; align-items:center; gap:8px; }
