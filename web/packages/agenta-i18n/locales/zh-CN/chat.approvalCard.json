@@ -15,6 +15,7 @@
     "itemContent": "内容",
     "itemEvent": "事件",
     "itemName": "名称",
+    "itemVolume": "存储卷",
     "needsApproval": "需要你的审批",
     "redirect": "改变方向",
     "seeWhatChanges": "查看将变更的内容（{{count}}）",

@@ -11,6 +11,8 @@
  * transcript rows use; reusing it here keeps the card and the row saying the same thing.
  */
 import {PATH_KEYS} from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import approvalCardCatalog from "@agenta/i18n/catalogs/chat.approvalCard"
 
 import {
     canonicalToolName,
@@ -33,17 +35,29 @@ import type {PendingApproval} from "./approvals"
 
 export type {ApprovalPreview, ApprovalPreviewItem}
 
+const tNow = createT(approvalCardCatalog)
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     Boolean(value && typeof value === "object" && !Array.isArray(value))
 
 /**
  * Field labels for platform tools whose argument names still say "drive": drives are volumes to
  * the user (#8953). Keyed by the canonical tool name, so a third-party tool with its own
- * `drive_id` (a Google Drive action) keeps its own label.
+ * `drive_id` (a Google Drive action) keeps its own label. Resolved per call, so the label follows
+ * the current language.
  */
-const PLATFORM_FIELD_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-    read_drive: {drive_id: "Volume"},
-    write_drive: {drive_id: "Volume"},
+const PLATFORM_FIELD_LABELS: Readonly<Record<string, Readonly<Record<string, () => string>>>> = {
+    read_drive: {drive_id: () => tNow("chat.approvalCard.itemVolume")},
+    write_drive: {drive_id: () => tNow("chat.approvalCard.itemVolume")},
+}
+
+/** The label overrides for one tool, or none. Own keys only: a tool named `constructor` is not one. */
+const platformFieldLabels = (toolName: string): Record<string, string> | undefined => {
+    const name = canonicalToolName(toolName)
+    if (!Object.prototype.hasOwnProperty.call(PLATFORM_FIELD_LABELS, name)) return undefined
+    return Object.fromEntries(
+        Object.entries(PLATFORM_FIELD_LABELS[name]!).map(([field, label]) => [field, label()]),
+    )
 }
 
 /**
@@ -58,8 +72,11 @@ const genericItems = (
 ): ApprovalPreviewItem[] => {
     if (typeof input === "string" && input.trim()) return [{title: "Input", detail: oneLine(input)}]
     if (!isRecord(input)) return []
-    const labels = PLATFORM_FIELD_LABELS[canonicalToolName(toolName)]
-    const items = readableFieldRows(input, {resolvePaths: true, homeSlug, labels})
+    const items = readableFieldRows(input, {
+        resolvePaths: true,
+        homeSlug,
+        labels: platformFieldLabels(toolName),
+    })
     if (items.length) return items
     // Nothing structured was readable — fall back to the payload's single primary field, if it
     // has one (a bash gate is its command, not a bag of arguments).

@@ -103,7 +103,11 @@ export const readableFieldRows = (
         if (!readable) continue
         const detail =
             resolvePaths && PATH_KEYS.includes(field) ? displayPath(readable, homeSlug) : readable
-        rows.push({title: labels[field] ?? fieldLabel(field), detail: oneLine(detail)})
+        // Own keys only: an argument named `constructor` must not read Object.prototype's.
+        const title = Object.prototype.hasOwnProperty.call(labels, field)
+            ? labels[field]
+            : fieldLabel(field)
+        rows.push({title, detail: oneLine(detail)})
     }
     return rows
 }

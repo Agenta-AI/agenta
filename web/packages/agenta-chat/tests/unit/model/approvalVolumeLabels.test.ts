@@ -1,6 +1,7 @@
 /** A volume tool's approval card says "Volume", not the `drive_id` wire name (#8990). */
 import {describe, expect, it} from "vitest"
 
+import {readableFieldRows} from "../../../src/model/approvalDescribers/approvalText"
 import {describeApproval} from "../../../src/model/approvalPreview"
 
 const gate = (toolName: string, input: unknown) => ({toolName, input, manifest: undefined}) as never
@@ -34,5 +35,24 @@ describe("volume tool approval rows", () => {
 
     it("leaves the other fields of a volume tool labelled by name", () => {
         expect(titles("write_drive", {drive_id: VOLUME_ID, path: "notes.md"})).toContain("Path")
+    })
+})
+
+describe("field labels and Object.prototype names", () => {
+    it("labels an argument named like an Object.prototype member by its own name", () => {
+        expect(titles("some_tool", {constructor: "example", toString: "text"})).toEqual([
+            "Constructor",
+            "To string",
+        ])
+    })
+
+    it("reads only own keys of a label map", () => {
+        const rows = readableFieldRows(
+            {constructor: "example", drive_id: VOLUME_ID},
+            {
+                labels: {drive_id: "Volume"},
+            },
+        )
+        expect(rows.map((row) => row.title)).toEqual(["Constructor", "Volume"])
     })
 })
