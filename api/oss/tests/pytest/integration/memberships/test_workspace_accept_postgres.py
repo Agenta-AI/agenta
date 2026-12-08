@@ -773,7 +773,10 @@ async def bearer_world(monkeypatch, request):
     ]
 
     async def _session(request):
-        return _NS(get_user_id=lambda: f"st-{user.hex}")
+        return _NS(
+            get_user_id=lambda: f"st-{user.hex}",
+            get_access_token_payload=lambda: {},
+        )
 
     async def _supertokens_user(*, user_id):
         return _NS(emails=[email])

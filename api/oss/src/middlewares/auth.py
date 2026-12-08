@@ -232,6 +232,10 @@ _ORGANIZATIONLESS_READ_PATHS = frozenset(
         "/api/instance/telemetry",
     }
 )
+# The organization policy errors the middleware enforces; NOT_A_MEMBER is the handlers'.
+_POLICY_ERRORS = frozenset(
+    {"AUTH_UPGRADE_REQUIRED", "AUTH_SSO_DENIED", "AUTH_DOMAIN_DENIED"}
+)
 _INVITE_ACCEPT_ENDPOINT_IDENTIFIER = "/invite/accept"
 _INVITATION_POLICY_ENDPOINT_IDENTIFIERS = (
     _INVITE_ACCEPT_ENDPOINT_IDENTIFIER,
@@ -907,6 +911,32 @@ async def is_interactive_session(request: Request) -> bool:
     return session is not None and not credentials.startswith(_APIKEY_TOKEN_PREFIX)
 
 
+async def _default_organization_id(
+    *, user_id: str, session_identities: List[str]
+) -> Optional[str]:
+    """The user's oldest organization whose sign-in policy this session meets, else
+    the oldest. After a first SSO sign-in the oldest is the personal organization,
+    which does not accept SSO."""
+    oldest = await db_manager.fetch_oldest_organization_id(user_id=user_id)
+    if oldest is None or not session_identities:
+        return oldest
+
+    auth_service = AuthService()
+
+    async def _accepts(organization_id: str) -> bool:
+        error = await auth_service.check_organization_access(
+            UUID(user_id), UUID(organization_id), session_identities
+        )
+        return not error or error.get("error") not in _POLICY_ERRORS
+
+    if await _accepts(oldest):
+        return oldest
+    for organization_id in await db_manager.fetch_organization_ids(user_id=user_id):
+        if organization_id != oldest and await _accepts(organization_id):
+            return organization_id
+    return oldest
+
+
 async def _member_fallback_project(*, user_id, default) -> Optional[UUID]:
     """A project of the default project's organization that the user may open.
 
@@ -956,6 +986,9 @@ async def verify_bearer_token(
         session = await get_session(request)  # type: ignore
 
         session_user_id = session.get_user_id()  # type: ignore
+        session_identities = sorted(
+            session.get_access_token_payload().get("session_identities") or []  # type: ignore
+        )
 
         cache_key = {}
 
@@ -1064,6 +1097,9 @@ async def verify_bearer_token(
         # unchanged: its organization always came from the project.
         if query_workspace_id or not query_project_id:
             cache_key["v"] = "m4b2b"
+        # Without parameters the organization depends on how the session signed in.
+        if not query_project_id and not query_workspace_id and session_identities:
+            cache_key["si"] = ",".join(session_identities)
 
         state = await get_cache(
             project_id=query_project_id,
@@ -1179,9 +1215,9 @@ async def verify_bearer_token(
             organization_id = default.project_organization_id
 
         else:
-            # The user's oldest organization membership.
-            default_ref = await db_manager.fetch_oldest_organization_id(
+            default_ref = await _default_organization_id(
                 user_id=user_id,
+                session_identities=session_identities,
             )
             if default_ref is None:
                 if (
@@ -1911,12 +1947,7 @@ async def _check_organization_policy(request: Request):
 
     if policy_error:
         # Only enforce auth policy errors; skip membership errors (route handlers handle those)
-        error_code = policy_error.get("error")
-        if error_code in {
-            "AUTH_UPGRADE_REQUIRED",
-            "AUTH_SSO_DENIED",
-            "AUTH_DOMAIN_DENIED",
-        }:
+        if policy_error.get("error") in _POLICY_ERRORS:
             detail = {
                 "error": policy_error.get("error"),
                 "message": policy_error.get(

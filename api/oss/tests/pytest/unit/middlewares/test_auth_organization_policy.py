@@ -95,3 +95,64 @@ async def test_admin_requests_skip_the_policy(sso_session_in_email_only_org):
     request = _request("/api/apps/")
     request.state.admin = SimpleNamespace()
     await auth._check_organization_policy(request)
+
+
+PERSONAL, SSO_ORG, OTHER = (str(uuid4()) for _ in range(3))
+
+
+@pytest.fixture
+def memberships(monkeypatch):
+    """A user in a personal organization (oldest), an SSO organization and one more."""
+    world = SimpleNamespace(accepting=set(), checked=[], listed=0)
+
+    async def _oldest(*, user_id):
+        return PERSONAL
+
+    async def _all(*, user_id):
+        world.listed += 1
+        return [PERSONAL, SSO_ORG, OTHER]
+
+    class _AuthService:
+        async def check_organization_access(self, user_id, organization_id, _):
+            world.checked.append(str(organization_id))
+            return None if str(organization_id) in world.accepting else UPGRADE_REQUIRED
+
+    monkeypatch.setattr(auth.db_manager, "fetch_oldest_organization_id", _oldest)
+    monkeypatch.setattr(auth.db_manager, "fetch_organization_ids", _all)
+    monkeypatch.setattr(auth, "AuthService", _AuthService)
+    return world
+
+
+async def _choose(identities=("sso:acme:okta",)):
+    return await auth._default_organization_id(
+        user_id=str(uuid4()), session_identities=list(identities)
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_oldest_organization_when_it_accepts_the_session(memberships):
+    memberships.accepting = {PERSONAL, SSO_ORG}
+
+    assert await _choose() == PERSONAL
+    assert memberships.checked == [PERSONAL]
+    assert memberships.listed == 0
+
+
+@pytest.mark.asyncio
+async def test_the_oldest_organization_that_accepts_the_session(memberships):
+    memberships.accepting = {SSO_ORG, OTHER}
+
+    assert await _choose() == SSO_ORG
+    assert memberships.checked == [PERSONAL, SSO_ORG]
+
+
+@pytest.mark.asyncio
+async def test_the_oldest_organization_when_none_accepts_the_session(memberships):
+    # The policy check then refuses the request, as before.
+    assert await _choose() == PERSONAL
+
+
+@pytest.mark.asyncio
+async def test_the_oldest_organization_without_session_identities(memberships):
+    assert await _choose(identities=()) == PERSONAL
+    assert memberships.checked == []

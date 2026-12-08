@@ -42,7 +42,10 @@ def world(monkeypatch):
     sets = []
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_access_token_payload=lambda: {},
+        )
 
     async def _get_cache(*, namespace, **kwargs):
         if namespace == "get_supertokens_user_by_id":
