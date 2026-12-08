@@ -252,3 +252,71 @@ describe("a pinned row's state in the main sidebar", () => {
         rail.unmount()
     })
 })
+
+describe("the main sidebar's pinned read", () => {
+    beforeEach(() => {
+        querySessions.mockReset()
+        queryInteractions.mockReset()
+        querySessions.mockImplementation(serve)
+        queryInteractions.mockResolvedValue([])
+        memory.clear()
+        db = []
+    })
+
+    const pinnedCalls = () =>
+        querySessions.mock.calls
+            .map(([args]) => args as {sessionIds?: string[]; limit?: number})
+            .filter(isPinnedRead)
+
+    it("sends at most 500 ids, in a stable order, so a long pin list never 422s", async () => {
+        // Reverse order, so an unsorted slice would keep the wrong 500.
+        const pins = Array.from(
+            {length: 600},
+            (_, index) => `pin-${String(599 - index).padStart(3, "0")}`,
+        )
+        const rail = await mountRail(pins)
+        const calls = pinnedCalls()
+        expect(calls.length).toBeGreaterThan(0)
+        for (const call of calls) {
+            expect(call.sessionIds).toHaveLength(500)
+            expect(call.sessionIds).toEqual([...pins].sort().slice(0, 500))
+            // By id, unwindowed: the server returns every listed id, not a capped page.
+            expect(call.limit).toBeUndefined()
+        }
+        rail.unmount()
+    })
+
+    it("never lets the head's placeholder rows outrank a fresh pinned read", async () => {
+        db = [
+            {
+                session_id: "pinned-1",
+                agent: "agent-a",
+                flags: {is_alive: true, is_running: true},
+                created_at: NOW,
+                updated_at: NOW,
+            },
+        ]
+        const rail = await mountRail(["pinned-1"])
+        expect(rail.row("pinned-1")?.running).toBe(true)
+
+        // The turn ends; the pinned read hears it.
+        setRunning("pinned-1", false)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await rail.pollPins()
+        expect(rail.row("pinned-1")?.running).toBe(false)
+
+        // A filter change re-keys the head, which hangs: it shows the previous filter's rows as
+        // placeholder, where the pinned session still reads as running.
+        querySessions.mockImplementation((args: {sessionIds?: string[]}) =>
+            isPinnedRead(args) ? serve(args) : new Promise(() => undefined),
+        )
+        const {MAIN_SIDEBAR_SCOPE_ID} = await import("../../src/constants")
+        const {sidebarSessionFiltersAtomFamily} = await import("../../src/dynamic/sessionFilters")
+        const filters = sidebarSessionFiltersAtomFamily(MAIN_SIDEBAR_SCOPE_ID)
+        rail.store.set(filters as never, {...rail.store.get(filters), status: "running"} as never)
+        await settle()
+
+        expect(rail.row("pinned-1")?.running).toBe(false)
+        rail.unmount()
+    })
+})

@@ -185,7 +185,7 @@ const walkByAgents = async (
  * The largest `windowing.limit` the sessions query accepts. Above it the server answers 422, so a
  * request that widens past this returns nothing at all rather than a truncated page.
  */
-const MAX_SESSION_QUERY_LIMIT = 200
+export const MAX_SESSION_QUERY_LIMIT = 200
 
 /**
  * The longest `session_ids` list the sessions query accepts. Above it the server answers 422 and
@@ -573,7 +573,11 @@ export const loadMoreSidebarSessionsAtomFamily = atomFamily((scopeId: string) =>
 const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     atomWithQuery<SessionStream[] | null>((get) => {
         const projectId = get(projectIdAtom)
-        const pinnedIds = get(pinnedSessionIdsAtom)
+        // Capped as the agent sidebar caps it (`agentSessionsPinSplit`): a longer list is a 422 and
+        // the Pinned group would show nothing at all. Sorted first, so which ids survive is stable.
+        // No `limit`: an unwindowed by-id read returns every listed id, where a page would cut
+        // them at 200.
+        const pinnedIds = [...get(pinnedSessionIdsAtom)].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
         return {
             // No filter in the key: a pin is read by id alone, so a filter change re-reads nothing.
             queryKey: ["sidebar-sessions-pinned", projectId, pinnedIds],
@@ -849,9 +853,10 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         const pinnedRows = pinnedSessionRows({
             pinned,
             pinnedRows: pinnedQuery.data ?? [],
-            pinnedAt: pinnedQuery.dataUpdatedAt,
+            // Placeholder rows are a previous key's answer and never outrank a fresh read.
+            pinnedAt: pinnedQuery.isPlaceholderData ? 0 : pinnedQuery.dataUpdatedAt,
             headRows: headData,
-            headAt: headQuery.dataUpdatedAt,
+            headAt: headQuery.isPlaceholderData ? 0 : headQuery.dataUpdatedAt,
             olderRows: olderData,
         })
         // Pins are listed once, in their own group; the recent window drops them.

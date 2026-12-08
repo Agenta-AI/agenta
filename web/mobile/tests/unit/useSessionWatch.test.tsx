@@ -185,3 +185,61 @@ describe("useSessionWatch coalescing", () => {
         expect(livenessInvalidations()).toBe(1)
     })
 })
+
+describe("useSessionWatch and the agent sidebar", () => {
+    /** The agent sidebar's pinned read, as `agentSessionsQuery` keys it. */
+    const agentPinnedKey = [
+        "session-list",
+        PROJECT,
+        "",
+        "agent-1",
+        true,
+        false,
+        null,
+        true,
+        null,
+        ["pin-1"],
+        null,
+        null,
+        null,
+        ["trigger"],
+        true,
+        "descending",
+        1,
+        "first-page",
+    ]
+    /** The Sessions page's infinite list: same prefix, no first-page marker. */
+    const sessionsPageKey = ["session-list", PROJECT, "", null, false]
+    const invalidated = (key: unknown[]) => client.getQueryState(key)?.isInvalidated
+
+    it("re-reads the agent sidebar's lists on a lifecycle event", async () => {
+        client.setQueryData(agentPinnedKey, {sessions: []})
+        client.setQueryData(sessionsPageKey, {pages: []})
+        await act(async () => vi.advanceTimersByTime(1_000))
+
+        FakeEventSource.last?.emit("lifecycle")
+
+        expect(invalidated(agentPinnedKey)).toBe(true)
+        expect(invalidated(sessionsPageKey)).toBe(false)
+    })
+
+    it("re-reads the agent sidebar's lists on an interaction event", async () => {
+        client.setQueryData(agentPinnedKey, {sessions: []})
+        await act(async () => vi.advanceTimersByTime(1_000))
+
+        FakeEventSource.last?.emit("interaction")
+
+        expect(invalidated(agentPinnedKey)).toBe(true)
+    })
+
+    it("re-reads an older agent sidebar list on connect, and leaves a fresh one alone", async () => {
+        client.setQueryData(agentPinnedKey, {sessions: []})
+        await act(async () => vi.advanceTimersByTime(1_000))
+        FakeEventSource.last?.emit("ready")
+        expect(invalidated(agentPinnedKey)).toBe(false)
+
+        await act(async () => vi.advanceTimersByTime(3_000))
+        FakeEventSource.last?.emit("ready")
+        expect(invalidated(agentPinnedKey)).toBe(true)
+    })
+})
