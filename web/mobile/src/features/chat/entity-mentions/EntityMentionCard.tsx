@@ -3,11 +3,12 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
+import {CaretRight} from "@phosphor-icons/react"
 
 import type {EntityKind} from "./entityLink"
 import {ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
 
-/** An entity chip's hover card, laid out like the entity's card in the grid views. */
+/** An entity chip's hover card: the Mark and name, the description, and an Open footer. */
 export const EntityMentionCard = ({
     kind,
     mark,
@@ -25,12 +26,34 @@ export const EntityMentionCard = ({
 }) => {
     const t = useT(chatMobileTurnCatalog)
     const ready = details.state === "ready" ? details : null
+    const name = ready?.name || fallbackName
     return (
-        <div className="flex min-w-0 flex-col gap-2 p-4" aria-busy={details.state === "loading"}>
-            <span className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-col" aria-busy={details.state === "loading"}>
+            <span className="flex min-w-0 items-center gap-3 px-3 pt-3 pb-2">
                 {mark}
-                {/* A missing entity has no page to open. */}
-                {details.state === "error" ? null : (
+                {details.state === "loading" ? (
+                    <SkeletonBlock className="h-4 w-32" />
+                ) : (
+                    <span className="truncate text-body font-medium text-foreground" title={name}>
+                        {name}
+                    </span>
+                )}
+            </span>
+            {details.state === "loading" ? (
+                <span className="flex flex-col gap-1.5 px-3 pt-1 pb-3" aria-hidden>
+                    <SkeletonBlock className="h-3 w-full" />
+                    <SkeletonBlock className="h-3 w-2/3" />
+                </span>
+            ) : (
+                <span className="mx-3 mb-3 line-clamp-2 text-label leading-5 text-muted-foreground">
+                    {ready
+                        ? ready.description || t("chat.mobileTurn.entityNoDescription")
+                        : t("chat.mobileTurn.entityDetailsFailed")}
+                </span>
+            )}
+            {/* A missing entity has no page to open. */}
+            {details.state === "error" ? null : (
+                <span className="flex justify-end border-t border-border-muted px-2 py-1">
                     <Button
                         variant="ghost"
                         size="compact"
@@ -38,31 +61,9 @@ export const EntityMentionCard = ({
                         disabled={details.state === "loading"}
                     >
                         {t(ENTITY_OPEN_KEYS[kind])}
+                        <CaretRight size={12} aria-hidden />
                     </Button>
-                )}
-            </span>
-            {details.state === "loading" ? (
-                <>
-                    <SkeletonBlock className="h-4 w-36" />
-                    <span className="flex min-h-10 flex-col gap-1.5" aria-hidden>
-                        <SkeletonBlock className="h-3 w-full" />
-                        <SkeletonBlock className="h-3 w-2/3" />
-                    </span>
-                </>
-            ) : (
-                <>
-                    <span
-                        className="truncate text-body font-medium text-foreground"
-                        title={ready?.name || fallbackName}
-                    >
-                        {ready?.name || fallbackName}
-                    </span>
-                    <span className="line-clamp-2 min-h-10 text-label leading-5 text-muted-foreground">
-                        {ready
-                            ? ready.description || t("chat.mobileTurn.entityNoDescription")
-                            : t("chat.mobileTurn.entityDetailsFailed")}
-                    </span>
-                </>
+                </span>
             )}
         </div>
     )
