@@ -447,3 +447,52 @@ describe("a pinned session deleted elsewhere", () => {
         rail.unmount()
     })
 })
+
+describe("a pinned read that fails", () => {
+    beforeEach(() => {
+        querySessions.mockReset()
+        queryInteractions.mockReset()
+        querySessions.mockImplementation(serve)
+        queryInteractions.mockResolvedValue([])
+        memory.clear()
+        db = [
+            {
+                session_id: "pinned-1",
+                agent: "agent-a",
+                flags: {is_alive: false, is_running: false},
+                created_at: NOW,
+                updated_at: NOW,
+            },
+        ]
+    })
+
+    it("keeps the pinned row from the head when the pinned read answers null", async () => {
+        const rail = await mountRail(["pinned-1"])
+        expect(rail.row("pinned-1")?.pinned).toBe(true)
+
+        // `querySessions` answers null on failure instead of throwing, and TanStack stores that
+        // as a successful read. It says nothing about which pins exist.
+        querySessions.mockImplementation((args: {sessionIds?: string[]}) =>
+            isPinnedRead(args) ? Promise.resolve(null) : serve(args),
+        )
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await rail.pollPins()
+
+        expect(rail.row("pinned-1")?.pinned).toBe(true)
+        rail.unmount()
+    })
+
+    it("still drops a deleted pin when the pinned read succeeds with no rows", async () => {
+        const rail = await mountRail(["pinned-1"])
+        expect(rail.row("pinned-1")?.pinned).toBe(true)
+
+        querySessions.mockImplementation((args: {sessionIds?: string[]}) =>
+            isPinnedRead(args) ? Promise.resolve([]) : serve(args),
+        )
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await rail.pollPins()
+
+        expect(rail.row("pinned-1")).toBeUndefined()
+        rail.unmount()
+    })
+})

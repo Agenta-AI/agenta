@@ -883,10 +883,15 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
             pinned,
             queriedPinned: new Set(queriedPinnedIds([...pinned])),
             pinnedRows: pinnedQuery.data ?? [],
-            // Placeholder rows are a previous key's answer and never outrank a fresh read.
-            pinnedAt: pinnedQuery.isPlaceholderData ? 0 : pinnedQuery.dataUpdatedAt,
+            // Placeholder rows are a previous key's answer, and `null` is a failed read stored as a
+            // success (`querySessions` does not throw). Neither speaks for which pins exist.
+            pinnedAt:
+                pinnedQuery.isPlaceholderData || pinnedQuery.data == null
+                    ? 0
+                    : pinnedQuery.dataUpdatedAt,
             headRows: headData,
-            headAt: headQuery.isPlaceholderData ? 0 : headQuery.dataUpdatedAt,
+            headAt:
+                headQuery.isPlaceholderData || headQuery.data == null ? 0 : headQuery.dataUpdatedAt,
             olderRows: olderData,
         })
         // Pins are listed once, in their own group; the recent window drops them.
