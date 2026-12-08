@@ -69,7 +69,7 @@ import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {message, modal} from "@agenta/ui/app-message"
-import {ChatBubble} from "@agenta/ui/components/presentational"
+import {ChatBubble, ChatJumpToLatest} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
 import {isAltChord} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
@@ -1238,6 +1238,13 @@ export const LiveConversation = ({
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
                     <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
+                        {/* Scrolled up: a way back, holding the working dots while the run goes on. */}
+                        <ChatJumpToLatest
+                            show={autoScroll.showJump}
+                            running={turnRunning || running}
+                            onClick={autoScroll.jumpToLatest}
+                            className="bottom-full mb-4"
+                        />
                         {/* Outside the stack: what you lined up stays in view while a gate is open. */}
                         {!locked && (conversation.queued.length > 0 || conversation.editingId) ? (
                             <div className="bg-background shrink-0 px-4 pt-3 pb-0">
