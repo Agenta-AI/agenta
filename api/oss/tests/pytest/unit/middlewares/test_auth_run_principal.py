@@ -75,7 +75,10 @@ def bearer_world(monkeypatch, cache):
     )
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_access_token_payload=lambda: {},
+        )
 
     async def _project(project_id):
         return SimpleNamespace(
