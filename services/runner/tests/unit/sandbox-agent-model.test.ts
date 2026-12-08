@@ -3,7 +3,7 @@
  *
  * Run: pnpm test (or: pnpm exec vitest run tests/unit/sandbox-agent-model.test.ts)
  */
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -487,6 +487,61 @@ describe("a Codex run whose config declares the model", () => {
       logs.some((line) => line.includes("model pinned by config")),
       logs.join("\n"),
     );
+  });
+
+  it("rejects a conflicting explicit model in strict mode before sending the prompt", async () => {
+    vi.stubEnv("AGENTA_AGENT_MODEL_STRICT", "true");
+    try {
+      const { calls, deps } = fakeHarness();
+      const result = await runSandboxAgent(
+        {
+          harness: "codex",
+          messages: [{ role: "user", content: "hello" }],
+          model: "other/openai/echo",
+          harnessFiles: pinnedConfig,
+        },
+        undefined,
+        undefined,
+        deps,
+      );
+
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.match(result.error ?? "", /other\/openai\/echo.*config\.toml.*acme\/openai\/echo/);
+      assert.deepEqual(calls.applyModelArgs, []);
+      assert.equal(calls.promptBlocks, undefined);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reports the conflicting request when strict model selection is disabled", async () => {
+    vi.stubEnv("AGENTA_AGENT_MODEL_STRICT", "false");
+    try {
+      const { calls, deps, logs } = fakeHarness();
+      const result = await runSandboxAgent(
+        {
+          harness: "codex",
+          messages: [{ role: "user", content: "hello" }],
+          model: "gpt-5.5",
+          harnessFiles: pinnedConfig,
+        },
+        undefined,
+        undefined,
+        deps,
+      );
+
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.equal(result.model, "acme/openai/echo");
+      assert.deepEqual(calls.applyModelArgs, []);
+      assert.ok(
+        logs.some((line) => line.includes("gpt-5.5") && line.includes("acme/openai/echo")),
+        logs.join("\n"),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("still applies the model when the config declares none", async () => {
