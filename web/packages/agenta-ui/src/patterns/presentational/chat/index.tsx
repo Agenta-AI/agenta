@@ -223,16 +223,8 @@ export const ChatActionIconButton = ({
     )
 }
 
-/**
- * The round "Jump to latest" button that floats over the foot of a transcript once you have
- * scrolled away from the newest turn. While the agent works it holds the working dots, so the run
- * stays in view however far up you read; after, a plain down arrow.
- *
- * ALWAYS mounted so it can fade and slide rather than pop; the hidden state is non-interactive and
- * keeps its own `-translate-x-1/2` (Tailwind composes the x and y translate into one transform, so
- * dropping it while hidden would slide the button off-centre). Solid elevated surface, so streamed
- * text never reads through; `z-10` keeps it above the transcript's bottom fade.
- */
+/** A round "Jump to latest" button over the transcript's foot: working dots while the agent runs.
+ * Always mounted so it fades and slides; hidden, it keeps `-translate-x-1/2` and takes no input. */
 export const ChatJumpToLatest = ({
     show,
     running = false,

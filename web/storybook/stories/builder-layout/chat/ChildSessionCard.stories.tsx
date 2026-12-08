@@ -6,7 +6,7 @@ const SESSION = {project_id: "p", session_id: "s-test", name: "Summary of unread
 
 /** A session the agent started, as one row under the turn. A click opens the session. */
 const meta = {
-    title: "BuilderLayout/builder-page/Child session card",
+    title: "BuilderLayout/chat/Child session card",
     component: ChildSessionCard,
     parameters: {layout: "centered"},
     decorators: [

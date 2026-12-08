@@ -28,5 +28,6 @@
     "entityAutomationOn": "On",
     "entityAutomationPaused": "Paused",
     "entityUsedBy_one": "Used by {{count}} agent",
-    "entityUsedBy_other": "Used by {{count}} agents"
+    "entityUsedBy_other": "Used by {{count}} agents",
+    "childSessionUnavailable": "Could not load this session"
 }

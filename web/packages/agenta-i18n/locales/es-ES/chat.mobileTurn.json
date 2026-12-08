@@ -29,5 +29,6 @@
     "entityAutomationPaused": "En pausa",
     "entityUsedBy_one": "Lo usa {{count}} agente",
     "entityUsedBy_many": "Lo usan {{count}} agentes",
-    "entityUsedBy_other": "Lo usan {{count}} agentes"
+    "entityUsedBy_other": "Lo usan {{count}} agentes",
+    "childSessionUnavailable": "No se pudo cargar esta sesión"
 }

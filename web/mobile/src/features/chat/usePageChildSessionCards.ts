@@ -5,35 +5,41 @@ import Router from "next/router"
 import {agentHandoffPath} from "../agents/agentHandoff"
 
 import type {ChildSessionCards} from "./childSessionCards"
-import {useChildSessions} from "./useChildSessions"
+import {useChildSessions, type ChildSession} from "./useChildSessions"
 
-/** A chat's session cards whose click opens the session's own page. */
+/** A chat's session cards; a click opens the session's own page unless the host passes `onView`. */
 export const usePageChildSessionCards = ({
     projectId,
     workspaceId,
     chatId,
+    onView,
 }: {
     projectId: string
     workspaceId: string
     chatId: string
+    /** Stable: the cards keep their identity across renders. */
+    onView?: (child: ChildSession) => void
 }) => {
-    const {byCallId, loadState, onMessagesChanged} = useChildSessions({projectId, chatId})
+    const sessions = useChildSessions({projectId, chatId})
+    const {byCallId, loadState} = sessions
     const cards = useMemo<ChildSessionCards>(
         () => ({
             byCallId,
             loadState,
-            onView: (test) => {
-                if (!test.agent) return
-                void Router.push(
-                    agentHandoffPath({
-                        base: `/w/${workspaceId}/p/${projectId}`,
-                        appId: test.agent.id,
-                        sessionId: test.session.session_id,
-                    }),
-                )
-            },
+            onView:
+                onView ??
+                ((child) => {
+                    if (!child.agent) return
+                    void Router.push(
+                        agentHandoffPath({
+                            base: `/w/${workspaceId}/p/${projectId}`,
+                            appId: child.agent.id,
+                            sessionId: child.session.session_id,
+                        }),
+                    )
+                }),
         }),
-        [byCallId, loadState, projectId, workspaceId],
+        [byCallId, loadState, onView, projectId, workspaceId],
     )
-    return {cards, onMessagesChanged}
+    return {...sessions, cards}
 }

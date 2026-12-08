@@ -9,13 +9,13 @@ import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import type {ToolUIPart, UIMessage} from "ai"
 
 /**
- * One `start_session` call of the builder chat: with a result, or still waiting for it
+ * One `start_session` call of the chat: with a result, or still waiting for it
  * (`pending`). A start writes its session row before it waits for the child's first update, so a
  * waiting call can already match its session.
  */
 export interface ChildSessionCall {
     toolCallId: string
-    /** The agent the call names: a slug or an id, as the builder wrote it. */
+    /** The agent the call names: a slug or an id, as the agent wrote it. */
     agentRef: string | null
     /** The call answered an error: its session, if one was made, never ran a turn. */
     failed?: true
@@ -23,14 +23,14 @@ export interface ChildSessionCall {
     pending?: true
 }
 
-/** What the chat's messages say about its test sessions. */
+/** What the chat's messages say about the sessions it started. */
 export interface ChildSessionFacts {
     calls: ChildSessionCall[]
     /** The last child update of each child session, by session id. */
     updates: Record<string, ChildUpdateStatus>
 }
 
-/** The state a test session card shows. */
+/** A child session's last known state. */
 export type ChildSessionStatus = ChildUpdateStatus
 
 /** A `start_session` call matched to the session it created. */
@@ -147,12 +147,12 @@ export const matchChildSessions = (
     return matched
 }
 
-/** The `start_session` calls among a turn's parts, by call id, in order. */
+/** The `start_session` calls of a turn that can have a session: sent, or answered without error. */
 export const startSessionCallIds = (parts: readonly unknown[]): string[] =>
     parts.flatMap((part) => {
         const tool = part as ToolUIPart
         if (typeof tool?.type !== "string" || !isToolPart(tool.type) || !tool.toolCallId) return []
-        if (tool.state === "input-streaming") return []
+        if (tool.state !== "input-available" && tool.state !== "output-available") return []
         return canonicalClientToolName(partToolName(tool)) === "start_session"
             ? [tool.toolCallId]
             : []
@@ -161,7 +161,7 @@ export const startSessionCallIds = (parts: readonly unknown[]): string[] =>
 /** What a session card says, from what the parent chat knows. */
 export type ChildSessionCardStatus = "started" | "waiting" | "replied" | "failed" | "stopped"
 
-/** A running child reads "waiting" while its start call waits on it, else "started". */
+/** A child the parent waits on reads "waiting"; one left running after its start returned, "started". */
 export const childSessionCardStatus = ({
     status,
     pending,
@@ -172,5 +172,5 @@ export const childSessionCardStatus = ({
     if (status === "completed") return "replied"
     if (status === "failed" || status === "lost") return "failed"
     if (status === "cancelled") return "stopped"
-    return pending ? "waiting" : "started"
+    return pending || status === "paused" ? "waiting" : "started"
 }

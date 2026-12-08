@@ -27,5 +27,6 @@
     "entityUpdated": "{{date}} に更新",
     "entityAutomationOn": "オン",
     "entityAutomationPaused": "一時停止中",
-    "entityUsedBy_other": "{{count}} 個のエージェントが使用"
+    "entityUsedBy_other": "{{count}} 個のエージェントが使用",
+    "childSessionUnavailable": "このセッションを読み込めませんでした"
 }

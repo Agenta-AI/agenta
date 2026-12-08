@@ -57,17 +57,17 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {cn} from "@/lib/utils"
 
 import {NextStepsBlock} from "../builder-page/NextStepsBlock"
-import {TurnChildSessionCards} from "./TurnChildSessionCards"
 
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChangeResults} from "./ChangeResults"
+import {hasChildSessionCard, useChildSessionCards} from "./childSessionCards"
 import {isLiveTextItem} from "./markdownStream"
 import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
-import {hasChildSessionCard, useChildSessionCards} from "./childSessionCards"
+import {TurnChildSessionCards} from "./TurnChildSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
@@ -476,7 +476,7 @@ const TurnRowInner = ({
     // A turn a child update started: a notice, not the person's message. Only the server part on
     // the stored record makes it one; its text is for the model and never shows here.
     const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
-    // A builder chat's test session card says it in place: its notice row renders nothing.
+    // A session with a card says its state there: its notice row renders nothing.
     if (childUpdate && hasChildSessionCard(childSessionCards, childUpdate.sessionId)) return null
     if (childUpdate) {
         return (

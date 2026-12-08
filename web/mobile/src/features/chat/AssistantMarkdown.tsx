@@ -21,7 +21,7 @@ import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
  */
 const proseBase = [
     "w-full min-w-0 space-y-3 overflow-hidden wrap-anywhere sm:space-y-3.5",
-    "[&_a]:text-link [&_a]:underline",
+    "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:underline",
     "[&_p]:text-foreground",
     // Headings are text styles only, never larger than the page title: h1 and h2 are card-size
     // titles, the rest are section titles. The style carries the weight.
@@ -80,8 +80,7 @@ const useBuilderPaneLinks = <T extends object>(resolver: T) => {
     )
 }
 
-/** The same links, plus an inline preview under the paragraph for each image the reply names,
- * and a chip for each agent, skill, automation or session page it links. */
+/** The same links, image previews under the paragraph, and chips for linked entity pages. */
 const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(chatReplyFileResolver))
 
 /** A user turn's links, as in a reply. */

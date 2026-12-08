@@ -100,14 +100,6 @@
     "followBuilder": "跟随构建器",
     "followingBuilderTooltip": "面板显示构建器正在做的事。",
     "followBuilderTooltip": "重新跟随构建器。",
-    "testRunning": "测试会话运行中",
-    "testCompleted": "测试会话已完成",
-    "testFailed": "测试会话失败",
-    "testCancelled": "测试会话已取消",
-    "testPaused": "测试会话在等你",
-    "testLost": "测试会话已丢失",
-    "testSessionLine": "{{session}} · {{agent}}",
-    "testView": "查看",
     "homeOpenInChat": "此聊天中已打开",
     "homeNothingOpen": "还没有打开任何内容。构建器在此聊天中创建或更改的 Agent 会显示在这里。",
     "homeYourAgents": "你的 Agent",
@@ -124,11 +116,5 @@
     "openAgentBeside": "在对话旁打开 Agent",
     "stepConnectChannel": "连接渠道",
     "stepShareAccess": "共享访问权限",
-    "stepConnectApp": "连接应用",
-    "testRunningName": "正在 {{name}} 中测试",
-    "testCompletedName": "已在 {{name}} 中测试",
-    "testFailedName": "在 {{name}} 中测试失败",
-    "testCancelledName": "已取消 {{name}} 中的测试",
-    "testPausedName": "{{name}} 正在等你",
-    "testLostName": "测试会话 {{name}} 已丢失"
+    "stepConnectApp": "连接应用"
 }

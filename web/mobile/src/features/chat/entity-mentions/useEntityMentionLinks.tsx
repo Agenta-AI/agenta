@@ -24,7 +24,12 @@ export const useEntityMentionLinks = <T extends ChatMarkdownLinkResolver>(resolv
                 if (!entity) return null
                 const open = resolver.openLink?.(href) ?? (() => void Router.push(entity.path))
                 return (
-                    <EntityMentionChip entity={entity} projectId={projectId} onOpen={open}>
+                    <EntityMentionChip
+                        entity={entity}
+                        href={href}
+                        projectId={projectId}
+                        onOpen={open}
+                    >
                         {children}
                     </EntityMentionChip>
                 )
