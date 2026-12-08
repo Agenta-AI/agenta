@@ -1128,3 +1128,161 @@
     align-items: stretch;
   }
 }
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.pm .pm-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.pm .pm-side > .fg-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px;
+}
+.pm .pm-side .fg-h {
+  min-height: 28px;
+}
+.pm .pm-side .fg-rows {
+  display: grid;
+  grid-auto-rows: minmax(60px, 1fr);
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm .pm-side .fg-row {
+  align-items: center;
+  padding: 0;
+}
+.pm .pm-side .fg-row b {
+  font-weight: 400;
+}
+.pm .pm-side .fg-row svg {
+  flex: none;
+}
+.pm .pm-code {
+  margin-top: 16px;
+}
+.pm .pm-act-l {
+  justify-content: flex-start;
+}
+.pm .pm-act2 {
+  align-items: center;
+  justify-content: space-between;
+}
+.pm .pm-stack {
+  flex-direction: column;
+  gap: 14px;
+}
+.pm .pm-tiles {
+  display: flex;
+  gap: 10px;
+}
+.pm .pm-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--fg-ink);
+}
+.pm .pm-q {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+}
+.pm .pm-sec2 {
+  width: 400px;
+  max-width: calc(100% - 32px);
+}
+.pm .fg-row .pm-on {
+  display: grid;
+  color: var(--fg-ink);
+}
+.pm .pm-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pm .pm-col .pm-tile svg,
+.pm .pm-col .pm-tile img {
+  width: 22px;
+  height: 22px;
+}
+.pm .pm-skl .pm-gh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-skl > .fg-card + .fg-card {
+  margin-top: 10px;
+}
+.pm .pm-vers {
+  display: flex;
+  gap: 6px;
+}
+.pm .pm-vers i {
+  font-style: normal;
+}
+.pm .pm-http {
+  flex: 1 1 auto;
+  gap: 6px;
+}
+.pm .pm-dk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-uc {
+  width: 100%;
+  max-width: 460px;
+}
+.pm .pm-uc .pm-k {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--fg-sub);
+}
+.pm .pm-uc .pm-k::first-letter {
+  text-transform: uppercase;
+}
+.pm .pm-uc .fg-row b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+.pm .pm-uc .pm-marks {
+  display: flex;
+  gap: 6px;
+}
+.pm .pm-need {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pm .pm-need::first-letter {
+  text-transform: uppercase;
+}
+.pm .pm-uc .pm-more {
+  margin-top: 14px;
+}
+@media (max-width: 860px) {
+  .pm .pm-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pm .pm-tiles {
+    gap: 6px;
+  }
+  .pm .pm-tiles > .fg-card {
+    width: 38px;
+    height: 38px;
+  }
+  .pm .pm-col .fg-reach-g > [aria-hidden] {
+    display: none;
+  }
+}

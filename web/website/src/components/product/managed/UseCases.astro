@@ -55,53 +55,45 @@ const check = icon("check", 12);
             <p>{u.body}</p>
           </div>
           <div class="pp-panel-stage">
-            <div class="ncard pp-panel-card">
-              <div class="ch2">
+            <div class="fg fg-card lift pm-uc">
+              <div class="fg-h">
                 <b>{u.card.title}</b>
-                {u.card.meta && <span class="pp-tag ok">{u.card.meta}</span>}
+                {u.card.meta && <span class="fg-lbl fg-end">{u.card.meta}</span>}
                 {u.card.marks && (
-                  <span class="pm-marks">
+                  <span class="pm-marks fg-end">
                     {u.card.marks.map((m) => (
-                      <span class="pp-ic"><Mark name={m} size={13} /></span>
+                      <span class="fg-ic sq"><Mark name={m} size={13} /></span>
                     ))}
                   </span>
                 )}
               </div>
-              <div class="apb">
-                <div class="pp-rows">
-                  {u.card.rows.map((r) => (
-                    <div class="pp-row pp-row2 pm-kvrow">
-                      <span class="pm-k">{r.key}</span>
-                      <b>
+              <div class="fg-box fg-rows">
+                {u.card.rows.map((r) => (
+                  <div class="fg-row">
+                    <span class="pm-k">{r.key}</span>
+                    {r.tone ? (
+                      <span class="fg-pill fg-end">{r.value}</span>
+                    ) : (
+                      <b class="fg-end">
                         {r.mark && <Mark name={r.mark} size={13} />}
-                        {r.tone ? (
-                          <span class:list={["pp-tag", r.tone === "ok" && "ok", r.tone === "y" && "y"]}>
-                            {r.value}
-                          </span>
-                        ) : (
-                          r.value
-                        )}
+                        {r.value}
                       </b>
-                    </div>
-                  ))}
-                </div>
-                {u.card.approval && (
-                  <div class="mail pm-ask">
-                    <span class="wt"><i />Human approvals</span>
-                    <b>{u.card.approval}</b>
-                    <div class="acts">
-                      <span class="b1"><Fragment set:html={check} />Approve</span>
-                      <span class="b2">Deny</span>
-                    </div>
+                    )}
                   </div>
-                )}
-                {u.card.link && (
-                  <a class="pm-more" href={u.card.link.href}>
-                    {u.card.link.label}
-                    <Fragment set:html={arrow} />
-                  </a>
-                )}
+                ))}
               </div>
+              {u.card.approval && (
+                <div class="fg-act pm-act2">
+                  <span class="pm-need"><span class="fg-lbl">Needs approval</span>{u.card.approval}</span>
+                  <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+                </div>
+              )}
+              {u.card.link && (
+                <a class="pm-more" href={u.card.link.href}>
+                  {u.card.link.label}
+                  <Fragment set:html={arrow} />
+                </a>
+              )}
             </div>
           </div>
         </div>

@@ -51,24 +51,25 @@ const commands = [
             or NDJSON streaming, or launch detached background runs.
           </p>
         </div>
-        <div class="pp-vis">
-          <div class="ncard">
-            <div class="ch2"><b>Stateful sessions</b></div>
-            <ol class="pm-life">
-              {
-                sessions.map((s) => (
-                  <li class:list={[s.ok && "ok"]}>
-                    <span class="pm-life-ic" set:html={icon(s.ic, 12)} />
-                    <b>{s.label}</b>
-                    <span>{s.t}</span>
-                  </li>
-                ))
-              }
-            </ol>
-            <div class="pm-api">
-              <code>POST /services/agent/v0/invoke</code>
-              <span class="pp-tag mono">SSE</span>
-              <span class="pp-tag mono">NDJSON</span>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:146px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>One session</b></div>
+              <ol class="fg-tl">
+                {
+                  sessions.map((s) => (
+                    <li class:list={[s.ok && "on"]}>
+                      <div>
+                        <b>{s.label}</b>
+                        <span>{s.t}</span>
+                      </div>
+                    </li>
+                  ))
+                }
+              </ol>
+              <code class="fg-code pm-code">POST /services/agent/v0/invoke</code>
             </div>
           </div>
         </div>
@@ -84,30 +85,20 @@ const commands = [
             sandboxes or self-hosted Docker.
           </p>
         </div>
-        <div class="pp-vis">
-          <div class="ncard">
-            <div class="ch2"><b>Cloud sandboxes / Docker</b><span class="pp-tag y">auto-stops after 5m idle</span></div>
-            <div class="pp-flow pm-bh">
-              <div class="pp-node">
-                <span class="pp-node-ic" set:html={icon("harness", 15)} />
-                <b>Runner</b>
-                <span>Brain: thinking, MCP &amp; app calls</span>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>One agent run</b></div>
+              <div class="fg-track" aria-hidden="true">
+                <div><b>Runner</b><span class="fg-lbl">Thinking, MCP and app calls</span><i></i></div>
+                <div>
+                  <b>Cloud sandbox</b><span class="fg-lbl">Bash and code</span>
+                  <i>{commands.map(([l, w]) => <em style={`left:${l * 100}%;width:${w * 100}%`} />)}</i>
+                </div>
               </div>
-              <span class="pm-via"><em>wakes on command</em><span class="pp-flow-ln" aria-hidden="true"></span></span>
-              <div class="pp-node hl iso">
-                <span class="pp-node-ic" set:html={icon("sandbox", 15)} />
-                <b>Cloud sandbox</b>
-                <span>Hands: bash &amp; code</span>
-              </div>
-            </div>
-            <div class="pm-lanes" aria-hidden="true">
-              <div><span>Brain</span><i class="full"></i></div>
-              <div>
-                <span>Hands</span>
-                <i>
-                  {commands.map(([l, w]) => <em style={`left:${l * 100}%;width:${w * 100}%`} />)}
-                </i>
-              </div>
+              <div class="fg-act pm-act-l"><span class="fg-pill ink">Stops after 5 minutes idle</span></div>
             </div>
           </div>
         </div>
@@ -124,38 +115,18 @@ const commands = [
           </p>
           <a class="pp-more" href="/product/channels">See Channels <Fragment set:html={arrow} /></a>
         </div>
-        <div class="pp-vis">
-          <div class="ncard">
-            <div class="ch2">
-              <b>Multi-user sharing</b>
-              <span class="pm-share">
-                <span class="pm-avs" aria-hidden="true"><i class="y"></i><i></i><i></i></span>
-                3 teammates
-              </span>
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band pm-stack">
+            <div class="pm-tiles" aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, web embed">
+              {channels.map(([mark, name]) => <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>)}
+              <span class="fg-card" title="Web embed" set:html={icon("api", 20)} />
             </div>
-            <div class="apb">
-              <div class="pm-roles">
-                <span class="pp-chip">viewer</span>
-                <span class="pp-chip on">participant</span>
-              </div>
-              <div class="mail pm-ask">
-                <span class="wt"><i></i>Human approvals</span>
-                <b>Update invoice #4812 in NetSuite</b>
-                <div class="acts">
-                  <span class="b1"><Fragment set:html={check} />Approve</span>
-                  <span class="b2">Deny</span>
-                </div>
-              </div>
-              <div class="pp-chips pm-ch">
-                {
-                  channels.map(([mark, name]) => (
-                    <span class="pp-chip" title={name}>
-                      <Mark name={mark} size={13} />
-                      {name}
-                    </span>
-                  ))
-                }
-                <span class="pp-chip">web embed</span>
+            <div class="fg-card lift">
+              <span class="fg-lbl">Needs approval</span>
+              <p class="pm-q">Update invoice #4812 in NetSuite</p>
+              <div class="fg-act pm-act2">
+                <span class="fg-lbl">Shared with 3 teammates</span>
+                <span class="fg-btn"><Fragment set:html={check} />Approve</span>
               </div>
             </div>
           </div>
@@ -172,47 +143,31 @@ const commands = [
             traces.
           </p>
         </div>
-        <div class="pp-vis">
-          <div class="ncard">
-            <div class="ch2"><b>MCPs &amp; 1,000+ apps</b></div>
-            <div class="apb">
-              <div class="pp-rows">
+                <div class="pp-vis">
+          <div class="fg fg-stage fg-band pm-stack">
+            <div class="fg-card lift">
+              <div class="fg-rows">
                 {
                   (
                     [
-                      ["notion", "Notion", 0],
-                      ["hubspot", "HubSpot", 1],
-                      ["calendar", "Calendar", 2],
+                      ["notion", "Notion", "Allow"],
+                      ["hubspot", "HubSpot", "Ask"],
+                      ["calendar", "Calendar", "Deny"],
                     ] as const
-                  ).map(([mark, name, on]) => (
-                    <div class="pp-row pm-rule">
-                      <b><span class="pp-ic"><Mark name={mark} size={14} /></span>{name}</b>
-                      <span class="pm-seg sm">
-                        {["Allow", "Ask", "Deny"].map((o, i) => (
-                          <span class:list={[i === on && "on"]}>{o}</span>
-                        ))}
-                      </span>
+                  ).map(([mark, name, rule]) => (
+                    <div class="fg-row">
+                      <span class="fg-ic sq"><Mark name={mark} size={14} /></span>
+                      <b>{name}</b>
+                      <span class:list={["fg-pill", "fg-end", rule === "Ask" && "ink"]}>{rule}</span>
                     </div>
                   ))
                 }
               </div>
             </div>
-            <div class="ch2 pm-sub-h"><b>Secrets vault</b><span class="pp-tag ok">Redacted in traces</span></div>
-            <div class="pp-flow pm-sec">
-              <div class="pp-node hl">
-                <span class="pp-node-ic" set:html={icon("secrets", 15)} />
-                <b>AES-256 Vault</b>
-              </div>
-              <span class="pp-flow-ln" aria-hidden="true"></span>
-              <div class="pp-node">
-                <span class="pp-node-ic" set:html={icon("sandbox", 15)} />
-                <b>Placeholder in sandbox</b>
-              </div>
-              <span class="pp-flow-ln" aria-hidden="true"></span>
-              <div class="pp-node">
-                <span class="pp-node-ic" set:html={icon("api", 15)} />
-                <b>Real header swapped only on target host</b>
-              </div>
+            <div class="fg-flow sm pm-sec2">
+              <div class="fg-card"><b>AES-256 vault</b><span>Holds the secret</span></div>
+              <div class="fg-card"><b>Cloud sandbox</b><span>Sees a placeholder</span></div>
+              <div class="fg-card"><b>Target host</b><span>Gets the real header</span></div>
             </div>
           </div>
         </div>

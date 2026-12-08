@@ -33,12 +33,6 @@ const providers = [
   ["Vertex", VertexIcon],
 ] as const;
 const skills = ["order-review", "pdf-brief", "pr-checklist"];
-const json = ["instructions", "harness", "llm", "skills", "mcps", "sandbox"];
-const revisions = [
-  ["v14", "active"],
-  ["v13", ""],
-  ["v12", ""],
-];
 ---
 
 <section class="nsec pm-blocks" data-screen-label="Open building blocks">
@@ -60,28 +54,19 @@ const revisions = [
           agent.
         </p>
       </div>
-      <div class="pp-vis">
-        <div class="ncard">
-          <div class="ch2"><b>Harness</b></div>
-          <div class="apb">
-            <div class="pp-rows">
-              {
-                harnesses.map((h) => (
-                  <div class:list={["pp-row", "pp-row2", "on" in h && h.on && "on"]}>
-                    <span class="pp-ic"><Mark name={h.mark} size={14} /></span>
-                    <div class="pp-row-l">
-                      <b>{h.label}</b>
-                      <span>{h.sub}</span>
-                    </div>
-                    {"on" in h && h.on && <span class="pp-ck" set:html={check} />}
-                  </div>
-                ))
-              }
-            </div>
-          </div>
-          <div class="pm-attach">
-            <span class="pp-chip"><span set:html={icon("instructions", 13)} /><code>AGENTS.md</code></span>
-            <span class="pp-chip"><span set:html={icon("skills", 13)} />3 skills</span>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Harness</b></div>
+          <div class="fg-rows">
+            {
+              harnesses.map((h) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq"><Mark name={h.mark} size={14} /></span>
+                  <div><b>{h.label}</b><span>{h.sub}</span></div>
+                  {"on" in h && h.on && <span class="fg-end pm-on" set:html={check} />}
+                </div>
+              ))
+            }
           </div>
         </div>
       </div>
@@ -95,36 +80,25 @@ const revisions = [
           Bedrock, Vertex, OpenAI-compatible endpoints, or local Ollama models.
         </p>
       </div>
-      <div class="pp-vis">
-        <div class="ncard">
-          <div class="pp-cap">Subscriptions</div>
-          <div class="pp-rows">
-            <div class="pp-row pp-row2 on">
-              <span class="pp-ic"><Mark name="claude" size={14} /></span>
-              <div class="pp-row-l"><b>Claude Pro/Max</b></div>
-              <span class="pp-ck" set:html={check} />
-            </div>
-            <div class="pp-row pp-row2">
-              <span class="pp-ic"><Mark name="chatgpt" size={14} /></span>
-              <div class="pp-row-l"><b>ChatGPT plan</b></div>
+            <div class="pp-vis">
+        <div class="fg pm-col">
+          <div class="fg-card lift">
+            <div class="fg-rows">
+              <div class="fg-row">
+                <span class="fg-ic sq"><Mark name="claude" size={14} /></span><b>Claude Pro/Max</b>
+                <span class="fg-end pm-on" set:html={check} />
+              </div>
+              <div class="fg-row"><span class="fg-ic sq"><Mark name="chatgpt" size={14} /></span><b>ChatGPT plan</b></div>
+              <div class="fg-row"><span class="fg-ic sq"><Mark name="ollama" size={14} /></span><b>Ollama / custom endpoint</b></div>
             </div>
           </div>
-          <div class="pp-cap">API providers</div>
-          <div class="pp-chips pm-prov">
-            {
-              providers.map(([name, Logo]) => (
-                <span class="pp-chip">
-                  <span class="pm-logo"><Logo /></span>
-                  {name}
-                </span>
-              ))
-            }
-          </div>
-          <div class="pp-rows pm-local">
-            <div class="pp-row pp-row2">
-              <span class="pp-ic"><Mark name="ollama" size={14} /></span>
-              <div class="pp-row-l"><b>Ollama / custom endpoint</b></div>
+          <div class="fg-reach">
+            <div class="fg-reach-g">
+              {providers.map(([name, Logo]) => <span class="fg-card pm-tile" title={name}><Logo /></span>)}
+              <span class="fg-card" aria-hidden="true"></span>
+              <span class="fg-card" aria-hidden="true"></span>
             </div>
+            <span class="fg-pill ink">13+ API providers</span>
           </div>
         </div>
       </div>
@@ -139,33 +113,23 @@ const revisions = [
           can roll back any change.
         </p>
       </div>
-      <div class="pp-vis">
-        <div class="ncard pm-skills-c">
-          <div class="ch2">
-            <b class="pm-gh"><Mark name="github" size={13} />imported from GitHub</b>
-            <span class="pp-tag">referenced by 4 agents</span>
+            <div class="pp-vis">
+        <div class="fg fg-tray pm-skl">
+          <div class="fg-tray-h">
+            <h3 class="pm-gh"><Mark name="github" size={14} />Imported from GitHub</h3>
+            <span class="fg-lbl">Used by 4 agents</span>
           </div>
-          <div class="apb">
-            <div class="pm-skills">
-              <span class="pm-agentsmd">
-                <span set:html={icon("instructions", 13)} />
-                AGENTS.md
-                <i class="pp-tag mono y">v14 active</i>
-                <i class="pp-tag mono">v13</i>
-                <i class="pp-tag mono">v12</i>
-              </span>
-              {
-                skills.map((s) => (
-                  <span>
-                    <span set:html={icon("skills", 13)} />
-                    {s}
-                  </span>
-                ))
-              }
+          <div class="fg-card">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("instructions", 14)} />
+              <b><code>AGENTS.md</code></b>
+              <span class="fg-end pm-vers"><i class="fg-pill ink">v14</i><i class="fg-pill">v13</i><i class="fg-pill">v12</i></span>
             </div>
           </div>
-          <div class="pm-attach">
-            <span class="pp-tag mono pm-exec">executable_files: off</span>
+          <div class="fg-card">
+            <div class="fg-rows">
+              {skills.map((s) => <div class="fg-row"><span class="fg-ic sq" set:html={icon("skills", 14)} /><b>{s}</b></div>)}
+            </div>
           </div>
         </div>
       </div>
@@ -184,29 +148,25 @@ const revisions = [
           <a class="pm-more" href="/product/self-host">See Self-host <Fragment set:html={arrow} /></a>
         </span>
       </div>
-      <div class="pp-vis">
-        <div class="ncard">
-          <div class="ch2"><b><code class="pm-code-t">parameters.agent</code></b></div>
-          <div class="pm-def">
-            <pre class="pm-json"><code>{"{"}{json.map((k, i) => <Fragment>{"\n  "}<span class="k">"{k}"</span>: <span class="v">…</span>{i < json.length - 1 ? "," : ""}</Fragment>)}{"\n}"}</code></pre>
-            <ol class="pm-revs">
-              {
-                revisions.map(([v, state]) => (
-                  <li class:list={[state && "on"]}>
-                    <b>{v}</b>
-                    {state && <span>{state}</span>}
-                  </li>
-                ))
-              }
-            </ol>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-rows">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("schedules", 14)} />
+              <div><b>On a schedule</b><span>Mon 07:00 UTC</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq"><Mark name="hubspot" size={14} /></span>
+              <div><b>On an app event</b><span>HubSpot deal won</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("api", 14)} />
+              <div class="pm-http"><b>Over HTTP</b><code class="fg-code">POST /services/agent/v0/invoke</code></div>
+            </div>
           </div>
-          <div class="pm-api">
-            <code>POST /services/agent/v0/invoke</code>
-          </div>
-          <div class="pm-trig">
-            <span class="pp-chip"><span set:html={icon("schedules", 13)} />Mon 07:00 UTC</span>
-            <span class="pp-chip"><Mark name="hubspot" size={13} />HubSpot deal won</span>
-            <span class="pp-chip"><Mark name="docker" size={13} />Docker Compose or Helm<span class="pp-tag y">MIT</span></span>
+          <div class="fg-act pm-act2">
+            <span class="fg-lbl pm-dk"><Mark name="docker" size={14} />Docker Compose or Helm</span>
+            <span class="fg-pill">MIT</span>
           </div>
         </div>
       </div>
