@@ -57,7 +57,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {cn} from "@/lib/utils"
 
 import {NextStepsBlock} from "../builder-page/NextStepsBlock"
-import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
+import {TurnChildSessionCards} from "./TurnChildSessionCards"
 
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
@@ -67,7 +67,7 @@ import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
-import {hasTestSessionCard, useTestSessionCards} from "./testSessionCards"
+import {hasChildSessionCard, useChildSessionCards} from "./childSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
@@ -382,8 +382,8 @@ const TurnRowInner = ({
                     finished={!runOpen}
                     latest={turn.isLast}
                 />
-                {/* A builder chat's test sessions (design D8): pills too, with their live state. */}
-                <TurnTestSessionCards parts={turn.message.parts} />
+                {/* The sessions this turn started, as cards with what the chat knows of them. */}
+                <TurnChildSessionCards parts={turn.message.parts} />
                 {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
                 {!live ? <NextStepsBlock parts={turn.message.parts} /> : null}
                 {runFailure ? (
@@ -422,7 +422,7 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
-    const testSessionCards = useTestSessionCards()
+    const childSessionCards = useChildSessionCards()
     const accessory =
         turn.isUser && readAccessory ? (
             <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
@@ -477,7 +477,7 @@ const TurnRowInner = ({
     // the stored record makes it one; its text is for the model and never shows here.
     const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
     // A builder chat's test session card says it in place: its notice row renders nothing.
-    if (childUpdate && hasTestSessionCard(testSessionCards, childUpdate.sessionId)) return null
+    if (childUpdate && hasChildSessionCard(childSessionCards, childUpdate.sessionId)) return null
     if (childUpdate) {
         return (
             <div className={`${mobileTurnRowClass} justify-start`} {...rowMarkers}>

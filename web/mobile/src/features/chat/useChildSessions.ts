@@ -10,15 +10,15 @@ import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
 
 import {
-    matchTestSessions,
-    sameTestSessionFacts,
-    testSessionFacts,
-    type TestSession,
-    type TestSessionFacts,
-} from "./builderTestSessions"
+    matchChildSessions,
+    sameChildSessionFacts,
+    childSessionFacts,
+    type MatchedChildSession,
+    type ChildSessionFacts,
+} from "./childSessions"
 
 /** A chat starts few test sessions; this is far more than one chat holds. */
-const TEST_SESSIONS_LIMIT = 50
+const CHILD_SESSIONS_LIMIT = 50
 
 /**
  * The read cadence while a test session runs, or a `start_session` call waits for its result (up
@@ -26,10 +26,12 @@ const TEST_SESSIONS_LIMIT = 50
  * the builder waits, and the card turns to its end state soon after the session stops, also when
  * no chat event follows (a start that ended with the child still running).
  */
-export const TEST_SESSION_POLL_MS = 2_000
+export const CHILD_SESSION_POLL_MS = 2_000
+
+export type ChildSessionsLoadState = "loading" | "error" | "ready"
 
 /** A matched test session with its agent, as the agent list names it. */
-export interface BuilderTestSession extends TestSession {
+export interface ChildSession extends MatchedChildSession {
     /** Null when the agent list does not hold the agent the call names. */
     agent: {id: string; name: string} | null
 }
@@ -41,7 +43,7 @@ export interface BuilderTestSession extends TestSession {
  * `claimNew` answers true once per call that was not in the chat's first messages (history, as
  * builder saves are), so the pane follows each new test session once.
  */
-export const useBuilderTestSessions = ({
+export const useChildSessions = ({
     projectId,
     chatId,
 }: {
@@ -50,14 +52,14 @@ export const useBuilderTestSessions = ({
 }) => {
     const [held, setHeld] = useState<{
         chatId: string
-        facts: TestSessionFacts
+        facts: ChildSessionFacts
         history: Set<string>
     } | null>(null)
     const onMessagesChanged = useCallback(
         (messages: UIMessage[]) => {
             // No message yet (a new chat, or history still loading): nothing to read.
             if (!messages.length) return
-            const facts = testSessionFacts(messages)
+            const facts = childSessionFacts(messages)
             setHeld((current) => {
                 if (current?.chatId !== chatId)
                     return {
@@ -65,7 +67,7 @@ export const useBuilderTestSessions = ({
                         facts,
                         history: new Set(facts.calls.map((call) => call.toolCallId)),
                     }
-                return sameTestSessionFacts(current.facts, facts) ? current : {...current, facts}
+                return sameChildSessionFacts(current.facts, facts) ? current : {...current, facts}
             })
         },
         [chatId],
@@ -81,12 +83,12 @@ export const useBuilderTestSessions = ({
         // shows an ended session as running from an older read.
         // A waiting call that settles reads the list again too: its session may have come
         // after the last read, and the poll stops once no call waits.
-        queryKey: ["builder-test-sessions", projectId, chatId, callCount, pendingCount, updates],
+        queryKey: ["child-sessions", projectId, chatId, callCount, pendingCount, updates],
         queryFn: async ({signal}) => {
             const page = await querySessionsFlatPage({
                 projectId,
                 callingSessionIds: [chatId],
-                limit: TEST_SESSIONS_LIMIT,
+                limit: CHILD_SESSIONS_LIMIT,
                 abortSignal: signal,
             })
             if (!page) throw new Error("The test sessions did not load")
@@ -97,16 +99,16 @@ export const useBuilderTestSessions = ({
         // A failed read keeps polling, so the cards come back when the server does.
         refetchInterval: (query) =>
             waiting || query.state.data?.some((session) => session.flags?.is_running)
-                ? TEST_SESSION_POLL_MS
+                ? CHILD_SESSION_POLL_MS
                 : livenessRefetchInterval(query),
     })
 
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data
     const sessions = query.data
     const byCallId = useMemo(() => {
-        const matched = new Map<string, BuilderTestSession>()
+        const matched = new Map<string, ChildSession>()
         if (!current || !sessions) return matched
-        for (const [callId, test] of matchTestSessions(current.facts, sessions)) {
+        for (const [callId, test] of matchChildSessions(current.facts, sessions)) {
             // The session's own agent once it ran a turn, else the agent the call names.
             const ran = test.session.references?.find((ref) => ref.key === "workflow")?.id
             const ref = ran ?? test.agentRef
@@ -150,6 +152,14 @@ export const useBuilderTestSessions = ({
         },
         [history],
     )
-    return {onMessagesChanged, byCallId, claimNew}
+    // The first read is what the cards wait on; a later failed read keeps the last sessions.
+    const loadState: ChildSessionsLoadState = !callCount
+        ? "ready"
+        : query.data
+          ? "ready"
+          : query.isError
+            ? "error"
+            : "loading"
+    return {onMessagesChanged, byCallId, claimNew, loadState}
 }
-export type BuilderTestSessions = ReturnType<typeof useBuilderTestSessions>
+export type ChildSessionsState = ReturnType<typeof useChildSessions>

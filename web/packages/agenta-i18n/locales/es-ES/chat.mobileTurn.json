@@ -8,5 +8,11 @@
     "sendFailedNote": "El mensaje no se envió. Inténtalo de nuevo.",
     "somethingWentWrong": "Algo salió mal.",
     "stopped": "Detenido",
-    "textSaved": "Tu texto y tus archivos adjuntos están guardados."
+    "textSaved": "Tu texto y tus archivos adjuntos están guardados.",
+    "childSessionStarted": "Iniciada",
+    "childSessionWaiting": "Esperando respuesta",
+    "childSessionReplied": "Respondió",
+    "childSessionFailed": "Falló",
+    "childSessionStopped": "Detenida",
+    "childSessionOpen": "Abrir {{name}}"
 }

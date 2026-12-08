@@ -8,5 +8,11 @@
     "sendFailedNote": "Message wasn't sent — try again.",
     "somethingWentWrong": "Something went wrong.",
     "stopped": "Stopped",
-    "textSaved": "Your text and attachments are saved."
+    "textSaved": "Your text and attachments are saved.",
+    "childSessionStarted": "Started",
+    "childSessionWaiting": "Waiting for reply",
+    "childSessionReplied": "Replied",
+    "childSessionFailed": "Failed",
+    "childSessionStopped": "Stopped",
+    "childSessionOpen": "Open {{name}}"
 }

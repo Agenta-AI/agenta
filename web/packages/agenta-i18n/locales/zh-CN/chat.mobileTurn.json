@@ -8,5 +8,11 @@
     "sendFailedNote": "消息未发送，请重试。",
     "somethingWentWrong": "出了点问题。",
     "stopped": "已停止",
-    "textSaved": "你的文字和附件已保存。"
+    "textSaved": "你的文字和附件已保存。",
+    "childSessionStarted": "已开始",
+    "childSessionWaiting": "等待回复",
+    "childSessionReplied": "已回复",
+    "childSessionFailed": "失败",
+    "childSessionStopped": "已停止",
+    "childSessionOpen": "打开 {{name}}"
 }

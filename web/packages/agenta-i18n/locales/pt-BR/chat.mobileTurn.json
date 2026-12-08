@@ -8,5 +8,11 @@
     "sendFailedNote": "A mensagem não foi enviada. Tente de novo.",
     "somethingWentWrong": "Algo deu errado.",
     "stopped": "Parado",
-    "textSaved": "Seu texto e seus anexos foram salvos."
+    "textSaved": "Seu texto e seus anexos foram salvos.",
+    "childSessionStarted": "Iniciada",
+    "childSessionWaiting": "Aguardando resposta",
+    "childSessionReplied": "Respondeu",
+    "childSessionFailed": "Falhou",
+    "childSessionStopped": "Interrompida",
+    "childSessionOpen": "Abrir {{name}}"
 }

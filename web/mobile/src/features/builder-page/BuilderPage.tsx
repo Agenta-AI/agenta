@@ -29,7 +29,7 @@ import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
+import {ChildSessionCardsContext, type ChildSessionCards} from "../chat/childSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
@@ -71,7 +71,7 @@ import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
-import {useBuilderTestSessions} from "./useBuilderTestSessions"
+import {useChildSessions} from "../chat/useChildSessions"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -134,7 +134,7 @@ export const BuilderPage = ({
     const activeTab =
         tabs.state.tabs.find((held) => builderTabKey(held) === tabs.state.active) ?? null
     // The sessions this chat's builder started, matched to its `start_session` calls (design D8).
-    const testSessions = useBuilderTestSessions({projectId, chatId: sessionId})
+    const testSessions = useChildSessions({projectId, chatId: sessionId})
     const {onMessagesChanged: onTabMessages} = tabs
     const {onMessagesChanged: onTestMessages} = testSessions
     const onMessagesChanged = useCallback(
@@ -377,9 +377,10 @@ export const BuilderPage = ({
         }),
         [],
     )
-    const testSessionCards = useMemo<TestSessionCards>(
+    const childSessionCards = useMemo<ChildSessionCards>(
         () => ({
             byCallId: testSessions.byCallId,
+            loadState: testSessions.loadState,
             onView: (test) => {
                 if (!test.agent) return
                 void showSessionRef.current(test.agent, {
@@ -389,7 +390,7 @@ export const BuilderPage = ({
                 })
             },
         }),
-        [testSessions.byCallId],
+        [testSessions.byCallId, testSessions.loadState],
     )
     // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
     // the chat's first messages are history; each call is followed once.
@@ -465,11 +466,11 @@ export const BuilderPage = ({
                 )}
             </header>
             <div className="min-h-0 flex-1">
-                <TestSessionCardsContext.Provider value={testSessionCards}>
+                <ChildSessionCardsContext.Provider value={childSessionCards}>
                     <NextStepsContext.Provider value={nextStepsActions}>
                         {chat}
                     </NextStepsContext.Provider>
-                </TestSessionCardsContext.Provider>
+                </ChildSessionCardsContext.Provider>
             </div>
         </section>
     )

@@ -13,7 +13,7 @@ import type {ToolUIPart, UIMessage} from "ai"
  * (`pending`). A start writes its session row before it waits for the child's first update, so a
  * waiting call can already match its session.
  */
-export interface TestSessionCall {
+export interface ChildSessionCall {
     toolCallId: string
     /** The agent the call names: a slug or an id, as the builder wrote it. */
     agentRef: string | null
@@ -24,21 +24,21 @@ export interface TestSessionCall {
 }
 
 /** What the chat's messages say about its test sessions. */
-export interface TestSessionFacts {
-    calls: TestSessionCall[]
+export interface ChildSessionFacts {
+    calls: ChildSessionCall[]
     /** The last child update of each child session, by session id. */
     updates: Record<string, ChildUpdateStatus>
 }
 
 /** The state a test session card shows. */
-export type TestSessionStatus = ChildUpdateStatus
+export type ChildSessionStatus = ChildUpdateStatus
 
 /** A `start_session` call matched to the session it created. */
-export interface TestSession {
+export interface MatchedChildSession {
     toolCallId: string
     agentRef: string | null
     session: SessionStream
-    status: TestSessionStatus
+    status: ChildSessionStatus
 }
 
 /**
@@ -74,8 +74,8 @@ const reportedChildTurns = (output: unknown): [string, ChildUpdateStatus][] =>
  * The `start_session` calls with a result, and the latest state of each child session: from its
  * child update rows and from the session tools' results, the later one winning.
  */
-export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFacts => {
-    const calls: TestSessionCall[] = []
+export const childSessionFacts = (messages: readonly UIMessage[]): ChildSessionFacts => {
+    const calls: ChildSessionCall[] = []
     const updates: Record<string, ChildUpdateStatus> = {}
     for (const message of messages) {
         const update = message.role === "user" ? getMessageChildUpdate(message) : null
@@ -105,7 +105,7 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
     return {calls, updates}
 }
 
-export const sameTestSessionFacts = (a: TestSessionFacts, b: TestSessionFacts): boolean =>
+export const sameChildSessionFacts = (a: ChildSessionFacts, b: ChildSessionFacts): boolean =>
     JSON.stringify(a) === JSON.stringify(b)
 
 /**
@@ -113,11 +113,11 @@ export const sameTestSessionFacts = (a: TestSessionFacts, b: TestSessionFacts): 
  * A session that stopped before its update reached the chat still reads as running, unless its
  * `start_session` call answered an error (`failed`): then no turn ran, and it reads as failed.
  */
-export const testSessionStatus = (
+export const childSessionStatus = (
     session: SessionStream,
     update: ChildUpdateStatus | undefined,
     failed = false,
-): TestSessionStatus =>
+): ChildSessionStatus =>
     session.flags?.is_running ? "running" : (update ?? (failed ? "failed" : "running"))
 
 /**
@@ -125,24 +125,52 @@ export const testSessionStatus = (
  * denied or refused call created no session and matches none; a session created before the
  * server stored the id matches none either.
  */
-export const matchTestSessions = (
-    facts: TestSessionFacts,
+export const matchChildSessions = (
+    facts: ChildSessionFacts,
     sessions: readonly SessionStream[],
-): Map<string, TestSession> => {
+): Map<string, MatchedChildSession> => {
     const byCallId = new Map<string, SessionStream>()
     for (const session of sessions) {
         const callId = session.calling_session?.tool_call_id
         if (callId) byCallId.set(callId, session)
     }
-    const matched = new Map<string, TestSession>()
+    const matched = new Map<string, MatchedChildSession>()
     for (const call of facts.calls) {
         const session = byCallId.get(call.toolCallId)
         if (!session) continue
         matched.set(call.toolCallId, {
             ...call,
             session,
-            status: testSessionStatus(session, facts.updates[session.session_id], call.failed),
+            status: childSessionStatus(session, facts.updates[session.session_id], call.failed),
         })
     }
     return matched
+}
+
+/** The `start_session` calls among a turn's parts, by call id, in order. */
+export const startSessionCallIds = (parts: readonly unknown[]): string[] =>
+    parts.flatMap((part) => {
+        const tool = part as ToolUIPart
+        if (typeof tool?.type !== "string" || !isToolPart(tool.type) || !tool.toolCallId) return []
+        if (tool.state === "input-streaming") return []
+        return canonicalClientToolName(partToolName(tool)) === "start_session"
+            ? [tool.toolCallId]
+            : []
+    })
+
+/** What a session card says, from what the parent chat knows. */
+export type ChildSessionCardStatus = "started" | "waiting" | "replied" | "failed" | "stopped"
+
+/** A running child reads "waiting" while its start call waits on it, else "started". */
+export const childSessionCardStatus = ({
+    status,
+    pending,
+}: {
+    status: ChildSessionStatus
+    pending?: true
+}): ChildSessionCardStatus => {
+    if (status === "completed") return "replied"
+    if (status === "failed" || status === "lost") return "failed"
+    if (status === "cancelled") return "stopped"
+    return pending ? "waiting" : "started"
 }
