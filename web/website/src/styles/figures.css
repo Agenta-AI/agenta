@@ -371,14 +371,32 @@
 .fg-flow.sm {
   gap: 20px;
 }
-/* the connector between small flow cards */
+/* the connector: one line through the whole row. Small cards get a stub between
+   neighbours; cards on a tray sit on a line that runs from one tray edge to the other. */
+.fg-flow {
+  --fg-wire: color-mix(in srgb, var(--fg-ink) 26%, transparent);
+}
 .fg-flow.sm > * + *::before {
   content: "";
   position: absolute;
   left: -20px;
   top: 50%;
   width: 20px;
-  border-top: 1px solid var(--fg-line);
+  border-top: 1px solid var(--fg-wire);
+}
+.fg-tray > .fg-flow {
+  gap: 16px;
+}
+.fg-tray > .fg-flow::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 50%;
+  border-top: 1px solid var(--fg-wire);
+}
+.fg-tray > .fg-flow > * {
+  position: relative;
 }
 .fg-flow .ghost {
   background: none;
@@ -565,6 +583,61 @@
   top: 3px;
 }
 
+/* ── quiet card: the other side of a contrast; outline only, text in the quiet tone ── */
+.fg-card.quiet {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--fg-ink) 22%, transparent);
+  outline-offset: -1px;
+  color: var(--fg-sub);
+}
+.fg-card.quiet b {
+  font-weight: 400;
+}
+
+/* ── track: a lane over time; only the moments that count are inked ── */
+.fg-track {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fg-track > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+.fg-track b {
+  font-size: 14px;
+}
+.fg-track i {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px var(--fg-line);
+}
+.fg-track em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 5px;
+  background: var(--fg-ink);
+}
+
+/* ── code line: the one place mono belongs ── */
+.fg code.fg-code,
+.fg-code {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--fg-tray);
+  font: 400 12.5px / 18px var(--font-mono);
+  color: var(--fg-ink);
+  overflow-wrap: anywhere;
+}
+
 /* ── handoff: several agents on one process; cards step down and over each other ── */
 .fg-hand {
   display: flex;
@@ -725,7 +798,11 @@
     grid-auto-flow: row;
     gap: 6px;
   }
-  .fg-flow.sm > * + *::before {
+  .fg-tray > .fg-flow {
+    gap: 6px;
+  }
+  .fg-flow.sm > * + *::before,
+  .fg-tray > .fg-flow::before {
     display: none;
   }
   .fg-chart-bars {
