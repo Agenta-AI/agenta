@@ -126,6 +126,7 @@ import {refreshOnSetupFailure} from "./setupFailureRefresh"
 import {ChatLoading} from "./states/ChatStates"
 import {PendingTaskError} from "./states/PendingTaskError"
 import {cancelledStopAction} from "./stopHereState"
+import {SuggestedReplyHostContext, useSuggestedReplyHost} from "./suggestedReplyHost"
 import {TranscriptTurns} from "./TranscriptTurns"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {mergeAssistantRuns} from "./turnRuns"
@@ -633,6 +634,8 @@ export const LiveConversation = ({
         }),
         [locked, disabled, setupBlocked, hideComposer, send, beforeSend],
     )
+    // The replies card and the composer's Tab share one state: closing either closes both.
+    const {host: suggestedReplyHost, composerSuggestedReply} = useSuggestedReplyHost()
     // The viewer's own missing "user" items. Optional: it never holds a message.
     const personalSetup = usePersonalSetupStep(sessionId, entityId)
     // A view with no composer (an automation run) has nothing to send, so the card stays away.
@@ -1194,22 +1197,29 @@ export const LiveConversation = ({
                         </div>
                     ) : null}
                     <ChangeResultHostContext.Provider value={changeResultHost}>
-                        <TranscriptTurns
-                            turns={visibleTurns}
-                            readUserMessageAccessory={readUserMessageAccessory}
-                            scrollerRef={autoScroll.ref}
-                            sessionId={sessionId}
-                            remoteRunning={showingTurnActivity && !streamingHere}
-                            waitingOnUser={parkedOnUser}
-                            resuming={resumingAfterAnswer}
-                            pending={showTrailingWorkingPulse(showingTurnActivity, visibleTurns)}
-                            // A tool answer and a rewind both write: someone who cannot send here cannot
-                            // answer a tool or re-run a turn (retry rides rewind) either.
-                            onClientToolOutput={locked ? undefined : conversation.sendToolOutput}
-                            // Rewind puts the message back in the composer: none without one.
-                            onRewind={locked || hideComposer ? undefined : handleRewind}
-                            renderChildSession={renderChildSession}
-                        />
+                        <SuggestedReplyHostContext.Provider value={suggestedReplyHost}>
+                            <TranscriptTurns
+                                turns={visibleTurns}
+                                readUserMessageAccessory={readUserMessageAccessory}
+                                scrollerRef={autoScroll.ref}
+                                sessionId={sessionId}
+                                remoteRunning={showingTurnActivity && !streamingHere}
+                                waitingOnUser={parkedOnUser}
+                                resuming={resumingAfterAnswer}
+                                pending={showTrailingWorkingPulse(
+                                    showingTurnActivity,
+                                    visibleTurns,
+                                )}
+                                // A tool answer and a rewind both write: someone who cannot send here cannot
+                                // answer a tool or re-run a turn (retry rides rewind) either.
+                                onClientToolOutput={
+                                    locked ? undefined : conversation.sendToolOutput
+                                }
+                                // Rewind puts the message back in the composer: none without one.
+                                onRewind={locked || hideComposer ? undefined : handleRewind}
+                                renderChildSession={renderChildSession}
+                            />
+                        </SuggestedReplyHostContext.Provider>
                     </ChangeResultHostContext.Provider>
                 </ContentRail>
             </div>
@@ -1545,6 +1555,10 @@ export const LiveConversation = ({
                                           : composerPlaceholder
                                 }
                                 hasTurns={!conversation.isEmpty}
+                                // A gated composer keeps its setup placeholder.
+                                suggestedReply={
+                                    modelBlocked || setupBlocked ? null : composerSuggestedReply
+                                }
                                 waitingOnUser={parkedOnUser}
                                 streaming={shouldShowStopControl({
                                     busy: streamingHere,

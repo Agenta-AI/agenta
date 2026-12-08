@@ -82,6 +82,11 @@ export interface ChatComposerProps {
     placeholder?: string
     /** The run is parked on the user (HITL) — new sends will queue. */
     waitingOnUser?: boolean
+    /**
+     * The agent's recommended next message. Where there is a keyboard and the field is free, it
+     * stands in the placeholder (over `placeholder`) and Tab types it in; `onAccept` runs after.
+     */
+    suggestedReply?: {text: string; onAccept: () => void} | null
     /** The session already has turns: the key hints move from chips into the placeholder. */
     hasTurns?: boolean
     initialMarkdown?: string
@@ -143,6 +148,7 @@ export const ChatComposer = ({
     agentName,
     surface,
     waitingOnUser,
+    suggestedReply,
     hasTurns = false,
     initialMarkdown,
     onChange,
@@ -192,6 +198,17 @@ export const ChatComposer = ({
     const quotes = useStagedQuotes(quoteSessionId)
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const editorRef = inputRef ?? ownInputRef
+    // Tab has no key to press on a touch screen, and a quoting, queued or dictating composer
+    // already uses the placeholder to say something more important. A gated host passes none.
+    const suggestion =
+        hasKeyboard &&
+        suggestedReply &&
+        quotes.length === 0 &&
+        !waitingOnUser &&
+        !dictating &&
+        !disabled
+            ? suggestedReply
+            : null
     const withQuotes = (send: QuotedSend) =>
         withStagedQuotes(quoteSessionId, send, () => editorRef.current)
 
@@ -293,6 +310,8 @@ export const ChatComposer = ({
                                 ? t("chat.chatComposer.placeholderKeyboard")
                                 : t("chat.chatComposer.placeholderTouch"))
                 }
+                suggestion={suggestion?.text}
+                onAcceptSuggestion={suggestion?.onAccept}
                 initialMarkdown={initialMarkdown}
                 slashCommands={slashCommands}
                 filePalette={filePalette.spec}

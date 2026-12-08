@@ -1,6 +1,8 @@
 import re
 from typing import Any, Dict, List, Optional
 
+from agenta.sdk.agents.tools import is_housekeeping_tool
+
 from oss.src.core.channels.dtos import ChannelCapabilities
 from oss.src.core.channels.render.approval import (
     approval_details,
@@ -47,9 +49,6 @@ REFUSED_CHANNEL_TEXT = "This agent does not answer in this channel."
 REFUSED_DIRECT_MESSAGE_TEXT = (
     "This agent does not answer direct messages. Mention it in a channel instead."
 )
-
-# Agents often answer, rename, then close with "Session named.": that line must not replace the answer.
-_HOUSEKEEPING_TOOLS = frozenset({"rename_session", "rename_agent"})
 
 
 def render_indicator(*, capabilities: ChannelCapabilities) -> RenderItem:
@@ -298,7 +297,7 @@ def extract_final_answer(messages: List[Dict[str, Any]]) -> str:
     housekeeping_calls = {
         message.get("tool_call_id")
         for message in messages
-        if _is_housekeeping_tool(message.get("tool_name"))
+        if is_housekeeping_tool(message.get("tool_name"))
     }
 
     parts: List[str] = []
@@ -309,13 +308,6 @@ def extract_final_answer(messages: List[Dict[str, Any]]) -> str:
             parts = []
 
     return "\n".join(parts) or extract_answer_text(messages)
-
-
-def _is_housekeeping_tool(tool_name: Any) -> bool:
-    return (
-        isinstance(tool_name, str)
-        and tool_name.rsplit("__", 1)[-1] in _HOUSEKEEPING_TOOLS
-    )
 
 
 def _render_text(

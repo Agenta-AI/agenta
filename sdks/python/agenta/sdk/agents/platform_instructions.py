@@ -528,6 +528,22 @@ def channel_guidance(tool_names: Sequence[str]) -> Optional[str]:
     )
 
 
+def suggest_replies_guidance(tool_names: Sequence[str]) -> Optional[str]:
+    """Say when to offer replies, and how they differ from `request_input`, when the run
+    has the tool. A tool description alone left most choice-ending answers without replies."""
+    if "suggest_replies" not in tool_names:
+        return None
+    return (
+        "## Suggested replies\n\n"
+        "When your final message ends with options for the person, a question, or a clear "
+        "next step they may take, call `suggest_replies` with those replies first, then "
+        "write the final message once. Skip it when the answer needs no reply. It does not "
+        "pause the turn: when you cannot continue without the person's answer, use "
+        "`request_input` instead, never both in one turn. Do not stop work early to offer "
+        "choices."
+    )
+
+
 _SESSION_TOOL_NAMES = (
     "start_session",
     "send_session_message",
@@ -703,5 +719,6 @@ def compose_platform_instructions(
         gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
+        suggest_replies_guidance(tool_names),
     ]
     return "\n\n".join(section for section in sections if section)

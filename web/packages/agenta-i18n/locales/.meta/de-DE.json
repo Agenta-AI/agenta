@@ -1890,6 +1890,10 @@
         "tools": "ea93d6a262ec",
         "toolsCount": "f1b9324764c0"
     },
+    "chat.suggestedReplies": {
+        "label": "ad9bf4351095",
+        "dismiss": "c9896e150fd9"
+    },
     "chat.toolActivity": {
         "aSession": "1e2952b47896",
         "addDone": "6b02e0d363a4",
@@ -2563,6 +2567,8 @@
         "testRunDescription": "73636fda0405",
         "renameSessionName": "8385a25f4991",
         "renameSessionDescription": "387a00b5553e",
+        "suggestRepliesName": "87dcad225b44",
+        "suggestRepliesDescription": "4d4aa2310ff7",
         "renameAgentName": "0a4a14c51686",
         "renameAgentDescription": "746c68612765",
         "discoverTriggersName": "c95e42a0923f",

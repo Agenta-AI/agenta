@@ -164,6 +164,45 @@ describe("splitTurnActivity", () => {
         expect(splitTurnActivity(items).steps).toHaveLength(1)
     })
 
+    it("keeps the answer when suggest_replies and a thought follow it", () => {
+        const suggest = tool({
+            type: "tool-mcp__agenta-tools__suggest_replies",
+            input: {replies: ["Open it"]},
+        } as never)
+        const items = [
+            tools(0, [tool({})]),
+            text(1, "The answer"),
+            tools(2, [suggest]),
+            reasoning(3, "done", "done"),
+        ]
+        const split = splitTurnActivity(items, {settled: true})
+        expect(split.messages.map((m) => m.part.text)).toEqual(["The answer"])
+        expect(split.steps.map((step) => step.kind)).toEqual(["tool", "thought"])
+    })
+
+    it("keeps the answer written after suggest_replies, the asked-for order", () => {
+        const suggest = tool({
+            type: "tool-mcp__agenta-tools__Suggest_Replies",
+            input: {replies: ["Open it"]},
+        } as never)
+        const items = [tools(0, [tool({})]), tools(1, [suggest]), text(2, "The answer")]
+        const split = splitTurnActivity(items, {settled: true})
+        expect(split.messages.map((m) => m.part.text)).toEqual(["The answer"])
+        expect(split.steps.map((step) => step.kind)).toEqual(["tool"])
+    })
+
+    it("still folds a preamble when a thought follows a rename", () => {
+        const rename = tool({type: "tool-rename_session", input: {name: "x"}} as never)
+        const items = [
+            text(0, "Sure, let me look"),
+            tools(1, [rename]),
+            reasoning(2, "checking", "done"),
+            text(3, "Answer"),
+        ]
+        const split = splitTurnActivity(items, {settled: true})
+        expect(split.messages.map((m) => m.part.text)).toEqual(["Answer"])
+    })
+
     it("folds a run of writes into one step and counts their files", () => {
         const items = [
             tools(0, [

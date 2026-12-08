@@ -153,8 +153,11 @@ class AgentaPlatformToolResolver:
 def _permission(tool_config, op, permission_default: PermissionMode):
     """The author's per-tool permission, else the op's own default, but only
     under the agent-wide ``allow_reads`` mode. ``None`` leaves the decision to
-    the runner, which applies the agent-wide mode."""
+    the runner, which applies the agent-wide mode. An ``always_allow`` op never
+    asks; only an authored ``deny`` turns it off."""
 
+    if op.always_allow:
+        return "deny" if tool_config.permission == "deny" else "allow"
     if tool_config.permission is not None:
         return tool_config.permission
     if permission_default == "allow_reads":

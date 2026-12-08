@@ -438,6 +438,30 @@ def test_naming_the_session_does_not_cut_off_the_answer():
         )
 
 
+@pytest.mark.parametrize(
+    "tool_name",
+    [
+        "suggest_replies",
+        "mcp__agenta-tools__suggest_replies",
+        "mcp.agenta-tools.suggest_replies",
+    ],
+)
+def test_suggesting_replies_does_not_cut_off_the_answer(tool_name):
+    messages = [
+        _said("Checking."),
+        _called("Read", "c1"),
+        _returned("c1"),
+        _said("The schedules are not set yet."),
+        _called(tool_name, "c2"),
+        _returned("c2"),
+        _said("Let me know."),
+    ]
+
+    assert extract_final_answer(messages) == (
+        "The schedules are not set yet.\nLet me know."
+    )
+
+
 def test_an_answer_before_a_closing_rename_is_the_answer():
     messages = [
         _said("You have two triggers."),
