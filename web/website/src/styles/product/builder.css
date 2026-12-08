@@ -205,3 +205,72 @@
     padding: 10px;
   }
 }
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.pb .pb-sys-b .fg-card {
+  padding: 18px 18px 16px;
+}
+.pb .pb-sys-b .fg-card b {
+  font-size: 15px;
+}
+.pb .pb-vs {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pb .pb-vs-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.pb .pb-vs-r.on .fg-lbl {
+  color: var(--lp-text);
+}
+.pb .pb-vs-r.on .fg-card {
+  box-shadow: var(--fg-lift);
+}
+.pb .pb-mem2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.pb .pb-mem2 > .fg-card {
+  display: flex;
+  flex-direction: column;
+}
+.pb .pb-mem2 .fg-row svg {
+  flex: none;
+}
+.pb .pb-mem2 .fg-act {
+  justify-content: flex-start;
+}
+.pb .pb-act2 {
+  align-items: center;
+  justify-content: space-between;
+}
+.pb .pb-lbl {
+  margin-bottom: 10px;
+}
+@media (max-width: 860px) {
+  .pb .pb-mem2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pb .pb-vs-h .fg-pill:not(.ink) {
+  background: var(--lp-surface);
+  box-shadow: var(--fg-ring);
+}
+.pb .pb-mem2 .fg-rows {
+  flex: 1 1 auto;
+  justify-content: space-around;
+}
+.pb .pb-why .fg-table {
+  margin: 0 -16px;
+}
+@media (max-width: 860px) {
+  .pb .pb-why .fg-table {
+    margin: 0;
+  }
+}

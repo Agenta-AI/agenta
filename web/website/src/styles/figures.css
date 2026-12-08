@@ -108,6 +108,12 @@
 .fg-ic.sq {
   border-radius: 8px;
 }
+/* the failure icon: the same rose as .fg-alert, the one color a failure figure may carry */
+.fg-ic.alert {
+  background: color-mix(in srgb, #fb7185 16%, var(--fg-card));
+  color: #e11d48;
+  box-shadow: 0 0 0 1px rgb(251 113 133 / 0.4);
+}
 .fg-ic img,
 .fg-ic svg {
   display: block;
@@ -485,6 +491,80 @@
   box-shadow: 0 0 0 1px rgb(136 173 148 / 0.28);
 }
 
+/* ── band stage: a card centered in a .pp-vis cell, bleeding to the cell edges, with
+   ghosts above (.b1, .b2) and beside (.l, .r). Set --fg-band-h to half the card height. ── */
+.fg-band {
+  min-height: 300px;
+  margin: 0 -40px -40px;
+  padding: 40px 0;
+}
+.fg-band > .fg-card {
+  width: 348px;
+  max-width: calc(100% - 32px);
+}
+.fg-band > .fg-ghost.l,
+.fg-band > .fg-ghost.r {
+  top: 50%;
+  width: 200px;
+  height: 232px;
+  transform: translateY(-50%);
+}
+.fg-band > .fg-ghost.l {
+  right: calc(50% + 196px);
+}
+.fg-band > .fg-ghost.r {
+  left: calc(50% + 196px);
+}
+.fg-band > .fg-ghost.b1,
+.fg-band > .fg-ghost.b2 {
+  left: 50%;
+  height: 60px;
+  transform: translateX(-50%);
+}
+.fg-band > .fg-ghost.b1 {
+  top: calc(50% - var(--fg-band-h, 145px) - 10px);
+  width: 300px;
+}
+.fg-band > .fg-ghost.b2 {
+  top: calc(50% - var(--fg-band-h, 145px) - 20px);
+  width: 240px;
+}
+
+/* ── table: a capability, our answer in ink, the other in the quiet tone ── */
+.fg-table {
+  display: grid;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: space-between;
+  column-gap: 10px;
+  padding: 4px 16px;
+}
+.fg-table > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 13px 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+  white-space: nowrap;
+}
+.fg-table > div + div {
+  border-top: 1px solid var(--fg-line);
+}
+/* our column: ink, with the check in a fixed gutter so header and values share one left edge */
+.fg-table .on {
+  position: relative;
+  padding-left: 20px;
+  font-weight: 500;
+  color: var(--fg-ink);
+}
+.fg-table .on svg {
+  position: absolute;
+  left: 0;
+  top: 3px;
+}
+
 /* ── handoff: several agents on one process; cards step down and over each other ── */
 .fg-hand {
   display: flex;
@@ -660,6 +740,16 @@
   }
   .fg-reach-g {
     grid-template-columns: repeat(5, 52px);
+  }
+  .fg-band {
+    margin: 0 -16px -28px;
+  }
+  .fg-table {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 0.85fr);
+  }
+  .fg-table > div {
+    align-items: start;
+    white-space: normal;
   }
 }
 .fg-ic.ink {

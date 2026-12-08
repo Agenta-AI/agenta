@@ -4,8 +4,6 @@
 import Badge from "../../Badge.astro";
 
 const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
-const cross = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>`;
-const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
 
 const compare = [
   ["Interviews you on rules", "Guided questions", "Guesses or assumes"],
@@ -58,24 +56,21 @@ const building = [
           </p>
         </div>
         <div class="pp-vis">
-          <div class="ncard pb-cmp" role="table" aria-label="Agenta Builder compared with a coding agent">
-            <div class="pb-cmp-r pb-cmp-h" role="row">
+          <div class="fg fg-card fg-table" role="table" aria-label="Agenta Builder compared with a coding agent">
+            <div role="row">
               <span role="columnheader">Capability</span>
-              <span role="columnheader" class="hl">Agenta Builder</span>
+              <span role="columnheader" class="on">Agenta Builder</span>
               <span role="columnheader">Coding agent</span>
             </div>
             {
               compare.map(([cap, ours, theirs]) => (
-                <div class="pb-cmp-r" role="row">
+                <div role="row">
                   <span role="rowheader">{cap}</span>
-                  <span role="cell" class="hl yes">
+                  <span role="cell" class="on">
                     <Fragment set:html={check} />
                     {ours}
                   </span>
-                  <span role="cell" class="no">
-                    <Fragment set:html={cross} />
-                    {theirs}
-                  </span>
+                  <span role="cell">{theirs}</span>
                 </div>
               ))
             }
@@ -91,48 +86,22 @@ const building = [
             after engineering hands off the first version.
           </p>
         </div>
-        <div class="pp-vis pb-flows">
-          <div class="ncard pp-vs">
-            <div class="ch2">
-              <b>Without Builder · Clinical referral intake</b>
-              <span class="pp-tag">3 weeks</span>
+        <div class="pp-vis">
+          <div class="fg pb-vs">
+            <div class="pb-vs-r">
+              <div class="pb-vs-h"><span class="fg-lbl">Without Builder</span><span class="fg-pill">3 weeks</span></div>
+              <div class="fg-flow sm">
+                {without.map(([t, s]) => <div class="fg-card"><b>{t}</b><span>{s}</span></div>)}
+              </div>
             </div>
-            <div class="pp-steps">
-              {
-                without.map(([t, s], i) => (
-                  <Fragment>
-                    {i > 0 && <span class="pp-arr" set:html={arrow} />}
-                    <div class="pp-step">
-                      <b>{t}</b>
-                      <span>{s}</span>
-                    </div>
-                  </Fragment>
-                ))
-              }
+            <div class="pb-vs-r on">
+              <div class="pb-vs-h"><span class="fg-lbl">With Agenta Builder</span><span class="fg-pill ink">Same afternoon</span></div>
+              <div class="fg-flow sm">
+                {withBuilder.map(([t, s]) => <div class="fg-card"><b>{t}</b><span>{s}</span></div>)}
+              </div>
             </div>
-          </div>
-          <div class="ncard pp-vs on">
-            <div class="ch2">
-              <b>With Agenta Builder · Clinical referral intake</b>
-              <span class="pp-tag y">Same afternoon</span>
-            </div>
-            <div class="pp-steps">
-              {
-                withBuilder.map(([t, s], i) => (
-                  <Fragment>
-                    {i > 0 && <span class="pp-arr" set:html={arrow} />}
-                    <div class="pp-step">
-                      <b>{t}</b>
-                      <span>{s}</span>
-                    </div>
-                  </Fragment>
-                ))
-              }
-            </div>
-            <p class="pp-okline">
-              <Fragment set:html={check} />
-              Payer policy changes later? Care lead updates it in one sentence, zero
-              dev tickets.
+            <p class="fg-lbl">
+              Payer policy changes later? Care lead updates it in one sentence, zero dev tickets.
             </p>
           </div>
         </div>
@@ -147,39 +116,20 @@ const building = [
             time of the first.
           </p>
         </div>
-        <div class="pp-vis pb-mem">
-          <div class="ncard">
-            <div class="pp-cap">Workspace memory · Learned from your team</div>
-            <div class="pp-rows">
-              {
-                memory.map(([t, m], i) => (
-                  <div class:list={["pp-row", i === 0 && "on"]}>
-                    <b>{t}</b>
-                    <span>{m}</span>
-                  </div>
-                ))
-              }
-            </div>
-          </div>
-          <span class="pb-go" set:html={arrow} />
-          <div class="ncard">
-            <div class="pp-cap">Building agent #4 · Renewal follow-up</div>
-            <div class="pp-rows">
-              {
-                building.map(([t, m]) => (
-                  <div class="pp-row">
-                    <b>
-                      <Fragment set:html={check} />
-                      {t}
-                    </b>
-                    <span>{m}</span>
-                  </div>
-                ))
-              }
-              <div class="pp-row on">
-                <b>Skipped 4 setup questions</b>
-                <span class="pp-good">Built in 1 pass</span>
+        <div class="pp-vis">
+          <div class="fg pb-mem2">
+            <div class="fg-card">
+              <div class="fg-h"><b>What your team taught it</b></div>
+              <div class="fg-rows">
+                {memory.slice(0, 3).map(([t, m]) => <div class="fg-row"><b>{t}</b><span class="fg-end">{m}</span></div>)}
               </div>
+            </div>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>New agent: renewal follow-up</b></div>
+              <div class="fg-rows">
+                {building.map(([t]) => <div class="fg-row"><Fragment set:html={check} /><b>{t}</b></div>)}
+              </div>
+              <div class="fg-act"><span class="fg-pill ink">Skipped 4 setup questions</span></div>
             </div>
           </div>
         </div>
