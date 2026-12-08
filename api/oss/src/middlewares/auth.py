@@ -914,9 +914,9 @@ async def is_interactive_session(request: Request) -> bool:
 async def _default_organization_id(
     *, user_id: str, session_identities: List[str]
 ) -> Optional[str]:
-    """The user's oldest organization whose sign-in policy this session meets, else
-    the oldest. After a first SSO sign-in the oldest is the personal organization,
-    which does not accept SSO."""
+    """The user's oldest organization whose sign-in policy this session meets and that
+    has a project the user may open, else the oldest. After a first SSO sign-in the
+    oldest is the personal organization, which does not accept SSO."""
     oldest = await db_manager.fetch_oldest_organization_id(user_id=user_id)
     if oldest is None or not session_identities:
         return oldest
@@ -931,8 +931,14 @@ async def _default_organization_id(
 
     if await _accepts(oldest):
         return oldest
+    listings = await get_memberships_service().list_for_user(user_id=UUID(user_id))
+    with_projects = {str(listing.summary.organization_id) for listing in listings}
     for organization_id in await db_manager.fetch_organization_ids(user_id=user_id):
-        if organization_id != oldest and await _accepts(organization_id):
+        if (
+            organization_id != oldest
+            and organization_id in with_projects
+            and await _accepts(organization_id)
+        ):
             return organization_id
     return oldest
 

@@ -103,7 +103,12 @@ PERSONAL, SSO_ORG, OTHER = (str(uuid4()) for _ in range(3))
 @pytest.fixture
 def memberships(monkeypatch):
     """A user in a personal organization (oldest), an SSO organization and one more."""
-    world = SimpleNamespace(accepting=set(), checked=[], listed=0)
+    world = SimpleNamespace(
+        accepting=set(),
+        with_projects={PERSONAL, SSO_ORG, OTHER},
+        checked=[],
+        listed=0,
+    )
 
     async def _oldest(*, user_id):
         return PERSONAL
@@ -119,7 +124,16 @@ def memberships(monkeypatch):
 
     monkeypatch.setattr(auth.db_manager, "fetch_oldest_organization_id", _oldest)
     monkeypatch.setattr(auth.db_manager, "fetch_organization_ids", _all)
+
+    class _Memberships:
+        async def list_for_user(self, *, user_id):
+            return [
+                SimpleNamespace(summary=SimpleNamespace(organization_id=organization))
+                for organization in world.with_projects
+            ]
+
     monkeypatch.setattr(auth, "AuthService", _AuthService)
+    monkeypatch.setattr(auth, "get_memberships_service", lambda: _Memberships())
     return world
 
 
@@ -156,3 +170,14 @@ async def test_the_oldest_organization_when_none_accepts_the_session(memberships
 async def test_the_oldest_organization_without_session_identities(memberships):
     assert await _choose(identities=()) == PERSONAL
     assert memberships.checked == []
+
+
+@pytest.mark.asyncio
+async def test_an_organization_without_a_project_the_user_may_open_is_skipped(
+    memberships,
+):
+    # Removed from every project of the SSO organization, still a member of it.
+    memberships.accepting = {SSO_ORG, OTHER}
+    memberships.with_projects = {PERSONAL, OTHER}
+
+    assert await _choose() == OTHER
