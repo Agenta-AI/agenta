@@ -18,6 +18,31 @@
   --pp-hl: rgba(242, 242, 92, 0.12);
 }
 
+/* ── page rails ─────────────────────────────────────────────── */
+/* The two vertical lines on the edges of the 1120px content column, as on the landing
+   page (base.css draws them for the hero and the dark band). Every section of a product
+   page carries them, so they run from the hero to the closing band without a gap. */
+html body .lp.pp section.nsec.nsec {
+  --lp-rail: var(--lp-line);
+  background-image: linear-gradient(var(--lp-rail), var(--lp-rail)),
+    linear-gradient(var(--lp-rail), var(--lp-rail)) !important;
+  background-size: 1px 100% !important;
+  background-repeat: no-repeat !important;
+  background-position:
+    max(24px, calc(50% - 560px)) 0,
+    min(calc(100% - 25px), calc(50% + 559px)) 0 !important;
+}
+html body .lp.pp .ctlx section.nsec.nsec {
+  --lp-rail: rgba(255, 255, 255, 0.1);
+}
+
+/* On a phone the content fills the column edge to edge, so a rail would touch the text. */
+@media (max-width: 860px) {
+  html body .lp.pp section.nsec.nsec {
+    background-image: none !important;
+  }
+}
+
 /* ── section shells ─────────────────────────────────────────── */
 .pp .nhd h2 {
   max-width: 760px;

@@ -989,4 +989,11 @@ html body .lp.sh section.nsec.sh-proof {
   .sh .sh-tiles {
     flex-wrap: wrap;
   }
+  .sh .sh-why .fg-h {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sh .sh-why .fg-h .fg-end {
+    margin-left: 0;
+  }
 }
