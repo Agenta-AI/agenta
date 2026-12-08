@@ -255,7 +255,7 @@ describe("the main sidebar's pins and its filters", () => {
         const calls = pinnedCalls()
         expect(calls.length).toBeGreaterThan(0)
         for (const call of calls) {
-            expect(call.sessionIds).toEqual(PINS)
+            expect(call.sessionIds).toEqual([...PINS].sort())
             expect(call.includeArchived).toBe(true)
             expect(call.references).toBeUndefined()
             expect(call.flags).toBeUndefined()
