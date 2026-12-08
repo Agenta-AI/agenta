@@ -218,7 +218,7 @@ describe("the agent's own change card (task 26.3)", () => {
             undefined,
         )
         expect(preview?.changes?.[0].title).toBe("Edit the instructions")
-        expect(preview?.changes?.[0].path).toEqual(["Instructions", "AGENTS.md"])
+        expect(preview?.changes?.[0].path).toEqual(["Instructions"])
         // No server preview for commit_revision: the proposed values, with the label.
         expect(preview?.proposedValues).toBe(true)
         expect(preview?.base).toEqual({revisionId: "rev-4"})

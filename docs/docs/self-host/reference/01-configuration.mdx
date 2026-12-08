@@ -1094,17 +1094,23 @@ negative value.
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and custom model provider endpoints | `agenta.insecureEgressAllowed` |
+| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and for the base URL of a custom model provider the SDK calls itself | `agenta.insecureEgressAllowed` |
 
 :::note SSRF protection
 `AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `true`, so outbound requests that Agenta
-itself makes to a tenant-configured endpoint (webhooks, workflow hooks, custom model
-provider URLs) are allowed even when they resolve to a private, loopback, or otherwise
-reserved IP address. The deployment logs a warning while this default is active.
+itself makes to a tenant-configured endpoint (webhooks and workflow hooks) are allowed
+even when they resolve to a private, loopback, or otherwise reserved IP address. The
+same setting applies when the API saves a custom model provider URL and when it tests
+the provider endpoint. It does not control the calls that the Agenta gateway makes to a
+custom model provider URL. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls.
+See [Agenta gateways](#agenta-gateways). The deployment logs a warning while this default is active.
 
 If you're running a shared or multi-tenant deployment, set it to `false`. Agenta then
 blocks any such request that resolves to a private, loopback, or reserved IP address,
 regardless of who configured the URL. Public URLs are never affected either way.
+
+While the default is active, a webhook delivery to a non-public address keeps only the
+HTTP status code. Agenta does not store, return or log the response body for it.
 
 Every deployment configuration in this repo that produces a reachable, sign-ups-open
 instance — the docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml`

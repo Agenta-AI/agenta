@@ -79,7 +79,7 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
                 onClick={part.restore}
                 className={cn(
                     chipClass,
-                    "cursor-pointer self-start border-0 hover:text-foreground",
+                    "focus-ring cursor-pointer self-start border-0 hover:text-foreground",
                 )}
             >
                 <Plus aria-hidden size={12} />
@@ -89,13 +89,11 @@ export const ContextChip = ({projectId, subject}: {projectId: string; subject: B
     const Icon = subjectIcon(subject.kind)
     const label = text(subject, part.page)
     return (
-        <span
-            data-testid="builder-context-chip"
-            className={cn(chipClass, "self-start pr-1")}
-            title={`${t("builder.context.title")}: ${label}`}
-        >
+        <span data-testid="builder-context-chip" className={cn(chipClass, "self-start pr-1")}>
             <Icon aria-hidden size={12} className="shrink-0" />
-            <span className="truncate">{label}</span>
+            <SimpleTooltip title={`${t("builder.context.title")}: ${label}`}>
+                <span className="truncate">{label}</span>
+            </SimpleTooltip>
             {part.page && part.page.kind !== "pick"
                 ? remove(t("builder.context.remove"), part.remove)
                 : null}

@@ -38,7 +38,7 @@
     "archive": "Archivar",
     "archiveSkill": "Archivar skill",
     "archiveTitle": "¿Archivar {{name}}?",
-    "archiveMessage": "Sale del registro y los agentes ya no pueden ejecutarla. Su nombre sigue reservado y, al restaurarla, recupera todo su historial.",
+    "archiveMessage": "Sale del registro y los agentes ya no pueden ejecutarla. Al restaurarla, recupera todo su historial.",
     "filterAria": "Filtrar skills",
     "filterSource": "Origen",
     "filterAllSources": "Todos los orígenes",

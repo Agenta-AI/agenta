@@ -3,8 +3,6 @@
     "anAgent": "un agent",
     "answerSavedRetry": "Réponse enregistrée, nouvel essai nécessaire",
     "answerSavedRetryHint": "La réponse est enregistrée. Envoyez votre prochain message pour réessayer la suite.",
-    "answerSavedWaiting": "La réponse est enregistrée. En attente de la prochaine mise à jour de l’agent…",
-    "answeredWaiting": "Réponse envoyée, en attente de l’agent",
     "approve": "Approuver",
     "approveAll": "Tout approuver",
     "cancel": "Annuler",

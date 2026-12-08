@@ -60,6 +60,24 @@ def _is_blocked_ip(
     )
 
 
+def is_internal_ip(ip_str: str) -> bool:
+    """Classify a literal IP against the blocked/internal address ranges.
+
+    Always evaluates the address predicates strictly (`allow_insecure=False`),
+    independent of `AGENTA_INSECURE_EGRESS_ALLOWED`: covers private, loopback,
+    link-local, metadata, CGNAT (100.64.0.0/10), reserved, multicast, and
+    unspecified addresses. An IPv4-mapped IPv6 address is judged as the IPv4
+    address it carries, because Python 3.12 marks every `::ffff:` address as
+    reserved. Unparseable inputs fail closed (`True`).
+    """
+    try:
+        ip = ipaddress.ip_address(ip_str)
+    except (ValueError, TypeError):
+        return True
+    embedded = getattr(ip, "ipv4_mapped", None)
+    return _is_blocked_ip(embedded or ip, allow_insecure=False)
+
+
 def resolve_validated_ip(
     url: str, *, allow_insecure: Optional[bool] = None, label: str = "Webhook URL"
 ) -> str:

@@ -46,8 +46,8 @@ export const NewAgentIdeas = ({
     const ideas = useMemo(() => newAgentIdeas(storedPersonaCategory(userId)), [userId])
     return (
         <div
-            // The same row as the quick actions: one row that scrolls sideways on a phone.
-            className="flex flex-wrap justify-center gap-1.5 max-md:flex-nowrap max-md:justify-start max-md:overflow-x-auto max-md:[scrollbar-width:none]"
+            // The same row as the quick actions: one row that scrolls sideways in a narrow chat column.
+            className="flex flex-wrap justify-center gap-1.5 @max-content-sm/builder-chat:flex-nowrap @max-content-sm/builder-chat:justify-start @max-content-sm/builder-chat:overflow-x-auto @max-content-sm/builder-chat:[scrollbar-width:none]"
             data-testid="builder-page-new-agent-ideas"
         >
             {ideas.map((idea) => (

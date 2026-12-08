@@ -179,5 +179,10 @@
     "termDeliveries": "entregas",
     "termChannelDestinations": "destinos de canal",
     "termChannelMessages": "mensajes del canal",
-    "termChannelMessage": "un mensaje de canal"
+    "termChannelMessage": "un mensaje de canal",
+    "termDrive": "un volumen",
+    "termDrives": "volúmenes",
+    "termAgentDrives": "los volúmenes de un agente",
+    "writeVolumeDone": "Escribió en un volumen",
+    "writeVolumeRunning": "Escribiendo en un volumen"
 }

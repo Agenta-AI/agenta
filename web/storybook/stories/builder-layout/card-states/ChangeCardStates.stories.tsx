@@ -56,7 +56,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** The five result rows: waiting, saved, denied, conflict, and the read-only line. */
+/** The results: the waiting, denied, conflict and read-only lines, and the saved pill. */
 export const ResultRows: Story = {
     args: {
         parts: [

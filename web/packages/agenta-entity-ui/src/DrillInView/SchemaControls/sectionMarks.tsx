@@ -7,10 +7,11 @@
  * section title. A section that opens by itself (the first reveal, a list that fills) does not
  * count. Without a provider nothing is marked.
  */
-import {createContext, useContext} from "react"
+import {createContext, useContext, type ReactNode} from "react"
 
 import type {AgentTemplateSectionDescriptor} from "./agentTemplate/AgentTemplateSectionList"
 import type {PanelSectionKey} from "./agentTemplate/sectionChanges"
+import {SectionTitleBadge} from "./agentTemplate/SectionTitleBadge"
 
 /**
  * The panel's section keys: its accordion keys and Secrets (`PanelSectionKey` leaves Secrets out,
@@ -27,12 +28,44 @@ export interface SectionMarks {
 
 export const SectionMarksContext = createContext<SectionMarks | null>(null)
 
+// The same badge as "Needs setup", in the info tone.
 const Mark = ({label}: {label: string}) => (
-    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-normal text-info">
-        <span aria-hidden className="size-2 rounded-round bg-info" />
-        {label}
-    </span>
+    <SectionTitleBadge label={label} tone="info" className="shrink-0" />
 )
+
+/** The mark at the row's right end, before its summary, where "Needs setup" shows. */
+const withMark = (
+    section: AgentTemplateSectionDescriptor,
+    mark: ReactNode,
+): AgentTemplateSectionDescriptor => {
+    const before = (summary: ReactNode) => (
+        <span className="inline-flex min-w-0 items-center justify-end gap-2 align-middle">
+            {mark}
+            {summary ? <span className="min-w-0 truncate">{summary}</span> : null}
+        </span>
+    )
+    // An empty section draws no summary in the panel, so its mark stays after the title.
+    if (section.empty && !section.panelCard) {
+        return {
+            ...section,
+            titleBadge: (
+                <span className="flex items-center gap-2">
+                    {section.titleBadge}
+                    {mark}
+                </span>
+            ),
+        }
+    }
+    return {
+        ...section,
+        summary: before(section.summary),
+        panelSummary: section.panelSummary ? before(section.panelSummary) : undefined,
+        phoneSummary: section.phoneSummary ? before(section.phoneSummary) : undefined,
+        panelCard: section.panelCard
+            ? {...section.panelCard, summary: before(section.panelCard.summary)}
+            : undefined,
+    }
+}
 
 /**
  * The sections with the container's marks applied, and the handlers for the panel's root: a
@@ -58,17 +91,7 @@ export const useSectionMarks = (sections: AgentTemplateSectionDescriptor[]) => {
         handlers,
         sections: sections.map((section) =>
             marks.keys.has(section.key as MarkableSectionKey)
-                ? {
-                      ...section,
-                      // The whole header row is tinted (canvas B03).
-                      highlight: true,
-                      titleBadge: (
-                          <span className="flex items-center gap-2">
-                              {section.titleBadge}
-                              <Mark label={marks.label} />
-                          </span>
-                      ),
-                  }
+                ? withMark(section, <Mark label={marks.label} />)
                 : section,
         ),
     }

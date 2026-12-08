@@ -15,7 +15,7 @@ import {useAgentRefOf} from "./useAgentRefOf"
 
 const ROW = cn(
     MENU_ITEM,
-    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal",
+    "focus-ring-inset border-0 bg-transparent text-left text-foreground [font-family:inherit] hover:bg-accent",
 )
 
 const NO_SELECTION: string[] = []
@@ -84,8 +84,7 @@ export const PaneAddMenu = ({
                         aria-label={t("builder.page.openItem")}
                         className="flex flex-col"
                     >
-                        <Button
-                            variant="ghost"
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -96,9 +95,8 @@ export const PaneAddMenu = ({
                                 {t("builder.page.homeAgents")}
                             </span>
                             <CaretRight aria-hidden className="text-muted-foreground" />
-                        </Button>
-                        <Button
-                            variant="ghost"
+                        </button>
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -108,9 +106,8 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindFiles")}
                             </span>
-                        </Button>
-                        <Button
-                            variant="ghost"
+                        </button>
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -120,9 +117,8 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindSettings")}
                             </span>
-                        </Button>
-                        <Button
-                            variant="ghost"
+                        </button>
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -132,7 +128,7 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("agentLayout.header.configuration")}
                             </span>
-                        </Button>
+                        </button>
                     </div>
                 ) : (
                     <div

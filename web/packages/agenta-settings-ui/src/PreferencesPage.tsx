@@ -9,6 +9,7 @@ import {
 import {Switch} from "@agenta/ui/ui"
 import {useAtom} from "jotai"
 
+import {DictationLanguagePicker} from "./DictationLanguagePicker"
 import {LanguagePicker} from "./LanguagePicker"
 import {SettingsRow, SettingsSection} from "./shared/SettingsSection"
 import {ThemePicker, type ThemePickerProps} from "./ThemePicker"
@@ -123,6 +124,8 @@ export const PreferencesPage = ({
             </SettingsSection>
 
             {showLanguage ? <LanguagePicker /> : null}
+
+            {showLanguage ? <DictationLanguagePicker /> : null}
 
             {PREFERENCE_SECTIONS.map((section) => {
                 const rows = section.items.flatMap((item) => {

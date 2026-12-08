@@ -1,14 +1,11 @@
 {
     "answerSaved": "回答は保存されました。",
     "changesCount_other": "{{count}} 件の変更",
-    "denied": "この変更を拒否しました",
     "filesCount_other": "{{count}} 個のファイル",
     "linesAdded_other": "{{count}} 行追加",
     "linesAddedRemoved": "{{added}}、{{removed}} 行削除",
     "linesRemoved_other": "{{count}} 行削除",
     "notSaved": "保存されていません",
-    "nothingSaved": "何も保存されていません。",
-    "openRow": "行を開くと詳細が表示されます",
     "readOnly": "承認できるのはオーナーだけです",
     "readOnlyDetail": "このチャットは閲覧できます。",
     "reasonAccessDenied": "このエージェントを変更する権限がありません。",
@@ -25,5 +22,10 @@
     "waiting": "エージェントを待っています",
     "createdSchedule": "スケジュール {{name}} を作成しました",
     "createdTrigger": "トリガー {{name}} を作成しました",
-    "wroteFile": "{{path}} を書き込みました"
+    "wroteFile": "{{path}} を書き込みました",
+    "openAgent": "エージェントを開く",
+    "savingName": "{{name}} を保存中",
+    "createdName": "{{name}} を作成しました",
+    "updatedName": "{{name}} を更新しました",
+    "notSavedName": "{{name}} を保存できませんでした"
 }
