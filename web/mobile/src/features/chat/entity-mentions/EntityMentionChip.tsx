@@ -1,5 +1,7 @@
 import {Children, isValidElement, type MouseEvent, type ReactNode} from "react"
 
+import {RESULT_PILL_CLASS} from "@agenta/chat/components"
+import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
 import {HoverCard, HoverCardContent, HoverCardTrigger} from "@agenta/ui/ui"
 import dynamic from "next/dynamic"
 
@@ -44,6 +46,9 @@ export const EntityMentionChip = ({
 }) => {
     const Icon = ENTITY_ICONS[entity.kind]
     const name = textOf(children)
+    const agentId = entity.kind === "agent" ? entity.ref : null
+    // An agent chip wears the agent's own icon and tint, as its result pill does.
+    const chrome = useAgentIconChrome(agentId, {size: 14, fallbackGlyph: null})
     return (
         <HoverCard openDelay={300} closeDelay={100}>
             <HoverCardTrigger asChild>
@@ -57,13 +62,31 @@ export const EntityMentionChip = ({
                         event.preventDefault()
                         onOpen()
                     }}
-                    className="focus-ring inline-flex h-5 max-w-[240px] cursor-pointer items-center gap-1 rounded-sm border-0 bg-secondary px-1.5 align-[-3px] text-label font-medium text-foreground no-underline transition-colors hover:bg-accent"
+                    className={`${RESULT_PILL_CLASS} max-w-popover-sm no-underline ${
+                        chrome.customised
+                            ? "bg-[var(--agent-icon-bg)]/60 dark:bg-[var(--agent-icon-bg-dark)]"
+                            : "bg-secondary"
+                    }`}
+                    style={chrome.customised ? chrome.style : undefined}
                 >
-                    <Icon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
-                    <span className="truncate">{children}</span>
+                    <span className="flex shrink-0 text-muted-foreground">
+                        {agentId ? (
+                            <AgentGlyph
+                                workflowId={agentId}
+                                size={14}
+                                fallback={<Icon size={14} aria-hidden />}
+                            />
+                        ) : (
+                            <Icon size={14} aria-hidden />
+                        )}
+                    </span>
+                    <span className="min-w-0 truncate text-foreground">{children}</span>
                 </a>
             </HoverCardTrigger>
-            <HoverCardContent align="start" className="w-[300px]">
+            <HoverCardContent
+                align="start"
+                className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0"
+            >
                 <EntityMentionDetailsFor
                     entity={entity}
                     projectId={projectId}

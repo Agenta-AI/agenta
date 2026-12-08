@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {workflowArtifactQueryAtomFamily} from "@agenta/entities/workflow"
 import {useAtomValue} from "jotai"
 
@@ -6,10 +8,12 @@ import {EntityMentionCard} from "./EntityMentionCard"
 /** An agent chip's hover card, from the agent's artifact. */
 export const AgentMentionDetails = ({
     agentId,
+    mark,
     fallbackName,
     onOpen,
 }: {
     agentId: string
+    mark: ReactNode
     fallbackName: string
     onOpen: () => void
 }) => {
@@ -18,6 +22,7 @@ export const AgentMentionDetails = ({
     return (
         <EntityMentionCard
             kind="agent"
+            mark={mark}
             fallbackName={fallbackName}
             onOpen={onOpen}
             details={

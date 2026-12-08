@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {formatDate, useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
@@ -11,11 +13,13 @@ import {updatedFact} from "./entityMentionKinds"
 export const SessionMentionDetails = ({
     projectId,
     sessionId,
+    mark,
     fallbackName,
     onOpen,
 }: {
     projectId: string
     sessionId: string
+    mark: ReactNode
     fallbackName: string
     onOpen: () => void
 }) => {
@@ -26,6 +30,7 @@ export const SessionMentionDetails = ({
     return (
         <EntityMentionCard
             kind="session"
+            mark={mark}
             fallbackName={fallbackName}
             onOpen={onOpen}
             details={

@@ -17,8 +17,8 @@ import {ArrowDown} from "@phosphor-icons/react"
 // element and CSS source order decides, so an override to a smaller scale silently loses.
 import {cn} from "../../../foundation/utils/cn"
 import {Button} from "../../../primitives/button"
-import {AgentActivityDots} from "../activity-dots"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "../../../primitives/tooltip"
+import {AgentActivityDots} from "../activity-dots"
 
 /** The antd-x loading dots: three 4px primary dots on a gentle bounce. */
 export const ChatTypingDots = ({className}: {className?: string}) => (
@@ -223,8 +223,7 @@ export const ChatActionIconButton = ({
     )
 }
 
-/** A round "Jump to latest" button over the transcript's foot: working dots while the agent runs.
- * Always mounted so it fades and slides; hidden, it keeps `-translate-x-1/2` and takes no input. */
+/** Always-mounted "Jump to latest" button; working dots replace the arrow while the agent runs. */
 export const ChatJumpToLatest = ({
     show,
     running = false,
@@ -259,7 +258,7 @@ export const ChatJumpToLatest = ({
             title={t("ui.chatActions.jumpToLatest")}
             className={cn(
                 // Opaque on hover (accent layered as an image), so streamed text never reads through.
-                "border-border-muted bg-popover hover:bg-popover hover:bg-[image:linear-gradient(var(--accent),var(--accent))] absolute left-1/2 z-10 -translate-x-1/2 rounded-round shadow-overlay transition-[opacity,transform] duration-200 ease-out",
+                "border-border-muted bg-popover hover:bg-popover hover:bg-[image:linear-gradient(var(--accent),var(--accent))] absolute left-1/2 z-10 -translate-x-1/2 transition-[opacity,transform] duration-200 ease-out",
                 show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
                 className,
             )}

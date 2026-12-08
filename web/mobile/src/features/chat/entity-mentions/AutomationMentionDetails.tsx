@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {useAutomations} from "@agenta/automation-ui"
 import {formatDate, useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
@@ -8,10 +10,12 @@ import {updatedFact} from "./entityMentionKinds"
 /** An automation chip's hover card, from the project's automations. */
 export const AutomationMentionDetails = ({
     automationId,
+    mark,
     fallbackName,
     onOpen,
 }: {
     automationId: string
+    mark: ReactNode
     fallbackName: string
     onOpen: () => void
 }) => {
@@ -21,6 +25,7 @@ export const AutomationMentionDetails = ({
     return (
         <EntityMentionCard
             kind="automation"
+            mark={mark}
             fallbackName={fallbackName}
             onOpen={onOpen}
             details={

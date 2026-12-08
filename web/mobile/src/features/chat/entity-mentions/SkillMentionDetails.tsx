@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {formatDate, useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import {skillTitle, useRegistrySkill} from "@agenta/skills-ui"
@@ -8,10 +10,12 @@ import {updatedFact} from "./entityMentionKinds"
 /** A skill chip's hover card, from the project's skill registry. */
 export const SkillMentionDetails = ({
     slug,
+    mark,
     fallbackName,
     onOpen,
 }: {
     slug: string
+    mark: ReactNode
     fallbackName: string
     onOpen: () => void
 }) => {
@@ -21,6 +25,7 @@ export const SkillMentionDetails = ({
     return (
         <EntityMentionCard
             kind="skill"
+            mark={mark}
             fallbackName={fallbackName}
             onOpen={onOpen}
             details={
