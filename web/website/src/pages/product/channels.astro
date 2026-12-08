@@ -1,0 +1,70 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import ChannelsHero from "../../components/product/channels/ChannelsHero.astro";
+import ChannelExamples from "../../components/product/channels/ChannelExamples.astro";
+import WidgetAndApi from "../../components/product/channels/WidgetAndApi.astro";
+import ApprovalsControl from "../../components/product/channels/ApprovalsControl.astro";
+import SetupHosting from "../../components/product/channels/SetupHosting.astro";
+import ChannelsFaq from "../../components/product/channels/ChannelsFaq.astro";
+import { CHANNEL_FAQS, DOCS, START_FREE } from "../../lib/productChannels";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/figures.css";
+import "../../styles/product/channels.css";
+
+const title = "AI Agent Channels: Slack, Teams, WhatsApp & API | Agenta";
+const description =
+  "Deploy one AI agent to Slack, Microsoft Teams, Telegram, WhatsApp, Discord, your website widget, and HTTP API with in-channel approvals and managed sessions.";
+const url = new URL("/product/channels", Astro.site).toString();
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: CHANNEL_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Channels", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Open source · MIT licensed",
+    title: "Put your agents where your team works.",
+    body: "Build an agent once and connect Slack, Microsoft Teams, Telegram, WhatsApp, Discord, your website, or the API in minutes. Free to start, or self-host under MIT.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Read channel docs",
+    secondaryHref: DOCS.slack,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp pc">
+    <ChannelsHero />
+    <ChannelExamples />
+    <WidgetAndApi />
+    <ApprovalsControl />
+    <SetupHosting />
+    <ChannelsFaq />
+  </div>
+</Site>

@@ -1,0 +1,185 @@
+---
+// S4 "Approvals and control": the dark governance band (.ctlx), two by two, reusing the
+// approved Dec 8 figure-kit patterns (.fg-band, 7-tile approval card, behind-card trigger menu).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { agentaMark, icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+const tiles = [
+  ["agenta", "Agenta workspace"],
+  ["slack", "Slack"],
+  ["telegram", "Telegram"],
+  ["whatsapp", "WhatsApp"],
+  ["teams", "Microsoft Teams"],
+  ["discord", "Discord"],
+] as const;
+---
+
+<div class="ctlx">
+  <section class="nsec pc-ctl" data-screen-label="Approvals and control">
+    <header class="nhd">
+      <Badge variant="dark">Approvals and control</Badge>
+      <h2>Approve risky actions without leaving the chat</h2>
+      <p class="pp-sub">
+        Sensitive actions pause for a human yes inside every channel. You control who can reach
+        each agent, where it posts, and what it can touch.
+      </p>
+    </header>
+
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Approve or deny actions right in the chat</b>
+          <p>
+            Mark any sensitive action as "Ask first" and the agent stops before acting. Teammates
+            or clients approve with one click inside Slack, Teams, Telegram, WhatsApp, Discord, or
+            your website.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band pc-stack">
+            <div
+              class="pc-tiles"
+              aria-label="Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams, Discord, website widget"
+            >
+              {
+                tiles.map(([mark, name]) => (
+                  <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>
+                ))
+              }
+              <span class="fg-card" title="Website widget" set:html={icon("widget", 19)} />
+            </div>
+            <div class="fg-card lift">
+              <span class="fg-lbl">Needs approval</span>
+              <p class="pc-q">Post $420 credit note in Xero</p>
+              <div class="fg-act pc-act2">
+                <span class="fg-lbl">Acme Supply · PO #4812</span>
+                <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Control who can message each bot</b>
+          <p>
+            Open an agent to everyone in a workspace, or restrict it to specific people and
+            channels. New channels stay off until you invite the bot.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:106px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h">
+                <span class="fg-ic sq"><Mark name="slack" size={15} /></span>
+                <b>Order agent</b>
+              </div>
+              <div class="fg-box fg-rows">
+                <div class="fg-row">
+                  <b>Who can message it</b>
+                  <span class="fg-pill ink fg-end">4 people</span>
+                </div>
+                <div class="fg-row">
+                  <b>Allowed channels</b>
+                  <span class="fg-pill fg-end">#ops-orders</span>
+                </div>
+                <div class="fg-row">
+                  <b>Direct messages</b>
+                  <span class="fg-pill fg-end">Allowed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Automations post updates where your team works</b>
+          <p>
+            Let scheduled and event-driven automations post morning summaries, deal alerts, or
+            invoice exceptions straight into your channels without waiting for a mention.
+          </p>
+          <a class="pp-more" href="/product/automations">
+            Explore AI automations <Fragment set:html={arrow} />
+          </a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band pc-when">
+            <div class="fg-card fg-behind pc-when-b" aria-hidden="true">
+              <div class="fg-h"><b>Order agent</b></div>
+              <span class="fg-lbl">Posts updates to</span>
+              <p class="fg-fade-b">
+                #ops-orders and #deal-desk whenever a schedule or app event fires.
+              </p>
+            </div>
+            <div class="fg-card lift pc-when-m">
+              <div class="fg-list">
+                <div class="fg-li on">
+                  <Fragment set:html={icon("schedules", 16)} />
+                  Every weekday at 08:00
+                  <span class="fg-end" set:html={check} />
+                </div>
+                <div class="fg-li">
+                  <Mark name="hubspot" size={16} />
+                  Deal moves to Closed Won
+                </div>
+                <div class="fg-li">
+                  <Mark name="slack" size={16} />
+                  Posts brief to #ops-orders
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Every conversation lands in Agenta</b>
+          <p>
+            Every thread from Slack, Teams, Telegram, WhatsApp, Discord, and your website appears
+            in your Agenta workspace with full traces and cost. Inspect any run or step into a
+            thread from one place.
+          </p>
+          <a class="pp-more" href="/product/team-workspace">
+            Explore Team workspace <Fragment set:html={arrow} />
+          </a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h">
+                <span class="fg-ic ink" set:html={agentaMark(13, 11)} />
+                <b>Recent sessions</b>
+              </div>
+              <div class="fg-rows">
+                <div class="fg-row">
+                  <span class="fg-ic sq"><Mark name="slack" size={14} /></span>
+                  <div><b>PO #4812 credit check</b><span>#ops-orders</span></div>
+                </div>
+                <div class="fg-row">
+                  <span class="fg-ic sq"><Mark name="telegram" size={14} /></span>
+                  <div><b>Morning brief</b><span>Chief of Staff</span></div>
+                </div>
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon("widget", 14)} />
+                  <div><b>Billing question</b><span>Support chat</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
