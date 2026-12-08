@@ -54,6 +54,7 @@ show_usage() {
     echo ""
     echo "Environment:"
     echo "  -e, --env <path>        Use explicit env file (otherwise stage default)"
+    echo "                          Bare names use the edition directory; relative paths use the working directory."
     echo "  --env-file <path>       Alias for --env"
     echo ""
     echo "Compose files:"
@@ -433,8 +434,12 @@ if [[ -f "$AGENTA_DEV_LICENSES_FILE" ]]; then
     set +a
 fi
 
-# Export the ENV_FILE to the environment
-export ENV_FILE="$ENV_FILE"
+# Compose resolves service env_file values from the Compose file's directory.
+if [[ "$ENV_FILE_PATH" == /* ]]; then
+    export ENV_FILE="$ENV_FILE_PATH"
+else
+    export ENV_FILE="$PWD/$ENV_FILE_PATH"
+fi
 
 # Always append --env-file flag to COMPOSE_CMD
 COMPOSE_CMD+=" --env-file $ENV_FILE_PATH"
