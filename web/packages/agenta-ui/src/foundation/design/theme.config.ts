@@ -183,8 +183,13 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {name: "brand-foreground", value: {light: "#242424", dark: "#141414"}, usage: "Text on brand."},
     {
         name: "link",
-        value: {light: "#5e5e08", dark: "#8ccfff"},
-        usage: "LOCKED. Inline links, always underlined.",
+        value: {light: "#1f1e1c", dark: "#f2f25c"},
+        usage: "LOCKED. Inline links, always underlined: ink in light, brand yellow in dark.",
+    },
+    {
+        name: "link-underline",
+        value: {light: "#f2f25c", dark: "#f2f25c"},
+        usage: "LOCKED. The 2px brand-yellow underline of an inline link.",
     },
     {
         name: "ring",
