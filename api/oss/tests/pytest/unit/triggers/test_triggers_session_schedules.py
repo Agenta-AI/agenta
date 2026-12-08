@@ -38,7 +38,10 @@ from oss.src.core.access.dtos import (
 )
 from oss.src.core.sessions.inputs.dtos import PendingInputKind, PendingInputState
 from oss.src.core.sessions.starts.dtos import SessionInputEnqueueResult
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 from oss.src.core.sessions.streams.types import SessionStreamNotFound
 from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY
 from oss.src.core.sharing.types import AdmissionDenied
@@ -57,6 +60,7 @@ from oss.src.dbs.postgres.triggers.mappings import (
     map_schedule_dbe_to_dto,
     map_schedule_dto_to_dbe_create,
 )
+from oss.src.core.workflows.types import WorkflowDetachedStartRejected
 from oss.src.tasks.asyncio.triggers.dispatcher import TriggersDispatcher
 
 
@@ -411,6 +415,30 @@ class TestFireIntoSession:
 
         assert _delivery_status(dao) == "500"
         dao.purge_hidden_schedule.assert_not_awaited()
+
+    async def test_a_model_that_needs_setup_skips_the_fire_and_never_fires_it_again(
+        self,
+    ):
+        # The start gives its dispatch claim back on this refusal (#8758); the
+        # delivery claim is what keeps the same event from running again.
+        project_id = uuid4()
+        schedule = _session_schedule(project_id=project_id)
+        refused = SessionStartRejected(
+            session_id=_SESSION_ID, failure_code="agent_needs_setup"
+        )
+        refused.__cause__ = WorkflowDetachedStartRejected(
+            "HTTP 422", failure_code="agent_needs_setup", failure_details={}
+        )
+        dispatcher, dao, starts = _dispatcher(enqueue=AsyncMock(side_effect=refused))
+        dao.claim_schedule_delivery = AsyncMock(side_effect=[True, False])
+
+        await _fire(dispatcher, schedule, project_id)
+        await _fire(dispatcher, schedule, project_id)
+
+        assert _delivery_status(dao) == "422"
+        assert dao.update_delivery.await_args.kwargs["status"].message == "skipped"
+        starts.enqueue_session_input.assert_awaited_once()
+        dao.purge_hidden_schedule.assert_awaited_once()
 
     async def test_a_lost_claim_does_nothing(self):
         project_id = uuid4()

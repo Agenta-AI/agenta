@@ -6,6 +6,7 @@ from typing import Any, AsyncIterator, Awaitable, Callable, Optional
 from uuid import UUID, uuid4
 
 from agenta.sdk.agents import Message
+from agenta.sdk.agents.requirements import AGENT_NEEDS_SETUP
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 from agenta.sdk.models.workflows import WorkflowRequestData
 
@@ -79,6 +80,15 @@ _INPUT_NAMESPACE = "session-input"
 # The child admissions of one calling session wait up to 10 seconds for each other,
 # so the lock, a start and the longest short wait stay inside the tool call limit.
 _CALLING_SESSION_LOCK_ATTEMPTS = 200
+
+
+def _refused_before_any_work(error: Exception) -> bool:
+    """The agent service refused the turn at its setup check, before the harness ran, so a
+    retry with the same key may invoke again once the model is set up."""
+    return (
+        isinstance(error, WorkflowDetachedStartRejected)
+        and error.failure_code == AGENT_NEEDS_SETUP
+    )
 
 
 class SessionStartsService:
@@ -317,7 +327,8 @@ class SessionStartsService:
     ) -> None:
         """Hand the one-shot dispatch claim back so one later retry can invoke again.
 
-        Only for an invoke that provably never reached the service. Without this the claim is
+        Only for an invoke that provably never reached the service, or that the service
+        refused before any agent work (`_refused_before_any_work`). Without this the claim is
         permanent, and every retry carrying the same request key raises `SessionStartNotDurable`
         forever: the agent exists and its first turn can never start. A failed release keeps that
         old behaviour rather than risking a second dispatch, so it is logged and swallowed.
@@ -484,7 +495,7 @@ class SessionStartsService:
         )
         if not durable:
             if error is not None:
-                if invoke_never_dispatched(error):
+                if invoke_never_dispatched(error) or _refused_before_any_work(error):
                     await self._release_dispatch(
                         project_id=project_id,
                         session_id=session_id,

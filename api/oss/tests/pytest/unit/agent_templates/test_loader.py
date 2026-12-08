@@ -18,6 +18,7 @@ from oss.src.core.agent_templates.dtos import (
     TemplateSourcePin,
 )
 from oss.src.core.agent_templates.exceptions import (
+    TemplateAgentNeedsSetup,
     TemplateCreateConflict,
     TemplatePackageInvalid,
     TemplateSkillCreationFailed,
@@ -25,6 +26,7 @@ from oss.src.core.agent_templates.exceptions import (
     TemplateSourceInvalid,
     TemplateSourceNotFound,
 )
+from oss.src.core.sessions.starts.types import SessionStartRejected
 from oss.src.core.agent_templates.loader import (
     AgentTemplateLoader,
     template_request_fingerprint,
@@ -322,7 +324,8 @@ class _Mounts:
 class _Starts:
     def __init__(self, events, *, fail_once=False):
         self.events = events
-        self.fail_once = fail_once
+        self.fail_once = bool(fail_once)
+        self.fail_once_with = fail_once
         self.calls = []
         self.result = None
         self.started = {}
@@ -345,6 +348,8 @@ class _Starts:
         self.calls.append(kwargs)
         if self.fail_once:
             self.fail_once = False
+            if isinstance(self.fail_once_with, Exception):
+                raise self.fail_once_with
             raise RuntimeError("injected session failure")
         if self.result is None:
             self.result = SessionStartResult(
@@ -651,6 +656,55 @@ async def test_session_failure_retries_after_all_resources_without_duplicates():
     assert len(skills.records) == 1
     assert len(mounts.calls) == 2
     assert len(starts.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_needs_setup_names_the_created_agent_and_a_retry_starts_it():
+    """#8758: the first turn is refused because the model needs setup. The load answers
+    that, with the agent it created, and the same request starts the turn afterwards."""
+    rejected = SessionStartRejected(
+        session_id="session-1",
+        failure_code="agent_needs_setup",
+        failure_details={"requirements": [{"kind": "model"}]},
+    )
+    loader, _, skills, workflows, _, _, starts = _loader(start_fail_once=rejected)
+
+    with pytest.raises(TemplateAgentNeedsSetup) as raised:
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=_command(),
+            envelope=make_envelope(),
+        )
+    result = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_command(),
+        envelope=make_envelope(),
+    )
+
+    assert raised.value.code == "agent_needs_setup"
+    assert raised.value.details["requirements"] == [{"kind": "model"}]
+    assert raised.value.details["workflow_id"] == str(result.workflow_id)
+    assert raised.value.details["revision_id"] == str(result.revision_id)
+    assert raised.value.details["session_id"] == "session-1"
+    assert len(workflows.records) == 1
+    assert len(skills.records) == 1
+    assert len(starts.calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_any_other_refused_start_keeps_its_start_error():
+    rejected = SessionStartRejected(session_id="session-1", failure_code="other")
+    loader, *_ = _loader(start_fail_once=rejected)
+
+    with pytest.raises(SessionStartRejected):
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=_command(),
+            envelope=make_envelope(),
+        )
 
 
 @pytest.mark.asyncio

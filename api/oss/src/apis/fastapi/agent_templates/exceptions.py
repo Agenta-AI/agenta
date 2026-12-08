@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 
 from oss.src.core.agent_templates.exceptions import (
     AgentTemplateError,
+    TemplateAgentNeedsSetup,
     TemplateCreateConflict,
     TemplatePackageInvalid,
     TemplateProvenanceInvalid,
@@ -132,6 +133,17 @@ def template_load_error_response(
             message=str(exc),
             details={"field": "Idempotency-Key"},
             next_step="Send a key that does not start with 'ag:'.",
+        )
+    if isinstance(exc, TemplateAgentNeedsSetup):
+        return _response(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+            next_step=(
+                "Set up the agent's model, then send the same request with the same "
+                "Idempotency-Key to start its first turn."
+            ),
         )
     if isinstance(exc, SessionStartNotDurable):
         return _response(

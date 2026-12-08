@@ -16,11 +16,15 @@ from oss.src.core.sessions.executions.dtos import (
 )
 from oss.src.core.sessions.inputs.dtos import PendingInput, PendingInputState
 from oss.src.core.sessions.starts.service import SessionStartsService
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 import oss.src
 from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
+    WorkflowDetachedStartRejected,
     WorkflowServiceUrlMissing,
 )
 from oss.src.core.access.dtos import Decision, DecisionReason
@@ -295,13 +299,6 @@ async def test_a_start_the_service_rejects_says_why():
     """A stamped refusal of the first turn (here: the model needs setup) is raised with
     the service's failure code and the session the start wrote, still a
     `SessionStartNotDurable` for callers that do not read it."""
-    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
-        SessionStartRejected,
-    )
-    from oss.src.core.workflows.types import (  # noqa: PLC0415
-        WorkflowDetachedStartRejected,
-    )
-
     inputs = AsyncMock()
     executions = AsyncMock()
     workflows = AsyncMock()
@@ -558,6 +555,57 @@ async def test_every_never_sent_failure_releases_the_claim(start_error):
 
 
 @pytest.mark.asyncio
+async def test_a_needs_setup_refusal_releases_the_claim_and_a_retry_dispatches_again():
+    """The agent service refuses a turn whose model needs setup before any agent work, so
+    the same key must start the turn once the model is set up (#8758)."""
+    inputs = _ClaimFlag()
+    executions = AsyncMock()
+    executions.fetch_execution.return_value = None
+    workflows = AsyncMock()
+    workflows.invoke_workflow_detached.side_effect = [
+        WorkflowDetachedStartRejected(
+            "HTTP 422", failure_code="agent_needs_setup", failure_details={}
+        ),
+        None,
+    ]
+
+    with pytest.raises(SessionStartRejected):
+        await _service(
+            inputs=inputs, executions=executions, workflows=workflows
+        ).start_once(**_args())
+
+    assert inputs.claimed is False
+
+    executions.fetch_execution.side_effect = [None, _execution("session", "execution")]
+    result = await _service(
+        inputs=inputs, executions=executions, workflows=workflows
+    ).start_once(**_args())
+
+    assert result.replayed is False
+    assert workflows.invoke_workflow_detached.await_count == 2
+    assert [kind for kind, _ in inputs.scopes] == ["claim", "release", "claim"]
+
+
+@pytest.mark.asyncio
+async def test_any_other_service_refusal_keeps_the_claim():
+    inputs = _ClaimFlag()
+    executions = AsyncMock()
+    executions.fetch_execution.return_value = None
+    workflows = AsyncMock()
+    workflows.invoke_workflow_detached.side_effect = WorkflowDetachedStartRejected(
+        "HTTP 500", failure_code="internal_error"
+    )
+
+    with pytest.raises(SessionStartRejected):
+        await _service(
+            inputs=inputs, executions=executions, workflows=workflows
+        ).start_once(**_args())
+
+    assert inputs.claimed is True
+    assert [kind for kind, _ in inputs.scopes] == ["claim"]
+
+
+@pytest.mark.asyncio
 async def test_a_durable_run_keeps_the_claim_even_when_the_invoke_raised():
     """The release must follow the durability read, not replace it.
 
@@ -680,7 +728,16 @@ async def test_ambiguous_invoke_failure_keeps_the_claim(start_error):
 
 
 @pytest.mark.asyncio
-async def test_concurrent_retries_after_a_release_dispatch_exactly_once():
+@pytest.mark.parametrize(
+    "first_error",
+    [
+        WorkflowDetachedStartNeverSent("Workflow service returned HTTP 404"),
+        WorkflowDetachedStartRejected(
+            "HTTP 422", failure_code="agent_needs_setup", failure_details={}
+        ),
+    ],
+)
+async def test_concurrent_retries_after_a_release_dispatch_exactly_once(first_error):
     claimed = {"value": False}
     row = {"value": None}
     invocations = 0
@@ -716,9 +773,7 @@ async def test_concurrent_retries_after_a_release_dispatch_exactly_once():
             nonlocal invocations
             invocations += 1
             if self.unreachable:
-                raise WorkflowDetachedStartNeverSent(
-                    "Workflow service returned HTTP 404"
-                )
+                raise first_error
             await asyncio.sleep(0.02)
             row["value"] = _execution(kwargs["request"].session_id, kwargs["run_id"])
 
