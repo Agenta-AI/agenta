@@ -160,12 +160,12 @@ export const RUNTIME_NODES: DiagramNode[] = [
     label: "S3 volumes",
     layer: "runtime",
     icon: "volumes",
-    line: "Every session gets its own working folder and every agent gets a persistent home drive mounted over S3.",
+    line: "Every session gets its own working folder and every agent gets a persistent home volume mounted over S3.",
     config: {
       kind: "kv",
       rows: [
         ["cwd/", "session volume"],
-        ["agent-files/", "home drive rw"],
+        ["agent-files/", "home volume rw"],
       ],
       tag: "backed by S3 with scoped credentials",
     },
@@ -224,7 +224,7 @@ export const AGENT_NODES: DiagramNode[] = [
     label: "Instructions (AGENTS.md)",
     layer: "agent",
     icon: "instructions",
-    line: "Your `AGENTS.md` instructions, skills, drives, tools, and permissions move with the agent.",
+    line: "Your `AGENTS.md` instructions, skills, volumes, tools, and permissions move with the agent.",
     config: { kind: "kv", rows: [["instructions", "AGENTS.md"]] },
   },
   {
@@ -282,7 +282,7 @@ export const AGENT_NODES: DiagramNode[] = [
     label: "MCPs & tools",
     layer: "agent",
     icon: "tools",
-    line: "Instructions, skills, drives, tools, and permissions live in the agent's versioned configuration, separate from the harness and model.",
+    line: "Instructions, skills, volumes, tools, and permissions live in the agent's versioned configuration, separate from the harness and model.",
     config: { kind: "kv", rows: [["MCPs", "Calendar + Notion"]] },
   },
   {
@@ -308,10 +308,10 @@ export const AGENT_NODES: DiagramNode[] = [
   },
   {
     id: "files",
-    label: "Filesystem (S3 drives)",
+    label: "Filesystem (S3 volumes)",
     layer: "agent",
     icon: "files",
-    line: "Attach up to eight shared read or read-write drives so multiple agents work from the same files across every sleep and wake cycle.",
+    line: "Attach up to eight shared read or read-write volumes so multiple agents work from the same files across every sleep and wake cycle.",
     config: {
       kind: "kv",
       rows: [
@@ -344,7 +344,7 @@ export const WITHOUT_WITH: [string, string][] = [
   ],
   [
     "One person, one machine, local files",
-    "Multi-user sharing, S3 drives, Approve/Deny cards, and 7 channels",
+    "Multi-user sharing, S3 volumes, Approve/Deny cards, and 7 channels",
   ],
 ];
 
@@ -382,7 +382,7 @@ export const USE_CASES: UseCase[] = [
       rows: [
         { key: "harness", value: "Pi", mark: "pi" },
         { key: "model", value: "Claude Sonnet", mark: "claude" },
-        { key: "drives", value: "finance-policies read-only" },
+        { key: "volumes", value: "finance-policies read-only" },
       ],
       approval: "posting invoice #4812",
     },
@@ -411,7 +411,7 @@ export const USE_CASES: UseCase[] = [
         { key: "visibility", value: "private" },
         { key: "subscription", value: "Claude Pro", mark: "claude" },
         { key: "MCPs", value: "Calendar + Notion" },
-        { key: "home drive", value: "ceo-notes" },
+        { key: "home volume", value: "ceo-notes" },
         { key: "status", value: "sleeping → ready", tone: "ok" },
       ],
     },
@@ -440,7 +440,7 @@ export const USE_CASES: UseCase[] = [
       rows: [
         { key: "harness", value: "Claude Code", mark: "claude" },
         { key: "cloud sandbox", value: "isolated" },
-        { key: "S3 drive", value: "repo-cache" },
+        { key: "S3 volume", value: "repo-cache" },
         { key: "trace", value: "14 tool calls" },
         { key: "PR #912", value: "opened", mark: "github", tone: "ok" },
       ],
@@ -458,17 +458,17 @@ export const managedFaqs = (
     question:
       "How is Managed AI agents different from running Claude Code or Codex myself?",
     answer:
-      "Claude Code and Codex are great harnesses for one person at a terminal. Agenta runs those same harnesses (plus Pi) inside a managed runtime: durable sessions that stop, sleep, and wake, S3-backed drives, isolated cloud sandboxes, human-in-the-loop approvals, 7 channels, schedules, and multi-user sharing.",
+      "Claude Code and Codex are great harnesses for one person at a terminal. Agenta runs those same harnesses (plus Pi) inside a managed runtime: durable sessions that stop, sleep, and wake, S3-backed volumes, isolated cloud sandboxes, human-in-the-loop approvals, 7 channels, schedules, and multi-user sharing.",
   },
   {
     question: "How is Agenta different from n8n or Dify?",
     answer:
-      "n8n centers on fixed node-by-node workflows that you rewire when rules change. Dify does not let you choose between Claude Code, Codex, and Pi or run on your Claude and ChatGPT subscriptions. Agenta combines open agent harnesses, reusable GitHub skills, S3 shared drives, and a multi-user managed runtime you can self-host under the MIT license.",
+      "n8n centers on fixed node-by-node workflows that you rewire when rules change. Dify does not let you choose between Claude Code, Codex, and Pi or run on your Claude and ChatGPT subscriptions. Agenta combines open agent harnesses, reusable GitHub skills, S3 shared volumes, and a multi-user managed runtime you can self-host under the MIT license.",
   },
   {
     question: "Can I switch harnesses or models without rebuilding my agents?",
     answer:
-      "Yes. Instructions, skills, drives, tools, and permissions live in the agent's versioned configuration, separate from the harness and model. Switch between Pi, Claude Code, and Codex, or move from one model provider to another, in one configuration change. Note that Claude Code runs Claude models, Codex runs OpenAI models, and Pi runs OpenAI, Anthropic, Gemini, Bedrock, Vertex, OpenAI-compatible endpoints, and Ollama.",
+      "Yes. Instructions, skills, volumes, tools, and permissions live in the agent's versioned configuration, separate from the harness and model. Switch between Pi, Claude Code, and Codex, or move from one model provider to another, in one configuration change. Note that Claude Code runs Claude models, Codex runs OpenAI models, and Pi runs OpenAI, Anthropic, Gemini, Bedrock, Vertex, OpenAI-compatible endpoints, and Ollama.",
   },
   {
     question: "How do secrets and sandbox isolation work?",
