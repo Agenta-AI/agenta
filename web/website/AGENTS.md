@@ -242,7 +242,9 @@ The rule: **a shared element is drawn in exactly one place, and pages only use i
 - Colours that change with the theme come only from `--th-*` tokens in
   `styles/theme.css`; raw palette values live in `styles/tokens.css`. Never write a hex
   in a component. If Framer shows a value the palette lacks, add it to `tokens.css`
-  with a comment that names where it was measured.
+  with a comment that names where it was measured. The landing's own ladder is the
+  `--th-lp-*` block in `theme.css`; `styles/landing/tokens.css` only aliases it as
+  `--lp-*`.
 - Sizes and spacing come from Framer's deployed build, measured, not from the eye.
   When you change a shared element, check the landing, a blog post and the pricing
   page in both themes at 1600, 1440 and 390 before you call it done.

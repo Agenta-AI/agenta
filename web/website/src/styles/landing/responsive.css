@@ -27,7 +27,7 @@
 /* Wide screens: a heading that fits on fewer lines leaves more height for the demo. */
 @media (min-width: 1200px) {
   .sx-hiw .hw .hw-hd {
-    max-width: 820px;
+    max-width: 820px !important;
   }
 }
 
@@ -84,14 +84,16 @@
   html body .lp .ossx section.nsec {
     padding: 0 !important;
   }
-  html body .lp section h2:not(.ag-app-frame h2),
-  html body .lp .sx-site .tplx .ag-sectitle {
+  html body .lp .ag-sectitle,
+  html body .lp .ossx .rv2-oss h2 {
     font-size: 34px !important;
     line-height: 38px !important;
   }
+  /* These headers sit on the band's 16px gutter, without SectionTitle's 20px inset. */
   .lp .fg-hd,
   .lp .nhd,
   .lp .fgx .hd {
+    padding-inline: 0;
     margin-bottom: 40px !important;
   }
 

@@ -22,8 +22,7 @@
 .sx-feat { background:var(--lp-surface-3); }
 .sx-feat .fgx { position:relative; padding:112px 24px 120px; background:none var(--lp-surface-3); }
 .sx-feat .fgx .hd { max-width:760px; margin:0px auto 72px; text-align:center; display:flex; flex-direction:column; gap:16px; align-items:center; }
-.sx-feat .fgx .hd h2 { margin:0px; font:400 52px / 1.06 "GT Alpina", serif; letter-spacing:-0.01em; text-wrap:balance; }
-.sx-feat .fgx .hd p { margin:0px; max-width:600px; font:400 17px / 27px var(--font-sans); color:var(--lp-body); }
+.sx-feat .fgx .hd p { max-width:600px; }
 .sx-feat .fgx .grid { max-width:1120px; margin:0px auto; gap:1px; background:var(--lp-surface-6); border-top:1px solid var(--lp-line); border-bottom:1px solid var(--lp-line); }
 .sx-feat .fgx .grid > div { background:var(--lp-surface-3); display:flex; flex-direction:column; }
 .sx-feat .fgx .txt { order:-1; padding:40px 40px 0px; }
