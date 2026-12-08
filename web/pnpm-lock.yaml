@@ -613,6 +613,9 @@ importers:
       '@types/react':
         specifier: ^19.0.10
         version: 19.2.14
+      '@types/react-dom':
+        specifier: ^19.0.4
+        version: 19.2.3(@types/react@19.2.14)
       '@vitejs/plugin-react-swc':
         specifier: ^4.3.2
         version: 4.3.2(@swc/helpers@0.5.23)(vite@8.1.6(@types/node@20.19.39)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.1))

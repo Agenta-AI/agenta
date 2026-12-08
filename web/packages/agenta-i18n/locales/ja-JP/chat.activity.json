@@ -32,5 +32,6 @@
     "youApproved": "承認しました：<action>{{action}}</action>",
     "youDeclined": "回答を辞退しました",
     "youDenied": "拒否しました：<action>{{action}}</action>",
-    "fileCount_other": "{{count}} 個のファイル"
+    "fileCount_other": "{{count}} 個のファイル",
+    "stepCount_other": "{{count}} ステップ"
 }

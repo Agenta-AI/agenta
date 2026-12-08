@@ -40,5 +40,8 @@
     "youDenied": "Denegaste: <action>{{action}}</action>",
     "fileCount_one": "{{count}} archivo",
     "fileCount_many": "{{count}} archivos",
-    "fileCount_other": "{{count}} archivos"
+    "fileCount_other": "{{count}} archivos",
+    "stepCount_one": "{{count}} paso",
+    "stepCount_many": "{{count}} pasos",
+    "stepCount_other": "{{count}} pasos"
 }

@@ -1,4 +1,13 @@
-import {memo, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode} from "react"
+import {
+    memo,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react"
 
 import {
     type ChildUpdate,
@@ -221,6 +230,8 @@ const TurnRowInner = ({
     const lastErrorCode = turn.isLast && errorText ? turn.status.errorCode : null
     useEffect(() => refreshOnSetupFailure(lastErrorCode), [lastErrorCode, turn.message.id])
     const streamedHereRef = useRef(false)
+    // The slot at the turn's end where the activity line puts its live words.
+    const [tailSlot, setTailSlot] = useState<HTMLDivElement | null>(null)
     if (turn.isStreamingTurn) streamedHereRef.current = true
     // Parked on the reader is open too: a message before a question is not the answer yet.
     const runOpen = live || (turn.isLast && (waitingOnUser || resuming))
@@ -336,6 +347,7 @@ const TurnRowInner = ({
                     streamedHere={streamedHereRef.current}
                     runStartedAt={runStartedAt}
                     renderClientTool={renderClientTool}
+                    tailTarget={tailSlot}
                     failure={
                         runFailure
                             ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
@@ -388,6 +400,7 @@ const TurnRowInner = ({
                     </span>
                 ) : null}
                 {runFailure ? null : renderMetaLine()}
+                <div ref={setTailSlot} className="empty:hidden" />
             </div>
         </ResultMentionsProvider>
     )

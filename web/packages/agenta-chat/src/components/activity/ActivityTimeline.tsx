@@ -8,6 +8,7 @@ import {FileText} from "@phosphor-icons/react"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useReducedMotion} from "motion/react"
+import {createPortal} from "react-dom"
 
 import {stageWords} from "../../assets/startupPhases"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
@@ -37,6 +38,9 @@ import {ActivityToolStep} from "./ActivityToolStep"
 
 const ROW_PX = 22
 
+const SHIMMER_CLASS =
+    "bg-[linear-gradient(90deg,var(--muted-foreground)_0%,var(--foreground)_45%,var(--muted-foreground)_90%)] bg-clip-text motion-safe:animate-text-shimmer motion-safe:bg-[length:200%_100%] motion-safe:text-transparent"
+
 const SWAP_MS = 150
 const SWAP_EASE = "ease-in-out"
 const SWAP_Y = 4
@@ -48,10 +52,13 @@ const SWAP_BLUR = 2
 const SwapLabel = ({
     text,
     suffix = "",
+    shimmer = false,
 }: {
     text: string
     /** The clock, riding inside the eased box; tabular digits keep a tick from moving anything. */
     suffix?: string
+    /** A light sweep over the words, for the line at the turn's end. */
+    shimmer?: boolean
 }) => {
     const reduced = useReducedMotion()
     const [shown, setShown] = useState(text)
@@ -147,7 +154,7 @@ const SwapLabel = ({
         >
             <span
                 ref={wordsRef}
-                className="block min-w-0 truncate"
+                className={`block min-w-0 truncate ${shimmer ? SHIMMER_CLASS : ""}`}
                 style={{height: ROW_PX, lineHeight: `${ROW_PX}px`}}
             >
                 {shown}
@@ -312,6 +319,8 @@ export interface ActivityTimelineProps {
     leading?: ReactNode
     /** After a settled line, as " · TEXT" ("Worked for 57 s · 3 tool calls"). */
     trailing?: ReactNode
+    /** Where the live line goes at the turn's end; the header then counts steps instead. */
+    tailTarget?: HTMLElement | null
 }
 
 export interface ActivityFailure {
@@ -341,6 +350,7 @@ export const ActivityTimeline = ({
     failure,
     leading,
     trailing,
+    tailTarget,
 }: ActivityTimelineProps) => {
     // Any turn can cold start: a parked environment outlives an idle gap by minutes at most.
     const stage = useTurnStage(streaming && sessionId ? sessionId : "")
@@ -438,6 +448,10 @@ export const ActivityTimeline = ({
     const clock =
         elapsed === null || awaiting || !count ? "" : ` · ${formatElapsed(elapsed, {live: true})}`
 
+    // Once work has begun, a host with a tail slot shows the live words at the turn's end.
+    const tail = Boolean(tailTarget) && (live || awaiting) && !beforeFirstStep
+    const stepsText = count ? ` · ${tNow("chat.activity.stepCount", {count})}` : ""
+
     let title: ReactNode
     const line: LiveLine | null = !(live || awaiting)
         ? null
@@ -452,7 +466,14 @@ export const ActivityTimeline = ({
                 : idle || !verbStep
                   ? {text: tNow("chat.activity.working"), format: "working"}
                   : liveStep(verbStep, verbAgentName)
-    if (line) {
+    if (line && tail) {
+        title = (
+            <span className="whitespace-pre">
+                {awaiting ? tNow("chat.activity.waitingForYou") : tNow("chat.activity.working")}
+                <span className="tabular-nums">{stepsText + clock}</span>
+            </span>
+        )
+    } else if (line) {
         title = <SwapLabel suffix={clock} text={line.text} />
     } else if (failed && !count) {
         // Failed before any step: there is no work to name, only the failure.
@@ -497,7 +518,7 @@ export const ActivityTimeline = ({
                     {awaiting ? (
                         <WaitingGlyph kind={waitingKind(steps)} />
                     ) : line ? (
-                        <AgentActivityDots format={line.format} />
+                        <AgentActivityDots format={tail ? "working" : line.format} />
                     ) : null}
                     <span className="flex min-w-0 items-center whitespace-nowrap transition-colors group-hover/row:text-foreground">
                         {title}
@@ -567,6 +588,18 @@ export const ActivityTimeline = ({
                     ) : null}
                 </div>
             </RevealCollapse>
+            {tail && line && tailTarget
+                ? createPortal(
+                      <div className="flex min-w-0 text-label text-muted-foreground">
+                          {awaiting ? (
+                              <span style={{lineHeight: `${ROW_PX}px`}}>{line.text}</span>
+                          ) : (
+                              <SwapLabel text={line.text} shimmer />
+                          )}
+                      </div>,
+                      tailTarget,
+                  )
+                : null}
         </div>
     )
 }

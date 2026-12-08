@@ -40,5 +40,8 @@
     "youDenied": "Você negou: <action>{{action}}</action>",
     "fileCount_one": "{{count}} arquivo",
     "fileCount_many": "{{count}} arquivos",
-    "fileCount_other": "{{count}} arquivos"
+    "fileCount_other": "{{count}} arquivos",
+    "stepCount_one": "{{count}} etapa",
+    "stepCount_many": "{{count}} etapas",
+    "stepCount_other": "{{count}} etapas"
 }
