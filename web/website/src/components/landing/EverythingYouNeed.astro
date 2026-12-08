@@ -1,10 +1,14 @@
 ---
 import "../../styles/landing/features.css";
-import Badge from "../Badge.astro";
+import Section from "../Section.astro";
+import SectionTitle from "../SectionTitle.astro";
 ---
 
 <div class="sx-feat">
-<section class="fgx"><div class="hd"><Badge>Agent infrastructure</Badge><h2>Everything you need to build any agent</h2><p>Focus on the job your team or your client needs done. Agenta takes care of the models, integrations, computers and credentials.</p></div><div class="grid">
+<Section class="fgx"><SectionTitle
+  class="hd" wrap="balance" badge="Agent infrastructure" title="Everything you need to build any agent"
+  subtitle="Focus on the job your team or your client needs done. Agenta takes care of the models, integrations, computers and credentials." width="760px"
+/><div class="grid">
 <div class="span2"><div class="art" data-lp-fit="480"><div class="mm2">
   <div class="card mb2">
     <span class="mlbl">Subscription</span>
@@ -64,5 +68,5 @@ import Badge from "../Badge.astro";
   <div class="card lchat"><span class="cap">Maya · in chat</span><p class="lq">Next time, always add the dinner budget.</p><p class="la"><span class="lav"><svg width="11" height="9" viewBox="0 0 171 140" aria-label="Agenta"><path d="M115.504 95.9335C115.221 98.4384 116.607 99.1695 118.671 98.2233C124.787 95.4184 149.253 82.6572 162.347 82.6572C166.663 82.6572 184.04 84.7181 149.838 117.918C121.062 145.85 113.265 139.835 111.236 137.807C105.889 132.459 108.817 117.798 109.715 110.453C110.039 107.807 109.134 106.985 106.571 108.131C83.5096 118.441 40.4169 140 16.5021 140C-29.3433 140 33.8427 64.9164 43.6743 52.9651C76.3083 13.2951 97.3726 0 109.234 0C130.713 0 121.893 39.2078 115.504 95.9335Z" fill="var(--yellow-400)"></path></svg></span>Got it. I updated my instructions.</p></div>
   <div class="vh"><div class="vr first"><i></i><div class="card vc"><div><b>Always add the dinner budget</b><span>Learned from Maya · just now</span></div><span class="vt">#v13</span></div></div><div class="vr"><i></i><div class="card vc"><div><b>Check calendars before booking</b><span>Learned from Alex · 2 weeks ago</span></div><span class="vt">#v12</span></div></div><div class="vr"><i></i><div class="card vc"><div><b>Initial instructions</b><span>Created by Maya · 2 months ago</span></div><span class="vt">#v1</span></div></div></div>
   </div></div><div class="txt"><h3>Agents that learn</h3><p style="max-width:560px">Correct an agent in chat and it updates its own instructions. Next time it does the job the way your team wants.</p></div></div>
-</div></section>
+</div></Section>
 </div>

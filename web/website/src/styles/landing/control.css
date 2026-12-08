@@ -3,7 +3,6 @@
 .nsec * { box-sizing:border-box; }
 .nsec svg, .nsec img { display:block; flex:0 0 auto; }
 .nhd { max-width:780px; margin:0px auto 64px; text-align:center; display:flex; flex-direction:column; gap:16px; align-items:center; }
-.nhd h2 { margin:0px; font:400 52px / 1.06 "GT Alpina", serif; letter-spacing:-0.01em; text-wrap:balance; }
 .ngrid { max-width:1120px; margin:0px auto; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--lp-surface-6); border-top:1px solid var(--lp-line); border-bottom:1px solid var(--lp-line); }
 .ngrid.three { grid-template-columns:repeat(3, 1fr); }
 .nc { background:var(--lp-surface-3); display:flex; flex-direction:column; min-width:0px; }
@@ -80,8 +79,6 @@
 .ctlx .chw .tip { position:absolute; transform:translate(-50%, -34px); white-space:nowrap; font-size:10.5px; font-weight:500; color:var(--lp-on-ink); background:var(--lp-ink-bg); border-radius:6px; padding:3px 7px; }
 /* Governance is a dark grey band in both themes, the grey of the live site's controls section. */
 html body .lp .ctlx section.nsec, html body .lp .ctlx .nc { background:#413f3e !important; }
-html body .lp .ctlx .nhd h2 { color:#fff !important; }
-html body .lp .ctlx section.nsec.nsec { border-color:rgba(255, 255, 255, 0.07) !important; }
 html body .lp .ctlx .ngrid.ngrid { background:rgba(255, 255, 255, 0.07); border-color:rgba(255, 255, 255, 0.07) !important; }
 html body .lp .ctlx .ntx b { color:#f7f6f4; }
 html body .lp .ctlx .ntx p { color:rgba(255, 255, 255, 0.55); }
