@@ -118,7 +118,7 @@ export interface ActivityNodeProps {
     yourTurn?: boolean
 }
 
-/** The `mark-sm` node on the timeline wire. */
+/** The node on the timeline wire: round, as a point on a line (SHAPE-01). */
 export const ActivityNode = ({
     icon,
     state = "idle",
@@ -133,7 +133,7 @@ export const ActivityNode = ({
     return (
         <span
             aria-hidden
-            className={`relative z-10 flex size-5 shrink-0 items-center justify-center rounded-xs border border-border-muted bg-background ${tone}`}
+            className={`relative z-10 flex size-5 shrink-0 items-center justify-center rounded-round border border-border-muted bg-background ${tone}`}
         >
             {showLogo ? (
                 <IntegrationTile label={appLabel ?? ""} logo={logo} size={12} />

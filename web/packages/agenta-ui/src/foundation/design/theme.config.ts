@@ -402,7 +402,7 @@ export const radius: ThemeVariable[] = [
     {
         name: "radius-round",
         value: "9999px",
-        usage: "Only for things that are round by nature: status dots, typing dots, the switch track and thumb, the radio and its dot, the slider handle.",
+        usage: "Only for things that are round by nature: status dots, typing dots, the switch track and thumb, the radio and its dot, the slider handle, the step nodes on the activity timeline wire.",
     },
 ]
 
