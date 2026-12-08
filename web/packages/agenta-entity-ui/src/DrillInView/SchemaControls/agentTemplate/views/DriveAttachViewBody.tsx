@@ -36,6 +36,7 @@ import {useAtomValue} from "jotai"
 
 import {DriveFormDialog} from "../../../../drive/DriveFormDialog"
 import {useDriveNames} from "../../../../drive/useDriveNames"
+import {useAgentConfigScope} from "../agentConfigScope"
 import {useAgentDriveRows} from "../sections/DrivesSection"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
@@ -68,6 +69,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     const t = useT(agentDrivesCatalog, settingsDrivesCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions} = useDrillInUI()
+    const isOwnedDrive = useAgentConfigScope()?.isOwnedDrive
     const drives = useAgentDriveRows(writer.agent, writer.revisionId)
     const editing = params.slug
         ? drives.rows.find((row) => row.slug === params.slug && !row.home)
@@ -102,6 +104,8 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
               (mount) =>
                   mount.slug &&
                   !listed.has(mount.slug) &&
+                  // A slug the agent's code reserves cannot be attached; the server refuses it.
+                  !isOwnedDrive?.(mount.slug) &&
                   (agentPrivate || driveVisibility(mount) !== "private"),
           )
     // Shared drives first: they are what an agent attaches; other agents' own drives come after.

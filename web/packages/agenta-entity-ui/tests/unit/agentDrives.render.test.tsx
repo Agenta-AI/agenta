@@ -36,8 +36,18 @@ const {writer, fx} = vi.hoisted(() => ({
         isError: false,
         /** Whether the agents' names are still loading. */
         agentPending: false,
+        /** The container's config scope; null for an agent with no scope. */
+        scope: null as {isOwnedDrive: (slug: string) => boolean} | null,
     },
 }))
+
+vi.mock(
+    "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope",
+    async (original) => ({
+        ...(await original<object>()),
+        useAgentConfigScope: () => fx.scope,
+    }),
+)
 
 vi.mock(
     "../../src/DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter",
@@ -200,6 +210,7 @@ beforeEach(() => {
     fx.homeMount = null
     fx.isError = false
     fx.agentPending = false
+    fx.scope = null
 })
 
 afterEach(async () => {
@@ -371,6 +382,13 @@ describe("Attach a volume", () => {
         fx.projectMounts = [home, priceLists, research, reviewerFiles]
         await openAttach({})
         expect(await options()).toEqual(["Create new volume", "Research notes", "Docs Reviewer"])
+    })
+
+    it("leaves out a drive whose slug the agent's code reserves", async () => {
+        fx.projectMounts = [home, priceLists, research, mountOf("__ag__agent__x__default", "Old")]
+        fx.scope = {isOwnedDrive: (slug) => slug.startsWith("__ag__")}
+        await openAttach({})
+        expect(await options()).toEqual(["Create new volume", "Research notes"])
     })
 
     it("also lists private drives for a private agent", async () => {
