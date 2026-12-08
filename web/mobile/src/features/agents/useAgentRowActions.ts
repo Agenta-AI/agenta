@@ -8,12 +8,15 @@ import {message} from "@agenta/ui/app-message"
 import {startBlankSession} from "../chat/useStartBlankSession"
 import {useProjectPermission} from "../context/useProjectPermission"
 
+import {useOpenAgentExport} from "./agentExportState"
 import type {AgentListRow} from "./agentListView"
 
 export interface AgentRowActions {
     /** Whether the reader may archive and restore. False until the server confirms. */
     canEdit: boolean
     openPlayground: (row: AgentListRow) => void
+    /** Opens the Export agent modal for the row's agent. */
+    openExport: (row: AgentListRow) => void
     restore: (row: AgentListRow) => Promise<void>
 }
 
@@ -24,12 +27,18 @@ export const useAgentRowActions = (base: string, projectId: string): AgentRowAct
     const canEdit = useProjectPermission(projectId, "edit_workflows")
     const restoreAgent = useRestoreWorkflow()
     const restoring = useRef(new Set<string>())
+    const openExportModal = useOpenAgentExport()
 
     const openPlayground = useCallback(
         (row: AgentListRow) => {
             startBlankSession(base, row.id)
         },
         [base],
+    )
+
+    const openExport = useCallback(
+        (row: AgentListRow) => openExportModal({agentId: row.id, name: row.name, base}),
+        [base, openExportModal],
     )
 
     const restore = useCallback(
@@ -47,17 +56,27 @@ export const useAgentRowActions = (base: string, projectId: string): AgentRowAct
         [restoreAgent],
     )
 
-    return useMemo(() => ({canEdit, openPlayground, restore}), [canEdit, openPlayground, restore])
+    return useMemo(
+        () => ({canEdit, openPlayground, openExport, restore}),
+        [canEdit, openPlayground, openExport, restore],
+    )
 }
 
 /**
  * The menu props one row gets. An archived agent can only be restored; an active one can open a
- * chat, and is archived only by a reader who may.
+ * chat and be exported, and is archived only by a reader who may.
  */
 export const agentMenuProps = (
     row: AgentListRow,
     actions: AgentRowActions,
-): Pick<AgentActionsMenuProps, "archived" | "onOpenPlayground" | "onRestore" | "canArchive"> =>
+): Pick<
+    AgentActionsMenuProps,
+    "archived" | "onOpenPlayground" | "onExport" | "onRestore" | "canArchive"
+> =>
     row.archived
         ? {archived: true, onRestore: actions.canEdit ? () => void actions.restore(row) : undefined}
-        : {onOpenPlayground: () => actions.openPlayground(row), canArchive: actions.canEdit}
+        : {
+              onOpenPlayground: () => actions.openPlayground(row),
+              onExport: () => actions.openExport(row),
+              canArchive: actions.canEdit,
+          }

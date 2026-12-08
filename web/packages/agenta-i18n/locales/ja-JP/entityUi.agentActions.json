@@ -16,6 +16,7 @@
     "slugCopied": "スラッグをコピーしました",
     "couldNotCopySlug": "スラッグをコピーできませんでした",
     "restore": "復元",
+    "exportAgent": "エージェントをエクスポート",
     "archiveAgent": "エージェントをアーカイブ",
     "waitingOnYou_other": "{{count}} 件があなたの対応を待っています",
     "waitingCount_other": "{{count}} 件待機中",

@@ -68,11 +68,22 @@ export {
 } from "./api"
 
 export {
+    AgentTemplateExportError,
+    exportAgentTemplate,
     loadAgentTemplate,
+    previewAgentTemplateExport,
     queryAgentTemplates,
     scanAgentTemplateSource,
+    toAgentTemplateExportError,
     validateAgentTemplate,
     type AgentTemplateEntry,
+    type AgentTemplateExportArchive,
+    type AgentTemplateExportExcludedItem,
+    type AgentTemplateExportFileEntry,
+    type AgentTemplateExportMetadata,
+    type AgentTemplateExportPossibleSecret,
+    type AgentTemplateExportPreviewResult,
+    type AgentTemplateExportSelection,
     type AgentTemplateLoadRequest,
     type AgentTemplateLoadResult,
     type AgentTemplateRepositoryScan,
