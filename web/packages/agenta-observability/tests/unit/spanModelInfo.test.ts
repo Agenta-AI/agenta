@@ -61,6 +61,21 @@ describe("getSpanModelInfo", () => {
         expect(getSpanModelInfo(app)?.model).toBe("gpt-4o")
     })
 
+    it("reads an evaluator's flat `ag.data.parameters.model` last", () => {
+        const evaluator = (spanName: string, spanType: string) =>
+            span({
+                span_name: spanName,
+                span_type: spanType,
+                attributes: {
+                    ag: {data: {parameters: {model: "gpt-4.1-nano", prompt_template: []}}},
+                },
+            })
+        expect(getSpanModelInfo(evaluator("auto_ai_critique_v0", "workflow"))?.model).toBe(
+            "gpt-4.1-nano",
+        )
+        expect(getSpanModelInfo(evaluator("litellm_client", "chat"))?.model).toBe("gpt-4.1-nano")
+    })
+
     it("falls back to an unmoved `ag.meta.configuration` model", () => {
         const app = span({attributes: {ag: {meta: {configuration: {model: "gpt-4o"}}}}})
         expect(getSpanModelInfo(app)?.model).toBe("gpt-4o")

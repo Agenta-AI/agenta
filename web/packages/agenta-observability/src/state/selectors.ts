@@ -172,7 +172,8 @@ const agentNameBelow = (span: TraceSpanNode): string | null => {
  * (`ag.meta.request.model`), then the agent workflow root (`ag.data.parameters.agent.llm`), then a
  * prompt app. Ingestion moves a prompt app's `ag.meta.configuration` to `ag.data.parameters`, so
  * its model is stored at `ag.data.parameters.prompt.llm_config.model`; the unmoved
- * `ag.meta.configuration` is the last fallback. The provider is `ag.meta.system`, then the
+ * `ag.meta.configuration` is next. An evaluator workflow and its LLM client store a flat
+ * `ag.data.parameters.model`, the last fallback. The provider is `ag.meta.system`, then the
  * Logfire `ag.meta.provider.name`, then the OpenInference string `ag.meta.provider`.
  */
 export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => {
@@ -184,7 +185,8 @@ export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => 
         readText(parameters, "agent", "llm", "model") ??
         readText(parameters, "prompt", "llm_config", "model") ??
         readText(ag.meta, "configuration", "prompt", "llm_config", "model") ??
-        readText(ag.meta, "configuration", "model")
+        readText(ag.meta, "configuration", "model") ??
+        readText(parameters, "model")
     if (!model) return null
     return {
         model,
