@@ -120,7 +120,7 @@ const groupedChildren = (
         const groupId = source.reorder?.groupId ? source.reorder.groupId(group.key) : group.key
         children.push({
             key: `${entity.parentKey}-group-${group.key}`,
-            title: group.label,
+            title: entity.groupLabel?.(group) ?? group.label,
             isGroupLabel: true,
             isDynamic: true,
             isCollapsed,

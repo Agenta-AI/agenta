@@ -735,6 +735,42 @@ describe("heading add (+)", () => {
     })
 })
 
+describe("heading label override", () => {
+    const groups = [
+        {key: "pinned", label: "Pinned"},
+        {key: "agent:a1", label: "Demo shoot", agentId: "a1"},
+    ]
+    const refs = [ref("s1", "Morning poem"), ref("s2", "Daily update")]
+    const getGroupKey = (r: SidebarEntityRef) => (r.id === "s1" ? "pinned" : "agent:a1")
+
+    it("shows the app's text for a heading it names, and the label for the rest (#8990)", () => {
+        const translated = defineSidebarEntity("m", "project-sessions-link", {
+            kind: "app",
+            listAtom: null as never,
+            getLabel: (r: SidebarEntityRef) => r.name ?? r.id,
+            childPath: (r: SidebarEntityRef) => `/sessions/${r.id}`,
+            getGroupKey,
+            groupLabel: (group) => (group.key === "pinned" ? "Angeheftet" : group.label),
+        })
+
+        const children = resolveChildren(translated, ready(refs, {groups}), "/w/w1/p/p1")
+
+        expect(children.filter((child) => child.isGroupLabel).map((child) => child.title)).toEqual([
+            "Angeheftet",
+            "Demo shoot",
+        ])
+    })
+
+    it("falls back to the group's own label when the entity names none", () => {
+        const children = resolveChildren(entity({getGroupKey}), ready(refs, {groups}), "/w/w1/p/p1")
+
+        expect(children.filter((child) => child.isGroupLabel).map((child) => child.title)).toEqual([
+            "Pinned",
+            "Demo shoot",
+        ])
+    })
+})
+
 describe("heading open button and per-heading cap", () => {
     const agentGroup = {key: "agent:a1", label: "Demo shoot", agentId: "a1"}
     const opened: string[] = []

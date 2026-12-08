@@ -1,6 +1,7 @@
 import {createElement, useCallback, useEffect, useMemo, type ReactNode} from "react"
 
 import {createT, useT} from "@agenta/i18n"
+import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentSectionsCatalog from "@agenta/i18n/catalogs/nav.agentSections"
@@ -17,6 +18,7 @@ import {
     sidebarSessionGroupKey,
     sidebarSessionGroupsAtomFamily,
     loadMoreSidebarSessionsAtomFamily,
+    PINNED_GROUP_KEY,
     notInstalledReleasesAtom,
     notInstalledVersionsAtom,
     releaseListAtom,
@@ -95,6 +97,7 @@ import {SupportActions} from "./SupportActions"
 const tNow = createT(navigationCatalog)
 const tAgentSections = createT(agentSectionsCatalog)
 const tBuilderPage = createT(builderPageCatalog)
+const tAgentSidebar = createT(agentSidebarCatalog)
 
 export const AGENT_SECTION_SESSION_LIMIT = 4
 
@@ -141,6 +144,9 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
         // Grouped by owning agent, pins in their own heading on top (#6125).
         getGroupKey: sidebarSessionGroupKey,
         groupsAtom: sidebarSessionGroupsAtomFamily(MOBILE_NAV_SCOPE_ID),
+        // The shared source names the pins heading in English; the drawer shows it translated.
+        groupLabel: (group) =>
+            group.key === PINNED_GROUP_KEY ? tAgentSidebar("agentSidebar.pinned") : group.label,
         // An agent heading's "+" opens a blank session with that agent — the same start every
         // other "+" in the app makes. The session id is minted on the click, so the anchor's
         // own href is the agent entry link: what a long-press / open-in-new-tab lands on.

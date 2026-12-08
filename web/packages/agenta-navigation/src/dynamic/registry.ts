@@ -77,6 +77,7 @@ export const defineSidebarEntity = <TRef extends SidebarEntityRef>(
     ranksAtom: config.ranksAtom,
     groupsAtom: config.groupsAtom,
     toggleGroupAtom: config.toggleGroupAtom,
+    groupLabel: config.groupLabel,
     groupAddLink: config.groupAdd,
     groupEnter: config.groupEnter,
     groupMaxItems: config.groupMaxItems,
