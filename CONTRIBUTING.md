@@ -21,20 +21,9 @@ Start here:
 Before you request review, make sure your pull request:
 
 - explains what changed and why
-- includes a short demo for UI changes
 - lists what you tested locally
 - notes what still needs QA
 - passes the relevant formatting, linting, and test checks locally
-
-### Demo screenshots for UI changes
-
-Screenshots and recordings must come from the real Agenta app running your branch. Start the app locally, open the screen you changed, and capture it there.
-
-Do not submit mock-ups: a standalone HTML page, an isolated component harness, or any UI recreated by hand or by an AI agent to imitate the screen. A picture that resembles the app but was not produced by the app proves nothing about the change, and it hides the layout, theme, and data problems a reviewer needs to see.
-
-If you cannot run the app, say so in the pull request instead of substituting a mock-up.
-
-This applies to AI coding agents as well. If you use one to write the change, it must run the app and capture the real screens.
 
 ## Contribution Rules
 
