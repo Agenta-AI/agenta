@@ -570,14 +570,21 @@ export const loadMoreSidebarSessionsAtomFamily = atomFamily((scopeId: string) =>
     }),
 )
 
+/**
+ * The pin ids the pinned read asks for. Capped as the agent sidebar caps them
+ * (`agentSessionsPinSplit`): a longer list is a 422 and the Pinned group would show nothing at
+ * all. Sorted first, so which ids survive is stable. The merge below reads the same set, since
+ * the read only speaks for the ids it asked about.
+ */
+const queriedPinnedIds = (pinnedIds: readonly string[]): string[] =>
+    [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
+
 const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     atomWithQuery<SessionStream[] | null>((get) => {
         const projectId = get(projectIdAtom)
-        // Capped as the agent sidebar caps it (`agentSessionsPinSplit`): a longer list is a 422 and
-        // the Pinned group would show nothing at all. Sorted first, so which ids survive is stable.
         // No `limit`: an unwindowed by-id read returns every listed id, where a page would cut
         // them at 200.
-        const pinnedIds = [...get(pinnedSessionIdsAtom)].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
+        const pinnedIds = queriedPinnedIds(get(pinnedSessionIdsAtom))
         return {
             // No filter in the key: a pin is read by id alone, so a filter change re-reads nothing.
             queryKey: ["sidebar-sessions-pinned", projectId, pinnedIds],
@@ -799,12 +806,20 @@ export const sidebarServerSessionIdsAtomFamily = atomFamily((scopeId: string) =>
  * is in flight) comes from the head or a loaded older page, so the row moves to Pinned at once
  * instead of vanishing until the read lands. The sessions page and the agent sidebar do the same.
  *
+ * Once the pinned read for the current pin set has landed, though, it is the truth for the ids it
+ * asked about: a pin it did not return was deleted, here or on another device. The older pages
+ * never poll, so their copy would keep a deleted session on screen for good, and a head read that
+ * answered before the pinned one is just as stale. Only a head read that answered later may still
+ * add or update one of those ids. A pin past the 500-id cap was never asked about, so it keeps
+ * every fallback.
+ *
  * Filtered by the CURRENT pin set, not taken as the query left it: unpinning mints a new query
  * key, and the placeholder hands back the previous rows (forever, once the last pin goes and the
  * query disables), rows the recent window now returns too.
  */
 export const pinnedSessionRows = ({
     pinned,
+    queriedPinned,
     pinnedRows,
     pinnedAt,
     headRows,
@@ -812,6 +827,8 @@ export const pinnedSessionRows = ({
     olderRows,
 }: {
     pinned: ReadonlySet<string>
+    /** The ids the pinned read asked for: `pinned`, capped at `MAX_SESSION_IDS_PER_QUERY`. */
+    queriedPinned: ReadonlySet<string>
     pinnedRows: readonly SessionStream[]
     /** When the pinned query's data was fetched (`dataUpdatedAt`); 0 for placeholder data. */
     pinnedAt: number
@@ -821,13 +838,25 @@ export const pinnedSessionRows = ({
     olderRows: readonly SessionStream[]
 }): SessionStream[] => {
     if (pinned.size === 0) return []
+    // A landed pinned read (0 is placeholder or none) answers for the ids it asked about.
+    const answered = (id: string) => pinnedAt > 0 && queriedPinned.has(id)
+    const always = () => true
+    const fallback = (id: string) => !answered(id)
     const byId = new Map<string, SessionStream>()
+    const put = (rows: readonly SessionStream[], allowed: (id: string) => boolean) => {
+        for (const row of rows)
+            if (pinned.has(row.session_id) && allowed(row.session_id)) byId.set(row.session_id, row)
+    }
     // Lowest precedence first: a later write replaces an earlier one. The older pages are never
     // polled, so their copy is only a stand-in until a polled read returns the session.
-    const sources =
-        headAt > pinnedAt ? [olderRows, pinnedRows, headRows] : [olderRows, headRows, pinnedRows]
-    for (const rows of sources)
-        for (const row of rows) if (pinned.has(row.session_id)) byId.set(row.session_id, row)
+    put(olderRows, fallback)
+    if (headAt > pinnedAt) {
+        put(pinnedRows, always)
+        put(headRows, always)
+    } else {
+        put(headRows, fallback)
+        put(pinnedRows, always)
+    }
     const activity = (row: SessionStream) =>
         new Date(row.updated_at ?? row.created_at ?? 0).getTime()
     // The order the pinned query itself returns: last activity first.
@@ -852,6 +881,7 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         const olderData = get(sidebarSessionsOlderQueryAtomFamily(scopeId)).data?.rows ?? []
         const pinnedRows = pinnedSessionRows({
             pinned,
+            queriedPinned: new Set(queriedPinnedIds([...pinned])),
             pinnedRows: pinnedQuery.data ?? [],
             // Placeholder rows are a previous key's answer and never outrank a fresh read.
             pinnedAt: pinnedQuery.isPlaceholderData ? 0 : pinnedQuery.dataUpdatedAt,

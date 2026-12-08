@@ -320,3 +320,130 @@ describe("the main sidebar's pinned read", () => {
         rail.unmount()
     })
 })
+
+/**
+ * A completed by-id pinned read is the truth for the ids it asked for. A pin it did not return
+ * was deleted (here or on another device), and a cached copy from an older page, which never
+ * polls, or from a head read older than the pinned read must not bring it back. Before the read
+ * for the current pin set lands, the cached copies are what keep a new pin on screen.
+ */
+describe("pinnedSessionRows", () => {
+    const stream = (sessionId: string, running = false) =>
+        ({
+            session_id: sessionId,
+            flags: {is_alive: running, is_running: running},
+            created_at: NOW,
+            updated_at: NOW,
+        }) as never
+
+    const ids = (rows: {session_id: string}[]) => rows.map((row) => row.session_id).sort()
+
+    it("does not restore a deleted pin from an older page or a stale head", async () => {
+        const {pinnedSessionRows} = await import("../../src/dynamic/sessionsSource")
+        const pinned = new Set(["kept", "deleted"])
+        const rows = pinnedSessionRows({
+            pinned,
+            queriedPinned: pinned,
+            // The by-id read landed at t=200 without the deleted session.
+            pinnedRows: [stream("kept")],
+            pinnedAt: 200,
+            // The head answered BEFORE the pinned read, so its copy is stale.
+            headRows: [stream("deleted")],
+            headAt: 100,
+            olderRows: [stream("deleted")],
+        })
+        expect(ids(rows)).toEqual(["kept"])
+    })
+
+    it("does not restore a deleted pin from an older page when the head is fresher", async () => {
+        const {pinnedSessionRows} = await import("../../src/dynamic/sessionsSource")
+        const pinned = new Set(["kept", "deleted"])
+        const rows = pinnedSessionRows({
+            pinned,
+            queriedPinned: pinned,
+            pinnedRows: [stream("kept")],
+            pinnedAt: 200,
+            headRows: [],
+            headAt: 300,
+            olderRows: [stream("deleted")],
+        })
+        expect(ids(rows)).toEqual(["kept"])
+    })
+
+    it("keeps a new pin on screen from the cached copies while its read is in flight", async () => {
+        const {pinnedSessionRows} = await import("../../src/dynamic/sessionsSource")
+        const pinned = new Set(["old-pin", "new-from-head", "new-from-older"])
+        const rows = pinnedSessionRows({
+            pinned,
+            queriedPinned: pinned,
+            // Placeholder: the previous pin set's answer, which counts as no read at all.
+            pinnedRows: [stream("old-pin")],
+            pinnedAt: 0,
+            headRows: [stream("new-from-head")],
+            headAt: 100,
+            olderRows: [stream("new-from-older")],
+        })
+        expect(ids(rows)).toEqual(["new-from-head", "new-from-older", "old-pin"])
+    })
+
+    it("lets a fresher head read update a pinned row's state", async () => {
+        const {pinnedSessionRows} = await import("../../src/dynamic/sessionsSource")
+        const pinned = new Set(["pin"])
+        const rows = pinnedSessionRows({
+            pinned,
+            queriedPinned: pinned,
+            pinnedRows: [stream("pin", false)],
+            pinnedAt: 100,
+            headRows: [stream("pin", true)],
+            headAt: 200,
+            olderRows: [],
+        })
+        expect((rows[0] as unknown as {flags: {is_running: boolean}}).flags.is_running).toBe(true)
+    })
+
+    it("still falls back for a pin past the 500-id cap, which the read never asked for", async () => {
+        const {pinnedSessionRows} = await import("../../src/dynamic/sessionsSource")
+        const rows = pinnedSessionRows({
+            pinned: new Set(["queried", "past-cap"]),
+            queriedPinned: new Set(["queried"]),
+            pinnedRows: [stream("queried")],
+            pinnedAt: 200,
+            headRows: [],
+            headAt: 100,
+            olderRows: [stream("past-cap")],
+        })
+        expect(ids(rows)).toEqual(["past-cap", "queried"])
+    })
+})
+
+describe("a pinned session deleted elsewhere", () => {
+    beforeEach(() => {
+        querySessions.mockReset()
+        queryInteractions.mockReset()
+        querySessions.mockImplementation(serve)
+        queryInteractions.mockResolvedValue([])
+        memory.clear()
+        db = [
+            {
+                session_id: "pinned-1",
+                agent: "agent-a",
+                flags: {is_alive: false, is_running: false},
+                created_at: NOW,
+                updated_at: NOW,
+            },
+        ]
+    })
+
+    it("leaves the rail on the next pinned read, though the head still holds a copy", async () => {
+        const rail = await mountRail(["pinned-1"])
+        expect(rail.row("pinned-1")?.pinned).toBe(true)
+
+        // Deleted on another device. Only the pinned read polls before the next check.
+        db = []
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        await rail.pollPins()
+
+        expect(rail.row("pinned-1")).toBeUndefined()
+        rail.unmount()
+    })
+})
