@@ -1,13 +1,11 @@
 import type {ReactNode} from "react"
 
-import {formatDate, useT} from "@agenta/i18n"
-import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
+import {useT} from "@agenta/i18n"
 import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
 
 import {useSessionHeader} from "../useSessionHeader"
 
 import {EntityMentionCard} from "./EntityMentionCard"
-import {updatedFact} from "./entityMentionKinds"
 
 /** A session chip's hover card, from the session's stream row. */
 export const SessionMentionDetails = ({
@@ -23,7 +21,6 @@ export const SessionMentionDetails = ({
     fallbackName: string
     onOpen: () => void
 }) => {
-    const t = useT(chatMobileTurnCatalog)
     const tStatus = useT(sessionsStatusCatalog)
     const header = useSessionHeader(projectId, sessionId)
     const session = header.data
@@ -39,9 +36,7 @@ export const SessionMentionDetails = ({
                           state: "ready",
                           name: session.name?.trim() || tStatus("sessions.status.untitledSession"),
                           description: session.description,
-                          facts: updatedFact(session.updated_at, t, (date) =>
-                              formatDate(date, {dateStyle: "medium"}),
-                          ),
+                          updatedAt: session.updated_at,
                       }
                     : header.isPending
                       ? {state: "loading"}

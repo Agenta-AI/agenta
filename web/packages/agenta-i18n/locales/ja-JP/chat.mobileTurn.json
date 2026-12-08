@@ -24,9 +24,9 @@
     "entityOpenAutomation": "オートメーションを開く",
     "entityOpenSession": "セッションを開く",
     "entityDetailsFailed": "詳細を読み込めませんでした",
-    "entityUpdated": "{{date}} に更新",
     "entityAutomationOn": "有効",
     "entityAutomationPaused": "一時停止中",
     "entityUsedBy_other": "{{count}} 個のエージェントが使用",
-    "childSessionUnavailable": "このセッションを読み込めませんでした"
+    "childSessionUnavailable": "このセッションを読み込めませんでした",
+    "entityNoDescription": "説明なし"
 }

@@ -28,14 +28,11 @@ export const ENTITY_OPEN_KEYS = {
 export type EntityMentionDetails =
     | {state: "loading"}
     | {state: "error"}
-    | {state: "ready"; name: string; description?: string | null; facts: string[]}
-
-/** "Updated <date>" for an ISO time, or nothing when there is none. */
-export const updatedFact = (
-    iso: string | null | undefined,
-    t: (key: "chat.mobileTurn.entityUpdated", vars: {date: string}) => string,
-    format: (date: Date) => string,
-): string[] => {
-    const time = iso ? Date.parse(iso) : NaN
-    return Number.isFinite(time) ? [t("chat.mobileTurn.entityUpdated", {date: format(new Date(time))})] : []
-}
+    | {
+          state: "ready"
+          name: string
+          description?: string | null
+          /** The footer's fact ("Used by 3 agents", "Paused"); the kind when absent. */
+          meta?: string
+          updatedAt?: string | null
+      }

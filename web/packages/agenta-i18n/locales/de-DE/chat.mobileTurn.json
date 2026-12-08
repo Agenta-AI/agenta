@@ -24,10 +24,10 @@
     "entityOpenAutomation": "Automatisierung öffnen",
     "entityOpenSession": "Sitzung öffnen",
     "entityDetailsFailed": "Die Details konnten nicht geladen werden",
-    "entityUpdated": "Aktualisiert am {{date}}",
     "entityAutomationOn": "Aktiv",
     "entityAutomationPaused": "Pausiert",
     "entityUsedBy_one": "Von {{count}} Agent genutzt",
     "entityUsedBy_other": "Von {{count}} Agenten genutzt",
-    "childSessionUnavailable": "Diese Sitzung konnte nicht geladen werden"
+    "childSessionUnavailable": "Diese Sitzung konnte nicht geladen werden",
+    "entityNoDescription": "Keine Beschreibung"
 }

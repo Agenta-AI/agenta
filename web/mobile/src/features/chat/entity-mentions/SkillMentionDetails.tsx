@@ -1,11 +1,10 @@
 import type {ReactNode} from "react"
 
-import {formatDate, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import {skillTitle, useRegistrySkill} from "@agenta/skills-ui"
 
 import {EntityMentionCard} from "./EntityMentionCard"
-import {updatedFact} from "./entityMentionKinds"
 
 /** A skill chip's hover card, from the project's skill registry. */
 export const SkillMentionDetails = ({
@@ -34,12 +33,8 @@ export const SkillMentionDetails = ({
                           state: "ready",
                           name: skillTitle(item),
                           description: raw.skill_description || raw.description,
-                          facts: [
-                              ...(usedBy ? [t("chat.mobileTurn.entityUsedBy", {count: usedBy})] : []),
-                              ...updatedFact(raw.updated_at, t, (date) =>
-                                  formatDate(date, {dateStyle: "medium"}),
-                              ),
-                          ],
+                          meta: usedBy ? t("chat.mobileTurn.entityUsedBy", {count: usedBy}) : undefined,
+                          updatedAt: raw.updated_at,
                       }
                     : query.isPending
                       ? {state: "loading"}

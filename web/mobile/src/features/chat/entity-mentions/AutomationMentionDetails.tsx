@@ -1,11 +1,10 @@
 import type {ReactNode} from "react"
 
 import {useAutomations} from "@agenta/automation-ui"
-import {formatDate, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 
 import {EntityMentionCard} from "./EntityMentionCard"
-import {updatedFact} from "./entityMentionKinds"
 
 /** An automation chip's hover card, from the project's automations. */
 export const AutomationMentionDetails = ({
@@ -34,14 +33,10 @@ export const AutomationMentionDetails = ({
                           state: "ready",
                           name: automation.name || fallbackName,
                           description: automation.description,
-                          facts: [
-                              automation.isActive
-                                  ? t("chat.mobileTurn.entityAutomationOn")
-                                  : t("chat.mobileTurn.entityAutomationPaused"),
-                              ...updatedFact(automation.updatedAt, t, (date) =>
-                                  formatDate(date, {dateStyle: "medium"}),
-                              ),
-                          ],
+                          meta: automation.isActive
+                              ? t("chat.mobileTurn.entityAutomationOn")
+                              : t("chat.mobileTurn.entityAutomationPaused"),
+                          updatedAt: automation.updatedAt,
                       }
                     : isLoading
                       ? {state: "loading"}
