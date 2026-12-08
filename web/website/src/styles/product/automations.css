@@ -1081,3 +1081,204 @@
   background: var(--pp-good-bg);
   color: var(--pp-good);
 }
+
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+/* hero panes: two kit cards per stage */
+.pa .pa-pane > .fg-card {
+  padding: 18px;
+}
+.pa .pa-pane .fg-act {
+  align-items: center;
+  justify-content: space-between;
+}
+.pa .pa-pane .fg-act > .fg-btn:only-child {
+  margin-left: auto;
+}
+.pa .pa-pane .fg-rows,
+.pa .pa-pane .fg-meter,
+.pa .pa-pane .fg-tl.spread {
+  flex: 1 1 auto;
+  justify-content: space-around;
+  gap: 0;
+}
+.pa .pa-pane .fg-row {
+  flex: 1 1 auto;
+}
+.pa .pa-talk {
+  display: flex;
+  flex-direction: column;
+  margin: auto 0;
+}
+
+/* process boards share one cell, as before */
+.pa .pa-procs > .pa-proc-b {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+}
+.pa .pa-proc-b .fg-flow {
+  flex: 1 1 auto;
+}
+.pa .pa-proc-b .fg-card {
+  padding: 18px 18px 16px;
+}
+.pa .pa-proc-b .fg-card b {
+  font-size: 15px;
+}
+
+/* plain words: the node workflow and the instructions side by side, as a contrast */
+.pa .pa-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+}
+.pa .pa-side > .fg-card {
+  display: flex;
+  flex-direction: column;
+}
+.pa .pa-side-a {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--lp-text) 22%, transparent);
+  outline-offset: -1px;
+}
+.pa .pa-side-a .fg-h {
+  color: var(--fg-sub);
+}
+.pa .pa-side-a {
+  overflow: hidden;
+}
+/* the graph runs off the card's edge: it is wiring, not something to read */
+.pa .pa-side .pa-graph {
+  display: block;
+  width: 185%;
+  max-width: none;
+  height: auto;
+  margin: auto 0;
+  padding: 0;
+}
+.pa .pa-side .pa-graph .l.bad {
+  stroke: var(--lp-line-strong);
+  stroke-dasharray: none;
+}
+.pa .pa-side .pa-graph .n.fail rect,
+.pa .pa-side .pa-graph .n.ghost rect {
+  fill: var(--lp-surface);
+  stroke: var(--lp-line-strong);
+  stroke-dasharray: none;
+  stroke-width: 1;
+}
+.pa .pa-side .pa-graph .n.fail text,
+.pa .pa-side .pa-graph .n.ghost text {
+  fill: var(--lp-body);
+  font-weight: 400;
+}
+
+/* know-how: the result card */
+.pa .pa-hub-out.fg-card {
+  align-self: stretch;
+}
+
+/* messy inputs: two flows, the rule-based one quieter */
+.pa .pa-ex-p {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.pa .pa-vs-r > .fg-lbl {
+  margin-bottom: 8px;
+}
+.pa .pa-vs-r.on > .fg-lbl {
+  color: var(--lp-text);
+}
+.pa .pa-vs-r.on .fg-card {
+  box-shadow: var(--fg-lift);
+}
+
+/* dark band: a kit card on a stage that bleeds to the cell edges */
+.pa .pa-st {
+  min-height: 300px;
+  margin: 0 -40px -40px;
+  padding: 40px 0;
+}
+.pa .pa-st-c {
+  width: 348px;
+  max-width: calc(100% - 32px);
+}
+.pa .pa-st .fg-ghost.l,
+.pa .pa-st .fg-ghost.r {
+  top: 50%;
+  width: 200px;
+  height: 232px;
+  transform: translateY(-50%);
+}
+.pa .pa-st .fg-ghost.l {
+  right: calc(50% + 196px);
+}
+.pa .pa-st .fg-ghost.r {
+  left: calc(50% + 196px);
+}
+.pa .pa-st .fg-ghost.b1,
+.pa .pa-st .fg-ghost.b2 {
+  left: 50%;
+  height: 60px;
+  transform: translateX(-50%);
+}
+.pa .pa-st .fg-ghost.b1 {
+  top: calc(50% - var(--pa-st-h, 145px) - 10px);
+  width: 300px;
+}
+.pa .pa-st .fg-ghost.b2 {
+  top: calc(50% - var(--pa-st-h, 145px) - 20px);
+  width: 240px;
+}
+.pa .pa-prod .fg-chart {
+  margin-top: auto;
+}
+
+/* triggers: the menu opens over the automation card */
+.pa .pa-when {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 24px 40px 0;
+}
+.pa .pa-when-b {
+  width: 250px;
+  margin-top: 36px;
+  padding-bottom: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pa .pa-when-b .fg-h {
+  margin-bottom: 6px;
+}
+.pa .pa-when-b p {
+  margin-bottom: 8px;
+}
+.pa .pa-when-m {
+  position: absolute;
+  left: 190px;
+  top: 24px;
+  padding: 6px;
+}
+.pa .sx-feat .vt {
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+@media (max-width: 860px) {
+  .pa .pa-st {
+    margin: 0 -16px -28px;
+  }
+  .pa .pa-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pa .pa-when {
+    padding: 16px 16px 0;
+  }
+  .pa .pa-when-m {
+    left: 84px;
+  }
+}

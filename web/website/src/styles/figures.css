@@ -1,0 +1,668 @@
+/* figures.css — the figure kit (.fg-*).
+ *
+ * The language of the original designer's Figma figures, as reusable parts for any
+ * product or landing page. The rules every part follows:
+ *
+ *   1. One idea per figure. Aim for 3 to 10 strings; cut meta, timestamps and footers.
+ *   2. Two text tones only: ink (--fg-ink) and ink at 50% (--fg-sub) for labels.
+ *   3. Type is 14px (15px titles, 13px labels). Inter everywhere, mono only for code.
+ *   4. No status colors. The only pill is neutral; one pill per figure may be inked.
+ *      One alert element (.fg-alert) is allowed when the figure is about a failure.
+ *   5. One action per figure: the dark button (.fg-btn), right aligned.
+ *   6. Cards are white with a hairline ring. Depth comes from a ghost card behind
+ *      (.fg-ghost, .fg-behind) and overlap, never from borders inside borders.
+ *   7. Inside a card, split with one hairline (.fg-kv, .fg-rows); group cards on a
+ *      grey tray with the title on the tray (.fg-tray).
+ *
+ * Wrap a figure in .fg so the variables resolve. The parts read the page tokens
+ * (--lp-*), so they follow light and dark themes.
+ */
+.fg {
+  --fg-ink: var(--lp-text);
+  --fg-sub: color-mix(in srgb, var(--lp-text) 50%, transparent);
+  --fg-card: var(--lp-surface);
+  --fg-tray: var(--lp-surface-3);
+  --fg-soft: var(--lp-surface-2);
+  --fg-line: var(--lp-line);
+  --fg-ring: 0 0 0 1px rgb(72 70 68 / 0.09), 0 1px 1.5px rgb(72 70 68 / 0.06);
+  --fg-lift:
+    0 0 0 1px rgb(63 70 75 / 0.1), 0 4px 6px -4px rgb(63 70 75 / 0.1),
+    0 10px 15px -3px rgb(63 70 75 / 0.1);
+  min-width: 0;
+  font: 400 14px / 20px var(--font-sans);
+  color: var(--fg-ink);
+  text-align: left;
+}
+[data-theme="dark"] .fg {
+  --fg-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
+  --fg-lift: 0 0 0 1px rgb(255 255 255 / 0.12), 0 10px 15px -3px rgb(0 0 0 / 0.3);
+}
+.fg b,
+.fg h3 {
+  font-weight: 500;
+}
+.fg p {
+  margin: 0;
+}
+.fg ol,
+.fg ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── card, tray ─────────────────────────────────────────────── */
+.fg-card {
+  position: relative;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+}
+.fg-card.lift {
+  box-shadow: var(--fg-lift);
+}
+.fg-card.col {
+  display: flex;
+  flex-direction: column;
+}
+.fg-tray {
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px var(--fg-line);
+}
+.fg-tray-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px 14px;
+}
+.fg-tray-h h3 {
+  margin: 0;
+  font: 400 20px / 26px var(--font-display);
+  color: var(--fg-ink);
+}
+
+/* ── header: optional round icon, a title ───────────────────── */
+.fg-h {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 15px;
+  line-height: 20px;
+}
+.fg-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--fg-tray);
+  color: color-mix(in srgb, var(--fg-ink) 75%, transparent);
+  box-shadow: var(--fg-ring);
+}
+.fg-ic.sq {
+  border-radius: 8px;
+}
+.fg-ic img,
+.fg-ic svg {
+  display: block;
+}
+
+/* ── text tones ─────────────────────────────────────────────── */
+.fg-lbl {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+}
+
+/* ── label and value blocks split by one hairline ───────────── */
+.fg-kv > div {
+  padding: 12px 0;
+}
+.fg-kv > div:first-child {
+  padding-top: 0;
+}
+.fg-kv > div:last-child {
+  padding-bottom: 0;
+}
+.fg-kv > div + div {
+  border-top: 1px solid var(--fg-line);
+}
+.fg-kv .fg-lbl {
+  margin-bottom: 4px;
+}
+/* the same blocks inside one inset box (when the card also has a header and a button) */
+.fg-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: var(--fg-ring);
+}
+
+/* ── rows split by hairlines: a strong line, a quiet line, an optional end slot ── */
+.fg-rows {
+  display: flex;
+  flex-direction: column;
+}
+.fg-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+}
+.fg-row + .fg-row {
+  border-top: 1px solid var(--fg-line);
+}
+.fg-row:first-child {
+  padding-top: 0;
+}
+.fg-row:last-child {
+  padding-bottom: 0;
+}
+.fg-row > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fg-row span:not(.fg-pill, .fg-ic) {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+}
+.fg-end {
+  margin-left: auto;
+  flex: none;
+}
+
+/* ── menu list: one selected row with a check at the end ────── */
+.fg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fg-li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.fg-li.on {
+  background: var(--fg-soft);
+}
+.fg-li > .fg-end {
+  display: grid;
+}
+.fg-li img {
+  flex: none;
+}
+
+/* ── the neutral pill, the dark button ──────────────────────── */
+.fg-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fg-tray);
+  color: color-mix(in srgb, var(--fg-ink) 80%, transparent);
+  font-size: 13px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.fg-pill.ink {
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+}
+.fg-act {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.fg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ── the one alert element: hatched rose, as in "Monitor performance" ── */
+.fg-alert {
+  background:
+    repeating-linear-gradient(135deg, rgb(251 113 133 / 0.16) 0 6px, transparent 6px 12px),
+    color-mix(in srgb, #fb7185 10%, var(--fg-card));
+  box-shadow: 0 0 0 1px rgb(251 113 133 / 0.4);
+}
+
+/* ── stage: centers a card, crops what bleeds out, holds ghosts ── */
+.fg-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.fg-ghost {
+  position: absolute;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--lp-surface) 50%, transparent);
+  box-shadow: 0 0 0 1px rgb(72 70 68 / 0.08);
+}
+/* a real card pushed back: half transparent, sits under the front card */
+.fg-behind {
+  opacity: 0.7;
+}
+.fg-fade-b {
+  -webkit-mask-image: linear-gradient(#000 45%, transparent);
+  mask-image: linear-gradient(#000 45%, transparent);
+}
+
+/* ── chat: what the person asked, what came back ────────────── */
+.fg-say {
+  align-self: flex-end;
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--fg-tray);
+}
+.fg-reply {
+  margin-top: 12px;
+  color: var(--fg-ink);
+}
+
+/* ── vertical timeline: a hairline, small dots, one filled ──── */
+.fg .fg-tl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 24px;
+}
+.fg-tl::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 8px;
+  bottom: 8px;
+  border-left: 1px solid var(--fg-line);
+}
+.fg-tl > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fg-tl > li::before {
+  content: "";
+  position: absolute;
+  left: -24px;
+  top: 5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--fg-card);
+  box-shadow: 0 0 0 1px rgb(72 70 68 / 0.22);
+}
+.fg-tl > li.on::before {
+  background: var(--fg-ink);
+  box-shadow: 0 0 0 3px var(--fg-card);
+}
+.fg-tl > li > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fg-tl span:not(.fg-pill) {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+}
+
+/* ── flow: cards in a row on a tray, a hairline running behind them ── */
+.fg-flow {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.fg-flow > li,
+.fg-flow > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.fg-flow p,
+.fg-flow span:not(.fg-pill) {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg-sub);
+}
+.fg-flow .fg-pill {
+  margin-top: auto;
+}
+.fg-flow.sm > * {
+  padding: 12px 14px;
+  border-radius: 12px;
+  gap: 2px;
+}
+.fg-flow.sm {
+  gap: 20px;
+}
+/* the connector between small flow cards */
+.fg-flow.sm > * + *::before {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 50%;
+  width: 20px;
+  border-top: 1px solid var(--fg-line);
+}
+.fg-flow .ghost {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--fg-ink) 22%, transparent);
+  outline-offset: -1px;
+}
+.fg-flow .ghost b {
+  color: var(--fg-sub);
+}
+
+/* ── meter: two values, the smaller one inked ───────────────── */
+.fg-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fg-meter > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+.fg-meter .fg-lbl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-ink);
+  font-size: 14px;
+}
+.fg-meter b {
+  font-size: 15px;
+}
+.fg-meter i {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px var(--fg-line);
+}
+.fg-meter .on i {
+  background: var(--fg-ink);
+  box-shadow: none;
+}
+
+/* ── an edited sentence: the old value struck, the new one in a pill ── */
+.fg-text {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14.5px;
+  line-height: 22px;
+}
+.fg-text del {
+  color: var(--fg-sub);
+}
+.fg-text .fg-pill {
+  height: 22px;
+  vertical-align: 1px;
+}
+
+/* ── bar chart, drawn straight on a dark band: outline bars, one inked run, one label ── */
+.fg-chart {
+  position: relative;
+  height: 260px;
+}
+.fg-chart-grid {
+  position: absolute;
+  inset: 24px 0 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.fg-chart-grid i {
+  border-top: 1px dashed rgb(255 255 255 / 0.09);
+}
+.fg-chart-grid i:last-child {
+  border-top-style: solid;
+}
+.fg-chart-bars {
+  position: absolute;
+  inset: 24px 24px 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.fg-chart-bars i {
+  width: 26px;
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.08);
+}
+.fg-chart-bars i.on {
+  background: #88ad94;
+  box-shadow: none;
+}
+.fg-chart-pill {
+  position: absolute;
+  right: 12px;
+  bottom: 44%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px 0 10px;
+  border-radius: 9px;
+  background: #1f3327;
+  color: #e7f1ea;
+  font-size: 13px;
+  box-shadow: 0 0 0 1px rgb(136 173 148 / 0.28);
+}
+
+/* ── handoff: several agents on one process; cards step down and over each other ── */
+.fg-hand {
+  display: flex;
+  flex-direction: column;
+}
+.fg-hand > * {
+  width: min(260px, 68%);
+}
+.fg-hand > :nth-child(2) {
+  margin: -34px 0 0 14%;
+}
+.fg-hand > :nth-child(3) {
+  margin: -34px 0 0 28%;
+}
+.fg-hand .fg-act {
+  justify-content: flex-start;
+}
+
+/* ── split card: the messy input on a grey half, the clean result on the white half ── */
+.fg-split {
+  display: grid;
+  grid-template-columns: minmax(120px, 36%) minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+}
+.fg-split > .fg-kv {
+  padding: 18px 20px;
+}
+.fg-doc {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 26px 22px 0 30px;
+  background: var(--fg-tray);
+  border-right: 1px solid var(--fg-line);
+}
+.fg-doc::before {
+  content: "";
+  position: absolute;
+  inset: 14px -30px -20px 18px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fg-card) 72%, transparent);
+  box-shadow: 0 0 0 1px rgb(72 70 68 / 0.08);
+  transform: rotate(-3deg);
+}
+.fg-doc i {
+  position: relative;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg-ink) 10%, transparent);
+}
+.fg-doc i.s {
+  width: 60%;
+}
+.fg-doc b {
+  position: absolute;
+  left: 18px;
+  bottom: 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg-sub);
+}
+
+/* ── reach: a few named tiles, the rest fade out, one inked count under them ── */
+.fg-reach {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.fg-reach-g {
+  display: grid;
+  grid-template-columns: repeat(7, 52px);
+  gap: 10px;
+  -webkit-mask-image: linear-gradient(100deg, #000 35%, transparent 92%);
+  mask-image: linear-gradient(100deg, #000 35%, transparent 92%);
+}
+.fg-reach-g > * {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  padding: 0;
+  border-radius: 14px;
+}
+
+/* ── week strip: outline days, the one that runs inked, one label ── */
+.fg-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.fg-days > span {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--fg-sub);
+  text-align: center;
+}
+.fg-days i {
+  height: 56px;
+  border-radius: 10px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px var(--fg-line);
+}
+.fg-days .on {
+  color: var(--fg-ink);
+}
+.fg-days .on i {
+  background: var(--lp-ink-bg);
+  box-shadow: none;
+}
+.fg-days .off i {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--fg-ink) 18%, transparent);
+  outline-offset: -1px;
+}
+.fg-days + .fg-pill {
+  margin-top: 16px;
+}
+
+/* ── one number: a serif figure, a label, a neutral pill ───────── */
+.fg-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.fg-stat strong {
+  font: 400 56px / 60px var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* ── question: what the agent asks, over the faded context it comes from ── */
+.fg-ask {
+  display: flex;
+  flex-direction: column;
+}
+.fg-ask > .fg-behind {
+  margin: 0 12% -50px 0;
+  padding-bottom: 64px;
+}
+.fg-ask > .lift {
+  margin-left: 24%;
+}
+.fg-ask > .lift p {
+  margin-top: 2px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+@media (max-width: 860px) {
+  .fg-flow,
+  .fg-flow.sm {
+    grid-auto-flow: row;
+    gap: 6px;
+  }
+  .fg-flow.sm > * + *::before {
+    display: none;
+  }
+  .fg-chart-bars {
+    inset: 24px 8px 28px;
+  }
+  .fg-chart-bars i {
+    width: 20px;
+  }
+  .fg-tray-h {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fg-reach-g {
+    grid-template-columns: repeat(5, 52px);
+  }
+}
+.fg-ic.ink {
+  background: #242424;
+  box-shadow: none;
+}

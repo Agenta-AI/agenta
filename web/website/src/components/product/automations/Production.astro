@@ -7,11 +7,11 @@ import "../../../styles/landing/features.css";
 import Badge from "../../Badge.astro";
 import { agentaMark, icon } from "./icons";
 
-const check = icon("check", 11);
 const checkB = icon("check", 12);
+const warn = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M5.64 2.2c.62-1 2.1-1 2.72 0l4.02 6.5c.66 1.07-.1 2.45-1.36 2.45H2.98c-1.26 0-2.02-1.38-1.36-2.45l4.02-6.5ZM7 4.6c.3 0 .55.25.55.55v2.1a.55.55 0 1 1-1.1 0v-2.1c0-.3.25-.55.55-.55Zm.7 4.4a.7.7 0 1 1-1.4 0 .7.7 0 0 1 1.4 0Z"/></svg>`;
 // Daily cost, as a share of the tallest day; the last four days run on Sonnet.
-const days = [0.53, 0.7, 0.6, 0.9, 0.77, 0.97, 0.8, 1, 0.43, 0.37, 0.4, 0.33];
-const switchAt = 8;
+const days = [0.62, 0.86, 0.7, 1, 0.8, 0.3, 0.26, 0.28];
+const switchAt = 5;
 ---
 
 <div class="ctlx">
@@ -34,25 +34,21 @@ const switchAt = 8;
           </p>
         </div>
         <div class="pp-vis">
-          <div class="ncard pa-card">
-            <div class="ch2"><b>Lead enrichment automation</b><span>Today, 09:14</span></div>
-            <div class="apb">
-              <div class="pa-step-ctx">
-                <span>Step 2 of 4 · Update HubSpot fields</span>
-                <span>Trace inspected</span>
+          <div class="fg fg-stage pa-st">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift pa-st-c">
+              <div class="fg-h">
+                <span class="fg-ic" set:html={warn} />
+                <b>Lead enrichment failed</b>
               </div>
-              <div class="pp-err">
-                <b><i></i>Last run failed</b>
-                <span>HubSpot renamed 'company_size' to 'employee_band'.</span>
+              <div class="fg-box fg-kv">
+                <div><span class="fg-lbl">Cause</span><p>HubSpot renamed a field the automation writes to.</p></div>
+                <div><span class="fg-lbl">Fix from our AI Builder</span><p>Use the new field, then re-run the 2 leads that failed.</p></div>
               </div>
-              <div class="pa-fix">
-                <b><Fragment set:html={check} />Proposed fix</b>
-                <span>Map qualification output to 'employee_band' and re-run 2 queued leads.</span>
-              </div>
-              <div class="acts pa-acts">
-                <span class="b1"><Fragment set:html={checkB} />Approve fix &amp; retest</span>
-                <span class="b2">View trace</span>
-              </div>
+              <div class="fg-act"><span class="fg-btn"><Fragment set:html={checkB} />Approve fix</span></div>
             </div>
           </div>
         </div>
@@ -67,26 +63,12 @@ const switchAt = 8;
           </p>
         </div>
         <div class="pp-vis">
-          <div class="ncard ana2 pa-card">
-            <div class="ch2"><b>Invoice agent</b><span class="seg2"><i>7d</i><i class="on">30d</i></span></div>
-            <div class="kp">
-              <div><b>$41</b><span>spent this month</span></div>
-              <div><b>128</b><span>runs</span></div>
-              <div><b>96%</b><span>succeeded</span></div>
+          <div class="fg-chart" role="img" aria-label="Daily model cost drops after switching to Claude Sonnet">
+            <span class="fg-chart-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <div class="fg-chart-bars" aria-hidden="true">
+              {days.map((h, i) => <i class:list={[i >= switchAt && "on"]} style={`height:${h * 100}%`} />)}
             </div>
-            <div class="pa-chart-meta" aria-hidden="true">
-              <span class="pa-avg-lbl">Avg $1.36 / day</span>
-              <span class="pa-switch-lbl">Switched to Sonnet</span>
-            </div>
-            <div class="pa-bars" aria-label="Daily cost chart" role="img">
-              <span class="pa-avg" aria-hidden="true"></span>
-              <span class="pa-switch" style={`left:${(switchAt / days.length) * 100}%`} aria-hidden="true"></span>
-              {days.map((h, i) => <i class:list={[i >= switchAt && "ok"]} style={`height:${h * 100}%`} />)}
-            </div>
-            <div class="pa-save">
-              <span><b>Claude Sonnet</b> · $0.03/run · 3 of 3 matched</span>
-              <span class="pp-tag ok">-78% cost</span>
-            </div>
+            <span class="fg-chart-pill" aria-hidden="true"><Fragment set:html={checkB} />Switched to Sonnet · 78% cheaper</span>
           </div>
         </div>
       </div>
@@ -97,24 +79,20 @@ const switchAt = 8;
           <p>Run on any schedule or when an event fires in your apps. Test safely before turning it on.</p>
         </div>
         <div class="pp-vis">
-          <div class="sx-feat pa-trg-w">
-            <div class="card trg pa-trg">
-              <div class="trh"><b>Triggers</b><span>Order to cash</span></div>
-              <div class="trw">
-                <span class="tic" set:html={icon("schedules", 13)} />
-                <div><b>Every weekday · 08:00</b><span>Next run tomorrow</span></div>
-              </div>
-              <div class="trw">
-                <span class="tic" set:html={icon("mail", 13)} />
-                <div><b>New order email arrives</b><span>Orders inbox</span></div>
-              </div>
-              <div class="trw">
-                <span class="tic"><img src="/logos/apps/hubspot.svg" width="13" height="13" alt="" /></span>
-                <div><b>Deal moves to Closed Won</b><span>HubSpot</span></div>
-              </div>
-              <div class="pa-trg-foot">
-                <span>Runs latest version</span>
-                <div class="acts"><span class="b2">Run now</span></div>
+          <div class="fg fg-stage pa-st pa-when">
+            <div class="fg-card fg-behind pa-when-b" aria-hidden="true">
+              <div class="fg-h"><b>Order follow-up</b></div>
+              <span class="fg-lbl">Instructions</span>
+              <p class="fg-fade-b">Check each new order against stock, confirm the delivery date, and reply to the customer.</p>
+              <span class="fg-lbl">Starts</span>
+            </div>
+            <div class="fg-card lift pa-when-m">
+              <div class="fg-list">
+                <div class="fg-li on"><Fragment set:html={icon("schedules", 16)} />Every weekday at 08:00<span class="fg-end" set:html={checkB} /></div>
+                <div class="fg-li"><Fragment set:html={icon("mail", 16)} />New order email arrives</div>
+                <div class="fg-li"><img src="/logos/apps/hubspot.svg" width="16" height="16" alt="" />Deal moves to Closed Won</div>
+                <div class="fg-li"><img src="/logos/apps/slack.svg" width="16" height="16" alt="" />Message in #orders</div>
+                <div class="fg-li"><img src="/logos/apps/zendesk.svg" width="16" height="16" alt="" />New Zendesk ticket</div>
               </div>
             </div>
           </div>
@@ -130,30 +108,17 @@ const switchAt = 8;
           </p>
         </div>
         <div class="pp-vis">
-          <div class="stk pa-stk">
-            <div class="ncard ghost2" aria-hidden="true">
-              <div class="aph"><span class="nag" set:html={agentaMark()} /><b>Invoice agent</b></div>
-            </div>
-            <div class="ncard ghost1" aria-hidden="true">
-              <div class="aph"><span class="nag" set:html={agentaMark()} /><b>Invoice agent</b></div>
-            </div>
-            <div class="ncard front">
-              <div class="aph">
-                <span class="nag" set:html={agentaMark()} />
-                <div class="who2"><b>Invoice agent</b><span>wants to post a bill to Xero</span></div>
-                <span class="wt"><i></i>Asks first</span>
-              </div>
-              <div class="apb">
-                <div class="mto"><span>Supplier</span><b>Acme Supply · $6,420</b></div>
-                <div class="mail">12 lines matched to PO #4812. Includes $420 rush freight approved on Tuesday.</div>
-                <div class="acts">
-                  <span class="b1"><Fragment set:html={checkB} />Approve and post</span>
-                  <span class="b2">Edit</span>
-                  <span class="b3">Reject</span>
-                </div>
+          <div class="fg fg-stage pa-st" style="--pa-st-h:104px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift pa-st-c">
+              <div class="fg-h"><span class="fg-ic ink" set:html={agentaMark(13, 11)} /><b>Invoice agent</b></div>
+              <div class="fg-box fg-rows">
+                <div class="fg-row"><b>Read supplier invoices</b><span class="fg-pill fg-end">Allow</span></div>
+                <div class="fg-row"><b>Post a bill to Xero</b><span class="fg-pill ink fg-end">Ask first</span></div>
+                <div class="fg-row"><b>Delete a record</b><span class="fg-pill fg-end">Deny</span></div>
               </div>
             </div>
-            <span class="cnt">3 waiting</span>
           </div>
         </div>
       </div>

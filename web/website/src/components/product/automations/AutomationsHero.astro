@@ -12,8 +12,6 @@ import Mark from "../Mark.astro";
 import { agentaMark, icon } from "./icons";
 import { BUILD_STEPS, DOCS, RECENT_RUNS, STAGES, START_FREE } from "../../../lib/productAutomations";
 
-const check = icon("check", 11);
-const checkB = icon("check", 12);
 ---
 
 <ProductHero
@@ -59,48 +57,31 @@ const checkB = icon("check", 12);
         aria-labelledby="pa-stage-tab-build"
         data-stage-pane="build"
       >
-        <div class="ncard pa-card">
-          <div class="ch2"><b>AI Builder</b><span>Invoice workflow</span></div>
-          <div class="apb sx-feat pa-chat">
-            <p class="lq">
+        <div class="fg fg-card col">
+          <div class="fg-h"><span class="fg-ic ink" set:html={agentaMark(13, 11)} /><b>AI Builder</b></div>
+          <div class="pa-talk">
+            <p class="fg-say">
               Whenever a supplier invoice arrives, match each line to our purchase order. Ask
               Finance in Slack if the total is off by more than 5%, then post to Xero.
             </p>
-            <p class="la">
-              <span class="lav" set:html={agentaMark(11, 9)} />
-              <span>Built the invoice automation and tested it against 3 past supplier PDFs. Ready to turn on.</span>
-            </p>
-            <ul class="pa-checks">
-              <li><span class="pp-ck" set:html={check} />Connected Orders inbox, Slack, and Xero</li>
-              <li><span class="pp-ck" set:html={check} />3 of 3 sample invoices matched</li>
-            </ul>
-            <div class="pa-compose" aria-hidden="true">
-              <span>Ask to change a rule, schedule, or approval...</span>
-              <i set:html={icon("arrow", 13)} />
-            </div>
+            <p class="fg-reply">Built the invoice automation and tested it against 3 past supplier PDFs. Ready to turn on.</p>
           </div>
         </div>
-        <div class="ncard pa-card">
-          <div class="ch2"><b>Workflow preview</b><span>4 steps</span></div>
-          <div class="apb">
-            <div class="pp-rows">
-              {
-                BUILD_STEPS.map((s, i) => (
-                  <div class:list={["pp-row", "pp-row2", s.ask && "pa-ask"]}>
-                    <span class="pp-ic pa-n">{i + 1}</span>
-                    <div class="pp-row-l">
-                      <b>{s.title}</b>
-                      <span>{s.sub}</span>
-                    </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Invoice workflow</b></div>
+          <ol class="fg-tl">
+            {
+              BUILD_STEPS.map((s) => (
+                <li class:list={[s.ask && "on"]}>
+                  <div>
+                    <b>{s.title}</b>
+                    <span>{s.sub}</span>
                   </div>
-                ))
-              }
-            </div>
-            <div class="pa-foot">
-              <span>Tested on 3 invoices</span>
-              <div class="acts"><span class="b1">Turn on automation</span></div>
-            </div>
-          </div>
+                </li>
+              ))
+            }
+          </ol>
+          <div class="fg-act"><span class="fg-btn">Turn on automation</span></div>
         </div>
       </div>
 
@@ -112,47 +93,37 @@ const checkB = icon("check", 12);
         aria-labelledby="pa-stage-tab-run"
         data-stage-pane="run"
       >
-        <div class="sx-feat pa-trg-w">
-          <div class="card trg pa-trg">
-            <div class="trh"><b>Triggers</b><span>Procure to pay</span></div>
-            <div class="trw">
-              <span class="tic" set:html={icon("schedules", 13)} />
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Triggers</b></div>
+          <div class="fg-rows">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("schedules", 14)} />
               <div><b>Every Friday · 09:00</b><span>Prepare weekly payment batch</span></div>
             </div>
-            <div class="trw">
-              <span class="tic" set:html={icon("mail", 13)} />
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("mail", 14)} />
               <div><b>New supplier invoice arrives</b><span>Orders inbox</span></div>
             </div>
-            <div class="trw">
-              <span class="tic"><img src="/logos/apps/slack.svg" width="13" height="13" alt="" /></span>
+            <div class="fg-row">
+              <span class="fg-ic sq"><img src="/logos/apps/slack.svg" width="14" height="14" alt="" /></span>
               <div><b>Purchase order approved in #finance</b><span>Slack</span></div>
-            </div>
-            <div class="pa-trg-foot">
-              <span>Runs latest version</span>
-              <div class="acts"><span class="b2">Run now</span></div>
             </div>
           </div>
         </div>
-        <div class="ncard pa-card pa-runs">
-          <div class="ch2"><b>Recent runs</b><span>Last 24 hours</span></div>
-          <div class="apb">
-            <div class="pp-rows">
-              {
-                RECENT_RUNS.map((r) => (
-                  <div class="pp-row pp-row2">
-                    <div class="pp-row-l">
-                      <b>{r.title}</b>
-                      <span>{r.sub}</span>
-                    </div>
-                    {r.waiting ? (
-                      <span class="pp-tag y">{r.state}</span>
-                    ) : (
-                      <span class="pa-done">{r.state}</span>
-                    )}
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Recent runs</b></div>
+          <div class="fg-rows">
+            {
+              RECENT_RUNS.map((r) => (
+                <div class="fg-row">
+                  <div>
+                    <b>{r.title}</b>
+                    <span>{r.sub}</span>
                   </div>
-                ))
-              }
-            </div>
+                  {r.waiting && <span class="fg-pill fg-end">{r.state}</span>}
+                </div>
+              ))
+            }
           </div>
         </div>
       </div>
@@ -165,56 +136,40 @@ const checkB = icon("check", 12);
         aria-labelledby="pa-stage-tab-maintain"
         data-stage-pane="maintain"
       >
-        <div class="ncard pa-card">
-          <div class="ch2"><b>Builder found a failure</b><span>Today, 09:14</span></div>
-          <div class="apb">
-            <div class="pp-rows pa-trace">
-              <div class="pp-row">
-                <b><span class="pp-ck" set:html={check} />New supplier invoice arrives</b>
-                <span>Orders inbox</span>
-              </div>
-              <div class="pp-row">
-                <b><span class="pa-x" set:html={icon("cross", 10)} />Read PDF and verify PO totals</b>
-                <span>Checks line items and tax</span>
-              </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><span class="fg-ic ink" set:html={agentaMark(13, 11)} /><b>Maintained by our AI Builder</b></div>
+          <ol class="fg-tl spread">
+            <li class="on">
+              <div><b>Fixed invoice intake after a supplier changed its PDF</b><span>Today · You approved the fix</span></div>
+              <em class="fg-pill fg-end">v14</em>
+            </li>
+            <li>
+              <div><b>Switched to Claude Sonnet</b><span>Last week · 78% lower cost</span></div>
+              <em class="fg-pill fg-end">v13</em>
+            </li>
+            <li>
+              <div><b>Finance now signs off above 3%</b><span>2 weeks ago · Changed in one sentence</span></div>
+              <em class="fg-pill fg-end">v12</em>
+            </li>
+          </ol>
+        </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Cheaper model check</b></div>
+          <div class="fg-meter">
+            <div>
+              <span class="fg-lbl"><Mark name="claude" size={14} />Claude Opus</span>
+              <b>$0.14 per run</b>
+              <i style="width:100%"></i>
             </div>
-            <div class="pp-err">
-              <b><i></i>Invoice intake failed</b>
-              <span>Acme Supply moved the PO number from page 1 to page 2.</span>
-            </div>
-            <div class="pa-fix">
-              <b><Fragment set:html={check} />Proposed fix</b>
-              <span>Scan all pages for PO numbers before matching totals.</span>
-            </div>
-            <div class="acts pa-acts">
-              <span class="b1"><Fragment set:html={checkB} />Approve fix &amp; retest</span>
-              <span class="b2">View trace</span>
+            <div class="on">
+              <span class="fg-lbl"><Mark name="claude" size={14} />Claude Sonnet</span>
+              <b>$0.03 per run</b>
+              <i style="width:22%"></i>
             </div>
           </div>
-        </div>
-        <div class="ncard pa-card">
-          <div class="ch2"><b>Cheaper model check</b><span>3 recent runs replayed</span></div>
-          <div class="apb">
-            <div class="pa-cost">
-              <div>
-                <b><Mark name="claude" size={14} />Claude Opus (current)</b>
-                <strong>$0.14<em> per run</em></strong>
-                <span class="pa-cost-bar" aria-hidden="true"><i style="width:100%"></i></span>
-                <span class="pa-cost-runs" aria-hidden="true">{[0, 1, 2].map(() => <i set:html={check} />)}</span>
-                <span>3 of 3 matched</span>
-              </div>
-              <div class="on">
-                <b><Mark name="claude" size={14} />Claude Sonnet</b>
-                <strong>$0.03<em> per run</em></strong>
-                <span class="pa-cost-bar" aria-hidden="true"><i style="width:22%"></i></span>
-                <span class="pa-cost-runs" aria-hidden="true">{[0, 1, 2].map(() => <i set:html={check} />)}</span>
-                <span><em class="pp-good">78% lower</em> · 3 of 3 matched</span>
-              </div>
-            </div>
-            <div class="acts pa-acts">
-              <span class="b1">Switch to Sonnet</span>
-              <span class="b2">Keep Opus</span>
-            </div>
+          <div class="fg-act">
+            <span class="fg-lbl">3 of 3 past runs matched</span>
+            <span class="fg-btn">Switch to Sonnet</span>
           </div>
         </div>
       </div>

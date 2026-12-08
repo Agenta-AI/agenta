@@ -20,7 +20,8 @@
 .mail { padding:10px 12px; border-radius:9px; background:var(--lp-surface-2); box-shadow:var(--lp-line) 0px 0px 0px 1px inset; color:var(--lp-text-2); }
 .acts { display:flex; gap:6px; }
 .acts span { height:28px; padding:0px 11px; border-radius:7px; display:inline-flex; align-items:center; font-size:12px; font-weight:500; }
-.acts .b1 { background:var(--yellow-400); box-shadow:var(--yellow-border) 0px 0px 0px 1px inset; color:var(--ink-900);}
+/* drawn primary action inside a figure: dark, as in the figure kit (styles/figures.css). Real CTAs stay yellow. */
+.acts .b1 { background:var(--lp-ink-bg); box-shadow:none; color:var(--lp-surface);}
 .acts .b2 { background:var(--lp-surface); box-shadow:var(--lp-line) 0px 0px 0px 1px inset; }
 .acts .b3 { color:var(--lp-mut); }
 .ch2 { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; border-bottom:1px solid var(--lp-line-soft); }

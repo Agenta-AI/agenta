@@ -6,19 +6,16 @@
 // first board shows.
 import Badge from "../../Badge.astro";
 import CategoryFilter from "../../CategoryFilter.tsx";
-import { icon } from "./icons";
 import { PROCESSES } from "../../../lib/productAutomations";
 
 const names = PROCESSES.map((p) => p.name);
 const css = names
   .map(
     (n) =>
-      `#pa-proc[data-filter=${JSON.stringify(n)}] > .pp-sys:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
-      `@media (max-width:860px){#pa-proc[data-filter=${JSON.stringify(n)}] > .pp-sys:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+      `#pa-proc[data-filter=${JSON.stringify(n)}] > .pa-proc-b:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#pa-proc[data-filter=${JSON.stringify(n)}] > .pa-proc-b:not([data-category=${JSON.stringify(n)}]){display:none}}`,
   )
   .join("\n");
-const pad = (i: number) => String(i + 1).padStart(2, "0");
-const clock = icon("schedules", 13);
 ---
 
 <section class="nsec pa-cases" data-screen-label="Use cases">
@@ -42,32 +39,22 @@ const clock = icon("schedules", 13);
     {
       PROCESSES.map((p, i) => (
         <div
-          class="ncard pp-sys"
+          class="fg fg-tray pa-proc-b"
           data-category={p.name}
           role="tabpanel"
           id={`pa-proc-panel-${i}`}
           aria-labelledby={`pa-proc-tab-${i}`}
         >
-          <div class="pp-sys-h">
-            <div class="pa-sys-t">
-              <h3>{p.name}</h3>
-              <span class="pp-sys-sub">{p.sub}</span>
-            </div>
-            <span class="pa-starts">
-              <Fragment set:html={clock} />
-              {p.starts}
-            </span>
+          <div class="fg-tray-h">
+            <h3>{p.name}</h3>
+            <span class="fg-lbl">{p.starts}</span>
           </div>
-          <ol class="pp-sys-g">
-            {p.steps.map((s, j) => (
-              <li>
-                <div class="pp-sys-n">
-                  <span>{pad(j)}</span>
-                  {s.approval && <span class="wt"><i />Approval</span>}
-                </div>
+          <ol class="fg-flow">
+            {p.steps.map((s) => (
+              <li class="fg-card">
                 <b>{s.name}</b>
                 <p>{s.desc}</p>
-                <span class="pp-sys-w">{s.when}</span>
+                {s.approval && <span class="fg-pill">Asks for approval</span>}
               </li>
             ))}
           </ol>

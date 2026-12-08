@@ -17,8 +17,6 @@ const css = tabs
       `#pa-ex[data-filter=${JSON.stringify(n)}] > .pa-ex-p:not([data-category=${JSON.stringify(n)}]){visibility:hidden}`,
   )
   .join("\n");
-const arrow = icon("arrow", 12);
-const check = icon("check", 11);
 const inputs = [
   ["sheet", "Price list"],
   ["mail", "Past vendor email"],
@@ -44,9 +42,10 @@ const inputs = [
           one sentence.
         </p>
       </div>
-      <div class="pp-vis pa-plain">
-        <div class="ncard">
-          <div class="ch2"><b>Rule-based node graph</b><span class="pa-bad">18 nodes · 1 failed</span></div>
+      <div class="pp-vis">
+        <div class="fg pa-side">
+          <div class="fg-card pa-side-a" aria-hidden="true">
+            <div class="fg-h"><b>Node workflow</b></div>
           <svg class="pa-graph" viewBox="0 0 440 96" role="img" aria-label="Tangled node workflow failing on a branch">
             <g class="l">
               <path d="M60 48H84"></path>
@@ -64,20 +63,21 @@ const inputs = [
               <rect x="244" y="62" width="56" height="26" rx="7"></rect><text x="272" y="78.5">Retry</text>
             </g>
             <g class="n fail">
-              <rect x="244" y="35" width="56" height="26" rx="7"></rect><text x="272" y="51.5">Failed</text>
+              <rect x="244" y="35" width="56" height="26" rx="7"></rect><text x="272" y="51.5">Filter</text>
             </g>
             <g class="n ghost">
-              <rect x="332" y="35" width="104" height="26" rx="7"></rect><text x="384" y="51.5">Never reached</text>
+              <rect x="332" y="35" width="104" height="26" rx="7"></rect><text x="384" y="51.5">Update record</text>
             </g>
           </svg>
-        </div>
-        <div class="ncard pp-vs on">
-          <div class="ch2"><b>Agenta instructions</b><span>Edited in 10 seconds</span></div>
-          <ol class="pa-inst">
-            <li>1. Match each invoice line against the purchase order.</li>
-            <li class="on">2. Ask Finance in Slack if total differs by <del>5%</del> <strong>3%</strong>.</li>
-            <li>3. Post approved bills to Xero.</li>
-          </ol>
+          </div>
+          <div class="fg-card lift">
+            <div class="fg-h"><b>Instructions</b></div>
+            <ol class="fg-text">
+              <li>Match each invoice line against the purchase order.</li>
+              <li>Ask Finance in Slack if the total differs by <del>5%</del> <span class="fg-pill ink">3%</span>.</li>
+              <li>Post approved bills to Xero.</li>
+            </ol>
+          </div>
         </div>
       </div>
     </div>
@@ -109,12 +109,9 @@ const inputs = [
         <span class="pa-hub-ln pa-hub-ln-mob" aria-hidden="true"></span>
         <span class="pa-hub-core" set:html={agentaMark(22, 18)} />
         <span class="pa-hub-ln" aria-hidden="true"></span>
-        <div class="ncard pa-hub-out">
-          <div class="apb">
-            <b><span class="pp-ck" set:html={check} />+$420 freight matched</b>
-            <p>Matches rush shipping approved in Tuesday's vendor email.</p>
-            <span class="pa-hub-foot">Evidence attached for Finance</span>
-          </div>
+        <div class="fg fg-card fg-kv pa-hub-out">
+          <div><span class="fg-lbl">Decision</span><p>+$420 freight matched</p></div>
+          <div><span class="fg-lbl">Why</span><p>Matches rush shipping approved in Tuesday's vendor email.</p></div>
         </div>
       </div>
     </div>
@@ -141,43 +138,31 @@ const inputs = [
           {
             FLOW_EXAMPLES.map((ex, i) => (
               <div
-                class="pa-ex-p"
+                class="fg pa-ex-p"
                 data-category={ex.tab}
                 role="tabpanel"
                 id={`pa-ex-panel-${i}`}
                 aria-labelledby={`pa-ex-tab-${i}`}
               >
-                <div class="ncard pp-vs">
-                  <div class="ch2">
-                    <b>Rule-based workflow</b>
-                    <span class="pp-tag bad">{ex.rule.status}</span>
-                  </div>
-                  <div class="pp-steps">
-                    {ex.rule.steps.map((s, j) => (
-                      <Fragment>
-                        {j > 0 && <span class="pp-arr" set:html={arrow} />}
-                        <div class:list={["pp-step", s.tone]}>
-                          <b>{s.title}</b>
-                          <span>{s.sub}</span>
-                        </div>
-                      </Fragment>
+                <div class="pa-vs-r">
+                  <span class="fg-lbl">Rule-based workflow · {ex.rule.status}</span>
+                  <div class="fg-flow sm">
+                    {ex.rule.steps.map((s) => (
+                      <div class:list={["fg-card", s.tone === "stop" && "fg-alert", s.tone === "ghost" && "ghost"]}>
+                        <b>{s.title}</b>
+                        <span>{s.sub}</span>
+                      </div>
                     ))}
                   </div>
                 </div>
-                <div class="ncard pp-vs on">
-                  <div class="ch2">
-                    <b>Agenta automation</b>
-                    <span class="pp-tag ok">{ex.agent.status}</span>
-                  </div>
-                  <div class="pp-steps">
-                    {ex.agent.steps.map((s, j) => (
-                      <Fragment>
-                        {j > 0 && <span class="pp-arr" set:html={arrow} />}
-                        <div class:list={["pp-step", s.tone]}>
-                          <b>{s.title}</b>
-                          <span>{s.sub}</span>
-                        </div>
-                      </Fragment>
+                <div class="pa-vs-r on">
+                  <span class="fg-lbl">Agenta automation · {ex.agent.status}</span>
+                  <div class="fg-flow sm">
+                    {ex.agent.steps.map((s) => (
+                      <div class:list={["fg-card", s.tone === "stop" && "fg-alert", s.tone === "ghost" && "ghost"]}>
+                        <b>{s.title}</b>
+                        <span>{s.sub}</span>
+                      </div>
                     ))}
                   </div>
                 </div>
