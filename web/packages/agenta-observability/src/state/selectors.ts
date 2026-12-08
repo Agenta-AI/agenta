@@ -134,6 +134,64 @@ export const getSpanDisplayOutputs = (span?: TraceSpanNode): unknown => {
     return meaningful ? own : getTraceOutputs(span)
 }
 
+// Model info -------------------------------------------------------------------
+/** The model a span ran, with its provider, agent harness id and thinking level when known. */
+export interface SpanModelInfo {
+    model: string
+    provider: string | null
+    /** The raw harness id (`pi_core`, `claude`, `codex`, or `pi` from the runner's agent span). */
+    harness: string | null
+    /** The stored reasoning effort, for example `high`. */
+    thinking: string | null
+}
+
+const readText = (value: unknown, ...path: string[]): string | null => {
+    let node = value
+    for (const key of path) {
+        if (!node || typeof node !== "object") return null
+        node = (node as Record<string, unknown>)[key]
+    }
+    return typeof node === "string" && node.trim() ? node : null
+}
+
+// The runner stamps the harness as `gen_ai.agent.name` on the nested `invoke_agent` span; the
+// workflow root's own config stopped carrying `agent.harness`.
+const agentNameBelow = (span: TraceSpanNode): string | null => {
+    for (const child of childSpans(span)) {
+        const name =
+            (child.span_type === "agent"
+                ? readText(child.attributes, "gen_ai", "agent", "name")
+                : null) ?? agentNameBelow(child)
+        if (name) return name
+    }
+    return null
+}
+
+/**
+ * The span's model info, or null when the span has no model. Reads the LLM call
+ * (`ag.meta.request.model`, provider `ag.meta.system`), then the agent workflow root
+ * (`ag.data.parameters.agent.llm`), then a prompt app (`ag.meta.configuration.model`).
+ */
+export const getSpanModelInfo = (span?: TraceSpanNode): SpanModelInfo | null => {
+    const ag = getAg(span)
+    if (!span || !ag) return null
+    const parameters = ag.data?.parameters
+    const model =
+        readText(ag.meta, "request", "model") ??
+        readText(parameters, "agent", "llm", "model") ??
+        readText(ag.meta, "configuration", "model")
+    if (!model) return null
+    return {
+        model,
+        provider: readText(ag.meta, "system") ?? readText(parameters, "agent", "llm", "provider"),
+        harness:
+            readText(parameters, "agent", "harness", "kind") ??
+            readText(span.attributes, "gen_ai", "agent", "name") ??
+            agentNameBelow(span),
+        thinking: readText(parameters, "agent", "llm", "extras", "reasoning_effort"),
+    }
+}
+
 // General attribute helpers ----------------------------------------------------
 const getAgMetaConfiguration = (span?: TraceSpanNode) => getAg(span)?.meta?.configuration ?? null
 

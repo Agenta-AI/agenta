@@ -57,6 +57,14 @@ const render = async (node: React.ReactNode) => {
     })
 }
 
+// Opens a Radix hover card: a mouse pointer entering the trigger, then the 300ms open delay.
+const hover = async (trigger: HTMLElement) => {
+    await act(async () => {
+        trigger.dispatchEvent(new MouseEvent("pointerover", {bubbles: true}))
+        await new Promise((resolve) => setTimeout(resolve, 400))
+    })
+}
+
 beforeEach(() => {
     harness.links = {}
     configureTraceDrawerReferences({AnnotationResultRow: null})
@@ -68,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
     act(() => root.unmount())
     host.remove()
+    document.body.innerHTML = ""
 })
 
 describe("trace side panel", () => {
@@ -260,7 +269,7 @@ describe("span metrics grid", () => {
         expect(text).toContain("$0.0421")
     })
 
-    it("shows a cache token breakdown with the shared breakdown list", async () => {
+    it("shows the short token total and the cache breakdown in its hover card", async () => {
         await render(
             <SpanMetricsGrid
                 span={span({
@@ -282,8 +291,107 @@ describe("span metrics grid", () => {
                 })}
             />,
         )
-        const text = host.textContent ?? ""
-        expect(text).toContain("Cache read")
-        expect(text).toContain("Output")
+        const trigger = host.querySelector('[data-testid="span-tokens"]') as HTMLElement
+        expect(trigger.textContent).toBe("1.4K")
+        expect(host.textContent).not.toContain("Cache read")
+
+        await hover(trigger)
+        const card = document.body.textContent ?? ""
+        expect(card).toContain("Cache read")
+        expect(card).toContain("Output")
+    })
+
+    it("lays the cells out as Type, Status, Model, Tokens, Latency, Cost, Start, End", async () => {
+        await render(
+            <SpanMetricsGrid
+                span={span({
+                    attributes: {
+                        ag: {
+                            meta: {request: {model: "gpt-6.1-sol"}, system: "openai"},
+                            metrics: {
+                                duration: {cumulative: 2000},
+                                tokens: {incremental: {total: 1234}},
+                                costs: {incremental: {total: 0.0421}},
+                            },
+                        },
+                    },
+                })}
+            />,
+        )
+        const labels = [...host.querySelectorAll("dt")].map((dt) => dt.textContent)
+        expect(labels).toEqual([
+            "Type",
+            "Status",
+            "Model",
+            "Tokens",
+            "Latency",
+            "Cost",
+            "Start",
+            "End",
+        ])
+    })
+
+    it("shows the model of an LLM span with only the rows it has in its hover card", async () => {
+        await render(
+            <SpanMetricsGrid
+                span={span({
+                    attributes: {
+                        ag: {
+                            meta: {request: {model: "gpt-6.1-sol"}, system: "openai"},
+                            metrics: {duration: {cumulative: 2000}},
+                        },
+                    },
+                })}
+            />,
+        )
+        const trigger = host.querySelector('[data-testid="span-model"]') as HTMLElement
+        expect(trigger.textContent).toBe("gpt-6.1-sol")
+        expect(trigger.className).toContain("truncate")
+
+        await hover(trigger)
+        const card = document.querySelector('[data-testid="span-model-details"]') as HTMLElement
+        expect(card.textContent).toContain("Model")
+        expect(card.textContent).toContain("Provideropenai")
+        expect(card.textContent).not.toContain("Harness")
+        expect(card.textContent).not.toContain("Thinking")
+    })
+
+    it("shows provider, harness by its settings name and thinking for an agent root span", async () => {
+        await render(
+            <SpanMetricsGrid
+                span={span({
+                    span_type: "workflow",
+                    attributes: {
+                        ag: {
+                            data: {
+                                parameters: {
+                                    agent: {
+                                        harness: {kind: "claude"},
+                                        llm: {
+                                            model: "opus",
+                                            provider: "anthropic",
+                                            extras: {reasoning_effort: "high"},
+                                        },
+                                    },
+                                },
+                            },
+                            metrics: {duration: {cumulative: 2000}},
+                        },
+                    },
+                })}
+            />,
+        )
+        await hover(host.querySelector('[data-testid="span-model"]') as HTMLElement)
+        const card = document.querySelector('[data-testid="span-model-details"]') as HTMLElement
+        expect(card.textContent).toContain("opus")
+        expect(card.textContent).toContain("Provideranthropic")
+        expect(card.textContent).toContain("HarnessClaude Code")
+        expect(card.textContent).toContain("Thinkinghigh")
+    })
+
+    it("draws no model cell for a tool span", async () => {
+        await render(<SpanMetricsGrid span={span({span_type: "tool", span_name: "Write"})} />)
+        expect(host.querySelector('[data-testid="span-model"]')).toBeNull()
+        expect(host.textContent).not.toContain("Model")
     })
 })

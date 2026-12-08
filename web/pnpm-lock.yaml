@@ -1376,6 +1376,9 @@ importers:
       '@agenta/entities':
         specifier: workspace:../agenta-entities
         version: link:../agenta-entities
+      '@agenta/entity-ui':
+        specifier: workspace:../agenta-entity-ui
+        version: link:../agenta-entity-ui
       '@agenta/i18n':
         specifier: workspace:../agenta-i18n
         version: link:../agenta-i18n
