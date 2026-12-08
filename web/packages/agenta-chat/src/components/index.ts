@@ -60,8 +60,6 @@ export {ConnectionFocusProvider, type ConnectionFocusProviderProps} from "./Conn
 export {default as QueuedMessagesDock, type QueuedMessagesDockProps} from "./QueuedMessagesDock"
 export {ChildUpdateNotice} from "./ChildUpdateNotice"
 export {RESULT_PILL_CLASS, ResultMention} from "./ChangeResultRow"
-export {AgentMark, CARD_ACTIONS, CARD_FOOTER} from "./changeParts"
-export {ApprovalHeader} from "./ChangeSections"
 export {ResultMentionsProvider} from "./resultMentions"
 export {
     default as ChatMarkdown,

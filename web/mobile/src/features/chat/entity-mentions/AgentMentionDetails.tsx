@@ -31,7 +31,6 @@ export const AgentMentionDetails = ({
                           state: "ready",
                           name: agent.name || agent.slug || fallbackName,
                           description: agent.description,
-                          updatedAt: (agent as {updated_at?: string | null}).updated_at,
                       }
                     : query.isError || !query.isPending
                       ? {state: "error"}

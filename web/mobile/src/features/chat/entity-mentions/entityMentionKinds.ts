@@ -10,13 +10,6 @@ export const ENTITY_ICONS: Record<EntityKind, Icon> = {
     session: Chats,
 }
 
-export const ENTITY_KIND_KEYS = {
-    agent: "chat.mobileTurn.entityAgent",
-    skill: "chat.mobileTurn.entitySkill",
-    automation: "chat.mobileTurn.entityAutomation",
-    session: "chat.mobileTurn.entitySession",
-} as const satisfies Record<EntityKind, string>
-
 export const ENTITY_OPEN_KEYS = {
     agent: "chat.mobileTurn.entityOpenAgent",
     skill: "chat.mobileTurn.entityOpenSkill",
@@ -32,7 +25,4 @@ export type EntityMentionDetails =
           state: "ready"
           name: string
           description?: string | null
-          /** The footer's fact ("Used by 3 agents", "Paused"); the kind when absent. */
-          meta?: string
-          updatedAt?: string | null
       }

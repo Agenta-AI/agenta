@@ -15,18 +15,11 @@
     "childSessionFailed": "失败",
     "childSessionStopped": "已停止",
     "childSessionOpen": "打开 {{name}}",
-    "entityAgent": "智能体",
-    "entitySkill": "技能",
-    "entityAutomation": "自动化",
-    "entitySession": "会话",
     "entityOpenAgent": "打开智能体",
     "entityOpenSkill": "打开技能",
     "entityOpenAutomation": "打开自动化",
     "entityOpenSession": "打开会话",
     "entityDetailsFailed": "无法加载详情",
-    "entityAutomationOn": "已启用",
-    "entityAutomationPaused": "已暂停",
-    "entityUsedBy_other": "{{count}} 个智能体在用",
     "childSessionUnavailable": "无法加载此会话",
     "entityNoDescription": "无描述"
 }

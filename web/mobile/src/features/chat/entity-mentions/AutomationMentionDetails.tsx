@@ -1,8 +1,6 @@
 import type {ReactNode} from "react"
 
 import {useAutomations} from "@agenta/automation-ui"
-import {useT} from "@agenta/i18n"
-import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 
 import {EntityMentionCard} from "./EntityMentionCard"
 
@@ -18,7 +16,6 @@ export const AutomationMentionDetails = ({
     fallbackName: string
     onOpen: () => void
 }) => {
-    const t = useT(chatMobileTurnCatalog)
     const {automations, isLoading} = useAutomations()
     const automation = automations.find((candidate) => candidate.id === automationId)
     return (
@@ -33,10 +30,6 @@ export const AutomationMentionDetails = ({
                           state: "ready",
                           name: automation.name || fallbackName,
                           description: automation.description,
-                          meta: automation.isActive
-                              ? t("chat.mobileTurn.entityAutomationOn")
-                              : t("chat.mobileTurn.entityAutomationPaused"),
-                          updatedAt: automation.updatedAt,
                       }
                     : isLoading
                       ? {state: "loading"}

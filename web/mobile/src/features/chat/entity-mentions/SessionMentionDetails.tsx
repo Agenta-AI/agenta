@@ -36,7 +36,6 @@ export const SessionMentionDetails = ({
                           state: "ready",
                           name: session.name?.trim() || tStatus("sessions.status.untitledSession"),
                           description: session.description,
-                          updatedAt: session.updated_at,
                       }
                     : header.isPending
                       ? {state: "loading"}

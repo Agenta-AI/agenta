@@ -2,11 +2,10 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
-import {timeAgo} from "@agenta/shared/utils"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
 
 import type {EntityKind} from "./entityLink"
-import {ENTITY_KIND_KEYS, ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
+import {ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
 
 /** An entity chip's hover card, laid out like the entity's card in the grid views. */
 export const EntityMentionCard = ({
@@ -26,7 +25,6 @@ export const EntityMentionCard = ({
 }) => {
     const t = useT(chatMobileTurnCatalog)
     const ready = details.state === "ready" ? details : null
-    const updated = ready?.updatedAt ? Date.parse(ready.updatedAt) : NaN
     return (
         <div className="flex min-w-0 flex-col gap-2 p-4" aria-busy={details.state === "loading"}>
             <span className="flex min-w-0 items-center justify-between gap-2">
@@ -34,6 +32,7 @@ export const EntityMentionCard = ({
                 {/* A missing entity has no page to open. */}
                 {details.state === "error" ? null : (
                     <Button
+                        variant="ghost"
                         size="compact"
                         onClick={onOpen}
                         disabled={details.state === "loading"}
@@ -49,7 +48,6 @@ export const EntityMentionCard = ({
                         <SkeletonBlock className="h-3 w-full" />
                         <SkeletonBlock className="h-3 w-2/3" />
                     </span>
-                    <SkeletonBlock className="mt-1 h-3 w-20" />
                 </>
             ) : (
                 <>
@@ -63,14 +61,6 @@ export const EntityMentionCard = ({
                         {ready
                             ? ready.description || t("chat.mobileTurn.entityNoDescription")
                             : t("chat.mobileTurn.entityDetailsFailed")}
-                    </span>
-                    <span className="mt-auto flex min-w-0 items-center gap-2 pt-1 text-meta text-muted-foreground">
-                        <span className="min-w-0 truncate">
-                            {ready?.meta || t(ENTITY_KIND_KEYS[kind])}
-                        </span>
-                        {Number.isFinite(updated) ? (
-                            <span className="ml-auto shrink-0">{timeAgo(updated)}</span>
-                        ) : null}
                     </span>
                 </>
             )}
