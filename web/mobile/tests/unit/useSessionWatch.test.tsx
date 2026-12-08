@@ -232,14 +232,23 @@ describe("useSessionWatch and the agent sidebar", () => {
         expect(invalidated(agentPinnedKey)).toBe(true)
     })
 
-    it("re-reads an older agent sidebar list on connect, and leaves a fresh one alone", async () => {
+    it("leaves an agent sidebar list read moments ago alone on the first connect", async () => {
         client.setQueryData(agentPinnedKey, {sessions: []})
         await act(async () => vi.advanceTimersByTime(1_000))
-        FakeEventSource.last?.emit("ready")
-        expect(invalidated(agentPinnedKey)).toBe(false)
 
-        await act(async () => vi.advanceTimersByTime(3_000))
         FakeEventSource.last?.emit("ready")
+
+        expect(invalidated(agentPinnedKey)).toBe(false)
+    })
+
+    it("re-reads an older agent sidebar list on the first connect", async () => {
+        client.setQueryData(agentPinnedKey, {sessions: []})
+        // Before the FIRST `ready`: a later one runs the lifecycle path instead, which would pass
+        // without the on-connect invalidation this case is here for.
+        await act(async () => vi.advanceTimersByTime(3_000))
+
+        FakeEventSource.last?.emit("ready")
+
         expect(invalidated(agentPinnedKey)).toBe(true)
     })
 })
