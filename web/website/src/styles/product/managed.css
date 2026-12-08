@@ -14,10 +14,8 @@
   color: var(--lp-text);
 }
 .pm .pm-cap {
-  font: 500 10.5px / 14px var(--font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--lp-dim);
+  font: 400 13px / 18px var(--font-sans);
+  color: color-mix(in srgb, var(--lp-text) 50%, transparent);
 }
 
 /* The ring: a dashed boundary; its parts sit on the top and bottom edges. */
@@ -90,14 +88,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.pm .pm-core-cap::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
 }
 .pm .pm-core-g {
   display: flex;
@@ -1284,5 +1274,125 @@
   }
   .pm .pm-col .fg-reach-g > [aria-hidden] {
     display: none;
+  }
+}
+
+/* ── hero inspector, drawn with the figure kit (styles/figures.css) ── */
+.pm .pm-pane-tx .fg-pill {
+  margin-bottom: 4px;
+}
+.pm .pm-cfg {
+  align-items: stretch;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.pm .pm-cfg > .fg-card {
+  padding: 16px 18px;
+}
+.pm .pm-cfg .pm-under {
+  align-self: flex-start;
+  background: var(--lp-surface);
+}
+.pm .pm-kv2 .fg-row {
+  gap: 14px;
+}
+.pm .pm-kv2 .fg-lbl,
+.pm .pm-kv2 .fg-row > code:first-child:not(:last-child) {
+  flex: none;
+  min-width: 92px;
+}
+.pm .pm-kv2 .fg-row > code:first-child:not(:last-child) {
+  min-width: 0;
+}
+.pm .pm-cfg code.fg-code {
+  padding: 0;
+  background: none;
+}
+.pm .pm-flow2 > .fg-card {
+  padding: 12px 14px;
+}
+.pm .pm-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pm .pm-pills .fg-pill {
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: var(--fg-ring);
+}
+.pm .pm-pills .fg-pill.ink {
+  background: var(--lp-ink-bg);
+  box-shadow: none;
+}
+.pm .pm-cfg > .pm-list2 {
+  padding: 8px;
+}
+.pm .pm-list2 .fg-li {
+  min-height: 44px;
+}
+.pm .pm-tree2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+.pm .pm-tree2 .fg-card {
+  padding: 10px 16px;
+  text-align: center;
+}
+.pm .pm-tree2 > div:last-child {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+/* one line down from the lead, one across to both subagents */
+.pm .pm-tree2 > div:last-child::before {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: -14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--lp-text) 26%, transparent);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+}
+.pm .pm-tree2 > div:last-child::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -28px;
+  height: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--lp-text) 26%, transparent);
+}
+.pm .pm-cfg .fg-tl {
+  gap: 10px;
+}
+.pm .pm-cfg .fg-tl > li > div {
+  flex: 1;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pm .pm-cfg .fg-tl > li::before {
+  top: 4px;
+}
+.pm .pm-cfg .fg-tl span {
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 860px) {
+  .pm .pm-kv2 .fg-lbl {
+    min-width: 64px;
+  }
+  .pm .pm-cfg code.fg-code {
+    font-size: 12px;
   }
 }

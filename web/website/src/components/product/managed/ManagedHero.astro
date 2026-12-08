@@ -27,6 +27,8 @@ const arrow = icon("arrow", 12);
 const check = icon("check", 12);
 const on = (n: DiagramNode) => n.id === DEFAULT_NODE;
 const defaultLayer = all.find(on)?.layer ?? "runtime";
+// Mono is for real code only: a path, a file name, a skill folder.
+const isCode = (key: string, text: string) => !/\s/.test(text) && (/[\/.]/.test(text) || key === "");
 ---
 
 <ProductHero
@@ -101,14 +103,12 @@ const defaultLayer = all.find(on)?.layer ?? "runtime";
       </div>
     </div>
 
-    <div class="pm-insp ncard" role="region" aria-label="Selected part" aria-live="polite">
+    <div class="pm-insp ncard fg" role="region" aria-label="Selected part" aria-live="polite">
       {
         all.map((n) => (
           <div class:list={["pm-pane", on(n) && "on"]} data-pane={n.id}>
             <div class="pm-pane-tx">
-              <span class:list={["pp-tag", n.layer === "agent" && "y"]}>
-                {n.layer === "agent" ? "Your agent" : LAYER_LABELS.runtime}
-              </span>
+              <span class="fg-pill">{n.layer === "agent" ? "Your agent" : LAYER_LABELS.runtime}</span>
               <h3>{n.label}</h3>
               <p set:html={withCode(n.line)} />
               {n.link && (
@@ -120,91 +120,85 @@ const defaultLayer = all.find(on)?.layer ?? "runtime";
             </div>
             <div class="pm-cfg">
               {n.config.kind === "kv" && (
-                <div class="pm-kv">
-                  {n.config.rows.map(([k, v]) => (
-                    <div>
-                      {k && <span>{k}</span>}
-                      <b>{v}</b>
-                    </div>
-                  ))}
-                  {n.config.tag && <span class="pp-tag">{n.config.tag}</span>}
-                </div>
-              )}
-              {n.config.kind === "timeline" && (
-                <ol class="pm-tl">
-                  {n.config.rows.map(([t, label], i, rows) => (
-                    <li class:list={[i === rows.length - 1 && "ok"]}>
-                      <span>{t}</span>
-                      <b>{label}</b>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {n.config.kind === "flow" && (
-                <div class="pm-flow-w">
-                  <div class="pp-flow pm-flow">
-                    {n.config.steps.map((s, i) => (
-                      <Fragment>
-                        {i > 0 && (
-                          <span class="pm-via">
-                            {n.config.kind === "flow" && n.config.via && <em>{n.config.via}</em>}
-                            <span class="pp-flow-ln" aria-hidden="true" />
-                          </span>
-                        )}
-                        <div class:list={["pp-node", i === n.config.steps.length - 1 && n.config.steps.length === 2 && "iso"]}>
-                          <b>{s.title}</b>
-                          {s.sub && <span>{s.sub}</span>}
-                        </div>
-                      </Fragment>
+                <Fragment>
+                  <div class="fg-card lift fg-rows pm-kv2">
+                    {n.config.rows.map(([k, v]) => (
+                      <div class="fg-row">
+                        {k && (isCode("k", k) ? <code class="fg-code">{k}</code> : <span class="fg-lbl">{k}</span>)}
+                        {isCode(k, v) ? <code class="fg-code">{v}</code> : <b>{v}</b>}
+                      </div>
                     ))}
                   </div>
-                  {n.config.tag && <span class="pp-tag ok">{n.config.tag}</span>}
+                  {n.config.tag && <span class="fg-pill pm-under">{n.config.tag}</span>}
+                </Fragment>
+              )}
+              {n.config.kind === "timeline" && (
+                <div class="fg-card lift">
+                  <ol class="fg-tl">
+                    {n.config.rows.map(([t, label], i, rows) => (
+                      <li class:list={[i === rows.length - 1 && "on"]}>
+                        <div>
+                          <b>{label}</b>
+                          <span>{t}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               )}
-              {n.config.kind === "tree" && (
-                <div class="pm-tree">
-                  <div class="pp-node hl">
-                    <b>{n.config.lead}</b>
-                  </div>
-                  <div class="pm-tree-subs">
-                    {n.config.subs.map((s) => (
-                      <div class="pp-node">
-                        <b>{s}</b>
+              {n.config.kind === "flow" && (
+                <Fragment>
+                  <div class="fg-flow sm pm-flow2">
+                    {n.config.steps.map((s, i, steps) => (
+                      <div class:list={["fg-card", i === steps.length - 1 && "lift"]}>
+                        <b>{s.title}</b>
+                        {s.sub && <span>{s.sub}</span>}
                       </div>
+                    ))}
+                  </div>
+                  {(n.config.via || n.config.tag) && (
+                    <span class="fg-pill pm-under">{n.config.via ? n.config.via.charAt(0).toUpperCase() + n.config.via.slice(1) : n.config.tag}</span>
+                  )}
+                </Fragment>
+              )}
+              {n.config.kind === "tree" && (
+                <div class="pm-tree2">
+                  <div class="fg-card lift"><b>{n.config.lead}</b></div>
+                  <div>
+                    {n.config.subs.map((s) => (
+                      <div class="fg-card"><b>{s}</b></div>
                     ))}
                   </div>
                 </div>
               )}
               {n.config.kind === "approve" && (
-                <div class="pm-appr">
-                  <span class="wt"><i />Human approvals</span>
-                  <b>{n.config.text}</b>
-                  <div class="acts">
-                    <span class="b1"><Fragment set:html={check} />Approve</span>
-                    <span class="b2">Deny</span>
+                <div class="fg-card lift">
+                  <span class="fg-lbl">Needs approval</span>
+                  <p class="pm-q">{n.config.text}</p>
+                  <div class="fg-act pm-act2">
+                    <span class="fg-lbl">Deny</span>
+                    <span class="fg-btn"><Fragment set:html={check} />Approve</span>
                   </div>
                 </div>
               )}
               {n.config.kind === "chips" && (
-                <div class="pp-chips pm-chips">
+                <div class="pm-pills">
                   {n.config.chips.map((c) => (
-                    <span class:list={["pp-chip", c.on && "on"]}>
-                      {c.mark && <Mark name={c.mark} size={13} />}
+                    <span class:list={["fg-pill", c.on && "ink"]}>
+                      {c.mark && <Mark name={c.mark} size={14} />}
                       {c.label}
                     </span>
                   ))}
                 </div>
               )}
               {n.config.kind === "options" && (
-                <div class="pp-rows pm-opts">
+                <div class="fg-card lift fg-list pm-list2">
                   {n.config.options.map((o) => (
-                    <div class:list={["pp-row", "pp-row2", o.on && "on"]}>
-                      <span class="pp-ic"><Mark name={o.mark} size={14} /></span>
-                      <div class="pp-row-l">
-                        <b>{o.label}</b>
-                        <span>{o.sub}</span>
-                      </div>
-                      {o.on && <span class="pp-ck" set:html={check} />}
+                    <div class:list={["fg-li", o.on && "on"]}>
+                      <span class="fg-ic sq"><Mark name={o.mark} size={14} /></span>
+                      <b>{o.label}</b>
+                      <span class="fg-lbl">{o.sub}</span>
+                      {o.on && <span class="fg-end" set:html={check} />}
                     </div>
                   ))}
                 </div>
