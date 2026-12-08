@@ -214,6 +214,7 @@ _ADMIN_ENDPOINT_IDENTIFIER = "/admin/"
 # telemetry setting (not organization data). Sign-up skips the personal organization
 # when the instance is at its organization limit; with these the app can tell that
 # the person has no organization, show the invitation screen and accept an invitation.
+# The organization policy check skips them too (see _check_organization_policy).
 _ORGANIZATIONLESS_READ_PATHS = frozenset(
     {
         "/profile",
@@ -1876,18 +1877,10 @@ async def _check_organization_policy(request: Request):
     ):
         return
 
-    # Skip policy checks for org-agnostic endpoints (no explicit org context).
-    # This prevents SSO logins from being blocked by the default org policy
-    # before the frontend can redirect to the intended SSO org.
-    if (
-        request.url.path
-        in {"/api/profile", "/api/organizations", "/api/instance/telemetry"}
-        or request.url.path.startswith("/api/projects")
-        or request.url.path.startswith("/api/organizations/")
-    ):
-        # NOTE: These endpoints are hit during initial login bootstrap before the FE
-        # redirects to the intended org (e.g., SSO org). Enforcing org policy here
-        # can incorrectly fail against the default org and log the user out.
+    # The sign-in bootstrap reads carry no organization, so the request state holds the
+    # user's oldest organization. After a first SSO sign-in that is the personal one,
+    # whose policy refuses SSO; checking it here sends the user back to sign-in.
+    if request.method == "GET" and request.url.path in _ORGANIZATIONLESS_READ_PATHS:
         return
 
     organization_id = (
