@@ -1,6 +1,5 @@
 import {useMemo} from "react"
 
-import {useTypewriter} from "@agenta/chat/hooks"
 import ChatMarkdown from "@agenta/chat/markdown"
 import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
 import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
@@ -86,31 +85,16 @@ const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(cha
 /** A user turn's links, as in a reply. */
 const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
 
-/**
- * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
- * delta — until the reveal drains, what is on screen is a truncated prefix.
- */
-export const AssistantMarkdown = ({
-    streaming,
-    text,
-    urgent = false,
-}: {
-    streaming: boolean
-    text: string
-    /** The item is no longer last: finish fast so a tool line below never outruns its prose. */
-    urgent?: boolean
-}) => {
-    const {text: revealed, settled} = useTypewriter(text, {urgent})
-    return (
-        <ChatMarkdown
-            baseClassName={chatProseClassName}
-            content={revealed}
-            streaming={streaming || !settled}
-            useLinkResolver={useReplyFileResolver}
-            icons={markdownIcons}
-        />
-    )
-}
+/** An agent reply as it arrives: each delta shows at once, with no typewriter reveal. */
+export const AssistantMarkdown = ({streaming, text}: {streaming: boolean; text: string}) => (
+    <ChatMarkdown
+        baseClassName={chatProseClassName}
+        content={text}
+        streaming={streaming}
+        useLinkResolver={useReplyFileResolver}
+        icons={markdownIcons}
+    />
+)
 
 /**
  * The user's own turn, through the same pipeline — no typewriter, nothing streams. The composer
