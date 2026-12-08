@@ -1,0 +1,146 @@
+---
+// S5 "Visibility and scale": the dark governance band (.ctlx), two by two, with the
+// figure kit's band stages (.fg-band) and the bar chart drawn straight on the band.
+import Badge from "../../Badge.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+// Weekly runs, as a share of the chart height (the label sits above the tallest bar);
+// the last three weeks are the inked run.
+const weeks = [0.38, 0.51, 0.45, 0.62, 0.56, 0.69, 0.66, 0.74];
+const inkedFrom = 5;
+
+const audit = [
+  ["Post bill to Xero", "Invoice agent · Finance", "Allowed", true],
+  ["Shared Order agent", "Added Operations", "Sharing", false],
+  ["Updated OpenAI key", "Organization vault", "Secret", false],
+] as const;
+
+const org = [
+  ["Finance ops", "Own agents and keys", "Project"],
+  ["Client A", "Isolated workspace", "Project"],
+  ["Org vault", "Scoped to selected projects", "2 of 4"],
+] as const;
+---
+
+<div class="ctlx">
+  <section class="nsec ps-vis" data-screen-label="Visibility and scale">
+    <header class="nhd">
+      <Badge variant="dark">Visibility and scale</Badge>
+      <h2>See every action as you scale across teams.</h2>
+      <p class="pp-sub">
+        Know what agents did, who triggered them, and what they cost as adoption grows.
+      </p>
+    </header>
+
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Audit who did what across your workspace.</b>
+          <p>
+            Search a full audit log of model calls, tool calls, sharing changes, and secret
+            updates. Available in the app and API on Business and Enterprise.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Audit log</b></div>
+              <div class="fg-rows">
+                {
+                  audit.map(([title, sub, pill, on]) => (
+                    <div class="fg-row">
+                      <div><b>{title}</b><span>{sub}</span></div>
+                      <span class:list={["fg-pill fg-end", on && "ink"]}>{pill}</span>
+                    </div>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Track cost, runs, and failures by agent.</b>
+          <p>
+            See spend, run counts, and why runs fail by agent, model, or tool. Teams spot issues
+            early and keep costs predictable.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg-chart ps-chart" role="img" aria-label="Weekly runs and cost by agent">
+            <span class="fg-chart-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <div class="fg-chart-bars" aria-hidden="true">
+              {weeks.map((h, i) => <i class:list={[i >= inkedFrom && "on"]} style={`height:${h * 100}%`} />)}
+            </div>
+            <span class="fg-chart-pill" aria-hidden="true">
+              <Fragment set:html={check} />Invoice agent · $14 this week
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Inspect the full trace of every run.</b>
+          <p>
+            Every run records each model call, tool call, human approval, and token cost out of
+            the box. Security and engineering teams can review any step.
+          </p>
+          <a class="pp-more" href="/product/tracing">
+            Explore Tracing <Fragment set:html={arrow} />
+          </a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:108px">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Run trace · PO #4812</b></div>
+              <ol class="fg-tl">
+                <li><div><b>Read invoice PDF</b><span>Acme Supply · $6,420</span></div></li>
+                <li class="on"><div><b>Approved in Slack</b><span>Finance member</span></div></li>
+                <li><div><b>Posted bill to Xero</b><span>Completed</span></div></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Scale across teams and clients with clear boundaries.</b>
+          <p>
+            Give each team or client its own isolated project and scope org secrets to selected
+            projects only. Roll out agents company-wide without per-seat friction.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Acme Ops</b><span class="fg-pill ink fg-end">Organization</span></div>
+              <div class="fg-rows">
+                {
+                  org.map(([title, sub, pill]) => (
+                    <div class="fg-row">
+                      <div><b>{title}</b><span>{sub}</span></div>
+                      <span class="fg-pill fg-end">{pill}</span>
+                    </div>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

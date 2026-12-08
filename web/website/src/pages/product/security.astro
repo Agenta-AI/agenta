@@ -1,0 +1,72 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import SecurityHero from "../../components/product/security/SecurityHero.astro";
+import TrustStrip from "../../components/product/security/TrustStrip.astro";
+import ActionControl from "../../components/product/security/ActionControl.astro";
+import AccessControl from "../../components/product/security/AccessControl.astro";
+import VisibilityScale from "../../components/product/security/VisibilityScale.astro";
+import PrivacyHosting from "../../components/product/security/PrivacyHosting.astro";
+import SecurityFaq from "../../components/product/security/SecurityFaq.astro";
+import { SECURITY_FAQS, START_FREE, TRUST_CENTER } from "../../lib/productSecurity";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/figures.css";
+import "../../styles/product/security.css";
+
+const title = "AI Agent Security & Governance: Approvals & Access | Agenta";
+const description =
+  "Control what AI agents can do with per-tool approvals, user-scoped integrations, vaulted secrets, audit logs, SOC 2 Type II, and MIT open-source self-hosting.";
+const url = new URL("/product/security", Astro.site).toString();
+
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: SECURITY_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Security and governance", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Security and governance",
+    title: "Put agents to work without giving up control.",
+    body: "SOC 2 Type II certified, MIT open source, and ready in minutes. Start on Agenta Cloud or deploy on your servers.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Visit Trust Center",
+    secondaryHref: TRUST_CENTER,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp ps">
+    <SecurityHero />
+    <TrustStrip />
+    <ActionControl />
+    <AccessControl />
+    <VisibilityScale />
+    <PrivacyHosting />
+    <SecurityFaq />
+  </div>
+</Site>

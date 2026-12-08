@@ -1,0 +1,322 @@
+/* Security and governance page (/product/security). Reuses the landing grid and cards
+   (control.css), the shared product layout (product.css), and the designer figure kit
+   (figures.css); this file adds only what the page draws on top of them. */
+
+/* ── hero: 3-tab governance preview ─────────────────────────── */
+.ps .ps-hero {
+  width: min(1040px, 100%);
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--lp-text);
+}
+.ps .ps-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ps .ps-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-family: inherit;
+  text-align: left;
+  color: var(--lp-text);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+}
+.ps .ps-tab:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+.ps .ps-tab[aria-selected="true"] {
+  background: var(--lp-surface);
+  box-shadow:
+    inset 0 0 0 1.5px var(--lp-text),
+    0 2px 6px rgba(63, 70, 75, 0.08);
+}
+.ps .ps-tab:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+.ps .ps-tab-n {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 600 13px / 1 var(--font-sans);
+  color: var(--lp-text-2);
+}
+.ps .ps-tab[aria-selected="true"] .ps-tab-n {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.ps .ps-tab-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ps .ps-tab-t b {
+  font-size: 14.5px;
+  line-height: 19px;
+  font-weight: 500;
+}
+.ps .ps-tab-t span {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--lp-mut);
+}
+.ps .ps-canvas {
+  display: grid;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.ps .ps-pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  visibility: hidden;
+}
+.ps .ps-pane.on {
+  visibility: visible;
+}
+
+/* ── shared figure helpers ──────────────────────────────────── */
+.ps .ps-white,
+.ps .ps-white .nc {
+  background: var(--lp-surface);
+}
+/* a header whose pill does not fit beside the title wraps it under, never overflows */
+.ps .fg-h {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.ps .ps-q {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.ps .ps-detail {
+  margin-top: 12px;
+}
+.ps .ps-act2 {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ── S2: the trust strip (as the Self-host proof strip) ─────── */
+html body .lp.ps section.nsec.ps-proof {
+  padding: 0 24px !important;
+  background-color: var(--lp-surface);
+}
+.ps .ps-proof-g {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--lp-line);
+  border-right: 1px solid var(--lp-line);
+}
+.ps .ps-proof-g .nc {
+  gap: 8px;
+  padding: 36px 28px 38px;
+  background: var(--lp-surface);
+}
+.ps .ps-proof-g b {
+  font:
+    300 30px / 1.1 "GT Alpina",
+    serif;
+  letter-spacing: -0.01em;
+  color: var(--lp-text);
+}
+.ps .ps-proof-g span {
+  max-width: 240px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+
+/* ── S3: approval tiles, credential flow ────────────────────── */
+.ps .ps-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ps .ps-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.ps .ps-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--fg-ink);
+}
+/* on the grey section a tray takes the lighter paper, so it still reads as a tray */
+.ps .ps-actions .fg-tray {
+  background: var(--lp-surface-2);
+}
+.ps .ps-flow > .fg-card {
+  gap: 8px;
+  min-height: 136px;
+  padding: 18px 14px;
+}
+
+/* ── S4: side-by-side contrast, layered permission check ────── */
+.ps .ps-contrast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: 6px;
+}
+.ps .ps-contrast > .fg-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 176px;
+}
+.ps .ps-foot {
+  margin-top: auto;
+}
+/* on the tray, the quiet card's pill takes the card paper so it still reads as a pill */
+.ps .fg-card.quiet .fg-pill {
+  background: var(--lp-surface);
+}
+.ps .ps-check {
+  display: flex;
+  flex-direction: column;
+}
+.ps .ps-check-b {
+  width: 84%;
+  margin-bottom: -36px;
+  padding-bottom: 48px;
+}
+.ps .ps-check-f {
+  width: 86%;
+  margin-left: auto;
+}
+
+/* ── S5: the chart label sits above the bars ────────────────── */
+.ps .ps-chart .fg-chart-pill {
+  top: 28px;
+  bottom: auto;
+}
+
+/* ── S6: region pair, self-host host name ───────────────────── */
+.ps .ps-regions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.ps .ps-regions > .fg-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 136px;
+  padding: 18px 16px;
+}
+.ps .ps-region-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px 8px;
+}
+.ps .ps-host code {
+  font: 500 12.5px / 1 var(--font-mono);
+}
+
+/* ── tablet ─────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .ps .ps-proof-g .nc {
+    padding: 30px 22px 32px;
+  }
+  .ps .ps-proof-g b {
+    font-size: 26px;
+  }
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  .ps .ps-tabs {
+    grid-template-columns: 1fr;
+  }
+  .ps .ps-canvas {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .ps .ps-pane {
+    grid-template-columns: minmax(0, 1fr);
+    display: none;
+  }
+  .ps .ps-pane.on {
+    display: grid;
+  }
+  html body .lp.pp .ps-proof .ngrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html body .lp.ps section.nsec.ps-proof {
+    padding: 0 16px !important;
+  }
+  .ps .ps-proof-g .nc {
+    padding: 24px 16px 26px;
+  }
+  .ps .ps-proof-g b {
+    font-size: 23px;
+  }
+  .ps .ps-proof-g span {
+    font-size: 13px;
+    line-height: 19px;
+  }
+  .ps .ps-tiles {
+    gap: 6px;
+  }
+  .ps .ps-tiles > .fg-card {
+    width: 38px;
+    height: 38px;
+  }
+  .ps .ps-flow > .fg-card,
+  .ps .ps-contrast > .fg-card,
+  .ps .ps-regions > .fg-card {
+    min-height: 0;
+  }
+  .ps .ps-contrast,
+  .ps .ps-regions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ps .ps-check-b,
+  .ps .ps-check-f {
+    width: 100%;
+  }
+  .ps .ps-check-b {
+    margin-bottom: -28px;
+  }
+}
