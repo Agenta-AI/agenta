@@ -862,9 +862,13 @@ html body .lp.sh section.nsec.sh-proof {
   .sh .sh-term-dots {
     display: none;
   }
+  /* all three tabs fit a 360px phone without a cut-off label */
+  .sh .sh-term-tabs {
+    gap: 0;
+  }
   .sh .sh-term-tabs button {
-    padding: 0 9px;
-    font-size: 12px;
+    padding: 0 7px;
+    font-size: 11.5px;
   }
   /* The action keeps its icon; the label stays for screen readers. */
   .sh .sh-term-btn {

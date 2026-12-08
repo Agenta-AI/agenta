@@ -1270,7 +1270,7 @@
 }
 @media (max-width: 860px) {
   .pa .pa-st {
-    margin: 0 -16px -28px;
+    margin: 0 -20px -28px;
   }
   .pa .pa-side {
     grid-template-columns: minmax(0, 1fr);
@@ -1280,5 +1280,15 @@
   }
   .pa .pa-when-m {
     left: 84px;
+  }
+  /* Only a sliver of the card behind shows on a phone: keep the card, drop its text,
+     which would read as broken fragments. */
+  .pa .pa-when-b > * {
+    visibility: hidden;
+  }
+  /* the node graph runs off the card: fade it out instead of cutting its wires */
+  .pa .pa-graph {
+    -webkit-mask-image: linear-gradient(to right, #000 72%, transparent 98%);
+    mask-image: linear-gradient(to right, #000 72%, transparent 98%);
   }
 }

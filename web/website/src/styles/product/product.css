@@ -36,8 +36,10 @@ html body .lp.pp .ctlx section.nsec.nsec {
   --lp-rail: rgba(255, 255, 255, 0.1);
 }
 
-/* On a phone the content fills the column edge to edge, so a rail would touch the text. */
+/* On a phone the content fills the column edge to edge, so a rail would cut through the
+   text: no rails there, in the hero as in the sections. */
 @media (max-width: 860px) {
+  html body .lp.pp section.r3-ag-hero,
   html body .lp.pp section.nsec.nsec {
     background-image: none !important;
   }
@@ -192,8 +194,9 @@ html body .lp.pp .ctlx .nhd p {
   .pp .ntx {
     padding: 28px 20px 0;
   }
+  /* the figure shares the left edge of the text above it (.ntx) */
   .pp .pp-vis {
-    padding: 24px 16px 28px;
+    padding: 24px 20px 28px;
   }
   .pp .pp-pills {
     justify-content: flex-start;
@@ -201,6 +204,11 @@ html body .lp.pp .ctlx .nhd p {
   .pp .pp-faq-in {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
+  }
+  /* the title shares the left edge of the questions under it */
+  html body .lp.pp .pp-faq-in .ag-sechead {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
 }
 
