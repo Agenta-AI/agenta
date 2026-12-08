@@ -449,7 +449,8 @@ export const ActivityTimeline = ({
         elapsed === null || awaiting || !count ? "" : ` · ${formatElapsed(elapsed, {live: true})}`
 
     // Once work has begun, a host with a tail slot shows the live words at the turn's end.
-    const tail = Boolean(tailTarget) && (live || awaiting) && !beforeFirstStep
+    const tail =
+        Boolean(tailTarget) && (live || awaiting) && !beforeFirstStep && (count > 0 || writing)
     const stepsText = count ? ` · ${tNow("chat.activity.stepCount", {count})}` : ""
 
     let title: ReactNode

@@ -1243,7 +1243,7 @@ export const LiveConversation = ({
                             show={autoScroll.showJump}
                             running={turnRunning || running}
                             onClick={autoScroll.jumpToLatest}
-                            className="bottom-full mb-4"
+                            className="bottom-full mb-2"
                         />
                         {/* Outside the stack: what you lined up stays in view while a gate is open. */}
                         {!locked && (conversation.queued.length > 0 || conversation.editingId) ? (

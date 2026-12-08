@@ -25,7 +25,7 @@
     "entityOpenSession": "Abrir sesión",
     "entityDetailsFailed": "No se pudieron cargar los detalles",
     "entityUpdated": "Actualizado el {{date}}",
-    "entityAutomationOn": "Activada",
+    "entityAutomationOn": "Activa",
     "entityAutomationPaused": "En pausa",
     "entityUsedBy_one": "Lo usa {{count}} agente",
     "entityUsedBy_many": "Lo usan {{count}} agentes",

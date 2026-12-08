@@ -25,7 +25,7 @@
     "entityOpenSession": "打开会话",
     "entityDetailsFailed": "无法加载详情",
     "entityUpdated": "更新于 {{date}}",
-    "entityAutomationOn": "已开启",
+    "entityAutomationOn": "已启用",
     "entityAutomationPaused": "已暂停",
     "entityUsedBy_other": "{{count}} 个智能体在用",
     "childSessionUnavailable": "无法加载此会话"

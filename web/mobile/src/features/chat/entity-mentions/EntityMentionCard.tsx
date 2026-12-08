@@ -71,9 +71,12 @@ export const EntityMentionCard = ({
                     ) : null}
                 </>
             )}
-            <Button variant="outline" size="sm" className="self-start" onClick={onOpen}>
-                {t(ENTITY_OPEN_KEYS[kind])}
-            </Button>
+            {/* A missing entity has no page to open. */}
+            {details.state === "error" ? null : (
+                <Button variant="outline" size="sm" className="self-start" onClick={onOpen}>
+                    {t(ENTITY_OPEN_KEYS[kind])}
+                </Button>
+            )}
         </div>
     )
 }
