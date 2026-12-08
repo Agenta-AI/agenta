@@ -2,7 +2,6 @@
     "answerSaved": "Ihre Antwort ist gespeichert.",
     "changesCount_one": "{{count}} Änderung",
     "changesCount_other": "{{count}} Änderungen",
-    "denied": "Sie haben diese Änderung abgelehnt",
     "filesCount_one": "{{count}} Datei",
     "filesCount_other": "{{count}} Dateien",
     "linesAdded_one": "{{count}} Zeile hinzugefügt",
@@ -11,8 +10,6 @@
     "linesRemoved_one": "{{count}} Zeile entfernt",
     "linesRemoved_other": "{{count}} Zeilen entfernt",
     "notSaved": "Nicht gespeichert",
-    "nothingSaved": "Es wurde nichts gespeichert.",
-    "openRow": "Öffnen Sie eine Zeile, um die Details zu sehen",
     "readOnly": "Nur der Besitzer kann freigeben",
     "readOnlyDetail": "Sie können diesen Chat lesen.",
     "reasonAccessDenied": "Sie dürfen diesen Agent nicht ändern.",
@@ -29,5 +26,10 @@
     "waiting": "Warten auf den Agent",
     "createdSchedule": "Zeitplan {{name}} erstellt",
     "createdTrigger": "Auslöser {{name}} erstellt",
-    "wroteFile": "{{path}} geschrieben"
+    "wroteFile": "{{path}} geschrieben",
+    "openAgent": "Agent öffnen",
+    "savingName": "{{name}} wird gespeichert",
+    "createdName": "{{name}} erstellt",
+    "updatedName": "{{name}} aktualisiert",
+    "notSavedName": "{{name}} konnte nicht gespeichert werden"
 }

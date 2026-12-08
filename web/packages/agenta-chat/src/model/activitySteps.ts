@@ -229,5 +229,13 @@ export const currentStep = (steps: ActivityStep[]): ActivityStep | null => {
     return null
 }
 
-/** Whether any step is still in flight. A gate awaiting the user counts: the run is not done. */
-export const hasLiveStep = (steps: ActivityStep[]): boolean => currentStep(steps) !== null
+/** Whether any step is still in flight. A gate awaiting the user counts: the run is not done.
+ * An answered gate does not: the resumed run streams, and its result can land on a sibling call. */
+export const hasLiveStep = (steps: ActivityStep[]): boolean =>
+    steps.some((step) =>
+        step.kind === "client"
+            ? false
+            : step.kind === "thought"
+              ? step.streaming
+              : !isSettled(step.part.state as string) && step.part.state !== "approval-responded",
+    )

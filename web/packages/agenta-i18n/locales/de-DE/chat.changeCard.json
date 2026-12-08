@@ -57,5 +57,11 @@
     "titleRemoveSkillFile": "Skill-Datei entfernen",
     "titleRemoveTool": "Werkzeug entfernen",
     "viewFullDiff_one": "Ganzen Diff anzeigen · {{count}} Zeile",
-    "viewFullDiff_other": "Ganzen Diff anzeigen · {{count}} Zeilen"
+    "viewFullDiff_other": "Ganzen Diff anzeigen · {{count}} Zeilen",
+    "createNamed": "{{agent}} erstellen",
+    "updateNamed": "{{agent}} aktualisieren",
+    "newAgent": "Neuer Agent",
+    "savesAsLower": "wird als v{{version}} gespeichert",
+    "visibleToProject": "Alle in diesem Projekt sehen ihn",
+    "visibleToYou": "Nur du siehst ihn"
 }

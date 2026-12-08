@@ -40,6 +40,12 @@ vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: () => ({
         messages: [
             {
+                id: "m0",
+                role: "user",
+                parts: [{type: "text", text: "line\n\nEarlier"}],
+                metadata: {display_content: "Earlier"},
+            },
+            {
                 id: "m1",
                 role: "user",
                 parts: [{type: "text", text: "line\n\nHello"}],
@@ -340,7 +346,8 @@ vi.mock("@/features/chat/TranscriptTurns", () => ({
         readUserMessageAccessory: read,
     }: {
         readUserMessageAccessory: ((id: string, firstShownId?: string) => ReactNode) | null
-    }) => <div data-testid="accessory">{read ? read("m1") : "none"}</div>,
+        // m1 as the first rendered turn: older turns are still above the window.
+    }) => <div data-testid="accessory">{read ? read("m1", "m1") : "none"}</div>,
 }))
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: calls.steerRespond}),
@@ -441,6 +448,16 @@ describe("LiveConversation slots", () => {
         expect(byId("below")).not.toBeNull()
         // The accessory gets the stored message, full text and metadata included.
         expect(byId("sent-chip")?.textContent).toBe("seen")
+    })
+
+    it("gives the accessory the whole history, not only the rendered turns", async () => {
+        await render({
+            userMessageAccessory: (_message, earlier) => (
+                <span data-testid="earlier">{earlier.map((m) => m.id).join(",")}</span>
+            ),
+        })
+        // A divider compares with m0 even when the window starts at m1, so a group never repeats.
+        expect(byId("earlier")?.textContent).toBe("m0")
     })
 
     it("shows the new chat slots around the composer only while the chat is new and loaded", async () => {

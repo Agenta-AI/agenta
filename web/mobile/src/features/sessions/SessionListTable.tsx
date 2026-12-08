@@ -169,7 +169,7 @@ export const SessionListTable = ({
     // queried for, so it can never name a search that has not run yet.
     const filterAtoms = useSessionFilterAtoms()
     const term = useAtomValue(filterAtoms.search).trim()
-    // The filter's "Show sessions created by other sessions" brings them in, under their parent.
+    // The filter's "Show sub-sessions" brings them in, under their parent.
     const showChildSessions = useAtomValue(filterAtoms.showChildSessions)
 
     const probe = useProjectHasSessions(list.isEmpty && !list.isPlaceholder && !list.isPending)

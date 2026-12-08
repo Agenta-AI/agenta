@@ -3,8 +3,6 @@
     "anAgent": "一个 Agent",
     "answerSavedRetry": "答案已保存，需要重试",
     "answerSavedRetryHint": "答案已保存。发送下一条消息以重试继续运行。",
-    "answerSavedWaiting": "答案已保存。正在等待 Agent 的下一次更新…",
-    "answeredWaiting": "已回答，等待 Agent",
     "approve": "审批",
     "approveAll": "全部审批",
     "cancel": "取消",

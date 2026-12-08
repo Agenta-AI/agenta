@@ -1,6 +1,6 @@
 """Unit tests for per-deployment LLM authentication headers.
 
-`_vertex_auth` mints a token via litellm's Vertex credential helper — patched here so this
+`_vertex_auth` mints a token via `_VertexTokenMinter` — patched here so this
 stays a unit test (no real Google call, no real LLM call, per the wave's hard rule).
 """
 
@@ -191,7 +191,7 @@ async def test_bedrock_with_an_access_key_pair_says_the_gateway_needs_an_api_key
 
 
 @pytest.mark.asyncio
-async def test_vertex_mints_a_token_via_litellms_credential_helper():
+async def test_vertex_mints_a_token_via_the_token_minter():
     route = _route(
         deployment_kind=LLMDeploymentKind.VERTEX, extras={"vertex_project": "acme"}
     )
@@ -200,7 +200,7 @@ async def test_vertex_mints_a_token_via_litellms_credential_helper():
     )
 
     with patch(
-        "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async",
+        "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",
         new_callable=AsyncMock,
         return_value=("minted-token", "acme"),
     ) as mocked:
@@ -208,9 +208,11 @@ async def test_vertex_mints_a_token_via_litellms_credential_helper():
 
     assert headers == {"Authorization": "Bearer minted-token"}
     # The parsed document is handed over, not the stored string: it has been walked and
-    # every URL in it checked, and a string is also what LiteLLM would treat as a file path.
+    # every URL in it checked.
     mocked.assert_awaited_once_with(
-        credentials={"type": "service_account"}, project_id="acme"
+        credentials={"type": "service_account"},
+        project_id="acme",
+        provider_key="openai",
     )
 
 

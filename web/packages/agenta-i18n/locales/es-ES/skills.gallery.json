@@ -54,7 +54,7 @@
     "loadFailedHint": "Comprueba tu conexión e inténtalo de nuevo.",
     "tryAgain": "Reintentar",
     "archiveTitle": "¿Archivar {{name}}?",
-    "archiveBody": "La skill sale del registro y los agentes ya no pueden ejecutarla. Su nombre sigue reservado y, al restaurarla, recupera todo su historial.",
+    "archiveBody": "La skill sale del registro y los agentes ya no pueden ejecutarla. Al restaurarla, recupera todo su historial.",
     "agentsReference_one": "{{count}} agente sigue haciendo referencia a esta skill: las ejecuciones no podrán resolverla hasta que se restaure o se quite de la configuración.",
     "agentsReference_many": "{{count}} agentes siguen haciendo referencia a esta skill: las ejecuciones no podrán resolverla hasta que se restaure o se quite de la configuración.",
     "agentsReference_other": "{{count}} agentes siguen haciendo referencia a esta skill: las ejecuciones no podrán resolverla hasta que se restaure o se quite de la configuración.",

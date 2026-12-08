@@ -5,9 +5,9 @@ import {MagnifyingGlass} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
-import {ChatListFailed} from "./ChatListFailed"
 import {ChatRow} from "./ChatRow"
 import {ChatHistoryEmpty} from "./states/ChatHistoryEmpty"
+import {ChatListFailed} from "./states/ChatListFailed"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 /** What "Chat history" shows, for a list in any state. */
@@ -91,7 +91,9 @@ export const ChatHistoryList = ({
                     placeholder={t("builder.panel.searchChats")}
                     aria-label={t("builder.panel.searchChats")}
                     // Phone: no clear button (M06); touch.css raises the field to 16px on touch.
-                    prefix={<MagnifyingGlass size={14} className="text-muted-foreground" />}
+                    prefix={
+                        <MagnifyingGlass aria-hidden size={14} className="text-muted-foreground" />
+                    }
                     allowClear={!phone}
                     size="compact-search"
                     className="gap-2 border-border-muted"

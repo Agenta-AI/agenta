@@ -105,5 +105,15 @@
     "readSessionName": "Read a session",
     "readSessionDescription": "Reads the messages and the status of one session.",
     "readSessionSpansName": "Read the steps of a session",
-    "readSessionSpansDescription": "Reads the model calls and the tool calls of one turn of a session."
+    "readSessionSpansDescription": "Reads the model calls and the tool calls of one turn of a session.",
+    "createDriveName": "Add a volume",
+    "createDriveDescription": "Creates a volume that every member of this project can use.",
+    "listDrivesName": "Check volumes",
+    "listDrivesDescription": "Lists the volumes in this project that you can see.",
+    "readDriveName": "Read a volume",
+    "readDriveDescription": "Reads a folder or a file in a volume.",
+    "writeDriveName": "Write to a volume",
+    "writeDriveDescription": "Writes a text file in a volume, or deletes a file or a folder.",
+    "listAgentDrivesName": "Check another agent's volumes",
+    "listAgentDrivesDescription": "Lists the volumes of another agent in this project."
 }

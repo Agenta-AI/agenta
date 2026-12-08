@@ -148,6 +148,17 @@ def _provider_key_create(key="sk-test-openai-key-bc", write_only=True):
     )
 
 
+def _custom_secret_create(content="readable-secret-value", write_only=True):
+    return CreateSecretDTO(
+        header={"name": "Custom Secret"},
+        secret={
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": content}},
+        },
+        write_only=write_only,
+    )
+
+
 # --- service: create ------------------------------------------------------------------
 
 
@@ -165,7 +176,7 @@ async def test_create_defaults_to_write_only(service):
 async def test_an_explicit_create_value_is_preserved(service, explicit):
     created = await service.create_secret(
         project_id=PROJECT_ID,
-        create_secret_dto=_provider_key_create(write_only=explicit),
+        create_secret_dto=_custom_secret_create(write_only=explicit),
     )
 
     assert created.write_only is explicit
@@ -1157,15 +1168,15 @@ def test_redacts_json_custom_secret_without_a_preview():
 
 def test_readable_secret_passes_through_unchanged():
     secret = _response(
-        "provider_key",
-        {"kind": "openai", "provider": {"key": "sk-test-openai-key-bc"}},
+        "custom_secret",
+        {"secret": {"format": "text", "content": "readable-secret-value"}},
         write_only=False,
     )
 
     redacted = redact_secret_response(secret)
 
     assert redacted is not secret
-    assert redacted.data.provider.key == "sk-test-openai-key-bc"
+    assert redacted.data.secret.content == "readable-secret-value"
     assert redacted.value_status.configured is True
     assert redacted.value_status.preview is None
 
@@ -1215,7 +1226,7 @@ def test_mapping_reads_legacy_rows_as_readable():
     dbe = map_secrets_dto_to_dbe(
         project_id=PROJECT_ID,
         organization_id=None,
-        secret_dto=_provider_key_create(write_only=False),
+        secret_dto=_custom_secret_create(write_only=False),
     )
     dbe.id = uuid4()
 

@@ -105,5 +105,15 @@
     "readSessionName": "Lire une session",
     "readSessionDescription": "Lit les messages et le statut d’une session.",
     "readSessionSpansName": "Lire les étapes d’une session",
-    "readSessionSpansDescription": "Lit les appels au modèle et les appels d’outils d’un tour d’une session."
+    "readSessionSpansDescription": "Lit les appels au modèle et les appels d’outils d’un tour d’une session.",
+    "createDriveName": "Ajouter un volume",
+    "createDriveDescription": "Crée un volume que tous les membres de ce projet peuvent utiliser.",
+    "listDrivesName": "Vérifier les volumes",
+    "listDrivesDescription": "Liste les volumes de ce projet que vous pouvez voir.",
+    "readDriveName": "Lire un volume",
+    "readDriveDescription": "Lit un dossier ou un fichier dans un volume.",
+    "writeDriveName": "Écrire dans un volume",
+    "writeDriveDescription": "Écrit un fichier texte dans un volume, ou supprime un fichier ou un dossier.",
+    "listAgentDrivesName": "Vérifier les volumes d’un autre agent",
+    "listAgentDrivesDescription": "Liste les volumes d’un autre agent de ce projet."
 }

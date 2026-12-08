@@ -63,7 +63,11 @@ describe("describeCreateAgent", () => {
                 "Create the agent Invoice helper from the default setup. Only you will see it.",
             items: [],
             agentName: "Invoice helper",
-            header: {title: "Create an agent", path: ["Invoice helper"]},
+            header: {
+                title: "Create an agent",
+                path: ["Invoice helper"],
+                note: "Only you will see it",
+            },
             changes: [],
             proposedValues: false,
             cannotApply: false,

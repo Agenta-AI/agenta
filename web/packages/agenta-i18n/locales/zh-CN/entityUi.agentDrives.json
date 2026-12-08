@@ -12,7 +12,6 @@
     "removeBody": "存储卷仍保留在项目中。",
     "drive": "存储卷",
     "selectDrive": "选择存储卷",
-    "newDrive": "新建存储卷",
     "createNewDrive": "创建新存储卷",
     "access": "访问权限",
     "attach": "附加",

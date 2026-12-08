@@ -1,7 +1,12 @@
 import type {ToolUIPart} from "ai"
 import {describe, expect, it} from "vitest"
 
-import {activityFiles, currentStep, splitTurnActivity} from "../../../src/model/activitySteps"
+import {
+    activityFiles,
+    currentStep,
+    hasLiveStep,
+    splitTurnActivity,
+} from "../../../src/model/activitySteps"
 import type {RenderItem} from "../../../src/model/renderModel"
 
 const tool = (over: Partial<ToolUIPart> & {type?: string}): ToolUIPart =>
@@ -217,5 +222,15 @@ describe("splitTurnActivity", () => {
         const step = currentStep(splitTurnActivity(items).steps)
         expect(step?.kind).toBe("tool")
         expect(step && step.kind === "tool" ? step.part : null).toBe(running)
+    })
+
+    it("reads an answered approval whose result never came as not in flight", () => {
+        const answered = tool({
+            type: "tool-write_drive",
+            state: "approval-responded",
+            approval: {id: "approval-1", approved: true},
+        } as never)
+        const steps = splitTurnActivity([tools(0, [tool({}), answered])]).steps
+        expect(hasLiveStep(steps)).toBe(false)
     })
 })

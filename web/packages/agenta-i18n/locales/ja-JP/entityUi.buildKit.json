@@ -105,5 +105,15 @@
     "readSessionName": "セッションを読み込む",
     "readSessionDescription": "1 つのセッションのメッセージと状態を読み込みます。",
     "readSessionSpansName": "セッションのステップを読み込む",
-    "readSessionSpansDescription": "セッションの 1 ターンのモデル呼び出しとツール呼び出しを読み込みます。"
+    "readSessionSpansDescription": "セッションの 1 ターンのモデル呼び出しとツール呼び出しを読み込みます。",
+    "createDriveName": "ボリュームを追加",
+    "createDriveDescription": "このプロジェクトのすべてのメンバーが使えるボリュームを作成します。",
+    "listDrivesName": "ボリュームを確認",
+    "listDrivesDescription": "このプロジェクトで表示できるボリュームを一覧表示します。",
+    "readDriveName": "ボリュームを読む",
+    "readDriveDescription": "ボリューム内のフォルダーまたはファイルを読み込みます。",
+    "writeDriveName": "ボリュームに書き込む",
+    "writeDriveDescription": "ボリュームにテキストファイルを書き込むか、ファイルまたはフォルダーを削除します。",
+    "listAgentDrivesName": "別のエージェントのボリュームを確認",
+    "listAgentDrivesDescription": "このプロジェクト内の別のエージェントのボリュームを一覧表示します。"
 }

@@ -30,6 +30,7 @@ def no_env_file(tmp_path, monkeypatch):
     monkeypatch.setattr(daily_state, "ENV_FILE", tmp_path / "absent.env")
     monkeypatch.delenv("AGENTA_MODEL_SYNC_WORKTREE", raising=False)
     monkeypatch.setattr(daily_state, "missing_files", lambda branch: [])
+    monkeypatch.setattr(daily_state, "branch_open", lambda branch: True)
 
 
 def draft(**fields):
@@ -110,28 +111,42 @@ def test_a_pull_request_entry_needs_a_number_and_a_branch():
 
 def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
     previous = [
-        {"kind": "no_credit", "subject": "OpenAI key", "first_seen": "2026-12-01"},
-        {"kind": "no_credit", "subject": "Together key", "first_seen": "2026-12-01"},
+        {
+            "kind": "no_credit",
+            "subject": "openai key of the test stack has no credit",
+            "first_seen": "2026-12-01",
+        },
+        {
+            "kind": "no_credit",
+            "subject": "together key of the test stack has no credit",
+            "first_seen": "2026-12-01",
+        },
     ]
     today = [
-        {"kind": "no_credit", "subject": "OpenAI key"},
-        {"kind": "price_check", "subject": "kimi input below cache read"},
+        {"kind": "no_credit", "subject": "openai key of the test stack has no credit"},
+        {
+            "kind": "price_check",
+            "subject": "x/kimi: input price is below its cache-read price",
+            "model": "x/kimi",
+        },
     ]
-
-    merged = daily_state.merge_owner_items(
-        previous, today, "2026-12-02", keep_unreported=False
+    facts = daily_state.RunFacts(
+        completed=True, run_results=[result("pass", "together/a")]
     )
+
+    merged = daily_state.merge_owner_items(previous, today, "2026-12-02", facts)
 
     assert merged == [
         {
             "kind": "no_credit",
-            "subject": "OpenAI key",
+            "subject": "openai key of the test stack has no credit",
             "first_seen": "2026-12-01",
             "reported_on": "2026-12-02",
         },
         {
             "kind": "price_check",
-            "subject": "kimi input below cache read",
+            "subject": "x/kimi: input price is below its cache-read price",
+            "model": "x/kimi",
             "first_seen": "2026-12-02",
             "reported_on": "2026-12-02",
         },
@@ -140,18 +155,315 @@ def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
 
 def test_a_run_that_stopped_early_keeps_the_items_it_could_not_check():
     previous = [
-        {"kind": "no_credit", "subject": "OpenAI key", "first_seen": "2026-12-01"}
+        {
+            "kind": "no_credit",
+            "subject": "openai key of the test stack has no credit",
+            "first_seen": "2026-12-01",
+        },
+        {
+            "kind": "merge_conflict",
+            "subject": "chore/model-catalog-2026-12-01 conflicts with release/v0.132.1",
+            "first_seen": "2026-12-01",
+        },
     ]
 
     merged = daily_state.merge_owner_items(
         previous,
-        [{"kind": "merge_conflict", "subject": "catalog branch"}],
+        [],
         "2026-12-02",
-        keep_unreported=True,
+        daily_state.RunFacts(completed=False),
     )
 
-    assert [item["kind"] for item in merged] == ["merge_conflict", "no_credit"]
-    assert merged[1]["first_seen"] == "2026-12-01"
+    assert merged == previous
+
+
+def held(model_id):
+    return {"id": model_id, "held": {}, "upstream": {}}
+
+
+def catalog_entry(model_id, input_price, cache_read, retired=False):
+    return {
+        "id": model_id,
+        "pricing": {
+            "input_per_mtok": input_price,
+            "output_per_mtok": 10,
+            "cache_read_per_mtok": cache_read,
+        },
+        **({"retired": {"since": "2026-12-04"}} if retired else {}),
+    }
+
+
+def test_finish_keeps_open_items_that_the_draft_leaves_out(tmp_path, monkeypatch):
+    """The 2026-12-06 run: step 3 wrote its output with no new price change and no
+    retired model, and the draft repeated only the held prices. The open `price_check` and
+    `model_removed` items must stay, with their first date."""
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    repo = tmp_path / "repo"
+    daily_state.save_json(
+        repo / daily_state.SDK_CATALOG,
+        {
+            "models": [
+                catalog_entry("openrouter/deepseek/v4-pro", 0.2863, 0.29),
+                catalog_entry("openrouter/deepseek/v4-flash", 0.3, 0.1),
+                catalog_entry("anthropic/claude-sonnet-4-5", 3, 0.3, retired=True),
+                catalog_entry("anthropic/claude-sonnet-4", 3, 0.3, retired=True),
+            ]
+        },
+    )
+    for path in daily_state.MODEL_LIST_FILES:
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text("")
+    (repo / daily_state.MODEL_LIST_FILES[1]).write_text(
+        '"anthropic": ["anthropic/claude-sonnet-4-5"]\n'
+    )
+    monkeypatch.setattr(daily_state, "REPO_ROOT", repo)
+    state = daily_state.empty_state()
+    state["owner_items"] = [
+        {
+            "kind": "held_price",
+            "subject": "gemini/gemini-4-argon: price held",
+            "first_seen": "2026-12-04",
+        },
+        {
+            "kind": "held_price",
+            "subject": "gemini/gemini-4-old: price held",
+            "first_seen": "2026-12-04",
+        },
+        {
+            "kind": "price_check",
+            "subject": "openrouter/deepseek/v4-pro: input price is below its cache-read price",
+            "model": "openrouter/deepseek/v4-pro",
+            "first_seen": "2026-12-04",
+        },
+        {
+            "kind": "price_check",
+            "subject": "openrouter/deepseek/v4-flash: input price is below its cache-read price",
+            "model": "openrouter/deepseek/v4-flash",
+            "first_seen": "2026-12-04",
+        },
+        {
+            "kind": "model_removed",
+            "subject": "anthropic/claude-sonnet-4-5 left the provider list and is in "
+            "supported_llm_models",
+            "first_seen": "2026-12-04",
+        },
+        {
+            "kind": "model_removed",
+            "subject": "anthropic/claude-sonnet-4 left the provider list and is in "
+            "supported_llm_models",
+            "first_seen": "2026-12-04",
+        },
+    ]
+    daily_state.save_json(tmp_path / "state.json", state)
+    run_dir = tmp_path / "runs/2026-12-06"
+    daily_state.save_json(
+        run_dir / "catalog-changes.json",
+        {
+            "held_prices": [held("gemini/gemini-4-argon")],
+            "price_changes": [],
+            "retired": [],
+            "installed_pi_price_differences": [],
+        },
+    )
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft(date="2026-12-06")))
+
+    text = daily_state.finish(report_path)
+
+    saved = json.loads((tmp_path / "state.json").read_text())["owner_items"]
+    assert [(i["subject"].split()[0], i["first_seen"]) for i in saved] == [
+        ("gemini/gemini-4-argon:", "2026-12-04"),
+        ("openrouter/deepseek/v4-pro:", "2026-12-04"),
+        ("anthropic/claude-sonnet-4-5", "2026-12-04"),
+    ]
+    assert "openrouter/deepseek/v4-pro: input price" in text
+    # The kept price_check still keeps its model out of the recommended lists.
+    assert daily_state.excluded_models(saved) == ["openrouter/deepseek/v4-pro"]
+
+
+def stack_refused(branch, first_seen="2026-12-04"):
+    return {
+        "kind": "stack_refused",
+        "subject": f"{branch} has a migration or a hosting change",
+        "first_seen": first_seen,
+    }
+
+
+def test_a_stack_item_of_a_closed_or_deleted_branch_leaves(tmp_path, monkeypatch):
+    """The 2026-12-05 and 2026-12-07 runs: step 7 did not deploy, and a `stack_refused`
+    item of a branch whose pull request merged stayed open for days."""
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    open_branches = {"chore/model-catalog-2026-12-07"}
+    monkeypatch.setattr(
+        daily_state, "branch_open", lambda branch: branch in open_branches
+    )
+    previous = [
+        stack_refused("chore/model-catalog-2026-12-04"),
+        stack_refused("chore/model-catalog-2026-12-07", "2026-12-07"),
+        {
+            "kind": "stack_not_restored",
+            "subject": "the test stack still runs chore/model-catalog-2026-12-03",
+            "first_seen": "2026-12-03",
+        },
+        {
+            "kind": "stack_not_clean",
+            "subject": "the test stack worktree has uncommitted changes",
+            "first_seen": "2026-12-03",
+        },
+    ]
+    (tmp_path / "stack-before").write_text("abc\n")
+    run_dir = tmp_path / "runs/2026-12-08"
+    run_dir.mkdir(parents=True)
+
+    kept = daily_state.merge_owner_items(
+        previous, [], "2026-12-08", daily_state.run_facts(run_dir, completed=True)
+    )
+
+    # Step 7 wrote no results, so the open branch's item and the item without a branch
+    # stay; the merged branch's items leave, also while the stack is not restored.
+    assert kept == [previous[1], previous[3]]
+
+    daily_state.save_json(run_dir / "model-runs/results.json", {"cases": []})
+    (tmp_path / "stack-before").unlink()
+    assert (
+        daily_state.merge_owner_items(
+            previous, [], "2026-12-08", daily_state.run_facts(run_dir, completed=True)
+        )
+        == []
+    )
+
+
+def test_each_kind_leaves_only_when_todays_data_resolves_it():
+    harness = {
+        "updates_needed": [{"versions": {"pkg-a": "1.2.0"}}],
+        "pending": [{"versions": {"pkg-b": "2.0.0"}, "pull_request": 7}],
+        "errors": [{"harness": "codex", "error": "boom"}],
+    }
+    facts = daily_state.RunFacts(
+        completed=True,
+        harness=harness,
+        proposal={"providers": {"gemini": {"unplaced": [{"id": "gemini/x"}]}}},
+    )
+
+    def resolved(kind, subject):
+        return daily_state.is_resolved({"kind": kind, "subject": subject}, facts)
+
+    assert not resolved("harness_update_failed", "pkg-a 1.2.0: build failed")
+    # A probe failed today, so an absent update entry proves nothing.
+    assert not resolved("harness_update_failed", "pkg-a 1.1.0: build failed")
+    facts.harness = {**harness, "errors": []}
+    assert resolved("harness_update_failed", "pkg-a 1.1.0: build failed")
+    assert not resolved(
+        "harness_update_pending", "pkg-b 2.0.0: pull request 7 makes this update"
+    )
+    assert resolved(
+        "harness_update_pending", "pkg-b 1.9.0: pull request 6 makes this update"
+    )
+    facts.harness = harness
+    assert not resolved("probe_failed", "codex: the model probe failed")
+    assert resolved("probe_failed", "claude: the model probe failed")
+    assert not resolved("unplaced_family", "gemini/x has no tier")
+    assert resolved("unplaced_family", "gemini/y has no tier")
+    # A provider without a key was not checked: its unplaced models are unknown.
+    facts.proposal["providers"]["anthropic"] = {"status": "not_checked"}
+    assert not resolved("unplaced_family", "anthropic/y has no tier")
+    # `supported_llm_models` spells OpenAI ids without the provider prefix.
+    facts.catalog = {"openai/gpt-x": {"retired": True}}
+    facts.model_lists = '"openai": ["gpt-x"]'
+    assert not resolved("model_removed", "openai/gpt-x left the provider list")
+    facts.model_lists = '"openai": []'
+    assert resolved("model_removed", "openai/gpt-x left the provider list")
+    assert not resolved("a_new_kind", "anything")
+    # No step output: nothing leaves.
+    empty = daily_state.RunFacts(completed=True)
+    for kind, subject in [
+        ("held_price", "a/b: price held"),
+        ("price_check", "a/b: input price is below its cache-read price"),
+        ("model_removed", "a/b left the provider list and is in AGENTA_MODELS"),
+        ("unplaced_family", "a/b has no tier"),
+        ("probe_failed", "pi_core: the model probe failed"),
+        ("no_credit", "openai key of the test stack has no credit"),
+        ("stack_refused", "chore/x has a migration or a hosting change"),
+    ]:
+        assert not daily_state.is_resolved({"kind": kind, "subject": subject}, empty), (
+            kind
+        )
+
+
+def test_stack_paths_follow_the_run_sh_flags(tmp_path):
+    compose = tmp_path / "hosting/docker-compose/ee/docker-compose.dev.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text(
+        "services:\n"
+        "    api:\n"
+        "        build:\n"
+        "            context: ../../..\n"
+        "            dockerfile: api/docker/Dockerfile.dev\n"
+        "    runner:\n"
+        "        build:\n"
+        "            context: ../../../services/runner\n"
+        "            dockerfile: docker/Dockerfile.dev\n"
+        "        # build:\n"
+        "        #     context: ../../..\n"
+        "        #     dockerfile: api/docker/Dockerfile.gh\n"
+    )
+
+    paths = daily_state.stack_paths(
+        "--license ee --dev --env-file .env.ee.dev.local --no-tunnel", tmp_path
+    )
+
+    assert paths == [
+        "api/oss/databases/postgres/migrations",
+        "api/ee/databases/postgres/migrations",
+        "hosting/docker-compose/run.sh",
+        "hosting/docker-compose/ee/docker-compose.dev.yml",
+        "api/docker/Dockerfile.dev",
+        "services/runner/docker/Dockerfile.dev",
+    ]
+    assert daily_state.stack_paths("--oss --gh --compose-file x.yml", tmp_path)[3:] == [
+        "hosting/docker-compose/oss/docker-compose.gh.yml",
+        "hosting/docker-compose/oss/x.yml",
+    ]
+    # `--dockerfile dev` is an alias of `--image dev`.
+    assert daily_state.stack_paths("--license ee --dockerfile dev", tmp_path) == paths
+
+
+def test_stack_paths_read_each_build_mapping_in_any_key_order(tmp_path):
+    compose = tmp_path / "hosting/docker-compose/ee/docker-compose.dev.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text(
+        "services:\n"
+        "    runner:\n"
+        "        build:\n"
+        "            dockerfile: docker/Dockerfile.dev\n"
+        "            context: ../../../services/runner\n"
+        "    web:\n"
+        "        build:\n"
+        "            dockerfile: Dockerfile.web\n"
+    )
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.yml"
+    outside.write_text("services:\n    api:\n        build: ../../..\n")
+
+    paths = daily_state.stack_paths(
+        f"--license ee --dev --compose-file {outside}", tmp_path
+    )
+
+    assert paths[3:] == [
+        "hosting/docker-compose/ee/docker-compose.dev.yml",
+        # A relative context resolves against the first compose file's folder.
+        "Dockerfile",
+        "hosting/docker-compose/ee/Dockerfile.web",
+        "services/runner/docker/Dockerfile.dev",
+    ]
+
+
+def test_stack_paths_of_the_real_compose_files_leave_out_examples_and_kubernetes():
+    paths = daily_state.stack_paths("--license ee --dev", daily_state.REPO_ROOT)
+
+    assert "hosting/docker-compose/ee/docker-compose.dev.yml" in paths
+    assert "services/runner/docker/Dockerfile.dev" in paths
+    assert all(Path(daily_state.REPO_ROOT / p).exists() for p in paths)
+    assert not any("kubernetes" in p or "example" in p for p in paths)
 
 
 def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
@@ -632,19 +944,15 @@ def test_a_failed_model_stays_out_until_a_real_run_passes_it():
         }
     ]
 
-    kept = daily_state.merge_owner_items(
-        previous, [], "2026-12-02", keep_unreported=False, passed_models=("x/y",)
-    )
-    resolved = daily_state.merge_owner_items(
-        previous,
-        [],
-        "2026-12-02",
-        keep_unreported=False,
-        passed_models=("openrouter/a/b",),
-    )
+    def merged(results):
+        facts = daily_state.RunFacts(completed=True, run_results=results)
+        return daily_state.merge_owner_items(previous, [], "2026-12-02", facts)
+
+    kept = merged([result("pass", "x/y"), result("fail", "openrouter/a/b")])
 
     assert kept == previous
-    assert resolved == []
+    assert merged(None) == previous
+    assert merged([result("pass", "openrouter/a/b")]) == []
     assert daily_state.excluded_models(kept) == ["openrouter/a/b"]
 
 
@@ -705,3 +1013,27 @@ def test_cases_cuts_the_list_at_the_daily_limit(tmp_path, monkeypatch):
         "pi_core,openrouter,openrouter/v/m21,gateway",
         "pi_core,openrouter,openrouter/v/m22,gateway",
     ]
+
+
+def test_the_report_says_why_the_first_model_changes():
+    change = {
+        **recommended(["openrouter/t/hy4", "openrouter/d/v4"], ["openrouter/d/v4"]),
+        "after": ["openrouter/d/v4", "openrouter/t/hy4"],
+        "removed": [],
+        "first_reason": "`openrouter/t/hy4` is now 5th by usage, outside the top 3, so "
+        "the most used model, `openrouter/d/v4`, becomes first",
+    }
+
+    text = daily_state.render_report(
+        {
+            **draft(),
+            "outcome": "pr_updated",
+            "recommended": {"openrouter": change},
+        }
+    )
+
+    assert (
+        "- The first model (the default of a new agent) of openrouter changes: "
+        "openrouter/t/hy4 -> openrouter/d/v4. `openrouter/t/hy4` is now 5th by usage, "
+        "outside the top 3, so the most used model, `openrouter/d/v4`, becomes first.\n"
+    ) in text
