@@ -145,6 +145,10 @@ _REASON_MCP_URL = (
     "cannot represent safely."
 )
 _REASON_MCP_NO_URL = "The MCP server has no URL that a template can carry."
+_REASON_MCP_TOOL_FILTER = (
+    "Endpoint restricts allowed tools with a filter that template export cannot "
+    "represent."
+)
 
 
 class ExportAccess(Protocol):
@@ -382,6 +386,22 @@ def skill_file_path(path: str) -> str:
     return "/".join(part for part in path.split("/") if part not in ("", "."))
 
 
+def _skill_paths_collide(paths: list[str]) -> bool:
+    """Whether a skill's file paths break the package writer's collision rules: the
+    same path after case folding, a path that is also a folder of another, or a file
+    that would replace the composed `SKILL.md`."""
+    files: set[str] = set()
+    folders: set[str] = set()
+    for path in paths:
+        key = path.casefold()
+        if not key or key == "skill.md" or key in files or key in folders:
+            return True
+        files.add(key)
+        parts = key.split("/")
+        folders.update("/".join(parts[:depth]) for depth in range(1, len(parts)))
+    return bool(files & folders)
+
+
 def _skill_files(skill: SkillTemplate) -> dict[str, bytes]:
     files = {"SKILL.md": skill_markdown(skill).encode("utf-8")}
     for item in skill.files:
@@ -429,9 +449,24 @@ def _mcp_url_reason(url: Optional[str], binding_kind: Optional[str]) -> Optional
         return _REASON_MCP_NO_URL
     if parts.scheme not in {"http", "https"} or not parts.hostname:
         return _REASON_MCP_NO_URL
-    if parts.username or parts.password or parts.query or parts.fragment:
+    # Any userinfo counts, even an empty one (`https://@host/`).
+    if (
+        parts.username is not None
+        or parts.password is not None
+        or "@" in parts.netloc
+        or parts.query
+        or parts.fragment
+    ):
         return _REASON_MCP_URL
     return None
+
+
+def _has_tool_filter(value: Any) -> bool:
+    """Whether a saved MCP policy limits which tools the server offers."""
+    if not isinstance(value, dict):
+        return False
+    mode = value.get("mode")
+    return (mode is not None and mode != "all") or bool(value.get("names"))
 
 
 def folder_exclusion_reason(path: str) -> Optional[str]:
@@ -694,9 +729,7 @@ class AgentTemplateExporter:
                 plan.exclude("skill", parsed.name, "Another skill has the same name.")
                 continue
             paths = [skill_file_path(file.path) for file in parsed.files]
-            if len(set(paths)) != len(paths) or any(
-                not path or path.lower() == "skill.md" for path in paths
-            ):
+            if _skill_paths_collide(paths):
                 plan.exclude(
                     "skill", parsed.name, "Two skill files have the same path."
                 )
@@ -860,6 +893,12 @@ class AgentTemplateExporter:
                 binding = route.credential_binding if route is not None else None
                 binding_kind = binding.kind if binding is not None else None
             reason = _mcp_url_reason(url, binding_kind)
+            policy_value = server.get("policy")
+            tool_filter = (
+                policy_value.get("tools") if isinstance(policy_value, dict) else None
+            )
+            if reason is None and _has_tool_filter(tool_filter):
+                reason = _REASON_MCP_TOOL_FILTER
             key = _unique(_slugify(name), taken)
             policy = (
                 server.get("policy") if isinstance(server.get("policy"), dict) else {}
@@ -1097,12 +1136,20 @@ class AgentTemplateExporter:
     ) -> tuple[list[AgentTemplateExportFileEntry], bool, "_ScanReads"]:
         """The home-drive tree entries, whether the listing stopped at its budget, and
         which selectable files the read budget or a failed read left unscanned."""
-        tree = await self._mounts.list_tree_bounded(
-            project_id=plan.project_id,
-            mount_id=plan.drive_id,
-            max_keys=MAX_PREVIEW_ENTRIES,
-            skip_folder=lambda path: folder_exclusion_reason(path) is not None,
-        )
+        try:
+            tree = await self._mounts.list_tree_bounded(
+                project_id=plan.project_id,
+                mount_id=plan.drive_id,
+                max_keys=MAX_PREVIEW_ENTRIES,
+                skip_folder=lambda path: folder_exclusion_reason(path) is not None,
+            )
+        except _STORAGE_ERRORS as exc:
+            # The rest of the preview still answers; the drive is reported unscanned,
+            # never as an empty drive.
+            log.warning(
+                "agent export: preview listing failed", error=type(exc).__name__
+            )
+            return [], False, _ScanReads(failed=True)
         entries: list[AgentTemplateExportFileEntry] = []
         candidates: list[AgentTemplateExportFileEntry] = []
         for item in tree.entries:
