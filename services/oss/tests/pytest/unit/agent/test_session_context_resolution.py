@@ -262,8 +262,12 @@ def test_the_service_ignores_a_forged_session_context(
     assert "This is not the first turn" not in rendered
 
 
+@pytest.mark.parametrize(
+    ("turns", "first_turn"),
+    [pytest.param([], True, id="first"), pytest.param([{}], False, id="later")],
+)
 def test_competing_families_render_no_agent_name_through_the_service(
-    sdk_singleton, service, backend_facts
+    sdk_singleton, service, backend_facts, turns, first_turn
 ):
     """The regression Codex found through the real service app.
 
@@ -273,7 +277,7 @@ def test_competing_families_render_no_agent_name_through_the_service(
     render no name at all rather than pick one.
     """
     backend_facts["session_name"] = "Vermilion Quay"
-    backend_facts["turns"] = [{}]
+    backend_facts["turns"] = turns
 
     _turn(
         references={
@@ -288,6 +292,8 @@ def test_competing_families_render_no_agent_name_through_the_service(
     assert "Your name is" not in rendered
     # The session half is independent of the artifact, so it still lands.
     assert 'This session is named "Vermilion Quay"' in rendered
+    assert ("This is the first turn of the session." in rendered) is first_turn
+    assert ("This is not the first turn of the session." in rendered) is not first_turn
 
 
 _FORGED_ROUTING_META = {
