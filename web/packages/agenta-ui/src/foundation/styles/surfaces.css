@@ -369,10 +369,3 @@
         animation: none;
     }
 }
-
-/* An inline link's underline is the 2px brand-yellow `link-underline`; the text stays `link`. */
-.text-link {
-    text-decoration-color: var(--link-underline);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 3px;
-}

@@ -29,7 +29,7 @@ const MD_CLASS = [
     "[&_ul]:mt-0 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mt-0 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-1",
     // Per-depth list markers, matching the editor + the Lexical playground (1 → A → a, • → ◦ → ▪).
     "[&_ol_ol]:list-[upper-alpha] [&_ol_ol_ol]:list-[lower-alpha] [&_ol_ol_ol_ol]:list-[upper-roman] [&_ol_ol_ol_ol_ol]:list-[lower-roman] [&_ul_ul]:list-[circle] [&_ul_ul_ul]:list-[square]",
-    "[&_a]:text-link [&_a]:underline [&_a]:decoration-link-underline [&_a]:decoration-2 [&_a]:underline-offset-3",
+    "[&_a]:text-link [&_a]:underline [&_a]:underline-offset-3",
     "[&_code]:font-mono [&_code]:text-code [&_code]:bg-muted [&_code]:rounded-sm [&_code]:px-1 [&_code]:py-px",
     "[&_pre]:my-3 [&_pre]:bg-muted [&_pre]:rounded-lg [&_pre]:p-3 [&_pre]:overflow-x-auto",
     "[&_pre_code]:bg-transparent [&_pre_code]:p-0",

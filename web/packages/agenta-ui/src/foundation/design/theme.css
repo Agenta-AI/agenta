@@ -33,8 +33,7 @@
     --brand: #f2f25c;
     --brand-hover: #e7e712;
     --brand-foreground: #242424;
-    --link: #1f1e1c;
-    --link-underline: #f2f25c;
+    --link: #1c2c3d;
     --ring: #797773;
     --destructive: #b6322d;
     --success: #007835;
@@ -191,7 +190,6 @@
     --brand-hover: #dcdc6b;
     --brand-foreground: #141414;
     --link: #f2f25c;
-    --link-underline: #f2f25c;
     --ring: #7c7a76;
     --destructive: #f66d62;
     --success: #37bb62;

@@ -21,7 +21,7 @@ import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
  */
 const proseBase = [
     "w-full min-w-0 space-y-3 overflow-hidden wrap-anywhere sm:space-y-3.5",
-    "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:underline [&_a:not([data-entity-chip])]:decoration-link-underline [&_a:not([data-entity-chip])]:decoration-2 [&_a:not([data-entity-chip])]:underline-offset-3",
+    "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:font-medium [&_a:not([data-entity-chip])]:underline",
     "[&_p]:text-foreground",
     // Headings are text styles only, never larger than the page title: h1 and h2 are card-size
     // titles, the rest are section titles. The style carries the weight.
