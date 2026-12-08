@@ -14,5 +14,19 @@
     "childSessionReplied": "Hat geantwortet",
     "childSessionFailed": "Fehlgeschlagen",
     "childSessionStopped": "Gestoppt",
-    "childSessionOpen": "{{name}} öffnen"
+    "childSessionOpen": "{{name}} öffnen",
+    "entityAgent": "Agent",
+    "entitySkill": "Skill",
+    "entityAutomation": "Automatisierung",
+    "entitySession": "Sitzung",
+    "entityOpenAgent": "Agent öffnen",
+    "entityOpenSkill": "Skill öffnen",
+    "entityOpenAutomation": "Automatisierung öffnen",
+    "entityOpenSession": "Sitzung öffnen",
+    "entityDetailsFailed": "Die Details konnten nicht geladen werden",
+    "entityUpdated": "Aktualisiert am {{date}}",
+    "entityAutomationOn": "An",
+    "entityAutomationPaused": "Pausiert",
+    "entityUsedBy_one": "Von {{count}} Agent genutzt",
+    "entityUsedBy_other": "Von {{count}} Agenten genutzt"
 }

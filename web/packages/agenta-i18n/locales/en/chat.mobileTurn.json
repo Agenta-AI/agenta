@@ -14,5 +14,19 @@
     "childSessionReplied": "Replied",
     "childSessionFailed": "Failed",
     "childSessionStopped": "Stopped",
-    "childSessionOpen": "Open {{name}}"
+    "childSessionOpen": "Open {{name}}",
+    "entityAgent": "Agent",
+    "entitySkill": "Skill",
+    "entityAutomation": "Automation",
+    "entitySession": "Session",
+    "entityOpenAgent": "Open agent",
+    "entityOpenSkill": "Open skill",
+    "entityOpenAutomation": "Open automation",
+    "entityOpenSession": "Open session",
+    "entityDetailsFailed": "Could not load the details",
+    "entityUpdated": "Updated {{date}}",
+    "entityAutomationOn": "On",
+    "entityAutomationPaused": "Paused",
+    "entityUsedBy_one": "Used by {{count}} agent",
+    "entityUsedBy_other": "Used by {{count}} agents"
 }

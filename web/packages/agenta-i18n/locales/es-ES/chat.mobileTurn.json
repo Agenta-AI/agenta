@@ -14,5 +14,20 @@
     "childSessionReplied": "Respondió",
     "childSessionFailed": "Falló",
     "childSessionStopped": "Detenida",
-    "childSessionOpen": "Abrir {{name}}"
+    "childSessionOpen": "Abrir {{name}}",
+    "entityAgent": "Agente",
+    "entitySkill": "Habilidad",
+    "entityAutomation": "Automatización",
+    "entitySession": "Sesión",
+    "entityOpenAgent": "Abrir agente",
+    "entityOpenSkill": "Abrir habilidad",
+    "entityOpenAutomation": "Abrir automatización",
+    "entityOpenSession": "Abrir sesión",
+    "entityDetailsFailed": "No se pudieron cargar los detalles",
+    "entityUpdated": "Actualizado el {{date}}",
+    "entityAutomationOn": "Activada",
+    "entityAutomationPaused": "En pausa",
+    "entityUsedBy_one": "Lo usa {{count}} agente",
+    "entityUsedBy_many": "Lo usan {{count}} agentes",
+    "entityUsedBy_other": "Lo usan {{count}} agentes"
 }

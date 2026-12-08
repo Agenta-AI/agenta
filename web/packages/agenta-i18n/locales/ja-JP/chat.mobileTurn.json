@@ -14,5 +14,18 @@
     "childSessionReplied": "返信済み",
     "childSessionFailed": "失敗",
     "childSessionStopped": "停止",
-    "childSessionOpen": "{{name}} を開く"
+    "childSessionOpen": "{{name}} を開く",
+    "entityAgent": "エージェント",
+    "entitySkill": "スキル",
+    "entityAutomation": "オートメーション",
+    "entitySession": "セッション",
+    "entityOpenAgent": "エージェントを開く",
+    "entityOpenSkill": "スキルを開く",
+    "entityOpenAutomation": "オートメーションを開く",
+    "entityOpenSession": "セッションを開く",
+    "entityDetailsFailed": "詳細を読み込めませんでした",
+    "entityUpdated": "{{date}} に更新",
+    "entityAutomationOn": "オン",
+    "entityAutomationPaused": "一時停止中",
+    "entityUsedBy_other": "{{count}} 個のエージェントが使用"
 }

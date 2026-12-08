@@ -8,6 +8,8 @@ import type {IconMap} from "streamdown"
 
 import {useBuilderPane} from "../builder-page/builderPaneContext"
 
+import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
+
 /**
  * Streamdown's built-in classes assume a 14–30px type scale; the app sets its own body scale
  * (text-body at every width).
@@ -78,8 +80,9 @@ const useBuilderPaneLinks = <T extends object>(resolver: T) => {
     )
 }
 
-/** The same links, plus an inline preview under the paragraph for each image the reply names. */
-const useReplyFileResolver = () => useBuilderPaneLinks(chatReplyFileResolver)
+/** The same links, plus an inline preview under the paragraph for each image the reply names,
+ * and a chip for each agent, skill, automation or session page it links. */
+const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(chatReplyFileResolver))
 
 /** A user turn's links, as in a reply. */
 const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
