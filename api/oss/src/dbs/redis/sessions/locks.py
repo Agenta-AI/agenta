@@ -13,6 +13,7 @@ from typing import AsyncIterator, List, Optional, Tuple
 from uuid import uuid4
 
 from pydantic import ValidationError
+from redis.asyncio import Redis
 
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.utils.logging import get_module_logger
@@ -369,7 +370,7 @@ async def record_turn_start(
         return now_ms
 
 
-async def redis_time_ms(engine: LockEngine) -> int:
+async def redis_time_ms(engine: LockEngine | Redis) -> int:
     """Read the shared Redis clock in epoch milliseconds."""
     seconds, microseconds = await engine.time()
     return int(seconds) * 1000 + int(microseconds) // 1000
