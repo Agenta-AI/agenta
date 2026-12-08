@@ -900,3 +900,93 @@ html body .lp.sh section.nsec.sh-proof {
     overflow-wrap: normal;
   }
 }
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.sh .sh-par2 .fg-row b {
+  font-weight: 400;
+}
+.sh .sh-par2 svg {
+  flex: none;
+}
+.sh .sh-why .fg-h code {
+  font-size: 13px;
+}
+.sh .sh-mode .fg-flow > * {
+  min-height: 150px;
+}
+.sh .sh-ws > .fg-card {
+  padding: 6px 18px;
+}
+.sh .sh-tiles {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0 2px 2px;
+}
+.sh .sh-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+.sh .fg-ic.sh-ic2 {
+  width: 46px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.sh .sh-mode .fg-card {
+  padding: 16px 16px 14px;
+}
+.sh .sh-nodes {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.sh .sh-nodes i {
+  width: 26px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-ink) 22%, transparent);
+}
+.sh .sh-mode em.fg-pill {
+  font-style: normal;
+  margin-top: 10px;
+}
+.sh .sh-who-c {
+  width: 100%;
+  max-width: 480px;
+}
+.sh .sh-ind-c p {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg-sub);
+}
+/* one icon column, so the three titles share a left edge */
+.sh .sh-models .fg-ic {
+  width: 46px;
+}
+.sh .sh-nic {
+  margin-bottom: 10px;
+}
+.sh .sh-dtop {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sh .sh-dtop .sh-nodes {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .sh .sh-mode .fg-flow > * {
+    min-height: 0;
+  }
+  .sh .sh-tiles {
+    flex-wrap: wrap;
+  }
+}

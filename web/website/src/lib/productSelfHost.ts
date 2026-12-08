@@ -195,8 +195,8 @@ export const AUDIENCES: Audience[] = [
       },
       {
         title: "Legal contract review",
-        body: "Compare redlines against internal playbooks in shared drives, with human approval before export.",
-        meta: "Internal drives · Approval gate",
+        body: "Compare redlines against internal playbooks in shared volumes, with human approval before export.",
+        meta: "Internal volumes · Approval gate",
       },
     ],
   },
@@ -257,7 +257,7 @@ export const AUDIENCES: Audience[] = [
         },
         {
           title: "Receipt & expense tracker",
-          sub: "WhatsApp photo → parses totals to local CSV drive",
+          sub: "WhatsApp photo → parses totals to local CSV volume",
           tag: "WhatsApp",
           tone: "plain",
         },
@@ -281,7 +281,7 @@ export const EDITIONS = {
     sub: "The complete Agenta platform running on your own servers, with no seat fees and no credit metering.",
     features: [
       "Every product feature: AI Builder, agents, automations, schedules, and event triggers",
-      "Shared team workspace, drives, and channels (Slack, Teams, WhatsApp, Telegram, Discord, web widget)",
+      "Shared team workspace, volumes, and channels (Slack, Teams, WhatsApp, Telegram, Discord, web widget)",
       "1,000+ integrations, MCP gateway, and encrypted secret vault",
       "Self-hosted models (Ollama, OpenAI-compatible), API keys, and AI subscriptions",
       "Full OpenTelemetry tracing, evaluations, and versioned configurations",
