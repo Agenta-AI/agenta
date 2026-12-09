@@ -1,0 +1,122 @@
+---
+title: "Quick start"
+sidebar_label: "Quick start"
+description: "Build your first Agenta agent from one sentence. It turns your notes from a client call into a follow-up email and a list of action items, and it learns from your corrections."
+---
+
+This page takes you from a new Agenta account to an agent that does a real job for you: it turns your rough notes from a client call into a follow-up email and a list of action items, each with an owner and a due date. You describe the job in one sentence, and the builder creates the agent and tests it with you.
+
+It takes about ten minutes. Most of that time the builder works on its own while you watch.
+
+## Before you start
+
+- An Agenta account. On [Agenta Cloud](https://cloud.agenta.ai), a new account gets free credits, so you need no model key to start.
+- If you run Agenta yourself, an API key from a model provider such as OpenAI, with credit on it. See the [self-host quick start](/self-host/quick-start).
+
+## Step 1: Sign up
+
+When you sign up, Agenta asks three short questions: what describes you best, how big your company is, and how you heard about Agenta. Click an answer to move to the next one.
+
+Next it shows how your agents run. On Agenta Cloud, a new account gets free Agenta credits, shown under **Added to your wallet**, so you can start without a model key. Under **Ways to pay** you can also connect a ChatGPT or Claude subscription, or add your own API key, now or later. Click **Continue**.
+
+The last step, **Create your first agent**, lists templates next to **New agent · Start from scratch**. Click **Start from scratch**. A box headed **Describe your agent** appears.
+
+## Step 2: Describe the agent
+
+Type what the agent should do in the box, then press Enter:
+
+```text
+Build an agent that turns my rough notes from a client call into a
+follow-up email to the client and a list of action items, each with
+an owner and a due date. Ask me before it sends anything.
+```
+
+If you clicked **Skip for now**, or you come back later, use the box under **What should we work on?** on the home screen instead. If your project already has an agent, first pick **New agent** in the agent picker under the box. Otherwise the message goes to that agent instead of the builder.
+
+The **Builder** page opens with your message. The builder is an agent that builds your other agents. You can watch each step it takes: it first checks the agents, connections and files you already have.
+
+### If the builder asks for a model
+
+On a self-hosted install with no model key, a banner reads **Add your model provider key to run this agent.** and nothing runs yet.
+
+1. Click **Set up model providers**.
+2. Choose your provider, for example **OpenAI**.
+3. Paste the key under **API key**. Agenta checks it at once and shows how many models it found.
+4. Leave the recommended models checked and click **Save connection**.
+
+The builder starts by itself as soon as the key is saved.
+
+On Agenta Cloud, the agent runs on your free credits, and the **Credits** meter in the sidebar shows how many are left.
+
+## Step 3: Answer the builder's questions
+
+The builder asks a few questions in a card titled **Request input**, for example who can use the agent and how to lay out the action items. The first answer to each question is its recommendation, and it is already selected.
+
+Change any answer that does not fit, then click **Accept**. The questions depend on your description, so yours may differ from these examples.
+
+## Step 4: Approve the agent
+
+The builder shows a card titled **Create** and the agent's name, with the agent's instructions under it. Click **View full diff** to read the instructions in full.
+
+Click **Approve**. The chat shows **Created** and the agent's name, and the agent's page opens in a pane next to the chat.
+
+:::caution
+Pressing Esc on an approval card denies it, even if you only meant to close the diff. If that happens, tell the builder "I denied that by mistake, please create the agent" and approve the new card.
+:::
+
+## Step 5: Watch the builder test it
+
+The builder writes a few sets of made-up call notes and runs the agent on each one in a test session. Each test asks for your approval first: click **Approve** on each card.
+
+A finished test shows in the chat as **Tested in** and the name of the test session, and the pane next to the chat shows that test. While **Follow the builder** is on, the pane follows whatever the builder works on.
+
+When it is done, the builder sums up the tests and lists what you can do next, such as **Test it**, **Open agent** and **Share access**. The list depends on the agent.
+
+## Step 6: Give it your real notes
+
+Click **Test it**. A new session with your agent opens next to the chat. Paste real notes from a call as the first message. To try it without your own notes, use these:
+
+```text
+Call with Northwind Dental, 3 Dec. Present: Sara Kim (their operations
+lead) and me. They want the online booking widget live before their
+January campaign. Sara needs pricing for 3 clinics, not 1. Their IT
+person, Tom, has to approve the script tag, so we send him the install
+guide. We promised a demo of appointment reminders next week. Open
+question: do they need reminders in Spanish? Sara will check by Friday.
+```
+
+In about half a minute the agent answers with:
+
+- a follow-up email to Sara, with a subject line,
+- a table of action items, each with an owner and a due date,
+- the questions the notes leave open, such as a missing date or Tom's email address.
+
+Where the notes name no owner or date, the agent marks it as missing instead of guessing. The agent sends nothing. It only drafts.
+
+## Step 7: Correct it once
+
+Tell the agent what to change, and that it should keep the change:
+
+```text
+Shorter, and never open with a greeting. Remember that for every call.
+```
+
+The agent rewrites the draft and saves the rule in its own instructions. Its reply shows a step named **Saved changes**. The next call it handles follows the new rule.
+
+To check the change, open the agent, click **Configuration**, then **Instructions**. Read the whole text once: an older line can still say the opposite, for example a line that asks for a warm greeting. If one does, edit it and click **Save**.
+
+## Find your agent again
+
+Your agent is listed on the **Agents** page and on the home screen under **Your agents**. Click it to open its latest session, or click **New session** in its sidebar to start fresh. On the home screen, the box under **What should we work on?** starts a chat with the agent selected below it.
+
+## If something goes wrong
+
+- **Run stopped**, with an error from the model. The model provider refused the request. Check that your key is valid and has credit, or choose another model.
+- **Out of credits** on Agenta Cloud. New tasks wait until the free credits reset at 00:00 UTC. Add your own model key, or click **Buy credits**.
+- **The builder stopped after a card was denied.** Ask it to try again. It shows the card again.
+
+## Next
+
+- [Connect an app](/guides/connect-an-app) so the agent can read your call notes or save drafts to your email.
+- [Automations](/concepts/automations) run the agent on a schedule or when something happens in a connected app.
+- [Start from a template](/getting-started/start-from-a-template) for an agent that is already set up for a common job.
