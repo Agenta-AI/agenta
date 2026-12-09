@@ -75,6 +75,7 @@ class _Inputs:
 
     def __init__(self):
         self.items: List[PendingInput] = []
+        self.remove_raises: Optional[Exception] = None
 
     def add_child_input(
         self,
@@ -136,6 +137,68 @@ class _Inputs:
             ),
             None,
         )
+
+    async def list_pending(self, *, project_id, session_id, **_):
+        return [
+            item
+            for item in self.items
+            if item.project_id == project_id
+            and item.session_id == session_id
+            and item.state == PendingInputState.pending
+        ]
+
+    async def remove_pending(self, *, project_id, session_id, input_id, user_id):
+        if self.remove_raises is not None:
+            raise self.remove_raises
+        for index, item in enumerate(self.items):
+            if (
+                item.project_id == project_id
+                and item.session_id == session_id
+                and item.id == input_id
+                and item.state == PendingInputState.pending
+            ):
+                self.items[index] = item.model_copy(
+                    update={"state": PendingInputState.removed}
+                )
+                return self.items[index]
+        return None
+
+    def add_still_running(
+        self, *, schedule_id: UUID, state: PendingInputState = PendingInputState.pending
+    ) -> PendingInput:
+        """The row that the still-running schedule writes into the calling session."""
+        item = PendingInput(
+            id=uuid4(),
+            created_by_id=SAM,
+            project_id=PROJECT_ID,
+            session_id=CALLING,
+            content={
+                "session_id": CALLING,
+                "data": {
+                    "inputs": {
+                        "messages": [
+                            {
+                                "role": "user",
+                                "content": "[Update from child session ...]",
+                                "child_update": {
+                                    "session_id": CHILD,
+                                    "turn_id": None,
+                                    "status": "running",
+                                },
+                            }
+                        ]
+                    }
+                },
+            },
+            position=1,
+            state=state,
+            policy="queue",
+            kind=PendingInputKind.child_update,
+            idempotency_key=f"ag:schedule:{schedule_id}:2026-12-09T16:21:00+00:00",
+            request_fingerprint="fingerprint",
+        )
+        self.items.append(item)
+        return item
 
 
 class _Streams:
@@ -1154,3 +1217,63 @@ async def test_a_lost_run_waits_for_the_watchdog_done():
 
     assert reads["count"] == 2
     assert harness.part()["status"] == "lost"
+
+
+# --- the still-running update -------------------------------------------------------
+
+
+def _schedule_of(child_input: PendingInput) -> UUID:
+    return still_running_schedule_id(
+        project_id=PROJECT_ID,
+        calling_session_id=CALLING,
+        child_input_id=child_input.id,
+    )
+
+
+def _state(harness, input_id) -> PendingInputState:
+    return next(item for item in harness.inputs.items if item.id == input_id).state
+
+
+@pytest.mark.asyncio
+async def test_the_ending_removes_the_queued_still_running_update_of_its_turn():
+    harness = _Harness()
+    child_input = harness.inputs.add_child_input()
+    stale = harness.inputs.add_still_running(schedule_id=_schedule_of(child_input))
+    _completed(harness)
+
+    await harness.ended()
+
+    assert _state(harness, stale.id) == PendingInputState.removed
+    [update] = [item for item in harness.updates() if item.id != stale.id]
+    assert update.state == PendingInputState.pending
+
+
+@pytest.mark.asyncio
+async def test_the_ending_keeps_other_turns_and_promoted_still_running_updates():
+    harness = _Harness()
+    child_input = harness.inputs.add_child_input()
+    other = harness.inputs.add_still_running(schedule_id=uuid4())
+    running = harness.inputs.add_still_running(
+        schedule_id=_schedule_of(child_input), state=PendingInputState.promoted
+    )
+    _completed(harness)
+
+    await harness.ended()
+
+    assert _state(harness, other.id) == PendingInputState.pending
+    assert _state(harness, running.id) == PendingInputState.promoted
+
+
+@pytest.mark.asyncio
+async def test_a_failed_remove_of_the_still_running_update_still_sends_the_update():
+    harness = _Harness()
+    child_input = harness.inputs.add_child_input()
+    stale = harness.inputs.add_still_running(schedule_id=_schedule_of(child_input))
+    harness.inputs.remove_raises = RuntimeError("database unavailable")
+    _completed(harness)
+
+    await harness.ended()
+
+    assert _state(harness, stale.id) == PendingInputState.pending
+    assert len(harness.starts.calls) == 1
+    assert harness.part()["status"] == "completed"
