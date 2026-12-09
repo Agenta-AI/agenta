@@ -40,7 +40,7 @@ describe("the composer's feature switches", () => {
     it("draw the + and the model button when on", async () => {
         stubWindow()
         render(<ChatComposer onSubmit={vi.fn()} attachments={attachments} model={model} />)
-        expect(await screen.findByRole("button", {name: "Add"}, {timeout: 5_000})).toBeTruthy()
+        expect(await screen.findByRole("button", {name: "Add files and more"}, {timeout: 5_000})).toBeTruthy()
         expect(screen.getByRole("button", {name: /^Model: Sonnet 5\.5/})).toBeTruthy()
     })
 
@@ -55,7 +55,7 @@ describe("the composer's feature switches", () => {
             />,
         )
         await screen.findByRole("textbox", {}, {timeout: 5_000})
-        expect(screen.queryByRole("button", {name: "Add"})).toBeNull()
+        expect(screen.queryByRole("button", {name: "Add files and more"})).toBeNull()
         expect(screen.queryByRole("button", {name: /^Model:/})).toBeNull()
         expect(document.querySelector('input[type="file"]')).toBeNull()
     })

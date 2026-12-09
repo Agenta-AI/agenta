@@ -1,5 +1,6 @@
 {
     "changed": "changed",
-    "removeQuote": "Remove quote",
-    "showComment": "Show comment on the file"
+    "removeQuote": "Remove the quote",
+    "showComment": "Show comment on the file",
+    "fromReply": "From the reply above"
 }

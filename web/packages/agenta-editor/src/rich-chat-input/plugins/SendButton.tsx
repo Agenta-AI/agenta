@@ -88,7 +88,7 @@ export function SendButton({
                         onClick={onStop}
                         disabled={stopping}
                     >
-                        <Stop size={14} weight="fill" className="text-muted-foreground" />
+                        <Stop weight="fill" className="size-4 text-muted-foreground" />
                     </Button>
                 ) : null}
                 {hasDraft ? (

@@ -57,6 +57,8 @@ interface CommandPalettePluginProps {
     disabled?: boolean
     /** Touch: no key-hint footer, looser rows. */
     touch?: boolean
+    /** A compact window: no key hints, 6px padding. */
+    compact?: boolean
 }
 
 /** Everything written before this node within its block, across formatting-split siblings. */
@@ -73,6 +75,7 @@ export function CommandPalettePlugin({
     anchorRef,
     disabled,
     touch,
+    compact,
 }: CommandPalettePluginProps) {
     const [editor] = useLexicalComposerContext()
     const [run, setRun] = useState<(LocatedRun & {query: string}) | null>(null)
@@ -367,6 +370,8 @@ export function CommandPalettePlugin({
                 loading={level ? false : active.loading}
                 emptyText={active.emptyText?.(query)}
                 touch={touch}
+                compact={compact}
+                hints={!touch && !compact}
             />
         </div>,
         document.body,

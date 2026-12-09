@@ -1,5 +1,6 @@
 {
     "changed": "cambiado",
     "removeQuote": "Quitar cita",
-    "showComment": "Mostrar el comentario en el archivo"
+    "showComment": "Mostrar el comentario en el archivo",
+    "fromReply": "De la respuesta anterior"
 }

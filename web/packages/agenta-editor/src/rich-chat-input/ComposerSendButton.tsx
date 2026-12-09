@@ -41,7 +41,7 @@ export function ComposerSendButton({
                 off && "text-muted-foreground disabled:opacity-100",
             )}
         >
-            {sending ? <CircleNotch size={14} className="animate-spin" /> : (icon ?? <ArrowUp size={14} />)}
+            {sending ? <CircleNotch className="size-4 animate-spin" /> : (icon ?? <ArrowUp className="size-4" />)}
         </Button>
     )
 }

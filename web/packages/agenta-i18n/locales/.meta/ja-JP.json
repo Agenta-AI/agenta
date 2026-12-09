@@ -1499,8 +1499,9 @@
     },
     "chat.composerQuotes": {
         "changed": "d67e2e944994",
-        "removeQuote": "2c85efad6761",
-        "showComment": "b4b400ce628f"
+        "removeQuote": "f84906293234",
+        "showComment": "b4b400ce628f",
+        "fromReply": "748755187ede"
     },
     "chat.composerRejections": {
         "dismiss": "17b6d59b14d1"
@@ -1567,12 +1568,12 @@
         "noMatch": "98e14d60fe4d",
         "open": "2348f9987442",
         "openFolder": "d234c939dc93",
-        "recentlyTouched": "a26a74315c73",
         "reference": "52367a6622b1",
         "referenceFolder": "477c0f310e21",
         "searchingInside": "2520afd02062",
         "send": "27ce1d1bf427",
-        "session": "6959b4159575"
+        "session": "6959b4159575",
+        "recent": "690dbe9dc099"
     },
     "chat.mcpServerNotice": {
         "didNotConnect": "d291b5ff40f9",

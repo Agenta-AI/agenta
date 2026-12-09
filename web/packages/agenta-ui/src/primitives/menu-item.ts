@@ -8,8 +8,8 @@ export const MENU_ITEM = [
     // ROW-04: 2px between two menu rows, so each hover fill stands on its own.
     "ag-menu-row [.ag-menu-row+&]:mt-0.5",
     "rounded-sm px-2 py-1 text-label",
-    // `accent`, not `muted`: in dark `--muted` equals the panel's own background.
-    "data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
+    // `accent`, not `muted` (in dark `--muted` is the panel). In a glide list the glide is the fill.
+    "not-in-[.ag-glide-list]:data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground",
     // cmdk writes data-disabled="false" on every enabled row, so presence alone is not enough.
     "[&[data-disabled]:not([data-disabled=false])]:pointer-events-none [&[data-disabled]:not([data-disabled=false])]:opacity-50",
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",

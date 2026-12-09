@@ -61,7 +61,7 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
     const toItem = useCallback(
         (row: PaletteFileRow, keyPrefix: string): PaletteItem => {
             const parent = parentPath(row.path)
-            const where = parent ? `${parent}/` : keyPrefix === "recent" ? t("chat.filePalette.recentlyTouched") : ""
+            const where = parent ? `${parent}/` : keyPrefix === "recent" ? t("chat.filePalette.recent") : ""
             return {
                 key: `${keyPrefix}:${row.path}`,
                 label: row.isFolder ? `${row.name}/` : row.name,
@@ -99,7 +99,7 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
         return [
             {
                 key: "recent",
-                title: t("chat.filePalette.recentlyTouched"),
+                title: t("chat.filePalette.recent"),
                 items: recents.map((r) => toItem(r, "recent")),
             },
             {key: "files", title: filesTitle, items: files.map((r) => toItem(r, "files"))},

@@ -4,5 +4,5 @@
     "insert": "insérer",
     "noFiles": "Aucun fichier dans ce volume pour l’instant",
     "noMatch": "Aucun fichier ni dossier ne correspond à « {{query}} »",
-    "recentlyTouched": "Récemment modifiés"
+    "recent": "Récents"
 }

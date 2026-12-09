@@ -38,6 +38,9 @@ export function ComposerRecorder({
     onDone: () => void
 }) {
     const t = useT(chatChatComposerCatalog)
+    // A live region announces a change, so its text arrives after it mounts.
+    const [announced, setAnnounced] = useState(false)
+    useEffect(() => setAnnounced(true), [])
 
     // The field is locked while speech comes in, so the keys are the recorder's.
     useEffect(() => {
@@ -63,7 +66,7 @@ export function ComposerRecorder({
             aria-label={t("chat.chatComposer.cancel")}
             className="rounded-md text-muted-foreground"
         >
-            <X size={14} />
+            <X className="size-4" />
         </Button>
     )
     // Drawn as Send: Done is the primary action while recording.
@@ -74,19 +77,20 @@ export function ComposerRecorder({
             aria-label={t("chat.chatComposer.done")}
             className="rounded-md"
         >
-            <Check size={14} />
+            <Check className="size-4" />
         </Button>
     )
 
     return (
         <>
             <span role="status" aria-live="polite" className="sr-only">
-                {t("chat.chatComposer.recording")}
+                {announced ? t("chat.chatComposer.recording") : null}
             </span>
-            <span aria-hidden className="ag-pulse ml-1 size-1.5 shrink-0 rounded-full bg-destructive" />
-            <Elapsed startedAt={startedAt} />
-            <Wave analyserRef={analyserRef} compact={compact} />
-            <span className="ml-auto flex items-center gap-2">
+            {/* The board keeps the dot, timer and wave with the buttons, on the right. */}
+            <span className="ml-auto flex min-w-0 items-center gap-2">
+                <span aria-hidden className="ag-pulse size-1.5 shrink-0 rounded-full bg-destructive" />
+                <Elapsed startedAt={startedAt} />
+                <Wave analyserRef={analyserRef} compact={compact} />
                 <KeyTip enabled={keyTips} label={t("chat.chatComposer.cancel")} keys="esc">
                     {cancel}
                 </KeyTip>

@@ -19,8 +19,8 @@ const allActions = (): Required<Omit<ComposerPlusActions, "uploadBlockedReason">
 
 const openSheet = async (actions: ComposerPlusActions) => {
     stubWindow({touch: true, compact: true})
-    render(<ComposerPlusMenu actions={actions} anchorRef={createRef()} compact touch />)
-    await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add"})))
+    render(<ComposerPlusMenu actions={actions} anchorRef={createRef()} compact touch keyHints={false} />)
+    await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add files and more"})))
 }
 
 describe("the + menu", () => {
@@ -59,7 +59,7 @@ describe("the + menu", () => {
     it("draws nothing when every row is off", () => {
         stubWindow()
         const {container} = render(
-            <ComposerPlusMenu actions={{}} anchorRef={createRef()} compact={false} touch={false} />,
+            <ComposerPlusMenu actions={{}} anchorRef={createRef()} compact={false} touch={false} keyHints />,
         )
         expect(container.innerHTML).toBe("")
     })
@@ -67,9 +67,9 @@ describe("the + menu", () => {
     it("opens as a dropdown from the keyboard on desktop", async () => {
         stubWindow()
         render(
-            <ComposerPlusMenu actions={allActions()} anchorRef={createRef()} compact={false} touch={false} />,
+            <ComposerPlusMenu actions={allActions()} anchorRef={createRef()} compact={false} touch={false} keyHints />,
         )
-        const trigger = screen.getByRole("button", {name: "Add"})
+        const trigger = screen.getByRole("button", {name: "Add files and more"})
         await act(async () => {
             trigger.focus()
             fireEvent.keyDown(trigger, {key: "Enter"})

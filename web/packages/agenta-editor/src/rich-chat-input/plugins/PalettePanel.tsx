@@ -24,9 +24,15 @@ export interface PalettePanelProps {
     pickVerb: string
     loading?: boolean
     emptyText?: ReactNode
-    /** Touch: no key-hint footer, 4px between rows, about 4½ rows before the list scrolls. */
+    /** Touch: 4px between rows, about 4½ rows before the list scrolls. */
     touch?: boolean
-    /** Drawn inside a sheet, which is its own surface. */
+    /** The ↑↓ ↵ esc footer. Off on touch, on a compact window and in the model menu. */
+    hints?: boolean
+    /** A compact window: the inline list pads 6px. */
+    compact?: boolean
+    /** Drawn inside a sheet, which is its own surface and lets the list grow to 420px. */
+    sheet?: boolean
+    /** Drawn inside another surface (a popover or a sheet). */
     bare?: boolean
     /** A row above the list (the model search). */
     top?: ReactNode
@@ -51,6 +57,9 @@ export function PalettePanel({
     loading,
     emptyText,
     touch,
+    hints = !touch,
+    compact,
+    sheet,
     bare,
     top,
     bottom,
@@ -71,9 +80,19 @@ export function PalettePanel({
     return (
         <div
             data-slot="palette"
-            className={cn("flex min-h-0 flex-col p-1", !bare && MENU_SURFACE, className)}
+            className={cn(
+                "flex min-h-0 flex-col",
+                compact && !bare ? "p-1.5" : "p-1",
+                !bare && MENU_SURFACE,
+                className,
+            )}
         >
-            {top}
+            {top ? (
+                <>
+                    {top}
+                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                </>
+            ) : null}
             <div
                 ref={listRef}
                 id={listId}
@@ -86,7 +105,7 @@ export function PalettePanel({
                 onKeyDown={onListKeyDown}
                 className={cn(
                     "relative flex min-h-0 flex-col overflow-y-auto outline-none",
-                    touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
+                    sheet ? "max-h-105 gap-1" : touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
                 )}
             >
                 <MenuGlide />
@@ -136,7 +155,7 @@ export function PalettePanel({
                     {bottom}
                 </>
             ) : null}
-            {touch ? null : (
+            {hints ? (
                 <>
                     <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
                     <div className="flex h-7 shrink-0 items-center gap-3 px-2 text-meta text-muted-foreground">
@@ -155,7 +174,7 @@ export function PalettePanel({
                         </span>
                     </div>
                 </>
-            )}
+            ) : null}
         </div>
     )
 }
@@ -242,7 +261,7 @@ function PaletteRow({
             ) : null}
             {item.current ? (
                 <span className="flex shrink-0 items-center text-foreground">
-                    <Check size={14} aria-hidden />
+                    <Check size={16} aria-hidden />
                     <span className="sr-only">{t("ui.chatInput.current")}</span>
                 </span>
             ) : null}

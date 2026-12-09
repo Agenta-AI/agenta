@@ -127,6 +127,6 @@ describe("a send refused for lost agent access", () => {
     it("keeps the standing text for any other refusal", () => {
         const error = new SendRefusedError({status: 429, statedReason: null, refusalCode: null})
         expect(isAgentAccessRefusal(error)).toBe(false)
-        expect(sendRefusalMessage(error)).toMatch(/^Message wasn't sent/)
+        expect(sendRefusalMessage(error)).toMatch(/^Not sent\./)
     })
 })

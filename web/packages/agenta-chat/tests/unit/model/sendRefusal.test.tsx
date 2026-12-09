@@ -124,10 +124,10 @@ describe("refusedSendMessage", () => {
     it("carries the refusal's own reason into the banner", () => {
         expect(
             refusedSendMessage(readSendRefusal(422, sdkEnvelope("No model provider is configured."))),
-        ).toBe("Message wasn't sent — No model provider is configured.")
+        ).toBe("Not sent. No model provider is configured.")
     })
 
     it("keeps the standing wording when the refusal stated nothing", () => {
-        expect(refusedSendMessage(new Error("boom"))).toBe(`Message ${REFUSED_SEND_REASON}`)
+        expect(refusedSendMessage(new Error("boom"))).toBe("Not sent. Try again.")
     })
 })

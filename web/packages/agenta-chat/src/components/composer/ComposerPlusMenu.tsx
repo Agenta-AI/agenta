@@ -13,6 +13,10 @@ import {
     Kbd,
     MenuGlide,
     MenuSheet,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
 } from "@agenta/ui/ui"
 import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
 
@@ -44,16 +48,27 @@ export function ComposerPlusMenu({
     anchorRef,
     compact,
     touch,
+    keyHints,
     disabled,
+    onOpenChange,
 }: {
     actions: ComposerPlusActions
     anchorRef: RefObject<HTMLElement | null>
     compact: boolean
     touch: boolean
+    /** Key tooltips and row keys: a pointer and room for them. */
+    keyHints: boolean
     disabled?: boolean
+    onOpenChange?: (open: boolean) => void
 }) {
     const t = useT(chatChatComposerCatalog)
-    const [open, setOpen] = useState(false)
+    const [open, setOpenState] = useState(false)
+    const setOpen = (next: boolean) => {
+        setOpenState(next)
+        onOpenChange?.(next)
+    }
+    // The sheet's highlighted row; the dropdown's is Radix's focus.
+    const [activeKey, setActiveKey] = useState<string | null>(null)
     const triggerRef = useRef<HTMLButtonElement>(null)
     // A picked row put focus where it acts (the field, a file dialog); closing must not take it back.
     const pickedRef = useRef(false)
@@ -72,7 +87,7 @@ export function ComposerPlusMenu({
             icon: <UploadSimple size={14} />,
             label: t("chat.chatComposer.uploadFiles"),
             description: actions.uploadBlockedReason ?? t("chat.chatComposer.uploadFilesHint"),
-            keys: `${modifierKeyLabel()} U`,
+            keys: modifierKeyLabel() === "⌘" ? "⌘U" : "Ctrl+U",
             disabled: !!actions.uploadBlockedReason,
             onSelect: actions.onUploadFiles,
         })
@@ -117,12 +132,13 @@ export function ComposerPlusMenu({
                 <span className="truncate text-label font-medium text-foreground">{row.label}</span>
                 <span className="truncate text-meta text-muted-foreground">{row.description}</span>
             </span>
-            {row.keys && !touch ? <Kbd>{row.keys}</Kbd> : null}
+            {row.keys && keyHints ? <Kbd>{row.keys}</Kbd> : null}
         </>
     )
     const rowClass =
         "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
 
+    const firstEnabled = groups.flat().find((row) => !row.disabled)?.key ?? null
     const trigger = (
         <Button
             ref={triggerRef}
@@ -131,10 +147,19 @@ export function ComposerPlusMenu({
             disabled={disabled}
             aria-label={t("chat.chatComposer.add")}
             data-state={open ? "open" : "closed"}
-            onClick={compact ? () => setOpen(true) : undefined}
+            {...(compact
+                ? {
+                      "aria-haspopup": "menu" as const,
+                      "aria-expanded": open,
+                      onClick: () => {
+                          setActiveKey(firstEnabled)
+                          setOpen(true)
+                      },
+                  }
+                : {})}
             className="rounded-md text-muted-foreground [&>svg]:transition-transform [&>svg]:duration-base [&>svg]:ease-out data-[state=open]:[&>svg]:rotate-45 motion-reduce:[&>svg]:transition-none"
         >
-            <Plus size={16} />
+            <Plus className="size-4" />
         </Button>
     )
 
@@ -165,6 +190,9 @@ export function ComposerPlusMenu({
                                         role="menuitem"
                                         disabled={row.disabled}
                                         data-disabled={row.disabled || undefined}
+                                        data-glide-active={activeKey === row.key || undefined}
+                                        onFocus={() => setActiveKey(row.key)}
+                                        onPointerMove={() => !row.disabled && setActiveKey(row.key)}
                                         onClick={() => pick(row)}
                                         className={`${rowClass} border-0 bg-transparent`}
                                     >
@@ -179,51 +207,71 @@ export function ComposerPlusMenu({
         )
     }
 
+    const menuTrigger = <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+
     return (
-        <DropdownMenu
-            open={open}
-            onOpenChange={(next) => {
-                const shell = anchorRef.current?.getBoundingClientRect()
-                const button = triggerRef.current?.getBoundingClientRect()
-                if (next && shell && button) {
-                    setPlace({
-                        sideOffset: button.top - shell.top + 6,
-                        alignOffset: shell.left - button.left,
-                        width: shell.width,
-                    })
-                }
-                setOpen(next)
-            }}
-        >
-            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-            <DropdownMenuContent
-                side="top"
-                align="start"
-                sideOffset={place.sideOffset}
-                alignOffset={place.alignOffset}
-                style={{width: place.width || undefined}}
-                onCloseAutoFocus={returnFocus}
-                className="max-h-none"
+        <TooltipProvider delayDuration={400}>
+            <DropdownMenu
+                open={open}
+                onOpenChange={(next) => {
+                    const shell = anchorRef.current?.getBoundingClientRect()
+                    const button = triggerRef.current?.getBoundingClientRect()
+                    if (next && shell && button) {
+                        setPlace({
+                            sideOffset: button.top - shell.top + 6,
+                            alignOffset: shell.left - button.left,
+                            width: shell.width,
+                        })
+                    }
+                    setOpen(next)
+                }}
             >
-                {groups.map((group, index) => (
-                    <Fragment key={group[0].key}>
-                        {index > 0 ? <DropdownMenuSeparator /> : null}
-                        {group.map((row) => (
-                            <DropdownMenuItem
-                                key={row.key}
-                                disabled={row.disabled}
-                                onSelect={() => {
-                                    pickedRef.current = true
-                                    row.onSelect()
-                                }}
-                                className={rowClass}
-                            >
-                                {rowBody(row)}
-                            </DropdownMenuItem>
-                        ))}
-                    </Fragment>
-                ))}
-            </DropdownMenuContent>
-        </DropdownMenu>
+                {keyHints ? (
+                    <Tooltip>
+                        <TooltipTrigger asChild>{menuTrigger}</TooltipTrigger>
+                        <TooltipContent>{t("chat.chatComposer.add")}</TooltipContent>
+                    </Tooltip>
+                ) : (
+                    menuTrigger
+                )}
+                <DropdownMenuContent
+                    // The menu opens on its first row, as the board draws it.
+                    ref={(content: HTMLDivElement | null) => {
+                        // After Radix's own open focus, or it takes the focus back to the panel.
+                        requestAnimationFrame(() =>
+                            content
+                                ?.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")
+                                ?.focus(),
+                        )
+                    }}
+                    side="top"
+                    align="start"
+                    sideOffset={place.sideOffset}
+                    alignOffset={place.alignOffset}
+                    style={{width: place.width || undefined}}
+                    onCloseAutoFocus={returnFocus}
+                    className="max-h-none"
+                >
+                    {groups.map((group, index) => (
+                        <Fragment key={group[0].key}>
+                            {index > 0 ? <DropdownMenuSeparator className="bg-border-muted" /> : null}
+                            {group.map((row) => (
+                                <DropdownMenuItem
+                                    key={row.key}
+                                    disabled={row.disabled}
+                                    onSelect={() => {
+                                        pickedRef.current = true
+                                        row.onSelect()
+                                    }}
+                                    className={rowClass}
+                                >
+                                    {rowBody(row)}
+                                </DropdownMenuItem>
+                            ))}
+                        </Fragment>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </TooltipProvider>
     )
 }

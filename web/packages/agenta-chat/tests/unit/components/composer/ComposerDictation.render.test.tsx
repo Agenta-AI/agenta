@@ -88,7 +88,7 @@ describe("dictation in the composer", () => {
 
     it("has no mic when the host turns dictation off", async () => {
         render(<ChatComposer onSubmit={vi.fn()} attachments={attachments} features={{dictation: false}} />)
-        await screen.findByRole("button", {name: "Add"}, {timeout: 5_000})
+        await screen.findByRole("button", {name: "Add files and more"}, {timeout: 5_000})
         expect(screen.queryByRole("button", {name: "Dictate"})).toBeNull()
     })
 })

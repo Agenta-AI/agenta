@@ -117,11 +117,19 @@ function tailwindCss(): string {
     const monoUtilities = textStyles
         .filter((t) => t.family === "mono")
         .map((t) => block(`@utility ${t.name}`, ["font-family: var(--font-mono);"]))
+    // duration-fast / -base / -slow: Tailwind has no duration theme key, so each is a utility.
+    const durationUtilities = durations.map((d) =>
+        block(`@utility ${d.name}`, [
+            `--tw-duration: var(--${d.name});`,
+            `transition-duration: var(--${d.name});`,
+        ]),
+    )
     return [
         HEADER,
         "/* Imported by src/styles/globals.css. */",
         block("@theme inline", lines),
         ...monoUtilities,
+        ...durationUtilities,
         "",
     ].join("\n")
 }

@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+import {createRef} from "react"
+
+import {RichChatInput, type RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import type {PaletteSection} from "@agenta/editor/palette"
+import {act, cleanup, render} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
+
+import {stubWindow} from "./media"
+
+afterEach(cleanup)
+
+const pickMode = vi.fn()
+const runNew = vi.fn()
+
+const sections: PaletteSection[] = [
+    {
+        key: "commands",
+        title: "Commands",
+        items: [
+            {key: "new", label: "new", description: "Start a new chat", kind: "action", onSelect: runNew},
+            {
+                key: "permissions",
+                label: "permissions",
+                kind: "open",
+                level: {
+                    key: "permissions",
+                    label: "Permissions",
+                    pickVerb: "set",
+                    sections: [
+                        {
+                            key: "modes",
+                            title: "Modes",
+                            items: [
+                                {key: "ask", label: "Ask", kind: "action", onSelect: () => pickMode("ask")},
+                                {
+                                    key: "auto",
+                                    label: "Auto",
+                                    kind: "action",
+                                    current: true,
+                                    onSelect: () => pickMode("auto"),
+                                },
+                            ],
+                        },
+                    ],
+                },
+            },
+        ],
+    },
+]
+
+const draw = ({compact = false} = {}) => {
+    stubWindow({compact})
+    const ref = createRef<RichChatInputHandle>()
+    const view = render(<RichChatInput ref={ref} onSubmit={vi.fn()} slashCommands={sections} />)
+    const field = view.container.querySelector<HTMLElement>("[contenteditable]")
+    if (!field) throw new Error("no field")
+    return {ref, view, field}
+}
+
+const type = async (ref: React.RefObject<RichChatInputHandle | null>, text: string) =>
+    act(async () => {
+        ref.current?.focus()
+        ref.current?.insertText(text)
+    })
+
+const press = async (field: HTMLElement, key: string) =>
+    act(async () => {
+        field.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}))
+    })
+
+const activeLabel = () => document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? ""
+
+describe("the / list", () => {
+    it("opens on / with its rows and the key-hint footer", async () => {
+        const {ref} = draw()
+        await type(ref, "/")
+        expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
+        expect(document.body.textContent).toContain("esc")
+    })
+
+    it("drops the key hints on a compact window", async () => {
+        const {ref} = draw({compact: true})
+        await type(ref, "/")
+        expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
+        expect(document.body.textContent).not.toContain("esc")
+    })
+
+    it("runs a command with Enter", async () => {
+        const {ref, field} = draw()
+        await type(ref, "/")
+        await press(field, "Enter")
+        expect(runNew).toHaveBeenCalledTimes(1)
+    })
+
+    it("opens a second level on its current row, and Esc steps back", async () => {
+        const {ref, field} = draw()
+        await type(ref, "/")
+        await press(field, "ArrowDown")
+        expect(activeLabel()).toContain("permissions")
+        await press(field, "Enter")
+        expect(activeLabel()).toContain("Auto")
+        await press(field, "Escape")
+        expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
+        expect(pickMode).not.toHaveBeenCalled()
+    })
+})

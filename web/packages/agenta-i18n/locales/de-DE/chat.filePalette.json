@@ -4,5 +4,5 @@
     "insert": "einfügen",
     "noFiles": "In diesem Volume gibt es noch keine Dateien",
     "noMatch": "Keine Datei und kein Ordner passt zu „{{query}}“",
-    "recentlyTouched": "Zuletzt verwendet"
+    "recent": "Zuletzt"
 }
