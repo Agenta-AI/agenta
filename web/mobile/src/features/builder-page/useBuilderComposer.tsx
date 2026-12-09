@@ -17,10 +17,7 @@ import {useAtomValue} from "jotai"
 
 import type {AgentRef} from "./paneAgent"
 
-/**
- * The builder page's composer parts: the agent chip (pick, switch, remove) and its `/` list,
- * `/new` then the project's agents, with a check on the chip's agent.
- */
+/** The Builder composer's agent chip and its `/` list: `/new`, then the project's agents. */
 export const useBuilderComposer = ({
     current,
     onPickAgent,

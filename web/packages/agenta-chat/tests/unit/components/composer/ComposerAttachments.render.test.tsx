@@ -55,6 +55,20 @@ describe("the file cards", () => {
         expect(onDismissRejection).toHaveBeenCalledWith(0)
     })
 
+    it("keeps Retry on a failed file that could otherwise be opened", () => {
+        stubWindow()
+        const image: StagedUpload = {
+            uid: "d",
+            name: "shot.png",
+            type: "image/png",
+            status: "error",
+            error: "Upload failed",
+        }
+        const {onRetry} = draw({files: [image], rejections: [], onView: vi.fn()})
+        fireEvent.click(screen.getByRole("button", {name: "Retry"}))
+        expect(onRetry).toHaveBeenCalledWith("d")
+    })
+
     it("removes a file from its tile on desktop", () => {
         stubWindow()
         const {onRemove} = draw({rejections: []})
@@ -71,7 +85,12 @@ describe("the file cards", () => {
     it("draws nothing with no files", () => {
         stubWindow()
         const {container} = render(
-            <ComposerAttachments files={[]} rejections={[]} onRemove={vi.fn()} onDismissRejection={vi.fn()} />,
+            <ComposerAttachments
+                files={[]}
+                rejections={[]}
+                onRemove={vi.fn()}
+                onDismissRejection={vi.fn()}
+            />,
         )
         expect(container.innerHTML).toBe("")
     })

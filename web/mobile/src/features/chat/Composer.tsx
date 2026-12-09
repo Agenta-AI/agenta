@@ -1,4 +1,11 @@
-import {useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode} from "react"
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type MutableRefObject,
+    type ReactNode,
+} from "react"
 
 import {canRestoreRefusedSend, describeAccepted, isComposerRunStoppable} from "@agenta/chat/assets"
 import {
@@ -25,8 +32,6 @@ import dynamic from "next/dynamic"
 import {ContentRail} from "@/components/ContentRail"
 import {cn} from "@/lib/utils"
 
-import {AgentPanelContext} from "../agent-layout/agentPanelContext"
-
 import {useIsBuilderChat} from "./builderChat"
 import {useConversationRole} from "./conversationRole"
 import {sendRefusalMessage} from "./sessionReadOnly"
@@ -39,7 +44,11 @@ const ProvidersDrawer = dynamic(
     {ssr: false},
 )
 
-type SendInput = {text: string; parts?: FileUIPart[]; stagedFiles?: ComposerAttachment[]}
+interface SendInput {
+    text: string
+    parts?: FileUIPart[]
+    stagedFiles?: ComposerAttachment[]
+}
 
 /**
  * The session composer: the one `ChatComposer`, pinned in the screen footer, plus the send
@@ -115,7 +124,6 @@ export const Composer = ({
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const pageNewChat = builderChat && role === "page" && !hasTurns
-    const panel = useContext(AgentPanelContext)
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const richInputRef = inputRef ?? ownInputRef
     const ownModelRef = useRef<(() => void) | null>(null)
@@ -142,7 +150,11 @@ export const Composer = ({
 
     // Held until the draft and tray leave the composer, not for the whole send.
     const sending = useRef(false)
-    const stoppable = isComposerRunStoppable({localStreaming: streaming, serverBusy: inputBusy, waitingOnUser})
+    const stoppable = isComposerRunStoppable({
+        localStreaming: streaming,
+        serverBusy: inputBusy,
+        waitingOnUser,
+    })
 
     const submit = (text: string): false | Promise<boolean> => {
         // Enter and Send can both fire while an upload is in flight; a second pass would resend.
@@ -155,6 +167,7 @@ export const Composer = ({
             sending.current = false
         }
         setOwnError(null)
+        onDismissSendError?.()
         // The reply is what you want to see next: close the on-screen keyboard after the clear.
         dismissSoftKeyboardAfterSend(() => richInputRef.current?.blur())
         return runSubmit(text, release).finally(release)
@@ -258,7 +271,11 @@ export const Composer = ({
                             onAddProvider: providers.open,
                         }}
                         modelMenuRef={modelMenuRef}
-                        error={errorMessage ? {message: errorMessage, onRetry: retry, onDismiss: dismissError} : null}
+                        error={
+                            errorMessage
+                                ? {message: errorMessage, onRetry: retry, onDismiss: dismissError}
+                                : null
+                        }
                         disabled={disabled}
                         sendDisabled={sendDisabled}
                         placeholder={placeholder}

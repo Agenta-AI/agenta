@@ -37,10 +37,7 @@ export const agentPaletteItems = (agent: ComposerAgent, noDescription: string): 
         onSelect: () => agent.onChange(option.id),
     }))
 
-/**
- * The chosen agent over the field, or nothing: the shared chip whose name opens the agent list and
- * whose tile removes the agent.
- */
+/** The chosen agent over the field: its name opens the agent list, its tile removes it. */
 export function ComposerAgentChip({
     agent,
     anchorRef,
@@ -110,6 +107,7 @@ export function ComposerAgentChip({
                 <PalettePanel
                     bare
                     touch={touch}
+                    hints={!touch && !compact}
                     sheet={compact}
                     listId={list.listId}
                     label={t("chat.chatComposer.agents")}

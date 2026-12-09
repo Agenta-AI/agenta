@@ -27,10 +27,7 @@ export interface ComposerModel {
 
 const rowKey = (option: ProviderOption) => option.key ?? option.value
 
-/**
- * The model button left of Send and its menu: no search box (typing filters the rows), a group
- * label only with two or more providers, then Add a model provider as an action under the list.
- */
+/** The model button and its menu: typing filters, groups labelled only with two or more providers. */
 export function ComposerModelMenu({
     model,
     open,

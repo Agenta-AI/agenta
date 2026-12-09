@@ -415,10 +415,11 @@ export function modelSummary(
     harness: string | null | undefined,
     modelId: string | null | undefined,
 ): {tagline: string | null; description: string | null} {
-    const hit = modelId
-        ? (catalogEntry(capabilities, harness, modelId) ??
-          catalogEntry(capabilities, harness, bareConnectionModelId(modelId)))
-        : null
+    if (!modelId) return {tagline: null, description: null}
+    const bare = bareConnectionModelId(modelId)
+    const hit =
+        catalogEntry(capabilities, harness, modelId) ??
+        (bare === modelId ? null : catalogEntry(capabilities, harness, bare))
     return {tagline: hit?.tagline || null, description: hit?.description || null}
 }
 

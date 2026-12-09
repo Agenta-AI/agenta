@@ -34,5 +34,6 @@
     "uploading": "アップロード中 · {{percent}}%",
     "verbSwitch": "切り替え",
     "removeFailedFile": "送信できなかったファイルを削除してください",
-    "noDescription": "説明なし"
+    "noDescription": "説明なし",
+    "notSent": "送信されていません。{{reason}}"
 }

@@ -323,7 +323,8 @@
     transition: opacity var(--duration-fast) var(--ease-out);
 }
 
-.ag-glide-list .ag-menu-row:is(
+.ag-glide-list
+    .ag-menu-row:is(
         [data-highlighted],
         [data-selected="true"],
         [aria-selected="true"],
@@ -535,18 +536,18 @@
 }
 
 /* A long list: edge fades only where more rows hide; the top fade starts under a sticky label. */
-.ag-scroll-fade {
+.ag-list-fade {
     --ag-fade-label: 28px;
     scroll-padding-top: var(--ag-fade-label);
     scrollbar-width: thin;
     overscroll-behavior: contain;
 }
 
-.ag-scroll-fade[data-fade="bottom"] {
+.ag-list-fade[data-fade="bottom"] {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 
-.ag-scroll-fade[data-fade="top"] {
+.ag-list-fade[data-fade="top"] {
     mask-image: linear-gradient(
         to bottom,
         #000 var(--ag-fade-label),
@@ -555,7 +556,7 @@
     );
 }
 
-.ag-scroll-fade[data-fade="both"] {
+.ag-list-fade[data-fade="both"] {
     mask-image: linear-gradient(
         to bottom,
         #000 var(--ag-fade-label),

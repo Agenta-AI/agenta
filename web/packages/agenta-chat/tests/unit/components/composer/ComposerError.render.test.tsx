@@ -15,7 +15,9 @@ describe("the composer's error banner", () => {
     it("announces the message and retries the send", () => {
         const onRetry = vi.fn()
         const onDismiss = vi.fn()
-        render(<ComposerError message="Message wasn't sent" onRetry={onRetry} onDismiss={onDismiss} />)
+        render(
+            <ComposerError message="Message wasn't sent" onRetry={onRetry} onDismiss={onDismiss} />,
+        )
         expect(screen.getByRole("alert").textContent).toContain("Message wasn't sent")
         fireEvent.click(screen.getByRole("button", {name: "Try again"}))
         expect(onRetry).toHaveBeenCalledTimes(1)
@@ -48,7 +50,9 @@ describe("a failed attachment", () => {
     it("marks the shell, holds Send and Enter, and says why; removing it clears all three", async () => {
         stubWindow()
         const onSubmit = vi.fn()
-        const failed = withRejection([{name: "app.dmg", reason: "This file is too large to upload."}])
+        const failed = withRejection([
+            {name: "app.dmg", reason: "This file is too large to upload."},
+        ])
         const view = render(<ChatComposer onSubmit={onSubmit} attachments={failed} />)
         const field = await screen.findByRole("textbox", {}, {timeout: 5_000})
         const shell = () => view.container.querySelector(".ag-composer-shell")
@@ -60,10 +64,14 @@ describe("a failed attachment", () => {
         await act(async () => {
             field.focus()
             document.execCommand?.("insertText", false, "hello")
-            field.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}))
+            field.dispatchEvent(
+                new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
+            )
         })
         expect(onSubmit).not.toHaveBeenCalled()
-        expect(await screen.findAllByText("Remove the file that failed to send")).not.toHaveLength(0)
+        expect(await screen.findAllByText("Remove the file that failed to send")).not.toHaveLength(
+            0,
+        )
 
         view.rerender(<ChatComposer onSubmit={onSubmit} attachments={withRejection([])} />)
         expect(shell()?.getAttribute("data-error")).toBeNull()

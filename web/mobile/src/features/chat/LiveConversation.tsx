@@ -48,8 +48,8 @@ import {
 } from "@agenta/chat/model"
 import {resolveToolDisplay} from "@agenta/chat/skin"
 import {getSessionTurnId} from "@agenta/chat/state"
-import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {PaletteSection} from "@agenta/editor/palette"
+import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
@@ -1555,8 +1555,7 @@ export const LiveConversation = ({
                                 header={composerHeaderExtra}
                                 features={{
                                     ...composerFeatures,
-                                    // The builder has no Model view to fix its model in: its
-                                    // composer keeps the picker when the model needs setup.
+                                    // The builder has no Model view, so its composer keeps the picker.
                                     ...(modelBlocked || (setupBlocked && !builderChat)
                                         ? {modelPicker: false}
                                         : null),

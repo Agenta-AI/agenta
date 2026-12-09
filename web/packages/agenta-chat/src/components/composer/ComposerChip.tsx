@@ -34,10 +34,7 @@ export interface ComposerChipProps {
     touch?: boolean
 }
 
-/**
- * The composer's one chip (design `.rc-chip.is-agent`): a 16px tile, the name, and two optional
- * states — a name that opens a list, and a remove on the tile (or a trailing × on touch).
- */
+/** The composer chip: a 16px tile and a name, with an optional list menu and remove. */
 export const ComposerChip = forwardRef<HTMLButtonElement, ComposerChipProps>(function ComposerChip(
     {mark, name, menu, remove, nameTip, touch = false},
     ref,

@@ -3,7 +3,7 @@
     "close": "close",
     "commands": "Commands",
     "current": "current",
-    "insert": "insert",
+    "escKey": "esc",
     "move": "move",
     "newline": "New line",
     "noCommand": "No command or skill matches “{{query}}”",
@@ -15,6 +15,5 @@
     "sending": "Sending",
     "stop": "Stop",
     "stopping": "Stopping",
-    "switch": "switch",
     "typeMessage": "Type a message…"
 }

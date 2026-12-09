@@ -1,7 +1,4 @@
-/**
- * THE list every composer menu draws: `/`, `@`, the Builder `/`, the agent list opened from the
- * chip, and the model menu. Presentation only, so a story can drive every state without Lexical.
- */
+/** The list every composer menu draws (`/`, `@`, agents, models); presentation only. */
 import {
     useEffect,
     useLayoutEffect,
@@ -42,7 +39,7 @@ export interface PalettePanelProps {
     sheet?: boolean
     /** Drawn inside another surface (a popover or a sheet). */
     bare?: boolean
-    /** A row above the list (the model search). */
+    /** A row above the list (the model filter line). */
     top?: ReactNode
     /** A row under the list after a divider (Add a model provider). */
     bottom?: ReactNode
@@ -124,7 +121,7 @@ export function PalettePanel({
                 aria-activedescendant={focusable && !isEmpty ? optionId(activeIndex) : undefined}
                 onKeyDown={onListKeyDown}
                 className={cn(
-                    "ag-scroll-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
+                    "ag-list-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
                     // The sticky label's height: the top fade and the scroll padding start under it.
                     !titled ? "[--ag-fade-label:0px]" : touch ? "[--ag-fade-label:24px]" : null,
                     sheet ? "max-h-105 gap-1" : touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
@@ -192,7 +189,7 @@ export function PalettePanel({
                             {pickVerb}
                         </span>
                         <span className="flex items-center gap-1">
-                            <Kbd>esc</Kbd>
+                            <Kbd>{t("ui.chatInput.escKey")}</Kbd>
                             {t("ui.chatInput.close")}
                         </span>
                     </div>

@@ -23,10 +23,16 @@ describe("the composer chip", () => {
             <ComposerChip
                 mark={mark}
                 name="Design Audit Greeter"
-                menu={{label: "Agent: Design Audit Greeter. Change the agent", expanded: false, onClick}}
+                menu={{
+                    label: "Agent: Design Audit Greeter. Change the agent",
+                    expanded: false,
+                    onClick,
+                }}
             />,
         )
-        const trigger = screen.getByRole("button", {name: "Agent: Design Audit Greeter. Change the agent"})
+        const trigger = screen.getByRole("button", {
+            name: "Agent: Design Audit Greeter. Change the agent",
+        })
         expect(trigger.getAttribute("aria-expanded")).toBe("false")
         expect(trigger.querySelector(".ag-caret")).not.toBeNull()
         fireEvent.click(trigger)
@@ -36,12 +42,23 @@ describe("the composer chip", () => {
     it("removes from the tile on desktop and from a trailing × on touch", () => {
         const onRemove = vi.fn()
         const {rerender} = render(
-            <ComposerChip mark={mark} name="Skills" remove={{label: "Remove the context", onRemove}} />,
+            <ComposerChip
+                mark={mark}
+                name="Skills"
+                remove={{label: "Remove the context", onRemove}}
+            />,
         )
         const tile = screen.getByRole("button", {name: "Remove the context"})
         expect(tile.contains(screen.getByTestId("mark"))).toBe(true)
         fireEvent.click(tile)
-        rerender(<ComposerChip mark={mark} name="Skills" touch remove={{label: "Remove the context", onRemove}} />)
+        rerender(
+            <ComposerChip
+                mark={mark}
+                name="Skills"
+                touch
+                remove={{label: "Remove the context", onRemove}}
+            />,
+        )
         const x = screen.getByRole("button", {name: "Remove the context"})
         expect(x.contains(screen.getByTestId("mark"))).toBe(false)
         fireEvent.click(x)

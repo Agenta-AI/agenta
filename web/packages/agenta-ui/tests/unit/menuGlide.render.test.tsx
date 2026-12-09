@@ -7,7 +7,6 @@ import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {MenuGlide} from "../../src/primitives/menu-glide"
-
 ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
 
 beforeEach(() => {
@@ -31,7 +30,11 @@ const List = ({rows}: {rows: number}) => (
     <div role="listbox">
         <MenuGlide />
         {Array.from({length: rows}, (_, i) => (
-            <div key={i} className="ag-menu-row" data-glide-active={i === rows - 1 ? "" : undefined}>
+            <div
+                key={i}
+                className="ag-menu-row"
+                data-glide-active={i === rows - 1 ? "" : undefined}
+            >
                 Row {i}
             </div>
         ))}

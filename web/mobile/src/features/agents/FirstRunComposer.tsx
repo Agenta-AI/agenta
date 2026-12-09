@@ -48,25 +48,25 @@ export const FirstRunComposer = ({
 
     return (
         <ChatComposer
-                inputRef={inputRef}
-                onSubmit={start}
-                attachments={attachments}
-                features={CREATE_FEATURES}
-                placeholder={t("agents.firstRun.placeholder")}
-                disabled={creating}
-                // The desktop names the action instead of showing a bare send arrow: this composer
-                // CREATES an agent, it does not send a message to one that exists.
-                hideSendButton
-                trailing={
-                    <Button
-                        size="sm"
-                        disabled={creating}
-                        onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
-                    >
-                        {creating ? t("agents.firstRun.creating") : t("agents.firstRun.create")}
-                        <ArrowRightIcon size={14} />
-                    </Button>
-                }
-            />
+            inputRef={inputRef}
+            onSubmit={start}
+            attachments={attachments}
+            features={CREATE_FEATURES}
+            placeholder={t("agents.firstRun.placeholder")}
+            disabled={creating}
+            // The desktop names the action instead of showing a bare send arrow: this composer
+            // CREATES an agent, it does not send a message to one that exists.
+            hideSendButton
+            trailing={
+                <Button
+                    size="sm"
+                    disabled={creating}
+                    onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
+                >
+                    {creating ? t("agents.firstRun.creating") : t("agents.firstRun.create")}
+                    <ArrowRightIcon size={14} />
+                </Button>
+            }
+        />
     )
 }

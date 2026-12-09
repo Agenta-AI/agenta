@@ -1,7 +1,4 @@
-/**
- * Backspace rules the default editor does not know: a chip goes in one press together with the
- * space after it, and a press in an empty field is the host's (the Builder removes its agent).
- */
+/** Backspace removes a chip with its space; in an empty field it calls the host. */
 import {useEffect, useRef} from "react"
 
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"

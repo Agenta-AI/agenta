@@ -27,7 +27,9 @@ export const DEFAULT_COMPOSER_FEATURES: ComposerFeatures = {
 }
 
 /** A host passes only the switches it turns off. */
-export const resolveComposerFeatures = (overrides?: Partial<ComposerFeatures>): ComposerFeatures => ({
+export const resolveComposerFeatures = (
+    overrides?: Partial<ComposerFeatures>,
+): ComposerFeatures => ({
     ...DEFAULT_COMPOSER_FEATURES,
     ...overrides,
 })

@@ -34,5 +34,6 @@
     "uploading": "正在上传 · {{percent}}%",
     "verbSwitch": "切换",
     "removeFailedFile": "请移除发送失败的文件",
-    "noDescription": "无描述"
+    "noDescription": "无描述",
+    "notSent": "未发送。{{reason}}"
 }

@@ -20,10 +20,7 @@ interface MenuSheetProps {
     onOpenAutoFocus?: (event: Event) => void
 }
 
-/**
- * A menu opened as a bottom sheet on a compact window (COMPACT-04). The handle, or the sheet while
- * its list is scrolled to the top, follows the finger down; a long or fast drag closes it.
- */
+/** A menu as a bottom sheet (COMPACT-04); a long or fast drag down closes it. */
 export function MenuSheet({
     open,
     onOpenChange,

@@ -16,7 +16,6 @@ export {
     useIsTouch,
     EXPANDED_WINDOW_QUERY,
     COMPACT_WINDOW_QUERY,
-    TOUCH_QUERY,
 } from "./useWindowMatch"
 export {
     useVisualViewportHeight,

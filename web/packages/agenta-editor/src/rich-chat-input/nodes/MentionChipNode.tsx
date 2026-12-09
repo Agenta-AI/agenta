@@ -1,7 +1,4 @@
-/**
- * A file, folder or skill picked from a palette, drawn as one chip in the draft. The markdown export
- * reads `getTextContent`, so a skill sends as its `/token` and a file or folder as inline code.
- */
+/** A picked file, folder or skill as one chip; it sends as inline code or as `/token`. */
 import type {JSX} from "react"
 
 import {

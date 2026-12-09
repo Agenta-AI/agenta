@@ -49,7 +49,11 @@ const ComposerAttachments = ({
                 const file = f.originFileObj as File | undefined
                 const type = file?.type || ""
                 const state: CardState =
-                    f.status === "error" ? "failed" : f.status === "uploading" ? "uploading" : "done"
+                    f.status === "error"
+                        ? "failed"
+                        : f.status === "uploading"
+                          ? "uploading"
+                          : "done"
                 const retryable = state === "failed" && !!onRetry && (canRetry?.(f.uid) ?? true)
                 const percent = Math.round(f.percent ?? 0)
                 const meta =
@@ -70,7 +74,12 @@ const ComposerAttachments = ({
                         image={previews[f.uid]}
                         touch={touch}
                         onRemove={() => onRemove(f.uid)}
-                        onView={onView && isViewable(type) ? () => onView(f.uid) : undefined}
+                        // A failed card is not openable: its text holds Retry instead.
+                        onView={
+                            onView && state !== "failed" && isViewable(type)
+                                ? () => onView(f.uid)
+                                : undefined
+                        }
                         onRetry={retryable ? () => onRetry?.(f.uid) : undefined}
                     />
                 )
@@ -236,7 +245,11 @@ function Mark({
         ) : failed ? (
             <WarningCircle size={16} aria-hidden className="ag-pop" />
         ) : image ? (
-            <img src={image} alt="" className="ag-sharpen absolute inset-0 size-full object-cover" />
+            <img
+                src={image}
+                alt=""
+                className="ag-sharpen absolute inset-0 size-full object-cover"
+            />
         ) : (
             <FileText size={16} aria-hidden className="ag-pop" />
         )
@@ -263,9 +276,7 @@ function Mark({
                         : "bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground",
                 )}
             >
-                <X
-                    className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none"
-                />
+                <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
             </span>
         </button>
     )
