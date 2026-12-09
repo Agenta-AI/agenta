@@ -262,7 +262,10 @@ function PaletteRow({
                     )}
                 </span>
                 {item.description ? (
-                    <span className="truncate text-meta text-muted-foreground">
+                    <span
+                        title={item.description}
+                        className="truncate text-meta text-muted-foreground"
+                    >
                         {item.description}
                     </span>
                 ) : null}

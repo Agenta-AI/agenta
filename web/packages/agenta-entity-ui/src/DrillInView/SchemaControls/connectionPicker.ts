@@ -27,7 +27,12 @@ import {
 
 import {subscriptionSignInHint} from "../../secretProvider/subscriptionText"
 
-import {modelDisplayName, type ConnectionMode, type HarnessCapabilitiesMap} from "./connectionUtils"
+import {
+    modelDescription,
+    modelDisplayName,
+    type ConnectionMode,
+    type HarnessCapabilitiesMap,
+} from "./connectionUtils"
 import {harnessMetaFor} from "./harnessMeta"
 
 export {connectionModelIds, effectiveHarnesses}
@@ -35,6 +40,8 @@ export {connectionModelIds, effectiveHarnesses}
 export interface PickerModelRow {
     modelId: string
     label: string
+    /** The catalog's curated summary, when it has one. */
+    description?: string
     harness: string
     harnessLabel: string
     mode: ConnectionMode
@@ -147,10 +154,12 @@ const modelFromCandidate = (
         connection?.secretKind === SecretKind.ProviderKey && catalogLabel === candidate.modelId
             ? bareModelId(candidate.modelId, connection.kind)
             : catalogLabel
+    const description = modelDescription(capabilities, candidate.harness, candidate.modelId)
 
     return {
         modelId: candidate.modelId,
         label,
+        ...(description ? {description} : {}),
         harness: candidate.harness,
         harnessLabel: harnessMetaFor(candidate.harness).label,
         mode: candidate.mode,

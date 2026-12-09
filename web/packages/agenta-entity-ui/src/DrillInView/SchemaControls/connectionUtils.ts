@@ -377,11 +377,11 @@ export function buildModelOptionGroups(
  * entry normalizes against ITS OWN provider, which is the same rule `curatedModelName` applies on
  * the completion side.
  */
-export function modelLabel(
+function catalogEntry(
     capabilities: HarnessCapabilitiesMap | null | undefined,
     harness: string | null | undefined,
     modelId: string | null | undefined,
-): string | null {
+): ModelCatalogEntry | null {
     if (!modelId) return null
     const catalog = capsFor(capabilities, harness)?.model_catalog
     if (!catalog) return null
@@ -397,8 +397,29 @@ export function modelLabel(
 
     // An exact hit wins over a normalized one, so a catalog that lists both spellings is not
     // decided by array order.
-    const hit = catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches)
+    return catalog.find((entry) => entry.id === modelId) ?? catalog.find(matches) ?? null
+}
+
+export function modelLabel(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): string | null {
+    const hit = catalogEntry(capabilities, harness, modelId)
     return hit?.label ?? hit?.name ?? null
+}
+
+/** The catalog's curated summary of a model, looked up like its name; null when it has none. */
+export function modelDescription(
+    capabilities: HarnessCapabilitiesMap | null | undefined,
+    harness: string | null | undefined,
+    modelId: string | null | undefined,
+): string | null {
+    if (!modelId) return null
+    const hit =
+        catalogEntry(capabilities, harness, modelId) ??
+        catalogEntry(capabilities, harness, bareConnectionModelId(modelId))
+    return hit?.description || null
 }
 
 /**

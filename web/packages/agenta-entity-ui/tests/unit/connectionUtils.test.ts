@@ -24,6 +24,7 @@ import {
     modelIdFromConfig,
     modelDisplayName,
     modelIconProvider,
+    modelDescription,
     modelLabel,
     providerForModel,
     vaultModelGroups,
@@ -595,6 +596,22 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             // The uncataloged case the picker labels with the user's own saved spelling.
             expect(modelLabel(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4:nitro")).toBeNull()
             expect(modelLabel(WITH_CATALOG, "pi_core", null)).toBeNull()
+        })
+    })
+
+    describe("modelDescription", () => {
+        it("gives the catalog's summary for the stored or bare id", () => {
+            expect(modelDescription(WITH_CATALOG, "pi_core", "claude-fable-5")).toBe(
+                "Anthropic's most capable model.",
+            )
+            expect(modelDescription(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toBe(
+                "OpenAI's flagship general model.",
+            )
+        })
+
+        it("gives nothing when the entry has no summary or the model is not listed", () => {
+            expect(modelDescription(WITH_CATALOG, "pi_core", "gemini/gemini-3.6-flash")).toBeNull()
+            expect(modelDescription(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4")).toBeNull()
         })
     })
 
