@@ -22,6 +22,21 @@ const agents: PaletteSection[] = [
     },
 ]
 
+const panel = (query = "", sections = agents, activeIndex = 0) => (
+    <PalettePanel
+        listId="list"
+        label="Agents"
+        query={query}
+        sections={sections}
+        activeIndex={activeIndex}
+        optionId={(i) => `opt-${i}`}
+        onHover={() => {}}
+        onSelect={() => {}}
+        pickVerb="switch"
+        emptyText="No agent matches"
+    />
+)
+
 const draw = (activeIndex = 0) =>
     render(
         <PalettePanel
@@ -65,5 +80,15 @@ describe("a long list", () => {
         Object.defineProperty(HTMLElement.prototype, "scrollHeight", {configurable: true, get: () => 200})
         draw()
         expect(document.querySelector<HTMLElement>('[role="listbox"]')?.dataset.fade).toBeUndefined()
+    })
+
+    it("starts a new search at the top, so a short result is not scrolled out of sight", async () => {
+        const view = render(panel())
+        const list = document.querySelector<HTMLElement>('[role="listbox"]')
+        if (!list) throw new Error("no list")
+        await scrollTo(list, 120)
+        view.rerender(panel("zzz", [{key: "agents", title: "Agents", items: []}]))
+        expect(list.scrollTop).toBe(0)
+        expect(list.textContent).toContain("No agent matches")
     })
 })

@@ -42,6 +42,12 @@ export function MenuGlide() {
             const resting = lastActive && list.contains(lastActive) ? lastActive : null
             const row = active ?? resting ?? list.querySelector<HTMLElement>(HOME_ROW)
             if (!row) {
+                // Hidden, it drops its box at once: a fill parked on a filtered-out row would keep
+                // the list scrollable past its rows.
+                glide.dataset.instant = "true"
+                Object.assign(glide.style, {height: "0px", transform: "translateY(0px)"})
+                void glide.offsetHeight
+                delete glide.dataset.instant
                 glide.dataset.shown = "false"
                 shown = false
                 return

@@ -2,7 +2,7 @@
  * THE list every composer menu draws: `/`, `@`, the Builder `/`, the agent list opened from the
  * chip, and the model menu. Presentation only, so a story can drive every state without Lexical.
  */
-import {useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject} from "react"
+import {useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
@@ -77,6 +77,11 @@ export function PalettePanel({
     const fade =
         edges.top && edges.bottom ? "both" : edges.top ? "top" : edges.bottom ? "bottom" : undefined
     const titled = sections.some((section) => section.title && section.items.length > 0)
+
+    // A new search starts at the top; the old offset could scroll a short result out of sight.
+    useLayoutEffect(() => {
+        if (ownListRef.current) ownListRef.current.scrollTop = 0
+    }, [query])
 
     // The highlight can move past the scrolled edge with the arrow keys.
     useEffect(() => {
