@@ -32,5 +32,6 @@
     "uploadFiles": "Importer des fichiers",
     "uploadFilesHint": "PDF, images, texte, code",
     "uploading": "Envoi · {{percent}} %",
-    "verbSwitch": "changer"
+    "verbSwitch": "changer",
+    "removeFailedFile": "Retirez le fichier qui n’a pas pu être envoyé"
 }

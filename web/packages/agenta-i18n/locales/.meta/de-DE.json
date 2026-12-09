@@ -1514,7 +1514,8 @@
         "placeholderTouch": "1db4c5542b48",
         "placeholderWaiting": "ce9133eec681",
         "quotesAttached_one": "7210500ff231",
-        "quotesAttached_other": "5064cfc56177"
+        "quotesAttached_other": "5064cfc56177",
+        "removeFailedFile": "89b838afed8e"
     },
     "chat.chatTable": {
         "columns_one": "e8a8e3a7e501",
@@ -1657,7 +1658,6 @@
         "tooLargeMax": "9658ed2fda3c",
         "tooLargeToUpload": "e69bc2bc9f9a",
         "unsupportedType": "45b73ccd98ab",
-        "uploadBlockFailed": "0fc1870a8eb1",
         "uploadBlockWaiting": "d8b86c5bd44f",
         "uploadConflict": "74d8940f6da8",
         "uploadFailed": "6efc5d27f30b",

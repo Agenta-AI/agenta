@@ -32,5 +32,6 @@
     "uploadFiles": "Enviar arquivos",
     "uploadFilesHint": "PDF, imagens, texto, código",
     "uploading": "Enviando · {{percent}}%",
-    "verbSwitch": "trocar"
+    "verbSwitch": "trocar",
+    "removeFailedFile": "Remova o arquivo que não pôde ser enviado"
 }

@@ -39,7 +39,6 @@
     "tooLargeMax": "Grande demais · limite {{size}}",
     "tooLargeToUpload": "Este arquivo é grande demais para ser enviado.",
     "unsupportedType": "Tipo de arquivo não suportado",
-    "uploadBlockFailed": "um envio falhou",
     "uploadBlockWaiting": "aguardando os envios",
     "uploadConflict": "Este envio entra em conflito com um arquivo anterior.",
     "uploadFailed": "Falha no envio",

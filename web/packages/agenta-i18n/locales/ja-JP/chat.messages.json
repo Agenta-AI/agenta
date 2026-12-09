@@ -39,7 +39,6 @@
     "tooLargeMax": "大きすぎます · 上限 {{size}}",
     "tooLargeToUpload": "このファイルは大きすぎてアップロードできません。",
     "unsupportedType": "非対応のファイル形式",
-    "uploadBlockFailed": "アップロードに失敗したファイルがあります",
     "uploadBlockWaiting": "アップロードを待っています",
     "uploadConflict": "このアップロードは以前のファイルと競合しています。",
     "uploadFailed": "アップロードに失敗しました",

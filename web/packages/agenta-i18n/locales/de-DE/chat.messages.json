@@ -39,7 +39,6 @@
     "tooLargeMax": "Zu groß · Limit {{size}}",
     "tooLargeToUpload": "Diese Datei ist zu groß zum Hochladen.",
     "unsupportedType": "Dateityp nicht unterstützt",
-    "uploadBlockFailed": "ein Upload ist fehlgeschlagen",
     "uploadBlockWaiting": "warte auf Uploads",
     "uploadConflict": "Dieser Upload steht im Konflikt mit einer früheren Datei.",
     "uploadFailed": "Hochladen fehlgeschlagen",

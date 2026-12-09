@@ -32,5 +32,6 @@
     "uploadFiles": "ファイルをアップロード",
     "uploadFilesHint": "PDF、画像、テキスト、コード",
     "uploading": "アップロード中 · {{percent}}%",
-    "verbSwitch": "切り替え"
+    "verbSwitch": "切り替え",
+    "removeFailedFile": "送信できなかったファイルを削除してください"
 }

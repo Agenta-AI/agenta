@@ -32,5 +32,6 @@
     "uploadFiles": "Dateien hochladen",
     "uploadFilesHint": "PDF, Bilder, Text, Code",
     "uploading": "Wird hochgeladen · {{percent}} %",
-    "verbSwitch": "wechseln"
+    "verbSwitch": "wechseln",
+    "removeFailedFile": "Entferne die Datei, die nicht gesendet werden konnte"
 }

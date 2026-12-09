@@ -133,7 +133,8 @@ function FileCard({
                 aria-valuemax={uploading ? 100 : undefined}
                 aria-hidden={uploading ? undefined : true}
                 className={cn(
-                    "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-linear-to-r from-foreground/5 to-foreground/7 transition-[width,opacity] duration-base ease-out motion-reduce:transition-none",
+                    // Width moves linearly: an ease per progress event made the bar surge and stall each time.
+                    "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-linear-to-r from-foreground/5 to-foreground/7 [transition:width_var(--duration-base)_linear,opacity_var(--duration-base)_var(--ease-out)] motion-reduce:transition-none",
                     uploading ? "opacity-100" : "opacity-0",
                 )}
                 style={{width: `${percent}%`}}

@@ -176,6 +176,10 @@ export const ChatComposer = ({
         uploads,
     } = attachments
     const viewStaged = useStagedFilesViewer(files)
+    // A failed or refused file holds the send until it is removed; the shell shows the error edge.
+    const fileFailed =
+        features.attachments &&
+        (files.some((file) => file.status === "error") || rejections.length > 0)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -379,7 +383,7 @@ export const ChatComposer = ({
                     maxHeightClassName={maxHeightClassName}
                     onSubmit={withQuotes(onSubmit)}
                     disabled={disabled}
-                    error={!!shownError}
+                    error={!!shownError || fileFailed}
                     active={plusOpen || modelOpen || agentOpen || dictation.recording}
                     hideSendButton={hideSendButton}
                     submitOnEnter={hasKeyboard}
@@ -400,8 +404,10 @@ export const ChatComposer = ({
                     }
                     // A quote carries a reply on its own, so Send and Enter send it with no text.
                     sendForceEnabled={files.length > 0 || quotes.length > 0}
-                    sendDisabled={sendDisabled || (files.length > 0 && !attachmentsSettled)}
-                    sendDisabledReason={uploadBlockReason}
+                    sendDisabled={sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)}
+                    sendDisabledReason={
+                        fileFailed ? t("chat.chatComposer.removeFailedFile") : uploadBlockReason
+                    }
                     sending={sending}
                     streaming={streaming}
                     stopping={stopping}
