@@ -63,17 +63,30 @@ describe("the model menu", () => {
         expect(active?.textContent).toContain("Sonnet 5.5")
     })
 
-    it("shows the catalog's summary as the row's second line", async () => {
+    it("shows the catalog's tagline under the name, with the full text on hover", async () => {
         const model = modelWith()
         model.groups[0].options[1] = {
             ...model.groups[0].options[1],
+            tagline: "Strong reasoning, mid price",
             description: "Strong reasoning for long agentic work.",
             searchCaption: "Anthropic",
         }
         await openMenu(model)
         const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
+        const line = opus?.querySelector(".truncate.text-meta")
+        expect(line?.textContent).toBe("Strong reasoning, mid price")
+        expect(line?.getAttribute("title")).toBe("Strong reasoning for long agentic work.")
+    })
+
+    it("falls back to the full description when there is no tagline", async () => {
+        const model = modelWith()
+        model.groups[0].options[1] = {
+            ...model.groups[0].options[1],
+            description: "Strong reasoning for long agentic work.",
+        }
+        await openMenu(model)
+        const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
         expect(opus?.textContent).toContain("Strong reasoning for long agentic work.")
-        expect(opus?.querySelector(".truncate.text-meta")).not.toBeNull()
     })
 
     it("filters from the search and picks with Enter", async () => {

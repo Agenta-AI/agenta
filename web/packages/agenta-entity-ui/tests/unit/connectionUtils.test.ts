@@ -24,8 +24,8 @@ import {
     modelIdFromConfig,
     modelDisplayName,
     modelIconProvider,
-    modelDescription,
     modelLabel,
+    modelSummary,
     providerForModel,
     vaultModelGroups,
     vaultPickedProviderFamily,
@@ -556,6 +556,7 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
                     source: "pi_generated",
                     name: "Claude Fable 5",
                     label: "Fable",
+                    tagline: "Most capable",
                     pricing: {input_per_mtok: 10, output_per_mtok: 50, currency: "USD"},
                     description: "Anthropic's most capable model.",
                     ratings: {cost: 1, intelligence: 5, speed: 2},
@@ -599,19 +600,23 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
         })
     })
 
-    describe("modelDescription", () => {
-        it("gives the catalog's summary for the stored or bare id", () => {
-            expect(modelDescription(WITH_CATALOG, "pi_core", "claude-fable-5")).toBe(
-                "Anthropic's most capable model.",
-            )
-            expect(modelDescription(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toBe(
-                "OpenAI's flagship general model.",
-            )
+    describe("modelSummary", () => {
+        it("gives the catalog's tagline and description for the stored or bare id", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "claude-fable-5")).toEqual({
+                tagline: "Most capable",
+                description: "Anthropic's most capable model.",
+            })
+            expect(modelSummary(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toEqual({
+                tagline: null,
+                description: "OpenAI's flagship general model.",
+            })
         })
 
-        it("gives nothing when the entry has no summary or the model is not listed", () => {
-            expect(modelDescription(WITH_CATALOG, "pi_core", "gemini/gemini-3.6-flash")).toBeNull()
-            expect(modelDescription(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4")).toBeNull()
+        it("gives nothing when the model is not listed", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4")).toEqual({
+                tagline: null,
+                description: null,
+            })
         })
     })
 

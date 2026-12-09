@@ -24,6 +24,8 @@ export interface PaletteItem {
     label: string
     /** The line under the name. */
     description?: string
+    /** Longer text shown on hover over that line; defaults to the line itself. */
+    detail?: string
     /** Right-aligned text: the current value of a command, a file's age. */
     tail?: ReactNode
     icon?: ReactNode
