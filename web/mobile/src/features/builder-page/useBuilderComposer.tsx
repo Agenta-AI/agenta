@@ -1,11 +1,16 @@
 import {useMemo} from "react"
 
-import {agentPaletteItems, type ComposerAgent, type ComposerAgentOption} from "@agenta/chat/components"
+import {
+    agentPaletteItems,
+    type ComposerAgent,
+    type ComposerAgentOption,
+} from "@agenta/chat/components"
 import type {PaletteSection} from "@agenta/editor/palette"
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import chatSlashCommandsCatalog from "@agenta/i18n/catalogs/chat.slashCommands"
 import {Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -27,12 +32,13 @@ export const useBuilderComposer = ({
     onRemoveAgent: () => void
     onNewChat: () => void
 }): {agent: ComposerAgent; slashSections: PaletteSection[]} => {
-    const t = useT(builderPageCatalog, chatSlashCommandsCatalog)
+    const t = useT(builderPageCatalog, chatSlashCommandsCatalog, chatChatComposerCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data
     // Strings, not `t`: a language change makes new ones, and the sections follow.
     const commandsTitle = t("chat.slashCommands.commands")
     const newDescription = t("builder.page.slashNewDescription")
     const agentsTitle = t("builder.page.homeAgents")
+    const noDescription = t("chat.chatComposer.noDescription")
 
     const agent = useMemo<ComposerAgent>(() => {
         const options: ComposerAgentOption[] = (agents ?? []).map((row) => ({
@@ -71,9 +77,9 @@ export const useBuilderComposer = ({
                         },
                     ],
                 },
-                {key: "agents", title: agentsTitle, items: agentPaletteItems(agent)},
+                {key: "agents", title: agentsTitle, items: agentPaletteItems(agent, noDescription)},
             ].filter((section) => section.items.length > 0),
-        [agent, agentsTitle, commandsTitle, newDescription, onNewChat],
+        [agent, agentsTitle, commandsTitle, newDescription, noDescription, onNewChat],
     )
 
     return {agent, slashSections}
