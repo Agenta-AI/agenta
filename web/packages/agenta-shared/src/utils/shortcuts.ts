@@ -2,7 +2,7 @@
  * One registry for every keyboard binding the agent playground ships.
  *
  * The bindings themselves are declared in six different files (`useSessionShortcuts`,
- * `AgentConversation`, `SubmitPlugin`, `useRovingList`, `ApprovalCard`, `ConnectionDock`,
+ * `AgentConversation`, `SubmitPlugin`, `useListMenu`, `ApprovalCard`, `ConnectionDock`,
  * `ElicitationDock`, `usePushToTalk`). Nothing named them on screen, so nothing could drift.
  * Now that tooltips, menus and a shortcuts sheet all print the keys, they read them from here.
  */
@@ -58,7 +58,7 @@ export const SHORTCUT_GROUP_TITLES: Record<ShortcutGroupId, string> = {
     composer: "Composer",
     commands: "The / menu",
     mentions: "The @ file menu",
-    picker: "Permission picker",
+    picker: "Model and agent menus",
     approval: "Approval card",
     connection: "Connection dock",
     elicitation: "Forms the agent asks",
@@ -252,9 +252,9 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
     {id: "composer.italic", group: "composer", label: "Italic", modifiers: ["mod"], key: "I"},
     {id: "composer.commands", group: "composer", label: "Open commands", key: "/"},
     {id: "composer.mentions", group: "composer", label: "Mention a file", key: "@"},
+    {id: "composer.upload", group: "composer", label: "Upload files", modifiers: ["mod"], key: "U"},
 
-    // The / menu — CommandPalettePlugin.tsx. It binds no Home, End or ArrowLeft; those belong to
-    // the permission picker below, which is a different surface with its own key handler.
+    // The / menu — CommandPalettePlugin.tsx
     {
         id: "commands.move",
         group: "commands",
@@ -262,10 +262,15 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "↑",
         alt: {key: "↓"},
     },
-    {id: "commands.pick", group: "commands", label: "Pick the command", key: "↵", alt: {key: "⇥"}},
-    {id: "commands.dismiss", group: "commands", label: "Close the menu", key: "Esc"},
+    {id: "commands.pick", group: "commands", label: "Pick the command", key: "↵"},
+    {
+        id: "commands.dismiss",
+        group: "commands",
+        label: "Step back from a second level, then close the menu",
+        key: "Esc",
+    },
 
-    // The @ file menu — the same plugin, with a folder level Tab enters and Esc steps back out of.
+    // The @ file menu — the same plugin
     {
         id: "mentions.move",
         group: "mentions",
@@ -273,16 +278,10 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "↑",
         alt: {key: "↓"},
     },
-    {id: "mentions.pick", group: "mentions", label: "Reference the file or folder", key: "↵"},
-    {id: "mentions.open", group: "mentions", label: "Open the folder", key: "⇥"},
-    {
-        id: "mentions.back",
-        group: "mentions",
-        label: "Up one folder, then close the menu",
-        key: "Esc",
-    },
+    {id: "mentions.pick", group: "mentions", label: "Insert the file or folder", key: "↵"},
+    {id: "mentions.dismiss", group: "mentions", label: "Close the menu", key: "Esc"},
 
-    // The permission picker the / menu opens — useRovingList.ts
+    // The model menu and the agent picker — useListMenu.ts
     {id: "picker.move", group: "picker", label: "Move through the list", key: "↑", alt: {key: "↓"}},
     {
         id: "picker.ends",
@@ -292,8 +291,7 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         alt: {key: "End"},
     },
     {id: "picker.pick", group: "picker", label: "Pick the item", key: "↵"},
-    {id: "picker.back", group: "picker", label: "Back to the command list", key: "←"},
-    {id: "picker.dismiss", group: "picker", label: "Close the picker", key: "Esc"},
+    {id: "picker.dismiss", group: "picker", label: "Close the menu", key: "Esc"},
 
     // Approval card — ApprovalCard.tsx
     {id: "approval.approve", group: "approval", label: "Approve", modifiers: ["mod"], key: "↵"},
@@ -352,7 +350,7 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         when: "the field is empty",
     },
 
-    // Voice — usePushToTalk.ts, RecordingBar.tsx
+    // Voice — usePushToTalk.ts, ComposerRecorder.tsx
     {
         id: "voice.hold",
         group: "voice",
@@ -360,7 +358,8 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         modifiers: ["ctrl", "alt"],
         key: "",
     },
-    {id: "voice.cancel", group: "voice", label: "Cancel the recording", key: "Esc"},
+    {id: "voice.done", group: "voice", label: "Keep the dictated words", key: "↵"},
+    {id: "voice.cancel", group: "voice", label: "Drop the dictated words", key: "Esc"},
 
     // Help — KeyboardShortcutsSheet.tsx
     {id: "help.sheet", group: "help", label: "Keyboard shortcuts", key: "?"},

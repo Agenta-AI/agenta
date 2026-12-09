@@ -1,8 +1,19 @@
 export {ApprovalCard, type ApprovalCardProps} from "./ApprovalCard"
 export {ChatComposer, type ChatComposerProps} from "./ChatComposer"
+export {
+    DEFAULT_COMPOSER_FEATURES,
+    resolveComposerFeatures,
+    type ComposerFeatures,
+} from "./composer/features"
+export {
+    agentPaletteItems,
+    type ComposerAgent,
+    type ComposerAgentOption,
+} from "./composer/ComposerAgentChip"
+export type {ComposerModel} from "./composer/ComposerModelMenu"
+export type {ComposerErrorState} from "./composer/ComposerError"
 export {default as ComposerAttachments} from "./ComposerAttachments"
 export {default as ComposerQuotes} from "./ComposerQuotes"
-export {default as ComposerRejections, type ComposerRejectionsProps} from "./ComposerRejections"
 export {
     default as RunFailureCallout,
     type RunFailureCalloutProps,
@@ -20,13 +31,6 @@ export {
     SUBSCRIPTION_LOGIN_CODES,
 } from "./RunFailureCallout"
 export {
-    default as AttachmentCard,
-    type AttachmentCardProps,
-    type AttachmentCardState,
-    type AttachmentCardAction,
-} from "./AttachmentCard"
-export {default as AttachmentCardGrid, type AttachmentCardGridProps} from "./AttachmentCardGrid"
-export {
     default as AttachmentStrip,
     type AttachmentStripFile,
     type AttachmentStripProps,
@@ -42,10 +46,6 @@ export {
     COLLAPSED_MESSAGE_MAX_PX,
     type CollapsibleMessageBodyProps,
 } from "./CollapsibleMessageBody"
-export {default as MicPermissionNotice} from "./MicPermissionNotice"
-export {default as VoiceInputButton} from "./VoiceInputButton"
-export {default as RecordingBar} from "./RecordingBar"
-export {default as RecordingWaveform} from "./RecordingWaveform"
 export {ToolIOBlock, type ToolIOBlockProps} from "./ToolIOBlock"
 export {TurnFooter} from "./TurnFooter"
 export {TurnMetrics} from "./TurnMetrics"
@@ -68,7 +68,6 @@ export {
     type ChatMarkdownLinkResolver,
     type UseChatMarkdownLinkResolver,
 } from "./ChatMarkdown"
-export {PermissionsPickerPanel, useRovingList, type RovingListOptions} from "./SlashCommand"
 export {
     type ActivityFailure,
     ActivityTimeline,

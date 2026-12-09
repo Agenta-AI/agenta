@@ -1,12 +1,22 @@
 import type {MutableRefObject} from "react"
 
-import {ChatComposer} from "@agenta/chat/components"
+import {ChatComposer, type ComposerFeatures} from "@agenta/chat/components"
 import type {useComposerAttachments} from "@agenta/chat/hooks"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import agentsFirstRun from "@agenta/i18n/catalogs/agents.firstRun"
 import {Button} from "@agenta/ui/ui"
 import {ArrowRightIcon} from "@phosphor-icons/react"
+
+/** Describing an agent to create: files ride along; there is no chat to command yet. */
+const CREATE_FEATURES: Partial<ComposerFeatures> = {
+    dictation: false,
+    quotes: false,
+    agentChip: false,
+    modelPicker: false,
+    slash: false,
+    mention: false,
+}
 
 /**
  * The create surface's composer: describe an agent, send, and it exists.
@@ -37,16 +47,13 @@ export const FirstRunComposer = ({
     }
 
     return (
-        // One box: `ChatComposer` renders two siblings (a usually-empty rejections dock plus the
-        // input), and the screen's gap-* column was paying a full gap around the invisible one.
-        <div className="flex flex-col">
-            <ChatComposer
+        <ChatComposer
                 inputRef={inputRef}
                 onSubmit={start}
                 attachments={attachments}
+                features={CREATE_FEATURES}
                 placeholder={t("agents.firstRun.placeholder")}
                 disabled={creating}
-                composerDisabled={creating}
                 // The desktop names the action instead of showing a bare send arrow: this composer
                 // CREATES an agent, it does not send a message to one that exists.
                 hideSendButton
@@ -61,6 +68,5 @@ export const FirstRunComposer = ({
                     </Button>
                 }
             />
-        </div>
     )
 }

@@ -29,3 +29,4 @@ export * from "./refusedMessageRecovery"
 
 export {liveCommittedRevisions, type CommittedRevision} from "./committedRevisions"
 export * from "./filePaletteRows"
+export * from "./fileName"

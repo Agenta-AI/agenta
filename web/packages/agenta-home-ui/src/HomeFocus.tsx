@@ -1,4 +1,4 @@
-import {useCallback, useRef, useState, type CSSProperties, type ReactNode} from "react"
+import {useCallback, useRef, useState, type ReactNode} from "react"
 
 import type {useComposerAttachments} from "@agenta/chat/hooks"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
@@ -170,20 +170,7 @@ export const HomeFocus = ({
             <div className="mx-auto flex w-full max-w-[620px] flex-col gap-6">
                 <HomeGreeting title={title ?? t("home.focus.title")} />
 
-                {/* Home's send is the primary, not the composer accent — the page has one thing to
-                    press. `colorPrimary` already carries the brand's own answer per theme: ink on
-                    light, brand yellow on dark. `colorBgContainer` is the readable counterpart to
-                    both, so the pair never needs a second definition here. */}
-                <div
-                    className="relative box-border"
-                    style={
-                        {
-                            "--ag-composer-send-bg": "var(--primary)",
-                            "--ag-composer-send-fg": "var(--background)",
-                            "--ag-composer-send-hover-bg": "var(--primary-hover)",
-                        } as CSSProperties
-                    }
-                >
+                <div className="relative box-border">
                     <HomeTaskComposer
                         voice
                         attachments={attachments}

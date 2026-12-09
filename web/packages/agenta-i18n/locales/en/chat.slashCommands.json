@@ -3,13 +3,15 @@
     "alwaysAllowMany": "Always allow {{count}} tools",
     "alwaysAllowOne": "Always allow {{name}}",
     "commands": "Commands",
-    "modelDescription": "Switch the model for this agent",
+    "modelDescription": "Switch the model",
     "modelSetTo": "Model set to {{label}}",
     "modelSetToHarness": "Model set to {{label}} · {{harness}}",
-    "newDescription": "Start a fresh session with this agent",
-    "permissionsDescription": "Set what the agent may do before it must ask",
+    "newDescription": "Start a new session",
+    "permissions": "Permissions",
+    "permissionsDescription": "What the agent may do before it asks",
     "permissionsSetTo": "Permissions set to {{label}}",
     "skills": "Skills",
     "tools": "Tools",
-    "toolsCount": "{{count}} tools"
+    "toolsCount": "{{count}} tools",
+    "verbSet": "set"
 }
