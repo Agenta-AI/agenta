@@ -468,3 +468,101 @@
         transition: none !important;
     }
 }
+
+/* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
+   `ag-pop` scales from .9 (`duration-fast`), `ag-sharpen` brings an image into focus (`duration-slow`),
+   `ag-unfold` opens a panel from its anchored edge (`duration-base`). */
+@keyframes ag-enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes ag-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+
+@keyframes ag-sharpen {
+    from {
+        filter: blur(6px);
+        transform: scale(1.15);
+    }
+}
+
+.ag-enter {
+    animation: ag-enter var(--duration-base) var(--ease-out);
+}
+
+.ag-pop {
+    animation: ag-pop var(--duration-fast) var(--ease-out);
+}
+
+.ag-sharpen {
+    animation: ag-sharpen var(--duration-slow) var(--ease-out);
+}
+
+.ag-unfold {
+    animation: ag-overlay-in var(--duration-base) var(--ease-out);
+}
+
+/* A live recording: the dot breathes every 1.5s; a level bar with no mic level to show sways. */
+@keyframes ag-pulse {
+    50% {
+        opacity: 0.3;
+    }
+}
+
+@keyframes ag-level {
+    0%,
+    100% {
+        transform: scaleY(0.3);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.ag-pulse {
+    animation: ag-pulse 1.5s var(--ease-in-out) infinite;
+}
+
+.ag-level {
+    animation: ag-level 1.2s ease-in-out infinite;
+}
+
+/* The composer shell (FORM-03): a 1px edge that darkens to 28% ink on focus, then a 3px 5% halo. */
+.ag-composer-shell {
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-base) var(--ease-out);
+}
+
+.ag-composer-shell:focus-within {
+    border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.ag-composer-shell[data-error="true"] {
+    border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-enter,
+    .ag-pop,
+    .ag-sharpen,
+    .ag-unfold,
+    .ag-pulse,
+    .ag-level {
+        animation: none;
+    }
+
+    .ag-composer-shell {
+        transition: none;
+    }
+}
