@@ -4,6 +4,11 @@ sidebar_label: "Quick start"
 description: "Build your first Agenta agent from one sentence. It turns your notes from a client call into a follow-up email and a list of action items, and it learns from your corrections."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+import { Stream } from "@cloudflare/stream-react";
+```
+
 This page takes you from a new Agenta account to an agent that does a real job for you: it turns your rough notes from a client call into a follow-up email and a list of action items, each with an owner and a due date. You describe the job in one sentence, and the builder creates the agent and tests it with you.
 
 It takes about ten minutes. Most of that time the builder works on its own while you watch.
@@ -31,6 +36,8 @@ follow-up email to the client and a list of action items, each with
 an owner and a due date. Ask me before it sends anything.
 ```
 
+<Stream controls autoplay muted loop src="8725b5c20e76ad21186b78e1cda6467c" height="400px" />
+
 If you clicked **Skip for now**, or you come back later, use the box under **What should we work on?** on the home screen instead. It does the same thing.
 
 The **Builder** page opens with your message. The builder is an agent that builds your other agents. You can watch each step it takes: it first checks the agents, connections and files you already have.
@@ -54,11 +61,25 @@ The builder asks a few questions in a card titled **Request input**, for example
 
 Change any answer that does not fit, then click **Accept**. The questions depend on your description, so yours may differ from these examples.
 
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-builder-questions-wide.png")}
+  alt="The builder asks a few questions. The first answer is its recommendation. Change what does not fit, then click Accept."
+  loading="lazy"
+/>
+
 ## Step 4: Approve the agent
 
 The builder shows a card titled **Create** and the agent's name, with the agent's instructions under it. Click **View full diff** to read the instructions in full.
 
 Click **Approve**. The chat shows **Created** and the agent's name, and the agent's page opens in a pane next to the chat.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-approve-agent-wide.png")}
+  alt="Click Approve. The card is titled Create and the agent's name."
+  loading="lazy"
+/>
 
 :::caution
 Pressing Esc on an approval card denies it, even if you only meant to close the diff. If that happens, tell the builder "I denied that by mistake, please create the agent" and approve the new card.
@@ -71,6 +92,13 @@ The builder writes a few sets of made-up call notes and runs the agent on each o
 A finished test shows in the chat as **Tested in** and the name of the test session, and the pane next to the chat shows that test. While **Follow the builder** is on, the pane follows whatever the builder works on.
 
 When it is done, the builder sums up the tests and lists what you can do next, such as **Test it**, **Open agent** and **Share access**. The list depends on the agent.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-builder-tested-wide.png")}
+  alt="Each test shows as Tested in and the session name, and the pane shows the test."
+  loading="lazy"
+/>
 
 ## Step 6: Give it your real notes
 
@@ -93,6 +121,20 @@ In about half a minute the agent answers with:
 
 Where the notes name no owner or date, the agent marks it as missing instead of guessing. The agent sends nothing. It only drafts.
 
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-answer-email-wide.png")}
+  alt="The agent drafts the follow-up email to Sara, with a subject line. It sends nothing."
+  loading="lazy"
+/>
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-answer-items-wide.png")}
+  alt="The action items table, with an owner and a due date for each item, and the questions the notes leave open."
+  loading="lazy"
+/>
+
 ## Step 7: Correct it once
 
 Tell the agent what to change, and that it should keep the change:
@@ -102,6 +144,13 @@ Shorter, and never open with a greeting. Remember that for every call.
 ```
 
 The agent rewrites the draft and saves the rule in its own instructions. Its reply shows a step named **Saved changes**. The next call it handles follows the new rule.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/quick-start/quick-start-correction-wide.png")}
+  alt="Tell the agent what to change and to keep it. The Saved changes step shows it updated its instructions."
+  loading="lazy"
+/>
 
 To check the change, open the agent, click **Configuration**, then **Instructions**. Read the whole text once: an older line can still say the opposite, for example a line that asks for a warm greeting. If one does, edit it and click **Save**.
 
