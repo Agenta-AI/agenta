@@ -63,6 +63,19 @@ describe("the model menu", () => {
         expect(active?.textContent).toContain("Sonnet 5.5")
     })
 
+    it("shows the catalog's summary as the row's second line", async () => {
+        const model = modelWith()
+        model.groups[0].options[1] = {
+            ...model.groups[0].options[1],
+            description: "Strong reasoning for long agentic work.",
+            searchCaption: "Anthropic",
+        }
+        await openMenu(model)
+        const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
+        expect(opus?.textContent).toContain("Strong reasoning for long agentic work.")
+        expect(opus?.querySelector(".truncate.text-meta")).not.toBeNull()
+    })
+
     it("filters from the search and picks with Enter", async () => {
         const model = modelWith()
         await openMenu(model)

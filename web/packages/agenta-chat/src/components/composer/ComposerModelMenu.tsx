@@ -66,8 +66,9 @@ export function ComposerModelMenu({
                     byKey.set(rowKey(option), option)
                     const here = isCurrent(option)
                     if (here) current = {label: option.label, iconKey}
-                    // A second line only when it says more than the group title above it.
-                    const caption = option.hint ?? option.searchCaption ?? option.caption
+                    // The catalog's summary first; else a second line only when it says more than the group title.
+                    const caption =
+                        option.description ?? option.hint ?? option.searchCaption ?? option.caption
                     return {
                         key: rowKey(option),
                         label: option.label,
@@ -104,7 +105,9 @@ export function ComposerModelMenu({
                 data-state={open ? "open" : "closed"}
                 className="inline-flex h-7 min-w-0 max-w-55 shrink cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent pl-2 pr-1.5 text-label font-medium text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-accent data-[state=open]:text-foreground"
             >
-                {ButtonLogo ? <ButtonLogo aria-hidden className="size-3.5 shrink-0 text-foreground" /> : null}
+                {ButtonLogo ? (
+                    <ButtonLogo aria-hidden className="size-3.5 shrink-0 text-foreground" />
+                ) : null}
                 <span className="min-w-0 truncate">{label}</span>
                 <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />
             </button>
