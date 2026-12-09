@@ -3,13 +3,7 @@ import {useMemo, useRef, useState, type ReactNode, type RefObject} from "react"
 import {PalettePanel, type PaletteItem, type PaletteSection} from "@agenta/editor/palette"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {
-    Kbd,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@agenta/ui/ui"
+import {Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {CaretDown, X} from "@phosphor-icons/react"
 
 import {ComposerPopover} from "./ComposerPopover"
@@ -85,8 +79,9 @@ export function ComposerAgentChip({
     // No chip until an agent is chosen; the `/` list picks one.
     if (!current) return null
 
+    // The composer's top row places it.
     return (
-        <div className="flex px-2 pt-2">
+        <>
             <span className="inline-flex h-6 min-w-0 max-w-full items-center rounded-sm bg-secondary pl-1 text-meta text-foreground">
                 {touch ? (
                     <span className="flex size-4 shrink-0">{agent.renderMark(current.id, 16)}</span>
@@ -147,7 +142,7 @@ export function ComposerAgentChip({
                     onListKeyDown={list.onKeyDown}
                 />
             </ComposerPopover>
-        </div>
+        </>
     )
 }
 

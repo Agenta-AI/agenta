@@ -293,16 +293,21 @@ export const ChatComposer = ({
     const shellHeader = (
         <>
             {shownError ? <ComposerError {...shownError} /> : null}
-            {agentShown ? (
-                <ComposerAgentChip
-                    agent={agent}
-                    anchorRef={rootRef}
-                    compact={compact}
-                    touch={touch}
-                    onOpenChange={setAgentOpen}
-                />
+            {agentShown || header ? (
+                // The design's top row: every chip, wrapped, 8px in from the edge.
+                <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
+                    {agentShown ? (
+                        <ComposerAgentChip
+                            agent={agent}
+                            anchorRef={rootRef}
+                            compact={compact}
+                            touch={touch}
+                            onOpenChange={setAgentOpen}
+                        />
+                    ) : null}
+                    {header}
+                </div>
             ) : null}
-            {header}
             {features.quotes ? (
                 <ComposerQuotes
                     quotes={quotes}
@@ -392,9 +397,7 @@ export const ChatComposer = ({
                     slashCommands={slashSections}
                     filePalette={filePalette.spec}
                     onChange={onChange}
-                    onBackspaceEmpty={
-                        agentShown && agent.currentId ? agent.onRemove : undefined
-                    }
+                    onBackspaceEmpty={agentShown && agent.currentId ? agent.onRemove : undefined}
                     onPasteFile={
                         features.attachments
                             ? (pasted) => {
@@ -404,7 +407,9 @@ export const ChatComposer = ({
                     }
                     // A quote carries a reply on its own, so Send and Enter send it with no text.
                     sendForceEnabled={files.length > 0 || quotes.length > 0}
-                    sendDisabled={sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)}
+                    sendDisabled={
+                        sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)
+                    }
                     sendDisabledReason={
                         fileFailed ? t("chat.chatComposer.removeFailedFile") : uploadBlockReason
                     }
@@ -502,4 +507,3 @@ function MicButton({
         </TooltipProvider>
     )
 }
-

@@ -59,4 +59,37 @@ describe("the composer's feature switches", () => {
         expect(screen.queryByRole("button", {name: /^Model:/})).toBeNull()
         expect(document.querySelector('input[type="file"]')).toBeNull()
     })
+
+    it("place a host's chip in the top row, 8px in from the edge", () => {
+        stubWindow()
+        render(
+            <ChatComposer
+                onSubmit={vi.fn()}
+                attachments={attachments}
+                header={<span data-testid="host-chip">HN Morning Briefer</span>}
+            />,
+        )
+        const row = screen.getByTestId("host-chip").parentElement
+        expect(row?.className).toContain("px-2")
+        expect(row?.className).toContain("pt-2")
+        expect(row?.className).toContain("gap-1")
+    })
+
+    it("draw no top row while no agent is chosen and the host adds no chip", () => {
+        stubWindow()
+        const {container} = render(
+            <ChatComposer
+                onSubmit={vi.fn()}
+                attachments={attachments}
+                agent={{
+                    agents: [{id: "a", name: "Greeter"}],
+                    currentId: null,
+                    onChange: vi.fn(),
+                    onRemove: vi.fn(),
+                    renderMark: () => null,
+                }}
+            />,
+        )
+        expect(container.querySelector(".pt-2.px-2.gap-1")).toBeNull()
+    })
 })
