@@ -86,6 +86,23 @@ describe("the / list", () => {
         expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
     })
 
+    it("closes when focus leaves the field, and stays open on a click inside it", async () => {
+        const {ref, field} = draw()
+        await type(ref, "/")
+        const list = document.querySelector('[role="listbox"]') as HTMLElement
+        const down = new MouseEvent("mousedown", {bubbles: true, cancelable: true})
+        list.dispatchEvent(down)
+        expect(down.defaultPrevented).toBe(true)
+        await act(async () => {
+            field.dispatchEvent(new FocusEvent("blur", {relatedTarget: list}))
+        })
+        expect(document.querySelector('[role="listbox"]')).not.toBeNull()
+        await act(async () => {
+            field.dispatchEvent(new FocusEvent("blur", {relatedTarget: document.body}))
+        })
+        expect(document.querySelector('[role="listbox"]')).toBeNull()
+    })
+
     it("drops the key hints on a compact window", async () => {
         const {ref} = draw({compact: true})
         await type(ref, "/")

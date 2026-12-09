@@ -24,6 +24,7 @@ import {
     $getSelection,
     $isRangeSelection,
     $isTextNode,
+    BLUR_COMMAND,
     COMMAND_PRIORITY_CRITICAL,
     KEY_ARROW_DOWN_COMMAND,
     KEY_ARROW_UP_COMMAND,
@@ -334,6 +335,20 @@ export function CommandPalettePlugin({
         whileElementsMounted: autoUpdate,
     })
 
+    // Focus leaving the field closes the list, so it never floats over a pane opened on top.
+    useEffect(() => {
+        if (!open) return
+        return editor.registerCommand(
+            BLUR_COMMAND,
+            (event) => {
+                const to = event.relatedTarget as Node | null
+                if (!to || !refs.floating.current?.contains(to)) close()
+                return false
+            },
+            COMMAND_PRIORITY_CRITICAL,
+        )
+    }, [close, editor, open, refs.floating])
+
     useEffect(() => {
         refs.setReference(open ? anchorRef.current : null)
     }, [anchorRef, open, refs])
@@ -363,7 +378,13 @@ export function CommandPalettePlugin({
     if (!open || !active) return null
 
     return createPortal(
-        <div ref={refs.setFloating} style={floatingStyles} className="z-50">
+        <div
+            ref={refs.setFloating}
+            style={floatingStyles}
+            className="z-50"
+            // A click anywhere in the list keeps the caret in the field.
+            onMouseDown={(event) => event.preventDefault()}
+        >
             {/* The menus' open motion; the wrapper above owns the position transform. */}
             <div
                 key={active.key}
