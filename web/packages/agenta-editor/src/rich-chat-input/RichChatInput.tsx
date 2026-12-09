@@ -4,15 +4,14 @@ import {
     useCallback,
     useEffect,
     useImperativeHandle,
-    useLayoutEffect,
     useMemo,
     useRef,
-    useState,
 } from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
+import {AutoHeight} from "@agenta/ui/layout"
 import {CodeHighlightNode, CodeNode} from "@lexical/code"
 import {HistoryExtension} from "@lexical/history"
 import {LinkNode} from "@lexical/link"
@@ -199,18 +198,6 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         const dictationRef = useRef<DictationSession | null>(null)
         // The palettes span this box and float above it.
         const boxRef = useRef<HTMLDivElement | null>(null)
-        // The editor's own height, mirrored onto a clip box so a new or removed line eases in.
-        // Keyed by node: the editor box can remount, and a stale one reads 0.
-        const [editorBox, setEditorBox] = useState<HTMLDivElement | null>(null)
-        const [editorHeight, setEditorHeight] = useState<number | null>(null)
-        useLayoutEffect(() => {
-            if (!editorBox || typeof ResizeObserver === "undefined") return
-            const observer = new ResizeObserver(() =>
-                setEditorHeight(editorBox.offsetHeight || null),
-            )
-            observer.observe(editorBox)
-            return () => observer.disconnect()
-        }, [editorBox])
         const touch = useIsTouch()
         const compact = useIsCompactWindow()
         // Key hints and key tooltips need a pointer and the room: not on touch or a compact window.
@@ -354,37 +341,33 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                         }
                     }}
                 >
-                    {header}
+                    {/* The top row and the field each ease to their new height. */}
+                    <AutoHeight>{header}</AutoHeight>
 
-                    <div
-                        className="overflow-hidden transition-[height] duration-base ease-in-out motion-reduce:transition-none"
-                        style={editorHeight === null ? undefined : {height: editorHeight}}
-                    >
-                        <div ref={setEditorBox} className="relative">
-                            <ContentEditable
-                                aria-label={t("ui.chatInput.chatMessage")}
-                                aria-placeholder={placeholder}
-                                className={clsx(
-                                    "min-h-8.5 overflow-y-auto break-words text-foreground outline-none",
-                                    maxHeightClassName,
-                                    editorPad,
-                                    editorText,
-                                )}
-                                placeholder={
-                                    // Same padding and leading as the editor, so it sits on the caret's baseline.
-                                    <div
-                                        className={clsx(
-                                            "pointer-events-none absolute inset-0 select-none truncate text-muted-foreground",
-                                            editorPad,
-                                            editorText,
-                                        )}
-                                    >
-                                        {placeholder}
-                                    </div>
-                                }
-                            />
-                        </div>
-                    </div>
+                    <AutoHeight innerClassName="relative">
+                        <ContentEditable
+                            aria-label={t("ui.chatInput.chatMessage")}
+                            aria-placeholder={placeholder}
+                            className={clsx(
+                                "min-h-8.5 overflow-y-auto break-words text-foreground outline-none",
+                                maxHeightClassName,
+                                editorPad,
+                                editorText,
+                            )}
+                            placeholder={
+                                // Same padding and leading as the editor, so it sits on the caret's baseline.
+                                <div
+                                    className={clsx(
+                                        "pointer-events-none absolute inset-0 select-none truncate text-muted-foreground",
+                                        editorPad,
+                                        editorText,
+                                    )}
+                                >
+                                    {placeholder}
+                                </div>
+                            }
+                        />
+                    </AutoHeight>
 
                     {takeover ? (
                         <div className="ag-enter flex items-center gap-2 px-2 pb-2 pt-3">
