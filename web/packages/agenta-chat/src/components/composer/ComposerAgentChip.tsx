@@ -3,9 +3,8 @@ import {useMemo, useRef, useState, type ReactNode, type RefObject} from "react"
 import {PalettePanel, type PaletteItem, type PaletteSection} from "@agenta/editor/palette"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {CaretDown, X} from "@phosphor-icons/react"
 
+import {ComposerChip} from "./ComposerChip"
 import {ComposerPopover} from "./ComposerPopover"
 import {useListMenu} from "./useListMenu"
 
@@ -39,8 +38,8 @@ export const agentPaletteItems = (agent: ComposerAgent): PaletteItem[] =>
     }))
 
 /**
- * The chosen agent over the field, or nothing: the agent's tile (a remove button whose icon turns
- * into × on hover or focus), its name and a caret that open the picker. On touch the tile is not a button: the name opens the picker and a trailing × removes.
+ * The chosen agent over the field, or nothing: the shared chip whose name opens the agent list and
+ * whose tile removes the agent.
  */
 export function ComposerAgentChip({
     agent,
@@ -82,40 +81,22 @@ export function ComposerAgentChip({
     // The composer's top row places it.
     return (
         <>
-            <span className="inline-flex h-6 min-w-0 max-w-full items-center rounded-sm bg-secondary pl-1 text-meta text-foreground">
-                {touch ? (
-                    <span className="flex size-4 shrink-0">{agent.renderMark(current.id, 16)}</span>
-                ) : (
-                    <RemoveTile
-                        mark={agent.renderMark(current.id, 16)}
-                        label={t("chat.chatComposer.removeAgent")}
-                        tip={t("chat.chatComposer.removeAgentTip")}
-                        onRemove={agent.onRemove}
-                    />
-                )}
-                <button
-                    ref={triggerRef}
-                    type="button"
-                    onClick={() => setOpen(!open)}
-                    aria-haspopup="listbox"
-                    aria-expanded={open}
-                    aria-label={t("chat.chatComposer.changeAgent", {name: current.name})}
-                    className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent pl-1.5 pr-1.5 font-medium text-inherit focus-ring"
-                >
-                    <span className="truncate">{current.name}</span>
-                    {touch ? null : <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />}
-                </button>
-                {touch ? (
-                    <button
-                        type="button"
-                        onClick={agent.onRemove}
-                        aria-label={t("chat.chatComposer.removeAgent")}
-                        className="relative mr-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-2.5 after:content-['']"
-                    >
-                        <X size={12} aria-hidden />
-                    </button>
-                ) : null}
-            </span>
+            <ComposerChip
+                ref={triggerRef}
+                mark={agent.renderMark(current.id, 16)}
+                name={current.name}
+                touch={touch}
+                menu={{
+                    label: t("chat.chatComposer.changeAgent", {name: current.name}),
+                    expanded: open,
+                    onClick: () => setOpen(!open),
+                }}
+                remove={{
+                    label: t("chat.chatComposer.removeAgent"),
+                    tip: t("chat.chatComposer.removeAgentTip"),
+                    onRemove: agent.onRemove,
+                }}
+            />
             <ComposerPopover
                 open={open}
                 onOpenChange={setOpen}
@@ -143,49 +124,5 @@ export function ComposerAgentChip({
                 />
             </ComposerPopover>
         </>
-    )
-}
-
-/** The chosen agent's tile: hover or focus turns its icon into × and a press removes the agent. */
-function RemoveTile({
-    mark,
-    label,
-    tip,
-    onRemove,
-}: {
-    mark: ReactNode
-    label: string
-    tip: string
-    onRemove: () => void
-}) {
-    return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <button
-                        type="button"
-                        onClick={onRemove}
-                        aria-label={label}
-                        className="group/tile relative flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm border-0 bg-transparent p-0 focus-ring"
-                    >
-                        <span className="flex size-4 transition-[opacity,transform] duration-fast group-hover/tile:scale-60 group-hover/tile:opacity-0 group-focus-visible/tile:scale-60 group-focus-visible/tile:opacity-0 motion-reduce:transition-none">
-                            {mark}
-                        </span>
-                        <span
-                            aria-hidden
-                            className="absolute inset-0 flex scale-60 items-center justify-center rounded-sm bg-foreground/10 text-foreground opacity-0 transition-[opacity,transform] duration-fast group-hover/tile:scale-100 group-hover/tile:opacity-100 group-focus-visible/tile:scale-100 group-focus-visible/tile:opacity-100 motion-reduce:transition-none"
-                        >
-                            <X size={10} />
-                        </span>
-                    </button>
-                </TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {tip}
-                        <Kbd>⌫</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
     )
 }

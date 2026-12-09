@@ -100,6 +100,10 @@ vi.mock("@agenta/entities/workflow", async () => {
         })(),
     }
 })
+// The context chip's agent tile reads workflow data this test does not seed; an empty tile is enough.
+vi.mock("@agenta/entity-ui/agent", () => ({
+    AgentChip: () => <span data-testid="agent-mark" />,
+}))
 // The chat list: the stored ids it was asked for, answered from `list.rows`.
 const list = vi.hoisted(() => ({
     rows: [] as {session_id: string; name?: string; updated_at?: string}[],
