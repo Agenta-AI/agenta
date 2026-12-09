@@ -8,6 +8,7 @@ import {Command as CommandPrimitive} from "cmdk"
 import {cn} from "../foundation/utils/cn"
 
 import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} from "./dialog"
+import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM} from "./menu-item"
 
 /**
@@ -106,16 +107,23 @@ function CommandInput({className, ...props}: React.ComponentProps<typeof Command
     )
 }
 
-function CommandList({className, ...props}: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({
+    className,
+    children,
+    ...props
+}: React.ComponentProps<typeof CommandPrimitive.List>) {
     return (
         <CommandPrimitive.List
             data-slot="command-list"
             className={cn(
-                "max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                "relative max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 className,
             )}
             {...props}
-        />
+        >
+            <MenuGlide />
+            {children}
+        </CommandPrimitive.List>
     )
 }
 

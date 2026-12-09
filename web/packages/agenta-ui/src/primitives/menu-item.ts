@@ -17,3 +17,7 @@ export const MENU_ITEM = [
 
 /** Left padding for an item with an indicator or an inset label: 8 + 16 icon + 8 gap. */
 export const MENU_ITEM_INSET = "pl-8"
+
+/** The panel every menu draws in: the composer's 1px border and a light shadow. */
+export const MENU_SURFACE =
+    "box-border rounded-lg border border-solid border-border bg-popover text-popover-foreground shadow-menu font-portal"

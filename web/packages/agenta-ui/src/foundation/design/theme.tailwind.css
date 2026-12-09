@@ -10,6 +10,7 @@
     --color-selected: var(--selected);
     --color-popover: var(--popover);
     --color-overlay: var(--overlay);
+    --color-scrim-menu: var(--scrim-menu);
     --color-scrim: var(--scrim);
     --color-on-scrim: var(--on-scrim);
     --color-logo-ground: var(--logo-ground);
@@ -114,6 +115,7 @@
     --radius-round: var(--radius-round);
     --shadow-raised: var(--shadow-raised);
     --shadow-overlay: var(--shadow-overlay);
+    --shadow-menu: var(--shadow-menu);
     --shadow-modal: var(--shadow-modal);
     --breakpoint-sm: 640px;
     --breakpoint-lg: 1024px;

@@ -4,7 +4,8 @@ import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
 
 import {cn} from "../foundation/utils/cn"
 
-import {MENU_ITEM} from "./menu-item"
+import {MenuGlide} from "./menu-glide"
+import {MENU_ITEM, MENU_SURFACE} from "./menu-item"
 
 /**
  * ContextMenu — the right-click counterpart of DropdownMenu, on the Radix primitive. Chrome and
@@ -29,6 +30,7 @@ function ContextMenuTrigger(props: React.ComponentProps<typeof ContextMenuPrimit
 function ContextMenuContent({
     className,
     container,
+    children,
     ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
     /** Portal target. Defaults to document.body; pass an element to render inline. */
@@ -40,15 +42,18 @@ function ContextMenuContent({
                 data-slot="context-menu-content"
                 className={cn(
                     // Chrome copied from DropdownMenuContent (antd `.ant-dropdown-menu`).
-                    "relative z-50 box-border max-h-96 overflow-y-auto overflow-x-hidden bg-popover text-popover-foreground shadow-overlay font-portal",
-                    "rounded-lg p-1",
+                    "relative z-50 max-h-96 overflow-y-auto overflow-x-hidden p-1",
+                    MENU_SURFACE,
                     // Unfolds from the pointer (MICRO-02), with the same scroll-timeline reset as
                     // DropdownMenuContent.
                     "ag-overlay-motion [animation-timeline:auto]",
                     className,
                 )}
                 {...props}
-            />
+            >
+                <MenuGlide />
+                {children}
+            </ContextMenuPrimitive.Content>
         </ContextMenuPrimitive.Portal>
     )
 }

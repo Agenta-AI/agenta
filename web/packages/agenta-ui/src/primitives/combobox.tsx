@@ -8,6 +8,7 @@ import {CaretDownIcon, CircleNotchIcon, X} from "@phosphor-icons/react"
 import {TOUCH_SHEET_QUERY, useWindowMatch} from "../foundation/hooks/useWindowMatch"
 import {cn} from "../foundation/utils/cn"
 
+import {MenuGlide} from "./menu-glide"
 import {MENU_ITEM} from "./menu-item"
 import {Popover, PopoverAnchor, PopoverContent} from "./popover"
 import {selectTriggerVariants, type SelectTriggerProps} from "./select"
@@ -190,7 +191,7 @@ export function Combobox({
     }, [open, query, items, value, firstEnabled])
     React.useEffect(() => {
         if (open)
-            listRef.current?.querySelector("[data-active=true]")?.scrollIntoView({block: "nearest"})
+            listRef.current?.querySelector("[data-glide-active]")?.scrollIntoView({block: "nearest"})
     }, [activeIndex, open])
 
     const openMenu = () => {
@@ -372,6 +373,7 @@ export function Combobox({
                     aria-label={ariaLabel ?? t("ui.listControls.suggestions")}
                     className="max-h-[300px] overflow-y-auto"
                 >
+                    <MenuGlide />
                     {items.length === 0 ? (
                         <div className="py-4 text-center text-field-sm text-muted-foreground">
                             {emptyText}
@@ -394,7 +396,7 @@ export function Combobox({
                                     role="option"
                                     aria-selected={row.option.value === value}
                                     aria-disabled={row.option.disabled || undefined}
-                                    data-active={row.index === activeIndex}
+                                    data-glide-active={row.index === activeIndex || undefined}
                                     data-disabled={row.option.disabled || undefined}
                                     onMouseEnter={() =>
                                         !row.option.disabled && setActiveIndex(row.index)
@@ -403,8 +405,7 @@ export function Combobox({
                                     onClick={() => commit(row.option)}
                                     className={cn(
                                         MENU_ITEM,
-                                        "justify-between data-[active=true]:bg-accent",
-                                        row.option.value === value && "bg-accent",
+                                        "justify-between",
                                         row.option.disabled &&
                                             "pointer-events-none text-muted-foreground",
                                     )}

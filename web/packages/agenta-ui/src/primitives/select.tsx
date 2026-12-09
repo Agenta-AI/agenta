@@ -6,7 +6,8 @@ import {cva, type VariantProps} from "class-variance-authority"
 
 import {cn} from "../foundation/utils/cn"
 
-import {MENU_ITEM} from "./menu-item"
+import {MenuGlide} from "./menu-glide"
+import {MENU_ITEM, MENU_SURFACE} from "./menu-item"
 
 /**
  * Select — a Radix + cva primitive in @agenta/ui, following shadcn's source conventions (no
@@ -138,8 +139,8 @@ function SelectContent({
                     // and borderRadiusLG (10px) — NOT a bordered shadcn panel.
                     // box-border: preflight is off, so width must include the p-1 padding
                     // (else the panel renders 8px wider than the trigger / antd dropdown).
-                    "relative z-50 box-border max-h-96 min-w-[8rem] overflow-hidden bg-popover text-popover-foreground shadow-overlay font-portal",
-                    "rounded-lg p-1",
+                    "relative z-50 max-h-96 min-w-[8rem] overflow-hidden p-1",
+                    MENU_SURFACE,
                     // Opens from the trigger: a fade, a 6 px settle and a soft focus (MOTION-01). Above
                     // the trigger it settles downward.
                     "origin-[var(--radix-select-content-transform-origin)] data-[state=open]:animate-popover-in",
@@ -160,6 +161,7 @@ function SelectContent({
                         position === "popper" && "h-[var(--radix-select-trigger-height)] w-full",
                     )}
                 >
+                    <MenuGlide />
                     {children}
                 </SelectPrimitive.Viewport>
                 <SelectScrollDownButton />
