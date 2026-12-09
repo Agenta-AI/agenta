@@ -1,0 +1,229 @@
+import {Fragment, useRef, useState, type ReactNode, type RefObject} from "react"
+
+import {useT} from "@agenta/i18n"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {modifierKeyLabel} from "@agenta/shared/utils"
+import {
+    Button,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+    Kbd,
+    MenuGlide,
+    MenuSheet,
+} from "@agenta/ui/ui"
+import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
+
+export interface ComposerPlusActions {
+    /** Upload files / Add a folder; omitted when attachments are off. */
+    onUploadFiles?: () => void
+    onAddFolder?: () => void
+    /** Mention a file: types `@` into the field. */
+    onMention?: () => void
+    /** Commands and skills: types `/` into the field. */
+    onCommands?: () => void
+    /** Uploads are not possible right now (the reason shows as the row's line). */
+    uploadBlockedReason?: string | null
+}
+
+interface Row {
+    key: string
+    icon: ReactNode
+    label: string
+    description: string
+    keys?: string
+    disabled?: boolean
+    onSelect: () => void
+}
+
+/** The `+` in the bar: add files or a folder, mention a file, or open the commands. */
+export function ComposerPlusMenu({
+    actions,
+    anchorRef,
+    compact,
+    touch,
+    disabled,
+}: {
+    actions: ComposerPlusActions
+    anchorRef: RefObject<HTMLElement | null>
+    compact: boolean
+    touch: boolean
+    disabled?: boolean
+}) {
+    const t = useT(chatChatComposerCatalog)
+    const [open, setOpen] = useState(false)
+    const triggerRef = useRef<HTMLButtonElement>(null)
+    // A picked row put focus where it acts (the field, a file dialog); closing must not take it back.
+    const pickedRef = useRef(false)
+    const returnFocus = (event: Event) => {
+        event.preventDefault()
+        if (!pickedRef.current) triggerRef.current?.focus()
+        pickedRef.current = false
+    }
+    // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
+    const [place, setPlace] = useState({sideOffset: 6, alignOffset: 0, width: 0})
+
+    const files: Row[] = []
+    if (actions.onUploadFiles)
+        files.push({
+            key: "upload",
+            icon: <UploadSimple size={14} />,
+            label: t("chat.chatComposer.uploadFiles"),
+            description: actions.uploadBlockedReason ?? t("chat.chatComposer.uploadFilesHint"),
+            keys: `${modifierKeyLabel()} U`,
+            disabled: !!actions.uploadBlockedReason,
+            onSelect: actions.onUploadFiles,
+        })
+    if (actions.onAddFolder)
+        files.push({
+            key: "folder",
+            icon: <Folder size={14} />,
+            label: t("chat.chatComposer.addFolder"),
+            description: t("chat.chatComposer.addFolderHint"),
+            disabled: !!actions.uploadBlockedReason,
+            onSelect: actions.onAddFolder,
+        })
+    const field: Row[] = []
+    if (actions.onMention)
+        field.push({
+            key: "mention",
+            icon: <At size={14} />,
+            label: t("chat.chatComposer.mentionFile"),
+            description: t("chat.chatComposer.mentionFileHint"),
+            keys: "@",
+            onSelect: actions.onMention,
+        })
+    if (actions.onCommands)
+        field.push({
+            key: "commands",
+            icon: <Command size={14} />,
+            label: t("chat.chatComposer.commandsSkills"),
+            description: t("chat.chatComposer.commandsSkillsHint"),
+            keys: "/",
+            onSelect: actions.onCommands,
+        })
+    const groups = [files, field].filter((group) => group.length > 0)
+
+    if (groups.length === 0) return null
+
+    const rowBody = (row: Row) => (
+        <>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+                {row.icon}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-label font-medium text-foreground">{row.label}</span>
+                <span className="truncate text-meta text-muted-foreground">{row.description}</span>
+            </span>
+            {row.keys && !touch ? <Kbd>{row.keys}</Kbd> : null}
+        </>
+    )
+    const rowClass =
+        "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+
+    const trigger = (
+        <Button
+            ref={triggerRef}
+            variant="ghost"
+            size="icon-sm"
+            disabled={disabled}
+            aria-label={t("chat.chatComposer.add")}
+            data-state={open ? "open" : "closed"}
+            onClick={compact ? () => setOpen(true) : undefined}
+            className="rounded-md text-muted-foreground [&>svg]:transition-transform [&>svg]:duration-base [&>svg]:ease-out data-[state=open]:[&>svg]:rotate-45 motion-reduce:[&>svg]:transition-none"
+        >
+            <Plus size={16} />
+        </Button>
+    )
+
+    if (compact) {
+        const pick = (row: Row) => {
+            pickedRef.current = true
+            setOpen(false)
+            row.onSelect()
+        }
+        return (
+            <>
+                {trigger}
+                <MenuSheet
+                    open={open}
+                    onOpenChange={setOpen}
+                    title={t("chat.chatComposer.add")}
+                    onCloseAutoFocus={returnFocus}
+                >
+                    <div role="menu" aria-label={t("chat.chatComposer.add")} className="relative flex flex-col gap-1 p-1">
+                        <MenuGlide />
+                        {groups.map((group, index) => (
+                            <Fragment key={group[0].key}>
+                                {index > 0 ? <div role="separator" className="-mx-1 my-1 h-px bg-border-muted" /> : null}
+                                {group.map((row) => (
+                                    <button
+                                        key={row.key}
+                                        type="button"
+                                        role="menuitem"
+                                        disabled={row.disabled}
+                                        data-disabled={row.disabled || undefined}
+                                        onClick={() => pick(row)}
+                                        className={`${rowClass} border-0 bg-transparent`}
+                                    >
+                                        {rowBody(row)}
+                                    </button>
+                                ))}
+                            </Fragment>
+                        ))}
+                    </div>
+                </MenuSheet>
+            </>
+        )
+    }
+
+    return (
+        <DropdownMenu
+            open={open}
+            onOpenChange={(next) => {
+                const shell = anchorRef.current?.getBoundingClientRect()
+                const button = triggerRef.current?.getBoundingClientRect()
+                if (next && shell && button) {
+                    setPlace({
+                        sideOffset: button.top - shell.top + 6,
+                        alignOffset: shell.left - button.left,
+                        width: shell.width,
+                    })
+                }
+                setOpen(next)
+            }}
+        >
+            <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+            <DropdownMenuContent
+                side="top"
+                align="start"
+                sideOffset={place.sideOffset}
+                alignOffset={place.alignOffset}
+                style={{width: place.width || undefined}}
+                onCloseAutoFocus={returnFocus}
+                className="max-h-none"
+            >
+                {groups.map((group, index) => (
+                    <Fragment key={group[0].key}>
+                        {index > 0 ? <DropdownMenuSeparator /> : null}
+                        {group.map((row) => (
+                            <DropdownMenuItem
+                                key={row.key}
+                                disabled={row.disabled}
+                                onSelect={() => {
+                                    pickedRef.current = true
+                                    row.onSelect()
+                                }}
+                                className={rowClass}
+                            >
+                                {rowBody(row)}
+                            </DropdownMenuItem>
+                        ))}
+                    </Fragment>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+}

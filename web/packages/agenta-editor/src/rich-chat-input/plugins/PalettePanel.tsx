@@ -199,7 +199,8 @@ function PaletteRow({
             role="option"
             aria-selected={active}
             data-glide-active={active || undefined}
-            onMouseEnter={onHover}
+            // A move, not an enter: a row that opens under a still pointer must not take the highlight.
+            onMouseMove={active ? undefined : onHover}
             // mousedown, not click: the field must not lose the caret before the pick runs.
             onMouseDown={(e) => {
                 if (e.button !== 0) return

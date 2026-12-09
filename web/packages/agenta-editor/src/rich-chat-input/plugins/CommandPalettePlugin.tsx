@@ -178,11 +178,14 @@ export function CommandPalettePlugin({
         }
     }, [run])
 
-    // A changed result set re-homes the highlight on the first row, so the footer's Enter hint and
-    // the highlight never describe a row that filtering just removed.
+    // A new result set re-homes the highlight: a second level on its current row, else the first row.
+    const homeIndex = useMemo(
+        () => (level && !run?.query ? Math.max(0, items.findIndex((item) => item.current)) : 0),
+        [items, level, run?.query],
+    )
     useEffect(() => {
-        setActiveIndex(0)
-    }, [run?.palette, run?.query])
+        setActiveIndex(homeIndex)
+    }, [homeIndex, run?.palette, run?.query, level])
 
     useEffect(() => {
         setLevels([])

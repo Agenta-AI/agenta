@@ -11,7 +11,7 @@ import {describe, expect, it} from "vitest"
 import {ReadOnlyComposerNotice} from "../../src/features/chat/ReadOnlyComposerNotice"
 import {
     isAgentAccessRefusal,
-    sendRefusalRejections,
+    sendRefusalMessage,
     sessionReadOnlyReason,
     sessionReadOnlyText,
 } from "../../src/features/chat/sessionReadOnly"
@@ -112,15 +112,14 @@ describe("the composer notice per state", () => {
 })
 
 describe("a send refused for lost agent access", () => {
-    it("says why in the rejection row", () => {
+    it("says why in the banner", () => {
         const error = new SendRefusedError({
             status: 403,
             statedReason: "Access denied",
             refusalCode: "access_denied",
         })
         expect(isAgentAccessRefusal(error)).toBe(true)
-        const [row] = sendRefusalRejections(error)
-        expect(`${row.name} ${row.reason}`).toBe(
+        expect(sendRefusalMessage(error)).toBe(
             "This message did not run. You no longer have access to the agent of this chat.",
         )
     })
@@ -128,6 +127,6 @@ describe("a send refused for lost agent access", () => {
     it("keeps the standing text for any other refusal", () => {
         const error = new SendRefusedError({status: 429, statedReason: null, refusalCode: null})
         expect(isAgentAccessRefusal(error)).toBe(false)
-        expect(sendRefusalRejections(error)[0].name).toBe("Message")
+        expect(sendRefusalMessage(error)).toMatch(/^Message wasn't sent/)
     })
 })

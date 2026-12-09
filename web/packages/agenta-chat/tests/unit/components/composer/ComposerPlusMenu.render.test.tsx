@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import {createRef} from "react"
+
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
+
+import {ComposerPlusMenu, type ComposerPlusActions} from "../../../../src/components/composer/ComposerPlusMenu"
+
+import {stubWindow} from "./media"
+
+afterEach(cleanup)
+
+const allActions = (): Required<Omit<ComposerPlusActions, "uploadBlockedReason">> => ({
+    onUploadFiles: vi.fn(),
+    onAddFolder: vi.fn(),
+    onMention: vi.fn(),
+    onCommands: vi.fn(),
+})
+
+const openSheet = async (actions: ComposerPlusActions) => {
+    stubWindow({touch: true, compact: true})
+    render(<ComposerPlusMenu actions={actions} anchorRef={createRef()} compact touch />)
+    await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add"})))
+}
+
+describe("the + menu", () => {
+    it("lists files, folder, mention and commands in two groups", async () => {
+        await openSheet(allActions())
+        expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+            expect.stringContaining("Upload files"),
+            expect.stringContaining("Add a folder"),
+            expect.stringContaining("Mention a file"),
+            expect.stringContaining("Commands and skills"),
+        ])
+        expect(screen.getAllByRole("separator")).toHaveLength(1)
+    })
+
+    it("runs the picked row and closes", async () => {
+        const actions = allActions()
+        await openSheet(actions)
+        await act(async () => fireEvent.click(screen.getByRole("menuitem", {name: /Mention a file/})))
+        expect(actions.onMention).toHaveBeenCalledTimes(1)
+        expect(screen.queryByRole("menu")).toBeNull()
+    })
+
+    it("drops the rows of a feature that is off", async () => {
+        await openSheet({onMention: vi.fn()})
+        expect(screen.getAllByRole("menuitem")).toHaveLength(1)
+        expect(screen.queryByRole("separator")).toBeNull()
+    })
+
+    it("disables upload rows and says why", async () => {
+        await openSheet({...allActions(), uploadBlockedReason: "Uploads are off for this agent"})
+        const upload = screen.getByRole("menuitem", {name: /Upload files/})
+        expect((upload as HTMLButtonElement).disabled).toBe(true)
+        expect(upload.textContent).toContain("Uploads are off for this agent")
+    })
+
+    it("draws nothing when every row is off", () => {
+        stubWindow()
+        const {container} = render(
+            <ComposerPlusMenu actions={{}} anchorRef={createRef()} compact={false} touch={false} />,
+        )
+        expect(container.innerHTML).toBe("")
+    })
+
+    it("opens as a dropdown from the keyboard on desktop", async () => {
+        stubWindow()
+        render(
+            <ComposerPlusMenu actions={allActions()} anchorRef={createRef()} compact={false} touch={false} />,
+        )
+        const trigger = screen.getByRole("button", {name: "Add"})
+        await act(async () => {
+            trigger.focus()
+            fireEvent.keyDown(trigger, {key: "Enter"})
+        })
+        expect(screen.getAllByRole("menuitem")).toHaveLength(4)
+        expect(trigger.getAttribute("data-state")).toBe("open")
+    })
+})

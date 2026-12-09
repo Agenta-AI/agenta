@@ -24,6 +24,8 @@ import {
     ElicitationDock,
     ModelSetupBanner,
     QueuedMessagesDock,
+    type ComposerAgent,
+    type ComposerFeatures,
 } from "@agenta/chat/components"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import {
@@ -39,6 +41,7 @@ import {
     getInteractionAvailability,
     getLivePendingApprovals,
     isSessionTurnStopping,
+    refusedSendMessage,
     refusedSendReason,
     SendRefusedError,
     type TurnViewModel,
@@ -46,7 +49,8 @@ import {
 import {resolveToolDisplay} from "@agenta/chat/skin"
 import {getSessionTurnId} from "@agenta/chat/state"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
-import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
+import type {PaletteSection} from "@agenta/editor/palette"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -205,7 +209,8 @@ export const LiveConversation = ({
     newChatLayout,
     composerPlaceholder,
     inputRef,
-    hideSlashCommands = false,
+    composerFeatures,
+    composerAgent,
     slashSections,
     hideComposer = false,
     userMessageAccessory,
@@ -261,10 +266,12 @@ export const LiveConversation = ({
     composerPlaceholder?: string
     /** The host's handle on the composer input, so the host can write into it. */
     inputRef?: MutableRefObject<RichChatInputHandle | null>
-    /** The `/` palette would change the agent's own configuration: offer none (the builder). */
-    hideSlashCommands?: boolean
-    /** The host's own `/` palette, in place of the agent's commands. */
-    slashSections?: SlashCommandSection[]
+    /** What the host turns off in the composer (the builder panel offers no `/`). */
+    composerFeatures?: Partial<ComposerFeatures>
+    /** The builder page's agent chip. */
+    composerAgent?: ComposerAgent
+    /** The host's own `/` list, in place of the agent's commands. */
+    slashSections?: PaletteSection[]
     /**
      * No composer and no model or credit strips: a finished automation run is read here only.
      * Its approval and connect cards still answer.
@@ -312,7 +319,8 @@ export const LiveConversation = ({
     // The composer's tray, owned here for the same reason: a refusal that arrives after the send
     // resolved has to put the files back from outside the composer's own submit.
     const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
-    const {restoreAttachments, setRejections} = attachments
+    const {restoreAttachments} = attachments
+    const [sendError, setSendError] = useState<string | null>(null)
     const restoreRefusedSend = useCallback(
         async (message: QueuedMessage) => {
             const taken = await restoreRefusedSendInto(
@@ -324,10 +332,10 @@ export const LiveConversation = ({
                 },
                 restoreAttachments,
             )
-            if (taken) setRejections([{name: "Message", reason: "wasn't sent — try again."}])
+            if (taken) setSendError(refusedSendMessage(null))
             return taken
         },
-        [restoreAttachments, setRejections, composerRef],
+        [restoreAttachments, composerRef],
     )
 
     // The rail row for a fresh session follows its first send: admitted keeps it until the server
@@ -1524,17 +1532,6 @@ export const LiveConversation = ({
                                             composerRef.current?.setMarkdown(draft),
                                         )
                                 }}
-                                onSteer={async ({text, parts, stagedFiles}) => {
-                                    if (locked) return
-                                    const input = {
-                                        text,
-                                        parts,
-                                        stagedFiles,
-                                        executionText: beforeSend?.(text.trim()),
-                                    }
-                                    if (await steerOverDocks(input)) return
-                                    await conversation.steer(input)
-                                }}
                                 disabled={disabled}
                                 sendDisabled={setupBlocked}
                                 placeholder={
@@ -1555,12 +1552,19 @@ export const LiveConversation = ({
                                 inputBusy={conversation.inputBusy}
                                 inputRef={composerRef}
                                 modelPickerRef={modelPickerRef}
-                                headerExtra={composerHeaderExtra}
-                                hideSlashCommands={hideSlashCommands}
+                                header={composerHeaderExtra}
+                                features={{
+                                    ...composerFeatures,
+                                    // The builder has no Model view to fix its model in: its
+                                    // composer keeps the picker when the model needs setup.
+                                    ...(modelBlocked || (setupBlocked && !builderChat)
+                                        ? {modelPicker: false}
+                                        : null),
+                                }}
+                                agent={composerAgent}
                                 slashSections={slashSections}
-                                // The builder has no Model view to fix its model in: its
-                                // composer keeps the picker when the model needs setup.
-                                modelButtonHidden={modelBlocked || (setupBlocked && !builderChat)}
+                                sendError={sendError}
+                                onDismissSendError={() => setSendError(null)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined

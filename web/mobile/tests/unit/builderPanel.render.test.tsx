@@ -25,7 +25,7 @@ interface SeenProps {
     newChatFooter?: ReactNode
     newChatLayout?: "middle" | "top"
     composerPlaceholder?: string
-    hideSlashCommands?: boolean
+    composerFeatures?: {slash?: boolean}
     userMessageAccessory?: (message: UIMessage, earlier: UIMessage[]) => ReactNode
 }
 const seen = vi.hoisted(() => ({
@@ -253,8 +253,8 @@ describe("BuilderPanel: which chat opens", () => {
         await render()
         expect(seen.props?.entityId).toBe("builder-rev")
         expect(seen.role).toBe("embedded")
-        expect(seen.props?.hideSlashCommands).toBe(true)
-        expect(seen.props?.composerPlaceholder).toBe("Ask for a change, a test or an explanation")
+        expect(seen.props?.composerFeatures).toEqual({slash: false})
+        expect(seen.props?.composerPlaceholder).toBe("Ask for a change")
     })
 
     it("opens the newest stored chat when it ran in the last 2 days", async () => {

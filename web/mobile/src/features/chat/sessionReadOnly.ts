@@ -1,4 +1,4 @@
-import {refusedSendRejections, SendRefusedError} from "@agenta/chat/model"
+import {refusedSendMessage, SendRefusedError} from "@agenta/chat/model"
 import type {SessionSharingState} from "@agenta/entities/sharing"
 
 import {sharingCopy} from "@/lib/sharingCopy"
@@ -91,8 +91,8 @@ export const isAgentAccessRefusal = (error: unknown): boolean =>
     error instanceof SendRefusedError &&
     (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
 
-/** The composer's rejection row for a send; the sharing case has its own sentence. */
-export const sendRefusalRejections = (error: unknown): ReturnType<typeof refusedSendRejections> =>
+/** The composer banner's sentence for a refused send; the sharing case has its own. */
+export const sendRefusalMessage = (error: unknown): string =>
     isAgentAccessRefusal(error)
-        ? [{name: sharingCopy.refusedSubject, reason: sharingCopy.refusedNoAgentAccess}]
-        : refusedSendRejections(error)
+        ? `${sharingCopy.refusedSubject} ${sharingCopy.refusedNoAgentAccess}`
+        : refusedSendMessage(error)

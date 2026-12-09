@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import type {ComposerFeatures} from "@agenta/chat/components"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entities/workflow"
 import {DriveSessionProvider, SessionFilesDrawer} from "@agenta/entity-ui/drive"
@@ -51,6 +52,9 @@ import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
 import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
+
+/** The builder's agent is the platform's: its `/` commands are not the person's to change. */
+const NO_SLASH: Partial<ComposerFeatures> = {slash: false}
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
 const FOCUS_FRAMES = 60
@@ -272,7 +276,7 @@ export const BuilderChat = ({
                     sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
                     beforeSend={beforeSend}
                     inputRef={inputRef}
-                    hideSlashCommands
+                    composerFeatures={NO_SLASH}
                     composerPlaceholder={t("builder.panel.placeholder")}
                     composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
                     emptyState={<NewChatIntro subject={subject} phone={phone} />}
