@@ -109,9 +109,7 @@ export function PalettePanel({
                 role="listbox"
                 aria-label={label}
                 tabIndex={focusable ? 0 : undefined}
-                aria-activedescendant={
-                    focusable && !isEmpty ? optionId(activeIndex) : undefined
-                }
+                aria-activedescendant={focusable && !isEmpty ? optionId(activeIndex) : undefined}
                 onKeyDown={onListKeyDown}
                 className={cn(
                     "ag-scroll-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
@@ -263,7 +261,7 @@ function PaletteRow({
                 </span>
                 {item.description ? (
                     <span
-                        title={item.description}
+                        title={item.detail ?? item.description}
                         className="truncate text-meta text-muted-foreground"
                     >
                         {item.description}

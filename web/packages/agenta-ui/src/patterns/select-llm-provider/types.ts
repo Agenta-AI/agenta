@@ -13,7 +13,9 @@ export interface ProviderOption {
     searchCaption?: string
     /** Quiet trailing note after the label — the catalog's "(default)" / "(cheapest)". */
     hint?: string
-    /** The catalog's one-line summary of the model, for surfaces with room for a second line. */
+    /** The catalog's few-word summary of the model, for a menu's second line. */
+    tagline?: string
+    /** The catalog's full sentence about the model. */
     description?: string
 }
 

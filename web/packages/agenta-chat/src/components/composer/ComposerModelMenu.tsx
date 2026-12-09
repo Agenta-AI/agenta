@@ -66,13 +66,18 @@ export function ComposerModelMenu({
                     byKey.set(rowKey(option), option)
                     const here = isCurrent(option)
                     if (here) current = {label: option.label, iconKey}
-                    // The catalog's summary first; else a second line only when it says more than the group title.
+                    // The catalog's tagline first; else a second line only when it says more than the group title.
                     const caption =
-                        option.description ?? option.hint ?? option.searchCaption ?? option.caption
+                        option.tagline ??
+                        option.description ??
+                        option.hint ??
+                        option.searchCaption ??
+                        option.caption
                     return {
                         key: rowKey(option),
                         label: option.label,
                         description: caption && caption !== group.label ? caption : undefined,
+                        detail: option.description,
                         icon: Logo ? <Logo className="size-3.5" /> : null,
                         current: here,
                         kind: "action" as const,

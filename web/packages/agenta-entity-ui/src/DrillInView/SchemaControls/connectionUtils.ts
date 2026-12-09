@@ -409,17 +409,17 @@ export function modelLabel(
     return hit?.label ?? hit?.name ?? null
 }
 
-/** The catalog's curated summary of a model, looked up like its name; null when it has none. */
-export function modelDescription(
+/** The catalog's curated short and full summaries of a model, looked up like its name. */
+export function modelSummary(
     capabilities: HarnessCapabilitiesMap | null | undefined,
     harness: string | null | undefined,
     modelId: string | null | undefined,
-): string | null {
-    if (!modelId) return null
-    const hit =
-        catalogEntry(capabilities, harness, modelId) ??
-        catalogEntry(capabilities, harness, bareConnectionModelId(modelId))
-    return hit?.description || null
+): {tagline: string | null; description: string | null} {
+    const hit = modelId
+        ? (catalogEntry(capabilities, harness, modelId) ??
+          catalogEntry(capabilities, harness, bareConnectionModelId(modelId)))
+        : null
+    return {tagline: hit?.tagline || null, description: hit?.description || null}
 }
 
 /**
