@@ -18,6 +18,7 @@
         "image"
       ],
       "label": "Default",
+      "tagline": "Claude Code's own pick",
       "description": "The harness's recommended default model. Resolves to whatever the Claude Code build selects.",
       "ratings": null
     },
@@ -40,6 +41,7 @@
       ],
       "resolved_id": "claude-sonnet-5-5",
       "label": "Sonnet 5.5",
+      "tagline": "Balanced for daily work",
       "description": "The best balance of speed and intelligence for everyday agentic work, cheaper than Opus.",
       "ratings": {
         "cost": 4,
@@ -66,6 +68,7 @@
       ],
       "resolved_id": "claude-haiku-5-5",
       "label": "Haiku 5.5",
+      "tagline": "Fastest and cheapest",
       "description": "The fastest, cheapest tier for high-volume, latency-sensitive tasks. Prompts over 100K tokens cost five times the listed price.",
       "ratings": {
         "cost": 5,
@@ -92,6 +95,7 @@
       ],
       "resolved_id": "claude-opus-5-5",
       "label": "Opus 5.5",
+      "tagline": "Strong reasoning, mid price",
       "description": "The recommended default: strong reasoning and long-running agentic coding at a mid-tier price, with a 1M-token context window.",
       "ratings": {
         "cost": 3,
@@ -118,6 +122,7 @@
       ],
       "resolved_id": "claude-fable-5-2",
       "label": "Fable 5.2",
+      "tagline": "Most capable",
       "description": "The current Anthropic frontier (Fable 5.2): the strongest model for demanding reasoning and long-horizon agentic work, at twice the price of Opus.",
       "ratings": {
         "cost": 2,
