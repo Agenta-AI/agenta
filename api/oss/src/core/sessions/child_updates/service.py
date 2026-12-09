@@ -44,7 +44,11 @@ from oss.src.core.sessions.child_updates.result_file import (
 )
 from oss.src.core.sessions.executions.dtos import SessionExecutionSettlement
 from oss.src.core.sessions.executions.interfaces import SessionExecutionsDAOInterface
-from oss.src.core.sessions.inputs.dtos import PendingInput, PendingInputKind
+from oss.src.core.sessions.inputs.dtos import (
+    PendingInput,
+    PendingInputKind,
+    PendingInputState,
+)
 from oss.src.core.sessions.inputs.interfaces import SessionInputsDAOInterface
 from oss.src.core.sessions.interactions.references import keyed_references
 from oss.src.core.sessions.records.dtos import TERMINAL_RECORD_TYPE, SessionRecord
@@ -54,6 +58,7 @@ from oss.src.core.sessions.streams.interfaces import SessionStreamsDAOInterface
 from oss.src.core.sessions.turns.dtos import SessionTurn
 from oss.src.core.sessions.turns.interfaces import SessionTurnsDAOInterface
 from oss.src.core.sharing.admission import QUEUED_DISPATCH_BOUNDARY
+from oss.src.core.triggers.dtos import SCHEDULE_INPUT_KEY_PREFIX
 from oss.src.core.shared.idempotency import resource_identity
 from oss.src.dbs.redis.sessions.contract import validate_session_id
 from oss.src.utils.logging import get_module_logger
@@ -255,15 +260,20 @@ class SessionChildUpdatesService:
         status, execution_records, execution = ending
 
         # 3. The still-running update is no longer needed. Safe on retry.
+        schedule_id = still_running_schedule_id(
+            project_id=project_id,
+            calling_session_id=calling_session_id,
+            child_input_id=child_input.id,
+        )
         if self._delete_still_running_schedule is not None:
-            await self._delete_still_running_schedule(
-                project_id,
-                still_running_schedule_id(
-                    project_id=project_id,
-                    calling_session_id=calling_session_id,
-                    child_input_id=child_input.id,
-                ),
-            )
+            await self._delete_still_running_schedule(project_id, schedule_id)
+        await self._remove_queued_still_running(
+            project_id=project_id,
+            calling_session_id=calling_session_id,
+            schedule_id=schedule_id,
+            user_id=user_id,
+            context=context,
+        )
 
         message = child_update_message(
             await self._full_result(
@@ -371,6 +381,44 @@ class SessionChildUpdatesService:
             run_envelope=existing.run_envelope,
             dispatch_boundary=QUEUED_DISPATCH_BOUNDARY,
         )
+
+    async def _remove_queued_still_running(
+        self,
+        *,
+        project_id: UUID,
+        calling_session_id: str,
+        schedule_id: UUID,
+        user_id: UUID,
+        context: Dict[str, str],
+    ) -> None:
+        """Remove the still-running update that the schedule already queued in the
+        calling session. The turn it reports on has ended, so the row would run later
+        as a turn that says a finished child is still running. A row that a settle
+        promoted already runs as a turn, and a failed remove leaves the row as it was:
+        the update of the ending is written either way."""
+        prefix = f"{SCHEDULE_INPUT_KEY_PREFIX}{schedule_id}:"
+        pending = await self._inputs.list_pending(
+            project_id=project_id, session_id=calling_session_id
+        )
+        for row in pending:
+            if row.state != PendingInputState.pending or not (
+                row.idempotency_key or ""
+            ).startswith(prefix):
+                continue
+            try:
+                await self._inputs.remove_pending(
+                    project_id=project_id,
+                    session_id=calling_session_id,
+                    input_id=row.id,
+                    user_id=user_id,
+                )
+            except Exception:  # noqa: BLE001 - the row stays queued; the update still goes
+                log.warning(
+                    "[CHILD-UPDATES] still-running update not removed",
+                    input_id=str(row.id),
+                    exc_info=True,
+                    **context,
+                )
 
     @staticmethod
     def _acting_user(child_input: PendingInput) -> Optional[UUID]:
