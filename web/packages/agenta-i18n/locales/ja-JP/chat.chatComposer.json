@@ -7,7 +7,6 @@
     "attachComingSoon": "ファイル添付は近日対応",
     "cancel": "キャンセル",
     "changeAgent": "エージェント: {{name}}。エージェントを変更",
-    "chooseAgent": "エージェントを選択",
     "commandsSkills": "コマンドとスキル",
     "commandsSkillsHint": "モデル、権限、スキル",
     "dictate": "音声入力",

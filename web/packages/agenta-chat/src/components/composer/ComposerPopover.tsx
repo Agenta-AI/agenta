@@ -22,7 +22,6 @@ export function ComposerPopover({
     title,
     children,
     focusList,
-    instant,
 }: {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -34,8 +33,6 @@ export function ComposerPopover({
     children: ReactNode
     /** Move focus into the list on open (its search, or the list itself). */
     focusList?: () => void
-    /** Open and close at once, with no motion (the agent list, MICRO-04). */
-    instant?: boolean
 }) {
     if (compact) {
         return (
@@ -60,7 +57,6 @@ export function ComposerPopover({
         <Popover open={open} onOpenChange={onOpenChange}>
             <PopoverAnchor virtualRef={anchorRef} />
             <PopoverContent
-                motion={!instant}
                 side="top"
                 align="start"
                 sideOffset={6}

@@ -2,10 +2,11 @@
  * THE list every composer menu draws: `/`, `@`, the Builder `/`, the agent list opened from the
  * chip, and the model menu. Presentation only, so a story can drive every state without Lexical.
  */
-import {useEffect, type KeyboardEvent, type ReactNode, type RefObject} from "react"
+import {useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
+import {useScrollEdges} from "@agenta/ui/hooks"
 import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
 import {Check} from "@phosphor-icons/react"
 
@@ -71,6 +72,11 @@ export function PalettePanel({
     let rowIndex = -1
     const isEmpty = sections.every((section) => section.items.length === 0)
     const focusable = !!onListKeyDown
+    const ownListRef = useRef<HTMLDivElement | null>(null)
+    const edges = useScrollEdges(ownListRef, [sections, loading])
+    const fade =
+        edges.top && edges.bottom ? "both" : edges.top ? "top" : edges.bottom ? "bottom" : undefined
+    const titled = sections.some((section) => section.title && section.items.length > 0)
 
     // The highlight can move past the scrolled edge with the arrow keys.
     useEffect(() => {
@@ -94,8 +100,12 @@ export function PalettePanel({
                 </>
             ) : null}
             <div
-                ref={listRef}
+                ref={(el) => {
+                    ownListRef.current = el
+                    if (listRef) listRef.current = el
+                }}
                 id={listId}
+                data-fade={fade}
                 role="listbox"
                 aria-label={label}
                 tabIndex={focusable ? 0 : undefined}
@@ -104,7 +114,9 @@ export function PalettePanel({
                 }
                 onKeyDown={onListKeyDown}
                 className={cn(
-                    "relative flex min-h-0 flex-col overflow-y-auto outline-none",
+                    "ag-scroll-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
+                    // The sticky label's height: the top fade and the scroll padding start under it.
+                    !titled ? "[--ag-fade-label:0px]" : touch ? "[--ag-fade-label:24px]" : null,
                     sheet ? "max-h-105 gap-1" : touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
                 )}
             >
@@ -122,7 +134,8 @@ export function PalettePanel({
                                 key={`${section.key}-title`}
                                 role="presentation"
                                 className={cn(
-                                    "flex shrink-0 items-center px-2 text-meta text-muted-foreground",
+                                    // Sticky over the rows (and the glide) while the list scrolls.
+                                    "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
                                     touch ? "h-6" : "h-7",
                                     touch && sectionIndex > 0 && "mt-2",
                                 )}

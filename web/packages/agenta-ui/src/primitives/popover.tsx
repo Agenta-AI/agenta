@@ -33,14 +33,11 @@ function PopoverContent({
     align = "start",
     sideOffset = 4,
     container,
-    motion = true,
     ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
     /** Portal target. Defaults to document.body; pass an element to render inline (e.g. inside
      * a modal/scroll container, or a forced-open parity story). */
     container?: HTMLElement | null
-    /** Off for a list that must open and close at once (MICRO-04). */
-    motion?: boolean
 }) {
     return (
         <PopoverPrimitive.Portal container={container}>
@@ -57,7 +54,7 @@ function PopoverContent({
                     "z-50 box-border rounded-lg bg-popover text-popover-foreground shadow-overlay outline-none font-portal",
                     // Enter/exit (surfaces.css). Without it a popover has no open/closed state to
                     // read — it is simply there, then not, on the same frame as the click.
-                    motion && "ag-overlay-motion",
+                    "ag-overlay-motion",
                     className,
                 )}
                 {...props}
