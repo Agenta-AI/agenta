@@ -1,13 +1,13 @@
 /**
- * The floating palette panel — presentation only, so both the `/` command menu and the `@` file
- * menu paint identically and a story can drive every state without Lexical.
+ * THE list every composer menu draws: `/`, `@`, the Builder `/`, the agent list opened from the
+ * chip, and the model menu. Presentation only, so a story can drive every state without Lexical.
  */
-import type {CSSProperties, ReactNode, RefObject} from "react"
+import {useEffect, type KeyboardEvent, type ReactNode, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {CaretRight} from "@phosphor-icons/react"
-import clsx from "clsx"
+import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
+import {Check} from "@phosphor-icons/react"
 
 import {matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
 
@@ -17,17 +17,25 @@ export interface PalettePanelProps {
     query: string
     sections: PaletteSection[]
     activeIndex: number
-    activeRowRef: RefObject<HTMLDivElement | null>
     optionId: (index: number) => string
     onHover: (index: number) => void
     onSelect: (item: PaletteItem) => void
-    onDrillIn: (item: PaletteItem) => void
-    header?: ReactNode
-    footer?: ReactNode
+    /** The footer's word for Enter. */
+    pickVerb: string
     loading?: boolean
     emptyText?: ReactNode
-    floatingRef: (node: HTMLElement | null) => void
-    floatingStyles: CSSProperties
+    /** Touch: no key-hint footer, 4px between rows, about 4½ rows before the list scrolls. */
+    touch?: boolean
+    /** Drawn inside a sheet, which is its own surface. */
+    bare?: boolean
+    /** A row above the list (the model search). */
+    top?: ReactNode
+    /** A row under the list after a divider (Add a model provider). */
+    bottom?: ReactNode
+    /** The list takes keyboard focus itself (opened from a button rather than typed in the field). */
+    listRef?: RefObject<HTMLDivElement | null>
+    onListKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+    className?: string
 }
 
 export function PalettePanel({
@@ -36,88 +44,118 @@ export function PalettePanel({
     query,
     sections,
     activeIndex,
-    activeRowRef,
     optionId,
     onHover,
     onSelect,
-    onDrillIn,
-    header,
-    footer,
+    pickVerb,
     loading,
     emptyText,
-    floatingRef,
-    floatingStyles,
+    touch,
+    bare,
+    top,
+    bottom,
+    listRef,
+    onListKeyDown,
+    className,
 }: PalettePanelProps) {
     const t = useT(uiChatInputCatalog)
     let rowIndex = -1
     const isEmpty = sections.every((section) => section.items.length === 0)
+    const focusable = !!onListKeyDown
+
+    // The highlight can move past the scrolled edge with the arrow keys.
+    useEffect(() => {
+        document.getElementById(optionId(activeIndex))?.scrollIntoView?.({block: "nearest"})
+    }, [activeIndex, optionId])
 
     return (
         <div
-            ref={floatingRef}
-            id={listId}
-            style={floatingStyles}
-            role="listbox"
-            aria-label={label}
-            // font-portal: portaled to <body>, escaping the app font scope (preflight off).
-            // box-border for the same reason: `size()` sets the ANCHOR's width, and with no
-            // preflight reset the default content-box would add the 1px borders on top, leaving the
-            // menu wider than the composer and nudged off-anchor by `shift`.
-            className="z-[1050] box-border overflow-hidden rounded-lg bg-popover font-portal shadow-overlay"
+            data-slot="palette"
+            className={cn("flex min-h-0 flex-col p-1", !bare && MENU_SURFACE, className)}
         >
-            {header ? (
-                <div className="flex items-center gap-2 border-0 border-b border-solid border-border-muted px-3 py-2 text-label text-foreground">
-                    {header}
-                </div>
-            ) : null}
-            {/* ~8 rows: enough to browse a level, short enough to leave the transcript readable. */}
-            <div className="max-h-55 overflow-y-auto py-1.5">
+            {top}
+            <div
+                ref={listRef}
+                id={listId}
+                role="listbox"
+                aria-label={label}
+                tabIndex={focusable ? 0 : undefined}
+                aria-activedescendant={
+                    focusable && !isEmpty ? optionId(activeIndex) : undefined
+                }
+                onKeyDown={onListKeyDown}
+                className={cn(
+                    "relative flex min-h-0 flex-col overflow-y-auto outline-none",
+                    touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
+                )}
+            >
+                <MenuGlide />
                 {isEmpty && loading ? (
                     <ShimmerRows />
                 ) : isEmpty ? (
-                    <div className="px-4 py-6 text-center">
-                        <div className="text-meta text-muted-foreground">
-                            {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
-                        </div>
+                    <div className="flex h-8 items-center px-2 text-label text-muted-foreground">
+                        {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
                     </div>
                 ) : (
-                    sections.map((section) => (
-                        <div key={section.key} className="group">
-                            {/* The list's own inset already spaces the first heading off the header. */}
-                            {section.title ? (
-                                <div className="px-3 pb-1 pt-2.5 text-meta font-medium leading-none text-muted-foreground group-first:pt-1">
-                                    {section.title}
-                                </div>
-                            ) : null}
-                            {section.items.map((item) => {
-                                rowIndex += 1
-                                const index = rowIndex
-                                const active = index === activeIndex
-                                return (
-                                    <PaletteRow
-                                        key={item.key}
-                                        item={item}
-                                        id={optionId(index)}
-                                        active={active}
-                                        rowRef={active ? activeRowRef : undefined}
-                                        query={query}
-                                        onHover={() => onHover(index)}
-                                        onSelect={() => onSelect(item)}
-                                        onDrillIn={() => onDrillIn(item)}
-                                    />
-                                )
-                            })}
-                        </div>
-                    ))
+                    sections.map((section, sectionIndex) => [
+                        section.title ? (
+                            <div
+                                key={`${section.key}-title`}
+                                role="presentation"
+                                className={cn(
+                                    "flex shrink-0 items-center px-2 text-meta text-muted-foreground",
+                                    touch ? "h-6" : "h-7",
+                                    touch && sectionIndex > 0 && "mt-2",
+                                )}
+                            >
+                                {section.title}
+                            </div>
+                        ) : null,
+                        ...section.items.map((item) => {
+                            rowIndex += 1
+                            const index = rowIndex
+                            return (
+                                <PaletteRow
+                                    key={item.key}
+                                    item={item}
+                                    id={optionId(index)}
+                                    active={index === activeIndex}
+                                    query={query}
+                                    onHover={() => onHover(index)}
+                                    onSelect={() => onSelect(item)}
+                                />
+                            )
+                        }),
+                    ])
                 )}
-                {/* Rows are already listed, but a deeper level is still arriving. */}
                 {!isEmpty && loading ? <ShimmerRows rows={2} /> : null}
             </div>
-            {footer ? (
-                <div className="flex items-center gap-4 overflow-hidden border-0 border-t border-solid border-border-muted bg-muted px-3 py-2 text-caption text-muted-foreground">
-                    {footer}
-                </div>
+            {bottom ? (
+                <>
+                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                    {bottom}
+                </>
             ) : null}
+            {touch ? null : (
+                <>
+                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                    <div className="flex h-7 shrink-0 items-center gap-3 px-2 text-meta text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                            <Kbd>↑</Kbd>
+                            <Kbd>↓</Kbd>
+                            {t("ui.chatInput.move")}
+                        </span>
+                        <span className="flex items-center gap-1">
+                            <Kbd>↵</Kbd>
+                            {pickVerb}
+                        </span>
+                        <span className="flex items-center gap-1">
+                            <Kbd>esc</Kbd>
+                            {t("ui.chatInput.close")}
+                        </span>
+                    </div>
+                </>
+            )}
         </div>
     )
 }
@@ -129,9 +167,9 @@ function ShimmerRows({rows = 3}: {rows?: number}) {
     return (
         <>
             {SHIMMER_WIDTHS.slice(0, rows).map((width) => (
-                <div key={width} className="flex items-center gap-2 px-3 py-2">
-                    <span className="h-3.5 w-3.5 shrink-0 animate-pulse rounded bg-secondary" />
-                    <span className={clsx("h-2.5 animate-pulse rounded bg-secondary", width)} />
+                <div key={width} className="flex min-h-9 shrink-0 items-center gap-2.5 px-2">
+                    <span className="size-6 shrink-0 animate-pulse rounded-md bg-secondary" />
+                    <span className={cn("h-2.5 animate-pulse rounded bg-secondary", width)} />
                 </div>
             ))}
         </>
@@ -142,126 +180,71 @@ function PaletteRow({
     item,
     id,
     active,
-    rowRef,
     query,
     onHover,
     onSelect,
-    onDrillIn,
 }: {
     item: PaletteItem
     id: string
     active: boolean
-    rowRef?: RefObject<HTMLDivElement | null>
     query: string
     onHover: () => void
     onSelect: () => void
-    onDrillIn: () => void
 }) {
     const t = useT(uiChatInputCatalog)
     const parts = matchLabel(item.label, query)
     return (
         <div
             id={id}
-            ref={rowRef}
             role="option"
-            // The palette has no value in effect, so — unlike the pickers it opens — the cursor IS
-            // the selection candidate.
             aria-selected={active}
+            data-glide-active={active || undefined}
             onMouseEnter={onHover}
-            // mousedown, not click: the editor must not lose the caret before the selection runs.
+            // mousedown, not click: the field must not lose the caret before the pick runs.
             onMouseDown={(e) => {
                 if (e.button !== 0) return
                 e.preventDefault()
                 onSelect()
             }}
-            className={clsx(
-                "mx-1 flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5",
-                active && "bg-accent",
-            )}
+            className="ag-menu-row relative flex min-h-9 w-full shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-label"
         >
-            {/* No reserved slot when nothing supplies an icon — an empty one just reads as a
-                ragged left margin. */}
-            {item.icon ? (
-                <span
-                    className={clsx(
-                        "flex w-4 shrink-0 justify-start",
-                        active ? "text-muted-foreground" : "text-muted-foreground",
+            {item.mark ??
+                (item.icon ? (
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5">
+                        {item.icon}
+                    </span>
+                ) : null)}
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium text-foreground">
+                    {parts?.match ? (
+                        <>
+                            {parts.before}
+                            <span className="underline decoration-foreground/40 underline-offset-[3px]">
+                                {parts.match}
+                            </span>
+                            {parts.after}
+                        </>
+                    ) : (
+                        item.label
                     )}
-                >
-                    {item.icon}
                 </span>
-            ) : null}
-            <span
-                className={clsx(
-                    "whitespace-nowrap text-label font-medium leading-tight text-foreground",
-                    item.labelFont !== "text" && "font-mono",
-                )}
-            >
-                {parts ? (
-                    <>
-                        {parts.before}
-                        {parts.match ? (
-                            // A primary tint, not colorInfoBg — that token sits within a hair of
-                            // the row background, so the match read as unmarked.
-                            <span className="rounded-xs bg-primary/20">{parts.match}</span>
-                        ) : null}
-                        {parts.after}
-                    </>
-                ) : (
-                    item.label
-                )}
+                {item.description ? (
+                    <span className="truncate text-meta text-muted-foreground">
+                        {item.description}
+                    </span>
+                ) : null}
             </span>
-            {item.secondary ? (
-                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-caption text-muted-foreground">
-                    {item.secondary}
-                </span>
-            ) : null}
-            {item.description ? (
-                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-caption text-muted-foreground">
-                    {item.description}
-                </span>
-            ) : null}
-            {/* A row's last mark lands on the gutter either way — the caret on a folder row, the
-                meta text on a plain one — so the list reads with one right edge. */}
-            {item.onDrillIn ? (
-                // A real target, because a touch screen has no Tab. stopPropagation keeps the tap
-                // off the row's own reference action.
-                <button
-                    type="button"
-                    aria-label={t("ui.chatInput.openItem", {item: item.label})}
-                    // mousedown only guards the caret and the row beneath; the action hangs off
-                    // click, which a pointer and the keyboard both raise.
-                    onMouseDown={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                    }}
-                    onClick={(e) => {
-                        e.stopPropagation()
-                        onDrillIn()
-                    }}
-                    // p-0: the UA button padding would inset the meta text past the plain rows'.
-                    className="ml-auto flex shrink-0 cursor-pointer items-center gap-1 rounded border-0 bg-transparent p-0 pl-2.5 text-caption text-muted-foreground"
-                >
-                    <span className="whitespace-nowrap">{item.tail}</span>
-                    <CaretRight size={11} className="shrink-0" />
-                </button>
-            ) : (
-                <span className="ml-auto whitespace-nowrap pl-2.5 text-caption text-muted-foreground">
+            {item.tail ? (
+                <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground">
                     {item.tail}
                 </span>
-            )}
+            ) : null}
+            {item.current ? (
+                <span className="flex shrink-0 items-center text-foreground">
+                    <Check size={14} aria-hidden />
+                    <span className="sr-only">{t("ui.chatInput.current")}</span>
+                </span>
+            ) : null}
         </div>
-    )
-}
-
-/** One `key + label` footer hint, e.g. `↵ reference`. */
-export function HintKey({keys, label}: {keys: string; label: string}) {
-    return (
-        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-sm bg-secondary px-1 font-mono text-caption font-medium text-muted-foreground">
-                {keys}
-            </span>
-            {label}
-        </span>
     )
 }

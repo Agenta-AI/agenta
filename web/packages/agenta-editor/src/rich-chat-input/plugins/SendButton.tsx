@@ -3,14 +3,12 @@ import {useEffect, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {shortcutAria} from "@agenta/shared/utils"
-import {Button} from "@agenta/ui/ui"
-import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
+import {Button, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
 import {Stop} from "@phosphor-icons/react"
 
 import {$isBlankMessage, submitEditorAsMarkdown, type SubmitHandler} from "../assets/submit"
 import {ComposerSendButton} from "../ComposerSendButton"
-import type {ComposerSurface} from "../RichChatInput"
 
 interface SendButtonProps {
     onSubmit: SubmitHandler
@@ -28,8 +26,8 @@ interface SendButtonProps {
     busyActions?: {label: string; onSubmit: SubmitHandler}[]
     /** The send is in flight; see ComposerSendButton. */
     sending?: boolean
-    /** The composer's look; `canvas` draws the round 28 px buttons. */
-    surface?: ComposerSurface
+    /** Name the keys in a tooltip; touch has no hardware Enter to name. */
+    keyTip?: boolean
 }
 
 /** Circular send button. Mirrors the Cmd/Ctrl+Enter path via the shared submit helper.
@@ -44,7 +42,7 @@ export function SendButton({
     onStop,
     busyActions,
     sending,
-    surface,
+    keyTip,
 }: SendButtonProps) {
     const t = useT(uiChatInputCatalog)
     const [editor] = useLexicalComposerContext()
@@ -83,7 +81,7 @@ export function SendButton({
                     // Send becomes Stop while the agent runs (MICRO-03): the same kit button,
                     // no spinning ring around it (MOTION-02).
                     <Button
-                        size={surface === "canvas" ? "icon-sm" : "icon"}
+                        size="icon-sm"
                         variant="outline"
                         aria-label={stopping ? t("ui.chatInput.stopping") : t("ui.chatInput.stop")}
                         aria-keyshortcuts={shortcutAria("run.stop")}
@@ -98,7 +96,6 @@ export function SendButton({
                         onClick={handleClick}
                         disabled={disabled}
                         sending={sending}
-                        surface={surface}
                     />
                 ) : null}
             </span>
@@ -112,19 +109,29 @@ export function SendButton({
             disabled={sendDisabled}
             blocked={disabled}
             sending={sending}
-            surface={surface}
         />
     )
-    if (!sendDisabled || !disabledReason) return button
+    const blockedTip = sendDisabled && disabledReason ? disabledReason : null
+    if (!blockedTip && !keyTip) return button
 
     // The span keeps the tooltip reachable: a disabled button emits no pointer events.
     return (
-        <TooltipProvider>
+        <TooltipProvider delayDuration={400}>
             <Tooltip>
                 <TooltipTrigger asChild>
                     <span className="inline-flex">{button}</span>
                 </TooltipTrigger>
-                <TooltipContent>{disabledReason}</TooltipContent>
+                <TooltipContent>
+                    {blockedTip ?? (
+                        <span className="flex items-center gap-1.5">
+                            {t("ui.chatInput.send")}
+                            <Kbd>↵</Kbd>
+                            <span aria-hidden>·</span>
+                            {t("ui.chatInput.newline")}
+                            <Kbd>⇧↵</Kbd>
+                        </span>
+                    )}
+                </TooltipContent>
             </Tooltip>
         </TooltipProvider>
     )

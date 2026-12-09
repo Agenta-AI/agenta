@@ -7,8 +7,8 @@
  *
  * A palette opens on a trigger that starts a block or follows a space (so `and/or`, URLs, paths and
  * `hey@agenta.ai` never trigger one), filters as the user types, and hands the selection back to the
- * host: an `insert` item types its text into the message, an `open` item closes the menu first so the
- * host's picker owns the keyboard, a `navigate` item moves the palette without closing it.
+ * host: an `insert` item puts its text or a chip into the message, an `open` or `action` item closes
+ * the menu and runs, and an item with a `level` opens a second level of the same list.
  *
  * The menu registers Enter at CRITICAL because `SubmitPlugin` claims it at HIGH — without that a
  * selection would send the message. With no matches it deliberately declines Enter, so a message
@@ -28,7 +28,6 @@ import {
     KEY_ARROW_UP_COMMAND,
     KEY_ENTER_COMMAND,
     KEY_ESCAPE_COMMAND,
-    KEY_TAB_COMMAND,
     type LexicalNode,
 } from "lexical"
 import {createPortal} from "react-dom"
@@ -41,10 +40,12 @@ import {
     runFollowsBoundary,
     runPatternFor,
     type LocatedRun,
-    type PaletteInsertAs,
+    type MentionChipKind,
     type PaletteItem,
+    type PaletteLevel,
     type PaletteSpec,
 } from "../assets/palette"
+import {$createMentionChipNode} from "../nodes/MentionChipNode"
 
 import {PalettePanel} from "./PalettePanel"
 
@@ -54,6 +55,8 @@ interface CommandPalettePluginProps {
     anchorRef: React.RefObject<HTMLElement | null>
     /** Suppresses the menu without unmounting it (e.g. while dictating). */
     disabled?: boolean
+    /** Touch: no key-hint footer, looser rows. */
+    touch?: boolean
 }
 
 /** Everything written before this node within its block, across formatting-split siblings. */
@@ -65,11 +68,17 @@ const $textBeforeInBlock = (node: LexicalNode): string => {
     return text
 }
 
-export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPalettePluginProps) {
+export function CommandPalettePlugin({
+    palettes,
+    anchorRef,
+    disabled,
+    touch,
+}: CommandPalettePluginProps) {
     const [editor] = useLexicalComposerContext()
     const [run, setRun] = useState<(LocatedRun & {query: string}) | null>(null)
     const [activeIndex, setActiveIndex] = useState(0)
-    const activeRowRef = useRef<HTMLDivElement | null>(null)
+    // Second levels opened from this run; any other run starts at the top again.
+    const [levels, setLevels] = useState<PaletteLevel[]>([])
     // Which run was dismissed, and which the caret sits in now. Without the latch the next caret
     // move re-derives the same run and the menu springs back, so Escape would read as broken. Keyed
     // on PALETTE + POSITION, not on the run's text (a retyped trigger gives an identical query) and
@@ -92,12 +101,14 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
     const open = !!run && !!active && !disabled
     const query = run?.query ?? ""
 
+    const level = levels.at(-1)
     const visibleSections = useMemo(() => {
         if (!open || !active) return []
+        if (level) return filterSections(level.sections, query)
         return active.filterMode === "label"
             ? filterSections(active.sections, query)
             : active.sections
-    }, [open, active, query])
+    }, [open, active, level, query])
     const items = useMemo(() => flattenSections(visibleSections), [visibleSections])
     const activeItem = items[activeIndex]
 
@@ -174,22 +185,20 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
     }, [run?.palette, run?.query])
 
     useEffect(() => {
+        setLevels([])
+    }, [run?.palette, run?.nodeKey, run?.start])
+
+    useEffect(() => {
         if (activeIndex > 0 && activeIndex >= items.length) setActiveIndex(0)
     }, [activeIndex, items.length])
 
     /**
-     * Swap the run the caret sits in for `text`. EVERY kind goes through this — an `insert` puts its
-     * slug there, an `open`/`action` puts nothing — because the surrounding message must survive
-     * either way, now that a run can start mid-sentence. The host must not clear the composer
-     * instead: `hello /model` would lose `hello`.
-     *
-     * `as: "code"` writes an inline-code node rather than literal backticks: `$convertToMarkdownString`
-     * escapes a typed backtick in unformatted text, so a path written as plain text would ship as
-     * `\`a/b.md\`` and never resolve to a file chip.
-     * `keepOpen` writes no separator, so the result is still a run (a drill-in's bare trigger).
+     * Swap the run the caret sits in for `text`, or for a chip. EVERY kind goes through this, so the
+     * surrounding message survives a run that starts mid-sentence (`hello /model` keeps `hello`).
+     * `keepOpen` writes no separator, so the result is still a run (a second level's bare trigger).
      */
     const replaceRun = useCallback(
-        (text: string, as: PaletteInsertAs = "text", keepOpen = false) => {
+        (text: string, chip?: {kind: MentionChipKind; label: string}, keepOpen = false) => {
             editor.update(() => {
                 const selection = $getSelection()
                 if (!$isRangeSelection(selection)) return
@@ -203,28 +212,22 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
                 const hit = matcher ? readRun(full.slice(0, caret), matcher.pattern) : null
                 const start = hit ? hit.start : caret
                 const tail = full.slice(caret)
-                // One separator, never two: a run replaced mid-sentence already has whitespace
-                // after it.
+                // One separator, never two: a run replaced mid-sentence already has whitespace after it.
                 const pad = !keepOpen && text !== "" && !/^\s/.test(tail)
-                if (as === "text") {
+                if (!chip) {
                     const upToCaret = full.slice(0, start) + text + (pad ? " " : "")
                     node.setTextContent(upToCaret + tail)
                     node.select(upToCaret.length, upToCaret.length)
                     return
                 }
-                // The spacer is not optional here: it is what keeps the caret out of the code span,
-                // so a run that already has whitespace after it gives up that one character instead
-                // of ending with two.
+                // The spacer keeps the caret out of the chip; a tail that starts with a space gives it up.
                 node.setTextContent(full.slice(0, start) + (pad ? tail : tail.slice(1)))
-                const code = $createTextNode(text)
-                code.setFormat("code")
-                // Spliced by hand rather than through `insertNodes`, which folds the spacer into
-                // the span.
+                const chipNode = $createMentionChipNode(chip.kind, chip.label, text)
                 const spacer = $createTextNode(" ")
-                if (start === 0) node.insertBefore(code)
-                else if (start >= node.getTextContentSize()) node.insertAfter(code)
-                else node.splitText(start)[0].insertAfter(code)
-                code.insertAfter(spacer)
+                if (start === 0) node.insertBefore(chipNode)
+                else if (start >= node.getTextContentSize()) node.insertAfter(chipNode)
+                else node.splitText(start)[0].insertAfter(chipNode)
+                chipNode.insertAfter(spacer)
                 spacer.select(1, 1)
             })
         },
@@ -233,34 +236,22 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
 
     const select = useCallback(
         (item: PaletteItem) => {
-            // `navigate` moves the palette (into a folder); the run and the menu both stay put.
-            if (item.kind === "navigate") {
-                item.onSelect?.()
+            if (item.level) {
+                const next = item.level
+                setLevels((stack) => [...stack, next])
+                if (active && run?.query) replaceRun(active.trigger, undefined, true)
                 return
             }
-            const as = item.kind === "insert" ? (item.insertAs ?? "text") : "text"
             const text = item.kind === "insert" ? (item.insertText ?? item.label) : ""
-            replaceRun(text, as)
+            const chip =
+                item.kind === "insert" && item.insertAs === "chip" && item.chip
+                    ? {kind: item.chip, label: item.label}
+                    : undefined
+            replaceRun(text, chip)
             close()
-            if (item.kind !== "insert") item.onSelect?.()
+            item.onSelect?.()
         },
-        [close, replaceRun],
-    )
-
-    const drillIn = useCallback(
-        (item: PaletteItem) => {
-            if (!item.onDrillIn) {
-                select(item)
-                return
-            }
-            item.onDrillIn()
-            // Entering a level clears what was typed, so the new level lists rather than filters.
-            // Rewriting the run to the bare trigger leaves `start` where it was, so the dismissal
-            // latch still names the same run; an already-bare run is left alone (the caret).
-            if (active && run?.query) replaceRun(active.trigger, "text", true)
-            setActiveIndex(0)
-        },
-        [active, replaceRun, run?.query, select],
+        [active, close, replaceRun, run?.query],
     )
 
     // Keyboard. Registered above SubmitPlugin's HIGH so a selection never leaks through as a send.
@@ -271,8 +262,6 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
             if (!items.length) return false
             event?.preventDefault()
             setActiveIndex((i) => (i + delta + items.length) % items.length)
-            // Optional call: jsdom has no scrollIntoView, and the frame can fire after a test ends.
-            requestAnimationFrame(() => activeRowRef.current?.scrollIntoView?.({block: "nearest"}))
             return true
         }
         const unregister = [
@@ -289,9 +278,11 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
             editor.registerCommand(
                 KEY_ESCAPE_COMMAND,
                 () => {
-                    // A palette that stepped back a level consumes Escape without closing — and
-                    // without latching, so the run stays live for the next press.
-                    if (active?.onEscape?.()) return true
+                    // A second level steps back without latching, so the run stays live.
+                    if (levels.length) {
+                        setLevels((stack) => stack.slice(0, -1))
+                        return true
+                    }
                     close()
                     return true
                 },
@@ -308,19 +299,9 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
                 },
                 COMMAND_PRIORITY_CRITICAL,
             ),
-            editor.registerCommand(
-                KEY_TAB_COMMAND,
-                (event) => {
-                    if (!activeItem) return false
-                    event?.preventDefault()
-                    drillIn(activeItem)
-                    return true
-                },
-                COMMAND_PRIORITY_CRITICAL,
-            ),
         ]
         return () => unregister.forEach((fn) => fn())
-    }, [active, activeItem, close, drillIn, editor, items.length, open, select])
+    }, [activeItem, close, editor, items.length, levels.length, open, select])
 
     // The menu spans the composer and sits above it, so it reads as part of the input rather than a
     // dropdown hanging off the caret.
@@ -328,7 +309,7 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
         open,
         placement: "top-start",
         middleware: [
-            offset(8),
+            offset(6),
             flip({fallbackPlacements: ["bottom-start"]}),
             shift({padding: 8}),
             size({
@@ -344,46 +325,47 @@ export function CommandPalettePlugin({palettes, anchorRef, disabled}: CommandPal
         refs.setReference(open ? anchorRef.current : null)
     }, [anchorRef, open, refs])
 
-    // Focus never leaves the editor while the palette is up, so the editor is what must name the
-    // active option — without this the listbox is inert to a screen reader.
+    // The field is a combobox while it has lists; focus stays in it, so it names the active option.
     useEffect(() => {
         const root = editor.getRootElement()
         if (!root) return
-        const clear = () => {
-            root.removeAttribute("aria-controls")
-            root.removeAttribute("aria-activedescendant")
+        root.setAttribute("role", "combobox")
+        root.setAttribute("aria-autocomplete", "list")
+        return () => {
+            root.setAttribute("role", "textbox")
+            root.removeAttribute("aria-autocomplete")
         }
-        if (!open) {
-            clear()
-            return
-        }
-        root.setAttribute("aria-controls", listId)
-        if (activeItem) root.setAttribute("aria-activedescendant", optionId(activeIndex))
+    }, [editor])
+
+    useEffect(() => {
+        const root = editor.getRootElement()
+        if (!root) return
+        root.setAttribute("aria-expanded", String(open))
+        if (open) root.setAttribute("aria-controls", listId)
+        else root.removeAttribute("aria-controls")
+        if (open && activeItem) root.setAttribute("aria-activedescendant", optionId(activeIndex))
         else root.removeAttribute("aria-activedescendant")
-        return clear
     }, [activeIndex, activeItem, editor, listId, open, optionId])
 
     if (!open || !active) return null
 
     return createPortal(
-        <PalettePanel
-            listId={listId}
-            label={active.label}
-            query={query}
-            sections={visibleSections}
-            activeIndex={activeIndex}
-            activeRowRef={activeRowRef}
-            optionId={optionId}
-            onHover={setActiveIndex}
-            onSelect={select}
-            onDrillIn={drillIn}
-            header={active.header}
-            footer={active.footer?.(activeItem)}
-            loading={active.loading}
-            emptyText={active.emptyText?.(query)}
-            floatingRef={refs.setFloating}
-            floatingStyles={floatingStyles}
-        />,
+        <div ref={refs.setFloating} style={floatingStyles} className="z-50">
+            <PalettePanel
+                listId={listId}
+                label={level?.label ?? active.label}
+                query={query}
+                sections={visibleSections}
+                activeIndex={activeIndex}
+                optionId={optionId}
+                onHover={setActiveIndex}
+                onSelect={select}
+                pickVerb={level?.pickVerb ?? active.pickVerb}
+                loading={level ? false : active.loading}
+                emptyText={active.emptyText?.(query)}
+                touch={touch}
+            />
+        </div>,
         document.body,
     )
 }
