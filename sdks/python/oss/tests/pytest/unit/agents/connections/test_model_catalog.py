@@ -19,6 +19,7 @@ from agenta.sdk.agents.capabilities import (
     harness_catalog_document,
 )
 from agenta.sdk.agents.model_catalog import (
+    _tagline_from_facts,
     ModelCatalogEntry,
     ModelRatings,
     claude_model_catalog,
@@ -110,12 +111,40 @@ def test_every_described_entry_has_a_short_tagline():
     # The model menu shows the tagline as one short second line; the description is the long text.
     catalogs = [pi_model_catalog(), claude_model_catalog(), codex_model_catalog()]
     for entry in (e for catalog in catalogs for e in catalog.models):
-        if entry.description is None:
+        if entry.description is not None:
+            assert entry.tagline, f"{entry.id} has a description but no tagline"
+        if not entry.tagline:
             continue
-        assert entry.tagline, f"{entry.id} has a description but no tagline"
         assert len(entry.tagline) <= 32, (
             f"{entry.id} tagline is too long: {entry.tagline}"
         )
+
+
+def test_an_untagged_pi_model_gets_a_tagline_from_its_facts():
+    entry = next(e for e in pi_model_catalog().models if e.id == "minimax/MiniMax-M3")
+    assert entry.description is None
+    assert entry.tagline == "Long documents, low price"
+
+
+@pytest.mark.parametrize(
+    ("facts", "tagline"),
+    [
+        ({"context_window": 1_000_000, "output": 1.2}, "Long documents, low price"),
+        ({"modalities": ["text", "image"], "output": 10.0}, "Reads images, mid price"),
+        ({"reasoning": True, "output": 2.4}, "Careful reasoning, mid price"),
+        ({"output": 40.0}, "Everyday text, premium price"),
+        ({}, "Everyday text"),
+        ({"id": "openrouter/x/y:free", "output": 0.0}, "Everyday text, free"),
+        ({"id": "openrouter/auto", "output": 0.0}, "Everyday text"),
+        ({"provider": "openai-codex", "output": 40.0}, "Everyday text"),
+    ],
+)
+def test_tagline_from_facts_names_a_strength_then_a_price(facts, tagline):
+    raw = {"id": "x/y", "provider": "x", "source": "pi_generated"}
+    raw.update({k: v for k, v in facts.items() if k != "output"})
+    if "output" in facts:
+        raw["pricing"] = {"input_per_mtok": 1.0, "output_per_mtok": facts["output"]}
+    assert _tagline_from_facts(ModelCatalogEntry.model_validate(raw)) == tagline
 
 
 def test_pi_overlay_merges_the_tagline():

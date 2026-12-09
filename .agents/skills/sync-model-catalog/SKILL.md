@@ -160,7 +160,9 @@ training data gets wrong (the Anthropic frontier is Fable 5, above Opus, as of m
 current lineup, pricing, and relative standing from the vendor's pages and announcements (WebSearch +
 WebFetch), then propose updated descriptions and ratings for a human to confirm. Never write a rating
 from memory. A model with a description also needs a `tagline`: a few words (at most 32 characters)
-taken from that description, shown as the model menu row's second line. Validate the 1-5 range and flag any entry whose facts you could not verify. Ratings:
+taken from that description, shown as the model menu row's second line. A Pi model with no curated
+tagline gets one written from its facts at load (`_tagline_from_facts`); curate one only when the
+facts say too little. Validate the 1-5 range and flag any entry whose facts you could not verify. Ratings:
 higher is better on every axis; `cost` is cost-efficiency (5 = cheapest).
 
 ### 4. Refresh Codex and OpenAI
