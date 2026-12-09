@@ -5,6 +5,19 @@ const ACTIVE_ROW = ".ag-menu-row:is([data-glide-active],[data-highlighted],[data
 const HOME_ROW = ".ag-menu-row:is([data-state=checked],[aria-checked=true],[aria-selected=true])"
 const WATCHED = ["data-highlighted", "data-selected", "aria-selected", "data-glide-active", "data-state"]
 
+/** The row's box in the list (`.ag-glide-list` is positioned); offsets ignore the open zoom. */
+const boxIn = (row: HTMLElement, list: HTMLElement) => {
+    let left = 0
+    let top = 0
+    let node: HTMLElement | null = row
+    while (node && node !== list) {
+        left += node.offsetLeft
+        top += node.offsetTop
+        node = node.offsetParent as HTMLElement | null
+    }
+    return {left, top, width: row.offsetWidth, height: row.offsetHeight}
+}
+
 /**
  * One hover fill per list that glides between rows (SURF-05). Mount it as the list's first child;
  * rows keep no fill of their own (`.ag-glide-list` in surfaces.css).
@@ -18,6 +31,7 @@ export function MenuGlide() {
         if (!glide || !list) return
         list.classList.add("ag-glide-list")
         let shown = false
+        const resize = new ResizeObserver(() => place())
 
         const place = () => {
             const row =
@@ -28,13 +42,13 @@ export function MenuGlide() {
                 shown = false
                 return
             }
-            const box = list.getBoundingClientRect()
-            const at = row.getBoundingClientRect()
+            resize.observe(row)
+            const at = boxIn(row, list)
             const geometry = {
-                left: `${at.left - box.left - list.clientLeft + list.scrollLeft}px`,
+                left: `${at.left}px`,
                 width: `${at.width}px`,
                 height: `${at.height}px`,
-                transform: `translateY(${at.top - box.top - list.clientTop + list.scrollTop}px)`,
+                transform: `translateY(${at.top}px)`,
             }
             // The first show only fades in: it lands on the row instead of sliding from the top.
             if (!shown) glide.dataset.instant = "true"
@@ -54,9 +68,11 @@ export function MenuGlide() {
             attributes: true,
             attributeFilter: WATCHED,
         })
+        resize.observe(list)
         place()
         return () => {
             observer.disconnect()
+            resize.disconnect()
             list.classList.remove("ag-glide-list")
         }
     }, [])
