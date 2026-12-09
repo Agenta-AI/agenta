@@ -444,6 +444,8 @@ export const AgentLayoutBody = ({
                             "flex min-h-0 min-w-0 flex-1 flex-col",
                             mode === "full" && open && "hidden",
                         )}
+                        // Under an overlay panel the conversation takes no focus or typing; the header stays live.
+                        inert={mode === "overlay" && open}
                     >
                         {conversation}
                     </div>
