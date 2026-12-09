@@ -38,6 +38,8 @@ export interface DictationSession {
     update: (finalText: string, interimText: string) => void
     /** Settle the session: provisional words are kept but lose their styling. */
     end: () => void
+    /** Drop every word the session wrote. */
+    cancel: () => void
 }
 
 /** Open a dictation session at the end of the document. */
@@ -126,6 +128,17 @@ export function beginDictation(editor: LexicalEditor): DictationSession {
                     // Empty means the session caught no words — drop it, separator space and all.
                     if (finalNode.getTextContent().trim()) finalNode.setStyle("")
                     else finalNode.remove()
+                }
+                $getRoot().selectEnd()
+            })
+            finalKey = null
+            interimKey = null
+        },
+        cancel() {
+            editor.update(() => {
+                for (const key of [finalKey, interimKey]) {
+                    const node = key ? $getNodeByKey(key) : null
+                    if (node instanceof TextNode) node.remove()
                 }
                 $getRoot().selectEnd()
             })

@@ -12,8 +12,7 @@ import {
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {modifierKeyLabel} from "@agenta/shared/utils"
-import {Kbd, KbdGroup} from "@agenta/ui/ui"
+import {useIsTouch} from "@agenta/ui/hooks"
 import {CodeHighlightNode, CodeNode} from "@lexical/code"
 import {HistoryExtension} from "@lexical/history"
 import {LinkNode} from "@lexical/link"
@@ -46,11 +45,12 @@ import {chatInputTheme} from "./assets/theme"
 import {CHAT_TRANSFORMERS} from "./assets/transformers"
 import {CharacterCountPlugin} from "./plugins/CharacterCountPlugin"
 import {CodeFencePlugin} from "./plugins/CodeFencePlugin"
+import {MentionChipNode} from "./nodes/MentionChipNode"
+import {BackspacePlugin} from "./plugins/BackspacePlugin"
 import {CommandPalettePlugin} from "./plugins/CommandPalettePlugin"
 import {beginDictation, type DictationSession} from "./plugins/dictation"
 import {EditableSyncPlugin} from "./plugins/EditableSyncPlugin"
 import {EditorRefBridge} from "./plugins/EditorRefBridge"
-import {FocusStatePlugin} from "./plugins/FocusStatePlugin"
 import {LinkPastePlugin} from "./plugins/LinkPastePlugin"
 import {SendButton} from "./plugins/SendButton"
 import {SubmitPlugin} from "./plugins/SubmitPlugin"
@@ -80,6 +80,8 @@ export interface RichChatInputHandle {
     updateDictation: (finalText: string, interimText: string) => void
     /** Settle the session — provisional words are kept, styled as normal text. */
     endDictation: () => void
+    /** Drop the session's words (the recorder's Cancel). */
+    cancelDictation: () => void
 }
 
 export interface RichChatInputProps {
@@ -88,26 +90,24 @@ export interface RichChatInputProps {
     placeholder?: string
     /** Disables editing entirely. For streaming chats prefer leaving editable + routing to a queue. */
     disabled?: boolean
-    /** Speech is being dictated in. Locks editing for the duration so typing cannot interleave with
-     * the incoming transcript and corrupt it. */
+    /** Speech is being dictated in: editing locks so typing cannot interleave with the transcript. */
     dictating?: boolean
-    /**
-     * Shown in the hints' place while `dictating`. A ReactNode rather than an analyser, because
-     * the audio belongs to whoever owns the microphone — this only knows the row is free.
-     */
-    dictationWave?: ReactNode
     autoFocus?: boolean
     className?: string
-    /** Leading slot in the footer (e.g. an attach-files button). */
-    prefix?: ReactNode
-    /** Slot above the editor (e.g. a collapsible attachments panel). */
+    /** Above the field: the agent chip, quotes, files, the error banner. */
     header?: ReactNode
-    /** Slot below the shortcut row (e.g. a queued-messages / stop-streaming row). */
-    footer?: ReactNode
-    /** Trailing slot in the toolbar row, right-aligned (e.g. custom submit actions). */
-    trailing?: ReactNode
-    /** Right-aligned in the toolbar row, just before Send (e.g. the composer's model button). */
+    /** Leading in the bar (the `+` button). */
+    prefix?: ReactNode
+    /** Right-aligned in the bar, just before Send (the model button, the mic). */
     beforeSend?: ReactNode
+    /** After Send. */
+    trailing?: ReactNode
+    /** Replaces the whole bar (the dictation recorder). */
+    takeover?: ReactNode
+    /** Below the bar (queued messages). */
+    footer?: ReactNode
+    /** The red edge of a failed send or a denied microphone. */
+    error?: boolean
     /** Files pasted into the editor (clipboard images/files). */
     onPasteFile?: (files: FileList) => void
     /** Something besides the text is sendable (e.g. attachments): Send and Enter send "". */
@@ -118,9 +118,9 @@ export interface RichChatInputProps {
     sendDisabledReason?: ReactNode
     /** Hide the built-in send button (keyboard-only). */
     hideSendButton?: boolean
-    /** A stream is in flight — the send button becomes a Stop button. */
     /** The send is in flight; the button spins and refuses a second press. */
     sending?: boolean
+    /** A stream is in flight — the send button becomes a Stop button. */
     streaming?: boolean
     /** Disable the Stop control while its durable request is settling. */
     stopping?: boolean
@@ -128,39 +128,20 @@ export interface RichChatInputProps {
     onStop?: () => void
     /** Submit choices displayed beside Stop while `streaming` (for example Queue and Steer). */
     busyActions?: {label: string; onSubmit: SubmitHandler}[]
-    /** Min-height class for the editor area (default `min-h-[62px]`). */
-    minHeightClassName?: string
-    /** How far the editor may grow before it scrolls itself. A surface with a page behind it
-     * wants a lower ceiling than a chat dock, which has nothing under it to push. */
+    /** How far the editor may grow before it scrolls itself. */
     maxHeightClassName?: string
-    /** Visual density: `compact` (default, chat) or `comfortable` (hero-scale surfaces) —
-     * pads the editor/footer without forking the component. */
-    size?: "compact" | "comfortable"
-    /** Font-size class for the editor text + placeholder (default `text-body`). */
-    textSizeClassName?: string
-    /**
-     * The box's look. `canvas` is the builder layout design (a white card, radius 12, a quiet
-     * shadow, a round dark Send); the default keeps the filled box every other surface uses.
-     */
-    surface?: ComposerSurface
-    /** Hide just the Send/Newline shortcut hints (keep prefix + trailing). */
-    hideShortcutHints?: boolean
     /** Whether plain Enter submits. Default true (chat); set false for description-style inputs. */
     submitOnEnter?: boolean
     /** Reports the current plain text on every edit (e.g. to detect the composer going empty). */
     onChange?: (text: string) => void
     /** Seed the editor once on mount (e.g. a restored per-session draft). Later changes ignored. */
     initialMarkdown?: string
-    /**
-     * Sections for the `/` command palette. Omitted → no palette, so the hosts that don't want one
-     * are untouched. See `assets/slashCommands`.
-     */
+    /** Sections for the `/` palette. Omitted → no `/` palette. */
     slashCommands?: SlashCommandSection[]
-    /**
-     * The `@` file-mention palette. Built by the host (it needs drive data); omitted → no palette.
-     * Independent of `slashCommands`, so a surface can have either, both, or neither.
-     */
+    /** The `@` file palette, built by the host. Omitted → no `@` palette. */
     filePalette?: PaletteSpec
+    /** Backspace in an empty field (the Builder removes its agent). */
+    onBackspaceEmpty?: () => void
 }
 
 // Static: RichText gives Cmd+B/I + block behavior, History gives undo/redo, list
@@ -169,27 +150,9 @@ const chatInputExtension = defineExtension({
     name: "@agenta/ui/rich-chat-input",
     namespace: "@agenta/ui/rich-chat-input",
     dependencies: [RichTextExtension, HistoryExtension],
-    nodes: [ListNode, ListItemNode, CodeNode, CodeHighlightNode, LinkNode],
+    nodes: [ListNode, ListItemNode, CodeNode, CodeHighlightNode, LinkNode, MentionChipNode],
     theme: chatInputTheme,
 })
-
-/** The composer box's look; see `RichChatInputProps.surface`. */
-export type ComposerSurface = "default" | "canvas"
-
-export function ShortcutHint({keys, label}: {keys: string; label: string}) {
-    return (
-        <span className="flex items-center gap-1 whitespace-nowrap text-meta text-muted-foreground">
-            <KbdGroup>
-                {keys.split(" ").map((key) => (
-                    <Kbd key={key} size="md">
-                        {key}
-                    </Kbd>
-                ))}
-            </KbdGroup>
-            {label}
-        </span>
-    )
-}
 
 export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>(
     function RichChatInput(
@@ -198,14 +161,15 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             placeholder: placeholderProp,
             disabled = false,
             dictating = false,
-            dictationWave,
             autoFocus = false,
             className,
-            prefix,
             header,
-            footer,
-            trailing,
+            prefix,
             beforeSend,
+            trailing,
+            takeover,
+            footer,
+            error,
             onPasteFile,
             sendForceEnabled,
             sendDisabled,
@@ -215,18 +179,14 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             stopping,
             onStop,
             busyActions,
-            minHeightClassName: minHeightProp,
             maxHeightClassName = "max-h-40",
-            size = "compact",
-            textSizeClassName: textSizeProp,
-            surface = "default",
-            hideShortcutHints = false,
             sendDisabledReason,
             submitOnEnter = true,
             onChange,
             initialMarkdown,
             slashCommands,
             filePalette,
+            onBackspaceEmpty,
         },
         ref,
     ) {
@@ -248,12 +208,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             observer.observe(editorBox)
             return () => observer.disconnect()
         }, [editorBox])
-        const [focused, setFocused] = useState(false)
-        // Resolved after mount: SSR has no platform, and answering during render would mismatch on
-        // hydration. `SubmitPlugin` accepts meta OR ctrl, so the binding matches the label on both.
-        const [modKey, setModKey] = useState("⌘")
-
-        useEffect(() => setModKey(modifierKeyLabel()), [])
+        const touch = useIsTouch()
 
         // One plugin owns every trigger — see `CommandPalettePlugin` for why two would collide.
         const palettes = useMemo(() => {
@@ -351,52 +306,32 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     dictationRef.current?.end()
                     dictationRef.current = null
                 },
+                cancelDictation: () => {
+                    dictationRef.current?.cancel()
+                    dictationRef.current = null
+                },
             }),
             [],
         )
 
-        const comfortable = size === "comfortable"
-        const canvas = surface === "canvas"
-        // The canvas box: 14 px text on a 22 px line (15 / 20 in a 24 px row on a phone) and a
-        // 12 px inset over a one-line editor; the toolbar sits 12 px under it (S03, M01).
-        const minHeightClassName = minHeightProp ?? (canvas ? "min-h-[34px]" : "min-h-[62px]")
-        // The kit field size, on touch too (TOUCH-01).
-        const textSizeClassName = textSizeProp ?? "text-field-md"
-        // The default box keeps its relaxed leading under any size a host passes.
-        const leading = canvas ? "" : "leading-relaxed"
-        const editorPad = comfortable
-            ? "px-5 py-4"
-            : canvas
-              ? "pb-0 pl-3.5 pr-3 pt-3 max-md:pr-2"
-              : "px-3 py-2.5"
-        const hintsVisible = focused && !dictating
+        // 14px on a 20px line; 12px over the line, 14px before it, the bar 12px under it.
+        const editorPad = "pb-0 pl-3.5 pr-3 pt-3"
+        const editorText = "text-body leading-5"
 
         return (
             <LexicalExtensionComposer extension={chatInputExtension} contentEditable={null}>
                 <div
                     ref={boxRef}
+                    data-error={error || undefined}
                     className={clsx(
-                        // Single rounded border around the whole composer; overflow-hidden clips the
-                        // editor + toolbar to the rounded corners. The toolbar has no divider of its
-                        // own, so the bottom edge reads as one border, not two.
-                        // Filled, not transparent: an outlined box reads as an outline, where a fill reads as
-                        // somewhere to type. A FILL token rather than an opaque surface — it lifts off the
-                        // page in dark and settles into it in light, where "elevated" is the page colour.
-                        "relative flex flex-col overflow-hidden border border-solid border-border transition-colors",
-                        canvas
-                            ? // A card (radius-lg, as the banner above it) with the shared field focus ring. A size container:
-                              // the key hints give way in a narrow box (the builder panel).
-                              "@container/composer rounded-lg bg-background focus-ring-field"
-                            : // Focus is the shared field ring (FORM-02).
-                              "rounded-lg bg-secondary focus-ring-field",
+                        "ag-composer-shell relative flex flex-col overflow-hidden rounded-lg bg-background",
                         disabled && "opacity-60",
                         className,
                     )}
-                    // A tap anywhere on the card that is not a control types into it (M01): the
-                    // editor is one line of a 94 px card on a phone.
+                    // A tap on the shell that is not a control types into it.
                     onClick={(e) => {
-                        if (!canvas || disabled) return
-                        // React bubbles clicks from portals (the mic's mode menu) through here.
+                        if (disabled) return
+                        // React bubbles clicks from portals (menus) through here.
                         if (!e.currentTarget.contains(e.target as Node)) return
                         const target = e.target as HTMLElement
                         if (target.closest("button, a, input, [contenteditable], [role=button]"))
@@ -405,8 +340,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     }}
                     onPaste={(e) => {
                         const files = e.clipboardData?.files
-                        // Take over the paste when it carries files so the editor doesn't also
-                        // insert a sibling text/html payload from the same clipboard.
+                        // Take over a paste that carries files, so the editor does not also insert its text.
                         if (files && files.length > 0) {
                             e.preventDefault()
                             onPasteFile?.(files)
@@ -416,7 +350,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     {header}
 
                     <div
-                        className="overflow-hidden transition-[height] duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
+                        className="overflow-hidden transition-[height] duration-base ease-in-out motion-reduce:transition-none"
                         style={editorHeight === null ? undefined : {height: editorHeight}}
                     >
                         <div ref={setEditorBox} className="relative">
@@ -424,26 +358,18 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                                 aria-label={t("ui.chatInput.chatMessage")}
                                 aria-placeholder={placeholder}
                                 className={clsx(
-                                    "overflow-y-auto break-words text-foreground outline-none",
-                                    leading,
+                                    "min-h-8.5 overflow-y-auto break-words text-foreground outline-none",
                                     maxHeightClassName,
                                     editorPad,
-                                    textSizeClassName,
-                                    minHeightClassName,
+                                    editorText,
                                 )}
                                 placeholder={
-                                    // Mirrors the editor's own box exactly — same padding, same
-                                    // leading. A different line-height sits the placeholder off the
-                                    // caret's baseline by a couple of pixels.
+                                    // Same padding and leading as the editor, so it sits on the caret's baseline.
                                     <div
                                         className={clsx(
-                                            "pointer-events-none absolute inset-0 select-none break-words text-muted-foreground",
-                                            leading,
-                                            // The canvas editor is one line high: a long hint
-                                            // ends in "…" rather than spilling under the toolbar.
-                                            canvas && "truncate",
+                                            "pointer-events-none absolute inset-0 select-none truncate text-muted-foreground",
                                             editorPad,
-                                            textSizeClassName,
+                                            editorText,
                                         )}
                                     >
                                         {placeholder}
@@ -453,80 +379,35 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                         </div>
                     </div>
 
-                    <div
-                        className={clsx(
-                            "flex items-center gap-2",
-                            comfortable
-                                ? "px-4 pb-3 pt-1.5"
-                                : canvas
-                                  ? // The kit button sizes on every window (SIZE-02); 8px on both sides and the
-                                    // bottom, so the first icon lines up under the text.
-                                    "px-2 pb-2 pt-3 max-md:px-1.5 max-md:pb-1.5 max-md:pt-1.5"
-                                  : "px-2 py-1.5",
-                        )}
-                    >
-                        {prefix}
-                        {/* The hints are UNMOUNTED for this, not just faded: kept mounted they
-                            still hold their width, and the wave was left drawing in whatever was
-                            left over instead of across the row. */}
-                        {dictating && dictationWave ? (
-                            <div className="flex min-w-0 flex-1 items-center px-2">
-                                {dictationWave}
-                            </div>
-                        ) : null}
-                        {hideShortcutHints || (dictating && dictationWave) ? null : (
-                            // The format hints are a focus-only aid: kept mounted (so their space
-                            // never reflows the row) and faded in when the editor takes focus.
-                            // Dictation hides them the same way — editing is locked while speech
-                            // comes in, so every shortcut they advertise is inert.
-                            <div
-                                className={clsx(
-                                    // Below md: phones have no Enter/Cmd chords worth advertising.
-                                    "flex items-center gap-2.5 transition-[opacity,transform] duration-200 ease-out max-md:hidden",
-                                    // The canvas row stays one line. In a narrow box (the builder
-                                    // panel, P1b) the hints give way so the model name keeps its
-                                    // room: they hold their width even while faded out.
-                                    canvas ? "shrink-0 @max-[520px]/composer:hidden" : "flex-wrap",
-                                    hintsVisible
-                                        ? "translate-y-0 opacity-100"
-                                        : "pointer-events-none translate-y-0.5 opacity-0",
-                                )}
-                                aria-hidden={!hintsVisible}
-                            >
-                                {/* Bold/Italic still work (Cmd/Ctrl+B/I) — they just no longer
-                                    advertise themselves; the send/newline pair is the only pair
-                                    you need told to you. */}
-                                {prefix ? (
-                                    <span aria-hidden className="h-4 w-px bg-border/60" />
-                                ) : null}
-                                <ShortcutHint keys="↵" label={t("ui.chatInput.send")} />
-                                <ShortcutHint
-                                    keys={`${modKey} ↵`}
-                                    label={t("ui.chatInput.newline")}
-                                />
-                            </div>
-                        )}
-                        <div className="ml-auto flex min-w-0 items-center gap-2">
-                            {beforeSend}
-                            {hideSendButton ? null : (
-                                <SendButton
-                                    onSubmit={handleSubmit}
-                                    forceEnabled={sendForceEnabled}
-                                    disabled={disabled || sendDisabled}
-                                    disabledReason={sendDisabledReason}
-                                    sending={sending}
-                                    streaming={streaming}
-                                    onStop={onStop}
-                                    stopping={stopping}
-                                    busyActions={busyActions}
-                                    surface={surface}
-                                />
-                            )}
-                            {trailing}
+                    {takeover ? (
+                        <div className="ag-enter flex items-center gap-2 px-2 pb-2 pt-3">
+                            {takeover}
                         </div>
-                    </div>
+                    ) : (
+                        <div className="flex items-center gap-2 px-2 pb-2 pt-3">
+                            {prefix}
+                            <div className="ml-auto flex min-w-0 items-center gap-2">
+                                {beforeSend}
+                                {hideSendButton ? null : (
+                                    <SendButton
+                                        onSubmit={handleSubmit}
+                                        forceEnabled={sendForceEnabled}
+                                        disabled={disabled || sendDisabled}
+                                        disabledReason={sendDisabledReason}
+                                        sending={sending}
+                                        streaming={streaming}
+                                        onStop={onStop}
+                                        stopping={stopping}
+                                        busyActions={busyActions}
+                                        keyTip={!touch}
+                                    />
+                                )}
+                                {trailing}
+                            </div>
+                        </div>
+                    )}
 
-                    {footer ? <div className="px-2 pb-1.5">{footer}</div> : null}
+                    {footer ? <div className="px-2 pb-2">{footer}</div> : null}
 
                     {autoFocus ? <AutoFocusPlugin /> : null}
                     <EditorRefBridge editorRef={editorRef} />
@@ -550,7 +431,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                             forceEnabled={sendForceEnabled}
                         />
                     ) : null}
-                    <FocusStatePlugin onFocusChange={setFocused} />
+                    <BackspacePlugin onBackspaceEmpty={onBackspaceEmpty} />
                     {onChange ? <CharacterCountPlugin onTextChange={onChange} /> : null}
                     {/* Registers Enter above SubmitPlugin, so it must mount after it. */}
                     {palettes.length ? (
@@ -558,6 +439,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                             palettes={palettes}
                             anchorRef={boxRef}
                             disabled={disabled || dictating}
+                            touch={touch}
                         />
                     ) : null}
                 </div>
