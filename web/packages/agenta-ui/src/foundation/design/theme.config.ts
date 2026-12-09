@@ -71,6 +71,11 @@ export const colors: ThemeVariable<ColorValue>[] = [
         value: {light: "rgba(15, 14, 13, 0.40)", dark: "rgba(0, 0, 0, 0.60)"},
         usage: "Dims the page behind a dialog or sheet.",
     },
+    {
+        name: "scrim-menu",
+        value: {light: "rgba(31, 30, 28, 0.24)", dark: "rgba(0, 0, 0, 0.50)"},
+        usage: "Dims the page behind a menu opened as a bottom sheet.",
+    },
     // Media: the same in both themes, because they sit on images, video and brand logos.
     {
         name: "scrim",
@@ -547,7 +552,15 @@ export const shadows: ThemeVariable<{light: string; dark: string}>[] = [
             light: "0 8px 24px -6px rgba(31, 30, 28, 0.16), 0 2px 6px -2px rgba(31, 30, 28, 0.10), 0 0 0 1px rgba(31, 30, 28, 0.06)",
             dark: "0 8px 24px -6px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07)",
         },
-        usage: "Menus, popovers, tooltips, toasts.",
+        usage: "Popovers, tooltips, toasts.",
+    },
+    {
+        name: "shadow-menu",
+        value: {
+            light: "0 4px 12px -4px rgba(31, 30, 28, 0.08)",
+            dark: "0 4px 12px -4px rgba(0, 0, 0, 0.5)",
+        },
+        usage: "Menus and lists that open from a control; the 1px border draws the edge.",
     },
     {
         name: "shadow-modal",
