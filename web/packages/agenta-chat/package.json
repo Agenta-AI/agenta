@@ -18,6 +18,7 @@
     "exports": {
         "./components": "./src/components/index.ts",
         "./markdown": "./src/components/ChatMarkdown.tsx",
+        "./composer-chip": "./src/components/composer/ComposerChip.tsx",
         ".": "./src/index.ts",
         "./model": "./src/model/index.ts",
         "./assets": "./src/assets/index.ts",
