@@ -78,47 +78,59 @@ describe("the model menu", () => {
         expect(line?.getAttribute("title")).toBe("Strong reasoning for long agentic work.")
     })
 
-    it("falls back to the full description when there is no tagline", async () => {
-        const model = modelWith()
-        model.groups[0].options[1] = {
-            ...model.groups[0].options[1],
-            description: "Strong reasoning for long agentic work.",
-        }
-        await openMenu(model)
+    it("says \"No description\" under a model with no tagline", async () => {
+        await openMenu(modelWith())
         const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
-        expect(opus?.textContent).toContain("Strong reasoning for long agentic work.")
+        expect(opus?.querySelector(".text-meta")?.textContent).toBe("No description")
+        expect(opus?.className).toContain("min-h-9")
     })
 
-    it("filters from the search and picks with Enter", async () => {
+    it("labels groups only when there are two or more providers", async () => {
+        const one = modelWith()
+        one.groups = [one.groups[0]]
+        await openMenu(one)
+        expect(screen.queryByText("Anthropic")).toBeNull()
+    })
+
+    it("has no search box: typing on the list filters it, says so, and Enter picks", async () => {
         const model = modelWith()
         await openMenu(model)
-        const search = screen.getByRole("combobox")
-        await act(async () => fireEvent.change(search, {target: {value: "gpt"}}))
+        expect(screen.queryByRole("combobox")).toBeNull()
+        const list = screen.getByRole("listbox")
+        for (const key of ["g", "p", "t"]) await act(async () => fireEvent.keyDown(list, {key}))
+        expect(screen.getByText("Filtering: gpt")).toBeTruthy()
         expect(screen.getAllByRole("option")).toHaveLength(1)
-        await act(async () => fireEvent.keyDown(search, {key: "Enter"}))
+        await act(async () => fireEvent.keyDown(list, {key: "Enter"}))
         expect(model.onPick).toHaveBeenCalledWith("gpt-5.5", expect.objectContaining({label: "GPT-5.5"}))
         expect(screen.queryByRole("listbox")).toBeNull()
     })
 
-    it("says so when no model matches", async () => {
+    it("clears the filter line with Backspace", async () => {
         await openMenu(modelWith())
-        await act(async () =>
-            fireEvent.change(screen.getByRole("combobox"), {target: {value: "zzz"}}),
-        )
-        expect(screen.getByText("No model matches “zzz”")).toBeTruthy()
+        const list = screen.getByRole("listbox")
+        await act(async () => fireEvent.keyDown(list, {key: "z"}))
+        expect(screen.getByText("No model matches “z”")).toBeTruthy()
+        await act(async () => fireEvent.keyDown(list, {key: "Backspace"}))
+        expect(screen.queryByText(/Filtering:/)).toBeNull()
+        expect(screen.getAllByRole("option")).toHaveLength(3)
     })
 
     it("wraps the arrow keys", async () => {
         await openMenu(modelWith())
-        const search = screen.getByRole("combobox")
+        const list = screen.getByRole("listbox")
         const active = () =>
             screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")?.textContent
-        await act(async () => fireEvent.keyDown(search, {key: "ArrowUp"}))
+        await act(async () => fireEvent.keyDown(list, {key: "ArrowUp"}))
         expect(active()).toContain("GPT-5.5")
-        await act(async () => fireEvent.keyDown(search, {key: "ArrowDown"}))
+        await act(async () => fireEvent.keyDown(list, {key: "ArrowDown"}))
         expect(active()).toContain("Sonnet 5.5")
-        await act(async () => fireEvent.keyDown(search, {key: "End"}))
+        await act(async () => fireEvent.keyDown(list, {key: "End"}))
         expect(active()).toContain("GPT-5.5")
+    })
+
+    it("keeps Add a model provider out of the options", async () => {
+        await openMenu(modelWith())
+        expect(screen.getAllByRole("option").some((o) => o.textContent?.includes("Add a model provider"))).toBe(false)
     })
 
     it("closes and opens provider setup from its last row", async () => {

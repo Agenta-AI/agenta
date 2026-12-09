@@ -26,6 +26,8 @@ export interface PaletteItem {
     description?: string
     /** Longer text shown on hover over that line; defaults to the line itself. */
     detail?: string
+    /** Muted text right after the name, on the same line ("Default  Sonnet 5.5"). */
+    meta?: string
     /** Right-aligned text: the current value of a command, a file's age. */
     tail?: ReactNode
     icon?: ReactNode

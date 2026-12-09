@@ -26,7 +26,7 @@
     "removeAgentTip": "Retirer l’agent",
     "removeFile": "Retirer {{name}}",
     "retry": "Réessayer",
-    "searchModels": "Rechercher des modèles",
+    "filtering": "Filtre : {{query}}",
     "tryAgain": "Réessayer",
     "uploadFailed": "Échec de l’envoi",
     "uploadFiles": "Importer des fichiers",

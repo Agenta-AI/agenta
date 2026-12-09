@@ -26,7 +26,7 @@
     "removeAgentTip": "エージェントを外す",
     "removeFile": "{{name}} を削除",
     "retry": "再試行",
-    "searchModels": "モデルを検索",
+    "filtering": "絞り込み: {{query}}",
     "tryAgain": "もう一度試す",
     "uploadFailed": "アップロードに失敗しました",
     "uploadFiles": "ファイルをアップロード",

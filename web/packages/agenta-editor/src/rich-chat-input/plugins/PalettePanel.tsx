@@ -2,7 +2,14 @@
  * THE list every composer menu draws: `/`, `@`, the Builder `/`, the agent list opened from the
  * chip, and the model menu. Presentation only, so a story can drive every state without Lexical.
  */
-import {useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject} from "react"
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    type KeyboardEvent,
+    type ReactNode,
+    type RefObject,
+} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
@@ -263,6 +270,11 @@ function PaletteRow({
                     ) : (
                         item.label
                     )}
+                    {item.meta ? (
+                        <span className="ml-1.5 font-normal text-muted-foreground">
+                            {item.meta}
+                        </span>
+                    ) : null}
                 </span>
                 {item.description ? (
                     <span

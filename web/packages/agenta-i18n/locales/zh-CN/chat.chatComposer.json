@@ -26,7 +26,7 @@
     "removeAgentTip": "移除智能体",
     "removeFile": "移除 {{name}}",
     "retry": "重试",
-    "searchModels": "搜索模型",
+    "filtering": "筛选：{{query}}",
     "tryAgain": "重试",
     "uploadFailed": "上传失败",
     "uploadFiles": "上传文件",
