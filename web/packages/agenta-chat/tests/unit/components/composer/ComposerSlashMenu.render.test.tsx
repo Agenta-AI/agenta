@@ -79,6 +79,13 @@ describe("the / list", () => {
         expect(document.body.textContent).toContain("esc")
     })
 
+    it("unfolds with the menus' open motion", async () => {
+        const {ref} = draw()
+        await type(ref, "/")
+        const motion = document.querySelector('.ag-overlay-motion[data-state="open"]')
+        expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
+    })
+
     it("drops the key hints on a compact window", async () => {
         const {ref} = draw({compact: true})
         await type(ref, "/")

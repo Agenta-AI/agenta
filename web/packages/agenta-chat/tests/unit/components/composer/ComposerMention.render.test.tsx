@@ -64,6 +64,16 @@ describe("the @ list", () => {
         expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
     })
 
+    it("unfolds with the menus' open motion", async () => {
+        const {ref} = draw()
+        await act(async () => {
+            ref.current?.focus()
+            ref.current?.insertText("@")
+        })
+        const motion = document.querySelector('.ag-overlay-motion[data-state="open"]')
+        expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
+    })
+
     it("filters by the typed name and inserts a chip with Enter", async () => {
         const {ref, view, field} = draw()
         await act(async () => {
