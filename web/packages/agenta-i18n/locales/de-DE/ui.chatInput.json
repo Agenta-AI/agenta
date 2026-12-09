@@ -3,7 +3,7 @@
     "close": "schließen",
     "commands": "Befehle",
     "current": "aktuell",
-    "insert": "einfügen",
+    "escKey": "esc",
     "move": "bewegen",
     "newline": "Zeilenumbruch",
     "noCommand": "Kein Befehl und kein Skill passt zu „{{query}}“",
@@ -15,6 +15,5 @@
     "sending": "Wird gesendet",
     "stop": "Stoppen",
     "stopping": "Wird gestoppt",
-    "switch": "wechseln",
     "typeMessage": "Nachricht eingeben…"
 }

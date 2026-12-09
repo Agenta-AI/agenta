@@ -3,7 +3,7 @@
     "close": "关闭",
     "commands": "命令",
     "current": "当前",
-    "insert": "插入",
+    "escKey": "esc",
     "move": "移动",
     "newline": "换行",
     "noCommand": "没有与“{{query}}”匹配的命令或 Skill",
@@ -15,6 +15,5 @@
     "sending": "正在发送",
     "stop": "停止",
     "stopping": "正在停止",
-    "switch": "切换",
     "typeMessage": "输入消息…"
 }

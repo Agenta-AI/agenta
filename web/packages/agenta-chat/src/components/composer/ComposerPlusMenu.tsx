@@ -43,6 +43,13 @@ interface Row {
 }
 
 /** The `+` in the bar: add files or a folder, mention a file, or open the commands. */
+// Stable, so it runs on open only; after Radix's own open focus, which would take it back.
+const focusFirstRow = (content: HTMLDivElement | null) => {
+    requestAnimationFrame(() =>
+        content?.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")?.focus(),
+    )
+}
+
 export function ComposerPlusMenu({
     actions,
     anchorRef,
@@ -178,11 +185,20 @@ export function ComposerPlusMenu({
                     title={t("chat.chatComposer.add")}
                     onCloseAutoFocus={returnFocus}
                 >
-                    <div role="menu" aria-label={t("chat.chatComposer.add")} className="relative flex flex-col gap-1 p-1">
+                    <div
+                        role="menu"
+                        aria-label={t("chat.chatComposer.add")}
+                        className="relative flex flex-col gap-1 p-1"
+                    >
                         <MenuGlide />
                         {groups.map((group, index) => (
                             <Fragment key={group[0].key}>
-                                {index > 0 ? <div role="separator" className="-mx-1 my-1 h-px bg-border-muted" /> : null}
+                                {index > 0 ? (
+                                    <div
+                                        role="separator"
+                                        className="-mx-1 my-1 h-px bg-border-muted"
+                                    />
+                                ) : null}
                                 {group.map((row) => (
                                     <button
                                         key={row.key}
@@ -235,15 +251,7 @@ export function ComposerPlusMenu({
                     menuTrigger
                 )}
                 <DropdownMenuContent
-                    // The menu opens on its first row, as the board draws it.
-                    ref={(content: HTMLDivElement | null) => {
-                        // After Radix's own open focus, or it takes the focus back to the panel.
-                        requestAnimationFrame(() =>
-                            content
-                                ?.querySelector<HTMLElement>("[role=menuitem]:not([data-disabled])")
-                                ?.focus(),
-                        )
-                    }}
+                    ref={focusFirstRow}
                     side="top"
                     align="start"
                     sideOffset={place.sideOffset}
@@ -254,7 +262,9 @@ export function ComposerPlusMenu({
                 >
                     {groups.map((group, index) => (
                         <Fragment key={group[0].key}>
-                            {index > 0 ? <DropdownMenuSeparator className="bg-border-muted" /> : null}
+                            {index > 0 ? (
+                                <DropdownMenuSeparator className="bg-border-muted" />
+                            ) : null}
                             {group.map((row) => (
                                 <DropdownMenuItem
                                     key={row.key}

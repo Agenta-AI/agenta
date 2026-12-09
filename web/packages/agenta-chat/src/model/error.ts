@@ -1,5 +1,6 @@
 import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEndpoint/refusal"
-
+import {createT} from "@agenta/i18n"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 
 export interface ParsedRunError {
     message: string
@@ -179,6 +180,8 @@ export const describeRefusedSend = (error: unknown): string => {
     return REFUSED_SEND_REASON
 }
 
+const tNow = createT(chatChatComposerCatalog)
+
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
 
 /** The composer banner's sentence for a send that never left: "Not sent. <reason>." */
@@ -187,7 +190,9 @@ export const refusedSendMessage = (error: unknown): string => {
     const reason =
         refusedSendReason(error) ??
         (status.status === 403 || status.statusCode === 403 ? ACCESS_REFUSED_REASON : null)
-    return `Not sent. ${sentence(reason ?? "Try again")}`
+    return tNow("chat.chatComposer.notSent", {
+        reason: sentence(reason ?? tNow("chat.chatComposer.tryAgain")),
+    })
 }
 
 // Keep byte parity with the desktop parser until its duplicate is removed.

@@ -34,5 +34,6 @@
     "uploading": "Wird hochgeladen · {{percent}} %",
     "verbSwitch": "wechseln",
     "removeFailedFile": "Entferne die Datei, die nicht gesendet werden konnte",
-    "noDescription": "Keine Beschreibung"
+    "noDescription": "Keine Beschreibung",
+    "notSent": "Nicht gesendet. {{reason}}"
 }

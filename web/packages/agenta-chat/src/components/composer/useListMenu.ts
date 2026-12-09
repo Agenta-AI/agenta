@@ -7,11 +7,7 @@ import {
     type PaletteSection,
 } from "@agenta/editor/palette"
 
-/**
- * A list opened from a button (the model menu, the agent picker): its filter, its highlight and
- * its keys. Arrows wrap at both ends, Enter picks, Home and End jump. It opens on the current row.
- * With `typeToFilter` the list has no search box: typing on the list filters it, Backspace undoes.
- */
+/** A list opened from a button: filter, highlight and keys; `typeToFilter` filters with no search box. */
 export function useListMenu({
     sections,
     open,

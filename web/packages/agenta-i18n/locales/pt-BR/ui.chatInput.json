@@ -3,7 +3,7 @@
     "close": "fechar",
     "commands": "Comandos",
     "current": "atual",
-    "insert": "inserir",
+    "escKey": "esc",
     "move": "mover",
     "newline": "Quebra de linha",
     "noCommand": "Nenhum comando ou habilidade corresponde a “{{query}}”",
@@ -15,6 +15,5 @@
     "sending": "Enviando",
     "stop": "Parar",
     "stopping": "Parando",
-    "switch": "trocar",
     "typeMessage": "Digite uma mensagem…"
 }

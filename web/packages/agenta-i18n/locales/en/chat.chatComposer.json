@@ -34,5 +34,6 @@
     "uploading": "Uploading · {{percent}}%",
     "verbSwitch": "switch",
     "removeFailedFile": "Remove the file that failed to send",
-    "noDescription": "No description"
+    "noDescription": "No description",
+    "notSent": "Not sent. {{reason}}"
 }

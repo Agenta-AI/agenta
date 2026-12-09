@@ -1,19 +1,4 @@
-/**
- * CommandPalettePlugin — the trigger menus above the composer (`/` commands, `@` file mentions).
- *
- * ONE plugin drives every palette. Two would each claim Enter at CRITICAL and race by mount order
- * even while closed, keep divergent dismissal latches, and clobber each other's
- * `aria-activedescendant` on the single contenteditable root.
- *
- * A palette opens on a trigger that starts a block or follows a space (so `and/or`, URLs, paths and
- * `hey@agenta.ai` never trigger one), filters as the user types, and hands the selection back to the
- * host: an `insert` item puts its text or a chip into the message, an `open` or `action` item closes
- * the menu and runs, and an item with a `level` opens a second level of the same list.
- *
- * The menu registers Enter at CRITICAL because `SubmitPlugin` claims it at HIGH — without that a
- * selection would send the message. With no matches it deliberately declines Enter, so a message
- * that merely starts with a trigger still sends.
- */
+/** The trigger lists over the composer (`/` and `@`): one plugin, so only one claims Enter. */
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
 import {cn} from "@agenta/ui/ui"
@@ -206,11 +191,7 @@ export function CommandPalettePlugin({
         if (activeIndex > 0 && activeIndex >= items.length) setActiveIndex(0)
     }, [activeIndex, items.length])
 
-    /**
-     * Swap the run the caret sits in for `text`, or for a chip. EVERY kind goes through this, so the
-     * surrounding message survives a run that starts mid-sentence (`hello /model` keeps `hello`).
-     * `keepOpen` writes no separator, so the result is still a run (a second level's bare trigger).
-     */
+    // Swaps only the caret's run, so `hello /model` keeps `hello`; `keepOpen` adds no separator.
     const replaceRun = useCallback(
         (text: string, chip?: {kind: MentionChipKind; label: string}, keepOpen = false) => {
             editor.update(() => {
@@ -342,12 +323,13 @@ export function CommandPalettePlugin({
             BLUR_COMMAND,
             (event) => {
                 const to = event.relatedTarget as Node | null
-                if (!to || !refs.floating.current?.contains(to)) close()
+                // Not `close()`: that latches like Escape, and the list must come back on the next key.
+                if (!to || !refs.floating.current?.contains(to)) setRun(null)
                 return false
             },
             COMMAND_PRIORITY_CRITICAL,
         )
-    }, [close, editor, open, refs.floating])
+    }, [editor, open, refs.floating])
 
     useEffect(() => {
         refs.setReference(open ? anchorRef.current : null)

@@ -34,5 +34,6 @@
     "uploading": "Envoi · {{percent}} %",
     "verbSwitch": "changer",
     "removeFailedFile": "Retirez le fichier qui n’a pas pu être envoyé",
-    "noDescription": "Aucune description"
+    "noDescription": "Aucune description",
+    "notSent": "Non envoyé. {{reason}}"
 }

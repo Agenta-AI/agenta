@@ -43,15 +43,7 @@ import {skillDisplayName} from "@agenta/shared/utils"
 import {Compass, Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
-/**
- * The `/` palette for the agent chat composer.
- *
- * `/model` opens the composer's model menu and `/permissions` opens a second level of the list; a
- * pick writes the agent config through `updateConfiguration`, as the Configuration Model section does.
- * Auto-save (`agentAutoCommit`) commits that write as a new version. A skill inserts a chip that
- * sends as its `/name`: the request carries text and file parts only, so the name is a hint the
- * agent usually follows, never a dispatch. Nothing in the UI may claim otherwise.
- */
+/** The `/` list for the agent composer; a skill chip sends as `/name`, a hint, not a dispatch. */
 const tNow = createT(chatSlashCommandsCatalog)
 
 export function useChatSlashCommands({
@@ -406,7 +398,6 @@ export function useChatSlashCommands({
         ].filter((section) => section.items.length > 0)
     }, [
         config,
-        currentHarness,
         currentModelLabel,
         currentPermissionLabel,
         modelAvailable,
@@ -421,17 +412,5 @@ export function useChatSlashCommands({
         t,
     ])
 
-    return {
-        sections,
-        modelGroups,
-        currentModel,
-        currentModelKey,
-        currentConnectionSlug,
-        currentHarness,
-        currentPermission,
-        permissionOptions,
-        capabilities,
-        applyModel,
-        applyPermission,
-    }
+    return {sections, modelGroups, currentModel, currentModelKey, applyModel}
 }

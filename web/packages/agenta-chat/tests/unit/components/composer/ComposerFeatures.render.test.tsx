@@ -4,7 +4,10 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {DEFAULT_ATTACHMENT_LIMITS} from "../../../../src/assets/attachmentRules"
 import {ChatComposer} from "../../../../src/components/ChatComposer"
-import {DEFAULT_COMPOSER_FEATURES, resolveComposerFeatures} from "../../../../src/components/composer/features"
+import {
+    DEFAULT_COMPOSER_FEATURES,
+    resolveComposerFeatures,
+} from "../../../../src/components/composer/features"
 import type {useComposerAttachments} from "../../../../src/hooks/useComposerAttachments"
 
 import {stubWindow} from "./media"
@@ -34,13 +37,18 @@ const model = {
 describe("the composer's feature switches", () => {
     it("are all on by default, and a host passes only what it turns off", () => {
         expect(Object.values(DEFAULT_COMPOSER_FEATURES).every(Boolean)).toBe(true)
-        expect(resolveComposerFeatures({slash: false})).toEqual({...DEFAULT_COMPOSER_FEATURES, slash: false})
+        expect(resolveComposerFeatures({slash: false})).toEqual({
+            ...DEFAULT_COMPOSER_FEATURES,
+            slash: false,
+        })
     })
 
     it("draw the + and the model button when on", async () => {
         stubWindow()
         render(<ChatComposer onSubmit={vi.fn()} attachments={attachments} model={model} />)
-        expect(await screen.findByRole("button", {name: "Add files and more"}, {timeout: 5_000})).toBeTruthy()
+        expect(
+            await screen.findByRole("button", {name: "Add files and more"}, {timeout: 5_000}),
+        ).toBeTruthy()
         expect(screen.getByRole("button", {name: /^Model: Sonnet 5\.5/})).toBeTruthy()
     })
 

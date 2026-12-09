@@ -10,15 +10,25 @@ afterEach(cleanup)
 // jsdom does no layout: a 296px box over 12 rows of 36px.
 beforeEach(() => {
     stubWindow()
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", {configurable: true, get: () => 296})
-    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {configurable: true, get: () => 12 * 36 + 28})
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+        configurable: true,
+        get: () => 296,
+    })
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+        configurable: true,
+        get: () => 12 * 36 + 28,
+    })
 })
 
 const agents: PaletteSection[] = [
     {
         key: "agents",
         title: "Agents",
-        items: Array.from({length: 12}, (_, i) => ({key: `a${i}`, label: `Agent ${i}`, kind: "action" as const})),
+        items: Array.from({length: 12}, (_, i) => ({
+            key: `a${i}`,
+            label: `Agent ${i}`,
+            kind: "action" as const,
+        })),
     },
 ]
 
@@ -77,9 +87,14 @@ describe("a long list", () => {
     })
 
     it("draws no fade when every row fits", async () => {
-        Object.defineProperty(HTMLElement.prototype, "scrollHeight", {configurable: true, get: () => 200})
+        Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+            configurable: true,
+            get: () => 200,
+        })
         draw()
-        expect(document.querySelector<HTMLElement>('[role="listbox"]')?.dataset.fade).toBeUndefined()
+        expect(
+            document.querySelector<HTMLElement>('[role="listbox"]')?.dataset.fade,
+        ).toBeUndefined()
     })
 
     it("starts a new search at the top, so a short result is not scrolled out of sight", async () => {

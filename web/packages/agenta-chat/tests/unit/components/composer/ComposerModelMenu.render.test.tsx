@@ -4,7 +4,10 @@ import {createRef, useState} from "react"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {ComposerModelMenu, type ComposerModel} from "../../../../src/components/composer/ComposerModelMenu"
+import {
+    ComposerModelMenu,
+    type ComposerModel,
+} from "../../../../src/components/composer/ComposerModelMenu"
 
 import {stubWindow} from "./media"
 
@@ -21,7 +24,12 @@ const modelWith = (): ComposerModel => ({
                 {value: "claude-opus-5-5", label: "Opus 5.5"},
             ],
         },
-        {key: "openai", label: "OpenAI", iconKey: "openai", options: [{value: "gpt-5.5", label: "GPT-5.5"}]},
+        {
+            key: "openai",
+            label: "OpenAI",
+            iconKey: "openai",
+            options: [{value: "gpt-5.5", label: "GPT-5.5"}],
+        },
     ],
     value: "claude-sonnet-5-5",
     onPick: vi.fn(),
@@ -45,21 +53,27 @@ const Host = ({model, compact = false}: {model: ComposerModel; compact?: boolean
 const openMenu = async (model: ComposerModel, compact = false) => {
     stubWindow({touch: compact, compact})
     render(<Host model={model} compact={compact} />)
-    await act(async () => fireEvent.click(screen.getByRole("button", {name: /^Model: Sonnet 5\.5/})))
+    await act(async () =>
+        fireEvent.click(screen.getByRole("button", {name: /^Model: Sonnet 5\.5/})),
+    )
 }
 
 describe("the model menu", () => {
     it("names the current model on its button", () => {
         stubWindow()
         render(<Host model={modelWith()} />)
-        expect(screen.getByRole("button", {name: "Model: Sonnet 5.5. Change the model"})).toBeTruthy()
+        expect(
+            screen.getByRole("button", {name: "Model: Sonnet 5.5. Change the model"}),
+        ).toBeTruthy()
     })
 
     it("groups models by provider and starts on the current one", async () => {
         await openMenu(modelWith())
         expect(screen.getByText("Anthropic")).toBeTruthy()
         expect(screen.getByText("OpenAI")).toBeTruthy()
-        const active = screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")
+        const active = screen
+            .getAllByRole("option")
+            .find((o) => o.getAttribute("aria-selected") === "true")
         expect(active?.textContent).toContain("Sonnet 5.5")
     })
 
@@ -78,7 +92,7 @@ describe("the model menu", () => {
         expect(line?.getAttribute("title")).toBe("Strong reasoning for long agentic work.")
     })
 
-    it("says \"No description\" under a model with no tagline", async () => {
+    it('says "No description" under a model with no tagline', async () => {
         await openMenu(modelWith())
         const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
         expect(opus?.querySelector(".text-meta")?.textContent).toBe("No description")
@@ -101,7 +115,10 @@ describe("the model menu", () => {
         expect(screen.getByText("Filtering: gpt")).toBeTruthy()
         expect(screen.getAllByRole("option")).toHaveLength(1)
         await act(async () => fireEvent.keyDown(list, {key: "Enter"}))
-        expect(model.onPick).toHaveBeenCalledWith("gpt-5.5", expect.objectContaining({label: "GPT-5.5"}))
+        expect(model.onPick).toHaveBeenCalledWith(
+            "gpt-5.5",
+            expect.objectContaining({label: "GPT-5.5"}),
+        )
         expect(screen.queryByRole("listbox")).toBeNull()
     })
 
@@ -119,7 +136,8 @@ describe("the model menu", () => {
         await openMenu(modelWith())
         const list = screen.getByRole("listbox")
         const active = () =>
-            screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")?.textContent
+            screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")
+                ?.textContent
         await act(async () => fireEvent.keyDown(list, {key: "ArrowUp"}))
         expect(active()).toContain("GPT-5.5")
         await act(async () => fireEvent.keyDown(list, {key: "ArrowDown"}))
@@ -130,13 +148,19 @@ describe("the model menu", () => {
 
     it("keeps Add a model provider out of the options", async () => {
         await openMenu(modelWith())
-        expect(screen.getAllByRole("option").some((o) => o.textContent?.includes("Add a model provider"))).toBe(false)
+        expect(
+            screen
+                .getAllByRole("option")
+                .some((o) => o.textContent?.includes("Add a model provider")),
+        ).toBe(false)
     })
 
     it("closes and opens provider setup from its last row", async () => {
         const model = modelWith()
         await openMenu(model)
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add a model provider"})))
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", {name: "Add a model provider"})),
+        )
         expect(model.onAddProvider).toHaveBeenCalledTimes(1)
         expect(screen.queryByRole("listbox")).toBeNull()
     })

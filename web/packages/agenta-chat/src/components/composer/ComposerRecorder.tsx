@@ -2,6 +2,7 @@ import {useEffect, useRef, useState, type ReactElement, type RefObject} from "re
 
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {isOverlayOpen} from "@agenta/shared/utils"
 import {
     Button,
     cn,
@@ -45,7 +46,7 @@ export function ComposerRecorder({
     // The field is locked while speech comes in, so the keys are the recorder's.
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if (event.isComposing) return
+            if (event.isComposing || isOverlayOpen()) return
             if (event.key === "Escape") {
                 event.preventDefault()
                 onCancel()
@@ -88,7 +89,10 @@ export function ComposerRecorder({
             </span>
             {/* The board keeps the dot, timer and wave with the buttons, on the right. */}
             <span className="ml-auto flex min-w-0 items-center gap-2">
-                <span aria-hidden className="ag-pulse size-1.5 shrink-0 rounded-full bg-destructive" />
+                <span
+                    aria-hidden
+                    className="ag-pulse size-1.5 shrink-0 rounded-full bg-destructive"
+                />
                 <Elapsed startedAt={startedAt} />
                 <Wave analyserRef={analyserRef} compact={compact} />
                 <KeyTip enabled={keyTips} label={t("chat.chatComposer.cancel")} keys="esc">
@@ -145,7 +149,13 @@ function Elapsed({startedAt}: {startedAt: number | null}) {
 }
 
 /** 28 bars from the mic level, newest on the right. Drawn from the frame loop, not from React state. */
-function Wave({analyserRef, compact}: {analyserRef?: RefObject<AnalyserNode | null>; compact: boolean}) {
+function Wave({
+    analyserRef,
+    compact,
+}: {
+    analyserRef?: RefObject<AnalyserNode | null>
+    compact: boolean
+}) {
     const barsRef = useRef<HTMLSpanElement | null>(null)
     const live = !!analyserRef
 

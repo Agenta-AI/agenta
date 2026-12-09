@@ -269,8 +269,7 @@ export const HomeTaskComposer = ({
                         onChange={onChange}
                         disabled={!creating && !effectiveAgentId}
                         maxHeightClassName={maxHeightClassName}
-                        // While the ring runs it IS the border: the shell's own edge and halo would
-                        // paint over the ring's 1px rim.
+                        // While the ring runs it is the border; the shell's edge would cover it.
                         className={
                             ringed
                                 ? "[&_.ag-composer-shell]:border-transparent [&_.ag-composer-shell]:shadow-none"

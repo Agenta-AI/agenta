@@ -16,12 +16,7 @@ import {usePagePart} from "./pagePart"
 import {isListSubject, LIST_COPY} from "./subjectCopy"
 import {subjectIcon} from "./subjectIcon"
 
-/**
- * The context chip of the builder composer: what the next message carries. It reads the page
- * itself (design D13): no prop brings the page or its session id into the builder, so a move on
- * the page renders only this chip. It is the composer's one chip (`ComposerChip`): fixed on an
- * item page, and on a list page its name opens a picker of one item.
- */
+/** What the next Builder message carries; it reads the page itself (D13), so moves render only it. */
 export const ContextChip = ({projectId, subject}: {projectId: string; subject: BuilderSubject}) => {
     const t = useT(builderContextCatalog)
     const tAsk = useT(builderAskCatalog)

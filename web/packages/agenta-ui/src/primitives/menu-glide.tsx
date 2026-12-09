@@ -3,7 +3,13 @@ import {useLayoutEffect, useRef} from "react"
 /** The row the fill rests on: the highlighted one (Radix, cmdk, a listbox), else the chosen one. */
 const ACTIVE_ROW = ".ag-menu-row:is([data-glide-active],[data-highlighted],[data-selected=true])"
 const HOME_ROW = ".ag-menu-row:is([data-state=checked],[aria-checked=true],[aria-selected=true])"
-const WATCHED = ["data-highlighted", "data-selected", "aria-selected", "data-glide-active", "data-state"]
+const WATCHED = [
+    "data-highlighted",
+    "data-selected",
+    "aria-selected",
+    "data-glide-active",
+    "data-state",
+]
 
 /** The row's box in the list (`.ag-glide-list` is positioned); offsets ignore the open zoom. */
 const boxIn = (row: HTMLElement, list: HTMLElement) => {
@@ -18,10 +24,7 @@ const boxIn = (row: HTMLElement, list: HTMLElement) => {
     return {left, top, width: row.offsetWidth, height: row.offsetHeight}
 }
 
-/**
- * One hover fill per list that glides between rows (SURF-05). Mount it as the list's first child;
- * rows keep no fill of their own (`.ag-glide-list` in surfaces.css).
- */
+/** One hover fill that glides between a list's rows (SURF-05); mount it as the list's first child. */
 export function MenuGlide() {
     const ref = useRef<HTMLSpanElement>(null)
 
@@ -42,8 +45,7 @@ export function MenuGlide() {
             const resting = lastActive && list.contains(lastActive) ? lastActive : null
             const row = active ?? resting ?? list.querySelector<HTMLElement>(HOME_ROW)
             if (!row) {
-                // Hidden, it drops its box at once: a fill parked on a filtered-out row would keep
-                // the list scrollable past its rows.
+                // Drop the box at once, or a fill on a filtered-out row keeps the list scrollable.
                 glide.dataset.instant = "true"
                 Object.assign(glide.style, {height: "0px", transform: "translateY(0px)"})
                 void glide.offsetHeight

@@ -191,7 +191,9 @@ export function Combobox({
     }, [open, query, items, value, firstEnabled])
     React.useEffect(() => {
         if (open)
-            listRef.current?.querySelector("[data-glide-active]")?.scrollIntoView({block: "nearest"})
+            listRef.current
+                ?.querySelector("[data-glide-active]")
+                ?.scrollIntoView({block: "nearest"})
     }, [activeIndex, open])
 
     const openMenu = () => {

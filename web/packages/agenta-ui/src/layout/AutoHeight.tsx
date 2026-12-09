@@ -10,10 +10,7 @@ export interface AutoHeightProps {
     innerClassName?: string
 }
 
-/**
- * A box whose height eases to its content's height on every change — a line, a card or a banner
- * added or removed. Mounts at its natural height; `HeightCollapse` is for open/closed content.
- */
+/** A box whose height eases to its content's; for open/closed content use `HeightCollapse`. */
 export function AutoHeight({children, className, innerClassName}: AutoHeightProps) {
     // Keyed by node: the content box can remount.
     const [box, setBox] = useState<HTMLDivElement | null>(null)

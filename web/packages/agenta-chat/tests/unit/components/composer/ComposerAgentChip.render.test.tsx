@@ -27,7 +27,9 @@ const agentWith = (currentId: string | null): ComposerAgent => ({
 
 const draw = (agent: ComposerAgent, {touch = false} = {}) => {
     stubWindow({touch})
-    render(<ComposerAgentChip agent={agent} anchorRef={createRef()} compact={false} touch={touch} />)
+    render(
+        <ComposerAgentChip agent={agent} anchorRef={createRef()} compact={false} touch={touch} />,
+    )
 }
 
 describe("the agent chip", () => {
@@ -39,7 +41,9 @@ describe("the agent chip", () => {
     it("names the chosen agent and removes it from its tile", () => {
         const agent = agentWith("a1")
         draw(agent)
-        expect(screen.getByRole("button", {name: "Agent: Support triage. Change the agent"})).toBeTruthy()
+        expect(
+            screen.getByRole("button", {name: "Agent: Support triage. Change the agent"}),
+        ).toBeTruthy()
         fireEvent.click(screen.getByRole("button", {name: "Remove the agent"}))
         expect(agent.onRemove).toHaveBeenCalledTimes(1)
     })
@@ -47,7 +51,9 @@ describe("the agent chip", () => {
     it("opens the picker with the current agent checked, and switches", async () => {
         const agent = agentWith("a1")
         draw(agent)
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: /Change the agent/})))
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", {name: /Change the agent/})),
+        )
         const options = screen.getAllByRole("option")
         expect(options.map((o) => o.getAttribute("aria-selected"))).toEqual(["true", "false"])
         expect(options[0].textContent).toContain("current")
@@ -59,7 +65,9 @@ describe("the agent chip", () => {
 
     it("shows each agent's own mark and description, and opens with the menu motion", async () => {
         draw(agentWith("a2"))
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: /Change the agent/})))
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", {name: /Change the agent/})),
+        )
         const [first] = screen.getAllByRole("option")
         expect(first.textContent).toContain("Sorts new tickets")
         expect(first.querySelector('[data-mark="a1"]')).not.toBeNull()
@@ -68,7 +76,9 @@ describe("the agent chip", () => {
 
     it("says so under an agent that has no description", async () => {
         draw(agentWith("a1"))
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: /Change the agent/})))
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", {name: /Change the agent/})),
+        )
         const second = screen.getAllByRole("option")[1]
         expect(second.textContent).toContain("Release notes")
         expect(second.textContent).toContain("No description")
@@ -77,7 +87,9 @@ describe("the agent chip", () => {
     it("picks with the keyboard", async () => {
         const agent = agentWith("a1")
         draw(agent)
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: /Change the agent/})))
+        await act(async () =>
+            fireEvent.click(screen.getByRole("button", {name: /Change the agent/})),
+        )
         const list = screen.getByRole("listbox")
         await act(async () => fireEvent.keyDown(list, {key: "ArrowDown"}))
         await act(async () => fireEvent.keyDown(list, {key: "Enter"}))

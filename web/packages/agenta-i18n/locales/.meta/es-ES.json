@@ -1549,7 +1549,8 @@
         "quotesAttached_other": "5064cfc56177",
         "removeFailedFile": "89b838afed8e",
         "noDescription": "bcd8cc53f40e",
-        "filtering": "cf1e99be4864"
+        "filtering": "cf1e99be4864",
+        "notSent": "587a589fe375"
     },
     "chat.chatTable": {
         "columns_one": "e8a8e3a7e501",
@@ -1661,7 +1662,6 @@
         "approvalNotResumed": "29132d390f8d",
         "backendNoAttachments": "ee9e140c301f",
         "cannotEditQueued": "bba0ae905836",
-        "couldNotStartRecording": "669ffa9064af",
         "dictationLanguageUnsupported": "f5064edbecec",
         "editAboutToRun": "971c4a6a06b6",
         "editFailed": "08aec062fe0b",
@@ -1676,15 +1676,12 @@
         "kindDocuments": "9b16b44d0e0a",
         "kindImages": "21b2eed1e328",
         "kindOther": "b4dcffb0da96",
-        "micBlocked": "b42317451c3f",
         "micDenied": "310f3051c6b1",
-        "micNeeded": "e330d8506144",
         "noAttachments": "8eb007598616",
         "noSpeech": "de39b88c8194",
         "notQueued": "e743a3296b9d",
         "questionDismissFailed": "56fa6dd61c9c",
         "quotaFull": "85172717846d",
-        "recordingError": "51763811084a",
         "removeAboutToRun": "37e60573ec78",
         "removeFailed": "f0be0f3e5d64",
         "secretDismissFailed": "f8ddac7d2c61",
@@ -1697,7 +1694,6 @@
         "uploadBlockWaiting": "d8b86c5bd44f",
         "uploadConflict": "74d8940f6da8",
         "uploadFailed": "6efc5d27f30b",
-        "uploadFailedReason": "c37e68b3f9c8",
         "uploadFailedRetry": "f264ec268315",
         "uploadNeedsProject": "03968ce55823",
         "voiceError": "34af28d4d35c",
@@ -7705,7 +7701,8 @@
         "sending": "e595f17fac1d",
         "stop": "cae7d57bc067",
         "stopping": "a71ee1d4ac5c",
-        "typeMessage": "04711048a180"
+        "typeMessage": "04711048a180",
+        "escKey": "177b7cb06867"
     },
     "ui.controls": {
         "backToFilters": "543f862c0add",

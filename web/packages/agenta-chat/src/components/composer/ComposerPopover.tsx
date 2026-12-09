@@ -1,18 +1,8 @@
 import type {ReactNode, RefObject} from "react"
 
-import {
-    cn,
-    MENU_SURFACE,
-    MenuSheet,
-    Popover,
-    PopoverAnchor,
-    PopoverContent,
-} from "@agenta/ui/ui"
+import {cn, MENU_SURFACE, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 
-/**
- * Where a composer list opens: over the whole composer, 6px above it, on a desktop window; a
- * bottom sheet on a compact one. The trigger lives in the bar, so a press on it is not "outside".
- */
+/** Where a composer list opens: 6px over the composer on desktop, a bottom sheet when compact. */
 export function ComposerPopover({
     open,
     onOpenChange,
@@ -31,7 +21,7 @@ export function ComposerPopover({
     compact: boolean
     title: string
     children: ReactNode
-    /** Move focus into the list on open (its search, or the list itself). */
+    /** Move focus into the list on open. */
     focusList?: () => void
 }) {
     if (compact) {

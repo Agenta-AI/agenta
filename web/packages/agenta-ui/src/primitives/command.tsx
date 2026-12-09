@@ -116,7 +116,7 @@ function CommandList({
         <CommandPrimitive.List
             data-slot="command-list"
             className={cn(
-                "relative max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                "max-h-72 scroll-py-1 overflow-y-auto overflow-x-hidden outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                 className,
             )}
             {...props}
@@ -174,7 +174,7 @@ function CommandItem({
             className={cn(
                 MENU_ITEM,
                 // cmdk marks rows with data-selected / data-disabled="true", not Radix's attributes.
-                "group/command-item data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
+                "group/command-item not-in-[.ag-glide-list]:data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground",
                 "data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50",
                 className,
             )}

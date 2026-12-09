@@ -2,7 +2,11 @@
 export const stubWindow = ({touch = false, compact = false} = {}) => {
     window.matchMedia = (query: string) =>
         ({
-            matches: query.includes("pointer: coarse") ? touch : query.includes("max-width") ? compact : false,
+            matches: query.includes("pointer: coarse")
+                ? touch
+                : query.includes("max-width")
+                  ? compact
+                  : false,
             media: query,
             onchange: null,
             addEventListener: () => {},

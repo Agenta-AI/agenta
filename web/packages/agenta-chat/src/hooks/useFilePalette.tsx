@@ -1,13 +1,13 @@
-/**
- * The composer's `@` list: the session drive as Recent, then Files; one Files group while typing.
- * A pick puts a file or folder chip in the draft, which sends as the drive path in inline code.
- *
- * `subscribers` must be rendered by the caller: it holds the drive listings.
- */
+/** The `@` list (Recent, then Files); render the returned `subscribers`, they hold the listings. */
 import {useCallback, useDeferredValue, useMemo, useState, type ReactNode} from "react"
 
 import type {PaletteItem, PaletteSection, PaletteSpec} from "@agenta/editor/palette"
-import {humanSize, relativeTime, useDelayedTrue, useSessionDriveSummary} from "@agenta/entities/drive"
+import {
+    humanSize,
+    relativeTime,
+    useDelayedTrue,
+    useSessionDriveSummary,
+} from "@agenta/entities/drive"
 import {
     useDriveArtifactId,
     useDriveRevisionId,
@@ -56,12 +56,21 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
     const deferredQuery = useDeferredValue(query ?? "")
     const searching = deferredQuery.trim() !== ""
     const searchActive = useDelayedTrue(searching, SEARCH_DELAY_MS)
-    const lazy = useLazyDriveTree(drive, query === null ? NO_PATHS : ROOT_PATHS, searchActive, false)
+    const lazy = useLazyDriveTree(
+        drive,
+        query === null ? NO_PATHS : ROOT_PATHS,
+        searchActive,
+        false,
+    )
 
     const toItem = useCallback(
         (row: PaletteFileRow, keyPrefix: string): PaletteItem => {
             const parent = parentPath(row.path)
-            const where = parent ? `${parent}/` : keyPrefix === "recent" ? t("chat.filePalette.recent") : ""
+            const where = parent
+                ? `${parent}/`
+                : keyPrefix === "recent"
+                  ? t("chat.filePalette.recent")
+                  : ""
             return {
                 key: `${keyPrefix}:${row.path}`,
                 label: row.isFolder ? `${row.name}/` : row.name,
@@ -71,7 +80,9 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
                           .filter(Boolean)
                           .join(" · "),
                 tail:
-                    keyPrefix === "recent" && row.touchedAt ? relativeTime(row.touchedAt) : undefined,
+                    keyPrefix === "recent" && row.touchedAt
+                        ? relativeTime(row.touchedAt)
+                        : undefined,
                 icon: row.isFolder ? <Folder size={14} /> : <FileText size={14} />,
                 kind: "insert",
                 // The presented drive path: the name the runner links into the working folder.

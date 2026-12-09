@@ -51,7 +51,13 @@ describe("the recorder", () => {
         const onCancel = vi.fn()
         const onDone = vi.fn()
         render(
-            <ComposerRecorder startedAt={Date.now()} compact={false} keyTips={false} onCancel={onCancel} onDone={onDone} />,
+            <ComposerRecorder
+                startedAt={Date.now()}
+                compact={false}
+                keyTips={false}
+                onCancel={onCancel}
+                onDone={onDone}
+            />,
         )
         expect(screen.getByRole("status").textContent).toBe("Recording")
         fireEvent.keyDown(document, {key: "Escape"})
@@ -60,9 +66,39 @@ describe("the recorder", () => {
         expect(onDone).toHaveBeenCalledTimes(1)
     })
 
+    it("leaves Esc and Enter to a dialog opened over it", () => {
+        stubWindow()
+        const onCancel = vi.fn()
+        const onDone = vi.fn()
+        render(
+            <>
+                <ComposerRecorder
+                    startedAt={Date.now()}
+                    compact={false}
+                    keyTips={false}
+                    onCancel={onCancel}
+                    onDone={onDone}
+                />
+                <div role="dialog" data-state="open" />
+            </>,
+        )
+        fireEvent.keyDown(document, {key: "Escape"})
+        fireEvent.keyDown(document, {key: "Enter"})
+        expect(onCancel).not.toHaveBeenCalled()
+        expect(onDone).not.toHaveBeenCalled()
+    })
+
     it("starts the elapsed time at 0:00", () => {
         stubWindow()
-        render(<ComposerRecorder startedAt={Date.now()} compact keyTips={false} onCancel={vi.fn()} onDone={vi.fn()} />)
+        render(
+            <ComposerRecorder
+                startedAt={Date.now()}
+                compact
+                keyTips={false}
+                onCancel={vi.fn()}
+                onDone={vi.fn()}
+            />,
+        )
         expect(screen.getByText("0:00")).toBeTruthy()
     })
 })
@@ -87,7 +123,13 @@ describe("dictation in the composer", () => {
     })
 
     it("has no mic when the host turns dictation off", async () => {
-        render(<ChatComposer onSubmit={vi.fn()} attachments={attachments} features={{dictation: false}} />)
+        render(
+            <ChatComposer
+                onSubmit={vi.fn()}
+                attachments={attachments}
+                features={{dictation: false}}
+            />,
+        )
         await screen.findByRole("button", {name: "Add files and more"}, {timeout: 5_000})
         expect(screen.queryByRole("button", {name: "Dictate"})).toBeNull()
     })

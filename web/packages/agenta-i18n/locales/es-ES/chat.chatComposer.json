@@ -34,5 +34,6 @@
     "uploading": "Subiendo · {{percent}} %",
     "verbSwitch": "cambiar",
     "removeFailedFile": "Quita el archivo que no se pudo enviar",
-    "noDescription": "Sin descripción"
+    "noDescription": "Sin descripción",
+    "notSent": "No enviado. {{reason}}"
 }

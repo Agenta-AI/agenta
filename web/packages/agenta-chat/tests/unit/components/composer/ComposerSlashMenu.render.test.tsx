@@ -18,7 +18,13 @@ const sections: PaletteSection[] = [
         key: "commands",
         title: "Commands",
         items: [
-            {key: "new", label: "new", description: "Start a new chat", kind: "action", onSelect: runNew},
+            {
+                key: "new",
+                label: "new",
+                description: "Start a new chat",
+                kind: "action",
+                onSelect: runNew,
+            },
             {
                 key: "permissions",
                 label: "permissions",
@@ -32,7 +38,12 @@ const sections: PaletteSection[] = [
                             key: "modes",
                             title: "Modes",
                             items: [
-                                {key: "ask", label: "Ask", kind: "action", onSelect: () => pickMode("ask")},
+                                {
+                                    key: "ask",
+                                    label: "Ask",
+                                    kind: "action",
+                                    onSelect: () => pickMode("ask"),
+                                },
                                 {
                                     key: "auto",
                                     label: "Auto",
@@ -69,7 +80,8 @@ const press = async (field: HTMLElement, key: string) =>
         field.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}))
     })
 
-const activeLabel = () => document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? ""
+const activeLabel = () =>
+    document.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? ""
 
 describe("the / list", () => {
     it("opens on / with its rows and the key-hint footer", async () => {
@@ -86,7 +98,7 @@ describe("the / list", () => {
         expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
     })
 
-    it("closes when focus leaves the field, and stays open on a click inside it", async () => {
+    it("closes when focus leaves the field, stays open on a click inside it, and comes back on the next key", async () => {
         const {ref, field} = draw()
         await type(ref, "/")
         const list = document.querySelector('[role="listbox"]') as HTMLElement
@@ -101,6 +113,8 @@ describe("the / list", () => {
             field.dispatchEvent(new FocusEvent("blur", {relatedTarget: document.body}))
         })
         expect(document.querySelector('[role="listbox"]')).toBeNull()
+        await type(ref, "m")
+        expect(document.querySelector('[role="listbox"]')).not.toBeNull()
     })
 
     it("drops the key hints on a compact window", async () => {

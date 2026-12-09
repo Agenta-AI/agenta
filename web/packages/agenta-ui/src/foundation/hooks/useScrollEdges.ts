@@ -1,6 +1,6 @@
 import {useEffect, useState, type RefObject} from "react"
 
-/** Which edges of a scroll box hide more content; drives the `.ag-scroll-fade` masks. */
+/** Which edges of a scroll box hide more content; drives the `.ag-list-fade` masks. */
 export function useScrollEdges(ref: RefObject<HTMLElement | null>, deps: readonly unknown[] = []) {
     const [edges, setEdges] = useState({top: false, bottom: false})
     useEffect(() => {
@@ -19,7 +19,6 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, deps: readonl
             el.removeEventListener("scroll", measure)
             resize?.disconnect()
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ref, ...deps])
     return edges
 }

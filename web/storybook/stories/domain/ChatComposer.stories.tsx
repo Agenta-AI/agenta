@@ -135,12 +135,24 @@ export const FeaturesOff: Story = {
         onSubmit: () => {},
         attachments: attachmentsWith(),
         model,
-        features: {quotes: false, agentChip: false, modelPicker: false, slash: false, mention: false},
+        features: {
+            quotes: false,
+            agentChip: false,
+            modelPicker: false,
+            slash: false,
+            mention: false,
+        },
     },
     render: Empty.render,
 }
 
 export const Streaming: Story = {
-    args: {onSubmit: () => {}, attachments: attachmentsWith(), model, streaming: true, onStop: () => {}},
+    args: {
+        onSubmit: () => {},
+        attachments: attachmentsWith(),
+        model,
+        streaming: true,
+        onStop: () => {},
+    },
     render: Empty.render,
 }

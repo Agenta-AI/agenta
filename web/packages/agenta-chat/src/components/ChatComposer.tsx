@@ -1,9 +1,4 @@
-/**
- * THE chat composer, for every host. One shell (agent chip, quotes, files, the field, the bar with
- * `+` · model · mic · send) whose parts are switched by `features`; a switch that is off removes the
- * control, its menu row, its key and its handler. The attachment engine arrives from the host
- * (`useComposerAttachments`), so the host keeps the upload flag and the viewer.
- */
+/** The chat composer for every host; `features` turns each part off with its menu row and key. */
 import {
     Suspense,
     lazy,
@@ -47,14 +42,14 @@ import {useComposerDictation} from "../hooks/useComposerDictation"
 import {useFilePalette} from "../hooks/useFilePalette"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
 
-import ComposerAttachments from "./ComposerAttachments"
-import ComposerQuotes from "./ComposerQuotes"
 import {ComposerAgentChip, type ComposerAgent} from "./composer/ComposerAgentChip"
 import {ComposerError, type ComposerErrorState} from "./composer/ComposerError"
 import {ComposerModelMenu, type ComposerModel} from "./composer/ComposerModelMenu"
 import {ComposerPlusMenu} from "./composer/ComposerPlusMenu"
 import {ComposerRecorder} from "./composer/ComposerRecorder"
 import {resolveComposerFeatures, type ComposerFeatures} from "./composer/features"
+import ComposerAttachments from "./ComposerAttachments"
+import ComposerQuotes from "./ComposerQuotes"
 import {useStagedFilesViewer} from "./useStagedFilesViewer"
 
 // Lexical is the heaviest dependency of the chat chunk: keep it out of the first paint.
@@ -198,8 +193,6 @@ export const ChatComposer = ({
         rootRef,
         enabled: features.dictation && !disabled,
     })
-    const [micErrorShown, setMicErrorShown] = useState(false)
-    useEffect(() => setMicErrorShown(!!dictation.error), [dictation.error])
 
     const [modelOpen, setModelOpen] = useState(false)
     const [plusOpen, setPlusOpen] = useState(false)
@@ -218,7 +211,7 @@ export const ChatComposer = ({
     submitNowRef.current = () => {
         const editor = editorRef.current
         if (!editor || disabled || sendDisabled) return false
-        if (files.length > 0 && !attachmentsSettled) return false
+        if (fileFailed || (files.length > 0 && !attachmentsSettled)) return false
         if (withQuotes(onSubmit)(editor.getMarkdown()) === false) return false
         editor.clear()
         return true
@@ -274,15 +267,7 @@ export const ChatComposer = ({
 
     const shownError: ComposerErrorState | null =
         error ??
-        (micErrorShown && dictation.error
-            ? {
-                  message: dictation.error,
-                  onDismiss: () => {
-                      setMicErrorShown(false)
-                      dictation.dismissError()
-                  },
-              }
-            : null)
+        (dictation.error ? {message: dictation.error, onDismiss: dictation.dismissError} : null)
 
     // The chip draws nothing until an agent is chosen, so neither does its row.
     const agentShown =
@@ -397,7 +382,7 @@ export const ChatComposer = ({
                     slashCommands={slashSections}
                     filePalette={filePalette.spec}
                     onChange={onChange}
-                    onBackspaceEmpty={agentShown && agent.currentId ? agent.onRemove : undefined}
+                    onBackspaceEmpty={agentShown ? agent.onRemove : undefined}
                     onPasteFile={
                         features.attachments
                             ? (pasted) => {

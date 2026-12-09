@@ -22,14 +22,28 @@ const filePalette: PaletteSpec = {
             key: "recent",
             title: "Recent",
             items: [
-                {key: "a", label: "brief.md", kind: "insert", insertText: "docs/brief.md", insertAs: "chip", chip: "file"},
+                {
+                    key: "a",
+                    label: "brief.md",
+                    kind: "insert",
+                    insertText: "docs/brief.md",
+                    insertAs: "chip",
+                    chip: "file",
+                },
             ],
         },
         {
             key: "files",
             title: "Files",
             items: [
-                {key: "b", label: "notes.txt", kind: "insert", insertText: "notes.txt", insertAs: "chip", chip: "file"},
+                {
+                    key: "b",
+                    label: "notes.txt",
+                    kind: "insert",
+                    insertText: "notes.txt",
+                    insertAs: "chip",
+                    chip: "file",
+                },
             ],
         },
     ],
@@ -59,7 +73,9 @@ describe("the @ list", () => {
             ref.current?.focus()
             ref.current?.insertText("@")
         })
-        const titles = [...document.querySelectorAll('[role="presentation"]')].map((n) => n.textContent)
+        const titles = [...document.querySelectorAll('[role="presentation"]')].map(
+            (n) => n.textContent,
+        )
         expect(titles).toEqual(["Recent", "Files"])
         expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
     })
@@ -80,9 +96,9 @@ describe("the @ list", () => {
             ref.current?.focus()
             ref.current?.insertText("@notes")
         })
-        expect([...document.querySelectorAll('[role="option"]')].map((n) => n.textContent)).toEqual([
-            expect.stringContaining("notes.txt"),
-        ])
+        expect([...document.querySelectorAll('[role="option"]')].map((n) => n.textContent)).toEqual(
+            [expect.stringContaining("notes.txt")],
+        )
         await press(field, "Enter")
         expect(chips(view.container)).toHaveLength(1)
         expect(document.querySelector('[role="listbox"]')).toBeNull()

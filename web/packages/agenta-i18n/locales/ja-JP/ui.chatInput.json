@@ -3,7 +3,7 @@
     "close": "閉じる",
     "commands": "コマンド",
     "current": "現在",
-    "insert": "挿入",
+    "escKey": "esc",
     "move": "移動",
     "newline": "改行",
     "noCommand": "「{{query}}」に一致するコマンドやスキルはありません",
@@ -15,6 +15,5 @@
     "sending": "送信中",
     "stop": "停止",
     "stopping": "停止中",
-    "switch": "切り替え",
     "typeMessage": "メッセージを入力…"
 }

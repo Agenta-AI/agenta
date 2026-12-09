@@ -9,10 +9,7 @@ import {useHardwareKeyboard} from "./useHardwareKeyboard"
 import {usePushToTalk} from "./usePushToTalk"
 import {useVoiceInput} from "./useVoiceInput"
 
-/**
- * Dictation for the one composer: speech streams into the editor's dictation session, Done keeps
- * the words, Cancel drops them, and holding Ctrl Option talks. The mic error goes to the banner.
- */
+/** The composer's dictation: Done keeps the words, Cancel drops them, Ctrl Option talks. */
 export function useComposerDictation({
     inputRef,
     rootRef,
@@ -28,11 +25,9 @@ export function useComposerDictation({
     // A second mic consumer can interrupt recognition on phones; the wave stays flat there.
     const analyserRef = useDictationAnalyser(voice.recording && hasKeyboard)
     const [startedAt, setStartedAt] = useState<number | null>(null)
-    const cancelledRef = useRef(false)
 
     const start = useCallback(() => {
         if (!voice.start()) return
-        cancelledRef.current = false
         inputRef.current?.beginDictation()
         setStartedAt(Date.now())
     }, [inputRef, voice.start])
@@ -40,7 +35,6 @@ export function useComposerDictation({
     const done = useCallback(() => voice.stop(), [voice.stop])
 
     const cancel = useCallback(() => {
-        cancelledRef.current = true
         inputRef.current?.cancelDictation()
         voice.stop()
     }, [inputRef, voice.stop])
@@ -54,7 +48,7 @@ export function useComposerDictation({
     const wasActive = useRef(false)
     useEffect(() => {
         if (wasActive.current && !voice.active) {
-            if (!cancelledRef.current) inputRef.current?.endDictation()
+            inputRef.current?.endDictation()
             inputRef.current?.focus()
         }
         wasActive.current = voice.active

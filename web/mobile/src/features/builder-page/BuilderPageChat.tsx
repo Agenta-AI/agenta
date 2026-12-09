@@ -157,7 +157,6 @@ export const BuilderPageChat = ({
         setHeroState(text.trim() ? "typing" : "idle")
     }
 
-
     return (
         <ConversationRoleContext.Provider value="page">
             <BuilderChatContext.Provider value>
