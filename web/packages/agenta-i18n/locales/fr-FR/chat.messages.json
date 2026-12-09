@@ -39,7 +39,6 @@
     "tooLargeMax": "Trop volumineux · limite {{size}}",
     "tooLargeToUpload": "Ce fichier est trop volumineux pour être téléversé.",
     "unsupportedType": "Type de fichier non pris en charge",
-    "uploadBlockFailed": "un téléversement a échoué",
     "uploadBlockWaiting": "en attente des téléversements",
     "uploadConflict": "Ce téléversement entre en conflit avec un fichier précédent.",
     "uploadFailed": "Échec du téléversement",

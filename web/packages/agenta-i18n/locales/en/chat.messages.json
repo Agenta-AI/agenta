@@ -39,7 +39,6 @@
     "tooLargeMax": "Too large · limit {{size}}",
     "tooLargeToUpload": "This file is too large to upload.",
     "unsupportedType": "File type not supported",
-    "uploadBlockFailed": "an upload failed",
     "uploadBlockWaiting": "waiting for uploads",
     "uploadConflict": "This upload conflicts with an earlier file.",
     "uploadFailed": "Upload failed",

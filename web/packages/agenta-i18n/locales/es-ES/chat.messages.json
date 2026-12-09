@@ -39,7 +39,6 @@
     "tooLargeMax": "Demasiado grande · límite {{size}}",
     "tooLargeToUpload": "Este archivo es demasiado grande para subirlo.",
     "unsupportedType": "Tipo de archivo no admitido",
-    "uploadBlockFailed": "falló una subida",
     "uploadBlockWaiting": "esperando las subidas",
     "uploadConflict": "Esta subida entra en conflicto con un archivo anterior.",
     "uploadFailed": "Error al subir",

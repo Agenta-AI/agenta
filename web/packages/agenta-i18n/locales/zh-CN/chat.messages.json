@@ -39,7 +39,6 @@
     "tooLargeMax": "文件过大 · 上限 {{size}}",
     "tooLargeToUpload": "此文件太大，无法上传。",
     "unsupportedType": "不支持的文件类型",
-    "uploadBlockFailed": "有文件上传失败",
     "uploadBlockWaiting": "正在等待上传完成",
     "uploadConflict": "此次上传与之前的文件冲突。",
     "uploadFailed": "上传失败",

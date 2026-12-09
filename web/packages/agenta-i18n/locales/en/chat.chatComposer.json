@@ -32,5 +32,6 @@
     "uploadFiles": "Upload files",
     "uploadFilesHint": "PDF, images, text, code",
     "uploading": "Uploading · {{percent}}%",
-    "verbSwitch": "switch"
+    "verbSwitch": "switch",
+    "removeFailedFile": "Remove the file that failed to send"
 }
