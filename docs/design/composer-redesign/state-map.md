@@ -32,8 +32,8 @@ Kit parts (`@agenta/ui`), built once and used by every menu:
 |---|---|---|
 | `MenuGlide` (row hover glide) | `agenta-ui/src/primitives/menu-glide.tsx` | `DropdownMenuContent`, `SelectContent`, `ComboboxContent`, `CommandList`, `ContextMenuContent`, `PalettePanel`, the model list |
 | `MENU_SURFACE` (1px border, light shadow) | `agenta-ui/src/primitives/menu-item.ts` | Every menu content and the palette |
-| `SheetHandle` + drag to close | `agenta-ui/src/primitives/sheet.tsx` | `ResponsiveMenu` below 640px |
-| `ResponsiveMenu` | `agenta-ui/src/primitives/responsive-menu.tsx` | `+`, model and agent menus: a popover on desktop, a bottom sheet below 640px |
+| `MenuSheet` + `SheetHandle`, drag to close | `agenta-ui/src/primitives/menu-sheet.tsx` | the `+` menu, and `ComposerPopover` below 640px |
+| `ComposerPopover` | `agenta-chat/src/components/composer/ComposerPopover.tsx` | model and agent menus: a popover on desktop, a `MenuSheet` below 640px |
 
 ## 2. Feature switches
 
@@ -91,7 +91,7 @@ rendered hidden.
 | 24 | `builder-picker` | States2 · Builder | `PalettePanel` | chip name clicked: only the Agents group; footer verb "switch" | none |
 
 Run states that the boards keep from today and that stay in the same composer: `sending`
-(spinner in Send), `streaming` (Send becomes Stop), `stopping`, busy actions (Queue, Steer),
+(spinner in Send), `streaming` (Send becomes Stop), `stopping`,
 `waitingOnUser` placeholder, model needs setup (`sendDisabled`).
 
 ## 4. Mobile states (board `Mobile`, 375px, touch)
@@ -99,7 +99,7 @@ Run states that the boards keep from today and that stay in the same composer: `
 | # | State | Component | Differs from desktop |
 |---|---|---|---|
 | M1 | `typing` | `ChatComposer` | full width, 8px from the edges; 14px text; 28px controls |
-| M2 | `plus` | `ComposerPlusMenu` → `ResponsiveMenu` sheet | bottom sheet; 24% ink scrim; handle 36×4 at 16% ink; drag down closes; no key hints |
+| M2 | `plus` | `ComposerPlusMenu` → `MenuSheet` | bottom sheet; 24% ink scrim; handle 36×4 at 16% ink; drag down closes; no key hints |
 | M3 | `slash` | `PalettePanel` | stays inline above the field; no footer; about 4½ rows; rows keep two lines; 4px between rows |
 | M4 | `mention` | `PalettePanel` | as M3, files and folders only |
 | M5 | `model` | `ComposerModelMenu` → sheet | search, groups, Add a model provider |

@@ -89,7 +89,7 @@ describe("ComposerQuotes", () => {
     it("removes a quote from its × button", () => {
         const onRemove = vi.fn()
         render(<ComposerQuotes quotes={[textQuote]} onRemove={onRemove} />)
-        fireEvent.click(screen.getByRole("button", {name: "Remove quote"}))
+        fireEvent.click(screen.getByRole("button", {name: "Remove the quote"}))
         expect(onRemove).toHaveBeenCalledWith("t1")
     })
 })

@@ -33,10 +33,14 @@ export function MenuGlide() {
         let shown = false
         const resize = new ResizeObserver(() => place())
 
+        // The pointer leaving clears the highlight; the fill rests on the last active row.
+        let lastActive: HTMLElement | null = null
+
         const place = () => {
-            const row =
-                list.querySelector<HTMLElement>(ACTIVE_ROW) ??
-                list.querySelector<HTMLElement>(HOME_ROW)
+            const active = list.querySelector<HTMLElement>(ACTIVE_ROW)
+            if (active) lastActive = active
+            const resting = lastActive && list.contains(lastActive) ? lastActive : null
+            const row = active ?? resting ?? list.querySelector<HTMLElement>(HOME_ROW)
             if (!row) {
                 glide.dataset.shown = "false"
                 shown = false

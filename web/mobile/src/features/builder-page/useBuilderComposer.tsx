@@ -1,6 +1,6 @@
 import {useMemo} from "react"
 
-import {agentPaletteItems, type ComposerAgent} from "@agenta/chat/components"
+import {agentPaletteItems, type ComposerAgent, type ComposerAgentOption} from "@agenta/chat/components"
 import type {PaletteSection} from "@agenta/editor/palette"
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {AgentChip} from "@agenta/entity-ui/agent"
@@ -35,7 +35,11 @@ export const useBuilderComposer = ({
     const agentsTitle = t("builder.page.homeAgents")
 
     const agent = useMemo<ComposerAgent>(() => {
-        const options = (agents ?? []).map((row) => ({id: row.id, name: row.name || row.slug || ""}))
+        const options: ComposerAgentOption[] = (agents ?? []).map((row) => ({
+            id: row.id,
+            name: row.name || row.slug || "",
+            description: row.description ?? undefined,
+        }))
         // The pane's agent can be on the chip before the project list has it.
         if (current && !options.some((option) => option.id === current.id)) options.unshift(current)
         return {

@@ -157,6 +157,8 @@ export const ChatComposer = ({
     const compact = useIsCompactWindow()
     // A touch keyboard's Enter is the newline; Enter sends only where Shift can be held.
     const hasKeyboard = useHardwareKeyboard()
+    // Key tooltips and key hints need a pointer and the room for them.
+    const keyHints = !touch && !compact
     const rootRef = useRef<HTMLDivElement>(null)
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
     const editorRef = inputRef ?? ownInputRef
@@ -196,6 +198,8 @@ export const ChatComposer = ({
     useEffect(() => setMicErrorShown(!!dictation.error), [dictation.error])
 
     const [modelOpen, setModelOpen] = useState(false)
+    const [plusOpen, setPlusOpen] = useState(false)
+    const [agentOpen, setAgentOpen] = useState(false)
     const modelShown = features.modelPicker && !!model && model.groups.length > 0
     useEffect(() => {
         if (!modelMenuRef || !modelShown) return
@@ -286,7 +290,13 @@ export const ChatComposer = ({
         <>
             {shownError ? <ComposerError {...shownError} /> : null}
             {agentShown ? (
-                <ComposerAgentChip agent={agent} anchorRef={rootRef} compact={compact} touch={touch} />
+                <ComposerAgentChip
+                    agent={agent}
+                    anchorRef={rootRef}
+                    compact={compact}
+                    touch={touch}
+                    onOpenChange={setAgentOpen}
+                />
             ) : null}
             {header}
             {features.quotes ? (
@@ -312,7 +322,7 @@ export const ChatComposer = ({
 
     const mic = dictation.supported ? (
         <MicButton
-            keyTip={!touch}
+            keyTip={keyHints}
             disabled={disabled}
             label={t("chat.chatComposer.dictate")}
             onStart={dictation.start}
@@ -370,6 +380,7 @@ export const ChatComposer = ({
                     onSubmit={withQuotes(onSubmit)}
                     disabled={disabled}
                     error={!!shownError}
+                    active={plusOpen || modelOpen || agentOpen || dictation.recording}
                     hideSendButton={hideSendButton}
                     submitOnEnter={hasKeyboard}
                     placeholder={resolvedPlaceholder}
@@ -406,7 +417,9 @@ export const ChatComposer = ({
                             anchorRef={rootRef}
                             compact={compact}
                             touch={touch}
+                            keyHints={keyHints}
                             disabled={disabled}
+                            onOpenChange={setPlusOpen}
                         />
                     }
                     beforeSend={
@@ -431,7 +444,7 @@ export const ChatComposer = ({
                                 startedAt={dictation.startedAt}
                                 analyserRef={dictation.analyserRef}
                                 compact={compact}
-                                keyTips={!touch}
+                                keyTips={keyHints}
                                 onCancel={dictation.cancel}
                                 onDone={dictation.done}
                             />
@@ -465,7 +478,7 @@ function MicButton({
             aria-keyshortcuts="Control+Alt"
             className="rounded-md text-muted-foreground"
         >
-            <Microphone size={16} />
+            <Microphone className="size-4" />
         </Button>
     )
     if (!keyTip) return button

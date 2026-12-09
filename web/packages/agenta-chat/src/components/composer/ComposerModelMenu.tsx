@@ -66,10 +66,12 @@ export function ComposerModelMenu({
                     byKey.set(rowKey(option), option)
                     const here = isCurrent(option)
                     if (here) current = {label: option.label, iconKey}
+                    // A second line only when it says more than the group title above it.
+                    const caption = option.hint ?? option.searchCaption ?? option.caption
                     return {
                         key: rowKey(option),
                         label: option.label,
-                        description: option.searchCaption ?? option.caption ?? option.value,
+                        description: caption && caption !== group.label ? caption : undefined,
                         icon: Logo ? <Logo className="size-3.5" /> : null,
                         current: here,
                         kind: "action" as const,
@@ -104,7 +106,7 @@ export function ComposerModelMenu({
             >
                 {ButtonLogo ? <ButtonLogo aria-hidden className="size-3.5 shrink-0 text-foreground" /> : null}
                 <span className="min-w-0 truncate">{label}</span>
-                <CaretDown aria-hidden className="ag-caret size-3.5 shrink-0" />
+                <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />
             </button>
             <ComposerPopover
                 open={open}
@@ -119,6 +121,8 @@ export function ComposerModelMenu({
                 <PalettePanel
                     bare
                     touch={touch}
+                    hints={false}
+                    sheet={compact}
                     listId={list.listId}
                     label={t("chat.chatComposer.models")}
                     query={list.query}
@@ -132,8 +136,11 @@ export function ComposerModelMenu({
                     listRef={listRef}
                     onListKeyDown={list.onKeyDown}
                     top={
-                        <label className="flex h-9 shrink-0 items-center gap-2 px-2 text-muted-foreground">
-                            <MagnifyingGlass size={14} aria-hidden />
+                        // The icon sits in a row tile's 24px box, so search text lines up with the names.
+                        <label className="flex h-9 shrink-0 items-center gap-2.5 px-2 text-muted-foreground">
+                            <span className="flex size-6 shrink-0 items-center justify-center">
+                                <MagnifyingGlass className="size-4" aria-hidden />
+                            </span>
                             <input
                                 ref={searchRef}
                                 value={list.query}
@@ -143,7 +150,11 @@ export function ComposerModelMenu({
                                 role="combobox"
                                 aria-expanded
                                 aria-controls={list.listId}
-                                aria-activedescendant={list.optionId(list.activeIndex)}
+                                aria-activedescendant={
+                                    list.visible.some((section) => section.items.length > 0)
+                                        ? list.optionId(list.activeIndex)
+                                        : undefined
+                                }
                                 className="min-w-0 flex-1 border-0 bg-transparent p-0 text-label text-foreground outline-none placeholder:text-muted-foreground"
                             />
                         </label>

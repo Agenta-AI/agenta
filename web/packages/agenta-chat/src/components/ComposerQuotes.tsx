@@ -49,7 +49,9 @@ const QuoteBlock = ({
     const body = truncateQuoteText(note || quote.text, 240)
     const source = origin
         ? `${origin.fileName}${origin.location ? ` · ${origin.location}` : ""}`
-        : null
+        : quote.source.kind === "message"
+          ? t("chat.composerQuotes.fromReply")
+          : null
     const text = (
         <span className="flex min-w-0 flex-1 flex-col">
             {source || quote.stale ? (
@@ -87,7 +89,7 @@ const QuoteBlock = ({
                 type="button"
                 onClick={onRemove}
                 aria-label={t("chat.composerQuotes.removeQuote")}
-                className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
+                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
             >
                 <X size={12} aria-hidden />
             </button>
@@ -99,7 +101,7 @@ const QuoteBlock = ({
 const ComposerQuotes = ({quotes, onRemove, onOpen}: ComposerQuotesProps) => {
     if (quotes.length === 0) return null
     return (
-        <div className="flex flex-col gap-1.5 px-2 pt-2">
+        <div className="flex flex-col gap-1 px-2 pt-2">
             {quotes.map((quote) => (
                 <QuoteBlock
                     key={quote.id}

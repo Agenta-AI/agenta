@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {ArrowClockwise, X} from "@phosphor-icons/react"
+import {ArrowClockwise, WarningCircle, X} from "@phosphor-icons/react"
 
 export interface ComposerErrorState {
     message: string
@@ -17,6 +17,7 @@ export function ComposerError({message, onRetry, onDismiss}: ComposerErrorState)
             role="alert"
             className="ag-enter mx-1 mt-1 flex items-center gap-2 rounded-sm bg-destructive/10 py-1 pl-2 pr-1 text-meta text-destructive"
         >
+            <WarningCircle aria-hidden className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1">{message}</span>
             {onRetry ? (
                 <button
@@ -32,7 +33,7 @@ export function ComposerError({message, onRetry, onDismiss}: ComposerErrorState)
                 type="button"
                 onClick={onDismiss}
                 aria-label={t("chat.chatComposer.dismiss")}
-                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring"
+                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
             >
                 <X size={12} aria-hidden />
             </button>

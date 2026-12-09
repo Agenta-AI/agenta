@@ -19,6 +19,8 @@ import {useListMenu} from "./useListMenu"
 export interface ComposerAgentOption {
     id: string
     name: string
+    /** The agent's own description: the row's second line. */
+    description?: string
 }
 
 /** The Builder's agent: who the message is about, picked from the chip or from `/`. */
@@ -36,6 +38,7 @@ export const agentPaletteItems = (agent: ComposerAgent): PaletteItem[] =>
     agent.agents.map((option) => ({
         key: `agent:${option.id}`,
         label: option.name,
+        description: option.description || undefined,
         mark: agent.renderMark(option.id, 24),
         current: option.id === agent.currentId,
         kind: "action" as const,
@@ -52,14 +55,20 @@ export function ComposerAgentChip({
     anchorRef,
     compact,
     touch,
+    onOpenChange,
 }: {
     agent: ComposerAgent
     anchorRef: RefObject<HTMLElement | null>
     compact: boolean
     touch: boolean
+    onOpenChange?: (open: boolean) => void
 }) {
     const t = useT(chatChatComposerCatalog)
-    const [open, setOpen] = useState(false)
+    const [open, setOpenState] = useState(false)
+    const setOpen = (next: boolean) => {
+        setOpenState(next)
+        onOpenChange?.(next)
+    }
     const triggerRef = useRef<HTMLButtonElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
     const current = agent.agents.find((option) => option.id === agent.currentId) ?? null
@@ -76,7 +85,7 @@ export function ComposerAgentChip({
     const list = useListMenu({sections, open, onPick: pick})
 
     const chipBase =
-        "inline-flex h-6 min-w-0 items-center rounded-sm text-meta font-medium text-foreground"
+        "inline-flex h-6 min-w-0 items-center rounded-sm text-meta text-foreground"
     const name = current ? (
         <button
             ref={triggerRef}
@@ -85,10 +94,10 @@ export function ComposerAgentChip({
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-label={t("chat.chatComposer.changeAgent", {name: current.name})}
-            className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent pl-1 pr-1.5 text-inherit focus-ring"
+            className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent pl-1.5 pr-1.5 font-medium text-inherit focus-ring"
         >
             <span className="truncate">{current.name}</span>
-            {touch ? null : <CaretDown aria-hidden className="ag-caret size-3 shrink-0 text-muted-foreground" />}
+            {touch ? null : <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />}
         </button>
     ) : (
         <button
@@ -99,10 +108,10 @@ export function ComposerAgentChip({
             aria-expanded={open}
             className={cn(
                 chipBase,
-                "cursor-pointer gap-1.5 border border-dashed border-border bg-transparent px-2 text-muted-foreground hover:text-foreground focus-ring",
+                "cursor-pointer gap-1 border border-dashed border-border bg-transparent px-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring",
             )}
         >
-            <Robot size={14} aria-hidden />
+            <Robot className="size-3" aria-hidden />
             {t("chat.chatComposer.chooseAgent")}
         </button>
     )
@@ -142,12 +151,14 @@ export function ComposerAgentChip({
                 anchorRef={anchorRef}
                 triggerRef={triggerRef}
                 compact={compact}
+                instant
                 title={t("chat.chatComposer.agents")}
                 focusList={() => listRef.current?.focus()}
             >
                 <PalettePanel
                     bare
                     touch={touch}
+                    sheet={compact}
                     listId={list.listId}
                     label={t("chat.chatComposer.agents")}
                     query={list.query}
@@ -185,14 +196,14 @@ function RemoveTile({
                         type="button"
                         onClick={onRemove}
                         aria-label={label}
-                        className="group/tile relative flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-[3px] border-0 bg-transparent p-0 focus-ring"
+                        className="group/tile relative flex size-4 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-sm border-0 bg-transparent p-0 focus-ring"
                     >
-                        <span className="flex size-4 transition-opacity duration-fast group-hover/tile:opacity-0 group-focus-visible/tile:opacity-0 motion-reduce:transition-none">
+                        <span className="flex size-4 transition-[opacity,transform] duration-fast group-hover/tile:scale-60 group-hover/tile:opacity-0 group-focus-visible/tile:scale-60 group-focus-visible/tile:opacity-0 motion-reduce:transition-none">
                             {mark}
                         </span>
                         <span
                             aria-hidden
-                            className="absolute inset-0 flex scale-60 items-center justify-center rounded-[3px] bg-foreground/10 text-foreground opacity-0 transition-[opacity,transform] duration-fast group-hover/tile:scale-100 group-hover/tile:opacity-100 group-focus-visible/tile:scale-100 group-focus-visible/tile:opacity-100 motion-reduce:transition-none"
+                            className="absolute inset-0 flex scale-60 items-center justify-center rounded-sm bg-foreground/10 text-foreground opacity-0 transition-[opacity,transform] duration-fast group-hover/tile:scale-100 group-hover/tile:opacity-100 group-focus-visible/tile:scale-100 group-focus-visible/tile:opacity-100 motion-reduce:transition-none"
                         >
                             <X size={10} />
                         </span>

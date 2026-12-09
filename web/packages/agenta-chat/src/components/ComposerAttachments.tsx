@@ -118,24 +118,25 @@ function FileCard({
     return (
         <div
             title={name}
-            role={uploading ? "progressbar" : undefined}
-            aria-label={uploading ? name : undefined}
-            aria-valuenow={uploading ? percent : undefined}
-            aria-valuemin={uploading ? 0 : undefined}
-            aria-valuemax={uploading ? 100 : undefined}
             className={cn(
-                "ag-pop group/card relative flex h-12 max-w-62 shrink-0 items-center gap-2.5 overflow-hidden rounded-lg border border-solid bg-background pl-2 pr-3",
+                "ag-enter group/card relative flex h-12 max-w-62 shrink-0 items-center gap-2 overflow-hidden rounded-lg border border-solid bg-background pl-2",
+                touch ? "pr-1" : "pr-3",
                 failed ? "border-destructive/45" : "border-border",
             )}
         >
             {/* The upload fill: grows with the percent, a 1px edge at its front, fades when done. */}
             <span
-                aria-hidden
+                role={uploading ? "progressbar" : undefined}
+                aria-label={uploading ? name : undefined}
+                aria-valuenow={uploading ? percent : undefined}
+                aria-valuemin={uploading ? 0 : undefined}
+                aria-valuemax={uploading ? 100 : undefined}
+                aria-hidden={uploading ? undefined : true}
                 className={cn(
                     "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-linear-to-r from-foreground/5 to-foreground/7 transition-[width,opacity] duration-base ease-out motion-reduce:transition-none",
                     uploading ? "opacity-100" : "opacity-0",
                 )}
-                style={{width: `${uploading ? percent : 100}%`}}
+                style={{width: `${percent}%`}}
             />
             <Mark
                 state={state}
@@ -150,11 +151,11 @@ function FileCard({
                     onClick={onView}
                     className="relative flex min-w-0 flex-1 cursor-pointer flex-col items-start border-0 bg-transparent p-0 text-left focus-ring"
                 >
-                    <CardText name={name} meta={meta} />
+                    <CardText name={name} meta={meta} failed={failed} />
                 </button>
             ) : (
                 <span className="relative flex min-w-0 flex-1 flex-col">
-                    <CardText name={name} meta={meta} onRetry={onRetry} />
+                    <CardText name={name} meta={meta} failed={failed} onRetry={onRetry} />
                 </span>
             )}
             {touch ? (
@@ -162,7 +163,7 @@ function FileCard({
                     type="button"
                     onClick={onRemove}
                     aria-label={removeLabel}
-                    className="relative -mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-3 after:content-['']"
+                    className="relative flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-3 after:content-['']"
                 >
                     <X size={12} aria-hidden />
                 </button>
@@ -171,14 +172,29 @@ function FileCard({
     )
 }
 
-function CardText({name, meta, onRetry}: {name: string; meta: string; onRetry?: () => void}) {
+function CardText({
+    name,
+    meta,
+    failed,
+    onRetry,
+}: {
+    name: string
+    meta: string
+    failed: boolean
+    onRetry?: () => void
+}) {
     const t = useT(chatChatComposerCatalog)
     return (
         <>
             <span className="max-w-full truncate text-label font-medium text-foreground">
                 {truncateFileName(name, NAME_MAX)}
             </span>
-            <span className="flex items-center gap-1.5 text-meta tabular-nums text-muted-foreground">
+            <span
+                className={cn(
+                    "flex items-center gap-1.5 text-meta tabular-nums",
+                    failed ? "text-destructive" : "text-muted-foreground",
+                )}
+            >
                 <span className="truncate">{meta}</span>
                 {onRetry ? (
                     <button
@@ -236,14 +252,19 @@ function Mark({
             className={cn(tile, "group/mark cursor-pointer border-0 p-0 focus-ring")}
         >
             {face}
+            {/* Opaque on a document tile, so the × replaces the icon; a scrim on an image. */}
             <span
                 aria-hidden
                 className={cn(
                     "absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none",
-                    image ? "bg-foreground/55 text-background" : "bg-foreground/10 text-foreground",
+                    image
+                        ? "bg-foreground/55 text-background"
+                        : "bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground",
                 )}
             >
-                <X size={14} />
+                <X
+                    className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none"
+                />
             </span>
         </button>
     )

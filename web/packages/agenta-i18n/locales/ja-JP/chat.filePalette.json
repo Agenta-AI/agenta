@@ -4,5 +4,5 @@
     "insert": "挿入",
     "noFiles": "このボリュームにはまだファイルがありません",
     "noMatch": "「{{query}}」に一致するファイルまたはフォルダーはありません",
-    "recentlyTouched": "最近操作したもの"
+    "recent": "最近"
 }

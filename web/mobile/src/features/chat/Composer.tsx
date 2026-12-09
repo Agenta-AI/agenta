@@ -220,8 +220,8 @@ export const Composer = ({
     return (
         <div
             className={cn(
-                // 16px each side, as the transcript; 16px under the box, 20px on a phone.
-                "bg-background shrink-0 px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-4",
+                // 8px from a phone's edges (the board); 16px each side on wider screens, as the transcript.
+                "bg-background shrink-0 px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] md:px-4 md:pb-4",
                 pageNewChat && "md:pb-6 md:pt-0",
                 className,
             )}

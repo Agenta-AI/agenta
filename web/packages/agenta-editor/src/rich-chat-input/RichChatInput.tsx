@@ -12,7 +12,7 @@ import {
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {useIsTouch} from "@agenta/ui/hooks"
+import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
 import {CodeHighlightNode, CodeNode} from "@lexical/code"
 import {HistoryExtension} from "@lexical/history"
 import {LinkNode} from "@lexical/link"
@@ -108,6 +108,8 @@ export interface RichChatInputProps {
     footer?: ReactNode
     /** The red edge of a failed send or a denied microphone. */
     error?: boolean
+    /** A menu the composer opened is open, or it is dictating: the shell keeps its focus edge. */
+    active?: boolean
     /** Files pasted into the editor (clipboard images/files). */
     onPasteFile?: (files: FileList) => void
     /** Something besides the text is sendable (e.g. attachments): Send and Enter send "". */
@@ -170,6 +172,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             takeover,
             footer,
             error,
+            active,
             onPasteFile,
             sendForceEnabled,
             sendDisabled,
@@ -209,6 +212,9 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             return () => observer.disconnect()
         }, [editorBox])
         const touch = useIsTouch()
+        const compact = useIsCompactWindow()
+        // Key hints and key tooltips need a pointer and the room: not on touch or a compact window.
+        const keyHints = !touch && !compact
 
         // One plugin owns every trigger — see `CommandPalettePlugin` for why two would collide.
         const palettes = useMemo(() => {
@@ -323,6 +329,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                 <div
                     ref={boxRef}
                     data-error={error || undefined}
+                    data-active={active || undefined}
                     className={clsx(
                         "ag-composer-shell relative flex flex-col overflow-hidden rounded-lg bg-background",
                         disabled && "opacity-60",
@@ -386,7 +393,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     ) : (
                         <div className="flex items-center gap-2 px-2 pb-2 pt-3">
                             {prefix}
-                            <div className="ml-auto flex min-w-0 items-center gap-2">
+                            <div className="ml-auto flex min-w-0 items-center gap-1">
                                 {beforeSend}
                                 {hideSendButton ? null : (
                                     <SendButton
@@ -399,7 +406,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                                         onStop={onStop}
                                         stopping={stopping}
                                         busyActions={busyActions}
-                                        keyTip={!touch}
+                                        keyTip={keyHints}
                                     />
                                 )}
                                 {trailing}
@@ -440,6 +447,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                             anchorRef={boxRef}
                             disabled={disabled || dictating}
                             touch={touch}
+                            compact={compact}
                         />
                     ) : null}
                 </div>

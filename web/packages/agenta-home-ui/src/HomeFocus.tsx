@@ -167,7 +167,7 @@ export const HomeFocus = ({
         <div
             className={`flex w-full flex-1 flex-col overflow-y-auto overflow-x-hidden ${className ?? ""}`}
         >
-            <div className="mx-auto flex w-full max-w-[620px] flex-col gap-6">
+            <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
                 <HomeGreeting title={title ?? t("home.focus.title")} />
 
                 <div className="relative box-border">

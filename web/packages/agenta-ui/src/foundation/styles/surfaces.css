@@ -543,13 +543,17 @@
         box-shadow var(--duration-base) var(--ease-out);
 }
 
-.ag-composer-shell:focus-within {
+/* Focused, or a menu it opened is open, or it is dictating (`data-active`). */
+.ag-composer-shell:is(:focus-within, [data-active="true"]) {
     border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent);
+    box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent),
+        0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
 .ag-composer-shell[data-error="true"] {
     border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
+    box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

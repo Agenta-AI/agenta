@@ -179,12 +179,16 @@ export const describeRefusedSend = (error: unknown): string => {
     return REFUSED_SEND_REASON
 }
 
-/**
- * The composer banner's sentence for a send that never left: "Message wasn't sent — <reason>".
- * Built in one place so the session screen and the composer cannot word it differently.
- */
-export const refusedSendMessage = (error: unknown): string =>
-    `Message ${describeRefusedSend(error)}`
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** The composer banner's sentence for a send that never left: "Not sent. <reason>." */
+export const refusedSendMessage = (error: unknown): string => {
+    const status = (error as {status?: unknown; statusCode?: unknown} | null | undefined) ?? {}
+    const reason =
+        refusedSendReason(error) ??
+        (status.status === 403 || status.statusCode === 403 ? ACCESS_REFUSED_REASON : null)
+    return `Not sent. ${sentence(reason ?? "Try again")}`
+}
 
 // Keep byte parity with the desktop parser until its duplicate is removed.
 /**

@@ -16,7 +16,7 @@ afterEach(cleanup)
 
 const agentWith = (currentId: string | null): ComposerAgent => ({
     agents: [
-        {id: "a1", name: "Support triage"},
+        {id: "a1", name: "Support triage", description: "Sorts new tickets"},
         {id: "a2", name: "Release notes"},
     ],
     currentId,
@@ -55,6 +55,15 @@ describe("the agent chip", () => {
             options[1].dispatchEvent(new MouseEvent("mousedown", {bubbles: true, cancelable: true}))
         })
         expect(agent.onChange).toHaveBeenCalledWith("a2")
+    })
+
+    it("shows each agent's own mark and description, and opens with no motion", async () => {
+        draw(agentWith(null))
+        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Choose an agent"})))
+        const [first] = screen.getAllByRole("option")
+        expect(first.textContent).toContain("Sorts new tickets")
+        expect(first.querySelector('[data-mark="a1"]')).not.toBeNull()
+        expect(document.querySelector(".ag-overlay-motion")).toBeNull()
     })
 
     it("picks with the keyboard", async () => {

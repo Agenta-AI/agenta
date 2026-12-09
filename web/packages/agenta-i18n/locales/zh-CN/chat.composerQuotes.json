@@ -1,5 +1,6 @@
 {
     "changed": "已更改",
     "removeQuote": "移除引用",
-    "showComment": "在文件中显示评论"
+    "showComment": "在文件中显示评论",
+    "fromReply": "来自上方的回复"
 }

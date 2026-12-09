@@ -20,7 +20,7 @@ const model: ComposerModel = {
 const ModelHost = () => {
     const [open, setOpen] = useState(false)
     return (
-        <ComposerModelMenu model={model} open={open} onOpenChange={setOpen} anchorRef={createRef()} compact touch />
+        <ComposerModelMenu model={model} open={open} onOpenChange={setOpen} anchorRef={createRef()} compact touch keyHints={false} />
     )
 }
 
@@ -45,9 +45,9 @@ describe("the composer's menus on a phone", () => {
     it("open the + menu as a bottom sheet, with no key hints", async () => {
         stubWindow({touch: true, compact: true})
         render(
-            <ComposerPlusMenu actions={{onUploadFiles: vi.fn()}} anchorRef={createRef()} compact touch />,
+            <ComposerPlusMenu actions={{onUploadFiles: vi.fn()}} anchorRef={createRef()} compact touch keyHints={false} />,
         )
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add"})))
+        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Add files and more"})))
         const menu = screen.getByRole("menu")
         expect(document.querySelector('[data-slot="menu-sheet"]')?.contains(menu)).toBe(true)
         expect(menu.querySelector("kbd")).toBeNull()
