@@ -1515,7 +1515,8 @@
         "placeholderWaiting": "ce9133eec681",
         "quotesAttached_one": "7210500ff231",
         "quotesAttached_other": "5064cfc56177",
-        "removeFailedFile": "89b838afed8e"
+        "removeFailedFile": "89b838afed8e",
+        "noDescription": "bcd8cc53f40e"
     },
     "chat.chatTable": {
         "columns_one": "e8a8e3a7e501",

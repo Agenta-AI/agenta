@@ -1483,7 +1483,8 @@
         "placeholderTouch": "1db4c5542b48",
         "placeholderWaiting": "ce9133eec681",
         "quotesAttached_other": "5064cfc56177",
-        "removeFailedFile": "89b838afed8e"
+        "removeFailedFile": "89b838afed8e",
+        "noDescription": "bcd8cc53f40e"
     },
     "chat.chatTable": {
         "columns_other": "e9bb7e316991",

@@ -33,5 +33,6 @@
     "uploadFilesHint": "PDF, images, text, code",
     "uploading": "Uploading · {{percent}}%",
     "verbSwitch": "switch",
-    "removeFailedFile": "Remove the file that failed to send"
+    "removeFailedFile": "Remove the file that failed to send",
+    "noDescription": "No description"
 }

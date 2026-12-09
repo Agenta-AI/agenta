@@ -25,12 +25,12 @@ export interface ComposerAgent {
     renderMark: (id: string, size: 16 | 24) => ReactNode
 }
 
-/** Agent rows for a list: the chip's picker and the Builder's `/`. */
-export const agentPaletteItems = (agent: ComposerAgent): PaletteItem[] =>
+/** Agent rows for a list: the chip's picker and the Builder's `/`. An agent with no description says so. */
+export const agentPaletteItems = (agent: ComposerAgent, noDescription: string): PaletteItem[] =>
     agent.agents.map((option) => ({
         key: `agent:${option.id}`,
         label: option.name,
-        description: option.description || undefined,
+        description: option.description || noDescription,
         mark: agent.renderMark(option.id, 24),
         current: option.id === agent.currentId,
         kind: "action" as const,
@@ -65,9 +65,10 @@ export function ComposerAgentChip({
     const current = agent.agents.find((option) => option.id === agent.currentId) ?? null
 
     const agentsTitle = t("chat.chatComposer.agents")
+    const noDescription = t("chat.chatComposer.noDescription")
     const sections = useMemo<PaletteSection[]>(
-        () => [{key: "agents", title: agentsTitle, items: agentPaletteItems(agent)}],
-        [agent, agentsTitle],
+        () => [{key: "agents", title: agentsTitle, items: agentPaletteItems(agent, noDescription)}],
+        [agent, agentsTitle, noDescription],
     )
     const pick = (item: PaletteItem) => {
         setOpen(false)
