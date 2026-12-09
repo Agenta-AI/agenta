@@ -82,13 +82,19 @@ export const fileTarget = (path: string, homeSlug: string | null = null): string
 }
 
 /** One row per readable field, labelled by its name. Nested objects are skipped, never stringified.
- * `resolvePaths` is opt-in: a gateway tool's `path` addresses a third party's storage, not this sandbox. */
+ * `resolvePaths` is opt-in: a gateway tool's `path` addresses a third party's storage, not this sandbox.
+ * `labels` names a field where its wire name says the wrong thing (`drive_id` on a volume tool). */
 export const readableFieldRows = (
     input: unknown,
     {
         resolvePaths = false,
         homeSlug = null,
-    }: {resolvePaths?: boolean; homeSlug?: string | null} = {},
+        labels = {},
+    }: {
+        resolvePaths?: boolean
+        homeSlug?: string | null
+        labels?: Readonly<Record<string, string>>
+    } = {},
 ): {title: string; detail: string}[] => {
     if (!input || typeof input !== "object" || Array.isArray(input)) return []
     const rows: {title: string; detail: string}[] = []
@@ -97,7 +103,11 @@ export const readableFieldRows = (
         if (!readable) continue
         const detail =
             resolvePaths && PATH_KEYS.includes(field) ? displayPath(readable, homeSlug) : readable
-        rows.push({title: fieldLabel(field), detail: oneLine(detail)})
+        // Own keys only: an argument named `constructor` must not read Object.prototype's.
+        const title = Object.prototype.hasOwnProperty.call(labels, field)
+            ? labels[field]
+            : fieldLabel(field)
+        rows.push({title, detail: oneLine(detail)})
     }
     return rows
 }

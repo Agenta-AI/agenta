@@ -16,7 +16,7 @@ import {useEffect, useId, useMemo, useRef, useState} from "react"
 
 import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import {useDriveHomeSlug} from "@agenta/entity-ui/drive"
-import {useT} from "@agenta/i18n"
+import {textVersionAtom, useT} from "@agenta/i18n"
 import chatApprovalCardCatalog from "@agenta/i18n/catalogs/chat.approvalCard"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import {isOnScreen, isOverlayOpen, shortcutAria} from "@agenta/shared/utils"
@@ -26,6 +26,7 @@ import {useIsPhone} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {Button, Checkbox, CollapseCaret} from "@agenta/ui/ui"
 import {ShieldCheck} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
 
 import {useAgentDisplayName, useAgentDisplayNames} from "../hooks/useAgentDisplayName"
 import {useAlwaysAllowTool} from "../hooks/useAlwaysAllowTool"
@@ -158,9 +159,12 @@ export const ApprovalCard = ({
     const homeSlug = useDriveHomeSlug()
     // The server preview can land after the gate, so its arrival describes the gate again.
     const hasChangePreview = current?.changePreview !== undefined
+    // The language, and each catalog that finishes loading: the rows carry translated labels
+    // (such as "Volume"), so a change describes the gate again.
+    const textVersion = useAtomValue(textVersionAtom)
     const base = useMemo(
         () => (current ? describeApproval(current, undefined, homeSlug) : null),
-        [current?.approvalId, hasChangePreview, homeSlug],
+        [current?.approvalId, hasChangePreview, homeSlug, textVersion],
     )
     // The catalog answers late, so re-describe once it names the slug (#6349). Disabled on "".
     const sourceKey = base?.sourceKey ?? ""
@@ -176,7 +180,7 @@ export const ApprovalCard = ({
             current && (appName || agentName || driveNames)
                 ? describeApproval(current, appName, homeSlug, agentName, driveNames)
                 : base,
-        [current?.approvalId, appName, agentName, driveNames, homeSlug, base],
+        [current?.approvalId, appName, agentName, driveNames, homeSlug, base, textVersion],
     )
     // A batch answers as a whole, so the rows list the pending ACTIONS rather than one gate's
     // changes — this is what replaced the peek popover.
@@ -198,7 +202,7 @@ export const ApprovalCard = ({
         )
         return previews.every((one) => one.changes?.length) ? previews : null
         // Keyed on the ids and the preview arrivals: they are what change a batch's description.
-    }, [batched, batchKey, homeSlug])
+    }, [batched, batchKey, homeSlug, textVersion])
     // The drives the calls name, described again with their names once the lookup answers.
     const groupedDriveRefs = useMemo(
         () => [...new Set(groupedBase?.flatMap((one) => one.driveRefs ?? []))],
@@ -212,7 +216,7 @@ export const ApprovalCard = ({
                       describeApproval(approval, undefined, homeSlug, undefined, groupedDriveNames),
                   )
                 : groupedBase,
-        [groupedBase, groupedDriveNames],
+        [groupedBase, groupedDriveNames, textVersion],
     )
     // Each batch row that names an agent names its own agent, not the first call's.
     const batchRefs = useMemo(
@@ -229,7 +233,7 @@ export const ApprovalCard = ({
                   : changes
                     ? []
                     : (preview?.items ?? []),
-        [grouped, batched, approvals, homeSlug, preview, changes, batchAgentNames],
+        [grouped, batched, approvals, homeSlug, preview, changes, batchAgentNames, textVersion],
     )
 
     // "Saves as v{base + 1}", and the conflict state when a newer version landed after the base.
