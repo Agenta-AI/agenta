@@ -7,6 +7,7 @@
 export {useSelectionState, type UseSelectionStateResult} from "./useSelectionState"
 export {useRunAllShortcut, type UseRunAllShortcutParams} from "./useRunAllShortcut"
 export {useDefaultStoreAtomValue} from "./useDefaultStoreAtomValue"
+export {useScrollEdges} from "./useScrollEdges"
 export {useMediaQuery, useIsNarrowScreen, NARROW_SCREEN_QUERY} from "./useMediaQuery"
 export {
     useWindowMatch,

@@ -4,14 +4,13 @@ import {PalettePanel, type PaletteItem, type PaletteSection} from "@agenta/edito
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {
-    cn,
     Kbd,
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
 } from "@agenta/ui/ui"
-import {CaretDown, Robot, X} from "@phosphor-icons/react"
+import {CaretDown, X} from "@phosphor-icons/react"
 
 import {ComposerPopover} from "./ComposerPopover"
 import {useListMenu} from "./useListMenu"
@@ -46,9 +45,8 @@ export const agentPaletteItems = (agent: ComposerAgent): PaletteItem[] =>
     }))
 
 /**
- * The agent chip over the field. Empty: a dashed "Choose an agent". Chosen: the agent's tile (a
- * remove button whose icon turns into × on hover or focus), its name and a caret that open the
- * picker. On touch the tile is not a button: the name opens the picker and a trailing × removes.
+ * The chosen agent over the field, or nothing: the agent's tile (a remove button whose icon turns
+ * into × on hover or focus), its name and a caret that open the picker. On touch the tile is not a button: the name opens the picker and a trailing × removes.
  */
 export function ComposerAgentChip({
     agent,
@@ -84,74 +82,51 @@ export function ComposerAgentChip({
     }
     const list = useListMenu({sections, open, onPick: pick})
 
-    const chipBase =
-        "inline-flex h-6 min-w-0 items-center rounded-sm text-meta text-foreground"
-    const name = current ? (
-        <button
-            ref={triggerRef}
-            type="button"
-            onClick={() => setOpen(!open)}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            aria-label={t("chat.chatComposer.changeAgent", {name: current.name})}
-            className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent pl-1.5 pr-1.5 font-medium text-inherit focus-ring"
-        >
-            <span className="truncate">{current.name}</span>
-            {touch ? null : <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />}
-        </button>
-    ) : (
-        <button
-            ref={triggerRef}
-            type="button"
-            onClick={() => setOpen(!open)}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            className={cn(
-                chipBase,
-                "cursor-pointer gap-1 border border-dashed border-border bg-transparent px-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-ring",
-            )}
-        >
-            <Robot className="size-3" aria-hidden />
-            {t("chat.chatComposer.chooseAgent")}
-        </button>
-    )
+    // No chip until an agent is chosen; the `/` list picks one.
+    if (!current) return null
 
     return (
         <div className="flex px-2 pt-2">
-            {current ? (
-                <span className={cn(chipBase, "max-w-full bg-secondary pl-1")}>
-                    {touch ? (
-                        <span className="flex size-4 shrink-0">{agent.renderMark(current.id, 16)}</span>
-                    ) : (
-                        <RemoveTile
-                            mark={agent.renderMark(current.id, 16)}
-                            label={t("chat.chatComposer.removeAgent")}
-                            tip={t("chat.chatComposer.removeAgentTip")}
-                            onRemove={agent.onRemove}
-                        />
-                    )}
-                    {name}
-                    {touch ? (
-                        <button
-                            type="button"
-                            onClick={agent.onRemove}
-                            aria-label={t("chat.chatComposer.removeAgent")}
-                            className="relative mr-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-2.5 after:content-['']"
-                        >
-                            <X size={12} aria-hidden />
-                        </button>
-                    ) : null}
-                </span>
-            ) : (
-                name
-            )}
+            <span className="inline-flex h-6 min-w-0 max-w-full items-center rounded-sm bg-secondary pl-1 text-meta text-foreground">
+                {touch ? (
+                    <span className="flex size-4 shrink-0">{agent.renderMark(current.id, 16)}</span>
+                ) : (
+                    <RemoveTile
+                        mark={agent.renderMark(current.id, 16)}
+                        label={t("chat.chatComposer.removeAgent")}
+                        tip={t("chat.chatComposer.removeAgentTip")}
+                        onRemove={agent.onRemove}
+                    />
+                )}
+                <button
+                    ref={triggerRef}
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    aria-haspopup="listbox"
+                    aria-expanded={open}
+                    aria-label={t("chat.chatComposer.changeAgent", {name: current.name})}
+                    className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent pl-1.5 pr-1.5 font-medium text-inherit focus-ring"
+                >
+                    <span className="truncate">{current.name}</span>
+                    {touch ? null : <CaretDown aria-hidden className="ag-caret size-3 shrink-0" />}
+                </button>
+                {touch ? (
+                    <button
+                        type="button"
+                        onClick={agent.onRemove}
+                        aria-label={t("chat.chatComposer.removeAgent")}
+                        className="relative mr-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-2.5 after:content-['']"
+                    >
+                        <X size={12} aria-hidden />
+                    </button>
+                ) : null}
+            </span>
             <ComposerPopover
                 open={open}
                 onOpenChange={setOpen}
                 anchorRef={anchorRef}
                 triggerRef={triggerRef}
                 compact={compact}
-                instant
                 title={t("chat.chatComposer.agents")}
                 focusList={() => listRef.current?.focus()}
             >

@@ -534,6 +534,38 @@
     animation: ag-level 1.2s ease-in-out infinite;
 }
 
+/* A long list: edge fades only where more rows hide; the top fade starts under a sticky label. */
+.ag-scroll-fade {
+    --ag-fade-label: 28px;
+    scroll-padding-top: var(--ag-fade-label);
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+
+.ag-scroll-fade[data-fade="bottom"] {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+.ag-scroll-fade[data-fade="top"] {
+    mask-image: linear-gradient(
+        to bottom,
+        #000 var(--ag-fade-label),
+        transparent var(--ag-fade-label),
+        #000 calc(var(--ag-fade-label) + 20px)
+    );
+}
+
+.ag-scroll-fade[data-fade="both"] {
+    mask-image: linear-gradient(
+        to bottom,
+        #000 var(--ag-fade-label),
+        transparent var(--ag-fade-label),
+        #000 calc(var(--ag-fade-label) + 20px),
+        #000 calc(100% - 24px),
+        transparent
+    );
+}
+
 /* The composer shell (FORM-03): a 1px edge that darkens to 28% ink on focus, then a 3px 5% halo. */
 .ag-composer-shell {
     border: 1px solid var(--border);

@@ -31,9 +31,9 @@ const draw = (agent: ComposerAgent, {touch = false} = {}) => {
 }
 
 describe("the agent chip", () => {
-    it("asks for an agent when none is chosen", () => {
+    it("draws nothing until an agent is chosen", () => {
         draw(agentWith(null))
-        expect(screen.getByRole("button", {name: "Choose an agent"})).toBeTruthy()
+        expect(screen.queryByRole("button")).toBeNull()
     })
 
     it("names the chosen agent and removes it from its tile", () => {
@@ -57,13 +57,13 @@ describe("the agent chip", () => {
         expect(agent.onChange).toHaveBeenCalledWith("a2")
     })
 
-    it("shows each agent's own mark and description, and opens with no motion", async () => {
-        draw(agentWith(null))
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Choose an agent"})))
+    it("shows each agent's own mark and description, and opens with the menu motion", async () => {
+        draw(agentWith("a2"))
+        await act(async () => fireEvent.click(screen.getByRole("button", {name: /Change the agent/})))
         const [first] = screen.getAllByRole("option")
         expect(first.textContent).toContain("Sorts new tickets")
         expect(first.querySelector('[data-mark="a1"]')).not.toBeNull()
-        expect(document.querySelector(".ag-overlay-motion")).toBeNull()
+        expect(document.querySelector(".ag-overlay-motion")).not.toBeNull()
     })
 
     it("picks with the keyboard", async () => {
