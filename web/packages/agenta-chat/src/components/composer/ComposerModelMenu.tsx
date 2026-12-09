@@ -8,7 +8,7 @@ import {
     type ProviderGroup,
     type ProviderOption,
 } from "@agenta/ui/select-llm-provider"
-import {CaretDown, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {CaretDown, Plus} from "@phosphor-icons/react"
 
 import {ComposerPopover} from "./ComposerPopover"
 import {useListMenu} from "./useListMenu"
@@ -27,7 +27,10 @@ export interface ComposerModel {
 
 const rowKey = (option: ProviderOption) => option.key ?? option.value
 
-/** The model button left of Send and its menu: search, one group per provider, Add a model provider. */
+/**
+ * The model button left of Send and its menu: no search box (typing filters the rows), a group
+ * label only with two or more providers, then Add a model provider as an action under the list.
+ */
 export function ComposerModelMenu({
     model,
     open,
@@ -47,9 +50,9 @@ export function ComposerModelMenu({
 }) {
     const t = useT(chatChatComposerCatalog)
     const triggerRef = useRef<HTMLButtonElement>(null)
-    const searchRef = useRef<HTMLInputElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
     const {groups, selectedKey, value, onPick, onAddProvider} = model
+    const noDescription = t("chat.chatComposer.noDescription")
 
     const {sections, byKey, current} = useMemo(() => {
         const isCurrent = (option: ProviderOption) =>
@@ -61,22 +64,17 @@ export function ComposerModelMenu({
             const Logo = getProviderIcon(iconKey)
             return {
                 key: group.key ?? group.label ?? String(index),
-                title: group.label ?? "",
+                title: groups.length > 1 ? (group.label ?? "") : "",
                 items: group.options.map((option) => {
                     byKey.set(rowKey(option), option)
                     const here = isCurrent(option)
                     if (here) current = {label: option.label, iconKey}
-                    // The catalog's tagline first; else a second line only when it says more than the group title.
-                    const caption =
-                        option.tagline ??
-                        option.description ??
-                        option.hint ??
-                        option.searchCaption ??
-                        option.caption
+                    // Every row has two lines and a logo tile; a model with no tagline says so.
                     return {
                         key: rowKey(option),
                         label: option.label,
-                        description: caption && caption !== group.label ? caption : undefined,
+                        meta: option.hint,
+                        description: option.tagline ?? noDescription,
                         detail: option.description,
                         icon: Logo ? <Logo className="size-3.5" /> : null,
                         current: here,
@@ -86,14 +84,14 @@ export function ComposerModelMenu({
             }
         })
         return {sections, byKey, current: current as {label: string; iconKey: string} | null}
-    }, [groups, selectedKey, value])
+    }, [groups, noDescription, selectedKey, value])
 
     const pick = (item: PaletteItem) => {
         const option = byKey.get(item.key)
         if (option) onPick(option.value, option)
         onOpenChange(false)
     }
-    const list = useListMenu({sections, open, onPick: pick})
+    const list = useListMenu({sections, open, onPick: pick, typeToFilter: true})
     const label = current?.label ?? value ?? ""
     const ButtonLogo = current ? getProviderIcon(current.iconKey) : null
 
@@ -123,8 +121,7 @@ export function ComposerModelMenu({
                 triggerRef={triggerRef}
                 compact={compact}
                 title={t("chat.chatComposer.models")}
-                // A touch keyboard would cover the list: the list takes focus, not the search.
-                focusList={() => (touch ? listRef.current : searchRef.current)?.focus()}
+                focusList={() => listRef.current?.focus()}
             >
                 <PalettePanel
                     bare
@@ -144,28 +141,11 @@ export function ComposerModelMenu({
                     listRef={listRef}
                     onListKeyDown={list.onKeyDown}
                     top={
-                        // The icon sits in a row tile's 24px box, so search text lines up with the names.
-                        <label className="flex h-9 shrink-0 items-center gap-2.5 px-2 text-muted-foreground">
-                            <span className="flex size-6 shrink-0 items-center justify-center">
-                                <MagnifyingGlass className="size-4" aria-hidden />
-                            </span>
-                            <input
-                                ref={searchRef}
-                                value={list.query}
-                                onChange={(event) => list.setQuery(event.target.value)}
-                                onKeyDown={list.onKeyDown}
-                                placeholder={t("chat.chatComposer.searchModels")}
-                                role="combobox"
-                                aria-expanded
-                                aria-controls={list.listId}
-                                aria-activedescendant={
-                                    list.visible.some((section) => section.items.length > 0)
-                                        ? list.optionId(list.activeIndex)
-                                        : undefined
-                                }
-                                className="min-w-0 flex-1 border-0 bg-transparent p-0 text-label text-foreground outline-none placeholder:text-muted-foreground"
-                            />
-                        </label>
+                        list.query ? (
+                            <div className="flex h-8 shrink-0 items-center px-2 text-meta text-muted-foreground">
+                                {t("chat.chatComposer.filtering", {query: list.query})}
+                            </div>
+                        ) : undefined
                     }
                     bottom={
                         onAddProvider ? (
@@ -175,10 +155,11 @@ export function ComposerModelMenu({
                                     onOpenChange(false)
                                     onAddProvider()
                                 }}
-                                className="ag-menu-row flex min-h-9 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-label font-medium text-foreground hover:bg-accent focus-ring"
+                                // An action under the list, not a choice: one muted line, a bare icon.
+                                className="flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-label text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
                             >
-                                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                                    <Plus size={14} aria-hidden />
+                                <span className="mx-1 flex size-4 shrink-0 items-center justify-center">
+                                    <Plus size={16} aria-hidden />
                                 </span>
                                 {t("chat.chatComposer.addProvider")}
                             </button>

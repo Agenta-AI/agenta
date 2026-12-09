@@ -8,17 +8,20 @@ import {
 } from "@agenta/editor/palette"
 
 /**
- * A list opened from a button (the model menu, the agent picker): its search, its highlight and
+ * A list opened from a button (the model menu, the agent picker): its filter, its highlight and
  * its keys. Arrows wrap at both ends, Enter picks, Home and End jump. It opens on the current row.
+ * With `typeToFilter` the list has no search box: typing on the list filters it, Backspace undoes.
  */
 export function useListMenu({
     sections,
     open,
     onPick,
+    typeToFilter = false,
 }: {
     sections: PaletteSection[]
     open: boolean
     onPick: (item: PaletteItem) => void
+    typeToFilter?: boolean
 }) {
     const [query, setQuery] = useState("")
     const visible = useMemo(() => filterSections(sections, query), [sections, query])
@@ -44,6 +47,18 @@ export function useListMenu({
 
     const onKeyDown = useCallback(
         (event: KeyboardEvent<HTMLElement>) => {
+            if (typeToFilter && !event.ctrlKey && !event.metaKey && !event.altKey) {
+                if (event.key.length === 1 && !(event.key === " " && !query)) {
+                    event.preventDefault()
+                    setQuery((current) => current + event.key)
+                    return
+                }
+                if (event.key === "Backspace" && query) {
+                    event.preventDefault()
+                    setQuery((current) => current.slice(0, -1))
+                    return
+                }
+            }
             if (!items.length) return
             const last = items.length - 1
             const move: Record<string, (i: number) => number> = {
@@ -63,7 +78,7 @@ export function useListMenu({
                 if (item) onPick(item)
             }
         },
-        [activeIndex, items, onPick],
+        [activeIndex, items, onPick, query, typeToFilter],
     )
 
     return {query, setQuery, visible, activeIndex, setActiveIndex, onKeyDown, listId, optionId}

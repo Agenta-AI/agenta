@@ -26,7 +26,7 @@
     "removeAgentTip": "Agent entfernen",
     "removeFile": "{{name}} entfernen",
     "retry": "Erneut versuchen",
-    "searchModels": "Modelle suchen",
+    "filtering": "Filter: {{query}}",
     "tryAgain": "Erneut versuchen",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "uploadFiles": "Dateien hochladen",

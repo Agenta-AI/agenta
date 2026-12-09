@@ -26,7 +26,7 @@
     "removeAgentTip": "Quitar agente",
     "removeFile": "Quitar {{name}}",
     "retry": "Reintentar",
-    "searchModels": "Buscar modelos",
+    "filtering": "Filtrando: {{query}}",
     "tryAgain": "Intentar de nuevo",
     "uploadFailed": "Error al subir",
     "uploadFiles": "Subir archivos",
