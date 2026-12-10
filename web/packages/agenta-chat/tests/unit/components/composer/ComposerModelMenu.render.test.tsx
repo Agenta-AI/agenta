@@ -146,6 +146,18 @@ describe("the model menu", () => {
         expect(active()).toContain("GPT-5.5")
     })
 
+    it("moves the highlight with the pointer and returns it to the chosen model on leaving", async () => {
+        await openMenu(modelWith())
+        const list = screen.getByRole("listbox")
+        const active = () =>
+            screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true")
+                ?.textContent
+        await act(async () => fireEvent.mouseMove(screen.getByRole("option", {name: /GPT-5\.5/})))
+        expect(active()).toContain("GPT-5.5")
+        await act(async () => fireEvent.pointerLeave(list))
+        expect(active()).toContain("Sonnet 5.5")
+    })
+
     it("keeps Add a model provider out of the options", async () => {
         await openMenu(modelWith())
         expect(

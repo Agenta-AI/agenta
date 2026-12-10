@@ -46,6 +46,8 @@ export interface PalettePanelProps {
     /** The list takes keyboard focus itself (opened from a button rather than typed in the field). */
     listRef?: RefObject<HTMLDivElement | null>
     onListKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+    /** The pointer left the list (the model menu returns the fill to the chosen model). */
+    onListLeave?: () => void
     className?: string
 }
 
@@ -70,6 +72,7 @@ export function PalettePanel({
     bottom,
     listRef,
     onListKeyDown,
+    onListLeave,
     className,
 }: PalettePanelProps) {
     const t = useT(uiChatInputCatalog)
@@ -120,6 +123,7 @@ export function PalettePanel({
                 tabIndex={focusable ? 0 : undefined}
                 aria-activedescendant={focusable && !isEmpty ? optionId(activeIndex) : undefined}
                 onKeyDown={onListKeyDown}
+                onPointerLeave={onListLeave}
                 className={cn(
                     "ag-list-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
                     // The sticky label's height: the top fade and the scroll padding start under it.
