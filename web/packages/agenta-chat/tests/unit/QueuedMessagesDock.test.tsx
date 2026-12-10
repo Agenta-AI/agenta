@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import {renderToStaticMarkup} from "react-dom/server"
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {renderToStaticMarkup} from "react-dom/server"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 afterEach(cleanup)
@@ -72,7 +72,7 @@ it("offers Remove on a just-sent row and edits an unsaved edit, not the saved te
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({id: "input-2", text: "my edit"}))
 })
 
-it("holds Send Now while another message is being sent, and marks the one on its way", () => {
+it("holds Send now while another message is being sent, and marks the one on its way", () => {
     const sendNow = vi.fn()
     render(
         <QueuedMessagesDock
@@ -86,7 +86,7 @@ it("holds Send Now while another message is being sent, and marks the one on its
         />,
     )
     const sending = screen.getByRole("button", {name: "Sending"}) as HTMLButtonElement
-    const waiting = screen.getByRole("button", {name: "Send Now"}) as HTMLButtonElement
+    const waiting = screen.getByRole("button", {name: "Send now"}) as HTMLButtonElement
     expect(sending.disabled).toBe(true)
     expect(waiting.disabled).toBe(true)
     expect(waiting.title).toBe("Another message is being sent first")
@@ -117,7 +117,7 @@ it("shows a child update as a read-only notice that names the child session", ()
     // The model-facing text never shows, and the row offers remove only.
     expect(screen.queryByText(/Update from child session c2f1/)).toBeNull()
     expect(screen.queryByRole("button", {name: "Edit queued message"})).toBeNull()
-    expect(screen.queryByRole("button", {name: "Send Now"})).toBeNull()
+    expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
     fireEvent.click(screen.getByRole("button", {name: "Remove queued message"}))
     expect(remove).toHaveBeenCalledWith("update-1")
 })
@@ -150,6 +150,24 @@ it("labels a child update without a structured part, and keeps another server ki
     expect(screen.queryByText("model text")).toBeNull()
     expect(screen.getByText("a reminder")).toBeTruthy()
     expect(screen.queryByRole("button", {name: "Edit queued message"})).toBeNull()
-    expect(screen.queryByRole("button", {name: "Send Now"})).toBeNull()
+    expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
     expect(screen.getAllByRole("button", {name: "Remove queued message"})).toHaveLength(2)
+})
+
+describe("the queued row being edited", () => {
+    it("shows only Cancel: no Send now, no Remove", () => {
+        render(
+            <QueuedMessagesDock
+                queued={[{id: "q1", text: "Draft the summary", source: "server"}]}
+                onRemove={vi.fn()}
+                onSendNow={vi.fn()}
+                onEdit={vi.fn()}
+                onCancelEdit={vi.fn()}
+                editingId="q1"
+            />,
+        )
+        expect(screen.getByRole("button", {name: "Cancel"})).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
+        expect(screen.queryByRole("button", {name: /Remove/})).toBeNull()
+    })
 })

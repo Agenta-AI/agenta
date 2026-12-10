@@ -12,6 +12,8 @@
     "noMatchFor": "Aucun résultat pour « {{query}} »",
     "pasteBlocked": "Collage bloqué. Cela dépasserait la limite de {{max}} caractères de {{over}} caractères ({{total}} au total). Réduisez le contenu collé et réessayez.",
     "pastingLarge": "Collage d’un contenu volumineux…",
+    "queue": "Mettre en file",
+    "queueHint": "Envoyé à la fin de ce tour",
     "select": "sélectionner",
     "send": "Envoyer",
     "sending": "Envoi en cours",

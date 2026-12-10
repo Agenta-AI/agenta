@@ -1,7 +1,7 @@
 {
-    "addProviderKey": "添加你的模型供应商密钥以运行此 Agent。",
+    "addProviderKey": "此项目中还没有提供商密钥。",
     "attachment": "附件",
     "connectModelPlaceholder": "连接模型后即可开始对话…",
     "removeOneToAdd": "请移除一个再添加（最多 {{count}} 个）",
-    "setUpProviders": "设置模型供应商"
+    "setUpProviders": "设置提供商"
 }

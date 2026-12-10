@@ -178,7 +178,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             stopping,
             onStop,
             busyActions,
-            maxHeightClassName = "max-h-40",
+            maxHeightClassName = "max-h-50",
             sendDisabledReason,
             submitOnEnter = true,
             onChange,

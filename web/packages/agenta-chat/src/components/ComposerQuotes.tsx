@@ -6,7 +6,8 @@ import {
     truncateQuoteText,
     type Quote,
 } from "@agenta/shared/quotes"
-import {X} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Warning, X} from "@phosphor-icons/react"
 
 interface ComposerQuotesProps {
     quotes: Quote[]
@@ -55,10 +56,12 @@ const QuoteBlock = ({
     const text = (
         <span className="flex min-w-0 flex-1 flex-col">
             {source || quote.stale ? (
-                <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
                     {source ? <span className="truncate">{source}</span> : null}
                     {quote.stale ? (
-                        <span className="shrink-0 text-warning">
+                        // Muted, not red: the quote still sends (quote-many).
+                        <span className="flex shrink-0 items-center gap-1">
+                            <Warning size={12} aria-hidden />
                             {t("chat.composerQuotes.changed")}
                         </span>
                     ) : null}
@@ -85,14 +88,16 @@ const QuoteBlock = ({
             ) : (
                 text
             )}
-            <button
-                type="button"
-                onClick={onRemove}
-                aria-label={t("chat.composerQuotes.removeQuote")}
-                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
-            >
-                <X size={12} aria-hidden />
-            </button>
+            <SimpleTooltip title={t("chat.composerQuotes.removeQuote")}>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    aria-label={t("chat.composerQuotes.removeQuote")}
+                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
+                >
+                    <X size={12} aria-hidden />
+                </button>
+            </SimpleTooltip>
         </div>
     )
 }

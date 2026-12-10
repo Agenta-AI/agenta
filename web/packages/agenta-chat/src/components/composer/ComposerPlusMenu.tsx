@@ -167,7 +167,8 @@ export function ComposerPlusMenu({
                 <span className="truncate text-label font-medium text-foreground">{row.label}</span>
                 <span className="truncate text-meta text-muted-foreground">{row.description}</span>
             </span>
-            {row.keys && keyHints ? <Kbd>{row.keys}</Kbd> : null}
+            {/* An off row names no key (uploads-off). */}
+            {row.keys && keyHints && !row.disabled ? <Kbd>{row.keys}</Kbd> : null}
         </>
     )
     const rowClass =

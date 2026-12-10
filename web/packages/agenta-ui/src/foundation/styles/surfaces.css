@@ -513,6 +513,16 @@
     }
 }
 
+/* The drop layer fades in fast (drop). */
+.ag-drop {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ag-drop {
+        animation: none;
+    }
+}
+
 .ag-tip-fade[data-state$="open"] {
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
 }

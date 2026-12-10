@@ -12,6 +12,8 @@
     "noMatchFor": "没有与“{{query}}”匹配的内容",
     "pasteBlocked": "粘贴已被阻止。这会超出 {{max}} 个字符的上限 {{over}} 个字符（共 {{total}} 个）。请减少粘贴的内容后重试。",
     "pastingLarge": "正在粘贴大段内容…",
+    "queue": "加入队列",
+    "queueHint": "本轮结束后发送",
     "select": "选择",
     "send": "发送",
     "sending": "正在发送",

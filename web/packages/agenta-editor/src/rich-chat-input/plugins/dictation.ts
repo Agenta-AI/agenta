@@ -21,7 +21,7 @@ import {
  * the recogniser settles, which is most of the signal — italics or a heavier fade on a run this
  * long reads as emphasis and costs legibility. Opacity alone also needs no colour token, so it
  * holds in either theme, and leaves nothing behind once the words are committed. */
-export const INTERIM_STYLE = "opacity: 0.65;"
+export const INTERIM_STYLE = "color: var(--muted-foreground);"
 
 /**
  * Visually inert, and load-bearing: Lexical merges adjacent text nodes that share a format and

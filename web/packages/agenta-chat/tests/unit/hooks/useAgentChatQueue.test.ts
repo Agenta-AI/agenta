@@ -526,7 +526,7 @@ describe("useAgentChatQueue", () => {
         expect(result.current.pendingSendRows).toEqual([])
     })
 
-    it("moves a Send Now row into the transcript at once, and back with an error on failure", async () => {
+    it("moves a Send now row into the transcript at once, and back with an error on failure", async () => {
         let finish!: (result: {
             outcome: "applied" | "failed"
             settledSeq: number
@@ -714,8 +714,8 @@ describe("useAgentChatQueue", () => {
     })
 })
 
-describe("Send Now over a stop that is still pending", () => {
-    it("says another message goes first when the server refuses a second Send Now", async () => {
+describe("Send now over a stop that is still pending", () => {
+    it("says another message goes first when the server refuses a second Send now", async () => {
         const server: ServerQueueAdapter = {
             busy: true,
             queued: [{id: "input-2", text: "second", source: "server"}],
@@ -736,7 +736,7 @@ describe("Send Now over a stop that is still pending", () => {
         )
     })
 
-    it("reports a pending Send Now until the server stops listing it, from any tab", async () => {
+    it("reports a pending Send now until the server stops listing it, from any tab", async () => {
         const server: ServerQueueAdapter = {
             busy: true,
             queued: [

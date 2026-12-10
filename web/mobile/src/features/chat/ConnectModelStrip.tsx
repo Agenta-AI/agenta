@@ -7,7 +7,7 @@ import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import {Button} from "@agenta/ui/ui"
 import {ViewDrawerHost} from "@agenta/ui/view-stack"
-import {LockSimpleIcon} from "@phosphor-icons/react"
+import {Info} from "@phosphor-icons/react"
 
 /** "Add a provider or subscription" in a drawer; a picked provider's form takes its place. */
 const ADD_PROVIDER_REQUEST = {view: providerAddView, params: {}, target: {kind: "project"}} as const
@@ -29,12 +29,18 @@ export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateA
     return (
         <>
             <RevealCollapse open={gateActive}>
-                <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-solid border-warning/30 bg-warning/10 px-3 py-2">
-                    <span className="flex min-w-0 items-center gap-2 text-label text-warning">
-                        <LockSimpleIcon className="size-3.5 shrink-0" />
+                {/* The neutral setup banner (provider-gate): secondary fill, a muted info icon. */}
+                <div className="mb-2 flex min-h-9 items-center justify-between gap-3 rounded-lg bg-secondary py-1.5 pl-3 pr-1.5">
+                    <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
+                        <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
                         <span className="truncate">{t("chat.mobileComposer.addProviderKey")}</span>
                     </span>
-                    <Button size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => setOpen(true)}
+                    >
                         {t("chat.mobileComposer.setUpProviders")}
                     </Button>
                 </div>

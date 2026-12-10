@@ -1,7 +1,7 @@
 {
-    "addProviderKey": "Fügen Sie Ihren Modellanbieter-Schlüssel hinzu, um diesen Agent auszuführen.",
+    "addProviderKey": "In diesem Projekt gibt es noch keinen Anbieterschlüssel.",
     "attachment": "Anhang",
     "connectModelPlaceholder": "Verbinden Sie ein Modell, um den Chat zu starten …",
     "removeOneToAdd": "Entfernen Sie eine Datei, um eine weitere hinzuzufügen (maximal {{count}})",
-    "setUpProviders": "Modellanbieter einrichten"
+    "setUpProviders": "Anbieter einrichten"
 }

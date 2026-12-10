@@ -1,7 +1,7 @@
 {
-    "addProviderKey": "Add your model provider key to run this agent.",
+    "addProviderKey": "No provider key in this project yet.",
     "attachment": "Attachment",
     "connectModelPlaceholder": "Connect a model to start chatting…",
     "removeOneToAdd": "Remove one to add another ({{count}} max)",
-    "setUpProviders": "Set up model providers"
+    "setUpProviders": "Set up providers"
 }

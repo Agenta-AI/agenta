@@ -1,7 +1,7 @@
 {
-    "addProviderKey": "Ajoutez la clé de votre fournisseur de modèles pour exécuter cet agent.",
+    "addProviderKey": "Aucune clé de fournisseur dans ce projet pour l’instant.",
     "attachment": "Pièce jointe",
     "connectModelPlaceholder": "Connectez un modèle pour commencer à discuter…",
     "removeOneToAdd": "Retirez-en un pour en ajouter un autre ({{count}} maximum)",
-    "setUpProviders": "Configurer les fournisseurs de modèles"
+    "setUpProviders": "Configurer les fournisseurs"
 }

@@ -192,7 +192,8 @@ const Row = ({
                         : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"
                 }`}
             >
-                {sendNow && message.source === "server" ? (
+                {/* The row being edited shows only Cancel (queued-editing). */}
+                {sendNow && message.source === "server" && !editing ? (
                     <Button
                         size="xs"
                         variant="ghost"
@@ -224,6 +225,7 @@ const Row = ({
                         size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.queuedMessagesDock.editQueued")}
+                        disabled={!!message.saving}
                         className="text-muted-foreground hover:text-foreground"
                         // A failed edit comes back, not the text it would have replaced.
                         onClick={() =>
@@ -243,7 +245,7 @@ const Row = ({
                     </Button>
                 ) : null}
                 {/* A local row has started, unless it is a just-sent one marked removable. */}
-                {(message.removable ?? message.source !== "local") ? (
+                {!editing && (message.removable ?? message.source !== "local") ? (
                     <Button
                         size="icon-xs"
                         variant="ghost"
@@ -319,7 +321,7 @@ const QueuedMessagesDock = ({
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
-        <div className={`${CARD_SURFACE} ${className}`}>
+        <div className={`${CARD_SURFACE} ag-enter ${className}`}>
             {/* px-3 so the icon starts on the same 13px line as the row text below it and the
                 composer's own text — the card reads as one left edge, not three. */}
             <div className="flex items-center gap-2 px-3 py-1.5">
