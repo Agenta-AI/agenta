@@ -182,3 +182,24 @@ describe("the queued row being edited", () => {
         expect(screen.queryByRole("button", {name: /Remove/})).toBeNull()
     })
 })
+
+describe("the queue's hover fill", () => {
+    it("glides to the row under the pointer, as the menus, and leaves with it", () => {
+        render(
+            <QueuedMessagesDock
+                queued={[
+                    {id: "a", text: "first", source: "server"},
+                    {id: "b", text: "second", source: "server"},
+                ]}
+                onRemove={vi.fn()}
+                touch={false}
+            />,
+        )
+        expect(document.querySelector('[data-slot="menu-glide"]')).toBeTruthy()
+        const row = screen.getByText("second").closest(".ag-menu-row") as HTMLElement
+        fireEvent.mouseMove(row)
+        expect(row.hasAttribute("data-glide-active")).toBe(true)
+        fireEvent.mouseLeave(row.parentElement!)
+        expect(row.hasAttribute("data-glide-active")).toBe(false)
+    })
+})
