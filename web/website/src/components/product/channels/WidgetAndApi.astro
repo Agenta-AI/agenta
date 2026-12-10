@@ -1,0 +1,162 @@
+---
+// S3 "Widget and API": value and simplicity for embedding an agent in a website or
+// building custom AI apps on top of Agenta's Managed AI agents runtime.
+import Badge from "../../Badge.astro";
+import { DOCS, SHIPPED_APPS } from "../../../lib/productChannels";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+---
+
+<section class="nsec pc-white" data-screen-label="Widget and API">
+  <header class="nhd">
+    <Badge>Widget and API</Badge>
+    <h2>Add complex agents to your app without building the backend</h2>
+    <p class="pp-sub">
+      Drop a chat widget into your website, or connect your frontend through the API. Agenta's
+      managed agents handle sessions, tools, sandboxes, and scaling underneath.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Add an agent to your website or portal in minutes</b>
+        <p>
+          Put a branded chat widget inside your help center, client portal, or internal tool.
+          Visitors need no Agenta account, signed-in users keep their history across devices, and
+          the agent sees which page they are viewing.
+        </p>
+        <a class="pp-more" href={DOCS.embed} target="_blank" rel="noopener">
+          Read embed docs <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Your portal</h3>
+            <span class="fg-pill">Billing page</span>
+          </div>
+          <div class="fg-card col">
+            <div class="fg-h">
+              <span class="fg-ic sq" set:html={icon("widget", 15)} />
+              <b>Support chat</b>
+            </div>
+            <div class="pc-talk">
+              <p class="fg-say">Can I move our renewal date to the 1st?</p>
+              <p class="fg-reply">
+                I can move your business plan renewal to the 1st of next month.
+              </p>
+            </div>
+            <div class="fg-act pc-act2">
+              <span class="pc-need">
+                <span class="fg-lbl">Needs approval</span>
+                <b>Update billing date</b>
+              </span>
+              <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Build custom AI products on one simple API</b>
+        <p>
+          Ship a custom chat UI, in-app copilot, or backend workflow without building an agent
+          runtime. Conversations pick up where users left off, stream live into your UI, and pause
+          when a person needs to approve an action.
+        </p>
+        <a class="pp-more" href={DOCS.apiInvoke} target="_blank" rel="noopener">
+          Read API docs <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg pc-col">
+          <div class="fg-flow sm">
+            <div class="fg-card"><b>Your app</b><span>Chat UI or backend</span></div>
+            <div class="fg-card"><b>Agenta API</b><span>One endpoint</span></div>
+          </div>
+          <div class="fg-card lift">
+            <code class="fg-code pc-api-code">POST /services/agent/v0/invoke</code>
+            <div class="fg-rows">
+              <div class="fg-row"><b>Streams live answers</b><span class="fg-end">To any UI</span></div>
+              <div class="fg-row"><b>Keeps conversation memory</b><span class="fg-end">Across visits</span></div>
+              <div class="fg-row"><b>Pauses for user approvals</b><span class="fg-end">In your app</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Managed agents handle everything underneath</b>
+        <p>
+          Your team builds the product experience instead of agent plumbing. Every widget chat and
+          API call runs on Agenta's managed runtime: isolated sandboxes, persistent volumes, 1,000+
+          connected apps, permissions, and full run traces.
+        </p>
+        <a class="pp-more" href="/product/managed-ai-agents">
+          Explore Managed AI agents <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Managed by Agenta</h3>
+            <span class="fg-lbl">Included on every run</span>
+          </div>
+          <div class="fg-card">
+            <div class="fg-rows">
+              <div class="fg-row">
+                <span class="fg-ic sq" set:html={icon("sandbox", 15)} />
+                <div><b>Isolated sandboxes</b><span>Wake on demand, sleep when idle</span></div>
+              </div>
+              <div class="fg-row">
+                <span class="fg-ic sq" set:html={icon("volumes", 15)} />
+                <div><b>Persistent volumes</b><span>Files stay intact across sessions</span></div>
+              </div>
+              <div class="fg-row">
+                <span class="fg-ic sq" set:html={icon("apps", 15)} />
+                <div><b>1,000+ apps and MCPs</b><span>Secrets stay off the client</span></div>
+              </div>
+              <div class="fg-row">
+                <span class="fg-ic sq" set:html={icon("trace", 15)} />
+                <div><b>Full run traces</b><span>Every step and cost recorded</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>One agent behind every app you ship</b>
+        <p>
+          Launch customer support copilots, client portals, and internal request desks on the same
+          foundation. Improve instructions or switch models once in Agenta, and every live app
+          updates together.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Apps built on Agenta</b></div>
+          <div class="fg-rows">
+            {
+              SHIPPED_APPS.map((a) => (
+                <div class="fg-row">
+                  <div><b>{a.title}</b><span>{a.sub}</span></div>
+                  <span class="fg-pill fg-end">{a.kind}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

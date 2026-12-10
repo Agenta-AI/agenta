@@ -1,0 +1,94 @@
+---
+// S5 "Setup and hosting": side-by-side contrast (Hosted on Cloud vs Your brand) and
+// MIT open-source self-hosting.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { DOCS } from "../../../lib/productChannels";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+---
+
+<section class="nsec pc-white" data-screen-label="Setup and hosting">
+  <header class="nhd">
+    <Badge>Setup and hosting</Badge>
+    <h2>Connect in a minute, or run under your brand</h2>
+    <p class="pp-sub">
+      Start fast with hosted bots on Agenta Cloud, or connect custom bots and numbers so clients
+      see your name, logo, and domain.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Fast start on Cloud, or white-labeled for clients</b>
+        <p>
+          Connect the hosted Slack app or Telegram bot on Cloud in under a minute. When you build
+          for clients, attach a custom Slack app, Telegram bot, Teams bot, Discord bot, or WhatsApp
+          Business number under your brand.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h"><h3>How you connect</h3></div>
+          <div class="pc-contrast">
+            <div class="fg-card quiet">
+              <b>Hosted on Cloud</b>
+              <div class="pc-logos-row">
+                <span class="pc-logo-chip" title="Slack"><Mark name="slack" size={16} /></span>
+                <span class="pc-logo-chip" title="Telegram"><Mark name="telegram" size={16} /></span>
+              </div>
+              <span class="pc-contrast-foot">Ready in one click</span>
+            </div>
+            <div class="fg-card lift">
+              <b>Your brand</b>
+              <div class="pc-logos-row">
+                <span class="pc-logo-chip" title="Slack"><Mark name="slack" size={16} /></span>
+                <span class="pc-logo-chip" title="Telegram"><Mark name="telegram" size={16} /></span>
+                <span class="pc-logo-chip" title="Microsoft Teams"><Mark name="teams" size={16} /></span>
+                <span class="pc-logo-chip" title="WhatsApp"><Mark name="whatsapp" size={16} /></span>
+                <span class="pc-logo-chip" title="Discord"><Mark name="discord" size={16} /></span>
+                <span class="pc-logo-chip" title="Website widget" set:html={icon("widget", 15)} />
+              </div>
+              <span class="pc-contrast-foot">Your name, logo, and domain</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Cloud or self-hosted under MIT</b>
+        <p>
+          Every channel, the website widget, and the API ship in Agenta's MIT open-source codebase.
+          Self-host with Docker Compose or Kubernetes and run everything on your servers.
+        </p>
+        <a class="pp-more" href="/product/self-host">
+          Explore Self-host <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Self-hosted channels</b></div>
+          <code class="fg-code pc-api-code">docker compose up -d</code>
+          <div class="fg-rows">
+            <div class="fg-row">
+              <b>Custom domain</b><span class="fg-end">agenta.yourcompany.com</span>
+            </div>
+            <div class="fg-row">
+              <b>Deployment</b><span class="fg-end">Docker Compose or Helm</span>
+            </div>
+          </div>
+          <div class="fg-act pc-act2">
+            <a class="pc-doc-link" href={DOCS.selfHost} target="_blank" rel="noopener">
+              Read self-host docs <Fragment set:html={arrow} />
+            </a>
+            <span class="fg-pill">MIT</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,137 @@
+---
+// S3 "Access limits": dark 2x2 band (.ctlx) with four distinct figure shapes:
+// action checklist (.fg-list), stacked approval card, two-agent split on a tray,
+// and person busts showing own account vs. shared project login.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "../workspace/Person.astro";
+import { icon } from "./icons";
+
+const check = icon("check", 14);
+const arrow = icon("arrow", 12);
+---
+
+<div class="ctlx">
+  <section id="access-limits" class="nsec" data-screen-label="Access limits">
+    <header class="nhd">
+      <Badge variant="dark">Access limits</Badge>
+      <h2>Limit what each agent can do in every integration.</h2>
+      <p class="pp-sub">
+        Giving an agent access to Gmail or Stripe should not hand over every action in the app.
+        Set exact rules per app and per MCP server.
+      </p>
+    </header>
+
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Pick the actions, not the whole app.</b>
+          <p>
+            Give an agent only the specific actions its job requires. Let it read issues and post
+            comments in GitHub while hiding delete and settings actions completely.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-card lift">
+            <div class="fg-h">
+              <span class="fg-ic sq"><Mark name="github" size={16} /></span>
+              <b>GitHub actions</b>
+            </div>
+            <div class="fg-list">
+              <div class="fg-li on"><b>Read issues</b><span class="fg-end" set:html={check} /></div>
+              <div class="fg-li on"><b>Add issue comment</b><span class="fg-end" set:html={check} /></div>
+              <div class="fg-li pi-off"><span>Delete repository</span><span class="fg-pill fg-end">Hidden</span></div>
+              <div class="fg-li pi-off"><span>Change branch rules</span><span class="fg-pill fg-end">Hidden</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Decide what runs and what asks first.</b>
+          <p>
+            Set Allow, Ask, or Deny per action across apps and MCP servers, or pick Ask for write
+            and delete. Any action set to Ask pauses the run with an approval card before it runs.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg pi-stack">
+            <div class="pi-stack-back" aria-hidden="true"></div>
+            <div class="fg-card lift col">
+              <div class="fg-h">
+                <span class="fg-ic sq"><Mark name="stripe" size={16} /></span>
+                <b>Issue Stripe refund</b>
+                <span class="fg-pill fg-end">Ask</span>
+              </div>
+              <div class="fg-kv">
+                <div><span class="fg-lbl">Customer</span><span>Northwind Supply</span></div>
+                <div><span class="fg-lbl">Amount</span><span>$420.00 (duplicate charge)</span></div>
+              </div>
+              <div class="fg-act"><span class="fg-btn">Approve</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Different rules per agent on one connection.</b>
+          <p>
+            Connect a CRM or internal MCP server once in your project, then give each agent its own
+            rule set. One agent reads accounts on its own; another updates records only after
+            approval.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-tray">
+            <div class="fg-tray-h">
+              <h3>One Salesforce connection</h3>
+              <span class="fg-ic sq"><Mark name="salesforce" size={18} /></span>
+            </div>
+            <div class="pi-split2">
+              <div class="fg-card">
+                <b>Support agent</b>
+                <span class="fg-lbl">Reads customer tier</span>
+                <span class="fg-pill">Read only</span>
+              </div>
+              <div class="fg-card lift">
+                <b>Sales ops agent</b>
+                <span class="fg-lbl">Updates deal stage</span>
+                <span class="fg-pill ink">Ask on write</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Shared login or each person's own account.</b>
+          <p>
+            Choose per app and per MCP server whether everyone uses one shared project login or
+            signs in with their own account so the agent only sees what they can reach.
+          </p>
+          <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-card lift">
+            <div class="fg-h"><b>Account mode per connection</b></div>
+            <div class="fg-rows">
+              <div class="fg-row">
+                <Person letter="M" tone={0} size={30} />
+                <div><b>Maya &middot; Account exec</b><span>Gmail uses her login</span></div>
+                <span class="fg-pill ink fg-end">Own account</span>
+              </div>
+              <div class="fg-row">
+                <Person letter="D" tone={1} size={30} />
+                <div><b>Dev &middot; Finance ops</b><span>ERP uses project login</span></div>
+                <span class="fg-pill fg-end">Shared login</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

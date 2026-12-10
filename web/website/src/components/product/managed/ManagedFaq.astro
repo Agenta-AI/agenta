@@ -1,0 +1,25 @@
+---
+// The FAQ: FaqItem rows with the section title on the left, as on the other product pages.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+
+interface Props {
+  faqs: { question: string; answer: string }[];
+}
+const { faqs } = Astro.props;
+---
+
+<section class="nsec pp-faq" data-screen-label="FAQ">
+  <div class="pp-faq-in">
+    <SectionTitle badge="FAQ" title="Questions before you start" align="left" width="392px" />
+    <div>
+      {
+        faqs.map((f, i) => (
+          <FaqItem question={f.question} open={i === 0}>
+            {f.answer}
+          </FaqItem>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -1,0 +1,186 @@
+---
+// "Why self-host": the light landing grid (control.css: .nsec, .nhd, .ngrid, .nc,
+// .ntx, .ncard), two by two, each cell with a small mock of the product.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+
+const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
+
+const icon = (d: string) =>
+  `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const storage = [
+  [
+    "Conversations and traces",
+    "PostgreSQL inside your network",
+    icon('<ellipse cx="12" cy="5.5" rx="7" ry="2.5"></ellipse><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"></path>'),
+  ],
+  [
+    "Shared volumes and agent files",
+    "Your S3 bucket or SeaweedFS",
+    icon('<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"></path>'),
+  ],
+  [
+    "Credentials and MCP tokens",
+    "Encrypted in your secret vault",
+    icon('<rect x="4.5" y="10.5" width="15" height="10" rx="2"></rect><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path>'),
+  ],
+];
+const parity = [
+  "AI Builder",
+  "Automations & triggers",
+  "Team workspace & volumes",
+  "Slack, Teams & WhatsApp",
+  "MCP gateway & 1,000+ apps",
+  "Tracing & evaluations",
+];
+const shared = [
+  ["Order Intake Agent", "Shared with Operations"],
+  ["Supplier Invoice Matcher", "Shared with Finance"],
+];
+const channels = [
+  ["agenta", "Agenta Workspace"],
+  ["slack", "Slack"],
+  ["teams", "Teams"],
+  ["whatsapp", "WhatsApp"],
+  ["telegram", "Telegram"],
+  ["discord", "Discord"],
+] as const;
+---
+
+<section class="nsec sh-why" data-screen-label="Why self-host">
+  <header class="nhd">
+    <Badge>Why self-host</Badge>
+    <h2>Every feature of Agenta, running on your servers</h2>
+    <p class="pp-sub">
+      MIT licensed. Keep your data on your servers and get every product feature in the
+      open-source edition.
+    </p>
+  </header>
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Your data stays on your servers</b>
+        <p>
+          Conversations, agent files, shared volumes, and run logs stay inside your
+          environment. Meet strict privacy and residency rules without giving up an agent
+          workspace.
+        </p>
+        <a class="pp-more" href="/product/security">
+          Explore Security and governance <Fragment set:html={arrow} />
+        </a>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b><code>agenta.yourcompany.internal</code></b><span class="fg-pill ink fg-end">On your server</span></div>
+          <div class="fg-rows">
+            {
+              storage.map(([t, s, svg]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={svg} />
+                  <div><b>{t}</b><span>{s}</span></div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Every product feature included, MIT licensed</b>
+        <p>
+          Open-source Agenta ships the full product: AI Builder, automations, shared volumes,
+          channels, MCP gateway, tracing, and evaluations. Enterprise differs only in
+          governance and support.
+        </p>
+        <span class="pp-links">
+          <a class="pp-more" href="/product/agent-builder">
+            Explore Agent builder <Fragment set:html={arrow} />
+          </a>
+          <a class="pp-more" href="/product/automations">
+            Explore AI automations <Fragment set:html={arrow} />
+          </a>
+        </span>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Open source edition</b><span class="fg-pill ink fg-end">MIT license</span></div>
+          <div class="fg-rows sh-par2">
+            {
+              parity.map((item) => (
+                <div class="fg-row">
+                  <Fragment set:html={check} />
+                  <b>{item}</b>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>One shared workspace for your whole team</b>
+        <p>
+          Stop keeping agents trapped on one laptop. Give colleagues or clients shared
+          agents, shared conversations, and channels across Slack, Microsoft Teams,
+          WhatsApp, Telegram, Discord, and your website.
+        </p>
+        <a class="pp-more" href="/product/channels">
+          Explore Channels <Fragment set:html={arrow} />
+        </a>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-tray sh-ws">
+          <div class="fg-tray-h">
+            <h3>Acme Ops Workspace</h3>
+            <span class="fg-lbl">Shared with 15 people</span>
+          </div>
+          <div class="fg-card">
+            <div class="fg-rows">
+              {shared.map(([t, s]) => <div class="fg-row"><div><b>{t}</b><span>{s}</span></div></div>)}
+            </div>
+          </div>
+          <div class="sh-tiles" aria-label="Agenta workspace, Slack, Microsoft Teams, WhatsApp, Telegram, Discord">
+            {channels.map(([mark, name]) => <span class="fg-card" title={name}><Mark name={mark} size={20} /></span>)}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Use your AI subscriptions or self-hosted models</b>
+        <p>
+          Run agents on the Claude and ChatGPT subscriptions you already pay for, connect
+          local models through Ollama or any OpenAI-compatible endpoint, or plug in API keys
+          from any provider.
+        </p>
+      </div>
+            <div class="pp-vis">
+        <div class="fg fg-card lift sh-models">
+          <div class="fg-h"><b>Model connections</b></div>
+          <div class="fg-rows">
+            <div class="fg-row">
+              <span class="fg-ic sq sh-ic2"><Mark name="claude" size={14} /><Mark name="chatgpt" size={14} /></span>
+              <div><b>Claude &amp; ChatGPT subscriptions</b><span>Use the AI plans you already pay for</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq"><Mark name="ollama" size={15} /></span>
+              <div><b>Ollama (local)</b><span>llama3.3-70b</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4"></circle><path d="M10.5 12.5 20 3M16 7l3 3M14 9l2 2"></path></svg>
+              </span>
+              <div><b>OpenAI-compatible &amp; API keys</b><span>vLLM, NVIDIA NIM, OpenAI, Anthropic, Bedrock</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,210 @@
+---
+// The hero: ProductHero with "Start free" and the docs, and a three-stage preview of one
+// automation (Build, Run, Maintain) in place of the app tour. The stages are a tablist
+// (click, or the arrow keys); the panels share one grid cell, so the preview keeps the
+// height of the tallest stage and the page never moves. Without JavaScript the Build
+// stage shows. The trigger card and the chat bubbles are the landing's (features.css:
+// .trg, .lq, .la); the rest are the shared product rows (product.css).
+import "../../../styles/landing/features.css";
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import Mark from "../Mark.astro";
+import { agentaMark, icon } from "./icons";
+import { BUILD_STEPS, DOCS, RECENT_RUNS, STAGES, START_FREE } from "../../../lib/productAutomations";
+
+---
+
+<ProductHero
+  badge="AI automations"
+  title="Automate complex workflows. Let our AI Builder maintain them."
+  subtitle="Build agentic automations from plain instructions. Run them on schedules or app events while our AI Builder tests and maintains them."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={DOCS} external>Read the docs</Button>
+  </Fragment>
+
+  <div slot="demo" class="pa-hero" data-stages>
+    <div class="pa-tabs" role="tablist" aria-label="Automation lifecycle">
+      {
+        STAGES.map((s, i) => (
+          <button
+            type="button"
+            role="tab"
+            class="pa-tab"
+            id={`pa-stage-tab-${s.id}`}
+            aria-controls={`pa-stage-${s.id}`}
+            aria-selected={i === 0 ? "true" : "false"}
+            tabindex={i === 0 ? 0 : -1}
+            data-stage-tab={s.id}
+          >
+            <span class="pa-tab-n">{i + 1}</span>
+            <span class="pa-tab-t">
+              <b>{s.title}</b>
+              <span>{s.sub}</span>
+            </span>
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="pa-canvas">
+      <!-- Build -->
+      <div
+        class="pa-pane on"
+        role="tabpanel"
+        id="pa-stage-build"
+        aria-labelledby="pa-stage-tab-build"
+        data-stage-pane="build"
+      >
+        <div class="fg fg-card col">
+          <div class="fg-h"><span class="fg-ic ink" set:html={agentaMark(13, 11)} /><b>AI Builder</b></div>
+          <div class="pa-talk">
+            <p class="fg-say">
+              Whenever a supplier invoice arrives, match each line to our purchase order. Ask
+              Finance in Slack if the total is off by more than 5%, then post to Xero.
+            </p>
+            <p class="fg-reply">Built the invoice automation and tested it against 3 past supplier PDFs. Ready to turn on.</p>
+          </div>
+        </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Invoice workflow</b></div>
+          <ol class="fg-tl">
+            {
+              BUILD_STEPS.map((s) => (
+                <li class:list={[s.ask && "on"]}>
+                  <div>
+                    <b>{s.title}</b>
+                    <span>{s.sub}</span>
+                  </div>
+                </li>
+              ))
+            }
+          </ol>
+          <div class="fg-act"><span class="fg-btn">Turn on automation</span></div>
+        </div>
+      </div>
+
+      <!-- Run -->
+      <div
+        class="pa-pane"
+        role="tabpanel"
+        id="pa-stage-run"
+        aria-labelledby="pa-stage-tab-run"
+        data-stage-pane="run"
+      >
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Triggers</b></div>
+          <div class="fg-rows">
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("schedules", 14)} />
+              <div><b>Every Friday · 09:00</b><span>Prepare weekly payment batch</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq" set:html={icon("mail", 14)} />
+              <div><b>New supplier invoice arrives</b><span>Orders inbox</span></div>
+            </div>
+            <div class="fg-row">
+              <span class="fg-ic sq"><img src="/logos/apps/slack.svg" width="14" height="14" alt="" /></span>
+              <div><b>Purchase order approved in #finance</b><span>Slack</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Recent runs</b></div>
+          <div class="fg-rows">
+            {
+              RECENT_RUNS.map((r) => (
+                <div class="fg-row">
+                  <div>
+                    <b>{r.title}</b>
+                    <span>{r.sub}</span>
+                  </div>
+                  {r.waiting && <span class="fg-pill fg-end">{r.state}</span>}
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- Maintain -->
+      <div
+        class="pa-pane"
+        role="tabpanel"
+        id="pa-stage-maintain"
+        aria-labelledby="pa-stage-tab-maintain"
+        data-stage-pane="maintain"
+      >
+        <div class="fg fg-card col">
+          <div class="fg-h"><span class="fg-ic ink" set:html={agentaMark(13, 11)} /><b>Maintained by our AI Builder</b></div>
+          <ol class="fg-tl spread">
+            <li class="on">
+              <div><b>Fixed invoice intake after a supplier changed its PDF</b><span>Today · You approved the fix</span></div>
+              <em class="fg-pill fg-end">v14</em>
+            </li>
+            <li>
+              <div><b>Switched to Claude Sonnet</b><span>Last week · 78% lower cost</span></div>
+              <em class="fg-pill fg-end">v13</em>
+            </li>
+            <li>
+              <div><b>Finance now signs off above 3%</b><span>2 weeks ago · Changed in one sentence</span></div>
+              <em class="fg-pill fg-end">v12</em>
+            </li>
+          </ol>
+        </div>
+        <div class="fg fg-card col">
+          <div class="fg-h"><b>Cheaper model check</b></div>
+          <div class="fg-meter">
+            <div>
+              <span class="fg-lbl"><Mark name="claude" size={14} />Claude Opus</span>
+              <b>$0.14 per run</b>
+              <i style="width:100%"></i>
+            </div>
+            <div class="on">
+              <span class="fg-lbl"><Mark name="claude" size={14} />Claude Sonnet</span>
+              <b>$0.03 per run</b>
+              <i style="width:22%"></i>
+            </div>
+          </div>
+          <div class="fg-act">
+            <span class="fg-lbl">3 of 3 past runs matched</span>
+            <span class="fg-btn">Switch to Sonnet</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ProductHero>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-stages]")) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-stage-tab]")];
+    const panes = [...root.querySelectorAll<HTMLElement>("[data-stage-pane]")];
+
+    const select = (index: number, focus = false) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panes.forEach((pane, i) => pane.classList.toggle("on", i === index));
+      if (focus) tabs[index].focus();
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => select(i));
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === "ArrowRight" || event.key === "ArrowDown" ? (i === last ? 0 : i + 1)
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (i === 0 ? last : i - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+  }
+</script>

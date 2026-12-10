@@ -1,0 +1,276 @@
+/* Agent builder page (/product/agent-builder). The sections reuse the landing grid
+   and cards (control.css: .nsec, .nhd, .ngrid, .nc, .ntx, .ncard, .ch2, .acts, .wt);
+   this file adds only what the page draws on top of them. */
+
+.pb .pb-why {
+  background: var(--lp-surface-3);
+}
+.pb .pb-systems {
+  background: var(--lp-surface);
+}
+.pb .pb-why .nc {
+  background: var(--lp-surface-3);
+}
+.pb .ngrid .pb-wide {
+  grid-column: 1 / -1;
+}
+.pb .pb-wide .ntx p {
+  max-width: 660px;
+}
+
+/* ── comparison table ───────────────────────────────────────── */
+.pb .pb-cmp {
+  display: flex;
+  flex-direction: column;
+}
+.pb .pb-cmp-r {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  border-top: 1px solid var(--lp-line-soft);
+}
+.pb .pb-cmp-r:first-child {
+  border-top: 0;
+}
+.pb .pb-cmp-r > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 14px;
+  line-height: 17px;
+}
+.pb .pb-cmp-r > span:first-child {
+  font-weight: 500;
+  color: var(--lp-text);
+}
+.pb .pb-cmp-h > span {
+  font: 500 10.5px / 1 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-dim);
+}
+.pb .pb-cmp-h > span:first-child {
+  font-weight: 500;
+  color: var(--lp-dim);
+}
+.pb .pb-cmp .hl {
+  background: var(--pp-hl);
+}
+.pb .pb-cmp-h .hl {
+  color: var(--lp-text);
+}
+.pb .pb-cmp .yes {
+  color: var(--lp-text);
+}
+.pb .pb-cmp .no {
+  color: var(--lp-mut);
+}
+.pb .pb-cmp .no svg {
+  color: var(--pp-bad);
+}
+.pb .pb-cmp svg {
+  flex: none;
+}
+
+/* ── memory → new agent ─────────────────────────────────────── */
+.pb .pb-mem {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+.pb .pb-mem > .ncard {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pb .pb-go {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+
+/* ── agent systems ──────────────────────────────────────────── */
+.pb #pb-systems {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+/* ── maintenance cards ──────────────────────────────────────── */
+.pb .pb-maint .ngrid {
+  grid-template-columns: 1fr 1fr;
+}
+.pb .pb-diff {
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 400 11.5px / 18px var(--font-mono);
+}
+.pb .pb-diff > div {
+  display: flex;
+  gap: 8px;
+  padding: 4px 12px;
+}
+.pb .pb-diff > div > span {
+  flex: none;
+  opacity: 0.7;
+}
+.pb .pb-diff .add {
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
+.pb .pb-diff .del {
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
+}
+.pb .pb-cost {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pb .pb-cost > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pb .pb-cost > div.on {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+}
+.pb .pb-cost b {
+  font-weight: 500;
+}
+.pb .pb-cost strong {
+  font:
+    400 22px / 1.1 "GT Alpina",
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+.pb .pb-cost em {
+  font: 400 11px / 1 var(--font-sans);
+  font-style: normal;
+  color: var(--lp-dim);
+}
+.pb .pb-cost em.pp-good {
+  color: var(--pp-good);
+  font-weight: 500;
+}
+.pb .pb-cost span {
+  font-size: 11px;
+  color: var(--lp-dim);
+}
+.pb .acts .pb-push {
+  margin-left: auto;
+}
+.pb .acts .b1 svg {
+  display: block;
+}
+.pb .acts span {
+  gap: 5px;
+}
+
+/* ── tablet and phone ───────────────────────────────────────── */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .pb .pp-sys-g {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pb .pp-sys-g li:nth-child(3n + 1) {
+    border-left: 0;
+  }
+  .pb .pp-sys-g li:nth-child(n + 4) {
+    border-top: 1px solid var(--lp-line-soft);
+  }
+}
+@media (max-width: 860px) {
+  .pb .pb-mem {
+    flex-direction: column;
+  }
+  .pb .pb-mem > .ncard {
+    flex: none;
+    width: 100%;
+  }
+  .pb .pb-go {
+    transform: rotate(90deg);
+  }
+
+  .pb .pb-cmp-r > span {
+    padding: 10px;
+  }
+}
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.pb .pb-sys-b .fg-card {
+  padding: 18px 18px 16px;
+}
+.pb .pb-sys-b .fg-card b {
+  font-size: 15px;
+}
+.pb .pb-vs {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pb .pb-vs-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.pb .pb-vs-r.on .fg-lbl {
+  color: var(--lp-text);
+}
+.pb .pb-vs-r.on .fg-card {
+  box-shadow: var(--fg-lift);
+}
+.pb .pb-mem2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.pb .pb-mem2 > .fg-card {
+  display: flex;
+  flex-direction: column;
+}
+.pb .pb-mem2 .fg-row svg {
+  flex: none;
+}
+.pb .pb-mem2 .fg-act {
+  justify-content: flex-start;
+}
+.pb .pb-act2 {
+  align-items: center;
+  justify-content: space-between;
+}
+.pb .pb-lbl {
+  margin-bottom: 10px;
+}
+@media (max-width: 860px) {
+  .pb .pb-mem2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pb .pb-vs-h .fg-pill:not(.ink) {
+  background: var(--lp-surface);
+  box-shadow: var(--fg-ring);
+}
+.pb .pb-mem2 .fg-rows {
+  flex: 1 1 auto;
+  justify-content: space-around;
+}
+.pb .pb-why .fg-table {
+  margin: 0 -16px;
+}
+@media (max-width: 860px) {
+  .pb .pb-why .fg-table {
+    margin: 0;
+  }
+}

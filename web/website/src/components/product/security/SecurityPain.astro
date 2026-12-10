@@ -1,0 +1,62 @@
+---
+// S3 "The risk": starts with the pain of ungoverned AI (shadow AI, data exposure,
+// unchecked access, blind spend, rogue agents) contrasted side by side with Agenta,
+// using the approved WhyManaged side-by-side pattern (.fg-card.quiet vs .fg-card.lift).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { PAIN_PAIRS } from "../../../lib/productSecurity";
+import { icon } from "./icons";
+
+const check = icon("check", 13);
+const cross = icon("cross", 12);
+---
+
+<section class="nsec ps-pain" data-screen-label="Why governance matters">
+  <header class="nhd">
+    <Badge>Why governance matters</Badge>
+    <h2>AI is already inside your company. Without control, the risks pile up.</h2>
+    <p class="pp-sub">
+      When teams build agents on their own, IT loses sight of where company data goes, who can
+      run what, and how much it costs.
+    </p>
+  </header>
+
+  <div class="fg ps-side">
+    <div class="fg-card quiet">
+      <div class="fg-h"><b>Without governance</b></div>
+      <ul class="fg-rows">
+        {
+          PAIN_PAIRS.map((p) => (
+            <li class="fg-row">
+              <span class="ps-mark" set:html={cross} />
+              <div>
+                <b>{p.riskTitle}</b>
+                <span>{p.riskDesc}</span>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+
+    <div class="fg-card lift">
+      <div class="fg-h">
+        <span class="fg-ic"><Mark name="agenta" size={13} /></span>
+        <b>With Agenta</b>
+      </div>
+      <ul class="fg-rows">
+        {
+          PAIN_PAIRS.map((p) => (
+            <li class="fg-row">
+              <span class="ps-mark" set:html={check} />
+              <div>
+                <b>{p.fixTitle}</b>
+                <span>{p.fixDesc}</span>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

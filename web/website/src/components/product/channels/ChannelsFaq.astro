@@ -1,0 +1,27 @@
+---
+// S6 "FAQ": SectionTitle on the left, FaqItem rows on the right, matching the other product pages.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+import { CHANNEL_FAQS } from "../../../lib/productChannels";
+---
+
+<section class="nsec pp-faq" data-screen-label="FAQ">
+  <div class="pp-faq-in">
+    <SectionTitle
+      badge="FAQ"
+      title="Questions before you start"
+      subtitle="Practical answers on accounts, approvals, context, proactive posting, branding, and email."
+      align="left"
+      width="392px"
+    />
+    <div>
+      {
+        CHANNEL_FAQS.map((f, i) => (
+          <FaqItem question={f.question} open={i === 0}>
+            {f.answer}
+          </FaqItem>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -1,0 +1,116 @@
+---
+// S6 "Security and privacy": the dark band (.ctlx), two by two, each cell with a figure
+// of its own shape: a seal with three checks, two region tiles, a terminal, and people
+// with their access.
+import Badge from "../../Badge.astro";
+import Person from "./Person.astro";
+import { icon } from "./icons";
+import { TRUST_CENTER } from "../../../lib/productTeamWorkspace";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 14);
+const seal = ["Audited controls", "Never trained on your data", "DPA ready to sign"];
+const people = [
+  ["M", 0, "Maya · VP Sales", "Own Gmail login", "Can send", true],
+  ["T", 2, "Tariq · Analyst", "Read-only CRM", "Can view", false],
+] as const;
+---
+
+<div class="ctlx">
+  <section class="nsec tw-safe" data-screen-label="Security and privacy">
+    <header class="nhd">
+      <Badge variant="dark">Security and privacy</Badge>
+      <h2>Built for teams that need real data control.</h2>
+      <p class="pp-sub">
+        SOC 2 Type II compliance, EU or US hosting, MIT open-source self-hosting, and per-user
+        permissions from day one.
+      </p>
+    </header>
+
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>SOC 2 Type II certified</b>
+          <p>
+            Independently audited controls, a public Trust Center, and a ready-to-sign DPA. Your
+            prompts, documents, and company brain are never used to train AI models.
+          </p>
+          <a class="pp-more" href={TRUST_CENTER} target="_blank" rel="noopener">Visit Trust Center <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg tw-seal">
+            <span class="tw-seal-o"><b>SOC 2</b><span>Type II</span></span>
+            <ul>
+              {seal.map((s) => <li><Fragment set:html={check} />{s}</li>)}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>EU and US data regions</b>
+          <p>
+            Pick EU (Frankfurt) or US (Ohio) when you create your workspace. Your files, secrets,
+            and traces stay inside the region you choose.
+          </p>
+        </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg tw-regions">
+            <div class="fg-card lift tw-region">
+              <i class="tw-region-ck" set:html={check} />
+              <strong>EU</strong>
+              <span>Frankfurt</span>
+            </div>
+            <div class="tw-region off">
+              <strong>US</strong>
+              <span>Ohio</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Self-host when you want</b>
+          <p>
+            Deploy the exact same workspace on your cloud or on-premise servers with Docker
+            Compose or Helm. MIT open source with no feature limits.
+          </p>
+          <a class="pp-more" href="/product/self-host">Explore Self-host <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis tw-mid">
+          <div class="tw-term" role="img" aria-label="One command starts Agenta on your own server.">
+            <p><i>$</i> docker compose up -d</p>
+            <p class="ok"><Fragment set:html={check} /> Agenta is running</p>
+            <p class="dim">agenta.yourcompany.com</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Permissions per user</b>
+          <p>
+            Agents and chats start private until you share them. Control who can view or send,
+            choose shared or personal logins per tool, and manage workspace roles cleanly.
+          </p>
+          <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg fg-card lift tw-access">
+            <div class="fg-rows">
+              {people.map(([l, tone, name, sub, pill, ink]) => (
+                <div class="fg-row">
+                  <Person letter={l} tone={tone} size={30} />
+                  <div><b>{name}</b><span>{sub}</span></div>
+                  <span class:list={["fg-pill fg-end", ink && "ink"]}>{pill}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

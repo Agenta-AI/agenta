@@ -1,0 +1,148 @@
+---
+// S3 "One workspace": white two by two. Company brain (sources, one brain, agents),
+// builder sets up and the team maintains (chat over the setup), the same thread in Slack
+// and in the workspace, and one correction that reaches everyone.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const up = icon("up", 13);
+const sources = [
+  ["notion", "Notion"],
+  ["confluence", "Confluence"],
+  ["drive", "Google Drive"],
+] as const;
+const agents = [
+  ["search", "Sales research"],
+  ["scale", "Legal assistant"],
+  ["briefcase", "CEO assistant"],
+] as const;
+const channels = ["slack", "teams", "telegram", "whatsapp", "discord"] as const;
+---
+
+<section class="nsec tw-white" data-screen-label="One workspace">
+  <header class="nhd">
+    <Badge>One workspace</Badge>
+    <h2>Shared context, shared agents, maintained by your team.</h2>
+    <p class="pp-sub">
+      Build your company brain once, let IT or an agency wire the agents, and let everyone work
+      from the same truth.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Build a company brain together</b>
+        <p>
+          Store pricing, playbooks, brand guidelines, and client briefs in shared volumes. Every
+          agent works from the same source of truth, grounding every answer in how your business
+          runs.
+        </p>
+      </div>
+      <div class="pp-vis tw-mid">
+        <div class="fg tw-brain" role="img" aria-label="Notion, Confluence and Google Drive feed one company brain that every agent reads.">
+          <div class="tw-brain-side l">
+            {sources.map(([m, label]) => (
+              <span class="tw-node"><span>{label}</span><span class="fg-ic sq tw-lt xl"><Mark name={m} size={22} /></span></span>
+            ))}
+          </div>
+          <Fragment set:html={'<svg class="tw-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 16.67 C55 16.67 45 50 100 50 M0 50 H100 M0 83.33 C55 83.33 45 50 100 50"></path></svg>'} />
+          <div class="tw-hub-core">
+            <span class="tw-core"><Mark name="agenta" size={34} /></span>
+            <b>Company brain</b>
+          </div>
+          <Fragment set:html={'<svg class="tw-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C55 50 45 16.67 100 16.67 M0 50 H100 M0 50 C55 50 45 83.33 100 83.33"></path></svg>'} />
+          <div class="tw-brain-side r">
+            {agents.map(([ic, label]) => (
+              <span class="tw-node"><span class="fg-ic sq tw-lt xl" set:html={icon(ic, 20)} /><span>{label}</span></span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>IT or an agency builds it. The team maintains it.</b>
+        <p>
+          An agency or internal builder sets up the agents, integrations, and guardrails once.
+          Teams use them every day and update instructions or company files in plain language
+          without waiting on developers.
+        </p>
+        <a class="pp-more" href="/product/agent-builder">Explore Agent builder <Fragment set:html={arrow} /></a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-ask tw-setup">
+          <div class="fg-card fg-behind fg-fade-b">
+            <div class="fg-h"><b>Set up by your agency</b></div>
+            <div class="fg-rows">
+              <div class="fg-row"><b>Tools connected</b></div>
+              <div class="fg-row"><b>Approvals set</b></div>
+              <div class="fg-row"><b>Permissions set</b></div>
+            </div>
+          </div>
+          <div class="fg-card lift col tw-chatui">
+            <div class="fg-h"><span class="fg-ic ink"><Mark name="agenta" size={13} /></span><b>Sales research</b></div>
+            <p class="fg-say">Send the pipeline report on Mondays, not Fridays.</p>
+            <p class="fg-reply">Done. The next report goes out Monday.</p>
+            <div class="tw-comp"><span>Ask for a change</span><i set:html={up} /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Collaborate inside and outside Agenta</b>
+        <p>
+          Use the same agents in the workspace or across Slack, Telegram, and Discord. Every
+          thread and file stays linked in one place, so teammates never chase context across apps.
+        </p>
+        <a class="pp-more" href="/product/channels">
+          <span class="tw-marks">{channels.map((c) => <Mark name={c} size={15} />)}</span>
+          Explore Channels <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-hand tw-hand">
+          <div class="fg-card col">
+            <div class="fg-h"><span class="fg-ic sq tw-lt"><Mark name="slack" size={15} /></span><b>Slack</b></div>
+            <p class="fg-say">Prep me for the Acme Supply call.</p>
+          </div>
+          <div class="fg-card lift col tw-chatui">
+            <div class="fg-h"><span class="fg-ic ink"><Mark name="agenta" size={13} /></span><b>Agenta workspace</b></div>
+            <p class="fg-say">Prep me for the Acme Supply call.</p>
+            <p class="fg-reply">Here is the brief. <span class="fg-pill tw-filepill">acme-brief.docx</span></p>
+            <div class="tw-comp"><span>Reply in the same thread</span><i set:html={up} /></div>
+          </div>
+        </div>
+        <!-- FUTURE(agent-mcp): unhide when Agenta ships exposing workspace agents via MCP to Claude and ChatGPT -->
+        <span class="fg-pill" hidden data-future-feature="agent-mcp">Claude &amp; ChatGPT</span>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>The company learns, not one person</b>
+        <p>
+          When a teammate corrects an agent or approves a sharper output, that feedback updates
+          the agent's instructions and shared company files. Everyone gets the better version on
+          the next run.
+        </p>
+      </div>
+      <div class="pp-vis tw-mid">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><span class="fg-ic ink"><Mark name="agenta" size={13} /></span><b>Sales research</b></div>
+          <div class="fg-text tw-big">
+            <p>Quote teams over 50 seats with <del>10% off</del> <span class="fg-pill ink">15% off</span> the annual plan.</p>
+          </div>
+          <div class="fg-kv tw-kv-top">
+            <div><span class="fg-lbl">Corrected by Maya</span><span>Used in every quote from now on</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

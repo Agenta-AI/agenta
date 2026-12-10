@@ -1,0 +1,1003 @@
+/* Self-host page (/product/self-host). The sections reuse the landing grid and cards
+   (control.css) and the shared product rules (product.css); this file adds only what
+   the page draws on top of them. */
+
+/* ── hero: GitHub button and deploy terminal ────────────────── */
+.sh .sh-star-n {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgb(var(--lp-ink-rgb) / 0.07);
+  font: 500 11.5px / 1 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--lp-text);
+}
+
+/* Dark in both themes, like the landing self-host terminal. */
+.sh .sh-term {
+  width: min(880px, 100%);
+  margin-top: 16px;
+  text-align: left;
+  border-radius: 14px;
+  background: var(--carbon-1000);
+  color: var(--text-on-dark-heading);
+  box-shadow:
+    0 0 0 1px rgba(36, 36, 36, 0.9),
+    0 0 0 6px var(--lp-surface-3),
+    0 0 0 7px var(--lp-line-2),
+    0 32px 64px -32px rgba(36, 36, 36, 0.45);
+  overflow: hidden;
+}
+[data-theme="dark"] .sh .sh-term {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 0 0 6px var(--lp-surface-3),
+    0 0 0 7px var(--lp-line-2),
+    0 32px 64px -32px rgba(0, 0, 0, 0.8);
+}
+.sh .sh-term-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 50px;
+  padding: 0 12px 0 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sh .sh-term-dots {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+.sh .sh-term-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+}
+.sh .sh-term-tabs {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sh .sh-term-tabs::-webkit-scrollbar {
+  display: none;
+}
+.sh .sh-term-tabs button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: 500 12.5px / 1 var(--font-sans);
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.12s,
+    background 0.12s;
+}
+.sh .sh-term-tabs button:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+.sh .sh-term-tabs button[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.sh .sh-term button:focus-visible,
+.sh .sh-term a:focus-visible,
+.sh .sh-term-pane:focus-visible {
+  outline: 2px solid var(--yellow-400);
+  outline-offset: 2px;
+}
+/* The tab row clips its overflow, so the tab ring sits inside the tab. */
+.sh .sh-term-tabs button:focus-visible,
+.sh .sh-term-pane:focus-visible {
+  outline-offset: -2px;
+}
+.sh .sh-term-act {
+  flex: none;
+}
+.sh .sh-term-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font: 500 11.5px / 1 var(--font-sans);
+  color: rgba(255, 255, 255, 0.75);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sh .sh-term-btn[hidden] {
+  display: none;
+}
+.sh .sh-term-btn:hover {
+  color: #fff;
+}
+/* The panes share one cell, so the terminal keeps the height of the longest. */
+.sh .sh-term-body {
+  display: grid;
+  padding: 22px 26px 26px;
+}
+.sh .sh-term-pane {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  visibility: hidden;
+  font: 400 13.5px / 1.7 var(--font-mono);
+}
+.sh .sh-term-pane.on {
+  visibility: visible;
+}
+.sh .sh-term .ln {
+  display: flex;
+  min-width: 0;
+}
+.sh .sh-term .ln .p {
+  flex: none;
+  width: 2ch;
+  color: rgba(255, 255, 255, 0.4);
+}
+.sh .sh-term .ln .t {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-on-dark-heading);
+}
+.sh .sh-term .ln.c {
+  color: rgba(255, 255, 255, 0.42);
+}
+.sh .sh-term .ln.o {
+  margin-top: 4px;
+  color: rgba(242, 242, 92, 0.9);
+}
+.sh .sh-term .ln .cur {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.15em;
+  margin-top: 0.28em;
+  background: rgba(255, 255, 255, 0.7);
+  animation: sh-blink 1.1s steps(1) infinite;
+}
+@keyframes sh-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh .sh-term .ln .cur {
+    animation: none;
+  }
+}
+
+/* ── proof strip ────────────────────────────────────────────── */
+html body .lp.sh section.nsec.sh-proof {
+  padding: 0 24px !important;
+  background: var(--lp-surface);
+}
+.sh .sh-proof-g {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 0;
+  border-bottom: 0;
+  border-left: 1px solid var(--lp-line);
+  border-right: 1px solid var(--lp-line);
+}
+.sh .sh-proof-g .nc {
+  gap: 8px;
+  padding: 36px 28px 38px;
+  background: var(--lp-surface);
+}
+.sh .sh-proof-g b {
+  font:
+    300 34px / 1.1 "GT Alpina",
+    serif;
+  letter-spacing: -0.01em;
+  color: var(--lp-text);
+}
+.sh .sh-proof-g span {
+  max-width: 240px;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+
+/* The mock under each cell's text sits right under the text and fills the cell, so
+   the cards of one row end on one line; a short card centres its body. */
+.sh .pp-vis {
+  justify-content: flex-start;
+}
+.sh .pp-vis > .ncard {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.sh .pp-vis > .ncard > :last-child {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.sh .pp-vis > .ncard > .sh-parity {
+  display: grid;
+  align-content: center;
+}
+.sh .pp-vis > .ncard > .sh-deploy {
+  display: grid;
+}
+.sh .pp-vis > .ncard > .pp-flow {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.sh .pp-ic.sh-docker {
+  color: #1d63ed;
+}
+[data-theme="dark"] .sh .pp-ic.sh-docker {
+  color: #4b8bf5;
+}
+.sh .sh-host {
+  font: 500 12px / 1 var(--font-mono);
+}
+
+/* parity list */
+.sh .sh-parity {
+  list-style: none;
+  margin: 0;
+  padding: 14px 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sh .sh-parity li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-weight: 500;
+}
+
+/* shared workspace */
+.sh .sh-avs {
+  display: inline-flex;
+}
+.sh .sh-avs .nav {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--lp-avatar);
+  box-shadow: 0 0 0 2px var(--lp-surface);
+  font-size: 9px;
+  letter-spacing: -0.02em;
+  color: var(--lp-text);
+}
+.sh .sh-avs .nav + .nav {
+  margin-left: -4px;
+}
+.sh .sh-avs .nav.y {
+  background: var(--yellow-400);
+  color: var(--ink-900);
+}
+
+/* ── who it is for ──────────────────────────────────────────── */
+.sh .sh-who {
+  background: var(--lp-surface);
+}
+
+.sh .sh-ind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.sh .sh-ind-c {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 16px 16px;
+}
+.sh .sh-ind-c b {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.sh .sh-ind-c p {
+  flex: 1;
+  margin: 6px 0 12px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--lp-mut);
+}
+
+/* ── architecture and execution (dark band) ─────────────────── */
+
+.sh .sh-runs .ch2 {
+  gap: 12px;
+}
+
+/* deployment methods: two tiles */
+.sh .sh-deploy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+}
+.sh .sh-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 12px 13px;
+  border-radius: 9px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.sh .sh-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  margin-bottom: 10px;
+}
+.sh .sh-tile b {
+  font-weight: 500;
+}
+.sh .sh-tile-d {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--lp-dim);
+}
+/* One host with its containers; a cluster of replicated nodes. */
+.sh .sh-fig {
+  align-self: stretch;
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sh .sh-tile-d {
+  margin-bottom: 14px;
+}
+.sh .sh-fig.one,
+.sh .sh-fig.many > span {
+  gap: 6px;
+  padding: 8px;
+  border-radius: 7px;
+  outline: 1.5px dashed var(--lp-line-strong);
+  outline-offset: -1.5px;
+}
+.sh .sh-fig.many {
+  gap: 8px;
+}
+.sh .sh-fig.many > span {
+  display: grid;
+}
+.sh .sh-fig i {
+  height: 22px;
+  border-radius: 4px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.sh .sh-fig.many > span > i:first-child {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+}
+
+/* stack layers */
+.sh .sh-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.sh .sh-layer {
+  position: relative;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.sh .sh-layer + .sh-layer::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -11px;
+  width: 1.5px;
+  height: 10px;
+  background: var(--lp-line-strong);
+}
+.sh .sh-layer.hl {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+}
+.sh .sh-layer-n {
+  font: 500 10.5px / 14px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-dim);
+}
+.sh .sh-layer.hl .sh-layer-n {
+  color: var(--lp-text);
+}
+.sh .sh-layer-p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sh .sh-layer-p span {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--lp-text-2);
+  white-space: nowrap;
+}
+
+/* ── editions: the pricing plan-card recipe (PlanCard.astro) ── */
+.sh .sh-eds {
+  background: var(--lp-surface);
+}
+.sh .sh-ed-g {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(4, auto);
+  gap: 0 20px;
+}
+.sh .sh-ed {
+  --ed-bg: var(--paper-0);
+  --ed-ring: var(--shadow-ring);
+  --ed-hi: var(--ink-900);
+  --ed-sub: var(--ink-600);
+  --ed-feat: var(--ink-600);
+  --ed-div: var(--paper-150);
+  --ed-link: var(--ink-900);
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  row-gap: 24px;
+  padding: 34px 34px 36px;
+  border-radius: 14px;
+  background: var(--ed-bg);
+  box-shadow: var(--ed-ring);
+}
+.sh .sh-ed.ent {
+  --ed-bg: var(--carbon-900);
+  --ed-ring: 0 0 0 1px rgba(36, 36, 36, 0.2);
+  --ed-hi: #f7f6f4;
+  --ed-sub: rgba(255, 255, 255, 0.55);
+  --ed-feat: rgba(255, 255, 255, 0.72);
+  --ed-div: rgba(255, 255, 255, 0.08);
+  --ed-link: var(--yellow-400);
+}
+[data-theme="dark"] .sh .sh-ed {
+  --ed-bg: rgba(255, 255, 255, 0.025);
+  --ed-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --ed-hi: #f7f6f4;
+  --ed-sub: rgba(255, 255, 255, 0.55);
+  --ed-feat: rgba(255, 255, 255, 0.72);
+  --ed-div: rgba(255, 255, 255, 0.08);
+  --ed-link: var(--yellow-400);
+}
+.sh .sh-ed-h h3 {
+  margin: 0;
+  font:
+    300 28px / 1.1 "GT Alpina",
+    serif;
+  color: var(--ed-hi);
+}
+.sh .sh-ed-h p {
+  margin: 10px 0 0;
+  max-width: 440px;
+  font: var(--text-body-sm);
+  line-height: 21px;
+  color: var(--ed-sub);
+  text-wrap: pretty;
+}
+.sh .sh-ed-price {
+  align-self: end;
+  font:
+    300 40px / 1 "GT Alpina",
+    serif;
+  letter-spacing: -0.01em;
+  color: var(--ed-hi);
+}
+.sh .sh-ed-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sh .sh-ed.ent .sh-ed-ghost {
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  border-color: transparent;
+  color: #fff;
+}
+.sh .sh-ed-list {
+  list-style: none;
+  margin: 0;
+  padding: 24px 0 0;
+  border-top: 1px solid var(--ed-div);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sh .sh-ed-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font: var(--text-body-sm);
+  line-height: 21px;
+  color: var(--ed-feat);
+}
+.sh .sh-ed-list li > span:first-child {
+  flex: none;
+  margin-top: 2px;
+}
+.sh .sh-ed-list svg {
+  display: block;
+}
+.sh .sh-ed-list strong {
+  font-weight: 600;
+  color: var(--ed-hi);
+}
+.sh .sh-ed-list a {
+  color: var(--ed-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ── community and changelog ────────────────────────────────── */
+.sh .sh-comm-g {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+  gap: 20px;
+  align-items: stretch;
+}
+.sh .sh-repo {
+  display: flex;
+  flex-direction: column;
+}
+/* The numbers as a short spec sheet: label on the left, figure on the right. */
+.sh .sh-repo-stats {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--lp-line-soft);
+}
+.sh .sh-repo-stats > div {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 28px;
+}
+.sh .sh-repo-stats > div + div {
+  border-top: 1px solid var(--lp-line-soft);
+}
+.sh .sh-repo-stats b {
+  font:
+    300 40px / 1 "GT Alpina",
+    serif;
+  letter-spacing: -0.01em;
+}
+.sh .sh-repo-stats span {
+  font-size: 13px;
+  color: var(--lp-mut);
+}
+.sh .sh-repo-tx {
+  padding: 28px 28px 0;
+}
+.sh .sh-repo-tx h3 {
+  margin: 0;
+  font:
+    400 24px / 1.2 "GT Alpina",
+    serif;
+  color: var(--lp-text);
+}
+.sh .sh-repo-tx p {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 22px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+.sh .sh-repo-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: auto;
+  padding: 28px;
+}
+.sh .sh-log .ch2 {
+  padding: 14px 18px;
+}
+.sh .sh-log .ch2 b {
+  font-size: 13.5px;
+}
+.sh .sh-log .ch2 a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-text);
+  text-decoration: none;
+}
+.sh .sh-log .ch2 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sh .sh-log-l {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sh .sh-log-l li {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 16px;
+  padding: 13px 20px;
+}
+.sh .sh-log-l li + li {
+  border-top: 1px solid var(--lp-line-soft);
+}
+.sh .sh-log-v {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.sh .sh-log-v code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--lp-surface-4);
+  font: 500 11.5px / 16px var(--font-mono);
+  color: var(--lp-text);
+}
+.sh .sh-log-v span {
+  font-size: 11.5px;
+  color: var(--lp-dim);
+}
+.sh .sh-log-t b {
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 500;
+}
+.sh .sh-log-t p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--lp-mut);
+}
+
+/* ── FAQ ────────────────────────────────────────────────────── */
+.sh .faq-a code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--th-code-bg);
+  font: 500 0.84em / 1 var(--font-mono);
+  color: var(--th-code-text);
+  overflow-wrap: anywhere;
+}
+.sh .faq-a a {
+  color: var(--th-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Dark theme: the landing card shadow is too faint on the dark surfaces, so the cards
+   take the theme's line as their edge. */
+[data-theme="dark"] .sh .ncard {
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+
+/* ── tablet ─────────────────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .sh .sh-proof-g .nc {
+    padding: 30px 22px 32px;
+  }
+  .sh .sh-proof-g b {
+    font-size: 30px;
+  }
+  
+  
+  .sh .sh-ind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  html body .lp.pp .sh-proof .ngrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  html body .lp.sh section.nsec.sh-proof {
+    padding: 0 16px !important;
+  }
+  .sh .sh-proof-g .nc {
+    padding: 24px 16px 26px;
+  }
+  .sh .sh-proof-g b {
+    font-size: 26px;
+  }
+  .sh .sh-proof-g span {
+    font-size: 13px;
+    line-height: 19px;
+  }
+  
+  /* Card headers wrap their tag under the title instead of overflowing. */
+  .sh .ncard .ch2 {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  
+  
+  .sh .sh-ind {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  
+  .sh .sh-ed-g {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 16px;
+  }
+  .sh .sh-ed {
+    grid-row: auto;
+    grid-template-rows: none;
+    padding: 28px 22px 30px;
+  }
+  .sh .sh-ed-price {
+    font-size: 34px;
+  }
+  .sh .sh-comm-g {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: the three numbers sit side by side again. */
+  .sh .sh-repo-stats {
+    flex-direction: row;
+  }
+  .sh .sh-repo-stats > div {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 20px 16px;
+  }
+  .sh .sh-repo-stats span {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .sh .sh-repo-stats > div + div {
+    border-top: 0;
+    border-left: 1px solid var(--lp-line-soft);
+  }
+  .sh .sh-repo-stats b {
+    font-size: 32px;
+  }
+  .sh .sh-repo-tx {
+    padding: 24px 20px 0;
+  }
+  .sh .sh-repo-acts {
+    padding: 24px 20px;
+  }
+  .sh .sh-log-l li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 14px 16px;
+  }
+  .sh .sh-log-v {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sh .sh-ind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh .sh-parity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh .sh-ed-acts .ag-btn,
+  .sh .sh-repo-acts .ag-btn {
+    flex: 1 1 auto;
+  }
+  /* The flow turns vertical; flex: none keeps the nodes from collapsing. */
+  
+  
+  
+  
+  
+  .sh .sh-layer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sh .pp-vis > .ncard > .pp-flow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sh .sh-deploy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh .sh-term {
+    margin-top: 4px;
+  }
+  .sh .sh-term-bar {
+    gap: 8px;
+    padding: 0 8px 0 10px;
+  }
+  .sh .sh-term-dots {
+    display: none;
+  }
+  /* all three tabs fit a 360px phone without a cut-off label */
+  .sh .sh-term-tabs {
+    gap: 0;
+  }
+  .sh .sh-term-tabs button {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+  /* The action keeps its icon; the label stays for screen readers. */
+  .sh .sh-term-btn {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .sh .sh-term-btn > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Commands keep their lines on phones and scroll sideways inside the terminal. */
+  .sh .sh-term-body {
+    padding: 16px 0 18px;
+  }
+  .sh .sh-term-pane {
+    overflow-x: auto;
+    padding: 0 28px 0 16px;
+    /* A soft right edge says the lines go on. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    font-size: 12px;
+    gap: 6px;
+  }
+  .sh .sh-term .ln .t,
+  .sh .sh-term .ln.c,
+  .sh .sh-term .ln.o {
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+}
+
+/* ── Figures built from the kit (styles/figures.css): only what is specific to this page ── */
+.sh .sh-par2 .fg-row b {
+  font-weight: 400;
+}
+.sh .sh-par2 svg {
+  flex: none;
+}
+.sh .sh-why .fg-h code {
+  font-size: 13px;
+}
+.sh .sh-mode .fg-flow > * {
+  min-height: 150px;
+}
+.sh .sh-ws > .fg-card {
+  padding: 6px 18px;
+}
+.sh .sh-tiles {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0 2px 2px;
+}
+.sh .sh-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+.sh .fg-ic.sh-ic2 {
+  width: 46px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+.sh .sh-mode .fg-card {
+  padding: 16px 16px 14px;
+}
+.sh .sh-nodes {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.sh .sh-nodes i {
+  width: 26px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg-ink) 22%, transparent);
+}
+.sh .sh-mode em.fg-pill {
+  font-style: normal;
+  margin-top: 10px;
+}
+.sh .sh-who-c {
+  width: 100%;
+  max-width: 480px;
+}
+.sh .sh-ind-c p {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--fg-sub);
+}
+/* one icon column, so the three titles share a left edge */
+.sh .sh-models .fg-ic {
+  width: 46px;
+}
+.sh .sh-nic {
+  margin-bottom: 10px;
+}
+.sh .sh-dtop {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sh .sh-dtop .sh-nodes {
+  margin: 0;
+}
+@media (max-width: 860px) {
+  .sh .sh-mode .fg-flow > * {
+    min-height: 0;
+  }
+  .sh .sh-tiles {
+    flex-wrap: wrap;
+  }
+  .sh .sh-why .fg-h {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sh .sh-why .fg-h .fg-end {
+    margin-left: 0;
+  }
+}
