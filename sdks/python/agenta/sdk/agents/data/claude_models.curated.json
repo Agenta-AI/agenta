@@ -95,7 +95,7 @@
       ],
       "resolved_id": "claude-opus-5-5",
       "label": "Opus 5.5",
-      "tagline": "Strong reasoning, mid price",
+      "tagline": "Strong reasoning",
       "description": "The recommended default: strong reasoning and long-running agentic coding at a mid-tier price, with a 1M-token context window.",
       "ratings": {
         "cost": 3,

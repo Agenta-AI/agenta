@@ -120,10 +120,10 @@ def test_every_described_entry_has_a_short_tagline():
         )
 
 
-def test_an_untagged_pi_model_gets_a_tagline_from_its_facts():
-    entry = next(e for e in pi_model_catalog().models if e.id == "minimax/MiniMax-M3")
-    assert entry.description is None
-    assert entry.tagline == "Long documents, low price"
+def test_every_pi_model_has_a_tagline_curated_or_from_its_facts():
+    # Holds through a regeneration: an untagged model gets one at load, not from the data file.
+    untagged = [e.id for e in pi_model_catalog().models if not e.tagline]
+    assert untagged == []
 
 
 @pytest.mark.parametrize(

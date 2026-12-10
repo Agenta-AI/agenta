@@ -98,13 +98,13 @@
     },
     "anthropic/claude-opus-5-5": {
       "label": "Opus 5.5",
-      "tagline": "Strong reasoning, mid price",
+      "tagline": "Strong reasoning",
       "description": "Strong reasoning and long-running agentic work one tier below Fable, at a mid-tier price.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "anthropic/claude-opus-4-8": {
       "label": "Opus 4.8",
-      "tagline": "Strong reasoning, lower price",
+      "tagline": "Previous Opus",
       "description": "Strong reasoning one tier below Fable, at a lower price.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
@@ -128,7 +128,7 @@
     },
     "anthropic/claude-haiku-4-5": {
       "label": "Haiku 4.5",
-      "tagline": "Fastest and cheapest",
+      "tagline": "Previous fast tier",
       "description": "The fastest, cheapest Anthropic tier for high-volume tasks.",
       "ratings": {"cost": 5, "intelligence": 2, "speed": 5}
     },
