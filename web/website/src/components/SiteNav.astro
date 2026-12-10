@@ -35,7 +35,7 @@ const templateGroups = NAV_TEMPLATE_PICKS.map((g) => ({
 const templateItems = templateGroups.flatMap((g) => g.items);
 
 
-// Product menu: one page per product area, in the order of the hero tour.
+// Product menu: 9 built product pages organized in three balanced columns.
 type ProductItem = { key: string; label: string; desc: string; href: string };
 const productGroups: { label: string; items: ProductItem[] }[] = [
   {
@@ -49,29 +49,17 @@ const productGroups: { label: string; items: ProductItem[] }[] = [
   {
     label: "Use and share",
     items: [
-      { key: "orchestration", label: "Agent orchestration", desc: "Agents hand work to other agents.", href: "/product/orchestration" },
-      { key: "workspace", label: "Team workspace", desc: "Share agents, sessions and files with your team.", href: "/product/team-workspace" },
-      { key: "channels", label: "Channels", desc: "Slack, Discord, Teams, WhatsApp, Telegram and your website.", href: "/product/channels" },
+      { key: "workspace", label: "Team workspace", desc: "Share agents, sessions, and a company brain with your team.", href: "/product/team-workspace" },
+      { key: "channels", label: "Channels", desc: "Slack, Discord, Teams, WhatsApp, Telegram, and your website.", href: "/product/channels" },
+      { key: "orchestration", label: "Agent orchestration", desc: "Build and scale a multi-agent force on your infrastructure.", href: "/product/orchestration" },
     ],
   },
   {
-    label: "Connect",
+    label: "Platform",
     items: [
-      { key: "mcp", label: "MCP gateway", desc: "Connect an MCP server once and share it with your team.", href: "/product/mcp-gateway" },
-      { key: "integrations", label: "Integrations", desc: "1,000+ apps, from Slack to HubSpot.", href: "/product/integrations" },
-      { key: "models", label: "Models and subscriptions", desc: "Your ChatGPT or Claude plan, or any model.", href: "/product/models" },
-    ],
-  },
-  {
-    label: "Govern",
-    items: [
-      { key: "security", label: "Security and governance", desc: "Approvals, access, a secret vault and analytics per agent.", href: "/product/security" },
-    ],
-  },
-  {
-    label: "Open source",
-    items: [
-      { key: "selfhost", label: "Self-host", desc: "MIT-licensed. Run Agenta on your own servers with Docker or Kubernetes.", href: "/product/self-host" },
+      { key: "integrations", label: "Integrations", desc: "1,000+ apps, MCP gateway, and any model or AI subscription.", href: "/product/integrations" },
+      { key: "security", label: "Security and governance", desc: "Approvals, user-scoped access, secret vault, and SOC 2 Type II.", href: "/product/security" },
+      { key: "selfhost", label: "Self-host", desc: "MIT open source. Run Agenta on your servers with Docker or Kubernetes.", href: "/product/self-host" },
     ],
   },
 ];
