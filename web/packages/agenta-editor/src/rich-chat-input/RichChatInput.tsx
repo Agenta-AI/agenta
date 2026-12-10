@@ -315,7 +315,8 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     data-active={active || undefined}
                     className={clsx(
                         "ag-composer-shell relative flex flex-col overflow-hidden rounded-lg bg-background",
-                        disabled && "opacity-60",
+                        // The field and bar dim; the top row (a setup notice and its button) stays.
+                        disabled && "[&>*:not(:first-child)]:opacity-60",
                         className,
                     )}
                     // A tap on the shell that is not a control types into it.

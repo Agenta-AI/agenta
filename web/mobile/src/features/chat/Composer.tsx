@@ -25,12 +25,16 @@ import type {PaletteSection} from "@agenta/editor/palette"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
+import {projectIdAtom} from "@agenta/shared/state"
 import {dismissSoftKeyboardAfterSend} from "@agenta/ui/hooks"
 import type {FileUIPart} from "ai"
+import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
 import {ContentRail} from "@/components/ContentRail"
 import {cn} from "@/lib/utils"
+
+import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
 import {useConversationRole} from "./conversationRole"
@@ -75,6 +79,7 @@ export const Composer = ({
     hasTurns,
     onNewSession,
     header,
+    notice,
     features,
     slashSections,
     agent,
@@ -112,6 +117,8 @@ export const Composer = ({
     onNewSession?: () => void
     /** Inside the composer, above the field (the builder's context chip). */
     header?: ReactNode
+    /** The setup notice inside the composer's shell (model setup, provider gate). */
+    notice?: ReactNode
     /** What this host turns off. */
     features?: Partial<ComposerFeatures>
     /** The host's own `/` list, in place of the agent's commands (the builder's agents). */
@@ -142,6 +149,8 @@ export const Composer = ({
         onOpenModel: useCallback(() => modelMenuRef.current?.(), [modelMenuRef]),
     })
     const providers = useManageModelProviders()
+    // A reader who cannot add a provider gets no "Add a model provider" row (model state).
+    const canAddProvider = useProjectPermission(useAtomValue(projectIdAtom) ?? "", "edit_secret")
 
     // A refused send the composer caught itself; the screen's late refusals arrive as `sendError`.
     const [ownError, setOwnError] = useState<string | null>(null)
@@ -259,13 +268,14 @@ export const Composer = ({
                         onChange={draft.handleComposerChange}
                         slashCommands={slashSections ?? slash.sections}
                         header={header}
+                        notice={notice}
                         agent={agent}
                         model={{
                             groups: slash.modelGroups,
                             selectedKey: slash.currentModelKey,
                             value: slash.currentModel,
                             onPick: (next, option) => slash.applyModel(next, option),
-                            onAddProvider: providers.open,
+                            onAddProvider: canAddProvider ? providers.open : undefined,
                         }}
                         modelMenuRef={modelMenuRef}
                         error={

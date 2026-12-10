@@ -314,12 +314,14 @@ vi.mock("@/features/chat/Composer", () => ({
     Composer: ({
         placeholder,
         header,
+        notice,
         features,
         inputRef,
         modelPickerRef,
     }: {
         placeholder?: string
         header?: ReactNode
+        notice?: ReactNode
         features?: {slash?: boolean; modelPicker?: boolean}
         inputRef?: {current: unknown}
         modelPickerRef?: {current: (() => void) | null}
@@ -336,6 +338,7 @@ vi.mock("@/features/chat/Composer", () => ({
                 data-hide-slash-commands={hideSlashCommands ? "true" : "false"}
                 data-model-button-hidden={String(modelButtonHidden)}
             >
+                {notice}
                 {header}
             </div>
         )

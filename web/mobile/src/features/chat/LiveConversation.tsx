@@ -1427,13 +1427,6 @@ export const LiveConversation = ({
                                 )}
                             >
                                 <ContentRail>
-                                    <ConnectModelStrip gateActive={modelBlocked} />
-                                    {modelBlocked ? null : (
-                                        <ModelSetupBanner
-                                            revisionId={entityId}
-                                            onSetUp={setUpModel}
-                                        />
-                                    )}
                                     {modelProviders.drawerOpen ? (
                                         <ProvidersDrawer
                                             open
@@ -1505,6 +1498,18 @@ export const LiveConversation = ({
                                 )}
                                 entityId={entityId}
                                 sessionId={sessionId}
+                                // The setup notices sit inside the composer's shell (setup states).
+                                notice={
+                                    <>
+                                        <ConnectModelStrip gateActive={modelBlocked} />
+                                        {modelBlocked ? null : (
+                                            <ModelSetupBanner
+                                                revisionId={entityId}
+                                                onSetUp={setUpModel}
+                                            />
+                                        )}
+                                    </>
+                                }
                                 agentName={builderChat ? undefined : agentName}
                                 attachments={attachments}
                                 onRefusedOverDraft={({text, parts}) =>
