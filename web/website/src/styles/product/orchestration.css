@@ -945,6 +945,7 @@
 }
 .por .or-four .ntx b {
   font-size: 20px;
+  font-weight: 400;
 }
 .por .or-four .ntx .fg-ic {
   margin-bottom: 6px;
@@ -964,7 +965,8 @@
 .por .or-turn h3 {
   margin: 0;
   max-width: 640px;
-  font: 400 34px / 1.12 var(--font-display);
+  font: 300 36px / 40px var(--font-display);
+  letter-spacing: -0.01em;
   color: var(--lp-text);
   text-wrap: balance;
 }
@@ -1060,6 +1062,12 @@
 }
 .por .or-s3 .or-wide-wrap {
   background: var(--lp-surface-3);
+}
+.por .or-vs-t,
+.por .or-vs-col:last-child .or-vs-t {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
 }
 @media (max-width: 1024px) {
   .por .ngrid.or-four {
