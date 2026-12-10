@@ -36,7 +36,5 @@
     "youDeclined": "Sie haben die Antwort abgelehnt",
     "youDenied": "Sie haben abgelehnt: <action>{{action}}</action>",
     "fileCount_one": "{{count}} Datei",
-    "fileCount_other": "{{count}} Dateien",
-    "stepCount_one": "{{count}} Schritt",
-    "stepCount_other": "{{count}} Schritte"
+    "fileCount_other": "{{count}} Dateien"
 }

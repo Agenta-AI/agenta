@@ -46,6 +46,53 @@ const SWAP_EASE = "ease-in-out"
 const SWAP_Y = 4
 const SWAP_BLUR = 2
 
+/** The nearest ancestor that scrolls on the y axis; null when the page itself scrolls. */
+const scrollParent = (el: HTMLElement): HTMLElement | null => {
+    for (let node = el.parentElement; node; node = node.parentElement) {
+        const {overflowY} = getComputedStyle(node)
+        if (overflowY === "auto" || overflowY === "scroll") return node
+    }
+    return null
+}
+
+/** True once no pixel of `el` shows: it sits wholly above its scroller's top edge. */
+const useScrolledAbove = (el: HTMLElement | null, watch: boolean): boolean => {
+    const [above, setAbove] = useState(false)
+    useEffect(() => {
+        if (!el || !watch || typeof IntersectionObserver === "undefined") return
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                const top = entry.rootBounds?.top ?? 0
+                setAbove(!entry.isIntersecting && entry.boundingClientRect.bottom <= top)
+            },
+            {root: scrollParent(el)},
+        )
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [el, watch])
+    return watch && above
+}
+
+/** The live words at the turn's end; they fade in so the hand-over from the header reads as one line. */
+const TailLine = ({line, awaiting}: {line: LiveLine; awaiting: boolean}) => {
+    const reduced = useReducedMotion()
+    const ref = useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+        const el = ref.current
+        if (reduced || !el || typeof el.animate !== "function") return
+        el.animate([{opacity: 0}, {opacity: 1}], {duration: SWAP_MS, easing: SWAP_EASE})
+    }, [reduced])
+    return (
+        <div ref={ref} className="flex min-w-0 text-label text-muted-foreground">
+            {awaiting ? (
+                <span style={{lineHeight: `${ROW_PX}px`}}>{line.text}</span>
+            ) : (
+                <SwapLabel text={line.text} shimmer />
+            )}
+        </div>
+    )
+}
+
 /** The live line: a verb change lifts the old words out (up, fade, blur), swaps, then settles the
  * new ones in from just below while the box eases to their width. A change that lands mid-swap
  * waits for it, so the outgoing words always finish leaving. */
@@ -319,7 +366,7 @@ export interface ActivityTimelineProps {
     leading?: ReactNode
     /** After a settled line, as " · TEXT" ("Worked for 57 s · 3 tool calls"). */
     trailing?: ReactNode
-    /** Where the live line goes at the turn's end; the header then counts steps instead. */
+    /** Where the live line goes at the turn's end, once the header has scrolled out of view. */
     tailTarget?: HTMLElement | null
 }
 
@@ -435,6 +482,15 @@ export const ActivityTimeline = ({
         wasLiveRef.current = live
     }, [live, open, key, setExpanded])
 
+    // A host with a tail slot can take the live words once work has begun.
+    const tailReady =
+        Boolean(tailTarget) &&
+        (live || awaiting) &&
+        !beforeFirstStep &&
+        (steps.length > 0 || writing)
+    const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null)
+    const headerAbove = useScrolledAbove(headerEl, tailReady)
+
     // A failure shows only once the run is over: a live line still narrates the work.
     const failed = !live && failure ? failure : null
     // A run parked on the reader still says so, even with no step to fold.
@@ -448,10 +504,8 @@ export const ActivityTimeline = ({
     const clock =
         elapsed === null || awaiting || !count ? "" : ` · ${formatElapsed(elapsed, {live: true})}`
 
-    // Once work has begun, a host with a tail slot shows the live words at the turn's end.
-    const tail =
-        Boolean(tailTarget) && (live || awaiting) && !beforeFirstStep && (count > 0 || writing)
-    const stepsText = count ? ` · ${tNow("chat.activity.stepCount", {count})}` : ""
+    // The live words move to the turn's end only once the header has scrolled out of view.
+    const tail = tailReady && headerAbove
 
     let title: ReactNode
     const line: LiveLine | null = !(live || awaiting)
@@ -467,14 +521,7 @@ export const ActivityTimeline = ({
                 : idle || !verbStep
                   ? {text: tNow("chat.activity.working"), format: "working"}
                   : liveStep(verbStep, verbAgentName)
-    if (line && tail) {
-        title = (
-            <span className="whitespace-pre">
-                {awaiting ? tNow("chat.activity.waitingForYou") : tNow("chat.activity.working")}
-                <span className="tabular-nums">{stepsText + clock}</span>
-            </span>
-        )
-    } else if (line) {
+    if (line) {
         title = <SwapLabel suffix={clock} text={line.text} />
     } else if (failed && !count) {
         // Failed before any step: there is no work to name, only the failure.
@@ -497,7 +544,7 @@ export const ActivityTimeline = ({
 
     return (
         <div className="flex min-w-0 flex-col">
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div ref={setHeaderEl} className="flex min-w-0 items-center gap-1.5">
                 {leading ? (
                     <>
                         <span className="flex shrink-0 items-center gap-1.5 text-label text-muted-foreground">
@@ -519,7 +566,7 @@ export const ActivityTimeline = ({
                     {awaiting ? (
                         <WaitingGlyph kind={waitingKind(steps)} />
                     ) : line ? (
-                        <AgentActivityDots format={tail ? "working" : line.format} />
+                        <AgentActivityDots format={line.format} />
                     ) : null}
                     <span className="flex min-w-0 items-center whitespace-nowrap transition-colors group-hover/row:text-foreground">
                         {title}
@@ -590,16 +637,7 @@ export const ActivityTimeline = ({
                 </div>
             </RevealCollapse>
             {tail && line && tailTarget
-                ? createPortal(
-                      <div className="flex min-w-0 text-label text-muted-foreground">
-                          {awaiting ? (
-                              <span style={{lineHeight: `${ROW_PX}px`}}>{line.text}</span>
-                          ) : (
-                              <SwapLabel text={line.text} shimmer />
-                          )}
-                      </div>,
-                      tailTarget,
-                  )
+                ? createPortal(<TailLine line={line} awaiting={awaiting} />, tailTarget)
                 : null}
         </div>
     )

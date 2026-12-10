@@ -32,6 +32,5 @@
     "youApproved": "你已审批：<action>{{action}}</action>",
     "youDeclined": "你拒绝了回答",
     "youDenied": "你已拒绝：<action>{{action}}</action>",
-    "fileCount_other": "{{count}} 个文件",
-    "stepCount_other": "{{count}} 个步骤"
+    "fileCount_other": "{{count}} 个文件"
 }

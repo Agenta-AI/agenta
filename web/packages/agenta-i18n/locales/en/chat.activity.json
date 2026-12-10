@@ -36,7 +36,5 @@
     "youDeclined": "You declined to answer",
     "youDenied": "You denied <action>{{action}}</action>",
     "fileCount_one": "{{count}} file",
-    "fileCount_other": "{{count}} files",
-    "stepCount_one": "{{count}} step",
-    "stepCount_other": "{{count}} steps"
+    "fileCount_other": "{{count}} files"
 }
