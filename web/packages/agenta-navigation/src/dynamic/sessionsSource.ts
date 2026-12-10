@@ -189,8 +189,6 @@ const walkByAgents = async (
  */
 const MAX_SESSION_QUERY_LIMIT = 200
 
-export {MAX_SESSION_IDS_PER_QUERY}
-
 /**
  * A tail read: the rows, and whether the server has more below the last one.
  *
@@ -1169,6 +1167,13 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
         const groups: SidebarEntityGroup[] =
             groupBy === "none" && !labels.has(PINNED_GROUP_KEY) ? [] : all
         const dirty = get(sidebarSessionFiltersDirtyAtomFamily(scopeId))
+        // A failed read below the pins keeps every row and says so under Pinned, with Retry. A
+        // failed background refetch keeps the tree it had, so it is not an error on screen.
+        const subtree = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const subtreeFailed =
+            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions &&
+            subtree.isError &&
+            subtree.data === undefined
         // Headings open by default; the stored set is what you folded, and it survives a
         // regrouping because it holds no grouping's keys of its own.
         const toggled = new Set(get(sidebarSessionToggledGroupsAtomFamily(scopeId)))
@@ -1178,6 +1183,9 @@ export const sidebarSessionGroupsAtomFamily = atomFamily((scopeId: string) =>
             // Say WHY the group is empty: with a filter on, "No sessions" reads as "you have none".
             emptyLabel: dirty ? "No sessions match these filters" : undefined,
             reorder: SESSION_REORDER_ZONES[groupBy],
+            groupError: subtreeFailed
+                ? {groupKey: PINNED_GROUP_KEY, onRetry: () => void subtree.refetch()}
+                : undefined,
         }
     }),
 )
@@ -1188,14 +1196,8 @@ export const sidebarSessionsListAtomFamily = atomFamily((scopeId: string) =>
         const pinnedQuery = get(sidebarPinnedSessionsQueryAtomFamily(scopeId))
         const hasPins = get(pinnedSessionIdsAtom).length > 0
         // A failed pin fetch must surface: the recent window excludes pinned ids, so silence here
-        // would just make the pinned sessions vanish. So must a failed read below the pins, or a
-        // pin reads as having no children.
-        const subtreeQuery = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
-        const subtreeFailed =
-            get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions &&
-            subtreeQuery.isError &&
-            subtreeQuery.data === undefined
-        const pinnedFailed = hasPins && (pinnedQuery.isError || subtreeFailed)
+        // would just make the pinned sessions vanish.
+        const pinnedFailed = hasPins && pinnedQuery.isError
         const data = get(sidebarSessionTreeRefsAtomFamily(scopeId))
         return {
             data,
@@ -1204,7 +1206,7 @@ export const sidebarSessionsListAtomFamily = atomFamily((scopeId: string) =>
             // every row vanished and came back reordered.
             isPending: (query.isPending || (hasPins && pinnedQuery.isPending)) && !data.length,
             isError: query.isError || pinnedFailed,
-            error: query.error ?? (pinnedFailed ? (pinnedQuery.error ?? subtreeQuery.error) : null),
+            error: query.error ?? (pinnedFailed ? pinnedQuery.error : null) ?? null,
         }
     }),
 )

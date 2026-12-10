@@ -175,7 +175,7 @@ export const agentSidebarItems = ({
     sessionsActions,
     filtered = false,
     tree,
-    pinnedKeys = new Set(pinned.map((session) => session.sessionId)),
+    pinnedGroupKeys,
 }: {
     projectURL: string
     agentId: string
@@ -214,8 +214,8 @@ export const agentSidebarItems = ({
     filtered?: boolean
     /** The session tree, when the filter shows child sessions: rows in tree order with guides. */
     tree?: SessionTree<AgentSidebarSession>
-    /** The ids of `pinned`, when the caller already holds them. */
-    pinnedKeys?: ReadonlySet<string>
+    /** With the tree: the rows of the Pinned group, the pins and the sessions below them. */
+    pinnedGroupKeys?: ReadonlySet<string>
 }): {pages: SidebarConfig[]; sessions: SidebarConfig} => {
     const sessionsHref = agentPageHref(projectURL, agentId, "sessions")
     const pageRow = (view: AgentPageView, title: string, icon: ReactNode): SidebarConfig => ({
@@ -229,12 +229,14 @@ export const agentSidebarItems = ({
 
     const entries: SidebarEntry[] = tree
         ? treeEntries(
-              tree.rows.filter((row) => !pinnedKeys.has(row.id)),
+              tree.rows.filter((row) => !pinnedGroupKeys?.has(row.id)),
               sessions,
           )
         : sessions.map((session) => ({session, row: null, anchor: session.activityAt}))
     const pinnedEntries: Pick<SidebarEntry, "session" | "row">[] = tree
-        ? tree.rows.filter((row) => pinnedKeys.has(row.id)).map((row) => ({session: row.item, row}))
+        ? tree.rows
+              .filter((row) => pinnedGroupKeys?.has(row.id))
+              .map((row) => ({session: row.item, row}))
         : pinned.map((session) => ({session, row: null}))
     const toRow = ({session, row}: Pick<SidebarEntry, "session" | "row">): SidebarConfig => ({
         key: agentSidebarSessionKey(session.sessionId),

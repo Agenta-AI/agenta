@@ -4,7 +4,7 @@ import {
     renderedSessionTabsAtomFamily,
     sessionTabScope,
 } from "@agenta/sessions/state"
-import {PINNED_SUBTREE_QUERY_KEY, sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
+import {sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
 import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {QueryClient, QueryClientProvider, useQuery} from "@tanstack/react-query"
 import {act, renderHook, waitFor} from "@testing-library/react"
@@ -24,6 +24,10 @@ const FLAT = [
 const lastArgs = vi.hoisted(() => ({
     limit: undefined as number | undefined,
     groups: [] as unknown[],
+    tree: {treeFailed: false, retryTree: () => undefined} as {
+        treeFailed: boolean
+        retryTree: () => void
+    },
 }))
 vi.mock("@agenta/sessions/state", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/sessions/state")>()),
@@ -31,6 +35,7 @@ vi.mock("@agenta/sessions/state", async (importOriginal) => ({
         // Records the limit, so the test can see that revealed rows are not cut.
         limit: (lastArgs.limit = args.limit),
         groups: lastArgs.groups,
+        ...lastArgs.tree,
     }),
 }))
 
@@ -49,22 +54,14 @@ const setup = (groups: unknown[] = FLAT, sessionId: string | null = null) => {
 }
 
 describe("the agent's session order", () => {
-    it("reports a failed read below the pins as the menu's load error", async () => {
-        const {client, hook} = setup()
-        renderHook(
-            () =>
-                useQuery({
-                    queryKey: [PINNED_SUBTREE_QUERY_KEY, "proj", ["pin"]],
-                    queryFn: () => Promise.reject(new Error("down")),
-                    retry: false,
-                }),
-            {
-                wrapper: ({children}) => (
-                    <QueryClientProvider client={client}>{children}</QueryClientProvider>
-                ),
-            },
-        )
-        await waitFor(() => expect(hook.result.current.failed).toBe(true))
+    it("reports the menu's own failed read below the pins, and Retry reads it again", async () => {
+        const retryTree = vi.fn()
+        lastArgs.tree = {treeFailed: true, retryTree}
+        const {hook} = setup()
+        expect(hook.result.current.failed).toBe(true)
+        hook.result.current.retry()
+        expect(retryTree).toHaveBeenCalled()
+        lastArgs.tree = {treeFailed: false, retryTree}
     })
 
     it("publishes the menu's order where leaving a session reads it, so archive moves to the next one", () => {

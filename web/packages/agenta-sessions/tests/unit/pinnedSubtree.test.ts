@@ -169,6 +169,7 @@ describe("the read of the rows below the pins", () => {
         for (const args of asked()) {
             expect(Object.keys(args).sort()).toEqual(
                 [
+                    "abortSignal",
                     "callingSessionIds",
                     "includeArchived",
                     "limit",
@@ -207,6 +208,43 @@ describe("the read of the rows below the pins", () => {
         expect(rows).toHaveLength(500)
         expect(most).toBe(1)
         expect(asked().every((args) => args.limit <= 100)).toBe(true)
+    })
+
+    it("makes at most 20 requests per refresh, also down a one-child-per-level chain", async () => {
+        const chain = Array.from({length: 40}, (_, i) =>
+            row(`d${i}`, i === 0 ? "pin" : `d${i - 1}`),
+        )
+        serve(chain)
+        const rows = await pinnedSubtreeQueryOptions("p1", ["pin"], true).queryFn()
+        expect(asked()).toHaveLength(20)
+        expect(rows).toHaveLength(20)
+    })
+
+    it("counts the rows read, also those validation dropped, against the budget", async () => {
+        // Every page full on the server, every row rejected by the frontend schema.
+        querySessionsFlatPage.mockImplementation(async ({limit}: {limit: number}) => ({
+            count: limit,
+            sessions: [],
+            windowing: {next: "more"},
+        }))
+        await pinnedSubtreeQueryOptions("p1", ["pin"], true).queryFn()
+        expect(asked()).toHaveLength(5)
+    })
+
+    it("stops when the read is cancelled, and hands the signal to each request", async () => {
+        const kids = Array.from({length: 300}, (_, i) => row(`k${i}`, "pin"))
+        serve(kids)
+        const controller = new AbortController()
+        const inner = querySessionsFlatPage.getMockImplementation()!
+        querySessionsFlatPage.mockImplementation(async (args) => {
+            controller.abort()
+            return inner(args)
+        })
+        await expect(
+            pinnedSubtreeQueryOptions("p1", ["pin"], true).queryFn({signal: controller.signal}),
+        ).rejects.toThrow()
+        expect(asked()).toHaveLength(1)
+        expect(asked()[0].abortSignal).toBe(controller.signal)
     })
 
     it("asks about at most 500 parents per request", async () => {

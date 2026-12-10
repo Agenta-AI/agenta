@@ -13,61 +13,61 @@ import {sessionOpenTarget} from "../row/sessionOpenTarget"
  * would rerun the whole walk. Renames patch it by name (`NAMED_SESSION_QUERY_KEYS`). */
 export const PINNED_SUBTREE_QUERY_KEY = "pinned-session-subtree"
 
-/** The most rows one refresh reads below the pins, which bounds a poll's requests. A bigger tree
- * shows its first rows, level by level, newest first. Read 100 rows per request. */
+/** What one refresh may spend below the pins, so a poll stays cheap: 500 rows read (validated or
+ * not) and 20 requests, cursor pages included. A bigger tree shows its first rows, level by level,
+ * newest first. Under these caps a level never names more than the 500 parents one request takes. */
 const PINNED_SUBTREE_ROW_BUDGET = 500
+const PINNED_SUBTREE_REQUEST_BUDGET = 20
 const PINNED_SUBTREE_PAGE_SIZE = 100
 
 const activity = (row: SessionStream) => new Date(row.updated_at ?? row.created_at ?? 0).getTime()
 
 /**
  * Every unarchived session below `pinnedIds`, with no other predicate, level by level until no new
- * parent comes back, one request at a time. A pin below a pin is returned (it links its rows to
- * the pin above once unpinned) but asked about once, which also ends a cycle. Newest first.
+ * parent comes back, one request at a time, within the budgets. A pin below a pin is returned (it
+ * links its rows to the pin above once unpinned) but asked about once, which also ends a cycle.
+ * Stops when the read is cancelled. Newest first.
  */
 const queryPinnedSubtree = async (
     projectId: string,
     pinnedIds: readonly string[],
+    signal?: AbortSignal,
 ): Promise<SessionStream[]> => {
     const walked = new Set(pinnedIds)
     const rows: SessionStream[] = []
     let parents = [...pinnedIds]
-    walk: while (parents.length > 0) {
-        const next: string[] = []
-        for (let start = 0; start < parents.length; start += MAX_SESSION_IDS_PER_QUERY) {
-            const callingSessionIds = parents.slice(start, start + MAX_SESSION_IDS_PER_QUERY)
-            let cursor: {newest?: string; next?: string} | null = {}
-            while (cursor) {
-                const limit = Math.min(
-                    PINNED_SUBTREE_PAGE_SIZE,
-                    PINNED_SUBTREE_ROW_BUDGET - rows.length,
-                )
-                if (limit <= 0) break walk
-                const page = await querySessionsFlatPage({
-                    projectId,
-                    callingSessionIds,
-                    includeArchived: false,
-                    lowPriority: true,
-                    limit,
-                    order: "descending",
-                    ...cursor,
-                })
-                // Throw, so a failed page keeps the last answer rather than reading as no children.
-                if (!page) throw new Error("The sessions under the pins did not load")
-                for (const row of page.sessions) {
-                    rows.push(row)
-                    if (walked.has(row.session_id)) continue
-                    walked.add(row.session_id)
-                    next.push(row.session_id)
-                }
-                // `count`, not the rows that survived validation: see `walkSessionPages`.
-                const more = page.count >= limit && page.windowing?.next
-                cursor = more
-                    ? {newest: page.windowing!.newest ?? undefined, next: page.windowing!.next!}
-                    : null
-            }
+    let next: string[] = []
+    let cursor: {newest?: string; next?: string} = {}
+    let read = 0
+    for (let requests = 0; requests < PINNED_SUBTREE_REQUEST_BUDGET; requests++) {
+        const limit = Math.min(PINNED_SUBTREE_PAGE_SIZE, PINNED_SUBTREE_ROW_BUDGET - read)
+        if (parents.length === 0 || limit <= 0) break
+        signal?.throwIfAborted()
+        const page = await querySessionsFlatPage({
+            projectId,
+            callingSessionIds: parents,
+            includeArchived: false,
+            lowPriority: true,
+            limit,
+            order: "descending",
+            abortSignal: signal,
+            ...cursor,
+        })
+        // Throw, so a failed page keeps the last answer rather than reading as no children.
+        if (!page) throw new Error("The sessions under the pins did not load")
+        // `count` is what the server returned; `sessions` is what survived validation.
+        read += page.count
+        for (const row of page.sessions) {
+            rows.push(row)
+            if (walked.has(row.session_id)) continue
+            walked.add(row.session_id)
+            next.push(row.session_id)
         }
-        parents = next
+        if (page.count >= limit && page.windowing?.next) {
+            cursor = {newest: page.windowing.newest ?? undefined, next: page.windowing.next}
+        } else {
+            ;[parents, next, cursor] = [next, [], {}]
+        }
     }
     return rows.sort((a, b) => activity(b) - activity(a))
 }
@@ -83,7 +83,8 @@ export const pinnedSubtreeQueryOptions = (
     const roots = [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
     return {
         queryKey: [PINNED_SUBTREE_QUERY_KEY, projectId, roots] as const,
-        queryFn: () => queryPinnedSubtree(projectId, roots),
+        queryFn: ({signal}: {signal?: AbortSignal} = {}) =>
+            queryPinnedSubtree(projectId, roots, signal),
         enabled: enabled && Boolean(projectId) && roots.length > 0,
         staleTime: 30_000,
         refetchInterval: (query: {state: {data?: SessionStream[] | null}}) =>

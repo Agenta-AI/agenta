@@ -1,7 +1,7 @@
 import {createElement} from "react"
 
 import {atom} from "jotai"
-import {describe, expect, it} from "vitest"
+import {describe, expect, it, vi} from "vitest"
 
 import {
     AGENTS_SIDEBAR_KEY,
@@ -44,6 +44,34 @@ const ready = (
 ): SidebarEntitySource => ({status: "ready", refs, ...extra})
 
 describe("resolveChildren", () => {
+    it("puts the load error and Retry under a heading that failed in part, keeping its rows", () => {
+        const onRetry = vi.fn()
+        const grouped = entity({getGroupKey: (r) => (r.id === "p" ? "pinned" : "recent")})
+        const source = ready([ref("p", "Pin"), ref("r", "Recent one")], {
+            groups: [
+                {key: "pinned", label: "Pinned"},
+                {key: "recent", label: "Recent"},
+            ],
+            groupError: {groupKey: "pinned", onRetry},
+        })
+        const keys = (label?: string) =>
+            resolveChildren(grouped, source, "/w/w1/p/p1", undefined, undefined, undefined, label)
+        const rows = keys("Retry")
+        expect(rows.map((row) => row.key.replace("project-sessions-link-", ""))).toEqual([
+            "group-pinned",
+            "p",
+            "group-pinned-error",
+            "group-pinned-retry",
+            "group-recent",
+            "r",
+        ])
+        expect(rows[2].title).toBe("Failed to load")
+        rows[3].onClick!(undefined as never)
+        expect(onRetry).toHaveBeenCalled()
+        // No label from the host, no Retry row.
+        expect(keys().some((row) => row.key.endsWith("-retry"))).toBe(false)
+    })
+
     it("carries the entity's tooltip onto each row", () => {
         const children = resolveChildren(
             entity({getTooltip: (r) => (r.id === "s1" ? "Arabic Poetry Scheduler" : undefined)}),

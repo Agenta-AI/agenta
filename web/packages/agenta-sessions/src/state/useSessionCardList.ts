@@ -201,13 +201,14 @@ export const useSessionCardList = ({
               })
             : []
         const pinsShown = allPins.slice(0, Math.max(0, shownLimit - waitingRows.length))
-        // The rows under a shown pin show with it and never count toward the limit, so the cut
-        // cannot part a child from its parent.
-        const underShown = pinnedSubtreeRows(
-            trees.subtree,
-            new Set(pinsShown.map((row) => row.session_id)),
-        ).filter((row) => !waitingSet.has(row.session_id))
-        const pinnedRows = [...pinsShown, ...underShown]
+        // The rows under a shown pin show with it, in its group (Waiting for a waiting pin), and
+        // never count toward the limit, so the cut cannot part a child from its parent. A waiting
+        // row below a pin is in Waiting, and its own rows follow it there.
+        const settled = trees.subtree.filter((row) => !waitingSet.has(row.session_id))
+        const under = (shown: readonly SessionStream[]) =>
+            pinnedSubtreeRows(settled, new Set(shown.map((row) => row.session_id)))
+        const waitingGroup = [...waitingRows, ...under(waitingRows)]
+        const pinnedRows = [...pinsShown, ...under(pinsShown)]
         const recentAll = trees.rest
             // Only a card that RENDERS a pinned group may withhold pinned rows from here. Automation
             // runs doesn't, so filtering them out unconditionally made pinning one delete it from view.
@@ -221,18 +222,18 @@ export const useSessionCardList = ({
             Math.max(0, shownLimit - waitingRows.length - pinsShown.length),
         )
 
-        const grouped = waitingRows.length > 0 || pinnedRows.length > 0
+        const grouped = waitingGroup.length > 0 || pinnedRows.length > 0
         const vm = (row: SessionStream) =>
             sessionRowVm(row, {
                 pinned: pinnedSet.has(row.session_id),
                 pending: pendingBySession?.get(row.session_id),
             })
         const result: SessionCardGroup[] = []
-        if (waitingRows.length > 0)
+        if (waitingGroup.length > 0)
             result.push({
                 key: "waiting",
                 label: t("sessions.status.waitingForInput"),
-                rows: waitingRows.map(vm),
+                rows: waitingGroup.map(vm),
             })
         if (pinnedRows.length > 0)
             result.push({
@@ -247,8 +248,9 @@ export const useSessionCardList = ({
         })
         return {
             groups: result,
-            isEmpty: recentRows.length === 0 && pinnedRows.length === 0 && waitingRows.length === 0,
-            shownCount: recentRows.length + pinnedRows.length + waitingRows.length,
+            isEmpty:
+                recentRows.length === 0 && pinnedRows.length === 0 && waitingGroup.length === 0,
+            shownCount: recentRows.length + pinnedRows.length + waitingGroup.length,
             // Rows loaded but cut, in any group: what "Show more" reveals.
             hidden:
                 waitingRowsAll.length -
@@ -301,5 +303,8 @@ export const useSessionCardList = ({
         waitingTotal: waitingRowsAll.length,
         canShowMore,
         showMore,
+        /** The read below the pins failed with nothing to show for it; read only while it is on. */
+        treeFailed: useSubtree && subtreeQuery.isError && subtreeQuery.data === undefined,
+        retryTree: subtreeQuery.refetch,
     }
 }

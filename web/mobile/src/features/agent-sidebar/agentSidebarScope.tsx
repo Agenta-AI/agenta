@@ -159,7 +159,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
               )
             : undefined)
     const {isPlaceholderData} = query
-    const {sessions, pinned, listCount, total} = useMemo(() => {
+    const {sessions, pinned, underPins, listCount, total} = useMemo(() => {
         const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
         const toSession = (row: SessionStream): AgentSidebarSession => {
             const vm = sessionRowVm(row, {
@@ -225,10 +225,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             // The rows the server listed, before any moved under a pin: what paging compares.
             listCount: unpinned.length,
             total: totalOutsidePins(data?.total ?? null, unpinned, subtree, listNarrowing),
-            pinned: [
-                ...[...pinnedRows.values()].map(toSession).sort(byActivity),
-                ...subtree.map(toSession),
-            ],
+            pinned: [...pinnedRows.values()].map(toSession).sort(byActivity),
+            underPins: subtree.map(toSession),
         }
     }, [
         agentId,
@@ -238,6 +236,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         subtreeAt,
         pending,
         data?.sessions,
+        data?.total,
         pinnedQuery.data?.sessions,
         isPlaceholderData,
         pinnedNarrowing,
@@ -286,6 +285,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     return {
         sessions,
         pinned,
+        underPins,
         pinsLoading,
         pinnedFailed,
         retryPinned,
@@ -321,16 +321,14 @@ export const createAgentSidebarScope = (
     const useSelection = (): SidebarSelection => {
         const router = useRouter()
         // A filtered or loading list cannot say a session is new.
-        const {sessions, pinned, pinsLoading, pinnedFailed, status, filtered} = useAgentSessions(
-            projectId,
-            agentId,
-        )
+        const {sessions, pinned, underPins, pinsLoading, pinnedFailed, status, filtered} =
+            useAgentSessions(projectId, agentId)
         const listed = useMemo(
             () =>
                 status === "ready" && !filtered && !pinsLoading && !pinnedFailed
-                    ? new Set([...pinned, ...sessions].map((row) => row.sessionId))
+                    ? new Set([...pinned, ...underPins, ...sessions].map((row) => row.sessionId))
                     : null,
-            [filtered, pinned, pinsLoading, pinnedFailed, sessions, status],
+            [filtered, pinned, underPins, pinsLoading, pinnedFailed, sessions, status],
         )
         const selectedKeyOverride = agentSidebarSelectedKey(router.query, agentId, listed)
         return useMemo(
@@ -349,6 +347,7 @@ export const createAgentSidebarScope = (
         const {
             sessions,
             pinned,
+            underPins,
             pinnedFailed,
             pinsLoading,
             retryPinned,
@@ -363,11 +362,18 @@ export const createAgentSidebarScope = (
         const openSessionId =
             typeof router.query.session_id === "string" ? router.query.session_id : null
         // The pins lead, in a group of their own, with the sessions below them.
-        const pinnedKeys = useMemo(() => new Set(pinned.map(sessionKey)), [pinned])
-        const treeItems = useMemo(() => [...pinned, ...sessions], [pinned, sessions])
+        const pinnedGroupKeys = useMemo(
+            () => new Set([...pinned, ...underPins].map(sessionKey)),
+            [pinned, underPins],
+        )
+        const treeItems = useMemo(
+            () => [...pinned, ...underPins, ...sessions],
+            [pinned, underPins, sessions],
+        )
         const groupOf = useCallback(
-            (session: AgentSidebarSession) => (pinnedKeys.has(session.sessionId) ? "pinned" : ""),
-            [pinnedKeys],
+            (session: AgentSidebarSession) =>
+                pinnedGroupKeys.has(session.sessionId) ? "pinned" : "",
+            [pinnedGroupKeys],
         )
         const tree = useSessionTree({
             items: treeItems,
@@ -412,7 +418,7 @@ export const createAgentSidebarScope = (
                 sessionsActions,
                 filtered,
                 tree: treeOn ? tree : undefined,
-                pinnedKeys,
+                pinnedGroupKeys,
             })
             const top: SidebarSection[] = [
                 {key: "agent", items: pages},
@@ -426,6 +432,7 @@ export const createAgentSidebarScope = (
                   ]
         }, [
             bottomItems,
+            pinnedGroupKeys,
             filtered,
             loadMore,
             phone,

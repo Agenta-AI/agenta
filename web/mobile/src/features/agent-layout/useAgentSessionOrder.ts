@@ -7,11 +7,7 @@ import {
     useSessionCardList,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
-import {
-    arrangeSessionTree,
-    PINNED_SUBTREE_QUERY_KEY,
-    sessionTreeCollapsedAtomFamily,
-} from "@agenta/sessions/tree"
+import {arrangeSessionTree, sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
 import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -37,10 +33,10 @@ export const sessionMenuListArgs = (
     withPinnedChildren: childSessions,
 })
 
-/** A failed session-list request of this agent, or read below the pins, that a mounted list reads now. */
+/** A failed session-list request of this agent that a mounted list reads now. */
 const failedListOf = (agentId: string | null) => (query: Query) =>
-    ((query.queryKey[0] === "session-list" && query.queryKey.includes(agentId ?? undefined)) ||
-        query.queryKey[0] === PINNED_SUBTREE_QUERY_KEY) &&
+    query.queryKey[0] === "session-list" &&
+    query.queryKey.includes(agentId ?? undefined) &&
     query.getObserversCount() > 0 &&
     query.state.status === "error"
 
@@ -74,14 +70,16 @@ export const useAgentSessionOrder = (agentId: string | null, sessionId: string |
     usePublishRenderedSessionTabs(sessionTabScope(agentId), ids)
 
     const cache = queryClient.getQueryCache()
-    const failed = useSyncExternalStore(
+    const listFailed = useSyncExternalStore(
         (notify) => cache.subscribe(notify),
         () => cache.findAll({predicate: failedListOf(agentId)}).length > 0,
         () => false,
     )
-    const retry = useCallback(
-        () => void queryClient.refetchQueries({predicate: failedListOf(agentId)}),
-        [queryClient, agentId],
-    )
-    return {failed, retry}
+    // The read below the pins, as this menu observes it: off with child sessions hidden.
+    const {treeFailed, retryTree} = list
+    const retry = useCallback(() => {
+        void queryClient.refetchQueries({predicate: failedListOf(agentId)})
+        if (treeFailed) void retryTree()
+    }, [queryClient, agentId, treeFailed, retryTree])
+    return {failed: listFailed || treeFailed, retry}
 }

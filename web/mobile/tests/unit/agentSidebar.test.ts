@@ -472,10 +472,11 @@ describe("the agent sidebar's session tree", () => {
     }
 
     it("draws the sessions below a pin under it in the Pinned group, and not in the day groups", () => {
-        const pinned = [session("pin", day(3)), session("kid", day(0), "pin")]
+        const pinned = [session("pin", day(3))]
+        const underPins = [session("kid", day(0), "pin")]
         const listed = [session("other", day(0))]
-        const inPinned = new Set(pinned.map((row) => row.sessionId))
-        const rows = arrangeSessionTree([...pinned, ...listed], {
+        const inPinned = new Set(["pin", "kid"])
+        const rows = arrangeSessionTree([...pinned, ...underPins, ...listed], {
             id: (row) => row.sessionId,
             parentId: (row) => row.parentId,
             groupOf: (row) => (inPinned.has(row.sessionId) ? "pinned" : ""),
@@ -487,6 +488,7 @@ describe("the agent sidebar's session tree", () => {
             onNewSession: () => undefined,
             sessions: listed,
             pinned,
+            pinnedGroupKeys: inPinned,
             total: null,
             t,
             tree: {rows, toggle: () => undefined},

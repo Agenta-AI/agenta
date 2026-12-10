@@ -1,13 +1,10 @@
 import {
+    MAX_SESSION_IDS_PER_QUERY,
     sessionListQueryOptions,
     type SessionListFilters,
     type SessionStream,
 } from "@agenta/entities/session"
-import {
-    MAX_SESSION_IDS_PER_QUERY,
-    sidebarSessionRequestFilters,
-    type SidebarSessionFilters,
-} from "@agenta/navigation"
+import {sidebarSessionRequestFilters, type SidebarSessionFilters} from "@agenta/navigation"
 
 /** What the agent sidebar's filter menu narrows the list by: server predicates only. */
 type AgentSessionsNarrowing = Pick<

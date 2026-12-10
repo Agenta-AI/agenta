@@ -373,15 +373,34 @@ describe("a pinned session's tree in the main sidebar", () => {
         rail.unsubscribe()
     })
 
-    it("says the rail failed when the read below the pins fails, as for the pins' own read", async () => {
+    it("keeps the rail when the read below the pins fails, and says so under Pinned with Retry", async () => {
+        const {sidebarSessionGroupsAtomFamily, sidebarSessionsListAtomFamily} =
+            await import("../../src/dynamic/sessionsSource")
+        const {PINNED_GROUP_KEY} = await import("../../src/dynamic/sessionFilters")
+        let down = true
         querySessions.mockImplementation(async (args: {callingSessionIds?: string[]}) =>
-            args.callingSessionIds ? null : serve(args),
+            args.callingSessionIds && down ? null : serve(args),
         )
-        const {sidebarSessionsListAtomFamily} = await import("../../src/dynamic/sessionsSource")
-        const rail = await mountRail(NARROW)
-        const list = rail.store.get(sidebarSessionsListAtomFamily(rail.scope))
-        expect(list.isError).toBe(true)
-        expect(list.error).toBeInstanceOf(Error)
+        const rail = await mountRail({childSessions: true, groupBy: "date"})
+        const groups = () => rail.store.get(sidebarSessionGroupsAtomFamily(rail.scope))
+        expect(rail.store.get(sidebarSessionsListAtomFamily(rail.scope)).isError).toBe(false)
+        // The pin and the list stay; only the rows below the pin are missing.
+        expect(rail.row("pin-root")).toBeDefined()
+        expect(rail.row("plain")).toBeDefined()
+        expect(rail.row("child-old")?.groupKey).not.toBe(PINNED_GROUP_KEY)
+        expect(groups().groupError?.groupKey).toBe(PINNED_GROUP_KEY)
+        // Retry reads again; once it answers, the tree is back and the error goes.
+        down = false
+        groups().groupError!.onRetry()
+        await settle()
+        expect(groups().groupError).toBeUndefined()
+        expect(rail.row("child-old")?.groupKey).toBe(PINNED_GROUP_KEY)
+        // A failed background refetch keeps the tree it had, with no error on screen.
+        down = true
+        await rail.client.refetchQueries({queryKey: ["pinned-session-subtree"]}).catch(() => {})
+        await settle()
+        expect(groups().groupError).toBeUndefined()
+        expect(rail.row("child-old")?.groupKey).toBe(PINNED_GROUP_KEY)
         rail.unsubscribe()
     })
 

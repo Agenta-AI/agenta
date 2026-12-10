@@ -29,7 +29,14 @@ const server = vi.hoisted(() => {
         created_at: "2026-01-01T00:00:00Z",
         updated_at: "2026-01-01T00:00:00Z",
     })
-    return {row, db: [] as ReturnType<typeof row>[], subtreeReads: 0, subtreeFails: false}
+    return {
+        row,
+        db: [] as ReturnType<typeof row>[],
+        subtreeReads: 0,
+        subtreeFails: false,
+        waiting: [] as string[],
+        offList: [] as string[],
+    }
 })
 
 vi.mock("@agenta/entities/session", async (importOriginal) => {
@@ -38,7 +45,7 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
     const agentOf = (row: Row) => row.references[0].id
     return {
         ...actual,
-        queryInteractions: async () => [],
+        queryInteractions: async () => server.waiting.map((session_id) => ({session_id})),
         // The pins' tree, read by parent.
         querySessionsFlatPage: async (args: {callingSessionIds?: string[]}) => {
             server.subtreeReads += 1
@@ -66,6 +73,8 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
                         (row) => !filters.sessionIds || filters.sessionIds.includes(row.session_id),
                     )
                     .filter((row) => !filters.excludeSessionIds?.includes(row.session_id))
+                    // Outside the list's window: only a by-id read returns it.
+                    .filter((row) => filters.sessionIds || !server.offList.includes(row.session_id))
                     .filter((row) => !filters.excludeOrigins?.includes(row.origin))
                 return {sessions, count: sessions.length, windowing: null}
             },
@@ -85,8 +94,9 @@ const setup = (childSessions: boolean, limit = 50, pins = ["pin"]) => {
         </QueryClientProvider>
     )
     const hook = renderHook(
-        () => useSessionCardList({...sessionMenuListArgs(AGENT, childSessions), limit}),
-        {wrapper},
+        ({children}: {children: boolean}) =>
+            useSessionCardList({...sessionMenuListArgs(AGENT, children), limit}),
+        {wrapper, initialProps: {children: childSessions}},
     )
     const group = (key: string) =>
         hook.result.current.groups.find((g) => g.key === key)?.rows.map((vm) => vm.id) ?? []
@@ -98,6 +108,8 @@ describe("the session menu's pinned sessions with child sessions shown", () => {
         localStorage.clear()
         server.subtreeReads = 0
         server.subtreeFails = false
+        server.waiting = []
+        server.offList = []
         server.db = [
             server.row("pin", null, AGENT),
             server.row("kid", "pin", AGENT),
@@ -163,6 +175,24 @@ describe("the session menu's pinned sessions with child sessions shown", () => {
         expect(menu.group("pinned")).not.toContain("grand")
         // And back in the list at once, from the list's own rows.
         expect(menu.group("recent")).toContain("kid")
+    })
+
+    it("keeps a waiting pin's tree under it in Waiting, also rows outside the list's window", async () => {
+        server.waiting = ["pin"]
+        server.offList = ["kid", "grand"]
+        const menu = setup(true)
+        await waitFor(() =>
+            expect([...menu.group("waiting")].sort()).toEqual(["grand", "kid", "pin"]),
+        )
+        expect(menu.group("pinned")).toEqual([])
+    })
+
+    it("reports a failed read below the pins only while child sessions show", async () => {
+        server.subtreeFails = true
+        const menu = setup(true)
+        await waitFor(() => expect(menu.hook.result.current.treeFailed).toBe(true))
+        menu.hook.rerender({children: false})
+        expect(menu.hook.result.current.treeFailed).toBe(false)
     })
 
     it("lists the pins alone with child sessions hidden, and reads no tree", async () => {
