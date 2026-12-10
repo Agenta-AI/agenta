@@ -3,7 +3,7 @@ import {createRef} from "react"
 
 import {RichChatInput, type RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import type {PaletteSection} from "@agenta/editor/palette"
-import {act, cleanup, render} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {stubWindow} from "./media"
@@ -141,5 +141,19 @@ describe("the / list", () => {
         await press(field, "Escape")
         expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
         expect(pickMode).not.toHaveBeenCalled()
+    })
+
+    it("heads a second level with a 20px Back button and says esc back", async () => {
+        const {ref, field} = draw()
+        await type(ref, "/")
+        await press(field, "ArrowDown")
+        await press(field, "Enter")
+        const page = within(document.body)
+        const back = page.getByRole("button", {name: "back"})
+        expect(back.className).toContain("size-5")
+        expect(back.parentElement?.textContent).toBe("Permissions")
+        expect(page.getByText("back")).toBeTruthy()
+        await act(async () => fireEvent.click(back))
+        expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
     })
 })

@@ -111,12 +111,8 @@ export function PalettePanel({
                 className,
             )}
         >
-            {top ? (
-                <>
-                    {top}
-                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
-                </>
-            ) : null}
+            {/* As the board: the header or filter line sits on the list, no divider. */}
+            {top}
             <div
                 ref={(el) => {
                     ownListRef.current = el
@@ -332,7 +328,8 @@ function PaletteRow({
                 </span>
                 {item.description ? (
                     <span
-                        title={item.detail ?? item.description}
+                        // Only a longer text gets a native tooltip; the line itself is not repeated.
+                        title={item.detail}
                         className="truncate text-meta text-muted-foreground"
                     >
                         {item.description}
