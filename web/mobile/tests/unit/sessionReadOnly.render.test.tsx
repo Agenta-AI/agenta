@@ -34,7 +34,7 @@ const noticeFor = (sharing: SessionSharingState | null, agentHidden = false) => 
 describe("the composer notice per state", () => {
     it("Viewer: asks the owner for Can send", () => {
         expect(noticeFor(state())).toBe(
-            'You can view this chat, but you cannot send to it. Ask Alice Martin for "Can send" access.',
+            'You can view this chat, but you cannot send to it. Ask Alice Martin for “Can send” access.',
         )
     })
 
