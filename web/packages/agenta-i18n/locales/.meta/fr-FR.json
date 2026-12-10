@@ -5003,11 +5003,13 @@
         "all": "54c32d3e2cfa"
     },
     "home.composer": {
-        "taskPlaceholder": "00f5d42f2f90",
-        "createPlaceholder": "45bc57bb8d3e",
+        "agent": "11b39c93777e",
+        "chooseAgent": "f7c0bf69c3cf",
+        "chooseAgentHint": "9252cef3f79a",
         "clearTemplate": "f07b73d8d69d",
+        "createPlaceholder": "45bc57bb8d3e",
         "newAgent": "98a23e6db343",
-        "agent": "11b39c93777e"
+        "taskPlaceholder": "00f5d42f2f90"
     },
     "home.createAgent": {
         "startFailed": "b4f9ee9812d9",
