@@ -31,6 +31,56 @@ export const TRUST_STRIP = [
   ["MIT open source", "Inspect the code and self-host on your servers"],
 ] as const;
 
+export interface PainPair {
+  riskTitle: string;
+  riskDesc: string;
+  fixTitle: string;
+  fixDesc: string;
+}
+
+export const PAIN_PAIRS: PainPair[] = [
+  {
+    riskTitle: "Shadow AI",
+    riskDesc:
+      "People build agents on personal laptops and scattered accounts outside IT visibility.",
+    fixTitle: "One governed workspace",
+    fixDesc:
+      "Teams build and share agents in one place IT can see, audit, and manage.",
+  },
+  {
+    riskTitle: "Data exposure and model training",
+    riskDesc:
+      "Company files and prompts leave your network or train third-party models.",
+    fixTitle: "Zero training, your keys or servers",
+    fixDesc:
+      "Bring your own keys on SOC 2 Type II cloud, or self-host on your own servers.",
+  },
+  {
+    riskTitle: "No way to control access",
+    riskDesc:
+      "Shared logins let agents reach data and tools the requester is not allowed to use.",
+    fixTitle: "User-scoped access and roles",
+    fixDesc:
+      "Every run follows workspace roles, SSO, and each user's own app permissions.",
+  },
+  {
+    riskTitle: "No view or limit on cost and usage",
+    riskDesc:
+      "AI spend and token usage spread across teams with no central overview or limits.",
+    fixTitle: "Granular tracking, credits, and task limits",
+    fixDesc:
+      "Track detailed tokens and spend across models and tools, bounded by workspace credits and task limits.",
+  },
+  {
+    riskTitle: "Rogue agents",
+    riskDesc:
+      "Unchecked agents delete records, send external messages, or run unintended writes.",
+    fixTitle: "Deterministic safety gates",
+    fixDesc:
+      "Isolated sandboxes, vaulted secrets, and hard approval gates the model cannot bypass.",
+  },
+];
+
 export const SECURITY_FAQS = [
   {
     question:

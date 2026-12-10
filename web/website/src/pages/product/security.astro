@@ -5,9 +5,10 @@ import "../../styles/landing/base.css";
 import "../../styles/landing/control.css";
 import SecurityHero from "../../components/product/security/SecurityHero.astro";
 import TrustStrip from "../../components/product/security/TrustStrip.astro";
-import ActionControl from "../../components/product/security/ActionControl.astro";
+import SecurityPain from "../../components/product/security/SecurityPain.astro";
+import SafetySection from "../../components/product/security/SafetySection.astro";
 import AccessControl from "../../components/product/security/AccessControl.astro";
-import VisibilityScale from "../../components/product/security/VisibilityScale.astro";
+import MonitorControl from "../../components/product/security/MonitorControl.astro";
 import PrivacyHosting from "../../components/product/security/PrivacyHosting.astro";
 import SecurityFaq from "../../components/product/security/SecurityFaq.astro";
 import { SECURITY_FAQS, START_FREE, TRUST_CENTER } from "../../lib/productSecurity";
@@ -18,7 +19,7 @@ import "../../styles/product/security.css";
 
 const title = "AI Agent Security & Governance: Approvals & Access | Agenta";
 const description =
-  "Control what AI agents can do with per-tool approvals, user-scoped integrations, vaulted secrets, audit logs, SOC 2 Type II, and MIT open-source self-hosting.";
+  "Stop shadow AI and rogue agents with isolated sandboxes, deterministic approval gates, user-scoped access, SSO, workspace roles, granular cost tracking, and SOC 2 Type II.";
 const url = new URL("/product/security", Astro.site).toString();
 
 const jsonLd = [
@@ -63,9 +64,10 @@ const jsonLd = [
   <div class="lp pp ps">
     <SecurityHero />
     <TrustStrip />
-    <ActionControl />
+    <SecurityPain />
+    <SafetySection />
     <AccessControl />
-    <VisibilityScale />
+    <MonitorControl />
     <PrivacyHosting />
     <SecurityFaq />
   </div>

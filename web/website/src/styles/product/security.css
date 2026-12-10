@@ -101,10 +101,21 @@
   visibility: visible;
 }
 
-/* ── shared figure helpers ──────────────────────────────────── */
+/* ── shared section & figure helpers ────────────────────────── */
 .ps .ps-white,
 .ps .ps-white .nc {
   background: var(--lp-surface);
+}
+.ps .ps-pain,
+.ps .ps-access,
+.ps .ps-access .nc {
+  background: var(--lp-surface-3);
+}
+.ps .ngrid .ps-wide {
+  grid-column: 1 / -1;
+}
+.ps .ps-wide .ntx p {
+  max-width: 640px;
 }
 /* a header whose pill does not fit beside the title wraps it under, never overflows */
 .ps .fg-h {
@@ -158,7 +169,55 @@ html body .lp.ps section.nsec.ps-proof {
   text-wrap: pretty;
 }
 
-/* ── S3: approval tiles, credential flow ────────────────────── */
+/* ── S3: pain contrast (WhyManaged side-by-side pattern) ────── */
+.ps .ps-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+.ps .ps-side > .fg-card {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px;
+}
+.ps .ps-side .fg-h {
+  min-height: 28px;
+}
+.ps .ps-side .fg-rows {
+  display: grid;
+  grid-auto-rows: minmax(64px, 1fr);
+  flex: 1 1 auto;
+}
+.ps .ps-side .fg-row {
+  align-items: flex-start;
+  padding: 13px 0;
+}
+.ps .ps-side .fg-row:first-child {
+  padding-top: 4px;
+}
+.ps .ps-side .fg-row:last-child {
+  padding-bottom: 0;
+}
+.ps .ps-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--fg-ink);
+}
+.ps .fg-card.quiet .ps-mark {
+  color: var(--fg-sub);
+}
+.ps .fg-card.quiet .fg-row b {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--fg-ink) 74%, transparent);
+}
+
+/* ── S4: Safety — approval tiles, credential flow, autonomy ─── */
 .ps .ps-stack {
   display: flex;
   flex-direction: column;
@@ -178,17 +237,44 @@ html body .lp.ps section.nsec.ps-proof {
   border-radius: 12px;
   color: var(--fg-ink);
 }
-/* on the grey section a tray takes the lighter paper, so it still reads as a tray */
-.ps .ps-actions .fg-tray {
-  background: var(--lp-surface-2);
-}
 .ps .ps-flow > .fg-card {
   gap: 8px;
   min-height: 136px;
   padding: 18px 14px;
 }
+.ps .ps-meter-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.ps .ps-meter-steps i {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 0 0 1px var(--fg-line);
+}
+.ps .ps-meter-steps i.on {
+  background: var(--fg-ink);
+  box-shadow: none;
+}
+.ps .ps-auto-list .fg-li {
+  min-height: 0;
+  padding: 8px 10px;
+  white-space: normal;
+}
+.ps .ps-auto-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
 
-/* ── S4: side-by-side contrast, layered permission check ────── */
+/* ── S5: Access control — contrast, VP/intern, SSO, roles ───── */
+/* on the grey section a tray takes the lighter paper, so it still reads as a tray */
+.ps .ps-access .fg-tray {
+  background: var(--lp-surface-2);
+}
 .ps .ps-contrast {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
@@ -208,27 +294,166 @@ html body .lp.ps section.nsec.ps-proof {
 .ps .fg-card.quiet .fg-pill {
   background: var(--lp-surface);
 }
-.ps .ps-check {
+
+/* VP & intern -> integration */
+.ps .ps-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
+  align-items: center;
+}
+.ps .ps-scope-users {
   display: flex;
   flex-direction: column;
+  gap: 8px;
 }
-.ps .ps-check-b {
-  width: 84%;
-  margin-bottom: -36px;
-  padding-bottom: 48px;
+.ps .ps-scope-users > .fg-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
 }
-.ps .ps-check-f {
-  width: 86%;
-  margin-left: auto;
+.ps .ps-u-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ps .ps-u-row > div {
+  min-width: 0;
+}
+.ps .ps-u-row b {
+  display: block;
+  font-size: 14px;
+  line-height: 19px;
+}
+.ps .ps-scope-wire {
+  width: 32px;
+  height: 148px;
+  display: block;
+}
+.ps .ps-scope-wire path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fg-ink) 26%, transparent);
+  stroke-width: 1.4;
+}
+.ps .ps-scope-app {
+  padding: 15px 14px;
 }
 
-/* ── S5: the chart label sits above the bars ────────────────── */
+/* User -> Agenta -> SSO providers */
+.ps .ps-sso {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.84fr) minmax(0, 0.86fr) minmax(0, 1.3fr);
+  align-items: stretch;
+  gap: 12px;
+}
+.ps .ps-sso::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 50%;
+  border-top: 1px solid color-mix(in srgb, var(--fg-ink) 26%, transparent);
+}
+.ps .ps-sso > * {
+  position: relative;
+}
+.ps .ps-sso-node {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 14px;
+}
+.ps .ps-sso-idps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.ps .ps-idp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ps .ps-idp-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.ps .ps-idp-ic {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* Workspace roles matrix (.ps-wide) */
+.ps .ps-roles-wrap {
+  padding: 6px 20px;
+}
+.ps .ps-roles {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.35fr) repeat(4, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.ps .ps-roles-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 14px 0;
+}
+.ps .ps-roles-row + .ps-roles-row {
+  border-top: 1px solid var(--fg-line);
+}
+.ps .ps-roles-head {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+  white-space: nowrap;
+}
+.ps .ps-role-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ps .ps-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 18px;
+  color: var(--fg-sub);
+  white-space: nowrap;
+}
+.ps .ps-cap.on {
+  color: var(--fg-ink);
+  font-weight: 500;
+}
+.ps .ps-cap-ic {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* ── S6: the chart label sits above the bars ────────────────── */
 .ps .ps-chart .fg-chart-pill {
   top: 28px;
   bottom: auto;
 }
 
-/* ── S6: region pair, self-host host name ───────────────────── */
+/* ── S7: region pair, self-host host name ───────────────────── */
 .ps .ps-regions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -261,6 +486,13 @@ html body .lp.ps section.nsec.ps-proof {
   }
   .ps .ps-proof-g b {
     font-size: 26px;
+  }
+  .ps .ps-roles {
+    grid-template-columns: minmax(170px, 1.2fr) repeat(4, minmax(0, 1fr));
+    column-gap: 10px;
+  }
+  .ps .ps-roles-head {
+    white-space: normal;
   }
 }
 
@@ -296,6 +528,15 @@ html body .lp.ps section.nsec.ps-proof {
     font-size: 13px;
     line-height: 19px;
   }
+  .ps .ps-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ps .ps-side > .fg-card {
+    padding: 18px 16px;
+  }
+  .ps .ps-side .fg-rows {
+    grid-auto-rows: auto;
+  }
   .ps .ps-tiles {
     gap: 6px;
   }
@@ -312,11 +553,62 @@ html body .lp.ps section.nsec.ps-proof {
   .ps .ps-regions {
     grid-template-columns: minmax(0, 1fr);
   }
-  .ps .ps-check-b,
-  .ps .ps-check-f {
-    width: 100%;
+  .ps .ps-scope {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
-  .ps .ps-check-b {
-    margin-bottom: -28px;
+  .ps .ps-scope-wire {
+    display: none;
+  }
+  .ps .ps-sso {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ps .ps-sso::before {
+    left: 50%;
+    right: auto;
+    top: -6px;
+    bottom: -6px;
+    border-top: 0;
+    border-left: 1px solid color-mix(in srgb, var(--fg-ink) 26%, transparent);
+  }
+  .ps .ps-roles-wrap {
+    padding: 14px 16px;
+  }
+  .ps .ps-roles {
+    display: flex;
+    flex-direction: column;
+  }
+  .ps .ps-roles-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 14px 0;
+  }
+  .ps .ps-roles-row.ps-roles-head {
+    display: none;
+  }
+  .ps .ps-roles-row.ps-roles-head + .ps-roles-row {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .ps .ps-roles-row:last-of-type {
+    padding-bottom: 0;
+  }
+  .ps .ps-cap {
+    justify-content: space-between;
+  }
+  .ps .ps-cap::before {
+    content: attr(data-col);
+    font-weight: 400;
+    color: var(--fg-sub);
+    margin-right: auto;
+  }
+  .ps .ps-cap-ic {
+    order: 2;
+  }
+  .ps .ps-cap > span:last-child {
+    order: 3;
   }
 }
