@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agentOrder"
 import {
     agentSessionsNarrowing,
+    agentSessionsPinnedTrees,
     agentSessionsPinSplit,
     matchesAgentSessionsNarrowing,
 } from "../../src/features/agent-sidebar/agentSessionsQuery"
@@ -353,6 +354,42 @@ describe("the agent sidebar's session rows", () => {
             "agent-sidebar-session-s2",
         ])
         expect(group.submenu![0]).toMatchObject({title: "agentSidebar.pinned", isGroupLabel: true})
+    })
+
+    it("says under the pins when the read below them fails, with Retry", () => {
+        const at = new Date().toISOString()
+        const onRetryPinned = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({
+                ...base,
+                pinned: [
+                    {
+                        sessionId: "s1",
+                        appId: "a1",
+                        name: "Pinned one",
+                        archived: false,
+                        title: "Pinned one",
+                        activityAt: at,
+                        status: "idle" as const,
+                        parentId: null,
+                        running: false,
+                    },
+                ],
+                pinnedFailed: true,
+                onRetryPinned,
+            }),
+        )
+        const keys = group.submenu!.map((item) => item.key)
+        expect(keys.slice(0, 4)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-s1",
+            "agent-sidebar-pinned-error",
+            "agent-sidebar-pinned-retry",
+        ])
+        group.submenu!.find((item) => item.key === "agent-sidebar-pinned-retry")!.onClick!(
+            undefined as never,
+        )
+        expect(onRetryPinned).toHaveBeenCalled()
     })
 
     it("says in the Pinned group when the pinned sessions fail to load, with Retry", () => {
@@ -727,5 +764,67 @@ describe("a row held on screen while the agent sidebar's list reloads", () => {
         expect(matchesAgentSessionsNarrowing(row({updated_at: "2026-09-10T08:00:00Z"}), day)).toBe(
             true,
         )
+    })
+})
+
+describe("the agent sidebar's pinned trees", () => {
+    const AGENT = "11111111-1111-4111-8111-111111111111"
+    const OTHER = "22222222-2222-4222-8222-222222222222"
+    const row = (id: string, parent: string | null, agent = AGENT) =>
+        ({
+            session_id: id,
+            calling_session: parent ? {id: parent} : null,
+            references: [{id: agent, key: "workflow"}],
+        }) as unknown as SessionStream
+    const ids = (rows: readonly SessionStream[]) => rows.map((r) => r.session_id)
+
+    it("grows a tree only under this agent's pins: a child of another agent's pin stays listed", () => {
+        const kid = row("kid", "pin-b")
+        const split = agentSessionsPinnedTrees({
+            listRows: [kid],
+            pinnedIds: ["pin-a", "pin-b"],
+            roots: new Set(["pin-a"]),
+            subtreeRows: [kid],
+            agentId: AGENT,
+        })
+        expect(ids(split.subtree)).toEqual([])
+        expect(ids(split.listed)).toEqual(["kid"])
+    })
+
+    it("counts the rows the server listed before any moved under a pin, for paging", () => {
+        const kids = [row("k1", "pin"), row("k2", "pin"), row("k3", "pin")]
+        const split = agentSessionsPinnedTrees({
+            listRows: kids,
+            pinnedIds: ["pin"],
+            roots: new Set(["pin"]),
+            subtreeRows: kids,
+            agentId: AGENT,
+        })
+        expect(split.listed).toEqual([])
+        expect(split.serverCount).toBe(3)
+    })
+
+    it("keeps a grandchild under its parent when only that parent is unpinned", () => {
+        const split = agentSessionsPinnedTrees({
+            listRows: [],
+            pinnedIds: ["p"],
+            roots: new Set(["p"]),
+            // The read for the old pins, which still holds "c" as a link.
+            subtreeRows: [row("c", "p"), row("g", "c")],
+            agentId: AGENT,
+        })
+        expect(ids(split.subtree)).toEqual(["c", "g"])
+    })
+
+    it("reads no tree while child sessions are hidden", () => {
+        const kid = row("kid", "pin")
+        const split = agentSessionsPinnedTrees({
+            listRows: [kid, row("other", null, OTHER)],
+            pinnedIds: ["pin"],
+            roots: new Set(["pin"]),
+            subtreeRows: null,
+            agentId: AGENT,
+        })
+        expect(ids(split.listed)).toEqual(["kid", "other"])
     })
 })

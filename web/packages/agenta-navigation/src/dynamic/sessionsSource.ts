@@ -650,13 +650,32 @@ const sidebarPinnedSubtreeRefsAtomFamily = atomFamily((scopeId: string) =>
     atom<SessionSidebarRef[]>((get) => {
         if (!get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions) return []
         const pinned = new Set(get(pinnedSessionIdsAtom))
-        const rows = pinnedSubtreeRows(
-            get(sidebarPinnedSubtreeQueryAtomFamily(scopeId)).data ?? [],
-            pinned,
-        )
+        const query = get(sidebarPinnedSubtreeQueryAtomFamily(scopeId))
+        const rows = pinnedSubtreeRows(query.data ?? [], pinned)
+        // The head returns some of these rows too, and polls fast while one of its rows runs. Of
+        // the two copies, the read that answered last wins (0 for placeholder data), so a child's
+        // running mark does not wait for this read's slower idle poll.
+        const head = get(sidebarSessionsQueryAtomFamily(scopeId))
+        const at = (read: {isPlaceholderData: boolean; dataUpdatedAt: number}) =>
+            read.isPlaceholderData ? 0 : read.dataUpdatedAt
+        const newer =
+            at(head) > at(query)
+                ? new Map((head.data ?? []).map((row) => [row.session_id, row]))
+                : undefined
+        // The host's liveness, as `withLocalSessions` gives it to the list's copy.
+        const hosted = new Map(get(localSessionRefsAtom).map((ref) => [ref.sessionId, ref]))
         return rows.flatMap((row) => {
-            const ref = toSidebarRef(row, pinned)
-            return ref ? [{...ref, underPin: true}] : []
+            const ref = toSidebarRef(newer?.get(row.session_id) ?? row, pinned)
+            if (!ref) return []
+            const host = hosted.get(ref.sessionId)
+            return [
+                {
+                    ...ref,
+                    underPin: true,
+                    running: ref.running || Boolean(host?.running),
+                    waiting: Boolean(host?.waiting),
+                },
+            ]
         })
     }),
 )

@@ -135,15 +135,6 @@ export const useSessionCardList = ({
         ...pinnedSubtreeQueryOptions(projectId, pinnedIds, useSubtree),
         placeholderData: keepPreviousData,
     })
-    // Read against the current pins, so an unpinned session's tree goes back to the list at once.
-    const subtreeRows = useMemo(
-        () => (useSubtree ? pinnedSubtreeRows(subtreeQuery.data ?? [], pinnedSet, agentId) : []),
-        [useSubtree, subtreeQuery.data, pinnedSet, agentId],
-    )
-    const subtreeSet = useMemo(
-        () => new Set(subtreeRows.map((row) => row.session_id)),
-        [subtreeRows],
-    )
     // Memoized: `rowsFromPages` mints a new array per call, and an unstable array here would
     // re-derive every row VM (and re-render every memoized row) on every render.
     // Which rules each group applies (pins and waiting rows are exempt from all of them, both
@@ -164,6 +155,18 @@ export const useSessionCardList = ({
     const pinnedRowsAll = useMemo(
         () => (usePins ? sessionGroupRows("pinned", rowsFromPages(pinnedQuery.data?.pages)) : []),
         [usePins, pinnedQuery.data?.pages],
+    )
+    // Read against the current pins, so an unpinned session's tree goes back to the list at once.
+    // With an agent, only that agent's pins (the ones this list loaded) carry a tree here: a
+    // child of another agent's pin keeps its place in the list.
+    const subtreeRows = useMemo(() => {
+        if (!useSubtree) return []
+        const roots = agentId ? new Set(pinnedRowsAll.map((row) => row.session_id)) : pinnedSet
+        return pinnedSubtreeRows(subtreeQuery.data ?? [], roots, agentId)
+    }, [useSubtree, subtreeQuery.data, pinnedRowsAll, pinnedSet, agentId])
+    const subtreeSet = useMemo(
+        () => new Set(subtreeRows.map((row) => row.session_id)),
+        [subtreeRows],
     )
     const knownById = useMemo(() => {
         const byId = new Map<string, SessionStream>()

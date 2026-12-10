@@ -169,6 +169,8 @@ const serve = async (args: {
         .filter((row) => !args.origin || row.origin === args.origin)
         .filter((row) => !args.excludeOrigins?.includes(row.origin ?? ""))
         .filter((row) => !args.oldest || row.updated_at >= args.oldest)
+        // Copies, as a server sends: a cached read must not change when the table does.
+        .map((row) => structuredClone(row))
 
 const settle = async (ticks = 20) => {
     for (let index = 0; index < ticks; index++)
@@ -185,10 +187,8 @@ const mountRail = async (filters: Partial<SidebarSessionFilters>) => {
     const {pinnedSessionIdsAtom} = await import("@agenta/sessions/state")
     const store = createStore()
     store.set(pinnedSessionIdsAtom as never, pins.ids)
-    store.set(
-        queryClientAtom,
-        new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}}),
-    )
+    const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}})
+    store.set(queryClientAtom, client)
     const scope = MAIN_SIDEBAR_SCOPE_ID
     store.set(sidebarSessionFiltersAtomFamily(scope), filters)
     const list = sidebarSessionsListAtomFamily(scope)
@@ -212,7 +212,8 @@ const mountRail = async (filters: Partial<SidebarSessionFilters>) => {
         return out.sort()
     }
     const unpinAll = () => store.set(pinnedSessionIdsAtom as never, [])
-    return {store, scope, rows, row, count, kids, unpinAll, unsubscribe}
+    const setPins = (ids: string[]) => store.set(pinnedSessionIdsAtom as never, ids)
+    return {store, client, scope, rows, row, count, kids, unpinAll, setPins, unsubscribe}
 }
 
 /** Every filter on that the subtree has to ignore. */
@@ -330,6 +331,39 @@ describe("a pinned session's tree in the main sidebar", () => {
         // Recent: back under its own date heading.
         expect(rail.row("child-recent")?.groupKey).not.toBe(PINNED_GROUP_KEY)
         expect(rail.count("child-recent")).toBe(1)
+        rail.unsubscribe()
+    })
+
+    it("takes the freshest copy of a row: a run the head sees shows under the pin at once", async () => {
+        const child = DB.find((row) => row.session_id === "child-recent")!
+        child.flags = {is_alive: false, is_running: false}
+        try {
+            const rail = await mountRail({childSessions: true, groupBy: "date"})
+            expect(rail.row("child-recent")?.running).toBe(false)
+            child.flags = {is_alive: true, is_running: true}
+            // The head polls fast while a row runs; the read below the pins has not polled yet.
+            await new Promise((resolve) => setTimeout(resolve, 5))
+            await rail.client.refetchQueries({
+                predicate: (query) =>
+                    query.queryKey[0] === "sidebar-sessions" && query.queryKey[2] !== "older",
+            })
+            await settle()
+            expect(rail.row("child-recent")?.running).toBe(true)
+            rail.unsubscribe()
+        } finally {
+            child.flags = {is_alive: true, is_running: true}
+        }
+    })
+
+    it("keeps a grandchild under its parent when only that parent is unpinned", async () => {
+        pins.ids = ["pin-root", "child-old"]
+        const rail = await mountRail(NARROW)
+        rail.setPins(["pin-root"])
+        // Before any read re-keys and lands.
+        expect(rail.kids("pin-root")).toEqual(["child-old", "child-recent"])
+        expect(rail.kids("child-old")).toEqual(["grandchild"])
+        await settle()
+        expect(rail.kids("child-old")).toEqual(["grandchild"])
         rail.unsubscribe()
     })
 

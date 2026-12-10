@@ -94,6 +94,21 @@ describe("the read of the rows below the pins", () => {
         }
     })
 
+    it("keeps a pin below a pin as a link, so its tree still reaches the pin above once unpinned", async () => {
+        const db = [row("c", "p"), row("g", "c")]
+        querySessions.mockImplementation(async ({callingSessionIds}) =>
+            db.filter((r) => callingSessionIds.includes(r.calling_session?.id)),
+        )
+        const rows = await pinnedSubtreeQueryOptions("p1", ["p", "c"], true).queryFn()
+        expect(ids(rows)).toEqual(["c", "g"])
+        // Not walked twice: "c" is asked about once, as a pin.
+        expect(querySessions).toHaveBeenCalledTimes(2)
+        // Still pinned: "c" shows as a pin, "g" under it.
+        expect(ids(pinnedSubtreeRows(rows, new Set(["p", "c"])))).toEqual(["g"])
+        // "c" unpinned, read not yet re-keyed: "g" stays under "c" under "p".
+        expect(ids(pinnedSubtreeRows(rows, new Set(["p"])))).toEqual(["c", "g"])
+    })
+
     it("splits a level into requests of at most 500 parents", async () => {
         querySessions.mockResolvedValue([])
         const pins = Array.from(

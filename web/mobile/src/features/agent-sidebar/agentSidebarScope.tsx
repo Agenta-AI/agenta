@@ -28,7 +28,7 @@ import {
     pinnedSessionIdsAtom,
     useActionableInteractions,
 } from "@agenta/sessions/state"
-import {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "@agenta/sessions/tree"
+import {pinnedSubtreeQueryOptions} from "@agenta/sessions/tree"
 import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
@@ -42,6 +42,7 @@ import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
 import {
     agentSessionsNarrowing,
+    agentSessionsPinnedTrees,
     agentSessionsPinSplit,
     agentSessionsQuery,
     matchesAgentSessionsNarrowing,
@@ -157,7 +158,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
               )
             : undefined)
     const {isPlaceholderData} = query
-    const {sessions, pinned, listCount} = useMemo(() => {
+    const {sessions, pinned, listCount, moved} = useMemo(() => {
         const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
         const toSession = (row: SessionStream): AgentSidebarSession => {
             const vm = sessionRowVm(row, {
@@ -184,14 +185,16 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         const pinnedRows = new Map<string, SessionStream>()
         for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
-        // Read against the current pins, so an unpinned session's tree goes back to the list at once.
-        const subtree = filters.childSessions
-            ? pinnedSubtreeRows(subtreeQuery.data ?? [], pinnedSet, agentId)
-            : []
-        const subtreeIds = new Set(subtree.map((row) => row.session_id))
-        const listed = listRows.filter(
-            (row) => !pinnedIds.includes(row.session_id) && !subtreeIds.has(row.session_id),
-        )
+        // Read against this agent's current pins, so an unpinned session's tree goes back to the
+        // list at once.
+        const trees = agentSessionsPinnedTrees({
+            listRows,
+            pinnedIds,
+            roots: new Set(pinnedRows.keys()),
+            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : null,
+            agentId,
+        })
+        const {subtree, subtreeIds, listed} = trees
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
         // read's copy in the list until then, so the row does not blink out. Only when the list's
         // filters would return it: the pinned read ignores them, so under Waiting it can hold a
@@ -202,6 +205,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                 ? (pinnedQuery.data?.sessions ?? []).filter(
                       (row) =>
                           !pinnedIds.includes(row.session_id) &&
+                          !subtreeIds.has(row.session_id) &&
                           !listedIds.has(row.session_id) &&
                           matchesAgentSessionsNarrowing(row, listNarrowing),
                   )
@@ -212,7 +216,9 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             sessions: held.length
                 ? [...listed, ...held].map(toSession).sort(byActivity)
                 : listed.map(toSession),
-            listCount: listed.length,
+            listCount: trees.serverCount,
+            // Rows the server listed that sit under a pin instead: not older sessions.
+            moved: trees.serverCount - listed.length,
             pinned: [
                 ...[...pinnedRows.values()].map(toSession).sort(byActivity),
                 ...subtree.map(toSession),
@@ -239,18 +245,31 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             ? "error"
             : "ready"
     const {refetch} = query
-    const {refetch: refetchPinned} = pinnedQuery
+    const {refetch: refetchPinned, isError: pinnedReadFailed} = pinnedQuery
+    const {refetch: refetchSubtree} = subtreeQuery
     const {refetch: refetchInteractions} = interactions
     const retry = useCallback(
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
+    // A failed read below the pins must not read as "no children".
+    const subtreeFailed =
+        filters.childSessions && subtreeQuery.isError && subtreeQuery.data === undefined
     // Shown in the Pinned group, so a failed pin read does not stop the list from paging.
-    const pinnedFailed = pinnedNarrowing !== null && pinnedQuery.isError && pinned.length === 0
-    const retryPinned = useCallback(() => void refetchPinned(), [refetchPinned])
-    const total = data?.total ?? null
+    const pinnedFailed =
+        pinnedNarrowing !== null && ((pinnedReadFailed && pinned.length === 0) || subtreeFailed)
+    const retryPinned = useCallback(() => {
+        if (pinnedReadFailed) void refetchPinned()
+        if (subtreeFailed) void refetchSubtree()
+    }, [pinnedReadFailed, refetchPinned, refetchSubtree, subtreeFailed])
+    const serverTotal = data?.total ?? null
+    // The rows under the pins are not older sessions.
+    const total = serverTotal === null ? null : serverTotal - moved
     const canLoadMore =
-        status === "ready" && pages < AGENT_SIDEBAR_MAX_PAGES && total !== null && total > listCount
+        status === "ready" &&
+        pages < AGENT_SIDEBAR_MAX_PAGES &&
+        serverTotal !== null &&
+        serverTotal > listCount
     // Placeholder rows mean the last page asked for has not landed yet.
     const loadMore = useCallback(() => {
         if (isPlaceholderData) return

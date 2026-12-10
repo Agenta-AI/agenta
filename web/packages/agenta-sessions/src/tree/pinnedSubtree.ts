@@ -23,7 +23,10 @@ const queryPinnedSubtree = async (
     projectId: string,
     pinnedIds: readonly string[],
 ): Promise<SessionStream[]> => {
-    const seen = new Set(pinnedIds)
+    // A pin below a pin is returned too but not walked twice. It stays in the answer as a link:
+    // unpin it and the rows under it still reach the pin above while the read re-keys.
+    const walked = new Set(pinnedIds)
+    const returned = new Set<string>()
     const rows: SessionStream[] = []
     let parents = [...pinnedIds]
     for (let level = 0; level < MAX_PINNED_SUBTREE_LEVELS && parents.length > 0; level++) {
@@ -46,9 +49,12 @@ const queryPinnedSubtree = async (
             // next poll. Throwing keeps the last good answer.
             if (!page) throw new Error("The sessions under the pins did not load")
             for (const row of page) {
-                if (seen.has(row.session_id)) continue
-                seen.add(row.session_id)
-                rows.push(row)
+                if (!returned.has(row.session_id)) {
+                    returned.add(row.session_id)
+                    rows.push(row)
+                }
+                if (walked.has(row.session_id)) continue
+                walked.add(row.session_id)
                 parents.push(row.session_id)
             }
         }

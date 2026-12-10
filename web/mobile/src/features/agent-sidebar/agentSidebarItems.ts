@@ -185,7 +185,7 @@ export const agentSidebarItems = ({
     /** This agent's pinned sessions: their own group above the day groups. While the tree shows,
      * the sessions below them follow them here, and the group is a tree of its own. */
     pinned?: AgentSidebarSession[]
-    /** The pinned read failed: the Pinned group says so, with Retry. */
+    /** The pinned read, or the read below the pins, failed: the Pinned group says so, with Retry. */
     pinnedFailed?: boolean
     /** The pinned read has not answered yet: the list cannot say no session matches. */
     pinsLoading?: boolean
@@ -262,26 +262,27 @@ export const agentSidebarItems = ({
         title: t("agentSidebar.pinned"),
         isGroupLabel: true,
     }
+    const pinnedError: SidebarConfig[] = pinnedFailed
+        ? [
+              {
+                  key: "agent-sidebar-pinned-error",
+                  title: t("agentSidebar.loadError"),
+                  disabled: true,
+                  isPlaceholder: true,
+              },
+              {
+                  key: "agent-sidebar-pinned-retry",
+                  title: t("agentSidebar.retry"),
+                  icon: createElement(ArrowClockwiseIcon, {size: 16}),
+                  onClick: () => onRetryPinned?.(),
+              },
+          ]
+        : []
     const rows: SidebarConfig[] = [
-        ...(pinned.length
-            ? [pinnedHeading, ...pinnedEntries.map(toRow)]
-            : pinnedFailed
-              ? [
-                    pinnedHeading,
-                    {
-                        key: "agent-sidebar-pinned-error",
-                        title: t("agentSidebar.loadError"),
-                        disabled: true,
-                        isPlaceholder: true,
-                    },
-                    {
-                        key: "agent-sidebar-pinned-retry",
-                        title: t("agentSidebar.retry"),
-                        icon: createElement(ArrowClockwiseIcon, {size: 16}),
-                        onClick: () => onRetryPinned?.(),
-                    },
-                ]
-              : []),
+        // A failed read below the pins shows under the pins it failed for.
+        ...(pinned.length || pinnedFailed
+            ? [pinnedHeading, ...pinnedEntries.map(toRow), ...pinnedError]
+            : []),
         ...dayGroupedRows(entries, {
             activityAt: (entry) => entry.anchor,
             keyPrefix: "agent-sidebar-day",

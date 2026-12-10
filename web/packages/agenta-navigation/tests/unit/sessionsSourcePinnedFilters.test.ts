@@ -171,8 +171,14 @@ const serve = async (args: {
     origin?: string
     excludeOrigins?: string[]
     oldest?: string
+    callingSessionIds?: string[]
 }) =>
     DB.filter((row) => !args.sessionIds || args.sessionIds.includes(row.session_id))
+        .filter(
+            (row) =>
+                !args.callingSessionIds ||
+                args.callingSessionIds.includes(row.calling_session?.id ?? ""),
+        )
         .filter((row) => !args.references || args.references.some((ref) => ref.id === row.agent))
         .filter(
             (row) =>

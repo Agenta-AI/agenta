@@ -8,6 +8,7 @@ import {
     sidebarSessionRequestFilters,
     type SidebarSessionFilters,
 } from "@agenta/navigation"
+import {pinnedSubtreeRows} from "@agenta/sessions/tree"
 
 /** What the agent sidebar's filter menu narrows the list by: server predicates only. */
 type AgentSessionsNarrowing = Pick<
@@ -75,6 +76,37 @@ export const matchesAgentSessionsNarrowing = (
         if (!activity || Date.parse(activity) < Date.parse(activityFloor)) return false
     }
     return true
+}
+
+/**
+ * The agent sidebar's list rows with the pins' trees taken out. `roots` are this agent's pinned
+ * sessions: a pin of another agent carries no tree here, so its children keep their place in the
+ * list. `subtreeRows` is the read below the pins, null while child sessions are hidden.
+ * `serverCount` counts the list rows the server returned (pins left out), before any moved under
+ * a pin: that is what paging compares with the server's total.
+ */
+export const agentSessionsPinnedTrees = ({
+    listRows,
+    pinnedIds,
+    roots,
+    subtreeRows,
+    agentId,
+}: {
+    listRows: readonly SessionStream[]
+    pinnedIds: readonly string[]
+    roots: ReadonlySet<string>
+    subtreeRows: readonly SessionStream[] | null
+    agentId: string
+}) => {
+    const subtree = subtreeRows ? pinnedSubtreeRows(subtreeRows, roots, agentId) : []
+    const subtreeIds = new Set(subtree.map((row) => row.session_id))
+    const unpinned = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+    return {
+        subtree,
+        subtreeIds,
+        listed: unpinned.filter((row) => !subtreeIds.has(row.session_id)),
+        serverCount: unpinned.length,
+    }
 }
 
 /** How the agent sidebar reads its pinned sessions: by id, archived ones included. */

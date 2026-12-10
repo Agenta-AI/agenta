@@ -106,6 +106,18 @@ describe("the session menu's pinned sessions with child sessions shown", () => {
         ]
     })
 
+    it("grows no tree under another agent's pin: its child here keeps its place in the list", async () => {
+        server.db.push(
+            server.row("pin-b", null, OTHER_AGENT),
+            server.row("kid-of-b", "pin-b", AGENT),
+        )
+        const menu = setup(true)
+        act(() => menu.store.set(toggleSessionPinAtom, "pin-b"))
+        await waitFor(() => expect(menu.group("pinned")).toEqual(["pin", "kid", "grand"]))
+        await waitFor(() => expect(menu.group("recent")).toContain("kid-of-b"))
+        expect(menu.group("pinned")).not.toContain("kid-of-b")
+    })
+
     it("puts the pin's tree in the Pinned group, once", async () => {
         const menu = setup(true)
         await waitFor(() => expect(menu.group("pinned")).toEqual(["pin", "kid", "grand"]))
