@@ -93,7 +93,7 @@ class ModelCatalogEntry(BaseModel):
 
     # curated judgments (subjective)
     label: Optional[str] = None
-    # A menu's second line ("Most capable"); a Pi model with none gets one written from its facts.
+    # A menu's second line ("Most capable"); the frontend writes one from the facts when absent.
     tagline: Optional[str] = None
     description: Optional[str] = None
     ratings: Optional[ModelRatings] = None
@@ -111,49 +111,12 @@ def _read_json(name: str) -> dict:
         return json.load(handle)
 
 
-# A fact-written tagline: a strength, then a price, in the curated lines' style
-# ("Strong reasoning, mid price"). Price tiers use the output price per million tokens.
-_LOW_PRICE_MAX = 2.0
-_MID_PRICE_MAX = 15.0
-_LONG_CONTEXT_MIN = 500_000
-# Billed by the user's own subscription, so a listed token price would mislead.
-_SUBSCRIPTION_PROVIDERS = frozenset({"openai-codex"})
-
-
-def _price_word(entry: ModelCatalogEntry) -> Optional[str]:
-    """The price tier, or None where the listed price says nothing about what the user pays."""
-    if entry.pricing is None or entry.provider in _SUBSCRIPTION_PROVIDERS:
-        return None
-    out = entry.pricing.output_per_mtok
-    if out == 0:
-        # A ":free" id is a free tier; any other zero is a router whose price depends on the pick.
-        return "free" if entry.id.endswith(":free") else None
-    if out < _LOW_PRICE_MAX:
-        return "low price"
-    return "mid price" if out <= _MID_PRICE_MAX else "premium price"
-
-
-def _tagline_from_facts(entry: ModelCatalogEntry) -> str:
-    """A short plain-words line for a model no human tagged, from its sourced facts only."""
-    if entry.context_window and entry.context_window >= _LONG_CONTEXT_MIN:
-        strength = "Long documents"
-    elif entry.modalities and "image" in entry.modalities:
-        strength = "Reads images"
-    elif entry.reasoning:
-        strength = "Careful reasoning"
-    else:
-        strength = "Everyday text"
-    price = _price_word(entry)
-    return f"{strength}, {price}" if price else strength
-
-
 def load_pi_model_catalog() -> ModelCatalog:
     """The Pi catalog: generated facts with the human overlay merged on by id.
 
     The overlay only ever supplies ``label`` / ``tagline`` / ``description`` / ``ratings``; every objective fact
     comes from the generated file. ``pydantic`` validates each entry on construction (including the
-    1-5 rating range), so a malformed data file fails loud here. An entry no human tagged gets a
-    tagline written from its facts (:func:`_tagline_from_facts`).
+    1-5 rating range), so a malformed data file fails loud here.
     """
     generated = _read_json("pi_models.generated.json")
     overlay = _read_json("pi_models.curated.json").get("overlay", {})
@@ -166,10 +129,7 @@ def load_pi_model_catalog() -> ModelCatalog:
             for field in _OVERLAY_FIELDS:
                 if field in curated:
                     merged[field] = curated[field]
-        entry = ModelCatalogEntry.model_validate(merged)
-        if not entry.tagline:
-            entry.tagline = _tagline_from_facts(entry)
-        entries.append(entry)
+        entries.append(ModelCatalogEntry.model_validate(merged))
 
     return ModelCatalog(schema_version="1", models=entries)
 

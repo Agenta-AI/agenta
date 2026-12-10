@@ -606,8 +606,9 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
                 tagline: "Most capable",
                 description: "Anthropic's most capable model.",
             })
+            // No curated tagline: one is written from the facts.
             expect(modelSummary(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toEqual({
-                tagline: null,
+                tagline: "Everyday text, premium price",
                 description: "OpenAI's flagship general model.",
             })
         })

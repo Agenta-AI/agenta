@@ -49,6 +49,7 @@ export interface ModelCatalogEntry {
     pricing?: ModelPricing | null
     context_window?: number | null
     modalities?: string[] | null
+    reasoning?: boolean | null
     label?: string | null
     /** A few words for a menu's second line; `description` is the full sentence. */
     tagline?: string | null

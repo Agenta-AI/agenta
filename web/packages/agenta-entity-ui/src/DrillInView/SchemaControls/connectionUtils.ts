@@ -35,6 +35,8 @@ import type {
     ModelCatalogEntry,
 } from "@agenta/entities/workflow"
 
+import {taglineFromFacts} from "./modelTagline"
+
 export type {HarnessCapabilities, HarnessCapabilitiesMap, ModelCatalogEntry}
 
 /**
@@ -409,7 +411,7 @@ export function modelLabel(
     return hit?.label ?? hit?.name ?? null
 }
 
-/** The catalog's curated short and full summaries of a model, looked up like its name. */
+/** The catalog's short and full summaries of a model; with no curated tagline, one from its facts. */
 export function modelSummary(
     capabilities: HarnessCapabilitiesMap | null | undefined,
     harness: string | null | undefined,
@@ -420,7 +422,8 @@ export function modelSummary(
     const hit =
         catalogEntry(capabilities, harness, modelId) ??
         (bare === modelId ? null : catalogEntry(capabilities, harness, bare))
-    return {tagline: hit?.tagline || null, description: hit?.description || null}
+    if (!hit) return {tagline: null, description: null}
+    return {tagline: hit.tagline || taglineFromFacts(hit), description: hit.description || null}
 }
 
 /**
