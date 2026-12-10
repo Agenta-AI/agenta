@@ -6,7 +6,7 @@ import {cn} from "../foundation/utils/cn"
 
 /**
  * Kbd — shadcn's keycap in @agenta/ui (no `forwardRef`, `data-slot`). Re-skinned to the chip
- * surface (`ag-surface-chip` + colorTextSecondary). `tone="inverse"` sits on a dark or filled
+ * fill (`ag-surface-chip`, no border) + colorTextSecondary. `tone="inverse"` sits on a dark or filled
  * surface (a primary button); inside a `TooltipContent` the cap flips to that tone on its own via
  * the `[data-slot=tooltip-content]` ancestor selector, so tooltip callers never pass it.
  */
@@ -15,7 +15,7 @@ const kbdVariants = cva(
     {
         variants: {
             tone: {
-                chip: "ag-surface-chip text-muted-foreground [[data-slot=tooltip-content]_&]:border-transparent [[data-slot=tooltip-content]_&]:bg-background/20 [[data-slot=tooltip-content]_&]:text-inherit",
+                chip: "ag-surface-chip border-0 text-muted-foreground [[data-slot=tooltip-content]_&]:bg-background/20 [[data-slot=tooltip-content]_&]:text-inherit",
                 inverse: "bg-background/20 text-inherit",
             },
             size: {
