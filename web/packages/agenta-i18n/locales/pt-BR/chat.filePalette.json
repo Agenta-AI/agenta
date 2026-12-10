@@ -5,7 +5,7 @@
     "folderItems_one": "Pasta · {{count}} item",
     "folderItems_other": "Pasta · {{count}} itens",
     "insert": "inserir",
-    "noFiles": "Ainda não há arquivos neste volume",
-    "noMatch": "Nenhum arquivo ou pasta corresponde a “{{query}}”",
+    "noFiles": "Ainda não há arquivos. Adicione um com + ou solte aqui.",
+    "noMatch": "Nenhum arquivo corresponde a “{{query}}”",
     "recent": "Recentes"
 }

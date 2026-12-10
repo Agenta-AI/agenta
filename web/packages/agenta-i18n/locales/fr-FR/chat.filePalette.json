@@ -5,7 +5,7 @@
     "folderItems_one": "Dossier · {{count}} élément",
     "folderItems_other": "Dossier · {{count}} éléments",
     "insert": "insérer",
-    "noFiles": "Aucun fichier dans ce volume pour l’instant",
-    "noMatch": "Aucun fichier ni dossier ne correspond à « {{query}} »",
+    "noFiles": "Aucun fichier pour l’instant. Ajoutez-en un avec + ou déposez-le ici.",
+    "noMatch": "Aucun fichier ne correspond à « {{query}} »",
     "recent": "Récents"
 }

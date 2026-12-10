@@ -4,7 +4,7 @@
     "folderItems_one": "Folder · {{count}} item",
     "folderItems_other": "Folder · {{count}} items",
     "insert": "insert",
-    "noFiles": "No files in this volume yet",
-    "noMatch": "No file or folder matches “{{query}}”",
+    "noFiles": "No files yet. Add one with + or drop it here.",
+    "noMatch": "No file matches “{{query}}”",
     "recent": "Recent"
 }

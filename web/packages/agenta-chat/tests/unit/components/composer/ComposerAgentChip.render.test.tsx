@@ -74,14 +74,15 @@ describe("the agent chip", () => {
         expect(document.querySelector(".ag-overlay-motion")).not.toBeNull()
     })
 
-    it("says so under an agent that has no description", async () => {
+    it("shows an agent with no description as one line", async () => {
         draw(agentWith("a1"))
         await act(async () =>
             fireEvent.click(screen.getByRole("button", {name: /Change the agent/})),
         )
         const second = screen.getAllByRole("option")[1]
         expect(second.textContent).toContain("Release notes")
-        expect(second.textContent).toContain("No description")
+        expect(second.textContent).not.toContain("No description")
+        expect(second.className).toContain("min-h-8")
     })
 
     it("picks with the keyboard", async () => {

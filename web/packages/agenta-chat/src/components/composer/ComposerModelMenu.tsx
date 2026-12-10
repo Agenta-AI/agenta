@@ -1,13 +1,14 @@
 import {useMemo, useRef, type RefObject} from "react"
 
 import {PalettePanel, type PaletteItem, type PaletteSection} from "@agenta/editor/palette"
-import {useT} from "@agenta/i18n"
+import {richText, useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {
     getProviderIcon,
     type ProviderGroup,
     type ProviderOption,
 } from "@agenta/ui/select-llm-provider"
+import {Kbd} from "@agenta/ui/ui"
 import {CaretDown, Plus} from "@phosphor-icons/react"
 
 import {ComposerPopover} from "./ComposerPopover"
@@ -49,7 +50,6 @@ export function ComposerModelMenu({
     const triggerRef = useRef<HTMLButtonElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
     const {groups, selectedKey, value, onPick, onAddProvider} = model
-    const noDescription = t("chat.chatComposer.noDescription")
 
     const {sections, byKey, current} = useMemo(() => {
         const isCurrent = (option: ProviderOption) =>
@@ -61,18 +61,18 @@ export function ComposerModelMenu({
             const Logo = getProviderIcon(iconKey)
             return {
                 key: group.key ?? group.label ?? String(index),
-                title: groups.length > 1 ? (group.label ?? "") : "",
+                title: group.label ?? "",
                 items: group.options.map((option) => {
                     byKey.set(rowKey(option), option)
                     const here = isCurrent(option)
                     if (here) current = {label: option.label, iconKey}
-                    // Every row has two lines and a logo tile; a model with no tagline says so.
+                    // A model with no tagline is one line with a bare logo; rows never change height.
                     return {
                         key: rowKey(option),
                         label: option.label,
                         // The harness tag tells apart one model offered by two harnesses.
                         meta: [option.hint, option.tag].filter(Boolean).join(" · ") || undefined,
-                        description: option.tagline ?? noDescription,
+                        description: option.tagline || undefined,
                         detail: option.description,
                         icon: Logo ? <Logo className="size-3.5" /> : null,
                         current: here,
@@ -82,7 +82,7 @@ export function ComposerModelMenu({
             }
         })
         return {sections, byKey, current: current as {label: string; iconKey: string} | null}
-    }, [groups, noDescription, selectedKey, value])
+    }, [groups, selectedKey, value])
 
     const pick = (item: PaletteItem) => {
         const option = byKey.get(item.key)
@@ -90,6 +90,9 @@ export function ComposerModelMenu({
         onOpenChange(false)
     }
     const list = useListMenu({sections, open, onPick: pick, typeToFilter: true})
+    // Group labels only while two or more groups are shown (a filter can leave one).
+    const shown = list.visible.filter((section) => section.items.length > 0)
+    const visible = shown.length > 1 ? shown : shown.map((section) => ({...section, title: ""}))
     const label = current?.label ?? value ?? ""
     const ButtonLogo = current ? getProviderIcon(current.iconKey) : null
 
@@ -120,6 +123,12 @@ export function ComposerModelMenu({
                 compact={compact}
                 title={t("chat.chatComposer.models")}
                 focusList={() => listRef.current?.focus()}
+                // Esc clears a filter first, then closes.
+                onEscapeKeyDown={(event) => {
+                    if (!list.query) return
+                    event.preventDefault()
+                    list.setQuery("")
+                }}
             >
                 <PalettePanel
                     bare
@@ -129,7 +138,7 @@ export function ComposerModelMenu({
                     listId={list.listId}
                     label={t("chat.chatComposer.models")}
                     query={list.query}
-                    sections={list.visible}
+                    sections={visible}
                     activeIndex={list.activeIndex}
                     optionId={list.optionId}
                     onHover={list.setActiveIndex}
@@ -142,8 +151,26 @@ export function ComposerModelMenu({
                     onListLeave={touch ? undefined : list.returnToCurrent}
                     top={
                         list.query ? (
-                            <div className="flex h-8 shrink-0 items-center px-2 text-meta text-muted-foreground">
-                                {t("chat.chatComposer.filtering", {query: list.query})}
+                            // 28px, only while there is text: what filters, and how to clear it.
+                            <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-2 text-meta text-muted-foreground">
+                                <span className="min-w-0 truncate">
+                                    {richText(
+                                        t("chat.chatComposer.filtering", {query: list.query}),
+                                        {
+                                            query: (text) => (
+                                                <b className="font-medium text-foreground">
+                                                    {text}
+                                                </b>
+                                            ),
+                                        },
+                                    )}
+                                </span>
+                                {touch ? null : (
+                                    <span className="flex shrink-0 items-center gap-1">
+                                        <Kbd>{t("chat.chatComposer.escKey")}</Kbd>
+                                        {t("chat.chatComposer.clearFilter")}
+                                    </span>
+                                )}
                             </div>
                         ) : undefined
                     }
