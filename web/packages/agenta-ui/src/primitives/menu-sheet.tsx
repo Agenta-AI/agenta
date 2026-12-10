@@ -70,7 +70,7 @@ export function SheetHandle() {
         <span
             aria-hidden
             data-sheet-handle
-            className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 touch-none rounded-full bg-foreground/16"
+            className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 touch-none rounded-round bg-foreground/16"
         />
     )
 }
