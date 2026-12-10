@@ -403,6 +403,7 @@ def _handle_attributes_field(
                 attribute=attribute,
                 operator=operator,
                 value=value,
+                options=options,
                 key=key,
             )
         )
@@ -808,6 +809,9 @@ def filter(  # pylint:disable=redefined-builtin
 
         elif isinstance(condition, Condition):
             field = condition.field
+            # A condition can build several clauses (a key exists, then its value matches).
+            # They are one test: joined here, so an "or" group cannot split them apart.
+            start = len(clauses)
 
             if field == Fields.TRACE_ID:
                 clauses.extend(_handle_uuid_field(condition))
@@ -870,6 +874,9 @@ def filter(  # pylint:disable=redefined-builtin
                 #     f"Unsupported condition field: {field}",
                 # )
                 log.warning(f"Unsupported condition field: {field}")
+
+            if len(clauses) - start > 1:
+                clauses[start:] = [and_(*clauses[start:])]
 
     return clauses
 

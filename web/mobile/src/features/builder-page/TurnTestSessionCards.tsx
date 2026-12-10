@@ -1,8 +1,8 @@
 import {useTestSessionCards} from "../chat/testSessionCards"
 
-import {TestSessionCard} from "./TestSessionCard"
+import {TestSessionMention} from "./TestSessionMention"
 
-/** The test session cards of one turn: one per `start_session` call matched to its session. */
+/** The test sessions of one turn, as pills: one per `start_session` call matched to its session. */
 export const TurnTestSessionCards = ({parts}: {parts: readonly unknown[] | undefined}) => {
     const cards = useTestSessionCards()
     if (!cards?.byCallId.size || !parts) return null
@@ -17,10 +17,12 @@ export const TurnTestSessionCards = ({parts}: {parts: readonly unknown[] | undef
     })
     if (!tests.length) return null
     return (
-        <div className="flex min-w-0 flex-col gap-3">
+        // The pills the answer does not name; empty (and hidden) when it names them all.
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
             {tests.map((test) => (
-                <TestSessionCard
+                <TestSessionMention
                     key={test.toolCallId}
+                    callId={test.toolCallId}
                     status={test.status}
                     session={test.session}
                     agentName={test.agent?.name ?? ""}

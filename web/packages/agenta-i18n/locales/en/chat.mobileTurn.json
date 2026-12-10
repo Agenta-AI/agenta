@@ -5,6 +5,7 @@
     "noResponse": "No response — the agent ended its turn without answering.",
     "retryMessage": "Retry message",
     "savedAttachments": "Saved attachments",
+    "sendFailedNote": "Message wasn't sent — try again.",
     "somethingWentWrong": "Something went wrong.",
     "stopped": "Stopped",
     "textSaved": "Your text and attachments are saved."

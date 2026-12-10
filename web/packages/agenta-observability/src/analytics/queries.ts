@@ -42,10 +42,18 @@ const spanType = (value: "tool" | "workflow"): Condition => ({
     operator: "is",
     value,
 })
-// `in` on an attribute key silently matches nothing, so a multi-value pick is an OR of `is`.
+// `in` on an attribute key silently matches nothing, so a multi-value pick is an OR of exact
+// matches. Not `is`: it tests containment on all of `attributes`, which lets Postgres read every
+// span that ever carried the value, in any project, and a busy model ran past the timeout.
 const anyOf = (key: string, values: string[]): Condition => ({
     operator: "or",
-    conditions: values.map((value) => ({field: "attributes", key, operator: "is", value})),
+    conditions: values.map((value) => ({
+        field: "attributes",
+        key,
+        operator: "matches",
+        value,
+        options: {case_sensitive: true, exact_match: true},
+    })),
 })
 
 interface QueryDef {

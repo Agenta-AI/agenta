@@ -82,6 +82,16 @@ export interface DriveHeaderProps {
     filtersInToolbar?: boolean
 }
 
+/** With no folder history, Back leaves the drive for the host's parent page. */
+const useBackTarget = (canGoBack: boolean, crumbs: DriveCrumbs | undefined) => {
+    const t = useT(driveExplorerCatalog)
+    const leaveTo = canGoBack ? undefined : crumbs?.parent
+    const backLabel = leaveTo
+        ? t("entityUi.driveExplorer.backTo", {label: leaveTo.label})
+        : t("entityUi.driveExplorer.back")
+    return {leaveTo, backLabel}
+}
+
 export const DriveHeader = ({
     selectedPath,
     isFolder,
@@ -116,6 +126,7 @@ export const DriveHeader = ({
     filtersInToolbar = false,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
+    const {leaveTo, backLabel} = useBackTarget(canGoBack, crumbs)
     const expandLabel =
         expandPlacement === "before-options"
             ? expanded
@@ -257,16 +268,16 @@ export const DriveHeader = ({
                 ) : null}
                 {expandPlacement === "leading" ? expandButton : null}
                 <Tooltip
-                    title={t("entityUi.driveExplorer.back")}
-                    shortcut={backShortcut ? shortcutFaces(backShortcut) : undefined}
+                    title={backLabel}
+                    shortcut={backShortcut && canGoBack ? shortcutFaces(backShortcut) : undefined}
                 >
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("entityUi.driveExplorer.back")}
-                        aria-keyshortcuts={shortcutAria("drive.back")}
-                        disabled={!canGoBack}
-                        onClick={onBack}
+                        aria-label={backLabel}
+                        aria-keyshortcuts={canGoBack ? shortcutAria("drive.back") : undefined}
+                        disabled={!canGoBack && !leaveTo}
+                        onClick={canGoBack ? onBack : leaveTo?.onNavigate}
                         className={ROW_ICON_BTN}
                     >
                         <CaretLeft size={14} />
@@ -407,11 +418,15 @@ export const DriveViewOptionItems = ({
  */
 export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
+    const {leaveTo, backLabel} = useBackTarget(props.canGoBack, props.crumbs)
     return (
         <>
-            <DropdownMenuItem disabled={!props.canGoBack} onSelect={props.onBack}>
+            <DropdownMenuItem
+                disabled={!props.canGoBack && !leaveTo}
+                onSelect={props.canGoBack ? props.onBack : leaveTo?.onNavigate}
+            >
                 <CaretLeft />
-                {t("entityUi.driveExplorer.back")}
+                {backLabel}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!props.canGoForward} onSelect={props.onForward}>
                 <CaretRight />

@@ -3,7 +3,6 @@
     "changesCount_one": "{{count}} modification",
     "changesCount_many": "{{count}} modifications",
     "changesCount_other": "{{count}} modifications",
-    "denied": "Vous avez refusé cette modification",
     "filesCount_one": "{{count}} fichier",
     "filesCount_many": "{{count}} fichiers",
     "filesCount_other": "{{count}} fichiers",
@@ -15,8 +14,6 @@
     "linesRemoved_many": "{{count}} lignes supprimées",
     "linesRemoved_other": "{{count}} lignes supprimées",
     "notSaved": "Non enregistré",
-    "nothingSaved": "Rien n’a été enregistré.",
-    "openRow": "Ouvrez une ligne pour voir ses détails",
     "readOnly": "Seul le propriétaire peut approuver",
     "readOnlyDetail": "Vous pouvez lire ce chat.",
     "reasonAccessDenied": "Vous ne pouvez pas modifier cet agent.",
@@ -33,5 +30,10 @@
     "waiting": "En attente de l’agent",
     "createdSchedule": "Planification {{name}} créée",
     "createdTrigger": "Déclencheur {{name}} créé",
-    "wroteFile": "{{path}} écrit"
+    "wroteFile": "{{path}} écrit",
+    "openAgent": "Ouvrir l'agent",
+    "savingName": "Enregistrement de {{name}}",
+    "createdName": "{{name}} créé",
+    "updatedName": "{{name}} mis à jour",
+    "notSavedName": "Impossible d'enregistrer {{name}}"
 }

@@ -548,9 +548,7 @@ async def test_gateway_egress_opt_out_admits_what_it_says_it_admits(
 # Vertex token minting, which happens before the boundary is ever opened
 # ---------------------------------------------------------------------------
 
-_VERTEX_MINT = (
-    "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async"
-)
+_VERTEX_MINT = "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async"
 
 
 def _vertex_route() -> LLMResolvedRoute:

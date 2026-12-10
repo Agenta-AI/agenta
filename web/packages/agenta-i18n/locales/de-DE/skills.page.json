@@ -40,7 +40,7 @@
     "restore": "Wiederherstellen",
     "restored": "Skill wiederhergestellt",
     "archiveTitle": "{{name}} archivieren?",
-    "archiveBody": "Agents können ihn nicht mehr verwenden. Sein Name bleibt reserviert, und du kannst ihn später wiederherstellen.",
+    "archiveBody": "Agents können ihn nicht mehr verwenden. Du kannst ihn später wiederherstellen.",
     "archiveUsedBody_one": "{{count}} Agent verwendet diesen Skill: {{agents}}. Seine Läufe können den Skill nicht laden, bis du ihn wiederherstellst oder aus dem Agent entfernst.",
     "archiveUsedBody_other": "{{count}} Agents verwenden diesen Skill: {{agents}}. Ihre Läufe können den Skill nicht laden, bis du ihn wiederherstellst oder aus den Agents entfernst.",
     "saveFirst": "Speichere oder verwirf zuerst deine Änderungen.",

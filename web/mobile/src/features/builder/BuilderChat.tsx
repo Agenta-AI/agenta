@@ -49,7 +49,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
-import {keepChatBesideAgent, openAgentInNewTab, swapToAgent} from "./swapToAgent"
+import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
@@ -214,8 +214,6 @@ export const BuilderChat = ({
         return {
             testIt: (agent) => swap(agent.id),
             openAgent: (agent) => swap(agent.id),
-            openAgentInNewTab: (agent) =>
-                openAgentInNewTab({...chat, workspaceId, agentId: agent.id}),
             openStep: (agent, kind) => {
                 keepChatBesideAgent({...chat, agentId: agent.id})
                 void Router.push(nextStepPageHref(base, agent.id, kind))

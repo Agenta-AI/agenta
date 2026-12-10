@@ -34,7 +34,6 @@ export const BuilderTabButton = ({
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}
-            title={hoverLine}
             data-tab-key={builderTabKey(tab)}
             id={active ? BUILDER_TAB_ID : undefined}
             aria-controls={active ? BUILDER_TAB_PANEL_ID : undefined}
@@ -64,17 +63,19 @@ export const BuilderTabButton = ({
                 />
             ) : null}
             {/* The name runs to the tab's edge: a cut name fades out there, and under the close button while it shows. */}
-            <span
-                className={cn(
-                    "-mr-2.5 min-w-0 flex-1 overflow-hidden whitespace-nowrap pr-4",
-                    "[mask-image:linear-gradient(to_right,#000_calc(100%-16px),transparent)]",
-                    "group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
-                    "group-has-[:focus-visible]/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
-                    "[@media(hover:none)]:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
-                )}
-            >
-                {label}
-            </span>
+            <SimpleTooltip title={hoverLine}>
+                <span
+                    className={cn(
+                        "-mr-2.5 min-w-0 flex-1 overflow-hidden whitespace-nowrap pr-4",
+                        "[mask-image:linear-gradient(to_right,#000_calc(100%-16px),transparent)]",
+                        "group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                        "group-has-[:focus-visible]/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                        "[@media(hover:none)]:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                    )}
+                >
+                    {label}
+                </span>
+            </SimpleTooltip>
             {/* Over the name's end, so it takes no room while hidden. */}
             <span className="absolute inset-y-0 right-1 flex items-center">
                 <SimpleTooltip title={t("builder.page.closeTab", {name: label})}>
