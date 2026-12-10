@@ -7,8 +7,7 @@
   background: var(--lp-surface);
 }
 .ptw .tw-problem,
-.ptw .tw-problem .nc,
-.ptw .tw-cow {
+.ptw .tw-problem .nc {
   background: var(--lp-surface-3);
 }
 .ptw .tw-problem .ntx {
@@ -450,18 +449,30 @@
   color: var(--fg-ink);
 }
 
-/* ── coworker panels: one card split by one hairline, no card inside a card ── */
+/* ── coworkers: copy on the page, one figure of its own shape per coworker ── */
+.ptw .tw-paper,
+.ptw .tw-paper .nc {
+  background: var(--lp-surface-3);
+}
+.ptw .tw-cow .pp-panel {
+  align-items: center;
+  gap: 56px;
+  padding: 8px 40px 0;
+}
+.ptw .tw-cow .pp-panel-tx {
+  padding: 0;
+}
 .ptw .tw-cow .pp-panel-stage {
+  padding: 0;
   background: none;
-  box-shadow: inset 1px 0 0 var(--lp-line-soft);
-  padding: 48px;
+  box-shadow: none;
 }
-.ptw .tw-cowfig {
-  display: flex;
-  flex-direction: column;
+.ptw .tw-cow .pp-panel-stage > .fg {
+  width: min(420px, 100%);
+  margin: 0 auto;
 }
-.ptw .tw-cowfig .fg-kv b {
-  display: block;
+.ptw .tw-cow .pp-panel-stage > .fg-card {
+  padding: 20px;
 }
 .ptw .tw-meta {
   display: flex;
@@ -486,6 +497,221 @@
   margin: 0;
   font-weight: 500;
   color: var(--lp-text);
+}
+.ptw .tw-src {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--fg-line);
+}
+/* memo: one page that fades out, a second page behind it */
+.ptw .tw-memo {
+  position: relative;
+  padding: 0 0 0 18px;
+}
+.ptw .tw-memo::before {
+  content: "";
+  position: absolute;
+  inset: 14px 26px 30px 0;
+  border-radius: 16px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+  opacity: 0.6;
+  transform: rotate(-2.5deg);
+}
+.ptw .tw-memo .tw-page {
+  -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  mask-image: linear-gradient(#000 62%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px 44px;
+}
+.ptw .tw-memo .tw-page h4 {
+  font-size: 26px;
+  line-height: 32px;
+}
+.ptw .tw-acct strong {
+  font-size: 52px;
+  line-height: 56px;
+}
+.ptw .tw-acct .tw-src .fg-lbl {
+  margin-right: 2px;
+}
+.ptw .fg-text.tw-quote {
+  font:
+    400 24px / 34px "GT Alpina",
+    serif;
+}
+.ptw .fg-text.tw-quote .fg-pill {
+  height: 28px;
+  font: 500 14px / 1 var(--font-sans);
+  vertical-align: 4px;
+}
+.ptw .tw-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ptw .tw-board > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ptw .tw-board b {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg-sub);
+}
+.ptw .tw-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 11;
+  border-radius: 10px;
+  background: var(--fg-tray);
+}
+.ptw .tw-frame i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+}
+.ptw .tw-frame svg {
+  fill: currentColor;
+}
+
+/* ── security band: four figures, four shapes ───────────────── */
+.ptw .tw-safe .pp-vis {
+  min-height: 240px;
+}
+.ptw .tw-seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  color: #fff;
+}
+.ptw .tw-seal-o {
+  flex: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    inset 0 0 0 7px #413f3e,
+    inset 0 0 0 8px rgb(255 255 255 / 0.22);
+}
+.ptw .tw-seal-o b {
+  font:
+    400 32px / 36px "GT Alpina",
+    serif;
+}
+.ptw .tw-seal-o span {
+  font-size: 14px;
+  color: #bcbcbc;
+}
+.ptw .tw-seal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.ptw .tw-seal li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ptw .tw-seal li svg {
+  color: #bcbcbc;
+}
+.ptw .tw-regions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 190px));
+  justify-content: center;
+  gap: 16px;
+}
+.ptw .tw-region {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 22px 20px;
+  border-radius: 16px;
+}
+.ptw .tw-region strong {
+  font:
+    400 44px / 48px "GT Alpina",
+    serif;
+}
+.ptw .tw-region span {
+  font-size: 14px;
+  color: var(--fg-sub);
+}
+.ptw .tw-region.off {
+  color: #fff;
+  outline: 1px dashed rgb(255 255 255 / 0.32);
+  outline-offset: -1px;
+}
+.ptw .tw-region.off span {
+  color: #bcbcbc;
+}
+.ptw .tw-region-ck {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #242424;
+  color: #fff;
+}
+.ptw .tw-term {
+  width: min(400px, 100%);
+  margin: 0 auto;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: var(--carbon-1000, #0b0a0c);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  font: 400 14px / 26px var(--font-mono);
+  color: #fff;
+  text-align: left;
+}
+.ptw .tw-term p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ptw .tw-term i,
+.ptw .tw-term .dim {
+  font-style: normal;
+  color: #bcbcbc;
+}
+.ptw .tw-term .ok {
+  margin-top: 10px;
+}
+.ptw .tw-term .dim {
+  padding-left: 24px;
+}
+.ptw .tw-access {
+  width: min(400px, 100%);
+  margin: 0 auto;
+  padding: 18px 20px;
 }
 
 @media (max-width: 1100px) {
@@ -601,9 +827,50 @@
   .ptw .tw-hand > :nth-child(2) {
     margin-left: 16%;
   }
+  .ptw .tw-cow .pp-panel {
+    gap: 28px;
+    padding: 0;
+  }
   .ptw .tw-cow .pp-panel-stage {
-    padding: 24px 20px 28px;
-    box-shadow: inset 0 1px 0 var(--lp-line-soft);
+    padding: 0;
+    box-shadow: none;
+  }
+  .ptw .tw-cow .pp-panel-stage > .fg {
+    width: 100%;
+  }
+  .ptw .fg-text.tw-quote {
+    font-size: 21px;
+    line-height: 31px;
+  }
+  .ptw .tw-safe .pp-vis {
+    min-height: 0;
+  }
+  .ptw .tw-seal {
+    gap: 20px;
+    justify-content: flex-start;
+  }
+  .ptw .tw-seal-o {
+    width: 112px;
+    height: 112px;
+  }
+  .ptw .tw-seal-o b {
+    font-size: 25px;
+    line-height: 28px;
+  }
+  .ptw .tw-seal ul {
+    font-size: 14px;
+    gap: 10px;
+  }
+  .ptw .tw-regions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ptw .tw-region {
+    padding: 16px;
+  }
+  .ptw .tw-term {
+    padding: 18px;
+    font-size: 13px;
   }
   .ptw .tw-chs {
     gap: 14px 10px;

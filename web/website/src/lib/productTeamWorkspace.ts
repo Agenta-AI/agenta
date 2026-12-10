@@ -13,30 +13,24 @@ export interface Coworker {
   reads: string;
   delivers: string;
   link: { label: string; href: string };
-  card: { title: string; rows: [string, string, boolean?][]; action: string };
+  fig: "memo" | "account" | "copy" | "video" | "legal" | "process";
 }
 
 export const COWORKERS: Coworker[] = [
   {
     tab: "CEO assistant",
     icon: "briefcase",
+    fig: "memo",
     title: "CEO assistant",
     body: "Prepares board memos, pulls weekly updates across teams, and drafts follow-ups grounded in leadership priorities. Keeps executive context in one place instead of ten browser tabs.",
     reads: "Q4 board memo, weekly team notes, financial summary",
     delivers: "Board briefs, action lists, ready-to-send drafts",
     link: { label: "Explore Agent builder", href: "/product/agent-builder" },
-    card: {
-      title: "CEO assistant",
-      rows: [
-        ["Summary", "ARR up 14% QoQ; 2 enterprise deals pending legal review."],
-        ["Draft ready", "q4-board-memo.docx", true],
-      ],
-      action: "Open memo",
-    },
   },
   {
     tab: "Sales research",
     icon: "search",
+    fig: "account",
     title: "Sales research",
     body: "Researches target accounts, combines CRM history with your pricing sheet, and prepares a clear brief before every call. Every rep walks in with the same facts.",
     reads: "Pricing sheet, case studies, CRM account history",
@@ -45,35 +39,21 @@ export const COWORKERS: Coworker[] = [
       label: "Explore Managed AI agents",
       href: "/product/managed-ai-agents",
     },
-    card: {
-      title: "Sales research",
-      rows: [
-        ["Account", "Northwind Logistics · 240 seats"],
-        ["Recommended tier", "Business EU, matched to the pricing sheet"],
-      ],
-      action: "Share with sales",
-    },
   },
   {
     tab: "Copywriting expert",
     icon: "pen",
+    fig: "copy",
     title: "Copywriting expert",
     body: "Speaks your company's language and tone. Drafts landing pages, newsletters, and customer announcements directly from your product docs and approved examples.",
     reads: "Brand voice guide, product docs, past campaigns",
     delivers: "On-brand drafts ready for team comments",
     link: { label: "Explore Agent builder", href: "/product/agent-builder" },
-    card: {
-      title: "Copywriting expert",
-      rows: [
-        ["Voice source", "brand-voice.md", true],
-        ["Draft", "Q4 release announcement in your German and English tone"],
-      ],
-      action: "Review draft",
-    },
   },
   {
     tab: "Video creator",
     icon: "video",
+    fig: "video",
     title: "Video creator",
     body: "Turns briefs and scripts into storyboards, visual assets, and edited clips inside the same workspace as your copy. Review and iterate with your team without juggling five apps.",
     reads: "Campaign brief, brand guidelines, script drafts",
@@ -82,18 +62,11 @@ export const COWORKERS: Coworker[] = [
       label: "Explore Managed AI agents",
       href: "/product/managed-ai-agents",
     },
-    card: {
-      title: "Video creator",
-      rows: [
-        ["Asset", "launch-teaser.mp4", true],
-        ["Scenes", "Hook, workspace walkthrough, closing card"],
-      ],
-      action: "Preview cut",
-    },
   },
   {
     tab: "Legal assistant",
     icon: "scale",
+    fig: "legal",
     title: "Legal assistant",
     body: "Reviews NDAs and customer agreements against your company playbook, flags unusual terms, and drafts redlines for legal sign-off.",
     reads: "MSA playbook, approved fallback clauses, contract drafts",
@@ -102,37 +75,16 @@ export const COWORKERS: Coworker[] = [
       label: "Explore Security and governance",
       href: "/product/security",
     },
-    card: {
-      title: "Legal assistant",
-      rows: [
-        [
-          "Flagged clause",
-          "Liability cap below the playbook floor (Section 8.2)",
-        ],
-        [
-          "Suggested fallback",
-          "Standard 12-month fee cap from the MSA playbook",
-        ],
-      ],
-      action: "Approve redline",
-    },
   },
   {
     tab: "Back-office",
     icon: "cog",
+    fig: "process",
     title: "Back-office operations",
     body: "Handles recurring workflows like order to cash, procure to pay, and claims processing. Runs across your tools on schedule or events and pauses for human approval on exceptions.",
     reads: "Supplier list, invoice rules, approval thresholds",
     delivers: "Reconciled orders, exception alerts, audit trails",
     link: { label: "Explore AI automations", href: "/product/automations" },
-    card: {
-      title: "Order to cash",
-      rows: [
-        ["Exception", "PO #4812 exceeds the $5,000 auto-approve limit"],
-        ["Next step", "Post the invoice in Xero after sign-off"],
-      ],
-      action: "Approve invoice",
-    },
   },
 ];
 

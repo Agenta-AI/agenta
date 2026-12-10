@@ -1,13 +1,19 @@
 ---
-// S6 "Security and privacy": the dark band (.ctlx), two by two, one card on a stage with
-// ghosts per cell (.fg-band): SOC 2 Type II, data regions, self-host, permissions per user.
+// S6 "Security and privacy": the dark band (.ctlx), two by two, each cell with a figure
+// of its own shape: a seal with three checks, two region tiles, a terminal, and people
+// with their access.
 import Badge from "../../Badge.astro";
+import Person from "./Person.astro";
 import { icon } from "./icons";
 import { TRUST_CENTER } from "../../../lib/productTeamWorkspace";
 
 const arrow = icon("arrow", 12);
 const check = icon("check", 14);
-const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="fg-ghost r" aria-hidden="true"></span><span class="fg-ghost b1" aria-hidden="true"></span>';
+const seal = ["Audited controls", "Never trained on your data", "DPA ready to sign"];
+const people = [
+  ["M", 0, "Maya · VP Sales", "Own Gmail login", "Can send", true],
+  ["T", 2, "Tariq · Analyst", "Read-only CRM", "Can view", false],
+] as const;
 ---
 
 <div class="ctlx">
@@ -31,16 +37,12 @@ const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="
           </p>
           <a class="pp-more" href={TRUST_CENTER} target="_blank" rel="noopener">Visit Trust Center <Fragment set:html={arrow} /></a>
         </div>
-        <div class="pp-vis">
-          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
-            <Fragment set:html={ghosts} />
-            <div class="fg-card lift">
-              <div class="fg-h"><b>Compliance</b><span class="fg-pill ink fg-end">SOC 2 Type II</span></div>
-              <div class="fg-rows">
-                <div class="fg-row"><div><b>Model training on your data</b><span>Never</span></div></div>
-                <div class="fg-row"><div><b>Trust Center and DPA</b><span>Available on request</span></div></div>
-              </div>
-            </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg tw-seal">
+            <span class="tw-seal-o"><b>SOC 2</b><span>Type II</span></span>
+            <ul>
+              {seal.map((s) => <li><Fragment set:html={check} />{s}</li>)}
+            </ul>
           </div>
         </div>
       </div>
@@ -53,15 +55,16 @@ const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="
             and traces stay inside the region you choose.
           </p>
         </div>
-        <div class="pp-vis">
-          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
-            <Fragment set:html={ghosts} />
-            <div class="fg-card lift">
-              <div class="fg-h"><b>Data region</b></div>
-              <div class="fg-list">
-                <div class="fg-li on"><b>EU · Frankfurt</b><span class="fg-end" set:html={check} /></div>
-                <div class="fg-li"><b>US · Ohio</b></div>
-              </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg tw-regions">
+            <div class="fg-card lift tw-region">
+              <i class="tw-region-ck" set:html={check} />
+              <strong>EU</strong>
+              <span>Frankfurt</span>
+            </div>
+            <div class="tw-region off">
+              <strong>US</strong>
+              <span>Ohio</span>
             </div>
           </div>
         </div>
@@ -76,16 +79,11 @@ const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="
           </p>
           <a class="pp-more" href="/product/self-host">Explore Self-host <Fragment set:html={arrow} /></a>
         </div>
-        <div class="pp-vis">
-          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
-            <Fragment set:html={ghosts} />
-            <div class="fg-card lift">
-              <div class="fg-h"><b>Self-hosted workspace</b><span class="fg-pill fg-end">MIT</span></div>
-              <code class="fg-code">docker compose up -d</code>
-              <div class="fg-rows tw-media-rows">
-                <div class="fg-row"><div><b>Infrastructure</b><span>Your cloud or on-premise</span></div></div>
-              </div>
-            </div>
+        <div class="pp-vis tw-mid">
+          <div class="tw-term" role="img" aria-label="One command starts Agenta on your own server.">
+            <p><i>$</i> docker compose up -d</p>
+            <p class="ok"><Fragment set:html={check} /> Agenta is running</p>
+            <p class="dim">agenta.yourcompany.com</p>
           </div>
         </div>
       </div>
@@ -99,15 +97,16 @@ const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="
           </p>
           <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
         </div>
-        <div class="pp-vis">
-          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
-            <Fragment set:html={ghosts} />
-            <div class="fg-card lift">
-              <div class="fg-h"><b>Access per person</b></div>
-              <div class="fg-rows">
-                <div class="fg-row"><div><b>Maya · VP Sales</b><span>Own Gmail login</span></div><span class="fg-pill ink fg-end">Can send</span></div>
-                <div class="fg-row"><div><b>Tariq · Analyst</b><span>Read-only CRM</span></div><span class="fg-pill fg-end">Can view</span></div>
-              </div>
+        <div class="pp-vis tw-mid">
+          <div class="fg fg-card lift tw-access">
+            <div class="fg-rows">
+              {people.map(([l, tone, name, sub, pill, ink]) => (
+                <div class="fg-row">
+                  <Person letter={l} tone={tone} size={30} />
+                  <div><b>{name}</b><span>{sub}</span></div>
+                  <span class:list={["fg-pill fg-end", ink && "ink"]}>{pill}</span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
