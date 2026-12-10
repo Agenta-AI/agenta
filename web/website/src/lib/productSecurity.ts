@@ -16,15 +16,25 @@ export const HERO_STAGES: HeroStage[] = [
 ];
 
 export const TRUST_STRIP = [
-  ["SOC 2 Type II", "Audited security controls, with live reports in our Trust Center"],
-  ["Zero training", "Your data is never used to train models, and you bring your own keys"],
-  ["EU or US hosting", "GDPR ready with a signed DPA, encrypted at rest and in transit"],
+  [
+    "SOC 2 Type II",
+    "Audited security controls, with live reports in our Trust Center",
+  ],
+  [
+    "Zero training",
+    "Your data is never used to train models, and you bring your own keys",
+  ],
+  [
+    "EU or US hosting",
+    "GDPR ready with a signed DPA, encrypted at rest and in transit",
+  ],
   ["MIT open source", "Inspect the code and self-host on your servers"],
 ] as const;
 
 export const SECURITY_FAQS = [
   {
-    question: "Can an agent access data or take actions a user is not allowed to?",
+    question:
+      "Can an agent access data or take actions a user is not allowed to?",
     answer:
       "No. You pick per connection whether an agent uses a shared team account or each user's own account, and every message runs with the sender's access. Per-tool rules let you allow, pause for approval, or block any action.",
   },
@@ -49,7 +59,8 @@ export const SECURITY_FAQS = [
       "MIT-licensed Agenta includes the full product on your servers: agents, approvals, channels, MCP gateway, secret vault, tracing, and environment-based SSO. A Self-Hosted Enterprise license adds multiple organizations, granular roles, in-app SSO per organization, domain verification, and the audit log.",
   },
   {
-    question: "Which certifications and enterprise identity standards do you support today?",
+    question:
+      "Which certifications and enterprise identity standards do you support today?",
     answer:
       "Agenta is SOC 2 Type II certified and GDPR ready with a signed DPA, offering EU (Frankfurt) and US (Ohio) Cloud regions plus OIDC single sign-on on Business and Enterprise. HIPAA certification and Cloud SAML/SCIM are on our roadmap; teams needing SAML today can configure it when self-hosting.",
   },

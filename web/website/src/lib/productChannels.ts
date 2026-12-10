@@ -23,7 +23,11 @@ export interface HeroStage {
 
 export const HERO_STAGES: HeroStage[] = [
   { id: "team", title: "Team chat", sub: "Slack, Teams, and Discord" },
-  { id: "direct", title: "Phone and customer chat", sub: "Telegram and WhatsApp" },
+  {
+    id: "direct",
+    title: "Phone and customer chat",
+    sub: "Telegram and WhatsApp",
+  },
   { id: "apps", title: "Website and API", sub: "Embed or build your app" },
 ];
 
@@ -126,7 +130,8 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
     cardTitle: "Order support",
     kind: "chat",
     say: "Pallet 2 from PO #4812 arrived damaged. Here is a photo.",
-    reply: "Logged claim #904 and scheduled a replacement pallet for tomorrow morning.",
+    reply:
+      "Logged claim #904 and scheduled a replacement pallet for tomorrow morning.",
   },
   {
     id: "discord",
@@ -140,7 +145,8 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
     cardTitle: "#help-desk",
     kind: "chat",
     say: "How do webhook retries work when our endpoint times out?",
-    reply: "Agenta retries with exponential backoff and logs every attempt in your delivery history.",
+    reply:
+      "Agenta retries with exponential backoff and logs every attempt in your delivery history.",
   },
   {
     id: "widget",
@@ -155,7 +161,8 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
     cardPill: "Billing",
     kind: "chat",
     say: "Why is there an extra $420 line on invoice #4812?",
-    reply: "That is rush freight approved on Tuesday. Want me to apply your account credit?",
+    reply:
+      "That is rush freight approved on Tuesday. Want me to apply your account credit?",
   },
   {
     id: "workspace",
@@ -194,20 +201,38 @@ export const CHANNEL_EXAMPLES: ChannelExample[] = [
 ];
 
 export const SHIPPED_APPS = [
-  { title: "Customer support copilot", sub: "Answers inside your help center", kind: "Widget" },
-  { title: "Client onboarding portal", sub: "Custom frontend powered by Agenta", kind: "API" },
-  { title: "Finance request desk", sub: "Internal portal with Slack approvals", kind: "Widget" },
-  { title: "Order and claims assistant", sub: "WhatsApp chat backed by your ERP", kind: "API" },
+  {
+    title: "Customer support copilot",
+    sub: "Answers inside your help center",
+    kind: "Widget",
+  },
+  {
+    title: "Client onboarding portal",
+    sub: "Custom frontend powered by Agenta",
+    kind: "API",
+  },
+  {
+    title: "Finance request desk",
+    sub: "Internal portal with Slack approvals",
+    kind: "Widget",
+  },
+  {
+    title: "Order and claims assistant",
+    sub: "WhatsApp chat backed by your ERP",
+    kind: "API",
+  },
 ] as const;
 
 export const CHANNEL_FAQS = [
   {
-    question: "Do my teammates or customers need an Agenta account to talk to an agent?",
+    question:
+      "Do my teammates or customers need an Agenta account to talk to an agent?",
     answer:
       "No. Anyone in Slack, Microsoft Teams, Discord, WhatsApp, Telegram, or on your website widget can message the agent without an Agenta login. Only people building agents or reviewing runs in Agenta need an account, and Agenta has no per-seat pricing on any plan.",
   },
   {
-    question: "How do approvals work inside Slack, Teams, WhatsApp, or the website widget?",
+    question:
+      "How do approvals work inside Slack, Teams, WhatsApp, or the website widget?",
     answer:
       'When an agent tries to run an action you marked as "Ask first", it pauses and shows a plain-word Approve and Deny card right in the chat. Approving runs that action and continues; denying blocks it. This works across Slack, Microsoft Teams, Telegram, WhatsApp, Discord, the website widget, and the Agenta workspace.',
   },
@@ -217,7 +242,8 @@ export const CHANNEL_FAQS = [
       "Every channel runs the same agent with the same instructions, skills, tools, permissions, and shared volumes. Each chat or thread keeps its own conversation history so teams do not talk over each other, and signed-in users on your website widget keep their history across devices.",
   },
   {
-    question: "Can an agent post updates on its own, or does someone have to message it first?",
+    question:
+      "Can an agent post updates on its own, or does someone have to message it first?",
     answer:
       "Yes. Turn on proactive posting and scheduled or event-triggered automations can post summaries and alerts straight into channels like #ops-orders without waiting for a mention. On WhatsApp, replies follow Meta's standard 24-hour customer reply window.",
   },
