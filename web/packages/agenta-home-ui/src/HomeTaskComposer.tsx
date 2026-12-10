@@ -7,7 +7,7 @@ import {AgentPicker} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import composerCatalog from "@agenta/i18n/catalogs/home.composer"
 import {Button} from "@agenta/ui/ui"
-import {XIcon} from "@phosphor-icons/react"
+import {Robot, XIcon} from "@phosphor-icons/react"
 
 /** What the composer is for right now: running a task, or describing an agent to create. */
 export type HomeComposerMode = "task" | "create"
@@ -165,6 +165,9 @@ export const HomeTaskComposer = ({
     const ringed = creating && ring
 
     const ownInputRef = useRef<RichChatInputHandle | null>(null)
+    const dockRef = useRef<HTMLDivElement>(null)
+    // No agent bound and nothing to create: the composer is off, and the hint says the next step.
+    const needsAgent = !creating && !effectiveAgentId
     const richInputRef = inputRef ?? ownInputRef
 
     // A blank create cannot be cleared: the composer always sends somewhere, and "aimed at
@@ -210,6 +213,21 @@ export const HomeTaskComposer = ({
 
     return (
         <div className="relative flex flex-col">
+            {needsAgent && onAgentChange && !hideDock && !fixedAgentId ? (
+                // STATE-01: the reason and the next step, above the off composer.
+                <div className="mb-2 flex items-center gap-2 text-label text-muted-foreground">
+                    <span>{t("home.composer.chooseAgentHint")}</span>
+                    <Button
+                        size="xs"
+                        variant="outline"
+                        // Opens the dock's own agent list, the one place an agent is chosen.
+                        onClick={() => dockRef.current?.querySelector("button")?.click()}
+                    >
+                        <Robot size={12} aria-hidden />
+                        {t("home.composer.chooseAgent")}
+                    </Button>
+                </div>
+            ) : null}
             {/* Lifted, so the dock behind it stays behind it. The ring lives HERE and not around
                 the whole thing: it marks the box you are typing in, and sweeping the dock too made
                 it read as a border on the pair. */}
@@ -267,7 +285,7 @@ export const HomeTaskComposer = ({
                         }
                         initialMarkdown={initialMarkdown}
                         onChange={onChange}
-                        disabled={!creating && !effectiveAgentId}
+                        disabled={needsAgent}
                         maxHeightClassName={maxHeightClassName}
                         // While the ring runs it is the border; the shell's edge would cover it.
                         className={
@@ -280,7 +298,10 @@ export const HomeTaskComposer = ({
             </div>
             {/* Docked under the composer, 1px wider on each side so its edges meet the composer's outer edge. */}
             {dock ? (
-                <div className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7">
+                <div
+                    ref={dockRef}
+                    className="-mt-6 flex items-center gap-2 rounded-b-lg border border-t-0 border-solid border-border-muted bg-transparent px-2.5 pb-1 pt-7"
+                >
                     {dock}
                 </div>
             ) : null}
