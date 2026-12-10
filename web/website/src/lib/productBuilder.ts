@@ -243,7 +243,7 @@ export const BUILDER_FAQS: { question: string; answer: string }[] = [
     question:
       "How do I stop an agent from taking the wrong action in a live system?",
     answer:
-      "You set permissions down to the individual tool action: allow, deny, or ask a person first. Approval cards appear in the Agenta workspace, Slack, Microsoft Teams or Telegram with Approve and Deny buttons. The Builder itself runs strictly with your permissions and asks before creating or editing any agent, schedule or trigger.",
+      'You set <a href="/product/security">permissions down to the individual tool action</a>: allow, deny, or ask a person first. Approval cards appear in the Agenta workspace, Slack, Microsoft Teams or Telegram with Approve and Deny buttons. The Builder itself runs strictly with your permissions and asks before creating or editing any agent, schedule or trigger.',
   },
   {
     question: "Can non-technical people on my team build or update agents?",

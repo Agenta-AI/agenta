@@ -155,7 +155,6 @@ export const RUNTIME_NODES: DiagramNode[] = [
       ],
       via: "wakes on command",
     },
-    link: { label: "See Self-host", href: "/product/self-host" },
   },
   {
     id: "volumes",
@@ -431,7 +430,6 @@ export const USE_CASES: UseCase[] = [
         { key: "Payout checker", value: "subagent" },
         { key: "status", value: "paused for adjuster approval", tone: "y" },
       ],
-      link: { label: "See Agent builder", href: "/product/agent-builder" },
     },
   },
   {
