@@ -506,6 +506,17 @@
     animation: ag-sharpen var(--duration-slow) var(--ease-out);
 }
 
+/* A tooltip that fades in (`duration-fast`); Radix's open states are `delayed-open` and `instant-open`. */
+@keyframes ag-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.ag-tip-fade[data-state$="open"] {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
 .ag-unfold {
     animation: ag-overlay-in var(--duration-base) var(--ease-out);
 }
@@ -539,6 +550,8 @@
 .ag-list-fade {
     --ag-fade-label: 28px;
     scroll-padding-top: var(--ag-fade-label);
+    /* The arrow keys stop the active row above the 24px bottom fade. */
+    scroll-padding-bottom: 24px;
     scrollbar-width: thin;
     overscroll-behavior: contain;
 }
@@ -584,13 +597,9 @@
         0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
-.ag-composer-shell[data-error="true"] {
-    border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
-    box-shadow: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
     .ag-enter,
+    .ag-tip-fade[data-state$="open"],
     .ag-pop,
     .ag-sharpen,
     .ag-unfold,

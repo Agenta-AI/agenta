@@ -7,6 +7,7 @@
     "move": "move",
     "newline": "New line",
     "noCommand": "No command or skill matches “{{query}}”",
+    "noCommandHint": "Check the spelling, or delete “{{query}}” to see them all. ↵ sends “/{{query}}” as a message.",
     "noMatchFor": "No match for “{{query}}”",
     "pasteBlocked": "Paste blocked. This would exceed the {{max}}-character limit by {{over}} characters ({{total}} total). Reduce the pasted content and try again.",
     "pastingLarge": "Pasting large content…",

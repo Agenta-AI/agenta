@@ -7,6 +7,7 @@
     "move": "mover",
     "newline": "Quebra de linha",
     "noCommand": "Nenhum comando ou habilidade corresponde a “{{query}}”",
+    "noCommandHint": "Confira a ortografia ou apague “{{query}}” para ver todos. ↵ envia “/{{query}}” como mensagem.",
     "noMatchFor": "Nenhuma correspondência para “{{query}}”",
     "pasteBlocked": "Colagem bloqueada. Isso excederia o limite de {{max}} caracteres em {{over}} caracteres ({{total}} no total). Reduza o conteúdo colado e tente novamente.",
     "pastingLarge": "Colando conteúdo grande…",

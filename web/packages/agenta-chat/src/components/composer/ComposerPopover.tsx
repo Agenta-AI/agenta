@@ -18,6 +18,7 @@ export function ComposerPopover({
     title,
     children,
     focusList,
+    instant = false,
 }: {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -29,6 +30,8 @@ export function ComposerPopover({
     children: ReactNode
     /** Move focus into the list on open. */
     focusList?: () => void
+    /** Opens and closes with no motion (MICRO-04: the agent list). */
+    instant?: boolean
 }) {
     if (compact) {
         return (
@@ -72,6 +75,7 @@ export function ComposerPopover({
                 className={cn(
                     MENU_SURFACE,
                     "flex max-h-(--radix-popover-content-available-height) w-(--radix-popper-anchor-width) flex-col",
+                    instant && "animate-none!",
                 )}
             >
                 {children}

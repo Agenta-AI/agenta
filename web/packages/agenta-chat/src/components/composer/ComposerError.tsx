@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {Alert} from "@agenta/ui/ui"
 import {ArrowClockwise, WarningCircle, X} from "@phosphor-icons/react"
 
 export interface ComposerErrorState {
@@ -26,32 +27,38 @@ export function ComposerError({
 }) {
     const t = useT(chatChatComposerCatalog)
     return (
-        <div
-            role="alert"
-            className="ag-enter mx-1 mt-1 flex items-center gap-2 rounded-sm bg-destructive/10 py-1 pl-2 pr-1 text-meta text-destructive"
-        >
-            <WarningCircle aria-hidden className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1">{message}</span>
-            {onRetry ? (
-                <button
-                    type="button"
-                    onClick={onRetry}
-                    disabled={retryHeld}
-                    title={retryHeld ? retryHeldReason : undefined}
-                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
-                >
-                    <ArrowClockwise size={12} aria-hidden />
-                    {t("chat.chatComposer.tryAgain")}
-                </button>
-            ) : null}
-            <button
-                type="button"
-                onClick={onDismiss}
-                aria-label={t("chat.chatComposer.dismiss")}
-                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
-            >
-                <X size={12} aria-hidden />
-            </button>
-        </div>
+        // The kit Alert's error type: no fill, no red edge; red text is the one signal.
+        <Alert
+            type="error"
+            banner
+            showIcon
+            icon={<WarningCircle />}
+            message={message}
+            className="ag-enter items-center rounded-t-lg border-b border-solid border-border bg-transparent py-1.5 pl-3 pr-1.5 [&_[data-slot=alert-icon]]:h-4.5 [&_[data-slot=alert-icon]_svg]:size-3.5 [&_[data-slot=alert-title]]:text-label [&_[data-slot=alert-title]]:font-normal"
+            action={
+                <>
+                    {onRetry ? (
+                        <button
+                            type="button"
+                            onClick={onRetry}
+                            disabled={retryHeld}
+                            title={retryHeld ? retryHeldReason : undefined}
+                            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 text-meta font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                        >
+                            <ArrowClockwise size={12} aria-hidden />
+                            {t("chat.chatComposer.tryAgain")}
+                        </button>
+                    ) : null}
+                    <button
+                        type="button"
+                        onClick={onDismiss}
+                        aria-label={t("chat.chatComposer.dismiss")}
+                        className="-ml-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
+                    >
+                        <X size={12} aria-hidden />
+                    </button>
+                </>
+            }
+        />
     )
 }

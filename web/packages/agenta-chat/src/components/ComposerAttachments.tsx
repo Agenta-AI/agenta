@@ -128,9 +128,9 @@ function FileCard({
         <div
             title={name}
             className={cn(
-                "ag-enter group/card relative flex h-12 max-w-62 shrink-0 items-center gap-2 overflow-hidden rounded-lg border border-solid bg-background pl-2",
+                // A failed file keeps the neutral edge: its one red signal is the line under the name.
+                "ag-enter group/card relative flex h-12 max-w-62 shrink-0 items-center gap-2 overflow-hidden rounded-lg border border-solid border-border bg-background pl-2",
                 touch ? "pr-1" : "pr-3",
-                failed ? "border-destructive/45" : "border-border",
             )}
         >
             {/* The upload fill: grows with the percent, a 1px edge at its front, fades when done. */}
@@ -255,7 +255,7 @@ function Mark({
         )
     const tile = cn(
         "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md",
-        failed ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground",
+        failed ? "bg-secondary text-destructive" : "bg-muted text-muted-foreground",
     )
     if (!removable) return <span className={tile}>{face}</span>
     return (

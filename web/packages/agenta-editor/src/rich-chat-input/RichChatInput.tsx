@@ -105,8 +105,6 @@ export interface RichChatInputProps {
     takeover?: ReactNode
     /** Below the bar (queued messages). */
     footer?: ReactNode
-    /** The red edge of a failed send or a denied microphone. */
-    error?: boolean
     /** A menu the composer opened is open, or it is dictating: the shell keeps its focus edge. */
     active?: boolean
     /** Files pasted into the editor (clipboard images/files). */
@@ -170,7 +168,6 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             trailing,
             takeover,
             footer,
-            error,
             active,
             onPasteFile,
             sendForceEnabled,
@@ -315,7 +312,6 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             <LexicalExtensionComposer extension={chatInputExtension} contentEditable={null}>
                 <div
                     ref={boxRef}
-                    data-error={error || undefined}
                     data-active={active || undefined}
                     className={clsx(
                         "ag-composer-shell relative flex flex-col overflow-hidden rounded-lg bg-background",

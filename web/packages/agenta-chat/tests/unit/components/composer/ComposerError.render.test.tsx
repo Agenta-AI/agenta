@@ -21,7 +21,11 @@ describe("the composer's error banner", () => {
         render(
             <ComposerError message="Message wasn't sent" onRetry={onRetry} onDismiss={onDismiss} />,
         )
-        expect(screen.getByRole("alert").textContent).toContain("Message wasn't sent")
+        const alert = screen.getByRole("alert")
+        expect(alert.textContent).toContain("Message wasn't sent")
+        // The kit Alert's error type: no red fill.
+        expect(alert.getAttribute("data-slot")).toBe("alert")
+        expect(alert.className).not.toMatch(/bg-destructive/)
         fireEvent.click(screen.getByRole("button", {name: "Try again"}))
         expect(onRetry).toHaveBeenCalledTimes(1)
         fireEvent.click(screen.getByRole("button", {name: "Dismiss"}))
@@ -70,7 +74,12 @@ describe("a failed attachment", () => {
             inputRef.current?.insertText("hello")
         })
         expect(inputRef.current?.getMarkdown().trim()).toBe("hello")
-        expect(shell()?.getAttribute("data-error")).toBe("true")
+        // One red signal: the shell and the card keep their neutral edge.
+        expect(shell()?.hasAttribute("data-error")).toBe(false)
+        expect(view.container.querySelector(".group\\/card")?.className).toContain("border-border")
+        expect(view.container.querySelector(".group\\/card")?.className).not.toContain(
+            "border-destructive",
+        )
         expect(send().disabled).toBe(true)
         await act(async () => fireEvent.focus(send().parentElement as HTMLElement))
         await act(async () => {
@@ -90,7 +99,6 @@ describe("a failed attachment", () => {
                 inputRef={inputRef}
             />,
         )
-        expect(shell()?.getAttribute("data-error")).toBeNull()
         expect(screen.queryByText("Remove the file that failed to send")).toBeNull()
         expect(send().disabled).toBe(false)
     })
