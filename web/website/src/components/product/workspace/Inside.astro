@@ -1,0 +1,137 @@
+---
+// S5 "Inside the workspace": white two by two. Documents with a comment, images and video,
+// a shared chat with two people and one agent, and the channels as logos.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "./Person.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const channels = [
+  ["slack", "Slack"],
+  ["teams", "Teams"],
+  ["telegram", "Telegram"],
+  ["whatsapp", "WhatsApp"],
+  ["discord", "Discord"],
+] as const;
+---
+
+<section class="nsec tw-white" data-screen-label="Inside the workspace">
+  <header class="nhd">
+    <Badge>Inside the workspace</Badge>
+    <h2>Work on files, media, and conversations together.</h2>
+    <p class="pp-sub">
+      Create documents, produce media, collaborate in shared threads, and reach the same agents
+      from your chat apps.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Create and work on documents together</b>
+        <p>
+          Create spreadsheets, Word documents, slide decks, and PDFs with your agents. Open any
+          file beside the chat, edit directly, or leave a comment on a specific section so the
+          agent updates it for you.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-ask tw-docfig">
+          <div class="fg-card tw-page">
+            <code class="tw-fn fg-lbl">acme-proposal.docx</code>
+            <h4>Proposal for Acme Supply</h4>
+            <p>Annual plan for 50 seats, billed yearly.</p>
+            <p><mark>Total: $6,420 per year</mark></p>
+            <p class="tw-dim">Includes onboarding and priority support for the first year.</p>
+          </div>
+          <div class="fg-card lift tw-chat">
+            <div class="tw-msg">
+              <Person letter="M" tone={0} size={26} />
+              <div><span class="fg-lbl">Maya</span><p>Add the 15% volume discount.</p></div>
+            </div>
+            <div class="tw-msg">
+              <span class="fg-ic ink"><Mark name="agenta" size={13} /></span>
+              <div><span class="fg-lbl">Sales research</span><p>Done. New total: $5,457 per year.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Create images and videos</b>
+        <p>
+          Generate campaign images, product visuals, and short videos right next to your briefs
+          and documents. Preview every draft in the workspace and ask for changes in one thread.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="tw-media">
+            <span class="tw-play" set:html={icon("play", 15)} />
+            <div class="tw-media-bar">
+              <code class="fg-pill tw-fn">launch-teaser.mp4</code>
+              <span class="fg-pill">0:30</span>
+            </div>
+          </div>
+          <div class="fg-rows tw-media-rows">
+            <div class="fg-row">
+              <div><code class="tw-fn">cover-hero.png</code><span>Ready for review</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Multiplayer conversations with agents</b>
+        <p>
+          Bring teammates into the same agent conversation instead of sharing static copies. Grant
+          Can view or Can send, share the full history, and let colleagues answer approval
+          requests together.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift tw-chat">
+          <div class="tw-msg">
+            <Person letter="M" tone={0} size={26} />
+            <div><span class="fg-lbl">Maya</span><p>Draft the renewal offer for Acme Supply.</p></div>
+          </div>
+          <div class="tw-msg">
+            <span class="fg-ic ink"><Mark name="agenta" size={13} /></span>
+            <div><span class="fg-lbl">Sales research</span><p>Draft is ready, with the 15% volume discount.</p></div>
+          </div>
+          <div class="tw-msg">
+            <Person letter="J" tone={1} size={26} />
+            <div><span class="fg-lbl">Jonas</span><p>Looks good. Send it on Thursday.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Talk to agents where the team lives</b>
+        <p>
+          Reach the same agents in Slack, Telegram, Discord, Microsoft Teams, WhatsApp, or on your
+          website. Conversations with shared agents link right back to the workspace.
+        </p>
+        <a class="pp-more" href="/product/channels">Explore Channels <Fragment set:html={arrow} /></a>
+      </div>
+      <div class="pp-vis tw-mid">
+        <div class="fg tw-chs">
+          {channels.map(([m, label]) => (
+            <span class="tw-ch"><span class="fg-card tw-ch-t"><Mark name={m} size={26} /></span>{label}</span>
+          ))}
+          <span class="tw-ch"><span class="fg-card tw-ch-t" set:html={icon("globe", 24)} />Website</span>
+          <!-- FUTURE(agent-mcp): unhide when Agenta ships exposing workspace agents via MCP to Claude and ChatGPT -->
+          <span class="tw-ch" hidden data-future-feature="agent-mcp"><span class="fg-card tw-ch-t"><Mark name="claude" size={26} /></span>Claude</span>
+          <span class="tw-ch" hidden data-future-feature="agent-mcp"><span class="fg-card tw-ch-t"><Mark name="chatgpt" size={26} /></span>ChatGPT</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

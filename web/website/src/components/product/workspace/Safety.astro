@@ -1,0 +1,117 @@
+---
+// S6 "Security and privacy": the dark band (.ctlx), two by two, one card on a stage with
+// ghosts per cell (.fg-band): SOC 2 Type II, data regions, self-host, permissions per user.
+import Badge from "../../Badge.astro";
+import { icon } from "./icons";
+import { TRUST_CENTER } from "../../../lib/productTeamWorkspace";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 14);
+const ghosts = '<span class="fg-ghost l" aria-hidden="true"></span><span class="fg-ghost r" aria-hidden="true"></span><span class="fg-ghost b1" aria-hidden="true"></span>';
+---
+
+<div class="ctlx">
+  <section class="nsec tw-safe" data-screen-label="Security and privacy">
+    <header class="nhd">
+      <Badge variant="dark">Security and privacy</Badge>
+      <h2>Built for teams that need real data control.</h2>
+      <p class="pp-sub">
+        SOC 2 Type II compliance, EU or US hosting, MIT open-source self-hosting, and per-user
+        permissions from day one.
+      </p>
+    </header>
+
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>SOC 2 Type II certified</b>
+          <p>
+            Independently audited controls, a public Trust Center, and a ready-to-sign DPA. Your
+            prompts, documents, and company brain are never used to train AI models.
+          </p>
+          <a class="pp-more" href={TRUST_CENTER} target="_blank" rel="noopener">Visit Trust Center <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
+            <Fragment set:html={ghosts} />
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Compliance</b><span class="fg-pill ink fg-end">SOC 2 Type II</span></div>
+              <div class="fg-rows">
+                <div class="fg-row"><div><b>Model training on your data</b><span>Never</span></div></div>
+                <div class="fg-row"><div><b>Trust Center and DPA</b><span>Available on request</span></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>EU and US data regions</b>
+          <p>
+            Pick EU (Frankfurt) or US (Ohio) when you create your workspace. Your files, secrets,
+            and traces stay inside the region you choose.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
+            <Fragment set:html={ghosts} />
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Data region</b></div>
+              <div class="fg-list">
+                <div class="fg-li on"><b>EU · Frankfurt</b><span class="fg-end" set:html={check} /></div>
+                <div class="fg-li"><b>US · Ohio</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Self-host when you want</b>
+          <p>
+            Deploy the exact same workspace on your cloud or on-premise servers with Docker
+            Compose or Helm. MIT open source with no feature limits.
+          </p>
+          <a class="pp-more" href="/product/self-host">Explore Self-host <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
+            <Fragment set:html={ghosts} />
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Self-hosted workspace</b><span class="fg-pill fg-end">MIT</span></div>
+              <code class="fg-code">docker compose up -d</code>
+              <div class="fg-rows tw-media-rows">
+                <div class="fg-row"><div><b>Infrastructure</b><span>Your cloud or on-premise</span></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Permissions per user</b>
+          <p>
+            Agents and chats start private until you share them. Control who can view or send,
+            choose shared or personal logins per tool, and manage workspace roles cleanly.
+          </p>
+          <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:70px">
+            <Fragment set:html={ghosts} />
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Access per person</b></div>
+              <div class="fg-rows">
+                <div class="fg-row"><div><b>Maya · VP Sales</b><span>Own Gmail login</span></div><span class="fg-pill ink fg-end">Can send</span></div>
+                <div class="fg-row"><div><b>Tariq · Analyst</b><span>Read-only CRM</span></div><span class="fg-pill fg-end">Can view</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

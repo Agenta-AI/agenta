@@ -1,0 +1,74 @@
+---
+// S4 "Coworkers": one panel per coworker, picked with the CategoryFilter pills
+// (product.css: .pp-pills, .pp-panels, .pp-panel). Panels share one grid cell, so
+// switching never moves the page. Each panel is one card split by one hairline.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import { icon } from "./icons";
+import { COWORKERS } from "../../../lib/productTeamWorkspace";
+
+const names = COWORKERS.map((c) => c.tab);
+const css = names
+  .map(
+    (n) =>
+      `#tw-cow[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#tw-cow[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+  )
+  .join("\n");
+const arrow = icon("arrow", 12);
+---
+
+<section class="nsec tw-cow" data-screen-label="Coworkers">
+  <header class="nhd">
+    <Badge>Coworkers</Badge>
+    <h2>Specialized coworkers for every team.</h2>
+    <p class="pp-sub">
+      Set up a workspace for a client or your company. Every coworker reads from the same company
+      brain and follows your rules.
+    </p>
+  </header>
+  <div class="pp-pills">
+    <CategoryFilter categories={names} targetId="tw-cow" label="Coworkers" idPrefix="tw-cow" client:visible />
+  </div>
+  <div id="tw-cow" class="pp-panels" data-filter={names[0]}>
+    {
+      COWORKERS.map((c, i) => (
+        <div
+          class="ncard pp-panel"
+          data-category={c.tab}
+          role="tabpanel"
+          id={`tw-cow-panel-${i}`}
+          aria-labelledby={`tw-cow-tab-${i}`}
+        >
+          <div class="pp-panel-tx">
+            <h3>{c.title}</h3>
+            <p>{c.body}</p>
+            <dl class="tw-meta">
+              <div><dt>Reads</dt><dd>{c.reads}</dd></div>
+              <div><dt>Delivers</dt><dd>{c.delivers}</dd></div>
+            </dl>
+            <a class="pp-more" href={c.link.href}>{c.link.label} <Fragment set:html={arrow} /></a>
+          </div>
+          <div class="pp-panel-stage">
+            <div class="fg tw-cowfig">
+              <div class="fg-h">
+                <span class="fg-ic ink" set:html={icon(c.icon, 14)} />
+                <b>{c.card.title}</b>
+              </div>
+              <div class="fg-kv">
+                {c.card.rows.map(([label, value, file]) => (
+                  <div>
+                    <span class="fg-lbl">{label}</span>
+                    {file ? <code class="tw-fn">{value}</code> : <b>{value}</b>}
+                  </div>
+                ))}
+              </div>
+              <div class="fg-act"><span class="fg-btn">{c.card.action}</span></div>
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <style set:html={css}></style>
+</section>
