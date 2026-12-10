@@ -138,6 +138,8 @@ export function ComposerModelMenu({
                     emptyText={t("chat.chatComposer.noModel", {query: list.query})}
                     listRef={listRef}
                     onListKeyDown={list.onKeyDown}
+                    // As the board: hovering moves the fill, leaving glides it back to the chosen model.
+                    onListLeave={touch ? undefined : list.returnToCurrent}
                     top={
                         list.query ? (
                             <div className="flex h-8 shrink-0 items-center px-2 text-meta text-muted-foreground">

@@ -38,6 +38,12 @@ export function useListMenu({
         if (query) setActiveIndex(0)
     }, [query])
 
+    // Back to the chosen row (the model menu, when the pointer leaves); a list with none keeps its row.
+    const returnToCurrent = useCallback(() => {
+        const current = items.findIndex((item) => item.current)
+        if (current >= 0) setActiveIndex(current)
+    }, [items])
+
     const listId = useId()
     const optionId = useCallback((index: number) => `${listId}-opt-${index}`, [listId])
 
@@ -77,5 +83,15 @@ export function useListMenu({
         [activeIndex, items, onPick, query, typeToFilter],
     )
 
-    return {query, setQuery, visible, activeIndex, setActiveIndex, onKeyDown, listId, optionId}
+    return {
+        query,
+        setQuery,
+        visible,
+        activeIndex,
+        setActiveIndex,
+        returnToCurrent,
+        onKeyDown,
+        listId,
+        optionId,
+    }
 }
