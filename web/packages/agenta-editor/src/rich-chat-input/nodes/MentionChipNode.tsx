@@ -77,7 +77,8 @@ export class MentionChipNode extends DecoratorNode<JSX.Element> {
         const run = Math.max(0, ...(this.__value.match(/`+/g) ?? []).map((m) => m.length))
         const fence = "`".repeat(run + 1)
         const pad = run > 0 ? " " : ""
-        return `${fence}${pad}${this.__value}${pad}${fence}`
+        // `@` marks the span as a mention, so the transcript draws it as a chip again.
+        return `@${fence}${pad}${this.__value}${pad}${fence}`
     }
 
     isInline(): true {

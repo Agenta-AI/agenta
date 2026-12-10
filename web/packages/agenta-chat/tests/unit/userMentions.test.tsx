@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import {createElement} from "react"
+
+import {renderToStaticMarkup} from "react-dom/server"
+import {describe, expect, it} from "vitest"
+
+import {parseMentionHref, toMentionLinks} from "../../src/assets/userMentions"
+import ChatMarkdown from "../../src/components/ChatMarkdown"
+
+describe("the sent turn's mention chips", () => {
+    it("turns @-marked file and folder spans into chip links", () => {
+        expect(toMentionLinks("Read @`docs/guide.md` and @`notes/`.")).toBe(
+            "Read [guide.md](#agenta-mention/file/docs%2Fguide.md) and [notes](#agenta-mention/folder/notes%2F).",
+        )
+    })
+
+    it("keeps plain code spans and fenced blocks as typed", () => {
+        const text = "Run `npm i` then\n```\n@`x` /skill\n```\n"
+        expect(toMentionLinks(text)).toBe(text)
+    })
+
+    it("turns a /skill word into a chip, but not a path or a fraction", () => {
+        expect(toMentionLinks("/pdf this, and/or /usr/bin")).toBe(
+            "[pdf](#agenta-mention/skill/pdf) this, and/or /usr/bin",
+        )
+    })
+
+    it("keeps a backtick run inside the path whole", () => {
+        expect(toMentionLinks("@`` a`b.md ``")).toBe("[a`b.md](#agenta-mention/file/a%60b.md)")
+    })
+
+    it("refuses a malformed mention href", () => {
+        expect(parseMentionHref("#agenta-mention/other/x")).toBeNull()
+        expect(parseMentionHref("#agenta-mention/file/%E0%A4%A")).toBeNull()
+        expect(parseMentionHref("https://example.com")).toBeNull()
+    })
+
+    it("draws chips in a user turn through the real markdown pipeline", () => {
+        const html = renderToStaticMarkup(
+            createElement(ChatMarkdown, {
+                content: "Read @`docs/guide.md` with /pdf, not `x`",
+                baseClassName: "",
+                mentionChips: true,
+            }),
+        )
+        expect(html.match(/data-slot="mention-chip"/g)).toHaveLength(2)
+        expect(html).toContain('data-chip="file"')
+        expect(html).toContain(">guide.md<")
+        expect(html).toContain(">/pdf<")
+        expect(html).toContain("<code")
+    })
+
+    it("leaves a reply's text alone when the host does not ask for chips", () => {
+        const html = renderToStaticMarkup(
+            createElement(ChatMarkdown, {content: "Read @`docs/guide.md`", baseClassName: ""}),
+        )
+        expect(html).not.toContain("mention-chip")
+    })
+})
