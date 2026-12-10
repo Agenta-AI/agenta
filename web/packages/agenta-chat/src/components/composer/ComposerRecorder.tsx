@@ -159,7 +159,8 @@ function Wave({
     compact: boolean
 }) {
     const barsRef = useRef<HTMLSpanElement | null>(null)
-    const live = !!analyserRef
+    // The staggered loop runs until the first level frame lands, then the bars follow the mic.
+    const [live, setLive] = useState(false)
 
     useEffect(() => {
         const root = barsRef.current
@@ -173,6 +174,7 @@ function Wave({
         const draw = (time: number) => {
             const analyser = analyserRef.current
             if (analyser && time - last >= STEP_MS) {
+                if (!last) setLive(true)
                 last = time
                 if (!spectrum || spectrum.length !== analyser.frequencyBinCount) {
                     spectrum = new Uint8Array(analyser.frequencyBinCount)
