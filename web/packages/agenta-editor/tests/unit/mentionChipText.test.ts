@@ -25,10 +25,10 @@ const textOf = (value: string, chip: "file" | "skill" = "file") => {
 
 describe("mention chip text", () => {
     it("wraps a plain path in one backtick", () => {
-        expect(textOf("notes/a.md")).toBe("`notes/a.md`")
+        expect(textOf("notes/a.md")).toBe("@`notes/a.md`")
     })
     it("fences a path that holds backticks with a longer run", () => {
-        expect(textOf("notes/a`b.md")).toBe("`` notes/a`b.md ``")
+        expect(textOf("notes/a`b.md")).toBe("@`` notes/a`b.md ``")
     })
     it("leaves a skill bare", () => {
         expect(textOf("/review", "skill")).toBe("/review")

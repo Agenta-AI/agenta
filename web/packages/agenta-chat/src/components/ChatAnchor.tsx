@@ -1,12 +1,15 @@
 // The markdown's link gate, shared with links outside the markdown (result pills).
 import {createContext, useContext, type MouseEvent, type ReactNode} from "react"
 
+import {MentionChip} from "@agenta/editor/palette"
 import {
     BlockedChatLink,
     decodeDriveHref,
     isExternalHref,
     isProtocolRelativeHref,
 } from "@agenta/entity-ui/drive"
+
+import {mentionBasename, parseMentionHref} from "../assets/userMentions"
 
 /** Host-supplied renderer for a code span / relative href that may name an agent file. */
 export interface ChatMarkdownLinkResolver {
@@ -135,8 +138,24 @@ const DriveLink = ({href, ...rest}: AnchorProps) => {
  * runs on the authored href too, because harden drops the host of `//host/path` and hands back
  * `/path`. A target that names a host is refused outright and rendered the way harden renders the
  * targets it refuses (#6666); nothing downstream, the host's `openLink` included, ever sees it. */
-export const ChatAnchor = ({href, authoredHref = href, title, className, children}: AnchorProps) =>
-    isProtocolRelativeHref(authoredHref) || isProtocolRelativeHref(href) ? (
+export const ChatAnchor = ({
+    href,
+    authoredHref = href,
+    title,
+    className,
+    children,
+}: AnchorProps) => {
+    const mention = parseMentionHref(authoredHref) ?? parseMentionHref(href)
+    if (mention) {
+        const {chip, value} = mention
+        return (
+            <MentionChip
+                chip={chip}
+                label={chip === "skill" ? `/${value}` : mentionBasename(value)}
+            />
+        )
+    }
+    return isProtocolRelativeHref(authoredHref) || isProtocolRelativeHref(href) ? (
         <BlockedChatLink href={authoredHref} className={className}>
             {children}
         </BlockedChatLink>
@@ -149,3 +168,4 @@ export const ChatAnchor = ({href, authoredHref = href, title, className, childre
             {children}
         </DriveLink>
     )
+}

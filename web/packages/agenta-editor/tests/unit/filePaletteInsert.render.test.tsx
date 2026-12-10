@@ -87,7 +87,7 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("Compare `audits/2026-08/slop-report.md`")
+        expect(onSubmit).toHaveBeenCalledWith("Compare @`audits/2026-08/slop-report.md`")
     })
 
     it("leaves the caret outside the chip, so the next word is plain text", async () => {
@@ -102,7 +102,7 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("`audits/2026-08/slop-report.md` now")
+        expect(onSubmit).toHaveBeenCalledWith("@`audits/2026-08/slop-report.md` now")
     })
 
     it("puts one separator after a mention placed mid-sentence, not two", async () => {
@@ -124,6 +124,6 @@ describe("the @ palette's insertion", () => {
 
         const send = view.container.querySelector<HTMLButtonElement>('button[aria-label="Send"]')
         await act(async () => send?.click())
-        expect(onSubmit).toHaveBeenCalledWith("see `audits/2026-08/slop-report.md` later")
+        expect(onSubmit).toHaveBeenCalledWith("see @`audits/2026-08/slop-report.md` later")
     })
 })

@@ -1,0 +1,84 @@
+/** The composer's file, folder and skill chips, found again in a sent user turn. */
+import type {MentionChipKind} from "@agenta/editor/palette"
+
+/** An in-page href the markdown keeps as written; only the user turn's resolver draws it. */
+export const MENTION_HREF_PREFIX = "#agenta-mention/"
+
+export const mentionBasename = (path: string): string => {
+    const trimmed = path.replace(/\/+$/, "")
+    return trimmed.split("/").pop() || trimmed
+}
+
+const linkFor = (chip: MentionChipKind, value: string, label: string): string =>
+    `[${label.replace(/[[\]\\]/g, "\\$&")}](${MENTION_HREF_PREFIX}${chip}/${encodeURIComponent(value)})`
+
+/** A skill chip as sent: `/name` as its own word. */
+const SKILL_MENTION = /(^|[\s(])\/([a-z0-9][\w:.-]*\w|[a-z0-9])(?=$|[\s.,!?;:)])/gi
+
+const skillLinks = (prose: string): string =>
+    prose.replace(
+        SKILL_MENTION,
+        (_, lead: string, name: string) => `${lead}${linkFor("skill", name, name)}`,
+    )
+
+/** Inline prose: `@` + a code span is a file chip; other code spans stay; skills in the rest. */
+const inlineLinks = (text: string): string => {
+    let out = ""
+    let prose = ""
+    let i = 0
+    while (i < text.length) {
+        if (text[i] !== "`") {
+            prose += text[i]
+            i += 1
+            continue
+        }
+        let run = 0
+        while (text[i + run] === "`") run += 1
+        const fence = "`".repeat(run)
+        let close = text.indexOf(fence, i + run)
+        // The closing run must be exactly as long as the opening one.
+        while (close >= 0 && text[close + run] === "`") close = text.indexOf(fence, close + run + 1)
+        if (close < 0) {
+            prose += fence
+            i += run
+            continue
+        }
+        const inner = text.slice(i + run, close)
+        if (prose.endsWith("@")) {
+            const path = run > 1 ? inner.replace(/^ | $/g, "") : inner
+            out += skillLinks(prose.slice(0, -1))
+            out += linkFor(path.endsWith("/") ? "folder" : "file", path, mentionBasename(path))
+        } else {
+            out += skillLinks(prose) + text.slice(i, close + run)
+        }
+        prose = ""
+        i = close + run
+    }
+    return out + skillLinks(prose)
+}
+
+/**
+ * The composer's chips, back as chips in the sent turn: each mention becomes an in-page link the
+ * chat anchor draws. Fenced code blocks and plain code spans stay as typed.
+ */
+export const toMentionLinks = (text: string): string =>
+    text
+        .split(/(^```[\s\S]*?^```)/m)
+        .map((part, index) => (index % 2 === 1 ? part : inlineLinks(part)))
+        .join("")
+
+/** The chip a mention href names, else null (any other link draws as before). */
+export const parseMentionHref = (
+    href: string | undefined,
+): {chip: MentionChipKind; value: string} | null => {
+    if (!href?.startsWith(MENTION_HREF_PREFIX)) return null
+    const rest = href.slice(MENTION_HREF_PREFIX.length)
+    const cut = rest.indexOf("/")
+    const chip = rest.slice(0, cut)
+    if (cut < 0 || (chip !== "file" && chip !== "folder" && chip !== "skill")) return null
+    try {
+        return {chip, value: decodeURIComponent(rest.slice(cut + 1))}
+    } catch {
+        return null
+    }
+}
