@@ -55,7 +55,7 @@ const QuoteBlock = ({
     const text = (
         <span className="flex min-w-0 flex-1 flex-col">
             {source || quote.stale ? (
-                <span className="flex items-center gap-1.5 text-[11px] font-medium leading-4 text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
                     {source ? <span className="truncate">{source}</span> : null}
                     {quote.stale ? (
                         <span className="shrink-0 text-warning">
