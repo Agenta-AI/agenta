@@ -916,7 +916,7 @@ describe("useServerSessionInputs", () => {
         })
         fireEvent.click(await screen.findByRole("button", {name: "Queue"}))
 
-        await screen.findByTitle("Message wasn't sent — try again.")
+        await screen.findByText("wasn't sent — try again.")
         expect(inputRef.current?.getMarkdown()).toBe("keep this draft")
         expect(screen.queryByText("1 queued message")).toBeNull()
         closeFreshResponse()
@@ -950,7 +950,7 @@ describe("useServerSessionInputs", () => {
         })
         fireEvent.click(await screen.findByRole("button", {name: "Queue"}))
 
-        await screen.findByTitle("Message wasn't sent — No model provider is configured.")
+        await screen.findByText("wasn't sent — No model provider is configured.")
         // The traceback beside the sentence is for an operator's log, never for this chip.
         expect(screen.queryByText(/Traceback/)).toBeNull()
         expect(inputRef.current?.getMarkdown()).toBe("keep this draft")

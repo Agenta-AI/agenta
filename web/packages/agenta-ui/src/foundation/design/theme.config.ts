@@ -71,11 +71,6 @@ export const colors: ThemeVariable<ColorValue>[] = [
         value: {light: "rgba(15, 14, 13, 0.40)", dark: "rgba(0, 0, 0, 0.60)"},
         usage: "Dims the page behind a dialog or sheet.",
     },
-    {
-        name: "scrim-menu",
-        value: {light: "rgba(31, 30, 28, 0.24)", dark: "rgba(0, 0, 0, 0.50)"},
-        usage: "Dims the page behind a menu opened as a bottom sheet.",
-    },
     // Media: the same in both themes, because they sit on images, video and brand logos.
     {
         name: "scrim",

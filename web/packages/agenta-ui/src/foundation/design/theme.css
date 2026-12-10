@@ -10,7 +10,6 @@
     --selected: #ebe9e6;
     --popover: #fefdfc;
     --overlay: rgba(15, 14, 13, 0.40);
-    --scrim-menu: rgba(31, 30, 28, 0.24);
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
@@ -168,7 +167,6 @@
     --selected: #262422;
     --popover: #1c1b19;
     --overlay: rgba(0, 0, 0, 0.60);
-    --scrim-menu: rgba(0, 0, 0, 0.50);
     --scrim: rgba(0, 0, 0, 0.55);
     --on-scrim: #ffffff;
     --logo-ground: #ffffff;
