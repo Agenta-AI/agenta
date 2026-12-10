@@ -15,7 +15,7 @@ import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {TestSessionCardsContext, type TestSessionCards} from "@/features/chat/testSessionCards"
+import {ChildSessionCardsContext, type ChildSessionCards} from "@/features/chat/childSessionCards"
 import {TurnRow} from "@/features/chat/TurnRow"
 
 import {WithQueryClient} from "../support/queryClient"
@@ -49,7 +49,7 @@ const userRecord = (attributes: Record<string, unknown>): SessionRecord => ({
 
 const renderUserRow = (
     record: SessionRecord,
-    cards: TestSessionCards | null = null,
+    cards: ChildSessionCards | null = null,
 ): HTMLElement => {
     const messages = transcriptToMessages([record]) ?? []
     const [turn] = buildTurnViewModels(messages, {
@@ -62,7 +62,7 @@ const renderUserRow = (
         root!.render(
             <WithQueryClient>
                 <Provider store={createStore()}>
-                    <TestSessionCardsContext.Provider value={cards}>
+                    <ChildSessionCardsContext.Provider value={cards}>
                         <TurnRow
                             turn={turn}
                             sessionId="session-1"
@@ -70,7 +70,7 @@ const renderUserRow = (
                                 <a href={`/sessions/${update.sessionId}`}>Email writer</a>
                             )}
                         />
-                    </TestSessionCardsContext.Provider>
+                    </ChildSessionCardsContext.Provider>
                 </Provider>
             </WithQueryClient>,
         )
@@ -115,7 +115,7 @@ describe("mobile TurnRow: a turn that a child update started", () => {
 })
 
 describe("mobile TurnRow: a child update in a builder chat with test session cards", () => {
-    const cardsFor = (sessionId: string): TestSessionCards => ({
+    const cardsFor = (sessionId: string): ChildSessionCards => ({
         byCallId: new Map([
             [
                 "call-1",
@@ -128,6 +128,7 @@ describe("mobile TurnRow: a child update in a builder chat with test session car
                 },
             ],
         ]),
+        loadState: "ready",
         onView: () => undefined,
     })
     const record = userRecord({

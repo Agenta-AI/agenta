@@ -18,6 +18,7 @@ import {ArrowDown} from "@phosphor-icons/react"
 import {cn} from "../../../foundation/utils/cn"
 import {Button} from "../../../primitives/button"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "../../../primitives/tooltip"
+import {AgentActivityDots} from "../activity-dots"
 
 /** The antd-x loading dots: three 4px primary dots on a gentle bounce. */
 export const ChatTypingDots = ({className}: {className?: string}) => (
@@ -222,26 +223,16 @@ export const ChatActionIconButton = ({
     )
 }
 
-/**
- * The "Jump to latest" pill that floats over the foot of a transcript once you have scrolled away
- * from the newest turn.
- *
- * ALWAYS mounted so it can fade and slide rather than pop; the hidden state is non-interactive and
- * keeps its own `-translate-x-1/2` (Tailwind composes the x and y translate into one transform, so
- * dropping it while hidden would slide the pill off-centre).
- *
- * Default control size (28px, 15px padding, 14px text) on the scale's 8px radius — the pill shape
- * shrank the label into the corners. Solid elevated surface, border and a light shadow: a
- * transparent pill let streamed text bleed through it.
- * `z-10` puts it above a transcript's bottom fade — source order alone left the gradient painting
- * over the pill whenever no turn was hovered to suppress the fade.
- */
+/** Always-mounted "Jump to latest" button; working dots replace the arrow while the agent runs. */
 export const ChatJumpToLatest = ({
     show,
+    running = false,
     onClick,
     className,
 }: {
     show: boolean
+    /** The agent is working: the dots replace the arrow. */
+    running?: boolean
     onClick: () => void
     className?: string
 }) => {
@@ -259,20 +250,20 @@ export const ChatJumpToLatest = ({
         <Button
             ref={ref}
             variant="outline"
-            size="sm"
+            size="icon"
             onClick={onClick}
             tabIndex={show ? 0 : -1}
             aria-hidden={!show}
             aria-label={t("ui.chatActions.jumpToLatestMessage")}
+            title={t("ui.chatActions.jumpToLatest")}
             className={cn(
                 // Opaque on hover (accent layered as an image), so streamed text never reads through.
-                "border-border-muted bg-popover hover:bg-popover hover:bg-[image:linear-gradient(var(--accent),var(--accent))] absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-lg !text-meta shadow-overlay transition-[opacity,transform] duration-200 ease-out",
+                "border-border-muted bg-popover hover:bg-popover hover:bg-[image:linear-gradient(var(--accent),var(--accent))] absolute left-1/2 z-10 -translate-x-1/2 transition-[opacity,transform] duration-200 ease-out",
                 show ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
                 className,
             )}
         >
-            <ArrowDown size={11} className="!size-[11px]" />
-            {t("ui.chatActions.jumpToLatest")}
+            {running ? <AgentActivityDots format="working" /> : <ArrowDown size={16} />}
         </Button>
     )
 }

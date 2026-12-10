@@ -100,14 +100,6 @@
     "followBuilder": "Follow the builder",
     "followingBuilderTooltip": "The pane shows what the builder does.",
     "followBuilderTooltip": "Follow the builder again.",
-    "testRunning": "Test session running",
-    "testCompleted": "Test session completed",
-    "testFailed": "Test session failed",
-    "testCancelled": "Test session cancelled",
-    "testPaused": "Test session waits for you",
-    "testLost": "Test session lost",
-    "testSessionLine": "{{session}} · {{agent}}",
-    "testView": "View",
     "homeOpenInChat": "Open in this chat",
     "homeNothingOpen": "Nothing open yet. The agents the builder creates or changes in this chat show up here.",
     "homeYourAgents": "Your agents",
@@ -125,11 +117,5 @@
     "openAgentBeside": "Open the agent beside the chat",
     "stepConnectChannel": "Connect a channel",
     "stepShareAccess": "Share access",
-    "stepConnectApp": "Connect an app",
-    "testRunningName": "Testing in {{name}}",
-    "testCompletedName": "Tested in {{name}}",
-    "testFailedName": "Test failed in {{name}}",
-    "testCancelledName": "Test cancelled in {{name}}",
-    "testPausedName": "{{name}} waits for you",
-    "testLostName": "Lost the test session {{name}}"
+    "stepConnectApp": "Connect an app"
 }

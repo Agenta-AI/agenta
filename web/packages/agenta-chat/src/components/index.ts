@@ -59,7 +59,7 @@ export {ElicitationDock, type ElicitationDockProps} from "./ElicitationDock"
 export {ConnectionFocusProvider, type ConnectionFocusProviderProps} from "./ConnectionFocusProvider"
 export {default as QueuedMessagesDock, type QueuedMessagesDockProps} from "./QueuedMessagesDock"
 export {ChildUpdateNotice} from "./ChildUpdateNotice"
-export {ResultMention} from "./ChangeResultRow"
+export {RESULT_PILL_CLASS, ResultMention} from "./ChangeResultRow"
 export {ResultMentionsProvider} from "./resultMentions"
 export {
     default as ChatMarkdown,

@@ -30,7 +30,7 @@ interface SeenProps {
 }
 const seen = vi.hoisted(() => ({
     props: null as null | SeenProps,
-    testSessionCards: null as null | {onView: (test: never) => void},
+    childSessionCards: null as null | {onView: (test: never) => void},
     role: null as string | null,
     renders: 0,
     mounts: 0,
@@ -39,11 +39,11 @@ const seen = vi.hoisted(() => ({
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useEffect} = await import("react")
     const {ConversationRoleContext} = await import("@/features/chat/conversationRole")
-    const {TestSessionCardsContext} = await import("@/features/chat/testSessionCards")
+    const {ChildSessionCardsContext} = await import("@/features/chat/childSessionCards")
     return {
         LiveConversation: (props: SeenProps) => {
             seen.props = props
-            seen.testSessionCards = useContext(TestSessionCardsContext)
+            seen.childSessionCards = useContext(ChildSessionCardsContext)
             seen.role = useContext(ConversationRoleContext)
             seen.renders += 1
             useEffect(() => {
@@ -693,7 +693,7 @@ describe("BuilderPanel: test session cards", () => {
         await render()
         nav.push.mockClear()
         act(() =>
-            seen.testSessionCards!.onView({
+            seen.childSessionCards!.onView({
                 toolCallId: "call-1",
                 agentRef: "email-summary",
                 agent: {id: "agent-email", name: "Email Summary"},

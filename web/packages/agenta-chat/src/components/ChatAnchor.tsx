@@ -18,6 +18,8 @@ export interface ChatMarkdownLinkResolver {
     claimsFollowUp?: (value: string) => boolean
     /** What a plain click does on a link the host shows itself, instead of navigating; else null. */
     openLink?: (href: string) => (() => void) | null
+    /** The host's own drawing of a link it knows (an entity chip); else null. */
+    renderLink?: (href: string, children: ReactNode) => ReactNode | null
 }
 
 /** Hook the host passes in to publish its resolver; returns null when no drive is mounted. */
@@ -90,6 +92,8 @@ const ResolvedWebLink = ({
 }: AnchorProps & {useResolver: UseChatMarkdownLinkResolver}) => {
     const link = useResolver()
     const target = props.authoredHref ?? props.href
+    const drawn = target ? link?.renderLink?.(target, props.children) : null
+    if (drawn) return <>{drawn}</>
     return <ExternalLink {...props} onOpen={target ? link?.openLink?.(target) : null} />
 }
 
@@ -110,6 +114,8 @@ const ResolvedDriveLink = ({
     const link = useResolver()
     // Harden turns `./m/...`, `m/...` and `//host/m/...` into the same `/m/...`: the host decides
     // on what the markdown wrote.
+    const drawn = link?.renderLink?.(rest.authoredHref ?? href, rest.children)
+    if (drawn) return <>{drawn}</>
     const open = link?.openLink?.(rest.authoredHref ?? href)
     if (open) return <ExternalLink href={href} {...rest} onOpen={open} />
     // Harden percent-encodes the href through `new URL()`; drive paths are raw.

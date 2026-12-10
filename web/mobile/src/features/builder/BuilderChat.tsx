@@ -12,16 +12,15 @@ import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
-import {agentHandoffPath} from "../agents/agentHandoff"
 import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
-import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
 import {BuilderChatContext} from "../chat/builderChat"
+import {ChildSessionCardsContext} from "../chat/childSessionCards"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
+import {usePageChildSessionCards} from "../chat/usePageChildSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -186,22 +185,12 @@ export const BuilderChat = ({
     )
 
     // The builder's test sessions; "View" opens one as the page's session, the panel stays open.
-    const testSessions = useBuilderTestSessions({projectId, chatId: builderSessionId ?? ""})
-    const testSessionCards = useMemo<TestSessionCards>(
-        () => ({
-            byCallId: testSessions.byCallId,
-            onView: (test) => {
-                if (!test.agent) return
-                void Router.push(
-                    agentHandoffPath({
-                        base: `/w/${workspaceId}/p/${projectId}`,
-                        appId: test.agent.id,
-                        sessionId: test.session.session_id,
-                    }),
-                )
-            },
-        }),
-        [projectId, testSessions.byCallId, workspaceId],
+    const {cards: childSessionCards, onMessagesChanged: onChildMessages} = usePageChildSessionCards(
+        {
+            projectId,
+            workspaceId,
+            chatId: builderSessionId ?? "",
+        },
     )
 
     // Next steps in the panel (design D7): every row goes to the agent's own pages, with this
@@ -305,7 +294,7 @@ export const BuilderChat = ({
                         ) : null
                     }
                     userMessageAccessory={sentContextDivider}
-                    onMessagesChanged={testSessions.onMessagesChanged}
+                    onMessagesChanged={onChildMessages}
                 />
                 <SessionFilesDrawer sessionId={builderSessionId} />
             </DriveSessionProvider>
@@ -358,13 +347,13 @@ export const BuilderChat = ({
                 history, so its composer text and scroll position are there on the way back. */}
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
-                    <TestSessionCardsContext.Provider value={testSessionCards}>
+                    <ChildSessionCardsContext.Provider value={childSessionCards}>
                         <NextStepsContext.Provider value={nextSteps}>
                             <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
                                 {body}
                             </div>
                         </NextStepsContext.Provider>
-                    </TestSessionCardsContext.Provider>
+                    </ChildSessionCardsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>
         </div>

@@ -26,10 +26,12 @@ import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSide
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
 import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
+import {ChildSessionCardsContext} from "../chat/childSessionCards"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
+import type {ChildSession} from "../chat/useChildSessions"
+import {usePageChildSessionCards} from "../chat/usePageChildSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
@@ -71,7 +73,6 @@ import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
-import {useBuilderTestSessions} from "./useBuilderTestSessions"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -133,16 +134,29 @@ export const BuilderPage = ({
     })
     const activeTab =
         tabs.state.tabs.find((held) => builderTabKey(held) === tabs.state.active) ?? null
-    // The sessions this chat's builder started, matched to its `start_session` calls (design D8).
-    const testSessions = useBuilderTestSessions({projectId, chatId: sessionId})
+    // The sessions this chat's builder started (design D8); "View" opens one in the pane.
+    const onViewChild = useCallback((child: ChildSession) => {
+        if (!child.agent) return
+        void showSessionRef.current(child.agent, {
+            session: child.session,
+            focus: false,
+            follow: false,
+        })
+    }, [])
+    const childSessions = usePageChildSessionCards({
+        projectId,
+        workspaceId,
+        chatId: sessionId,
+        onView: onViewChild,
+    })
     const {onMessagesChanged: onTabMessages} = tabs
-    const {onMessagesChanged: onTestMessages} = testSessions
+    const {onMessagesChanged: onChildMessages} = childSessions
     const onMessagesChanged = useCallback(
         (messages: UIMessage[]) => {
             onTabMessages(messages)
-            onTestMessages(messages)
+            onChildMessages(messages)
         },
-        [onTabMessages, onTestMessages],
+        [onTabMessages, onChildMessages],
     )
     const {clearChangedSection} = tabs
     const activeKey = tabs.state.active
@@ -377,20 +391,6 @@ export const BuilderPage = ({
         }),
         [],
     )
-    const testSessionCards = useMemo<TestSessionCards>(
-        () => ({
-            byCallId: testSessions.byCallId,
-            onView: (test) => {
-                if (!test.agent) return
-                void showSessionRef.current(test.agent, {
-                    session: test.session,
-                    focus: false,
-                    follow: false,
-                })
-            },
-        }),
-        [testSessions.byCallId],
-    )
     // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
     // the chat's first messages are history; each call is followed once.
     const followTarget = useRef({agentId: null as string | null, shown: false})
@@ -398,7 +398,7 @@ export const BuilderPage = ({
         agentId: activeTab?.kind === "agent" ? activeTab.id : null,
         shown: !showHome,
     }
-    const {byCallId, claimNew} = testSessions
+    const {byCallId, claimNew} = childSessions
     useEffect(() => {
         for (const [callId, test] of byCallId) {
             // A session whose agent the list does not name yet waits for the list.
@@ -465,11 +465,11 @@ export const BuilderPage = ({
                 )}
             </header>
             <div className="min-h-0 flex-1">
-                <TestSessionCardsContext.Provider value={testSessionCards}>
+                <ChildSessionCardsContext.Provider value={childSessions.cards}>
                     <NextStepsContext.Provider value={nextStepsActions}>
                         {chat}
                     </NextStepsContext.Provider>
-                </TestSessionCardsContext.Provider>
+                </ChildSessionCardsContext.Provider>
             </div>
         </section>
     )

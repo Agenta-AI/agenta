@@ -1,4 +1,13 @@
-import {memo, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode} from "react"
+import {
+    memo,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react"
 
 import {
     type ChildUpdate,
@@ -48,17 +57,17 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {cn} from "@/lib/utils"
 
 import {NextStepsBlock} from "../builder-page/NextStepsBlock"
-import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
 
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChangeResults} from "./ChangeResults"
+import {hasChildSessionCard, useChildSessionCards} from "./childSessionCards"
 import {isLiveTextItem} from "./markdownStream"
 import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
-import {hasTestSessionCard, useTestSessionCards} from "./testSessionCards"
+import {TurnChildSessionCards} from "./TurnChildSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
@@ -221,6 +230,8 @@ const TurnRowInner = ({
     const lastErrorCode = turn.isLast && errorText ? turn.status.errorCode : null
     useEffect(() => refreshOnSetupFailure(lastErrorCode), [lastErrorCode, turn.message.id])
     const streamedHereRef = useRef(false)
+    // The slot at the turn's end where the activity line puts its live words.
+    const [tailSlot, setTailSlot] = useState<HTMLDivElement | null>(null)
     if (turn.isStreamingTurn) streamedHereRef.current = true
     // Parked on the reader is open too: a message before a question is not the answer yet.
     const runOpen = live || (turn.isLast && (waitingOnUser || resuming))
@@ -336,6 +347,7 @@ const TurnRowInner = ({
                     streamedHere={streamedHereRef.current}
                     runStartedAt={runStartedAt}
                     renderClientTool={renderClientTool}
+                    tailTarget={tailSlot}
                     failure={
                         runFailure
                             ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
@@ -370,8 +382,8 @@ const TurnRowInner = ({
                     finished={!runOpen}
                     latest={turn.isLast}
                 />
-                {/* A builder chat's test sessions (design D8): pills too, with their live state. */}
-                <TurnTestSessionCards parts={turn.message.parts} />
+                {/* The sessions this turn started, as cards with what the chat knows of them. */}
+                <TurnChildSessionCards parts={turn.message.parts} />
                 {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
                 {!live ? <NextStepsBlock parts={turn.message.parts} /> : null}
                 {runFailure ? (
@@ -388,6 +400,7 @@ const TurnRowInner = ({
                     </span>
                 ) : null}
                 {runFailure ? null : renderMetaLine()}
+                <div ref={setTailSlot} className="empty:hidden" />
             </div>
         </ResultMentionsProvider>
     )
@@ -409,7 +422,7 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
-    const testSessionCards = useTestSessionCards()
+    const childSessionCards = useChildSessionCards()
     const accessory =
         turn.isUser && readAccessory ? (
             <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
@@ -463,8 +476,8 @@ const TurnRowInner = ({
     // A turn a child update started: a notice, not the person's message. Only the server part on
     // the stored record makes it one; its text is for the model and never shows here.
     const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
-    // A builder chat's test session card says it in place: its notice row renders nothing.
-    if (childUpdate && hasTestSessionCard(testSessionCards, childUpdate.sessionId)) return null
+    // A session with a card says its state there: its notice row renders nothing.
+    if (childUpdate && hasChildSessionCard(childSessionCards, childUpdate.sessionId)) return null
     if (childUpdate) {
         return (
             <div className={`${mobileTurnRowClass} justify-start`} {...rowMarkers}>

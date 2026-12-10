@@ -8,5 +8,18 @@
     "sendFailedNote": "Nachricht nicht gesendet. Versuch es noch einmal.",
     "somethingWentWrong": "Etwas ist schiefgelaufen.",
     "stopped": "Beendet",
-    "textSaved": "Ihr Text und Ihre Anhänge sind gespeichert."
+    "textSaved": "Ihr Text und Ihre Anhänge sind gespeichert.",
+    "childSessionStarted": "Gestartet",
+    "childSessionWaiting": "Wartet auf Antwort",
+    "childSessionReplied": "Hat geantwortet",
+    "childSessionFailed": "Fehlgeschlagen",
+    "childSessionStopped": "Gestoppt",
+    "childSessionOpen": "{{name}} öffnen",
+    "entityOpenAgent": "Agent öffnen",
+    "entityOpenSkill": "Skill öffnen",
+    "entityOpenAutomation": "Automatisierung öffnen",
+    "entityOpenSession": "Sitzung öffnen",
+    "entityDetailsFailed": "Die Details konnten nicht geladen werden",
+    "childSessionUnavailable": "Diese Sitzung konnte nicht geladen werden",
+    "entityNoDescription": "Keine Beschreibung"
 }

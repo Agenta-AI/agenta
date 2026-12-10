@@ -183,8 +183,8 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {name: "brand-foreground", value: {light: "#242424", dark: "#141414"}, usage: "Text on brand."},
     {
         name: "link",
-        value: {light: "#5e5e08", dark: "#8ccfff"},
-        usage: "LOCKED. Inline links, always underlined.",
+        value: {light: "#1c2c3d", dark: "#f2f25c"},
+        usage: "LOCKED. Inline links, medium weight and always underlined: navy ink in light, brand yellow in dark.",
     },
     {
         name: "ring",
@@ -402,7 +402,7 @@ export const radius: ThemeVariable[] = [
     {
         name: "radius-round",
         value: "9999px",
-        usage: "Only for things that are round by nature: status dots, typing dots, the switch track and thumb, the radio and its dot, the slider handle.",
+        usage: "Only for things that are round by nature: status dots, typing dots, the switch track and thumb, the radio and its dot, the slider handle, the step nodes on the activity timeline wire.",
     },
 ]
 

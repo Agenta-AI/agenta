@@ -8,6 +8,7 @@ import {FileText} from "@phosphor-icons/react"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useReducedMotion} from "motion/react"
+import {createPortal} from "react-dom"
 
 import {stageWords} from "../../assets/startupPhases"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
@@ -37,10 +38,60 @@ import {ActivityToolStep} from "./ActivityToolStep"
 
 const ROW_PX = 22
 
+const SHIMMER_CLASS =
+    "bg-[linear-gradient(90deg,var(--muted-foreground)_0%,var(--foreground)_45%,var(--muted-foreground)_90%)] bg-clip-text motion-safe:animate-text-shimmer motion-safe:bg-[length:200%_100%] motion-safe:text-transparent"
+
 const SWAP_MS = 150
 const SWAP_EASE = "ease-in-out"
 const SWAP_Y = 4
 const SWAP_BLUR = 2
+
+/** The nearest ancestor that scrolls on the y axis; null when the page itself scrolls. */
+const scrollParent = (el: HTMLElement): HTMLElement | null => {
+    for (let node = el.parentElement; node; node = node.parentElement) {
+        const {overflowY} = getComputedStyle(node)
+        if (overflowY === "auto" || overflowY === "scroll") return node
+    }
+    return null
+}
+
+/** True once no pixel of `el` shows: it sits wholly above its scroller's top edge. */
+const useScrolledAbove = (el: HTMLElement | null, watch: boolean): boolean => {
+    const [above, setAbove] = useState(false)
+    useEffect(() => {
+        if (!el || !watch || typeof IntersectionObserver === "undefined") return
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                const top = entry.rootBounds?.top ?? 0
+                setAbove(!entry.isIntersecting && entry.boundingClientRect.bottom <= top)
+            },
+            {root: scrollParent(el)},
+        )
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [el, watch])
+    return watch && above
+}
+
+/** The live words at the turn's end; they fade in so the hand-over from the header reads as one line. */
+const TailLine = ({line, awaiting}: {line: LiveLine; awaiting: boolean}) => {
+    const reduced = useReducedMotion()
+    const ref = useRef<HTMLDivElement>(null)
+    useLayoutEffect(() => {
+        const el = ref.current
+        if (reduced || !el || typeof el.animate !== "function") return
+        el.animate([{opacity: 0}, {opacity: 1}], {duration: SWAP_MS, easing: SWAP_EASE})
+    }, [reduced])
+    return (
+        <div ref={ref} className="flex min-w-0 text-label text-muted-foreground">
+            {awaiting ? (
+                <span style={{lineHeight: `${ROW_PX}px`}}>{line.text}</span>
+            ) : (
+                <SwapLabel text={line.text} shimmer />
+            )}
+        </div>
+    )
+}
 
 /** The live line: a verb change lifts the old words out (up, fade, blur), swaps, then settles the
  * new ones in from just below while the box eases to their width. A change that lands mid-swap
@@ -48,10 +99,13 @@ const SWAP_BLUR = 2
 const SwapLabel = ({
     text,
     suffix = "",
+    shimmer = false,
 }: {
     text: string
     /** The clock, riding inside the eased box; tabular digits keep a tick from moving anything. */
     suffix?: string
+    /** A light sweep over the words, for the line at the turn's end. */
+    shimmer?: boolean
 }) => {
     const reduced = useReducedMotion()
     const [shown, setShown] = useState(text)
@@ -147,7 +201,7 @@ const SwapLabel = ({
         >
             <span
                 ref={wordsRef}
-                className="block min-w-0 truncate"
+                className={`block min-w-0 truncate ${shimmer ? SHIMMER_CLASS : ""}`}
                 style={{height: ROW_PX, lineHeight: `${ROW_PX}px`}}
             >
                 {shown}
@@ -312,6 +366,8 @@ export interface ActivityTimelineProps {
     leading?: ReactNode
     /** After a settled line, as " · TEXT" ("Worked for 57 s · 3 tool calls"). */
     trailing?: ReactNode
+    /** Where the live line goes at the turn's end, once the header has scrolled out of view. */
+    tailTarget?: HTMLElement | null
 }
 
 export interface ActivityFailure {
@@ -341,6 +397,7 @@ export const ActivityTimeline = ({
     failure,
     leading,
     trailing,
+    tailTarget,
 }: ActivityTimelineProps) => {
     // Any turn can cold start: a parked environment outlives an idle gap by minutes at most.
     const stage = useTurnStage(streaming && sessionId ? sessionId : "")
@@ -425,6 +482,15 @@ export const ActivityTimeline = ({
         wasLiveRef.current = live
     }, [live, open, key, setExpanded])
 
+    // A host with a tail slot can take the live words once work has begun.
+    const tailReady =
+        Boolean(tailTarget) &&
+        (live || awaiting) &&
+        !beforeFirstStep &&
+        (steps.length > 0 || writing)
+    const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null)
+    const headerAbove = useScrolledAbove(headerEl, tailReady)
+
     // A failure shows only once the run is over: a live line still narrates the work.
     const failed = !live && failure ? failure : null
     // A run parked on the reader still says so, even with no step to fold.
@@ -437,6 +503,9 @@ export const ActivityTimeline = ({
     // No clock before the first step.
     const clock =
         elapsed === null || awaiting || !count ? "" : ` · ${formatElapsed(elapsed, {live: true})}`
+
+    // The live words move to the turn's end only once the header has scrolled out of view.
+    const tail = tailReady && headerAbove
 
     let title: ReactNode
     const line: LiveLine | null = !(live || awaiting)
@@ -475,7 +544,7 @@ export const ActivityTimeline = ({
 
     return (
         <div className="flex min-w-0 flex-col">
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div ref={setHeaderEl} className="flex min-w-0 items-center gap-1.5">
                 {leading ? (
                     <>
                         <span className="flex shrink-0 items-center gap-1.5 text-label text-muted-foreground">
@@ -567,6 +636,9 @@ export const ActivityTimeline = ({
                     ) : null}
                 </div>
             </RevealCollapse>
+            {tail && line && tailTarget
+                ? createPortal(<TailLine line={line} awaiting={awaiting} />, tailTarget)
+                : null}
         </div>
     )
 }
