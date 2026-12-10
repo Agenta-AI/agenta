@@ -107,9 +107,9 @@ the entry, not in an outer key, so it has one source of truth. The frontend grou
 - Everything except `id`, `provider`, and `source` is optional. Claude has no pricing until a
   human curates it. Pi has pricing but no ratings until a human adds them. Optionality is real,
   not cosmetic: an uncurated Pi model is a valid entry with `label`, `description`, and
-  `ratings` absent, and the frontend falls back to `name`, then `id`. Its `tagline` is the one
-  exception: the loader writes it from the model's facts (a strength and a price tier), so it
-  is derived, not curated.
+  `ratings` absent, and the frontend falls back to `name`, then `id`. With no `tagline`, the
+  frontend writes one from the model's facts (a strength and a price tier) in the user's
+  language.
 
 ### Curated data is sourced, not remembered
 

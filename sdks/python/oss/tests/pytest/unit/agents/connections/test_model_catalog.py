@@ -19,7 +19,6 @@ from agenta.sdk.agents.capabilities import (
     harness_catalog_document,
 )
 from agenta.sdk.agents.model_catalog import (
-    _tagline_from_facts,
     ModelCatalogEntry,
     ModelRatings,
     claude_model_catalog,
@@ -118,33 +117,6 @@ def test_every_described_entry_has_a_short_tagline():
         assert len(entry.tagline) <= 32, (
             f"{entry.id} tagline is too long: {entry.tagline}"
         )
-
-
-def test_every_pi_model_has_a_tagline_curated_or_from_its_facts():
-    # Holds through a regeneration: an untagged model gets one at load, not from the data file.
-    untagged = [e.id for e in pi_model_catalog().models if not e.tagline]
-    assert untagged == []
-
-
-@pytest.mark.parametrize(
-    ("facts", "tagline"),
-    [
-        ({"context_window": 1_000_000, "output": 1.2}, "Long documents, low price"),
-        ({"modalities": ["text", "image"], "output": 10.0}, "Reads images, mid price"),
-        ({"reasoning": True, "output": 2.4}, "Careful reasoning, mid price"),
-        ({"output": 40.0}, "Everyday text, premium price"),
-        ({}, "Everyday text"),
-        ({"id": "openrouter/x/y:free", "output": 0.0}, "Everyday text, free"),
-        ({"id": "openrouter/auto", "output": 0.0}, "Everyday text"),
-        ({"provider": "openai-codex", "output": 40.0}, "Everyday text"),
-    ],
-)
-def test_tagline_from_facts_names_a_strength_then_a_price(facts, tagline):
-    raw = {"id": "x/y", "provider": "x", "source": "pi_generated"}
-    raw.update({k: v for k, v in facts.items() if k != "output"})
-    if "output" in facts:
-        raw["pricing"] = {"input_per_mtok": 1.0, "output_per_mtok": facts["output"]}
-    assert _tagline_from_facts(ModelCatalogEntry.model_validate(raw)) == tagline
 
 
 def test_pi_overlay_merges_the_tagline():
