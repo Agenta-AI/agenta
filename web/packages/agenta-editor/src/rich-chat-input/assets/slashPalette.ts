@@ -20,5 +20,7 @@ export const slashPaletteSpec = (sections: SlashCommandSection[]): PaletteSpec =
         return tNow("ui.chatInput.select")
     },
     emptyText: (query) => tNow("ui.chatInput.noCommand", {query}),
-    emptyHint: (query) => tNow("ui.chatInput.noCommandHint", {query}),
+    get emptyLabel() {
+        return tNow("ui.chatInput.commandsAndSkills")
+    },
 })

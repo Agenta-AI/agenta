@@ -140,6 +140,7 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
             onQueryChange: setQuery,
             pickVerb: t("chat.filePalette.insert"),
             loading,
+            emptyLabel: t("chat.filePalette.files"),
             emptyText: (q) =>
                 q ? t("chat.filePalette.noMatch", {query: q}) : t("chat.filePalette.noFiles"),
         }

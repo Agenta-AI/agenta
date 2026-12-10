@@ -12,7 +12,7 @@ import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {useScrollEdges} from "@agenta/ui/hooks"
 import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
-import {Check} from "@phosphor-icons/react"
+import {Check, MagnifyingGlass} from "@phosphor-icons/react"
 
 import {matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
 
@@ -29,8 +29,10 @@ export interface PalettePanelProps {
     pickVerb: string
     loading?: boolean
     emptyText?: ReactNode
-    /** The next step under the no-match title. */
-    emptyHint?: ReactNode
+    /** The group label above the no-match and loading rows (Files, Commands and skills). */
+    emptyLabel?: string
+    /** The footer's word for Esc: "close", or "back" on a second level. */
+    escVerb?: string
     /** Touch: 4px between rows, about 4½ rows before the list scrolls. */
     touch?: boolean
     /** The ↑↓ ↵ esc footer. Off on touch, on a compact window and in the model menu. */
@@ -65,7 +67,8 @@ export function PalettePanel({
     pickVerb,
     loading,
     emptyText,
-    emptyHint,
+    emptyLabel,
+    escVerb,
     touch,
     hints = !touch,
     compact,
@@ -135,32 +138,27 @@ export function PalettePanel({
                 )}
             >
                 <MenuGlide />
+                {isEmpty && emptyLabel ? <GroupLabel touch={touch}>{emptyLabel}</GroupLabel> : null}
                 {isEmpty && loading ? (
                     <ShimmerRows />
                 ) : isEmpty ? (
-                    <div className="flex flex-col gap-0.5 px-2 pb-2.5 pt-2">
-                        <div className="text-label font-medium text-foreground">
-                            {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
-                        </div>
-                        {emptyHint ? (
-                            <div className="text-meta text-muted-foreground">{emptyHint}</div>
-                        ) : null}
+                    // The menu keeps its shape: one muted row in the row position, not an error.
+                    <div className="flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5 text-label text-muted-foreground">
+                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary">
+                            <MagnifyingGlass size={14} aria-hidden />
+                        </span>
+                        {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
                     </div>
                 ) : (
                     sections.map((section, sectionIndex) => [
                         section.title ? (
-                            <div
+                            <GroupLabel
                                 key={`${section.key}-title`}
-                                role="presentation"
-                                className={cn(
-                                    // Sticky over the rows (and the glide) while the list scrolls.
-                                    "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
-                                    touch ? "h-6" : "h-7",
-                                    touch && sectionIndex > 0 && "mt-2",
-                                )}
+                                touch={touch}
+                                spaced={touch && sectionIndex > 0}
                             >
                                 {section.title}
-                            </div>
+                            </GroupLabel>
                         ) : null,
                         ...section.items.map((item) => {
                             rowIndex += 1
@@ -203,7 +201,7 @@ export function PalettePanel({
                         </span>
                         <span className="flex items-center gap-1">
                             <Kbd>{t("ui.chatInput.escKey")}</Kbd>
-                            {t("ui.chatInput.close")}
+                            {escVerb ?? t("ui.chatInput.close")}
                         </span>
                     </div>
                 </>
@@ -212,16 +210,51 @@ export function PalettePanel({
     )
 }
 
-// Uneven widths so the placeholder reads as a list of names, not a progress bar.
-const SHIMMER_WIDTHS = ["w-1/2", "w-1/3", "w-3/5"]
+/** A group label: sticky over the rows (and the glide) while the list scrolls. */
+function GroupLabel({
+    touch,
+    spaced,
+    children,
+}: {
+    touch?: boolean
+    spaced?: boolean
+    children: ReactNode
+}) {
+    return (
+        <div
+            role="presentation"
+            className={cn(
+                "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
+                touch ? "h-6" : "h-7",
+                spaced && "mt-2",
+            )}
+        >
+            {children}
+        </div>
+    )
+}
 
+// Uneven widths so the placeholder reads as a list of names and lines, not a progress bar.
+const SHIMMER_WIDTHS = [
+    ["w-2/5", "w-3/5"],
+    ["w-3/10", "w-1/2"],
+    ["w-2/5", "w-1/2"],
+]
+
+/** A row's shape while it loads: the tile and two bars, pulsing in opacity (MOTION-02). */
 function ShimmerRows({rows = 3}: {rows?: number}) {
     return (
         <>
-            {SHIMMER_WIDTHS.slice(0, rows).map((width) => (
-                <div key={width} className="flex min-h-9 shrink-0 items-center gap-2.5 px-2">
-                    <span className="size-6 shrink-0 animate-pulse rounded-md bg-secondary" />
-                    <span className={cn("h-2.5 animate-pulse rounded bg-secondary", width)} />
+            {SHIMMER_WIDTHS.slice(0, rows).map(([name, line]) => (
+                <div
+                    key={name + line}
+                    className="ag-pulse flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5"
+                >
+                    <span className="size-6 shrink-0 rounded-md bg-secondary" />
+                    <span className="flex flex-1 flex-col gap-1.5">
+                        <span className={cn("h-2.5 rounded-sm bg-secondary", name)} />
+                        <span className={cn("h-2 rounded-sm bg-secondary", line)} />
+                    </span>
                 </div>
             ))}
         </>
@@ -245,6 +278,8 @@ function PaletteRow({
 }) {
     const t = useT(uiChatInputCatalog)
     const parts = matchLabel(item.label, query)
+    // A row with no second line is one 32px line with a bare 16px icon (STATE-02).
+    const oneLine = !item.description
     return (
         <div
             id={id}
@@ -259,13 +294,22 @@ function PaletteRow({
                 e.preventDefault()
                 onSelect()
             }}
-            className="ag-menu-row relative flex min-h-9 w-full shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-label"
+            className={cn(
+                "ag-menu-row relative flex w-full shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 text-label",
+                oneLine ? "min-h-8 py-1" : "min-h-9 py-1.5",
+            )}
         >
             {item.mark ??
                 (item.icon ? (
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5">
-                        {item.icon}
-                    </span>
+                    oneLine ? (
+                        <span className="mx-1 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
+                            {item.icon}
+                        </span>
+                    ) : (
+                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5">
+                            {item.icon}
+                        </span>
+                    )
                 ) : null)}
             <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium text-foreground">

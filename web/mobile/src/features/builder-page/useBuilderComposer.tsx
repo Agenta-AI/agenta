@@ -35,7 +35,6 @@ export const useBuilderComposer = ({
     const commandsTitle = t("chat.slashCommands.commands")
     const newDescription = t("builder.page.slashNewDescription")
     const agentsTitle = t("builder.page.homeAgents")
-    const noDescription = t("chat.chatComposer.noDescription")
 
     const agent = useMemo<ComposerAgent>(() => {
         const options: ComposerAgentOption[] = (agents ?? []).map((row) => ({
@@ -74,9 +73,9 @@ export const useBuilderComposer = ({
                         },
                     ],
                 },
-                {key: "agents", title: agentsTitle, items: agentPaletteItems(agent, noDescription)},
+                {key: "agents", title: agentsTitle, items: agentPaletteItems(agent)},
             ].filter((section) => section.items.length > 0),
-        [agent, agentsTitle, commandsTitle, newDescription, noDescription, onNewChat],
+        [agent, agentsTitle, commandsTitle, newDescription, onNewChat],
     )
 
     return {agent, slashSections}

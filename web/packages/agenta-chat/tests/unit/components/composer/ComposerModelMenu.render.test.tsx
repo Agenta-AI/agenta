@@ -92,11 +92,12 @@ describe("the model menu", () => {
         expect(line?.getAttribute("title")).toBe("Strong reasoning for long agentic work.")
     })
 
-    it('says "No description" under a model with no tagline', async () => {
+    it("shows a model with no tagline as one 32px line with a bare logo", async () => {
         await openMenu(modelWith())
         const opus = screen.getAllByRole("option").find((o) => o.textContent?.includes("Opus 5.5"))
-        expect(opus?.querySelector(".text-meta")?.textContent).toBe("No description")
-        expect(opus?.className).toContain("min-h-9")
+        expect(opus?.querySelector(".text-meta")).toBeNull()
+        expect(opus?.className).toContain("min-h-8")
+        expect(opus?.querySelector(".bg-secondary")).toBeNull()
     })
 
     it("labels groups only when there are two or more providers", async () => {
@@ -112,8 +113,11 @@ describe("the model menu", () => {
         expect(screen.queryByRole("combobox")).toBeNull()
         const list = screen.getByRole("listbox")
         for (const key of ["g", "p", "t"]) await act(async () => fireEvent.keyDown(list, {key}))
-        expect(screen.getByText("Filtering: gpt")).toBeTruthy()
+        expect(screen.getByText("gpt").tagName).toBe("B")
+        expect(screen.getByText("clear")).toBeTruthy()
         expect(screen.getAllByRole("option")).toHaveLength(1)
+        // One group left: no group label.
+        expect(screen.queryByText("OpenAI")).toBeNull()
         await act(async () => fireEvent.keyDown(list, {key: "Enter"}))
         expect(model.onPick).toHaveBeenCalledWith(
             "gpt-5.5",
@@ -174,6 +178,20 @@ describe("the model menu", () => {
             fireEvent.click(screen.getByRole("button", {name: "Add a model provider"})),
         )
         expect(model.onAddProvider).toHaveBeenCalledTimes(1)
+        expect(screen.queryByRole("listbox")).toBeNull()
+    })
+})
+
+describe("the model menu's filter and Esc", () => {
+    it("clears the filter on the first Esc and closes on the second", async () => {
+        await openMenu(modelWith())
+        const list = screen.getByRole("listbox")
+        await act(async () => fireEvent.keyDown(list, {key: "g"}))
+        expect(screen.getAllByRole("option")).toHaveLength(1)
+        await act(async () => fireEvent.keyDown(list, {key: "Escape"}))
+        expect(screen.getByRole("listbox")).toBeTruthy()
+        expect(screen.getAllByRole("option")).toHaveLength(3)
+        await act(async () => fireEvent.keyDown(screen.getByRole("listbox"), {key: "Escape"}))
         expect(screen.queryByRole("listbox")).toBeNull()
     })
 })

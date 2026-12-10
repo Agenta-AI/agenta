@@ -4,7 +4,7 @@
     "folderItems_one": "Ordner · {{count}} Element",
     "folderItems_other": "Ordner · {{count}} Elemente",
     "insert": "einfügen",
-    "noFiles": "In diesem Volume gibt es noch keine Dateien",
-    "noMatch": "Keine Datei und kein Ordner passt zu „{{query}}“",
+    "noFiles": "Noch keine Dateien. Füge eine mit + hinzu oder lege sie hier ab.",
+    "noMatch": "Keine Datei passt zu „{{query}}“",
     "recent": "Zuletzt"
 }

@@ -19,6 +19,7 @@ export function ComposerPopover({
     children,
     focusList,
     instant = false,
+    onEscapeKeyDown,
 }: {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -32,6 +33,8 @@ export function ComposerPopover({
     focusList?: () => void
     /** Opens and closes with no motion (MICRO-04: the agent list). */
     instant?: boolean
+    /** Esc before the menu closes; `preventDefault` keeps it open (a filter clears first). */
+    onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
     if (compact) {
         return (
@@ -39,6 +42,7 @@ export function ComposerPopover({
                 open={open}
                 onOpenChange={onOpenChange}
                 title={title}
+                onEscapeKeyDown={onEscapeKeyDown}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault()
                     focusList?.()
@@ -60,6 +64,7 @@ export function ComposerPopover({
                 align="start"
                 sideOffset={6}
                 aria-label={title}
+                onEscapeKeyDown={onEscapeKeyDown}
                 onOpenAutoFocus={(event) => {
                     event.preventDefault()
                     focusList?.()

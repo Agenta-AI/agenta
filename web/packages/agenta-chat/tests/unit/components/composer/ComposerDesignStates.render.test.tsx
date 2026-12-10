@@ -10,7 +10,7 @@ import {stubWindow} from "./media"
 afterEach(cleanup)
 
 describe("the composer's states, as the design board draws them", () => {
-    it("says what to do next when `/` matches nothing, with no key footer", () => {
+    it("keeps the menu's shape when `/` matches nothing: the label, one muted row, no footer", () => {
         stubWindow()
         render(
             <PalettePanel
@@ -24,12 +24,13 @@ describe("the composer's states, as the design board draws them", () => {
                 onSelect={() => {}}
                 pickVerb="select"
                 emptyText="No command or skill matches “kk”"
-                emptyHint="Check the spelling, or delete “kk” to see them all."
+                emptyLabel="Commands and skills"
             />,
         )
-        const title = screen.getByText("No command or skill matches “kk”")
-        expect(title.className).toContain("text-foreground")
-        expect(screen.getByText("Check the spelling, or delete “kk” to see them all.")).toBeTruthy()
+        expect(screen.getByText("Commands and skills")).toBeTruthy()
+        const row = screen.getByText("No command or skill matches “kk”")
+        expect(row.className).toContain("text-muted-foreground")
+        expect(row.querySelector(".bg-secondary svg")).toBeTruthy()
         expect(screen.queryByText("move")).toBeNull()
     })
 

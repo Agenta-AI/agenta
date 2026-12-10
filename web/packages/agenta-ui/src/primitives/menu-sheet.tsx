@@ -18,6 +18,8 @@ interface MenuSheetProps {
     /** Return focus here when the sheet closes (the trigger). */
     onCloseAutoFocus?: (event: Event) => void
     onOpenAutoFocus?: (event: Event) => void
+    /** Esc before the sheet closes; `preventDefault` keeps it open. */
+    onEscapeKeyDown?: (event: KeyboardEvent) => void
 }
 
 /** A menu as a bottom sheet (COMPACT-04); a long or fast drag down closes it. */
@@ -29,6 +31,7 @@ export function MenuSheet({
     className,
     onCloseAutoFocus,
     onOpenAutoFocus,
+    onEscapeKeyDown,
 }: MenuSheetProps) {
     const sheetRef = useRef<HTMLDivElement>(null)
     const scrimRef = useRef<HTMLDivElement>(null)
@@ -48,6 +51,7 @@ export function MenuSheet({
                     aria-describedby={undefined}
                     onCloseAutoFocus={onCloseAutoFocus}
                     onOpenAutoFocus={onOpenAutoFocus}
+                    onEscapeKeyDown={onEscapeKeyDown}
                     className={cn(
                         "ag-menu-sheet fixed inset-x-0 bottom-0 z-50 box-border flex max-h-[85dvh] flex-col font-portal",
                         "rounded-t-xl border-0 border-t border-solid border-border bg-popover text-popover-foreground",

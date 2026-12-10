@@ -1,8 +1,11 @@
 /** The trigger lists over the composer (`/` and `@`): one plugin, so only one claims Enter. */
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {autoUpdate, flip, offset, shift, size, useFloating} from "@floating-ui/react"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
+import {CaretLeft} from "@phosphor-icons/react"
 import {
     $createTextNode,
     $getSelection,
@@ -63,6 +66,7 @@ export function CommandPalettePlugin({
     touch,
     compact,
 }: CommandPalettePluginProps) {
+    const t = useT(uiChatInputCatalog)
     const [editor] = useLexicalComposerContext()
     const [run, setRun] = useState<(LocatedRun & {query: string}) | null>(null)
     const [activeIndex, setActiveIndex] = useState(0)
@@ -385,7 +389,21 @@ export function CommandPalettePlugin({
                 pickVerb={level?.pickVerb ?? active.pickVerb}
                 loading={level ? false : active.loading}
                 emptyText={active.emptyText?.(query)}
-                emptyHint={active.emptyHint?.(query)}
+                emptyLabel={level ? undefined : active.emptyLabel}
+                escVerb={level ? t("ui.chatInput.back") : undefined}
+                top={
+                    level ? (
+                        // A second level: a 28px header that steps back to the first.
+                        <button
+                            type="button"
+                            onClick={() => setLevels((stack) => stack.slice(0, -1))}
+                            className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-left text-label font-medium text-foreground hover:bg-accent focus-ring"
+                        >
+                            <CaretLeft size={12} aria-hidden className="text-muted-foreground" />
+                            {level.label}
+                        </button>
+                    ) : undefined
+                }
                 touch={touch}
                 compact={compact}
                 hints={!touch && !compact}

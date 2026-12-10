@@ -80,8 +80,8 @@ export interface PaletteSpec {
     /** Paint shimmer rows in place of the list; the keyboard stays live against `sections`. */
     loading?: boolean
     emptyText?: (query: string) => ReactNode
-    /** The next step under the no-match title. */
-    emptyHint?: (query: string) => ReactNode
+    /** The group label kept above the no-match and loading rows, so the menu keeps its shape. */
+    emptyLabel?: string
 }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")

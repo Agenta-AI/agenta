@@ -5,7 +5,7 @@
     "folderItems_one": "Carpeta · {{count}} elemento",
     "folderItems_other": "Carpeta · {{count}} elementos",
     "insert": "insertar",
-    "noFiles": "Aún no hay archivos en este volumen",
-    "noMatch": "Ningún archivo ni carpeta coincide con «{{query}}»",
+    "noFiles": "Aún no hay archivos. Añade uno con + o suéltalo aquí.",
+    "noMatch": "Ningún archivo coincide con «{{query}}»",
     "recent": "Recientes"
 }
