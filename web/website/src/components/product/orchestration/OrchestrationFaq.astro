@@ -1,0 +1,15 @@
+---
+// FAQ: SectionTitle on the left, FaqItem rows on the right, as on the other product pages.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+import { ORCHESTRATION_FAQS } from "../../../lib/productOrchestration";
+---
+
+<section class="nsec pp-faq" data-screen-label="FAQ">
+  <div class="pp-faq-in">
+    <SectionTitle badge="FAQ" title="Questions before you start" align="left" width="392px" />
+    <div>
+      {ORCHESTRATION_FAQS.map((f, i) => <FaqItem question={f.question} open={i === 0}>{f.answer}</FaqItem>)}
+    </div>
+  </div>
+</section>

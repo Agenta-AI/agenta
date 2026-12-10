@@ -1,0 +1,54 @@
+---
+// Your infrastructure: the harness, sandbox, storage and hosting you choose, and a trace of every agent in a crew.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+---
+
+<section class="nsec or-s6 or-white" data-screen-label="Your infrastructure">
+  <header class="nhd">
+    <Badge>Your infrastructure</Badge>
+    <h2>Bring your harnesses, your storage, and your servers.</h2>
+    <p class="pp-sub">Use the agent harnesses, S3 volumes, and hosting your company trusts, with zero vendor lock-in.</p>
+  </header>
+  <div class="ngrid">
+    
+<div class="nc">
+  <div class="ntx">
+    <b>Run on your harnesses, S3 volumes, and sandboxes.</b>
+    <p>Run Claude Code, Codex, or Pi side by side in one workspace. Keep files on S3 volumes, run sandboxes on Daytona or Docker with more coming, and host on your servers or in our cloud.</p>
+    <a class="pp-more" href="/product/self-host">Explore Self-host <Fragment set:html={arrow} /></a>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg fg-card lift or-quad">
+<div><span class="fg-lbl">Harness</span><div class="or-icons"><span class="fg-ic sq or-lt"><Mark name="claude" size={17} /></span><span class="fg-ic sq or-lt"><Mark name="chatgpt" size={17} /></span><span class="fg-ic sq or-lt"><Mark name="pi" size={17} /></span></div><b>Claude Code, Codex, Pi</b></div>
+<div><span class="fg-lbl">Sandbox</span><div class="or-icons"><span class="fg-ic sq or-lt"><Mark name="daytona" size={17} /></span><span class="fg-ic sq or-lt"><Mark name="docker" size={17} /></span></div><b>Daytona, Docker</b></div>
+<div><span class="fg-lbl">Storage</span><div class="or-icons"><span class="fg-ic sq" set:html={icon("disk")} /></div><b>S3 volumes</b></div>
+<div><span class="fg-lbl">Hosting</span><div class="or-icons"><span class="fg-ic sq" set:html={icon("server")} /></div><b>Your servers or our cloud</b></div>
+    </div>
+  </div>
+</div>
+
+<div class="nc">
+  <div class="ntx">
+    <b>Trace every agent, tool call, and cost in a crew.</b>
+    <p>When a multi-agent run fails, see which agent and which step caused it. Agenta traces every parent and child session out of the box, with every model call, tool call, and token cost.</p>
+    
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg fg-card lift">
+<div class="or-wf">
+  <b>Orchestrator</b><i><em class="ink" style="left:0;width:100%"></em></i>
+  <b class="k">Implementation</b><i><em style="left:6%;width:48%"></em></i>
+  <b class="k">Review</b><i><em style="left:54%;width:18%"></em></i>
+  <b class="k">QA</b><i><em class="bad" style="left:72%;width:22%"></em></i>
+</div>
+<div class="or-fail"><span class="fg-ic alert"><Fragment set:html={icon("warn")} /></span><div><b>QA failed at the test run</b><span class="fg-lbl">Open the step to see why</span></div></div>
+    </div>
+  </div>
+</div>
+
+  </div>
+</section>

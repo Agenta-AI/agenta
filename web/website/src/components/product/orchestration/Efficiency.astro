@@ -1,0 +1,92 @@
+---
+// The dark band (.ctlx), two by two: sandboxes that run only while an agent works, a model per role in a crew, parallel runs, and setup that is done once.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+---
+
+<div class="ctlx">
+  <section class="nsec or-s4" data-screen-label="Efficiency at scale">
+    <header class="nhd">
+      <Badge variant="dark">Efficiency at scale</Badge>
+      <h2>Scale your agent force without scaling your compute bill.</h2>
+      <p class="pp-sub">Stop paying for idle machines and oversized models. Start sandboxes only when agents work and match each role in a crew to the right model.</p>
+    </header>
+    <div class="ngrid">
+      
+<div class="nc">
+  <div class="ntx">
+    <b>Run sandboxes only when agents work.</b>
+    <p>Personal setups keep a dedicated computer running for every agent all day. Agenta starts a sandbox when work arrives and parks it when the job ends, keeping files on volumes.</p>
+    <a class="pp-more" href="/product/managed-ai-agents">Explore Managed AI agents <Fragment set:html={arrow} /></a>
+  </div>
+  <div class="pp-vis">
+    <div class="fg fg-stage fg-band" style="--fg-band-h:92px">
+<span class="fg-ghost l" aria-hidden="true"></span><span class="fg-ghost r" aria-hidden="true"></span>
+<div class="fg-card lift">
+  <div class="or-two">
+    <div><b class="q">A computer per agent, always on</b><i class="full"></i></div>
+    <div><b>An Agenta sandbox, only while it works</b><i><em style="left:10%;width:16%"></em><em style="left:48%;width:9%"></em><em style="left:78%;width:12%"></em></i></div>
+  </div>
+</div>
+    </div>
+  </div>
+</div>
+
+<div class="nc">
+  <div class="ntx">
+    <b>Match the right model to every role in a crew.</b>
+    <p>Pointing one flagship model at every step burns tokens. Split work across a multi-agent crew so fast models route and test while frontier models handle the hard reasoning.</p>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg"><div class="fg-card lift or-crew">
+<div class="or-crew-n"><span class="fg-ic sq or-lt lg"><Mark name="gemini" size={20} /></span><b>Orchestrator</b><span>Gemini Neon</span></div>
+<svg class="or-wire" viewBox="0 0 300 30" preserveAspectRatio="none" aria-hidden="true"><path d="M150 0 V15 M50 30 V15 H250 V30 M150 15 V30"/></svg>
+<div class="or-crew-kids"><div class="or-crew-n"><span class="fg-ic sq or-lt lg"><Mark name="claude" size={20} /></span><b>Implementation</b><span>Claude Opus</span></div><div class="or-crew-n"><span class="fg-ic sq or-lt lg"><Mark name="chatgpt" size={20} /></span><b>Review</b><span>Codex Sol</span></div><div class="or-crew-n"><span class="fg-ic sq or-lt lg"><Mark name="claude" size={20} /></span><b>QA</b><span>Claude Haiku</span></div></div>
+    </div></div>
+  </div>
+</div>
+
+<div class="nc">
+  <div class="ntx">
+    <b>Trigger and coordinate multi-agent runs.</b>
+    <p>An orchestrator launches specialist agents in parallel, waits for results, and combines the output. Start the whole crew from chat, a schedule, or an event in your tools.</p>
+    <a class="pp-more" href="/product/automations">Explore AI automations <Fragment set:html={arrow} /></a>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg or-par" role="img" aria-label="A new pull request starts three agents in parallel: code review, security check and test run. Their results come back as one review.">
+<div class="or-par-n"><span class="fg-ic"><Mark name="github" size={19} /></span>New pull request</div>
+<svg viewBox="0 0 36 168" preserveAspectRatio="none" aria-hidden="true"><path d="M0 84 C20 84 16 38 36 38 M0 84 H36 M0 84 C20 84 16 150 36 150" transform="translate(0 -10)"/></svg>
+<div class="or-par-l">
+  <div><b>Code review</b><i><em style="width:82%"></em></i></div>
+  <div><b>Security check</b><i><em style="width:46%"></em></i></div>
+  <div><b>Test run</b><i><em style="width:64%"></em></i></div>
+</div>
+<svg viewBox="0 0 36 168" preserveAspectRatio="none" aria-hidden="true"><path d="M36 84 C16 84 20 38 0 38 M36 84 H0 M36 84 C16 84 20 150 0 150" transform="translate(0 -10)"/></svg>
+<div class="or-par-n"><span class="fg-ic ok"><Fragment set:html={icon("check", 14)} /></span>One review</div>
+    </div>
+  </div>
+</div>
+
+<div class="nc">
+  <div class="ntx">
+    <b>Your tenth agent ships faster than your first.</b>
+    <p>Access rules, secrets, volumes, and app connections are set up once. Every new agent starts with them in place, so a new use case is a new agent, not a new infrastructure project.</p>
+  </div>
+  <div class="pp-vis or-mid">
+    <div class="fg fg-chart" role="img" aria-label="Setup work is high for the first agent and low for every agent after it.">
+<div class="fg-chart-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="fg-chart-bars" aria-hidden="true">
+  <i style="height:90%"></i><i class="on" style="height:22%"></i><i class="on" style="height:18%"></i><i class="on" style="height:16%"></i><i class="on" style="height:15%"></i><i class="on" style="height:15%"></i>
+</div>
+<span class="fg-chart-pill"><Fragment set:html={icon("check", 13)} /> Set up once</span>
+<div class="or-chart-labels" aria-hidden="true"><span>First agent</span><span>Tenth agent</span></div>
+    </div>
+  </div>
+</div>
+
+    </div>
+  </section>
+</div>

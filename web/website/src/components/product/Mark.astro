@@ -28,7 +28,10 @@ type Name =
   | "calendar"
   | "grok"
   | "confluence"
-  | "drive";
+  | "drive"
+  | "gemini"
+  | "daytona"
+  | "kubernetes";
 
 interface Props {
   name: Name;
@@ -44,6 +47,9 @@ const masks: Partial<Record<Name, string>> = {
   pi: "/logos/tools/pidev.svg",
   github: "/logos/tools/github.svg",
   grok: "/logos/tools/xai.svg",
+  gemini: "/logos/tools/gemini.svg",
+  daytona: "/logos/tools/daytona.svg",
+  kubernetes: "/logos/tools/kubernetes.svg",
 };
 // Full-colour app marks, drawn as they are.
 const images: Partial<Record<Name, string>> = {
