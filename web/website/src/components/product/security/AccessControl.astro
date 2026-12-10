@@ -1,7 +1,6 @@
 ---
-// S5 "Access control": grey landing grid with 4 cells in 2x2 plus one full-width cell
-// for workspace roles. Covers agent sharing, shared vs. personal connections, VP vs.
-// intern user-scoped access, SSO + domain restriction, and built-in roles.
+// S5 "Access control": grey landing grid. Agent sharing and user-scoped access (VP vs.
+// intern) side by side, then SSO + domain restriction and built-in roles full width.
 import Badge from "../../Badge.astro";
 import Mark from "../Mark.astro";
 import { agentaMark, icon, ssoMark } from "./icons";
@@ -13,6 +12,11 @@ const sharing = [
   ["secrets", "Private by default", "Only the creator", "Private", false],
   ["sharing", "Finance team", "Can chat and approve", "Can send", true],
   ["eye", "Operations", "Inspect outputs only", "Can view", false],
+] as const;
+
+const scope = [
+  ["VP of Finance", "Read & write", true, "Done. Updated in HubSpot."],
+  ["Finance intern", "Read only", false, "You can view this deal, not change it."],
 ] as const;
 
 const ssoProviders = [
@@ -44,9 +48,9 @@ const roleMatrix = [
       <div class="ntx">
         <b>Manage agent sharing across your team.</b>
         <p>
-          New agents and chats start private by default. Creators and admins decide how to share an
-          agent and with whom: keep it personal, share with named teammates, or open it to a
-          project.
+          Admins and creators decide how each agent is shared and with whom: keep it personal,
+          share it with named teammates, or open it to a project. New agents and chats start
+          private.
         </p>
       </div>
       <div class="pp-vis">
@@ -72,34 +76,6 @@ const roleMatrix = [
 
     <div class="nc">
       <div class="ntx">
-        <b>Share app connections privately or with the team.</b>
-        <p>
-          For each connected app or MCP server, choose whether an agent uses one shared team
-          account or requires each person to run with their own.
-        </p>
-      </div>
-      <div class="pp-vis">
-        <div class="fg fg-tray">
-          <div class="ps-contrast">
-            <div class="fg-card quiet">
-              <span class="fg-lbl">Shared connection</span>
-              <b>Team Notion</b>
-              <span class="fg-lbl">One project account for shared docs and policies.</span>
-              <span class="fg-pill ps-foot">Project-wide</span>
-            </div>
-            <div class="fg-card lift">
-              <span class="fg-lbl">Personal connection</span>
-              <b>User's own Xero</b>
-              <span class="fg-lbl">Each person runs with their own login and limits.</span>
-              <span class="fg-pill ink ps-foot">Per user</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="nc">
-      <div class="ntx">
         <b>Scope access to each user.</b>
         <p>
           An agent cannot access data or run actions the user is not allowed to reach. Every
@@ -109,68 +85,29 @@ const roleMatrix = [
       <div class="pp-vis">
         <div class="fg fg-tray">
           <div class="fg-tray-h">
-            <h3>Same agent, user-scoped access</h3>
+            <h3>Same agent, same request</h3>
+            <span class="fg-ic sq"><Mark name="hubspot" size={16} /></span>
           </div>
           <div class="ps-scope">
-            <div class="ps-scope-users">
-              <div class="fg-card lift">
-                <div class="ps-u-row">
-                  <span class="fg-ic sq" set:html={icon("user", 14)} />
-                  <div>
-                    <b>VP of Finance</b>
-                    <span class="fg-lbl">CRM owner</span>
+            {
+              scope.map(([who, pill, on, reply]) => (
+                <div class:list={["fg-card", on && "lift"]}>
+                  <div class="ps-u-row">
+                    <span class="fg-ic sq" set:html={icon("user", 14)} />
+                    <b>{who}</b>
                   </div>
+                  <span class:list={["fg-pill", on && "ink"]}>{pill}</span>
+                  <p class="fg-say">Mark the Acme deal as won</p>
+                  <p class="fg-reply">{reply}</p>
                 </div>
-                <span class="fg-pill ink">Read &amp; write</span>
-              </div>
-              <div class="fg-card">
-                <div class="ps-u-row">
-                  <span class="fg-ic sq" set:html={icon("user", 14)} />
-                  <div>
-                    <b>Finance intern</b>
-                    <span class="fg-lbl">Limited seat</span>
-                  </div>
-                </div>
-                <span class="fg-pill">Read only</span>
-              </div>
-            </div>
-
-            <svg
-              class="ps-scope-wire"
-              viewBox="0 0 36 160"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <path d="M0 40 C18 40 18 72 36 72"></path>
-              <path d="M0 120 C18 120 18 88 36 88"></path>
-            </svg>
-
-            <div class="fg-card lift ps-scope-app">
-              <div class="fg-h">
-                <span class="fg-ic sq"><Mark name="hubspot" size={16} /></span>
-                <b>HubSpot</b>
-              </div>
-              <div class="fg-rows">
-                <div class="fg-row">
-                  <div>
-                    <b>VP of Finance</b>
-                    <span>Read &amp; update deals</span>
-                  </div>
-                </div>
-                <div class="fg-row">
-                  <div>
-                    <b>Finance intern</b>
-                    <span>Read deals only</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              ))
+            }
           </div>
         </div>
       </div>
     </div>
 
-    <div class="nc">
+    <div class="nc ps-wide ps-split">
       <div class="ntx">
         <b>Connect your SSO provider and restrict to your domain.</b>
         <p>
@@ -181,34 +118,30 @@ const roleMatrix = [
       <div class="pp-vis">
         <div class="fg fg-tray">
           <div class="fg-tray-h">
-            <h3>SSO and domain restriction</h3>
-            <span class="fg-pill">acme.com</span>
+            <h3>Single sign-on</h3>
+            <span class="fg-pill">acme.com only</span>
           </div>
-          <div class="ps-sso">
-            <div class="fg-card ps-sso-node">
+          <div class="fg-flow">
+            <div class="fg-card">
               <span class="fg-ic sq" set:html={icon("user", 14)} />
-              <b>User</b>
-              <span class="fg-lbl">Company login</span>
+              <b>Teammate</b>
+              <span>Company email</span>
             </div>
-
-            <div class="fg-card lift ps-sso-node ps-sso-mid">
+            <div class="fg-card lift">
               <span class="fg-ic ink" set:html={agentaMark(13, 11)} />
               <b>Agenta</b>
-              <span class="fg-lbl">Domain check</span>
+              <span>Checks the domain</span>
             </div>
-
-            <div class="fg-card ps-sso-idps">
-              <span class="fg-lbl">SSO providers</span>
-              <ul class="ps-idp-list">
+            <div class="fg-card">
+              <span class="ps-idps">
                 {
                   ssoProviders.map(([key, label]) => (
-                    <li>
-                      <span class="ps-idp-ic" set:html={ssoMark(key, 14)} />
-                      <b>{label}</b>
-                    </li>
+                    <span class="fg-ic sq" title={label} set:html={ssoMark(key, 14)} />
                   ))
                 }
-              </ul>
+              </span>
+              <b>Your SSO provider</b>
+              <span>Okta, Entra, Google</span>
             </div>
           </div>
         </div>
