@@ -29,7 +29,7 @@ const server = vi.hoisted(() => {
         created_at: "2026-01-01T00:00:00Z",
         updated_at: "2026-01-01T00:00:00Z",
     })
-    return {row, db: [] as ReturnType<typeof row>[], subtreeReads: 0}
+    return {row, db: [] as ReturnType<typeof row>[], subtreeReads: 0, subtreeFails: false}
 })
 
 vi.mock("@agenta/entities/session", async (importOriginal) => {
@@ -40,12 +40,14 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
         ...actual,
         queryInteractions: async () => [],
         // The pins' tree, read by parent.
-        querySessions: async (args: {callingSessionIds?: string[]}) => {
+        querySessionsFlatPage: async (args: {callingSessionIds?: string[]}) => {
             server.subtreeReads += 1
-            return server.db.filter(
+            if (server.subtreeFails) return null
+            const sessions = server.db.filter(
                 (row) =>
                     row.calling_session && args.callingSessionIds?.includes(row.calling_session.id),
             )
+            return {count: sessions.length, sessions, windowing: null}
         },
         // The menu's own lists: the pins by id, and the agent's other sessions.
         sessionListQueryOptions: (filters: {
@@ -72,10 +74,10 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
     }
 })
 
-const setup = (childSessions: boolean) => {
+const setup = (childSessions: boolean, limit = 50, pins = ["pin"]) => {
     const store = createStore()
     store.set(projectIdAtom, "p1")
-    store.set(toggleSessionPinAtom, "pin")
+    for (const pin of pins) store.set(toggleSessionPinAtom, pin)
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
     const wrapper = ({children}: {children: ReactNode}) => (
         <QueryClientProvider client={client}>
@@ -83,7 +85,7 @@ const setup = (childSessions: boolean) => {
         </QueryClientProvider>
     )
     const hook = renderHook(
-        () => useSessionCardList({...sessionMenuListArgs(AGENT, childSessions), limit: 50}),
+        () => useSessionCardList({...sessionMenuListArgs(AGENT, childSessions), limit}),
         {wrapper},
     )
     const group = (key: string) =>
@@ -95,6 +97,7 @@ describe("the session menu's pinned sessions with child sessions shown", () => {
     beforeEach(() => {
         localStorage.clear()
         server.subtreeReads = 0
+        server.subtreeFails = false
         server.db = [
             server.row("pin", null, AGENT),
             server.row("kid", "pin", AGENT),
@@ -134,6 +137,32 @@ describe("the session menu's pinned sessions with child sessions shown", () => {
                 ["grand", "kid", "other", "other-kid", "pin"].sort(),
             ),
         )
+    })
+
+    it("cuts recent rows only: a pin's tree shows whole, and Show more reveals the rest", async () => {
+        server.db.push(server.row("grand-2", "kid", AGENT))
+        const menu = setup(true, 2)
+        await waitFor(() =>
+            expect([...menu.group("pinned")].sort()).toEqual(["grand", "grand-2", "kid", "pin"]),
+        )
+        // The limit of 2 leaves one recent row beside the pin; the tree does not count.
+        await waitFor(() => expect(menu.group("recent")).toHaveLength(1))
+        expect(menu.hook.result.current.canShowMore).toBe(true)
+    })
+
+    it("sends a pin's tree back at once when another pin stays", async () => {
+        const menu = setup(true, 50, ["pin", "other"])
+        await waitFor(() =>
+            expect([...menu.group("pinned")].sort()).toEqual(
+                ["grand", "kid", "other", "other-kid", "pin"].sort(),
+            ),
+        )
+        act(() => menu.store.set(toggleSessionPinAtom, "pin"))
+        // The pinned read still holds "pin" as placeholder data; its tree must not stay.
+        expect(menu.group("pinned")).not.toContain("kid")
+        expect(menu.group("pinned")).not.toContain("grand")
+        // And back in the list at once, from the list's own rows.
+        expect(menu.group("recent")).toContain("kid")
     })
 
     it("lists the pins alone with child sessions hidden, and reads no tree", async () => {

@@ -7,8 +7,8 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agentOrder"
 import {
     agentSessionsNarrowing,
-    agentSessionsPinnedTrees,
     agentSessionsPinSplit,
+    totalOutsidePins,
     matchesAgentSessionsNarrowing,
 } from "../../src/features/agent-sidebar/agentSessionsQuery"
 import {
@@ -767,64 +767,53 @@ describe("a row held on screen while the agent sidebar's list reloads", () => {
     })
 })
 
-describe("the agent sidebar's pinned trees", () => {
-    const AGENT = "11111111-1111-4111-8111-111111111111"
-    const OTHER = "22222222-2222-4222-8222-222222222222"
-    const row = (id: string, parent: string | null, agent = AGENT) =>
+describe("the agent sidebar's older sessions with pins' trees", () => {
+    const row = (id: string, parent: string | null, origin?: string) =>
         ({
             session_id: id,
+            origin,
             calling_session: parent ? {id: parent} : null,
-            references: [{id: agent, key: "workflow"}],
+            updated_at: "2026-01-01T00:00:00Z",
         }) as unknown as SessionStream
-    const ids = (rows: readonly SessionStream[]) => rows.map((r) => r.session_id)
+    const t = ((key: string, values?: {count: number}) =>
+        values ? `${key}:${values.count}` : key) as never
+    const olderRow = (total: number | null, shown: number) =>
+        agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions: Array.from({length: shown}, (_, i) => ({
+                sessionId: `s${i}`,
+                appId: "a1",
+                name: null,
+                archived: false,
+                title: `s${i}`,
+                activityAt: null,
+                status: "idle" as const,
+                parentId: null,
+                running: false,
+            })),
+            total,
+            t,
+        }).sessions.submenu!.find((item) => item.key === "agent-sidebar-older")?.title
 
-    it("grows a tree only under this agent's pins: a child of another agent's pin stays listed", () => {
-        const kid = row("kid", "pin-b")
-        const split = agentSessionsPinnedTrees({
-            listRows: [kid],
-            pinnedIds: ["pin-a", "pin-b"],
-            roots: new Set(["pin-a"]),
-            subtreeRows: [kid],
-            agentId: AGENT,
-        })
-        expect(ids(split.subtree)).toEqual([])
-        expect(ids(split.listed)).toEqual(["kid"])
+    it("counts only the sessions the list does not show: the server's total less those under a pin", () => {
+        // The server has 5: three loaded (two of them under a pin), two not loaded (one under a pin).
+        const loaded = [row("k1", "pin"), row("k2", "pin"), row("plain", null)]
+        const subtree = [row("k1", "pin"), row("k2", "pin"), row("k3", "pin")]
+        const total = totalOutsidePins(5, loaded, subtree, {})
+        expect(total).toBe(2)
+        // One shown in the list, so one older session: the unloaded one not under a pin.
+        expect(olderRow(total, 1)).toBe("agentSidebar.showOlderSessions:1")
     })
 
-    it("counts the rows the server listed before any moved under a pin, for paging", () => {
-        const kids = [row("k1", "pin"), row("k2", "pin"), row("k3", "pin")]
-        const split = agentSessionsPinnedTrees({
-            listRows: kids,
-            pinnedIds: ["pin"],
-            roots: new Set(["pin"]),
-            subtreeRows: kids,
-            agentId: AGENT,
-        })
-        expect(split.listed).toEqual([])
-        expect(split.serverCount).toBe(3)
-    })
-
-    it("keeps a grandchild under its parent when only that parent is unpinned", () => {
-        const split = agentSessionsPinnedTrees({
-            listRows: [],
-            pinnedIds: ["p"],
-            roots: new Set(["p"]),
-            // The read for the old pins, which still holds "c" as a link.
-            subtreeRows: [row("c", "p"), row("g", "c")],
-            agentId: AGENT,
-        })
-        expect(ids(split.subtree)).toEqual(["c", "g"])
-    })
-
-    it("reads no tree while child sessions are hidden", () => {
-        const kid = row("kid", "pin")
-        const split = agentSessionsPinnedTrees({
-            listRows: [kid, row("other", null, OTHER)],
-            pinnedIds: ["pin"],
-            roots: new Set(["pin"]),
-            subtreeRows: null,
-            agentId: AGENT,
-        })
-        expect(ids(split.listed)).toEqual(["kid", "other"])
+    it("does not take off an unloaded child the list's filters would not return", () => {
+        const subtree = [row("k1", "pin", "calling_session")]
+        expect(totalOutsidePins(4, [], subtree, {excludeOrigins: ["calling_session"]})).toBe(4)
+        expect(totalOutsidePins(4, [], subtree, {})).toBe(3)
+        expect(totalOutsidePins(null, [], subtree, {})).toBeNull()
+        // A loaded row is in the server's total already, whatever the browser-side check says.
+        expect(totalOutsidePins(4, subtree, subtree, {excludeOrigins: ["calling_session"]})).toBe(3)
     })
 })

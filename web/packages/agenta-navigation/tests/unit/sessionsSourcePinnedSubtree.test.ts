@@ -15,9 +15,15 @@ const queryInteractions = vi.hoisted(() => vi.fn())
 
 vi.mock("@agenta/entities/session", () => ({
     querySessions: (...args: unknown[]) => querySessions(...args),
-    querySessionsFlatPage: vi.fn(async () => ({count: 0, sessions: [], windowing: {}})),
+    // The walk below the pins pages; this server answers in one page.
+    querySessionsFlatPage: async (args: unknown) => {
+        const sessions = await querySessions(args)
+        return sessions && {count: sessions.length, sessions, windowing: null}
+    },
     queryInteractions: (...args: unknown[]) => queryInteractions(...args),
     livenessPollInterval: () => false,
+    MAX_SESSION_IDS_PER_QUERY: 500,
+    SESSION_IDLE_POLL_MS: 60_000,
 }))
 
 vi.mock("@agenta/entities/workflow", async () => {
@@ -364,6 +370,26 @@ describe("a pinned session's tree in the main sidebar", () => {
         expect(rail.kids("child-old")).toEqual(["grandchild"])
         await settle()
         expect(rail.kids("child-old")).toEqual(["grandchild"])
+        rail.unsubscribe()
+    })
+
+    it("says the rail failed when the read below the pins fails, as for the pins' own read", async () => {
+        querySessions.mockImplementation(async (args: {callingSessionIds?: string[]}) =>
+            args.callingSessionIds ? null : serve(args),
+        )
+        const {sidebarSessionsListAtomFamily} = await import("../../src/dynamic/sessionsSource")
+        const rail = await mountRail(NARROW)
+        const list = rail.store.get(sidebarSessionsListAtomFamily(rail.scope))
+        expect(list.isError).toBe(true)
+        expect(list.error).toBeInstanceOf(Error)
+        rail.unsubscribe()
+    })
+
+    it("keeps a waiting child under its pin under the Idle status", async () => {
+        queryInteractions.mockResolvedValue([{session_id: "child-old"}])
+        const {PINNED_GROUP_KEY} = await import("../../src/dynamic/sessionFilters")
+        const rail = await mountRail({...NARROW, status: "idle"})
+        expect(rail.row("child-old")?.groupKey).toBe(PINNED_GROUP_KEY)
         rail.unsubscribe()
     })
 

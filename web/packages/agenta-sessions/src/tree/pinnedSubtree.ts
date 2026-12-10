@@ -1,97 +1,140 @@
-import {livenessPollInterval, querySessions, type SessionStream} from "@agenta/entities/session"
+import {
+    livenessPollInterval,
+    MAX_SESSION_IDS_PER_QUERY,
+    querySessionsFlatPage,
+    SESSION_IDLE_POLL_MS,
+    type SessionStream,
+} from "@agenta/entities/session"
+import {keepPreviousData} from "@tanstack/react-query"
 
 import {sessionOpenTarget} from "../row/sessionOpenTarget"
 
-/** The longest `calling_session.ids` list the sessions query accepts; above it the server answers 422. */
-const MAX_CALLING_SESSION_IDS = 500
+/** Not under the pinned read's prefix: a stream badge invalidates that on every turn, and each
+ * would rerun the whole walk. Renames patch it by name (`NAMED_SESSION_QUERY_KEYS`). */
+export const PINNED_SUBTREE_QUERY_KEY = "pinned-session-subtree"
 
-/** Levels read below the pins: deeper than any list indents, and a stop for data that loops. */
-const MAX_PINNED_SUBTREE_LEVELS = 8
-
-/** The pins' idle cadence in the rail, so the rows under a pin stay as live as the pin. */
-const PINNED_SUBTREE_IDLE_POLL_MS = 60_000
+/** The most rows one refresh reads below the pins, which bounds a poll's requests. A bigger tree
+ * shows its first rows, level by level, newest first. Read 100 rows per request. */
+const PINNED_SUBTREE_ROW_BUDGET = 500
+const PINNED_SUBTREE_PAGE_SIZE = 100
 
 const activity = (row: SessionStream) => new Date(row.updated_at ?? row.created_at ?? 0).getTime()
 
 /**
- * Every session below `pinnedIds`: their children, those children's children, and so on, one
- * request per level (and per 500 parents). No other predicate: a pin's tree ignores the list's
- * filters as the pin does. Archived sessions are left out, as every list leaves them out. Newest
- * activity first.
+ * Every unarchived session below `pinnedIds`, with no other predicate, level by level until no new
+ * parent comes back, one request at a time. A pin below a pin is returned (it links its rows to
+ * the pin above once unpinned) but asked about once, which also ends a cycle. Newest first.
  */
 const queryPinnedSubtree = async (
     projectId: string,
     pinnedIds: readonly string[],
 ): Promise<SessionStream[]> => {
-    // A pin below a pin is returned too but not walked twice. It stays in the answer as a link:
-    // unpin it and the rows under it still reach the pin above while the read re-keys.
     const walked = new Set(pinnedIds)
-    const returned = new Set<string>()
     const rows: SessionStream[] = []
     let parents = [...pinnedIds]
-    for (let level = 0; level < MAX_PINNED_SUBTREE_LEVELS && parents.length > 0; level++) {
-        const chunks: string[][] = []
-        for (let start = 0; start < parents.length; start += MAX_CALLING_SESSION_IDS)
-            chunks.push(parents.slice(start, start + MAX_CALLING_SESSION_IDS))
-        const pages = await Promise.all(
-            chunks.map((ids) =>
-                querySessions({
+    walk: while (parents.length > 0) {
+        const next: string[] = []
+        for (let start = 0; start < parents.length; start += MAX_SESSION_IDS_PER_QUERY) {
+            const callingSessionIds = parents.slice(start, start + MAX_SESSION_IDS_PER_QUERY)
+            let cursor: {newest?: string; next?: string} | null = {}
+            while (cursor) {
+                const limit = Math.min(
+                    PINNED_SUBTREE_PAGE_SIZE,
+                    PINNED_SUBTREE_ROW_BUDGET - rows.length,
+                )
+                if (limit <= 0) break walk
+                const page = await querySessionsFlatPage({
                     projectId,
-                    callingSessionIds: ids,
+                    callingSessionIds,
                     includeArchived: false,
                     lowPriority: true,
-                }),
-            ),
-        )
-        parents = []
-        for (const page of pages) {
-            // A failed level must not read as "no children": it would drop the tree until the
-            // next poll. Throwing keeps the last good answer.
-            if (!page) throw new Error("The sessions under the pins did not load")
-            for (const row of page) {
-                if (!returned.has(row.session_id)) {
-                    returned.add(row.session_id)
+                    limit,
+                    order: "descending",
+                    ...cursor,
+                })
+                // Throw, so a failed page keeps the last answer rather than reading as no children.
+                if (!page) throw new Error("The sessions under the pins did not load")
+                for (const row of page.sessions) {
                     rows.push(row)
+                    if (walked.has(row.session_id)) continue
+                    walked.add(row.session_id)
+                    next.push(row.session_id)
                 }
-                if (walked.has(row.session_id)) continue
-                walked.add(row.session_id)
-                parents.push(row.session_id)
+                // `count`, not the rows that survived validation: see `walkSessionPages`.
+                const more = page.count >= limit && page.windowing?.next
+                cursor = more
+                    ? {newest: page.windowing!.newest ?? undefined, next: page.windowing!.next!}
+                    : null
             }
         }
+        parents = next
     }
     return rows.sort((a, b) => activity(b) - activity(a))
 }
 
-/**
- * The read of every session below the pins, for a list that shows child sessions under a pinned
- * session. One cache entry per pin set, shared by every list that shows pins. Keyed under the
- * pinned read's prefix, so whatever refreshes or renames the pins refreshes these rows too, and
- * polled on the same cadence.
- */
+/** The read below the pins, one cache entry per pin set shared by every list. A pin change keeps
+ * the previous rows on screen while the new set is read. */
 export const pinnedSubtreeQueryOptions = (
     projectId: string,
     pinnedIds: readonly string[],
     enabled: boolean,
 ) => {
     // Sorted and capped as the pinned read caps them, so the key is stable and the read valid.
-    const roots = [...pinnedIds].sort().slice(0, MAX_CALLING_SESSION_IDS)
+    const roots = [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
     return {
-        queryKey: ["sidebar-sessions-pinned", projectId, "subtree", roots] as const,
+        queryKey: [PINNED_SUBTREE_QUERY_KEY, projectId, roots] as const,
         queryFn: () => queryPinnedSubtree(projectId, roots),
         enabled: enabled && Boolean(projectId) && roots.length > 0,
         staleTime: 30_000,
         refetchInterval: (query: {state: {data?: SessionStream[] | null}}) =>
-            livenessPollInterval(query.state.data, {idle: PINNED_SUBTREE_IDLE_POLL_MS}),
+            livenessPollInterval(query.state.data, {idle: SESSION_IDLE_POLL_MS}),
         refetchOnWindowFocus: true,
+        placeholderData: keepPreviousData,
+    }
+}
+
+/** When a read's rows were fetched; 0 for placeholder data, so any landed read is fresher. */
+export const readAt = (read: {isPlaceholderData: boolean; dataUpdatedAt: number}) =>
+    read.isPlaceholderData ? 0 : read.dataUpdatedAt
+
+/**
+ * The rule every list that shows the pins' trees follows. `roots` (an agent's own pins, or all)
+ * count only while still in `pinnedIds`. `subtree` is every row below a root, placed by the read
+ * below the pins, in its freshest copy (the list's when `listAt` is later). `rest` is the list
+ * without those rows, so each shows once.
+ */
+export const splitPinnedSubtree = ({
+    listRows,
+    listAt,
+    subtreeRows,
+    subtreeAt,
+    roots,
+    pinnedIds,
+    agentId,
+}: {
+    listRows: readonly SessionStream[]
+    listAt: number
+    subtreeRows: readonly SessionStream[]
+    subtreeAt: number
+    roots: Iterable<string>
+    pinnedIds: ReadonlySet<string>
+    agentId?: string
+}) => {
+    const current = new Set([...roots].filter((id) => pinnedIds.has(id)))
+    const under = pinnedSubtreeRows(subtreeRows, current, agentId)
+    const ids = new Set(under.map((row) => row.session_id))
+    const listCopy =
+        listAt > subtreeAt ? new Map(listRows.map((row) => [row.session_id, row])) : undefined
+    return {
+        subtree: under.map((row) => listCopy?.get(row.session_id) ?? row),
+        ids,
+        rest: listRows.filter((row) => !ids.has(row.session_id)),
     }
 }
 
 /**
- * The rows of `rows` that sit below a session of `pinnedIds`, through parents in `rows`. Read
- * against the CURRENT pins: the query can hand back rows of a pin set that has changed since (a
- * placeholder, a read in flight), and a row whose pin is gone must go back to its own place at
- * once. A pinned row is not in the result: it shows as a pin. With `agentId`, only that agent's
- * sessions, and only through that agent's sessions.
+ * The rows of `rows` below a session of `pinnedIds`, through parents in `rows`; not the pinned rows
+ * themselves. With `agentId`, only that agent's sessions, and only through that agent's sessions.
  */
 export const pinnedSubtreeRows = (
     rows: readonly SessionStream[],

@@ -10,6 +10,7 @@ import {createT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {shareUrl} from "@agenta/sessions/link"
 import {pinnedSessionIdsAtom, toggleSessionPinAtom, unpinSessionAtom} from "@agenta/sessions/state"
+import {PINNED_SUBTREE_QUERY_KEY} from "@agenta/sessions/tree"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message, modal} from "@agenta/ui/app-message"
 import {copyToClipboard} from "@agenta/ui/utils"
@@ -133,6 +134,7 @@ export const useSessionActions = ({
         // archive or delete driven from the rail leaves the row sitting there.
         void queryClient.invalidateQueries({queryKey: ["sidebar-sessions"]})
         void queryClient.invalidateQueries({queryKey: ["sidebar-sessions-pinned"]})
+        void queryClient.invalidateQueries({queryKey: [PINNED_SUBTREE_QUERY_KEY]})
     }, [queryClient])
 
     const isCached = useCallback(

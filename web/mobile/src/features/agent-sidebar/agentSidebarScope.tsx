@@ -28,7 +28,7 @@ import {
     pinnedSessionIdsAtom,
     useActionableInteractions,
 } from "@agenta/sessions/state"
-import {pinnedSubtreeQueryOptions} from "@agenta/sessions/tree"
+import {pinnedSubtreeQueryOptions, readAt, splitPinnedSubtree} from "@agenta/sessions/tree"
 import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
@@ -42,10 +42,10 @@ import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
 import {
     agentSessionsNarrowing,
-    agentSessionsPinnedTrees,
     agentSessionsPinSplit,
     agentSessionsQuery,
     matchesAgentSessionsNarrowing,
+    totalOutsidePins,
 } from "./agentSessionsQuery"
 import {AgentSidebarHeader} from "./AgentSidebarHeader"
 import {
@@ -138,10 +138,11 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     })
     // The sessions below the pins, while child sessions show: they sit under their pin, past every
     // filter, as the pin does.
-    const subtreeQuery = useQuery({
-        ...pinnedSubtreeQueryOptions(projectId, pinnedIds, filters.childSessions),
-        placeholderData: keepPreviousData,
-    })
+    const subtreeQuery = useQuery(
+        pinnedSubtreeQueryOptions(projectId, pinnedIds, filters.childSessions),
+    )
+    const listAt = readAt(query)
+    const subtreeAt = readAt(subtreeQuery)
     // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
     // the previous page count's cached list.
     const queryClient = useQueryClient()
@@ -158,7 +159,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
               )
             : undefined)
     const {isPlaceholderData} = query
-    const {sessions, pinned, listCount, moved} = useMemo(() => {
+    const {sessions, pinned, listCount, total} = useMemo(() => {
         const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
         const toSession = (row: SessionStream): AgentSidebarSession => {
             const vm = sessionRowVm(row, {
@@ -185,16 +186,21 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         const pinnedRows = new Map<string, SessionStream>()
         for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
-        // Read against this agent's current pins, so an unpinned session's tree goes back to the
-        // list at once.
-        const trees = agentSessionsPinnedTrees({
-            listRows,
-            pinnedIds,
-            roots: new Set(pinnedRows.keys()),
-            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : null,
+        const unpinned = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        // Only this agent's pins grow a tree here.
+        const {
+            subtree,
+            ids: subtreeIds,
+            rest: listed,
+        } = splitPinnedSubtree({
+            listRows: unpinned,
+            listAt,
+            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : [],
+            subtreeAt,
+            roots: pinnedRows.keys(),
+            pinnedIds: pinnedSet,
             agentId,
         })
-        const {subtree, subtreeIds, listed} = trees
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
         // read's copy in the list until then, so the row does not blink out. Only when the list's
         // filters would return it: the pinned read ignores them, so under Waiting it can hold a
@@ -216,9 +222,9 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             sessions: held.length
                 ? [...listed, ...held].map(toSession).sort(byActivity)
                 : listed.map(toSession),
-            listCount: trees.serverCount,
-            // Rows the server listed that sit under a pin instead: not older sessions.
-            moved: trees.serverCount - listed.length,
+            // The rows the server listed, before any moved under a pin: what paging compares.
+            listCount: unpinned.length,
+            total: totalOutsidePins(data?.total ?? null, unpinned, subtree, listNarrowing),
             pinned: [
                 ...[...pinnedRows.values()].map(toSession).sort(byActivity),
                 ...subtree.map(toSession),
@@ -228,6 +234,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         agentId,
         filters.childSessions,
         subtreeQuery.data,
+        listAt,
+        subtreeAt,
         pending,
         data?.sessions,
         pinnedQuery.data?.sessions,
@@ -263,8 +271,6 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         if (subtreeFailed) void refetchSubtree()
     }, [pinnedReadFailed, refetchPinned, refetchSubtree, subtreeFailed])
     const serverTotal = data?.total ?? null
-    // The rows under the pins are not older sessions.
-    const total = serverTotal === null ? null : serverTotal - moved
     const canLoadMore =
         status === "ready" &&
         pages < AGENT_SIDEBAR_MAX_PAGES &&
@@ -406,6 +412,7 @@ export const createAgentSidebarScope = (
                 sessionsActions,
                 filtered,
                 tree: treeOn ? tree : undefined,
+                pinnedKeys,
             })
             const top: SidebarSection[] = [
                 {key: "agent", items: pages},

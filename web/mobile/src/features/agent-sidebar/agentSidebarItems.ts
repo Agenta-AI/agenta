@@ -175,6 +175,7 @@ export const agentSidebarItems = ({
     sessionsActions,
     filtered = false,
     tree,
+    pinnedKeys = new Set(pinned.map((session) => session.sessionId)),
 }: {
     projectURL: string
     agentId: string
@@ -213,6 +214,8 @@ export const agentSidebarItems = ({
     filtered?: boolean
     /** The session tree, when the filter shows child sessions: rows in tree order with guides. */
     tree?: SessionTree<AgentSidebarSession>
+    /** The ids of `pinned`, when the caller already holds them. */
+    pinnedKeys?: ReadonlySet<string>
 }): {pages: SidebarConfig[]; sessions: SidebarConfig} => {
     const sessionsHref = agentPageHref(projectURL, agentId, "sessions")
     const pageRow = (view: AgentPageView, title: string, icon: ReactNode): SidebarConfig => ({
@@ -224,7 +227,6 @@ export const agentSidebarItems = ({
         prefetch: false,
     })
 
-    const pinnedKeys = new Set(pinned.map((session) => session.sessionId))
     const entries: SidebarEntry[] = tree
         ? treeEntries(
               tree.rows.filter((row) => !pinnedKeys.has(row.id)),

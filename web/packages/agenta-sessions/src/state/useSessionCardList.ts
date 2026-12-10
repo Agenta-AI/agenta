@@ -4,11 +4,16 @@ import {type SessionExpansion, type SessionStream} from "@agenta/entities/sessio
 import {useT} from "@agenta/i18n"
 import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
 import {projectIdAtom} from "@agenta/shared/state"
-import {keepPreviousData, useQuery} from "@tanstack/react-query"
+import {useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 
 import {sessionRowVm, type SessionRowVm} from "../row/viewModel"
-import {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "../tree/pinnedSubtree"
+import {
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeRows,
+    readAt,
+    splitPinnedSubtree,
+} from "../tree/pinnedSubtree"
 
 import {pinnedSessionIdsAtom} from "./pins"
 import {
@@ -131,10 +136,7 @@ export const useSessionCardList = ({
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
     const useSubtree = usePins && withPinnedChildren
-    const subtreeQuery = useQuery({
-        ...pinnedSubtreeQueryOptions(projectId, pinnedIds, useSubtree),
-        placeholderData: keepPreviousData,
-    })
+    const subtreeQuery = useQuery(pinnedSubtreeQueryOptions(projectId, pinnedIds, useSubtree))
     // Memoized: `rowsFromPages` mints a new array per call, and an unstable array here would
     // re-derive every row VM (and re-render every memoized row) on every render.
     // Which rules each group applies (pins and waiting rows are exempt from all of them, both
@@ -156,17 +158,32 @@ export const useSessionCardList = ({
         () => (usePins ? sessionGroupRows("pinned", rowsFromPages(pinnedQuery.data?.pages)) : []),
         [usePins, pinnedQuery.data?.pages],
     )
-    // Read against the current pins, so an unpinned session's tree goes back to the list at once.
-    // With an agent, only that agent's pins (the ones this list loaded) carry a tree here: a
-    // child of another agent's pin keeps its place in the list.
-    const subtreeRows = useMemo(() => {
-        if (!useSubtree) return []
-        const roots = agentId ? new Set(pinnedRowsAll.map((row) => row.session_id)) : pinnedSet
-        return pinnedSubtreeRows(subtreeQuery.data ?? [], roots, agentId)
-    }, [useSubtree, subtreeQuery.data, pinnedRowsAll, pinnedSet, agentId])
-    const subtreeSet = useMemo(
-        () => new Set(subtreeRows.map((row) => row.session_id)),
-        [subtreeRows],
+    const listAt = readAt(listQuery)
+    const subtreeAt = readAt(subtreeQuery)
+    // With an agent, only that agent's pins (the ones this list loaded) grow a tree here: a child
+    // of another agent's pin keeps its place in the list.
+    const trees = useMemo(
+        () =>
+            splitPinnedSubtree({
+                listRows,
+                listAt,
+                subtreeRows: useSubtree ? (subtreeQuery.data ?? []) : [],
+                subtreeAt,
+                roots: agentId ? pinnedRowsAll.map((row) => row.session_id) : pinnedIds,
+                pinnedIds: pinnedSet,
+                agentId,
+            }),
+        [
+            listRows,
+            listAt,
+            useSubtree,
+            subtreeQuery.data,
+            subtreeAt,
+            agentId,
+            pinnedRowsAll,
+            pinnedIds,
+            pinnedSet,
+        ],
     )
     const knownById = useMemo(() => {
         const byId = new Map<string, SessionStream>()
@@ -175,28 +192,34 @@ export const useSessionCardList = ({
     }, [pinnedRowsAll, listRows])
 
     const shownLimit = limit + extraRows
-    const {groups, isEmpty, shownCount} = useMemo(() => {
+    const {groups, isEmpty, shownCount, hidden} = useMemo(() => {
         const waitingRows = waitingRowsAll.slice(0, shownLimit)
-        const allPinned = usePins
-            ? [
-                  ...pinnedIds.flatMap((id) => {
-                      const row = knownById.get(id)
-                      return row && !waitingSet.has(id) ? [row] : []
-                  }),
-                  ...subtreeRows.filter((row) => !waitingSet.has(row.session_id)),
-              ]
+        const allPins = usePins
+            ? pinnedIds.flatMap((id) => {
+                  const row = knownById.get(id)
+                  return row && !waitingSet.has(id) ? [row] : []
+              })
             : []
-        const pinnedRows = allPinned.slice(0, Math.max(0, shownLimit - waitingRows.length))
-        const recentRows = listRows
+        const pinsShown = allPins.slice(0, Math.max(0, shownLimit - waitingRows.length))
+        // The rows under a shown pin show with it and never count toward the limit, so the cut
+        // cannot part a child from its parent.
+        const underShown = pinnedSubtreeRows(
+            trees.subtree,
+            new Set(pinsShown.map((row) => row.session_id)),
+        ).filter((row) => !waitingSet.has(row.session_id))
+        const pinnedRows = [...pinsShown, ...underShown]
+        const recentAll = trees.rest
             // Only a card that RENDERS a pinned group may withhold pinned rows from here. Automation
             // runs doesn't, so filtering them out unconditionally made pinning one delete it from view.
             .filter(
                 (row) =>
                     (!withPinned || !pinnedSet.has(row.session_id)) &&
-                    !subtreeSet.has(row.session_id) &&
                     !waitingSet.has(row.session_id),
             )
-            .slice(0, Math.max(0, shownLimit - waitingRows.length - pinnedRows.length))
+        const recentRows = recentAll.slice(
+            0,
+            Math.max(0, shownLimit - waitingRows.length - pinsShown.length),
+        )
 
         const grouped = waitingRows.length > 0 || pinnedRows.length > 0
         const vm = (row: SessionStream) =>
@@ -226,6 +249,14 @@ export const useSessionCardList = ({
             groups: result,
             isEmpty: recentRows.length === 0 && pinnedRows.length === 0 && waitingRows.length === 0,
             shownCount: recentRows.length + pinnedRows.length + waitingRows.length,
+            // Rows loaded but cut, in any group: what "Show more" reveals.
+            hidden:
+                waitingRowsAll.length -
+                waitingRows.length +
+                allPins.length -
+                pinsShown.length +
+                recentAll.length -
+                recentRows.length,
         }
     }, [
         waitingRowsAll,
@@ -233,17 +264,15 @@ export const useSessionCardList = ({
         usePins,
         pinnedIds,
         knownById,
-        subtreeRows,
-        subtreeSet,
+        trees,
         waitingSet,
-        listRows,
         withPinned,
         pinnedSet,
         pendingBySession,
         t,
     ])
 
-    const canShowMore = !isEmpty && (listRows.length > shownCount || Boolean(listQuery.hasNextPage))
+    const canShowMore = !isEmpty && (hidden > 0 || Boolean(listQuery.hasNextPage))
     const {hasNextPage, isFetchingNextPage, fetchNextPage} = listQuery
     const showMore = useCallback(() => {
         setExtraRows((shown) => shown + limit)

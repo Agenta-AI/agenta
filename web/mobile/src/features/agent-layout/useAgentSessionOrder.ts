@@ -7,7 +7,11 @@ import {
     useSessionCardList,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
-import {arrangeSessionTree, sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
+import {
+    arrangeSessionTree,
+    PINNED_SUBTREE_QUERY_KEY,
+    sessionTreeCollapsedAtomFamily,
+} from "@agenta/sessions/tree"
 import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -33,10 +37,10 @@ export const sessionMenuListArgs = (
     withPinnedChildren: childSessions,
 })
 
-/** A failed session-list request of this agent that a mounted list reads now. */
+/** A failed session-list request of this agent, or read below the pins, that a mounted list reads now. */
 const failedListOf = (agentId: string | null) => (query: Query) =>
-    query.queryKey[0] === "session-list" &&
-    query.queryKey.includes(agentId ?? undefined) &&
+    ((query.queryKey[0] === "session-list" && query.queryKey.includes(agentId ?? undefined)) ||
+        query.queryKey[0] === PINNED_SUBTREE_QUERY_KEY) &&
     query.getObserversCount() > 0 &&
     query.state.status === "error"
 

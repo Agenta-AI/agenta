@@ -4,7 +4,7 @@ import {
     renderedSessionTabsAtomFamily,
     sessionTabScope,
 } from "@agenta/sessions/state"
-import {sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
+import {PINNED_SUBTREE_QUERY_KEY, sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
 import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {QueryClient, QueryClientProvider, useQuery} from "@tanstack/react-query"
 import {act, renderHook, waitFor} from "@testing-library/react"
@@ -49,6 +49,24 @@ const setup = (groups: unknown[] = FLAT, sessionId: string | null = null) => {
 }
 
 describe("the agent's session order", () => {
+    it("reports a failed read below the pins as the menu's load error", async () => {
+        const {client, hook} = setup()
+        renderHook(
+            () =>
+                useQuery({
+                    queryKey: [PINNED_SUBTREE_QUERY_KEY, "proj", ["pin"]],
+                    queryFn: () => Promise.reject(new Error("down")),
+                    retry: false,
+                }),
+            {
+                wrapper: ({children}) => (
+                    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+                ),
+            },
+        )
+        await waitFor(() => expect(hook.result.current.failed).toBe(true))
+    })
+
     it("publishes the menu's order where leaving a session reads it, so archive moves to the next one", () => {
         const {store} = setup()
         const order = store.get(renderedSessionTabsAtomFamily(sessionTabScope("agent-1")))

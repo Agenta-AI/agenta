@@ -12,4 +12,10 @@ export {
 } from "./sessionTree"
 export {SESSION_TREE_REPORT_MS, useReportedSessions} from "./useReportedSessions"
 export {sessionTreeCollapsedAtomFamily} from "./collapsed"
-export {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "./pinnedSubtree"
+export {
+    PINNED_SUBTREE_QUERY_KEY,
+    pinnedSubtreeQueryOptions,
+    pinnedSubtreeRows,
+    readAt,
+    splitPinnedSubtree,
+} from "./pinnedSubtree"
