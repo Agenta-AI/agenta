@@ -1,7 +1,8 @@
 {
     "addProviderKey": "此项目中还没有提供商密钥。",
     "attachment": "附件",
-    "connectModelPlaceholder": "连接模型后即可开始对话…",
-    "removeOneToAdd": "请移除一个再添加（最多 {{count}} 个）",
+    "connectModelPlaceholder": "添加提供商密钥即可开始",
+    "removeOneToAdd": "移除一个文件后才能添加新的文件",
+    "setUpModelToSend": "请先设置模型再发送",
     "setUpProviders": "设置提供商"
 }

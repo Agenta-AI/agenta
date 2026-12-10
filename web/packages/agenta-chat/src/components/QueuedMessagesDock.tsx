@@ -20,6 +20,7 @@ import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button} from "@agenta/ui/ui"
 import {
@@ -194,22 +195,28 @@ const Row = ({
             >
                 {/* The row being edited shows only Cancel (queued-editing). */}
                 {sendNow && message.source === "server" && !editing ? (
-                    <Button
-                        size="xs"
-                        variant="ghost"
-                        className="text-muted-foreground"
-                        disabled={editing || sendingThis || sendNowBlocked || !!message.saving}
+                    // The span keeps the "why" tooltip reachable on a held button.
+                    <SimpleTooltip
                         title={
                             !sendingThis && sendNowBlocked
                                 ? t("chat.queuedMessagesDock.sendBlocked")
                                 : undefined
                         }
-                        onClick={() => sendNow(message.id)}
                     >
-                        {sendingThis
-                            ? t("chat.queuedMessagesDock.sending")
-                            : t("chat.queuedMessagesDock.sendNow")}
-                    </Button>
+                        <span className="inline-flex">
+                            <Button
+                                size="xs"
+                                variant="ghost"
+                                className="text-muted-foreground"
+                                disabled={sendingThis || sendNowBlocked || !!message.saving}
+                                onClick={() => sendNow(message.id)}
+                            >
+                                {sendingThis
+                                    ? t("chat.queuedMessagesDock.sending")
+                                    : t("chat.queuedMessagesDock.sendNow")}
+                            </Button>
+                        </span>
+                    </SimpleTooltip>
                 ) : null}
                 {editing ? (
                     <Button
@@ -221,41 +228,46 @@ const Row = ({
                         {t("chat.queuedMessagesDock.cancel")}
                     </Button>
                 ) : onEdit && message.editable !== false ? (
-                    <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("chat.queuedMessagesDock.editQueued")}
-                        disabled={!!message.saving}
-                        className="text-muted-foreground hover:text-foreground"
-                        // A failed edit comes back, not the text it would have replaced.
-                        onClick={() =>
-                            onEdit(
-                                message.unsavedEdit
-                                    ? {
-                                          ...message,
-                                          text: message.unsavedEdit.text,
-                                          fileParts:
-                                              message.unsavedEdit.fileParts ?? message.fileParts,
-                                      }
-                                    : message,
-                            )
-                        }
-                    >
-                        <PencilSimple />
-                    </Button>
+                    <SimpleTooltip title={t("chat.queuedMessagesDock.edit")}>
+                        <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("chat.queuedMessagesDock.editQueued")}
+                            disabled={!!message.saving}
+                            className="text-muted-foreground hover:text-foreground"
+                            // A failed edit comes back, not the text it would have replaced.
+                            onClick={() =>
+                                onEdit(
+                                    message.unsavedEdit
+                                        ? {
+                                              ...message,
+                                              text: message.unsavedEdit.text,
+                                              fileParts:
+                                                  message.unsavedEdit.fileParts ??
+                                                  message.fileParts,
+                                          }
+                                        : message,
+                                )
+                            }
+                        >
+                            <PencilSimple />
+                        </Button>
+                    </SimpleTooltip>
                 ) : null}
                 {/* A local row has started, unless it is a just-sent one marked removable. */}
                 {!editing && (message.removable ?? message.source !== "local") ? (
-                    <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("chat.queuedMessagesDock.removeQueued")}
-                        disabled={!!message.saving}
-                        className="text-muted-foreground hover:text-foreground"
-                        onClick={() => onRemove(message.id)}
-                    >
-                        <Trash />
-                    </Button>
+                    <SimpleTooltip title={t("chat.queuedMessagesDock.remove")}>
+                        <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("chat.queuedMessagesDock.removeQueued")}
+                            disabled={!!message.saving}
+                            className="text-muted-foreground hover:text-foreground"
+                            onClick={() => onRemove(message.id)}
+                        >
+                            <Trash />
+                        </Button>
+                    </SimpleTooltip>
                 ) : null}
             </span>
             {message.error ? (

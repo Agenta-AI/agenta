@@ -252,7 +252,7 @@ describe("useVoiceInput", () => {
 
         expect(result.current.recording).toBe(false)
         expect(result.current.error).toBe(
-            "Microphone blocked. Allow it in your browser’s site settings.",
+            "Microphone blocked. Allow it in the browser’s site settings.",
         )
     })
 
@@ -337,7 +337,7 @@ describe("useVoiceInput", () => {
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
         act(() => FakeRecognition.instances[0].endOnSilence())
         expect(result.current.error).toBe(
-            "Microphone blocked. Allow it in your browser’s site settings.",
+            "Microphone blocked. Allow it in the browser’s site settings.",
         )
     })
 

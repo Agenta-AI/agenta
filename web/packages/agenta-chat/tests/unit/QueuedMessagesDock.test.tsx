@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {renderToStaticMarkup} from "react-dom/server"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+})
 
 import QueuedMessagesDock from "../../src/components/QueuedMessagesDock"
+
+import {stubWindow} from "./components/composer/media"
 
 describe("QueuedMessagesDock", () => {
     it("explains that a held message waits for the open answer", () => {
@@ -72,7 +77,7 @@ it("offers Remove on a just-sent row and edits an unsaved edit, not the saved te
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({id: "input-2", text: "my edit"}))
 })
 
-it("holds Send now while another message is being sent, and marks the one on its way", () => {
+it("holds Send now while another message is being sent, and marks the one on its way", async () => {
     const sendNow = vi.fn()
     render(
         <QueuedMessagesDock
@@ -89,7 +94,13 @@ it("holds Send now while another message is being sent, and marks the one on its
     const waiting = screen.getByRole("button", {name: "Send now"}) as HTMLButtonElement
     expect(sending.disabled).toBe(true)
     expect(waiting.disabled).toBe(true)
-    expect(waiting.title).toBe("Another message is being sent first")
+    // A kit tooltip on the held button says why.
+    expect(waiting.title).toBe("")
+    stubWindow()
+    await act(async () => fireEvent.pointerMove(waiting.parentElement!))
+    expect((await screen.findByRole("tooltip", {}, {timeout: 2_000})).textContent).toBe(
+        "Another message is being sent first",
+    )
 })
 
 it("shows a child update as a read-only notice that names the child session", () => {

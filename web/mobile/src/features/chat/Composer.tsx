@@ -62,6 +62,7 @@ export const Composer = ({
     onRefusedOverDraft,
     disabled = false,
     sendDisabled = false,
+    sendDisabledReason,
     waitingOnUser = false,
     streaming = false,
     stopping = false,
@@ -92,6 +93,8 @@ export const Composer = ({
     disabled?: boolean
     /** Typing stays on and Send is off: the agent's model needs setup. */
     sendDisabled?: boolean
+    /** Why Send is off, for its tooltip. */
+    sendDisabledReason?: string
     waitingOnUser?: boolean
     streaming?: boolean
     stopping?: boolean
@@ -235,15 +238,14 @@ export const Composer = ({
             )}
         >
             <ContentRail>
-                <div ref={dropHostRef} className="relative">
+                {/* Rounded as the shell, so the drop layer keeps its corners. */}
+                <div ref={dropHostRef} className="relative rounded-lg">
                     <AttachmentDropOverlay
                         active={attachments.isDragging}
                         atMax={attachments.atMax}
                         hint={
                             attachments.atMax
-                                ? t("chat.mobileComposer.removeOneToAdd", {
-                                      count: attachments.limits.maxCount,
-                                  })
+                                ? t("chat.mobileComposer.removeOneToAdd")
                                 : describeAccepted(attachments.limits)
                         }
                     />
@@ -273,6 +275,7 @@ export const Composer = ({
                         }
                         disabled={disabled}
                         sendDisabled={sendDisabled}
+                        sendDisabledReason={sendDisabledReason}
                         placeholder={placeholder}
                         agentName={agentName}
                         waitingOnUser={waitingOnUser}

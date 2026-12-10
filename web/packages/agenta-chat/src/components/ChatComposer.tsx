@@ -74,6 +74,8 @@ export interface ChatComposerProps {
     disabled?: boolean
     /** Send and Enter are off while typing stays on (an agent whose model needs setup). */
     sendDisabled?: boolean
+    /** Why Send is off, for its tooltip ("Set up a model to send"). */
+    sendDisabledReason?: string
     hideSendButton?: boolean
     /** The agent this composer talks to: the placeholder reads "Message <agent>". */
     agentName?: string | null
@@ -124,6 +126,7 @@ export const ChatComposer = ({
     maxHeightClassName,
     disabled,
     sendDisabled,
+    sendDisabledReason,
     hideSendButton,
     agentName,
     placeholder,
@@ -178,7 +181,9 @@ export const ChatComposer = ({
         (files.some((file) => file.status === "error") || rejections.length > 0)
     // Send, Enter and Try again wait on the same things and say the same reason.
     const sendHeld = !!sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)
-    const sendHeldReason = fileFailed ? t("chat.chatComposer.removeFailedFile") : uploadBlockReason
+    const sendHeldReason = fileFailed
+        ? t("chat.chatComposer.removeFailedFile")
+        : (uploadBlockReason ?? (sendDisabled ? sendDisabledReason : undefined))
     const fileInputRef = useRef<HTMLInputElement>(null)
     const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -267,15 +272,16 @@ export const ChatComposer = ({
         uploadBlockedReason: uploadBlocked,
     }
 
+    // A quote or an open question says what to type, over the host's own placeholder.
     const resolvedPlaceholder =
-        placeholder ??
-        (quotes.length > 0
+        quotes.length > 0
             ? t("chat.chatComposer.placeholderQuoted")
             : waitingOnUser
               ? t("chat.chatComposer.placeholderWaiting")
-              : agentName
-                ? t("chat.chatComposer.placeholderAgent", {agent: agentName})
-                : t("chat.chatComposer.placeholderDefault"))
+              : (placeholder ??
+                (agentName
+                    ? t("chat.chatComposer.placeholderAgent", {agent: agentName})
+                    : t("chat.chatComposer.placeholderDefault")))
 
     const shownError: ComposerErrorState | null =
         error ??

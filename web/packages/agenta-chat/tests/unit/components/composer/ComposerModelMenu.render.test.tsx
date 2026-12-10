@@ -195,3 +195,13 @@ describe("the model menu's filter and Esc", () => {
         expect(screen.queryByRole("listbox")).toBeNull()
     })
 })
+
+describe("the model menu with no match", () => {
+    it("shows no filter line, only the no-match row", async () => {
+        await openMenu(modelWith())
+        const list = screen.getByRole("listbox")
+        for (const key of ["z", "z", "q"]) await act(async () => fireEvent.keyDown(list, {key}))
+        expect(screen.getByText("No model matches “zzq”")).toBeTruthy()
+        expect(screen.queryByText("clear")).toBeNull()
+    })
+})

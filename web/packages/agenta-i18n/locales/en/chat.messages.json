@@ -20,7 +20,7 @@
     "kindDocuments": "documents",
     "kindImages": "images",
     "kindOther": "other files",
-    "micDenied": "Microphone blocked. Allow it in your browser’s site settings.",
+    "micDenied": "Microphone blocked. Allow it in the browser’s site settings.",
     "noAttachments": "No attachments",
     "noSpeech": "No speech was recognized. Try again or use your keyboard's microphone.",
     "notQueued": "This message is no longer queued.",

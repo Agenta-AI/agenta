@@ -61,7 +61,8 @@ const ComposerAttachments = ({
                     state === "uploading"
                         ? t("chat.chatComposer.uploading", {percent})
                         : state === "failed"
-                          ? typeof f.error === "string"
+                          ? // A retryable failure reads "Upload failed · Retry"; a refusal says why.
+                            !retryable && typeof f.error === "string"
                               ? f.error
                               : t("chat.chatComposer.uploadFailed")
                           : `${fileKindLabel(f.name, type)} · ${formatBytes(file?.size ?? f.size ?? 0)}`

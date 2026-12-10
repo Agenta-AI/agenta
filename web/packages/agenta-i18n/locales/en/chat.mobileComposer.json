@@ -1,7 +1,8 @@
 {
     "addProviderKey": "No provider key in this project yet.",
     "attachment": "Attachment",
-    "connectModelPlaceholder": "Connect a model to start chatting…",
-    "removeOneToAdd": "Remove one to add another ({{count}} max)",
+    "connectModelPlaceholder": "Add a provider key to start",
+    "removeOneToAdd": "Remove a file to add another",
+    "setUpModelToSend": "Set up a model to send",
     "setUpProviders": "Set up providers"
 }
