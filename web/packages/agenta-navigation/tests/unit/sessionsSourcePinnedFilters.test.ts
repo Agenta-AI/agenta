@@ -20,6 +20,8 @@ vi.mock("@agenta/entities/session", () => ({
     querySessionsFlatPage: vi.fn(async () => ({count: 0, sessions: [], windowing: {}})),
     queryInteractions: (...args: unknown[]) => queryInteractions(...args),
     livenessPollInterval: () => false,
+    MAX_SESSION_IDS_PER_QUERY: 500,
+    SESSION_IDLE_POLL_MS: 60_000,
 }))
 
 vi.mock("@agenta/entities/workflow", async () => {
@@ -171,8 +173,14 @@ const serve = async (args: {
     origin?: string
     excludeOrigins?: string[]
     oldest?: string
+    callingSessionIds?: string[]
 }) =>
     DB.filter((row) => !args.sessionIds || args.sessionIds.includes(row.session_id))
+        .filter(
+            (row) =>
+                !args.callingSessionIds ||
+                args.callingSessionIds.includes(row.calling_session?.id ?? ""),
+        )
         .filter((row) => !args.references || args.references.some((ref) => ref.id === row.agent))
         .filter(
             (row) =>

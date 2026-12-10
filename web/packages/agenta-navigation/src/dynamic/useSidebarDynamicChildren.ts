@@ -1,6 +1,6 @@
 import {createElement, useEffect, useMemo, useRef, type ReactElement, type ReactNode} from "react"
 
-import {ArrowRight} from "@phosphor-icons/react"
+import {ArrowClockwise, ArrowRight} from "@phosphor-icons/react"
 import {getDefaultStore, useAtomValue} from "jotai"
 
 import {sidebarReorderActiveAtom} from "../reorder"
@@ -99,6 +99,7 @@ const groupedChildren = (
     refs: SidebarEntityRef[],
     toRow: (ref: SidebarEntityRef, dragZone?: string) => SidebarConfig,
     projectURL: string,
+    retryLabel?: string,
 ): SidebarConfig[] => {
     const rowsByGroup = new Map<string, SidebarEntityRef[]>()
     for (const ref of refs) {
@@ -138,6 +139,28 @@ const groupedChildren = (
         children.push(
             ...capRoots(groupRefs, max).map((ref) => toRow(ref, ref.nested ? undefined : rowZone)),
         )
+        const failed = source.groupError?.groupKey === group.key ? source.groupError : undefined
+        if (failed)
+            children.push(
+                {
+                    key: `${entity.parentKey}-group-${group.key}-error`,
+                    title: getSidebarSourceStatusLabel("error"),
+                    disabled: true,
+                    isDynamic: true,
+                    isPlaceholder: true,
+                },
+                ...(retryLabel
+                    ? [
+                          {
+                              key: `${entity.parentKey}-group-${group.key}-retry`,
+                              title: retryLabel,
+                              icon: createElement(ArrowClockwise, {size: 14}),
+                              isDynamic: true,
+                              onClick: failed.onRetry,
+                          },
+                      ]
+                    : []),
+            )
     }
     return children
 }
@@ -169,6 +192,8 @@ export const resolveChildren = (
     idleFallback?: SidebarConfig[],
     kindIcon?: SidebarKindIcon,
     wrapRow?: SidebarRowWrappers[string],
+    /** The Retry row's text under a heading that failed in part (`groupError`); the host's. */
+    retryLabel?: string,
 ): SidebarConfig[] => {
     const icon = () => entity.icon ?? kindIcon?.(entity.kind)
     const status = source?.status ?? "idle"
@@ -266,7 +291,7 @@ export const resolveChildren = (
 
     const children: SidebarConfig[] =
         entity.getGroupKey && source?.groups?.length
-            ? groupedChildren(entity, source, visibleRefs, toRow, projectURL)
+            ? groupedChildren(entity, source, visibleRefs, toRow, projectURL, retryLabel)
             : // An ungrouped entity arranges its whole list in one zone.
               visibleRefs.map((ref) => toRow(ref, ref.nested ? undefined : entity.dragZone))
 
