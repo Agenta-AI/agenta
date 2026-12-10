@@ -153,3 +153,21 @@ describe("dictation in the composer", () => {
         expect(screen.queryByRole("button", {name: "Dictate"})).toBeNull()
     })
 })
+
+describe("the recorder's level bars", () => {
+    it("loop until the mic level arrives, even with an analyser slot", () => {
+        stubWindow()
+        render(
+            <ComposerRecorder
+                startedAt={Date.now()}
+                analyserRef={{current: null}}
+                compact={false}
+                keyTips={false}
+                onCancel={vi.fn()}
+                onDone={vi.fn()}
+            />,
+        )
+        const bars = document.querySelectorAll("i.ag-level")
+        expect(bars).toHaveLength(28)
+    })
+})
