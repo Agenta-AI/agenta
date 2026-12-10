@@ -110,6 +110,8 @@ export interface ChatComposerProps {
     modelMenuRef?: MutableRefObject<(() => void) | null>
     /** The Builder's agent chip. */
     agent?: ComposerAgent
+    /** A setup notice (model setup, provider gate): the neutral inset banner inside the shell. */
+    notice?: ReactNode
     /** A refused send: the banner inside the composer. The draft stays. */
     error?: ComposerErrorState | null
     /** Suspense fallback while the editor chunk loads. */
@@ -142,6 +144,7 @@ export const ChatComposer = ({
     attachmentsBlocked,
     onViewAttachment,
     header,
+    notice,
     trailing,
     slashCommands,
     model,
@@ -304,6 +307,7 @@ export const ChatComposer = ({
                     retryHeldReason={sendHeldReason}
                 />
             ) : null}
+            {notice}
             {agentShown || header ? (
                 // The design's top row: every chip, wrapped, 8px in from the edge.
                 <div className="flex flex-wrap items-center gap-1 px-2 pt-2">

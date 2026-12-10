@@ -40,7 +40,8 @@ export const ModelSetupBanner = ({revisionId, onSetUp}: ModelSetupBannerProps) =
         <RevealCollapse open={blocked} animate={settledFor === revisionId}>
             <div
                 role="status"
-                className="flex min-h-9 items-center justify-between gap-3 rounded-lg bg-secondary py-1.5 pl-3 pr-1.5"
+                // The inset banner (.rc-info): 4px in from the shell, radius-sm, secondary fill.
+                className="mx-1 mt-1 flex min-h-8 items-center justify-between gap-2 rounded-sm bg-secondary py-1 pl-2 pr-1"
             >
                 <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
                     <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
