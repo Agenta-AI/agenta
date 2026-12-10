@@ -13,10 +13,15 @@ export interface ComposerErrorState {
 export function ComposerError({
     message,
     onRetry,
+    retryHeld = false,
+    retryHeldReason,
     onDismiss,
 }: {
     message: string
     onRetry?: () => void
+    /** Send is held (a failed file, an upload in flight); Try again waits with it. */
+    retryHeld?: boolean
+    retryHeldReason?: string
     onDismiss: () => void
 }) {
     const t = useT(chatChatComposerCatalog)
@@ -31,7 +36,9 @@ export function ComposerError({
                 <button
                     type="button"
                     onClick={onRetry}
-                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring"
+                    disabled={retryHeld}
+                    title={retryHeld ? retryHeldReason : undefined}
+                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
                 >
                     <ArrowClockwise size={12} aria-hidden />
                     {t("chat.chatComposer.tryAgain")}

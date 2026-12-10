@@ -176,6 +176,9 @@ export const ChatComposer = ({
     const fileFailed =
         features.attachments &&
         (files.some((file) => file.status === "error") || rejections.length > 0)
+    // Send, Enter and Try again wait on the same things and say the same reason.
+    const sendHeld = !!sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)
+    const sendHeldReason = fileFailed ? t("chat.chatComposer.removeFailedFile") : uploadBlockReason
     const fileInputRef = useRef<HTMLInputElement>(null)
     const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -218,8 +221,7 @@ export const ChatComposer = ({
     const submitNowRef = useRef<() => boolean>(() => false)
     submitNowRef.current = () => {
         const editor = editorRef.current
-        if (!editor || disabled || sendDisabled) return false
-        if (fileFailed || (files.length > 0 && !attachmentsSettled)) return false
+        if (!editor || disabled || sendHeld) return false
         const markdown = editor.getMarkdown()
         if (!markdown.trim() && files.length === 0 && quotes.length === 0) return false
         if (withQuotes(onSubmit)(markdown) === false) return false
@@ -292,6 +294,8 @@ export const ChatComposer = ({
                     message={shownError.message}
                     onDismiss={shownError.onDismiss}
                     onRetry={shownError.retry ? () => void submitNowRef.current() : undefined}
+                    retryHeld={disabled || sendHeld}
+                    retryHeldReason={sendHeldReason}
                 />
             ) : null}
             {agentShown || header ? (
@@ -408,12 +412,8 @@ export const ChatComposer = ({
                     }
                     // A quote carries a reply on its own, so Send and Enter send it with no text.
                     sendForceEnabled={files.length > 0 || quotes.length > 0}
-                    sendDisabled={
-                        sendDisabled || fileFailed || (files.length > 0 && !attachmentsSettled)
-                    }
-                    sendDisabledReason={
-                        fileFailed ? t("chat.chatComposer.removeFailedFile") : uploadBlockReason
-                    }
+                    sendDisabled={sendHeld}
+                    sendDisabledReason={sendHeldReason}
                     sending={sending}
                     streaming={streaming}
                     stopping={stopping}

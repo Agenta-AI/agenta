@@ -253,9 +253,12 @@ export function useVoiceInput(lang?: string | null): VoiceInput {
         wantRef.current = false
         clearRelaunch()
         setRecording(false)
+        // A cancel is not a silence: no "No speech was recognized" after it.
+        heardSpeechRef.current = false
         const rec = recRef.current
         if (!rec) return finishSession()
         rec.onresult = null
+        rec.onspeechstart = null
         rec.abort()
     }, [clearRelaunch, finishSession])
 

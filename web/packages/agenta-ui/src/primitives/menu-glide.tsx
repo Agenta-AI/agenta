@@ -39,6 +39,7 @@ export function MenuGlide() {
 
         // The pointer leaving clears the highlight; the fill rests on the last active row.
         let lastActive: HTMLElement | null = null
+        const observed = new WeakSet<HTMLElement>()
 
         const place = () => {
             const active = list.querySelector<HTMLElement>(ACTIVE_ROW)
@@ -55,7 +56,11 @@ export function MenuGlide() {
                 shown = false
                 return
             }
-            resize?.observe(row)
+            // Once per row: an observer that reports on observe() would call back into place().
+            if (!observed.has(row)) {
+                observed.add(row)
+                resize?.observe(row)
+            }
             const at = boxIn(row, list)
             const geometry = {
                 left: `${at.left}px`,
