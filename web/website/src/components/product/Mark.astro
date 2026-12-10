@@ -9,6 +9,7 @@ import {
   TelegramLogo,
   WhatsAppLogo,
 } from "../hero-app/logos.jsx";
+import { AzureIcon, BedrockIcon, VertexIcon } from "../hero-app/llmIcons.jsx";
 
 type Name =
   | "slack"
@@ -18,18 +19,33 @@ type Name =
   | "discord"
   | "claude"
   | "chatgpt"
+  | "anthropic"
   | "ollama"
   | "docker"
   | "agenta"
   | "pi"
   | "github"
+  | "gitlab"
+  | "gmail"
   | "notion"
   | "hubspot"
+  | "salesforce"
+  | "stripe"
+  | "linear"
+  | "jira"
+  | "intercom"
+  | "zendesk"
+  | "airtable"
+  | "asana"
+  | "postgresql"
   | "calendar"
   | "grok"
   | "confluence"
   | "drive"
   | "gemini"
+  | "bedrock"
+  | "azure"
+  | "vertex"
   | "daytona"
   | "kubernetes";
 
@@ -41,6 +57,7 @@ const { name, size = 14 } = Astro.props;
 
 const masks: Partial<Record<Name, string>> = {
   chatgpt: "/logos/tools/openai.svg",
+  anthropic: "/logos/tools/anthropic.svg",
   ollama: "/logos/tools/ollama.svg",
   docker: "/logos/tools/docker.svg",
   agenta: "/logos/Agenta-symbol-dark.svg",
@@ -50,11 +67,30 @@ const masks: Partial<Record<Name, string>> = {
   gemini: "/logos/tools/gemini.svg",
   daytona: "/logos/tools/daytona.svg",
   kubernetes: "/logos/tools/kubernetes.svg",
+  stripe: "/logos/tools/stripe.svg",
+  airtable: "/logos/tools/airtable.svg",
+  asana: "/logos/tools/asana.svg",
+  postgresql: "/logos/tools/postgresql.svg",
+};
+// Brand tint for monochrome tool marks when drawn on light cards.
+const maskColors: Partial<Record<Name, string>> = {
+  stripe: "#635BFF",
+  airtable: "#18BFFF",
+  asana: "#F06A6A",
+  postgresql: "#336791",
+  gemini: "#4285F4",
 };
 // Full-colour app marks, drawn as they are.
 const images: Partial<Record<Name, string>> = {
+  gmail: "/logos/apps/gmail.svg",
   notion: "/logos/apps/notion.svg",
   hubspot: "/logos/apps/hubspot.svg",
+  salesforce: "/logos/apps/salesforce.svg",
+  linear: "/logos/apps/linear.svg",
+  jira: "/logos/apps/jira.svg",
+  gitlab: "/logos/apps/gitlab.svg",
+  intercom: "/logos/apps/intercom.svg",
+  zendesk: "/logos/apps/zendesk.svg",
   calendar: "/logos/apps/googlecalendar.svg",
   confluence: "/logos/apps/confluence.svg",
   drive: "/logos/apps/googledrive.svg",
@@ -68,6 +104,9 @@ const claude = "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893
 {name === "whatsapp" && <WhatsAppLogo size={size} />}
 {name === "telegram" && <TelegramLogo size={size} />}
 {name === "discord" && <DiscordLogo size={size} />}
+{name === "bedrock" && <BedrockIcon width={size} height={size} />}
+{name === "azure" && <AzureIcon width={size} height={size} />}
+{name === "vertex" && <VertexIcon width={size} height={size} />}
 {
   name === "claude" && (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
@@ -80,7 +119,7 @@ const claude = "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893
     <i
       class="pp-mask"
       aria-hidden="true"
-      style={`width:${size}px;height:${size}px;--pp-mask:url(${masks[name]})`}
+      style={`width:${size}px;height:${size}px;--pp-mask:url(${masks[name]})${maskColors[name] ? `;color:${maskColors[name]}` : ""}`}
     />
   )
 }

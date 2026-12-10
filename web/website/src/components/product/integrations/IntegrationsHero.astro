@@ -1,0 +1,80 @@
+---
+// S0 Hero: ProductHero with a centered symmetrical hub connecting models & plans,
+// 1,000+ apps, and the MCP gateway through Agenta to working agents.
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+import { DOCS, START_FREE } from "../../../lib/productIntegrations";
+---
+
+<ProductHero
+  badge="Integrations"
+  title="Connect your agents to every app, system, and model."
+  subtitle="Run agents on your Claude or ChatGPT plan, AWS Bedrock, Azure, or self-hosted models. Connect 1,000+ apps and custom MCP servers."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={DOCS} external>Read the docs</Button>
+  </Fragment>
+
+  <div
+    slot="demo"
+    class="fg pi-hub-wrap"
+    role="img"
+    aria-label="Agenta connects models and AI subscriptions, 1,000+ apps, and custom MCP servers to your agents."
+  >
+    <div class="pi-hub">
+      <div class="pi-hub-col">
+        <div class="pi-hub-node">
+          <div><b>Models &amp; plans</b><span class="fg-lbl">Claude, ChatGPT, cloud</span></div>
+          <div class="pi-hub-icons">
+            <span class="pi-mini-ic"><Mark name="claude" size={15} /></span>
+            <span class="pi-mini-ic"><Mark name="chatgpt" size={15} /></span>
+            <span class="pi-mini-ic"><Mark name="bedrock" size={15} /></span>
+          </div>
+        </div>
+        <div class="pi-hub-node">
+          <div><b>1,000+ apps</b><span class="fg-lbl">OAuth or API key</span></div>
+          <div class="pi-hub-icons">
+            <span class="pi-mini-ic"><Mark name="gmail" size={15} /></span>
+            <span class="pi-mini-ic"><Mark name="slack" size={15} /></span>
+            <span class="pi-mini-ic"><Mark name="hubspot" size={15} /></span>
+          </div>
+        </div>
+        <div class="pi-hub-node">
+          <div><b>MCP gateway</b><span class="fg-lbl">Internal APIs &amp; ERPs</span></div>
+          <div class="pi-hub-icons">
+            <span class="pi-mini-ic" set:html={icon("mcp", 15)} />
+            <span class="pi-mini-ic"><Mark name="postgresql" size={15} /></span>
+            <span class="pi-mini-ic"><Mark name="github" size={15} /></span>
+          </div>
+        </div>
+      </div>
+
+      <Fragment set:html={'<svg class="pi-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 16.67 C55 16.67 45 50 100 50 M0 50 H100 M0 83.33 C55 83.33 45 50 100 50"></path></svg>'} />
+
+      <div class="pi-hub-core">
+        <span class="pi-core-box"><Mark name="agenta" size={34} /></span>
+        <b>Agenta</b>
+      </div>
+
+      <Fragment set:html={'<svg class="pi-fan" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50 C55 50 45 16.67 100 16.67 M0 50 H100 M0 50 C55 50 45 83.33 100 83.33"></path></svg>'} />
+
+      <div class="pi-hub-col">
+        <div class="pi-hub-node">
+          <div><b>Order to cash</b><span class="fg-lbl">Internal ERP &amp; Stripe</span></div>
+          <span class="fg-pill">ChatGPT plan</span>
+        </div>
+        <div class="pi-hub-node">
+          <div><b>Support triage</b><span class="fg-lbl">Intercom &amp; Billing MCP</span></div>
+          <span class="fg-pill">Fast model</span>
+        </div>
+        <div class="pi-hub-node">
+          <div><b>Sales research</b><span class="fg-lbl">HubSpot &amp; Gmail</span></div>
+          <span class="fg-pill ink">AWS Bedrock</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</ProductHero>
