@@ -138,6 +138,8 @@ function useSheetDrag(
         }
         const onUp = () => {
             if (!start || !sheet) return
+            // A frame queued by the last move would repaint the drag after the settle.
+            cancelAnimationFrame(frame)
             const dy = last.y - start.y
             const speed = dy / Math.max(1, last.t - start.t)
             start = null

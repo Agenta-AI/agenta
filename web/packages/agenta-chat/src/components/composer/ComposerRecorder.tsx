@@ -51,6 +51,8 @@ export function ComposerRecorder({
                 event.preventDefault()
                 onCancel()
             } else if (event.key === "Enter") {
+                // A focused button (Cancel, Done) acts on its own Enter.
+                if ((event.target as HTMLElement | null)?.closest?.("button")) return
                 event.preventDefault()
                 onDone()
             }

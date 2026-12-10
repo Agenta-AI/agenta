@@ -85,6 +85,8 @@ export interface VoiceInput {
      * second editor session over a recogniser that never restarted. */
     start: () => boolean
     stop: () => void
+    /** Ends now and drops the trailing result. */
+    abort: () => void
     reset: () => void
 }
 
@@ -245,6 +247,18 @@ export function useVoiceInput(lang?: string | null): VoiceInput {
         else finishSession()
     }, [clearRelaunch, finishSession])
 
+    // Cancel: end now and drop the trailing result, so it cannot land in the next session.
+    const abort = useCallback(() => {
+        if (!wantRef.current) return
+        wantRef.current = false
+        clearRelaunch()
+        setRecording(false)
+        const rec = recRef.current
+        if (!rec) return finishSession()
+        rec.onresult = null
+        rec.abort()
+    }, [clearRelaunch, finishSession])
+
     useEffect(
         () => () => {
             wantRef.current = false
@@ -263,6 +277,7 @@ export function useVoiceInput(lang?: string | null): VoiceInput {
         error,
         start,
         stop,
+        abort,
         reset,
     }
 }

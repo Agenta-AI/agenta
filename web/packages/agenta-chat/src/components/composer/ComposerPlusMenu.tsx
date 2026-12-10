@@ -1,4 +1,11 @@
-import {Fragment, useRef, useState, type ReactNode, type RefObject} from "react"
+import {
+    Fragment,
+    useRef,
+    useState,
+    type KeyboardEvent as ReactKeyboardEvent,
+    type ReactNode,
+    type RefObject,
+} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
@@ -21,6 +28,25 @@ import {
 import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
 
 import {returnFocusTo} from "./ComposerPopover"
+
+/** Arrow keys, Home and End move between the sheet's enabled rows, as in the desktop menu. */
+function moveRowFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
+    const keys = ["ArrowDown", "ArrowUp", "Home", "End"]
+    if (!keys.includes(event.key)) return
+    const rows = Array.from(
+        event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+    )
+    if (rows.length === 0) return
+    event.preventDefault()
+    const at = rows.indexOf(document.activeElement as HTMLButtonElement)
+    const next =
+        event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? rows.length - 1
+              : (at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
+    rows[at === -1 && event.key === "ArrowUp" ? rows.length - 1 : next]?.focus()
+}
 
 export interface ComposerPlusActions {
     /** Upload files / Add a folder; omitted when attachments are off. */
@@ -105,7 +131,7 @@ export function ComposerPlusMenu({
             key: "folder",
             icon: <Folder size={14} />,
             label: t("chat.chatComposer.addFolder"),
-            description: t("chat.chatComposer.addFolderHint"),
+            description: actions.uploadBlockedReason ?? t("chat.chatComposer.addFolderHint"),
             disabled: !!actions.uploadBlockedReason,
             onSelect: actions.onAddFolder,
         })
@@ -191,6 +217,7 @@ export function ComposerPlusMenu({
                         role="menu"
                         aria-label={t("chat.chatComposer.add")}
                         className="relative flex flex-col gap-1 p-1"
+                        onKeyDown={moveRowFocus}
                     >
                         <MenuGlide />
                         {groups.map((group, index) => (

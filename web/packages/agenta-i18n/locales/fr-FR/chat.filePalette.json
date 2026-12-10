@@ -1,6 +1,9 @@
 {
     "files": "Fichiers",
-    "folderItems": "Dossier · {{count}} éléments",
+    "folder": "Dossier",
+    "folderItems_many": "Dossier · {{count}} éléments",
+    "folderItems_one": "Dossier · {{count}} élément",
+    "folderItems_other": "Dossier · {{count}} éléments",
     "insert": "insérer",
     "noFiles": "Aucun fichier dans ce volume pour l’instant",
     "noMatch": "Aucun fichier ni dossier ne correspond à « {{query}} »",

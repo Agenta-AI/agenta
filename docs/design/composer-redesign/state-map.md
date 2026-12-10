@@ -16,7 +16,7 @@ data that put the composer in it.
 | `ChatComposer` | `agenta-chat/src/components/ChatComposer.tsx` | Shell, focus ring, bar order (`+` · model · mic · send), feature switches, error banner, dictation takeover |
 | `ComposerFeatures` | `agenta-chat/src/components/composer/features.ts` | The typed switch set and its defaults |
 | `ComposerPlusMenu` | `agenta-chat/src/components/composer/ComposerPlusMenu.tsx` | The `+` menu (kit `DropdownMenu`, sheet below 640px) |
-| `ComposerModelMenu` | `agenta-chat/src/components/composer/ComposerModelMenu.tsx` | Model button + menu (search, provider groups, Add a model provider). Moved from `web/mobile/src/features/chat/ComposerModel*` |
+| `ComposerModelMenu` | `agenta-chat/src/components/composer/ComposerModelMenu.tsx` | Model button + menu (type to filter with a "Filtering:" line, provider groups, Add a model provider). Moved from `web/mobile/src/features/chat/ComposerModel*` |
 | `ComposerAgentChip` | `agenta-chat/src/components/composer/ComposerAgentChip.tsx` | Builder agent chip: empty, chosen, tile hover × |
 | `PalettePanel` | `agenta-editor/src/rich-chat-input/plugins/PalettePanel.tsx` | THE list component: `/`, `@`, the Builder `/`, and the agent list from the chip |
 | `MentionChipNode` | `agenta-editor/src/rich-chat-input/nodes/MentionChipNode.tsx` | File, folder and skill chips inside the draft |
@@ -77,7 +77,7 @@ rendered hidden.
 | 10 | `mention-query` | States · @ | `PalettePanel` | query: one Files group | none |
 | 11 | `pills` | States · @ | `MentionChipNode` | file and skill chips in the draft (20px, secondary, 12px icon); Backspace after a chip removes it | chip pop |
 | 12 | `sent` | States · @ | transcript user message | the sent message keeps the chips | fade + rise 4px base |
-| 13 | `model` | States · Model | `ComposerModelMenu` | model button clicked; search, provider groups, check on current, divider, Add a model provider | unfold base; caret 180° fast |
+| 13 | `model` | States · Model | `ComposerModelMenu` | model button clicked; typing filters the list (a "Filtering:" line, no search box), provider groups, check on current, divider, Add a model provider | unfold base; caret 180° fast |
 | 14 | `dictating` | States2 · Dictation | `ComposerRecorder` | mic clicked or `Ctrl Option`; red dot, timer, 28 bars from the mic level, muted settling words, Cancel (esc), Done (↵) | recorder fade + rise 4px base; dot 1.5s pulse |
 | 15 | `uploading` | States2 · Files | `ComposerAttachments` | file `status: uploading`; card fill = %, 1px leading edge; Mark spins circle-notch; "Uploading · 62%" | fill width base per step; spin 0.8s linear |
 | 16 | `uploaded` | States2 · Files | `ComposerAttachments` | `status: done`; meta "PDF · 2.4 MB"; Mark hover/focus → × (remove) | fill fades base; icon pop base; image blur 6px→0 slow; × fast |
@@ -102,7 +102,7 @@ Run states that the boards keep from today and that stay in the same composer: `
 | M2 | `plus` | `ComposerPlusMenu` → `MenuSheet` | bottom sheet; 24% ink scrim; handle 36×4 at 16% ink; drag down closes; no key hints |
 | M3 | `slash` | `PalettePanel` | stays inline above the field; no footer; about 4½ rows; rows keep two lines; 4px between rows |
 | M4 | `mention` | `PalettePanel` | as M3, files and folders only |
-| M5 | `model` | `ComposerModelMenu` → sheet | search, groups, Add a model provider |
+| M5 | `model` | `ComposerModelMenu` → sheet | type to filter (no search box), groups, Add a model provider |
 | M6 | `dictating` | `ComposerRecorder` | wave 84px |
 | M7 | `uploaded` | `ComposerAttachments` | cards scroll sideways, never wrap; trailing 20px × |
 | M8 | `error` | `ComposerError` | same banner |

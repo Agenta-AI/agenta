@@ -4,13 +4,21 @@ import {ArrowClockwise, WarningCircle, X} from "@phosphor-icons/react"
 
 export interface ComposerErrorState {
     message: string
-    /** Send the kept draft again. Omitted where there is nothing to retry (a denied microphone). */
-    onRetry?: () => void
+    /** Offer Try again, which sends the kept draft through the composer's own Send. */
+    retry?: boolean
     onDismiss: () => void
 }
 
 /** The banner inside the composer: a refused send or a denied microphone. The draft stays. */
-export function ComposerError({message, onRetry, onDismiss}: ComposerErrorState) {
+export function ComposerError({
+    message,
+    onRetry,
+    onDismiss,
+}: {
+    message: string
+    onRetry?: () => void
+    onDismiss: () => void
+}) {
     const t = useT(chatChatComposerCatalog)
     return (
         <div

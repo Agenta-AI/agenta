@@ -36,8 +36,13 @@ export function useComposerDictation({
 
     const cancel = useCallback(() => {
         inputRef.current?.cancelDictation()
-        voice.stop()
-    }, [inputRef, voice.stop])
+        voice.abort()
+    }, [inputRef, voice.abort])
+
+    // A host that turns dictation off mid-capture ends it, keeping the words.
+    useEffect(() => {
+        if (!enabled) done()
+    }, [enabled, done])
 
     // Unguarded: the last final result can land in the same commit that ends the session.
     useEffect(() => {

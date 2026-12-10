@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import {createRef} from "react"
+
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
@@ -53,17 +56,24 @@ describe("a failed attachment", () => {
         const failed = withRejection([
             {name: "app.dmg", reason: "This file is too large to upload."},
         ])
-        const view = render(<ChatComposer onSubmit={onSubmit} attachments={failed} />)
+        const inputRef = createRef<RichChatInputHandle>()
+        const view = render(
+            <ChatComposer onSubmit={onSubmit} attachments={failed} inputRef={inputRef} />,
+        )
         const field = await screen.findByRole("textbox", {}, {timeout: 5_000})
         const shell = () => view.container.querySelector(".ag-composer-shell")
         const send = () => screen.getByRole("button", {name: "Send"}) as HTMLButtonElement
 
+        // A real draft, so only the failed file can be what holds the send.
+        await act(async () => {
+            inputRef.current?.focus()
+            inputRef.current?.insertText("hello")
+        })
+        expect(inputRef.current?.getMarkdown().trim()).toBe("hello")
         expect(shell()?.getAttribute("data-error")).toBe("true")
         expect(send().disabled).toBe(true)
         await act(async () => fireEvent.focus(send().parentElement as HTMLElement))
         await act(async () => {
-            field.focus()
-            document.execCommand?.("insertText", false, "hello")
             field.dispatchEvent(
                 new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}),
             )
@@ -73,8 +83,49 @@ describe("a failed attachment", () => {
             0,
         )
 
-        view.rerender(<ChatComposer onSubmit={onSubmit} attachments={withRejection([])} />)
+        view.rerender(
+            <ChatComposer
+                onSubmit={onSubmit}
+                attachments={withRejection([])}
+                inputRef={inputRef}
+            />,
+        )
         expect(shell()?.getAttribute("data-error")).toBeNull()
         expect(screen.queryByText("Remove the file that failed to send")).toBeNull()
+        expect(send().disabled).toBe(false)
+    })
+})
+
+describe("Try again on a refused send", () => {
+    const refused = (rejections: {name: string; reason: string}[], onSubmit = vi.fn()) => {
+        const inputRef = createRef<RichChatInputHandle>()
+        render(
+            <ChatComposer
+                onSubmit={onSubmit}
+                attachments={withRejection(rejections)}
+                inputRef={inputRef}
+                error={{message: "Not sent.", retry: true, onDismiss: vi.fn()}}
+            />,
+        )
+        return {inputRef, onSubmit}
+    }
+
+    it("sends the kept draft through the composer's Send and clears the field", async () => {
+        stubWindow()
+        const {inputRef, onSubmit} = refused([])
+        await screen.findByRole("textbox", {}, {timeout: 5_000})
+        await act(async () => inputRef.current?.insertText("kept draft"))
+        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Try again"})))
+        expect(onSubmit).toHaveBeenCalledWith("kept draft")
+        expect(inputRef.current?.getMarkdown().trim()).toBe("")
+    })
+
+    it("holds while a file failed, as Send does", async () => {
+        stubWindow()
+        const {inputRef, onSubmit} = refused([{name: "app.dmg", reason: "Too large"}])
+        await screen.findByRole("textbox", {}, {timeout: 5_000})
+        await act(async () => inputRef.current?.insertText("kept draft"))
+        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Try again"})))
+        expect(onSubmit).not.toHaveBeenCalled()
     })
 })

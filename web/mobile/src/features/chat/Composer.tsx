@@ -201,11 +201,6 @@ export const Composer = ({
         }
     }
 
-    const retry = () => {
-        const text = richInputRef.current?.getMarkdown() ?? ""
-        if (text.trim() || attachments.files.length) void submit(text)
-    }
-
     // A drop anywhere on the canvas lands in the composer; the overlay paints over the composer.
     const attachmentsBlocked = () => disabled
     const dropHostRef = useRef<HTMLDivElement>(null)
@@ -273,7 +268,7 @@ export const Composer = ({
                         modelMenuRef={modelMenuRef}
                         error={
                             errorMessage
-                                ? {message: errorMessage, onRetry: retry, onDismiss: dismissError}
+                                ? {message: errorMessage, retry: true, onDismiss: dismissError}
                                 : null
                         }
                         disabled={disabled}

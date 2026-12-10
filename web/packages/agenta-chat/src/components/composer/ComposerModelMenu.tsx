@@ -70,7 +70,8 @@ export function ComposerModelMenu({
                     return {
                         key: rowKey(option),
                         label: option.label,
-                        meta: option.hint,
+                        // The harness tag tells apart one model offered by two harnesses.
+                        meta: [option.hint, option.tag].filter(Boolean).join(" · ") || undefined,
                         description: option.tagline ?? noDescription,
                         detail: option.description,
                         icon: Logo ? <Logo className="size-3.5" /> : null,

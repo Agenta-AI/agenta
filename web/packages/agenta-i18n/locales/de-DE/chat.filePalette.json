@@ -1,6 +1,8 @@
 {
     "files": "Dateien",
-    "folderItems": "Ordner · {{count}} Elemente",
+    "folder": "Ordner",
+    "folderItems_one": "Ordner · {{count}} Element",
+    "folderItems_other": "Ordner · {{count}} Elemente",
     "insert": "einfügen",
     "noFiles": "In diesem Volume gibt es noch keine Dateien",
     "noMatch": "Keine Datei und kein Ordner passt zu „{{query}}“",

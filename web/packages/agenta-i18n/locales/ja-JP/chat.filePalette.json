@@ -1,6 +1,7 @@
 {
     "files": "ファイル",
-    "folderItems": "フォルダー · {{count}} 項目",
+    "folder": "フォルダー",
+    "folderItems_other": "フォルダー · {{count}} 項目",
     "insert": "挿入",
     "noFiles": "このボリュームにはまだファイルがありません",
     "noMatch": "「{{query}}」に一致するファイルまたはフォルダーはありません",

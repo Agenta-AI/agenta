@@ -66,6 +66,25 @@ describe("the recorder", () => {
         expect(onDone).toHaveBeenCalledTimes(1)
     })
 
+    it("lets Enter on a focused button act as that button", () => {
+        stubWindow()
+        const onCancel = vi.fn()
+        const onDone = vi.fn()
+        render(
+            <ComposerRecorder
+                startedAt={Date.now()}
+                compact={false}
+                keyTips={false}
+                onCancel={onCancel}
+                onDone={onDone}
+            />,
+        )
+        const cancel = screen.getByRole("button", {name: /Cancel/})
+        cancel.focus()
+        fireEvent.keyDown(cancel, {key: "Enter"})
+        expect(onDone).not.toHaveBeenCalled()
+    })
+
     it("leaves Esc and Enter to a dialog opened over it", () => {
         stubWindow()
         const onCancel = vi.fn()

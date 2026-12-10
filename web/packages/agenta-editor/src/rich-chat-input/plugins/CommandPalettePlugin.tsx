@@ -355,6 +355,11 @@ export function CommandPalettePlugin({
         else root.removeAttribute("aria-controls")
         if (open && activeItem) root.setAttribute("aria-activedescendant", optionId(activeIndex))
         else root.removeAttribute("aria-activedescendant")
+        return () => {
+            root.removeAttribute("aria-expanded")
+            root.removeAttribute("aria-controls")
+            root.removeAttribute("aria-activedescendant")
+        }
     }, [activeIndex, activeItem, editor, listId, open, optionId])
 
     if (!open || !active) return null

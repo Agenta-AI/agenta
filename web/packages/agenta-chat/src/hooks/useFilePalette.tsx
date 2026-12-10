@@ -75,7 +75,9 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
                 key: `${keyPrefix}:${row.path}`,
                 label: row.isFolder ? `${row.name}/` : row.name,
                 description: row.isFolder
-                    ? t("chat.filePalette.folderItems", {count: row.itemCount ?? 0})
+                    ? row.itemCount === undefined
+                        ? t("chat.filePalette.folder")
+                        : t("chat.filePalette.folderItems", {count: row.itemCount})
                     : [where, row.size !== undefined ? humanSize(row.size) : ""]
                           .filter(Boolean)
                           .join(" · "),
