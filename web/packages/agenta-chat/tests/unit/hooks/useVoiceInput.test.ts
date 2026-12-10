@@ -105,6 +105,15 @@ afterEach(() => {
 })
 
 describe("useVoiceInput", () => {
+    it("shows no 'no speech' error after a cancel that came before any words", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        act(() => live()[0].onspeechstart?.())
+        act(() => result.current.abort())
+        expect(result.current.active).toBe(false)
+        expect(result.current.error).toBeNull()
+    })
+
     it("drops a cancelled session's trailing result instead of starting the next one with it", () => {
         const {result} = renderHook(() => useVoiceInput())
         act(() => result.current.start())

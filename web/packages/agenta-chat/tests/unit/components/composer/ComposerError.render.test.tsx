@@ -120,12 +120,15 @@ describe("Try again on a refused send", () => {
         expect(inputRef.current?.getMarkdown().trim()).toBe("")
     })
 
-    it("holds while a file failed, as Send does", async () => {
+    it("holds while a file failed, as Send does, and says why", async () => {
         stubWindow()
         const {inputRef, onSubmit} = refused([{name: "app.dmg", reason: "Too large"}])
         await screen.findByRole("textbox", {}, {timeout: 5_000})
         await act(async () => inputRef.current?.insertText("kept draft"))
-        await act(async () => fireEvent.click(screen.getByRole("button", {name: "Try again"})))
+        const retry = screen.getByRole("button", {name: "Try again"}) as HTMLButtonElement
+        expect(retry.disabled).toBe(true)
+        expect(retry.title).toBe("Remove the file that failed to send")
+        await act(async () => fireEvent.click(retry))
         expect(onSubmit).not.toHaveBeenCalled()
     })
 })
