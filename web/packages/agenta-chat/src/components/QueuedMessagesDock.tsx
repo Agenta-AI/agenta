@@ -155,8 +155,9 @@ const Row = ({
         <div
             data-glide-active={active || undefined}
             onMouseMove={touch || active ? undefined : onHover}
-            className={`ag-menu-row group relative flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
-                editing ? "bg-secondary" : touch ? "" : "hover:bg-accent"
+            // No hover fill of its own: the list's one gliding fill is the hover (as the menus).
+            className={`ag-menu-row group relative flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 ${
+                editing ? "bg-secondary" : ""
             }`}
         >
             {childUpdate ? (
