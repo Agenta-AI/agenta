@@ -40,7 +40,7 @@ export function MenuSheet({
                 <SheetPrimitive.Overlay
                     ref={scrimRef}
                     data-slot="menu-sheet-scrim"
-                    className="ag-menu-sheet-scrim fixed inset-0 z-40 bg-scrim-menu"
+                    className="ag-menu-sheet-scrim fixed inset-0 z-40 bg-overlay/60"
                 />
                 <SheetPrimitive.Content
                     ref={sheetRef}

@@ -34,7 +34,8 @@ export function MenuGlide() {
         if (!glide || !list) return
         list.classList.add("ag-glide-list")
         let shown = false
-        const resize = new ResizeObserver(() => place())
+        const resize =
+            typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => place())
 
         // The pointer leaving clears the highlight; the fill rests on the last active row.
         let lastActive: HTMLElement | null = null
@@ -54,7 +55,7 @@ export function MenuGlide() {
                 shown = false
                 return
             }
-            resize.observe(row)
+            resize?.observe(row)
             const at = boxIn(row, list)
             const geometry = {
                 left: `${at.left}px`,
@@ -80,11 +81,11 @@ export function MenuGlide() {
             attributes: true,
             attributeFilter: WATCHED,
         })
-        resize.observe(list)
+        resize?.observe(list)
         place()
         return () => {
             observer.disconnect()
-            resize.disconnect()
+            resize?.disconnect()
             list.classList.remove("ag-glide-list")
         }
     }, [])
