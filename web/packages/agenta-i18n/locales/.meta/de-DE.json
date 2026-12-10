@@ -1599,6 +1599,9 @@
         "dismiss": "5880072b27d4",
         "enterSends": "512e3d312ddc",
         "files": "abc7e9892806",
+        "folder": "74ccd4330384",
+        "folderItems_one": "98a7962f8199",
+        "folderItems_other": "0ab0db79757e",
         "items": "34d726f8f741",
         "listing": "06e2305bf692",
         "navigate": "d0cda6559bb3",
@@ -1606,12 +1609,12 @@
         "noMatch": "98e14d60fe4d",
         "open": "2348f9987442",
         "openFolder": "d234c939dc93",
+        "recent": "690dbe9dc099",
         "reference": "52367a6622b1",
         "referenceFolder": "477c0f310e21",
         "searchingInside": "2520afd02062",
         "send": "27ce1d1bf427",
-        "session": "6959b4159575",
-        "recent": "690dbe9dc099"
+        "session": "6959b4159575"
     },
     "chat.mcpServerNotice": {
         "didNotConnect": "d291b5ff40f9",

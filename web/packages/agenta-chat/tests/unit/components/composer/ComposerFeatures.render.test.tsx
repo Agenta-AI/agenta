@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import {cleanup, render, screen} from "@testing-library/react"
+import {createRef} from "react"
+
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {act, cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {DEFAULT_ATTACHMENT_LIMITS} from "../../../../src/assets/attachmentRules"
@@ -51,6 +54,41 @@ describe("the composer's feature switches", () => {
         ).toBeTruthy()
         expect(screen.getByRole("button", {name: /^Model: Sonnet 5\.5/})).toBeTruthy()
     })
+
+    it("drop /model from the / list when the model menu is off", async () => {
+        stubWindow()
+        const inputRef = createRef<RichChatInputHandle>()
+        const commands = [
+            {
+                key: "commands",
+                title: "Commands",
+                items: [
+                    {key: "model", label: "/model", kind: "action" as const, onSelect: vi.fn()},
+                    {key: "new", label: "/new", kind: "action" as const, onSelect: vi.fn()},
+                ],
+            },
+        ]
+        render(
+            <ChatComposer
+                onSubmit={vi.fn()}
+                attachments={attachments}
+                model={model}
+                inputRef={inputRef}
+                slashCommands={commands}
+                features={{modelPicker: false}}
+            />,
+        )
+        await screen.findByRole("combobox", {}, {timeout: 5_000})
+        await act(async () => {
+            inputRef.current?.focus()
+            inputRef.current?.insertText("/")
+        })
+        const options = (await screen.findAllByRole("option", {}, {timeout: 5_000})).map(
+            (o) => o.textContent,
+        )
+        expect(options.some((text) => text?.includes("/new"))).toBe(true)
+        expect(options.some((text) => text?.includes("/model"))).toBe(false)
+    }, 15_000)
 
     it("remove the control of each feature that is off", async () => {
         stubWindow()

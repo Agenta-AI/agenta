@@ -67,6 +67,24 @@ describe("the + menu", () => {
         const upload = screen.getByRole("menuitem", {name: /Upload files/})
         expect((upload as HTMLButtonElement).disabled).toBe(true)
         expect(upload.textContent).toContain("Uploads are off for this agent")
+        const folder = screen.getByRole("menuitem", {name: /Add a folder/})
+        expect((folder as HTMLButtonElement).disabled).toBe(true)
+        expect(folder.textContent).toContain("Uploads are off for this agent")
+    })
+
+    it("moves between the sheet's rows with the arrow keys", async () => {
+        await openSheet(allActions())
+        const rows = screen.getAllByRole("menuitem")
+        const menu = screen.getByRole("menu")
+        act(() => rows[0].focus())
+        fireEvent.keyDown(menu, {key: "ArrowDown"})
+        expect(document.activeElement).toBe(rows[1])
+        fireEvent.keyDown(menu, {key: "End"})
+        expect(document.activeElement).toBe(rows[3])
+        fireEvent.keyDown(menu, {key: "ArrowDown"})
+        expect(document.activeElement).toBe(rows[0])
+        fireEvent.keyDown(menu, {key: "ArrowUp"})
+        expect(document.activeElement).toBe(rows[3])
     })
 
     it("draws nothing when every row is off", () => {

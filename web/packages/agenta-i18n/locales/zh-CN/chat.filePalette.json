@@ -1,6 +1,7 @@
 {
     "files": "文件",
-    "folderItems": "文件夹 · {{count}} 项",
+    "folder": "文件夹",
+    "folderItems_other": "文件夹 · {{count}} 项",
     "insert": "插入",
     "noFiles": "此存储卷中还没有文件",
     "noMatch": "没有与“{{query}}”匹配的文件或文件夹",

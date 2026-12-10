@@ -1,6 +1,9 @@
 {
     "files": "Arquivos",
-    "folderItems": "Pasta · {{count}} itens",
+    "folder": "Pasta",
+    "folderItems_many": "Pasta · {{count}} itens",
+    "folderItems_one": "Pasta · {{count}} item",
+    "folderItems_other": "Pasta · {{count}} itens",
     "insert": "inserir",
     "noFiles": "Ainda não há arquivos neste volume",
     "noMatch": "Nenhum arquivo ou pasta corresponde a “{{query}}”",

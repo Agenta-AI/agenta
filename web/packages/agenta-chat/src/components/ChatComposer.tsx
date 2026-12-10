@@ -4,6 +4,7 @@ import {
     lazy,
     useCallback,
     useEffect,
+    useMemo,
     useRef,
     useState,
     type KeyboardEvent as ReactKeyboardEvent,
@@ -179,7 +180,6 @@ export const ChatComposer = ({
     const folderInputRef = useRef<HTMLInputElement>(null)
 
     const filePalette = useFilePalette({enabled: features.mention})
-    const slashSections = features.slash && slashCommands?.length ? slashCommands : undefined
 
     // Staged quotes ride out as a blockquote lead-in, so no host send path needs to know them.
     const quoteSessionId = attachments.sessionId
@@ -198,6 +198,14 @@ export const ChatComposer = ({
     const [plusOpen, setPlusOpen] = useState(false)
     const [agentOpen, setAgentOpen] = useState(false)
     const modelShown = features.modelPicker && !!model && model.groups.length > 0
+    // `/model` opens the model menu, so it goes when that menu does.
+    const slashSections = useMemo(() => {
+        if (!features.slash || !slashCommands?.length) return undefined
+        if (modelShown) return slashCommands
+        return slashCommands
+            .map((section) => ({...section, items: section.items.filter((i) => i.key !== "model")}))
+            .filter((section) => section.items.length > 0)
+    }, [features.slash, modelShown, slashCommands])
     useEffect(() => {
         if (!modelMenuRef || !modelShown) return
         modelMenuRef.current = () => setModelOpen(true)
@@ -212,7 +220,9 @@ export const ChatComposer = ({
         const editor = editorRef.current
         if (!editor || disabled || sendDisabled) return false
         if (fileFailed || (files.length > 0 && !attachmentsSettled)) return false
-        if (withQuotes(onSubmit)(editor.getMarkdown()) === false) return false
+        const markdown = editor.getMarkdown()
+        if (!markdown.trim() && files.length === 0 && quotes.length === 0) return false
+        if (withQuotes(onSubmit)(markdown) === false) return false
         editor.clear()
         return true
     }
@@ -277,7 +287,13 @@ export const ChatComposer = ({
 
     const shellHeader = (
         <>
-            {shownError ? <ComposerError {...shownError} /> : null}
+            {shownError ? (
+                <ComposerError
+                    message={shownError.message}
+                    onDismiss={shownError.onDismiss}
+                    onRetry={shownError.retry ? () => void submitNowRef.current() : undefined}
+                />
+            ) : null}
             {agentShown || header ? (
                 // The design's top row: every chip, wrapped, 8px in from the edge.
                 <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
@@ -325,7 +341,7 @@ export const ChatComposer = ({
 
     // Mod+U opens the file picker, as the `+` menu row says.
     const onShellKeyDown = (event: ReactKeyboardEvent) => {
-        if (!features.attachments || !uploadsEnabled) return
+        if (!features.attachments || !uploadsEnabled || disabled) return
         if (event.key.toLowerCase() !== "u" || !(event.metaKey || event.ctrlKey)) return
         event.preventDefault()
         pickFiles()

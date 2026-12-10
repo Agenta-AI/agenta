@@ -61,9 +61,11 @@ describe("the file cards", () => {
             uid: "d",
             name: "shot.png",
             type: "image/png",
+            // The card reads the kind from the file itself, so this one could be opened.
+            originFileObj: new File(["x"], "shot.png", {type: "image/png"}),
             status: "error",
             error: "Upload failed",
-        }
+        } as StagedUpload
         const {onRetry} = draw({files: [image], rejections: [], onView: vi.fn()})
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(onRetry).toHaveBeenCalledWith("d")

@@ -105,6 +105,23 @@ afterEach(() => {
 })
 
 describe("useVoiceInput", () => {
+    it("drops a cancelled session's trailing result instead of starting the next one with it", () => {
+        const {result} = renderHook(() => useVoiceInput())
+        act(() => result.current.start())
+        const cancelled = live()[0]
+        act(() => void cancelled.say("drop these", false))
+        act(() => result.current.abort())
+        act(() => result.current.start())
+        // The browser can still deliver the cancelled session's final result late.
+        act(() =>
+            cancelled.onresult?.({
+                resultIndex: 0,
+                results: {length: 1, 0: {isFinal: true, 0: {transcript: "drop these"}}},
+            }),
+        )
+        expect(result.current.finalText).toBe("")
+    })
+
     it("transcribes committed words and the volatile tail separately", () => {
         const {result} = renderHook(() => useVoiceInput())
         act(() => result.current.start())

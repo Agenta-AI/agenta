@@ -1,4 +1,12 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react"
 
 import {CONFIG_REVEAL_TTL_MS, configPaneRevealRequestAtom} from "@agenta/chat/state"
 import {
@@ -212,6 +220,13 @@ export const AgentLayoutBody = ({
         const panel = panelRef.current
         if (panel && !panel.contains(document.activeElement)) panel.focus({preventScroll: true})
     }, [])
+    // A resize that lays the panel over the conversation hands the panel the focus it would strand.
+    const conversationRef = useRef<HTMLDivElement>(null)
+    const conversationInert = mode === "overlay" && content !== null
+    useLayoutEffect(() => {
+        if (!conversationInert) return
+        if (conversationRef.current?.contains(document.activeElement)) focusPanel()
+    }, [conversationInert, focusPanel])
     const toggle = useCallback(
         async (clicked: PanelContent) => {
             // A content this screen cannot show (a hidden agent, no builder yet) is not offered.
@@ -444,8 +459,9 @@ export const AgentLayoutBody = ({
                             "flex min-h-0 min-w-0 flex-1 flex-col",
                             mode === "full" && open && "hidden",
                         )}
+                        ref={conversationRef}
                         // Under an overlay panel the conversation takes no focus or typing; the header stays live.
-                        inert={mode === "overlay" && open}
+                        inert={conversationInert}
                     >
                         {conversation}
                     </div>
