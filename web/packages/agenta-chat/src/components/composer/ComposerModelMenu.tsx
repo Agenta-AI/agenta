@@ -150,7 +150,7 @@ export function ComposerModelMenu({
                     // As the board: hovering moves the fill, leaving glides it back to the chosen model.
                     onListLeave={touch ? undefined : list.returnToCurrent}
                     top={
-                        list.query ? (
+                        list.query && shown.length > 0 ? (
                             // 28px, only while there is text: what filters, and how to clear it.
                             <div className="flex h-7 shrink-0 items-center justify-between gap-2 px-2 text-meta text-muted-foreground">
                                 <span className="min-w-0 truncate">

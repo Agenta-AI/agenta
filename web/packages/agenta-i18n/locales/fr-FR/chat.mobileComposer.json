@@ -1,7 +1,8 @@
 {
     "addProviderKey": "Aucune clé de fournisseur dans ce projet pour l’instant.",
     "attachment": "Pièce jointe",
-    "connectModelPlaceholder": "Connectez un modèle pour commencer à discuter…",
-    "removeOneToAdd": "Retirez-en un pour en ajouter un autre ({{count}} maximum)",
+    "connectModelPlaceholder": "Ajoutez une clé de fournisseur pour commencer",
+    "removeOneToAdd": "Retirez un fichier pour en ajouter un autre",
+    "setUpModelToSend": "Configurez un modèle pour envoyer",
     "setUpProviders": "Configurer les fournisseurs"
 }

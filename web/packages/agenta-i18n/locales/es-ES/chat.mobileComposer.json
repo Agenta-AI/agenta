@@ -1,7 +1,8 @@
 {
     "addProviderKey": "Aún no hay ninguna clave de proveedor en este proyecto.",
     "attachment": "Archivo adjunto",
-    "connectModelPlaceholder": "Conecta un modelo para empezar a chatear…",
-    "removeOneToAdd": "Quita uno para añadir otro (máximo {{count}})",
+    "connectModelPlaceholder": "Añade una clave de proveedor para empezar",
+    "removeOneToAdd": "Quita un archivo para añadir otro",
+    "setUpModelToSend": "Configura un modelo para enviar",
     "setUpProviders": "Configurar proveedores"
 }

@@ -1,4 +1,4 @@
-import type {MutableRefObject} from "react"
+import {useState, type MutableRefObject} from "react"
 
 import {ChatComposer, type ComposerFeatures} from "@agenta/chat/components"
 import type {useComposerAttachments} from "@agenta/chat/hooks"
@@ -41,6 +41,8 @@ export const FirstRunComposer = ({
     onCreate: (text: string) => Promise<void>
 }) => {
     const t = useT(agentsFirstRun)
+    // With no draft, Create agent is off and secondary, as Send.
+    const [empty, setEmpty] = useState(true)
     const start = async (text: string) => {
         if (!text.trim()) return
         await onCreate(text)
@@ -54,13 +56,15 @@ export const FirstRunComposer = ({
             features={CREATE_FEATURES}
             placeholder={t("agents.firstRun.placeholder")}
             disabled={creating}
+            onChange={(markdown) => setEmpty(!markdown.trim())}
             // The desktop names the action instead of showing a bare send arrow: this composer
             // CREATES an agent, it does not send a message to one that exists.
             hideSendButton
             trailing={
                 <Button
                     size="sm"
-                    disabled={creating}
+                    variant={empty && !creating ? "secondary" : "default"}
+                    disabled={creating || empty}
                     onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
                 >
                     {creating ? <CircleNotch size={14} className="animate-spin" /> : null}

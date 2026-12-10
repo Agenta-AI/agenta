@@ -1537,6 +1537,7 @@ export const LiveConversation = ({
                                 }}
                                 disabled={disabled}
                                 sendDisabled={setupBlocked}
+                                sendDisabledReason={t("chat.mobileComposer.setUpModelToSend")}
                                 placeholder={
                                     modelBlocked
                                         ? t("chat.mobileComposer.connectModelPlaceholder")

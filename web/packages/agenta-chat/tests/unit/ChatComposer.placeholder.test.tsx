@@ -27,7 +27,11 @@ const attachments = {
     uploads: {retry: vi.fn(), canRetry: vi.fn()},
 } as unknown as ReturnType<typeof useComposerAttachments>
 
-const placeholder = async (props: {agentName?: string; waitingOnUser?: boolean}) => {
+const placeholder = async (props: {
+    agentName?: string
+    waitingOnUser?: boolean
+    placeholder?: string
+}) => {
     render(<ChatComposer onSubmit={vi.fn()} attachments={attachments} hasTurns {...props} />)
     const editor = await screen.findByRole("textbox", {}, {timeout: 5_000})
     return editor.getAttribute("aria-placeholder")
@@ -46,5 +50,11 @@ describe("the composer placeholder", () => {
 
     it("keeps the generic text without an agent", async () => {
         expect(await placeholder({})).toMatch(/^Ask the agent…/)
+    })
+
+    it("points at a parked question over a host's own placeholder (Builder)", async () => {
+        expect(await placeholder({placeholder: "Ask the builder…", waitingOnUser: true})).toBe(
+            "Answer above, or type a message instead",
+        )
     })
 })

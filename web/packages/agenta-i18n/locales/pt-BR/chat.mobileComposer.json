@@ -1,7 +1,8 @@
 {
     "addProviderKey": "Ainda não há chave de provedor neste projeto.",
     "attachment": "Anexo",
-    "connectModelPlaceholder": "Conecte um modelo para começar a conversar…",
-    "removeOneToAdd": "Remova um para adicionar outro (máximo de {{count}})",
+    "connectModelPlaceholder": "Adicione uma chave de provedor para começar",
+    "removeOneToAdd": "Remova um arquivo para adicionar outro",
+    "setUpModelToSend": "Configure um modelo para enviar",
     "setUpProviders": "Configurar provedores"
 }
