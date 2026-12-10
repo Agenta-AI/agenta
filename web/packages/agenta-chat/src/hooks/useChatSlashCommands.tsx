@@ -334,11 +334,13 @@ export function useChatSlashCommands({
                           sections: [
                               {
                                   key: "permissions",
-                                  title: t("chat.slashCommands.permissions"),
+                                  // The level's header names it; no group label below it.
+                                  title: "",
                                   items: permissionOptions.map((option) => ({
                                       key: `permission:${option.value}`,
                                       label: option.label,
                                       description: option.help,
+                                      icon: <ShieldCheck size={14} />,
                                       current:
                                           option.value ===
                                           (currentPermission ?? DEFAULT_PERMISSION_POLICY),

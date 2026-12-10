@@ -393,15 +393,18 @@ export function CommandPalettePlugin({
                 escVerb={level ? t("ui.chatInput.back") : undefined}
                 top={
                     level ? (
-                        // A second level: a 28px header that steps back to the first.
-                        <button
-                            type="button"
-                            onClick={() => setLevels((stack) => stack.slice(0, -1))}
-                            className="flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent px-2 text-left text-label font-medium text-foreground hover:bg-accent focus-ring"
-                        >
-                            <CaretLeft size={12} aria-hidden className="text-muted-foreground" />
+                        // A second level: a 28px header, a 20px back button and the level's name.
+                        <div className="flex h-7 shrink-0 items-center gap-1 px-1 text-meta font-medium text-foreground">
+                            <button
+                                type="button"
+                                onClick={() => setLevels((stack) => stack.slice(0, -1))}
+                                aria-label={t("ui.chatInput.back")}
+                                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
+                            >
+                                <CaretLeft size={14} aria-hidden />
+                            </button>
                             {level.label}
-                        </button>
+                        </div>
                     ) : undefined
                 }
                 touch={touch}
