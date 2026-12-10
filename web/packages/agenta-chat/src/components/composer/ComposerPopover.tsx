@@ -3,6 +3,12 @@ import type {ReactNode, RefObject} from "react"
 import {cn, MENU_SURFACE, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 
 /** Where a composer list opens: 6px over the composer on desktop, a bottom sheet when compact. */
+/** Back to the trigger only when focus was lost; a click into the field keeps its focus. */
+export function returnFocusTo(trigger: HTMLElement | null) {
+    const active = document.activeElement
+    if (!active || active === document.body || !active.isConnected) trigger?.focus()
+}
+
 export function ComposerPopover({
     open,
     onOpenChange,
@@ -36,7 +42,7 @@ export function ComposerPopover({
                 }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault()
-                    triggerRef.current?.focus()
+                    returnFocusTo(triggerRef.current)
                 }}
             >
                 {children}
@@ -57,7 +63,7 @@ export function ComposerPopover({
                 }}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault()
-                    triggerRef.current?.focus()
+                    returnFocusTo(triggerRef.current)
                 }}
                 onInteractOutside={(event) => {
                     if (triggerRef.current?.contains(event.target as Node)) event.preventDefault()

@@ -20,6 +20,8 @@ import {
 } from "@agenta/ui/ui"
 import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
 
+import {returnFocusTo} from "./ComposerPopover"
+
 export interface ComposerPlusActions {
     /** Upload files / Add a folder; omitted when attachments are off. */
     onUploadFiles?: () => void
@@ -81,7 +83,7 @@ export function ComposerPlusMenu({
     const pickedRef = useRef(false)
     const returnFocus = (event: Event) => {
         event.preventDefault()
-        if (!pickedRef.current) triggerRef.current?.focus()
+        if (!pickedRef.current) returnFocusTo(triggerRef.current)
         pickedRef.current = false
     }
     // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
@@ -228,6 +230,8 @@ export function ComposerPlusMenu({
     return (
         <TooltipProvider delayDuration={400}>
             <DropdownMenu
+                // Not modal: a click on the field closes the menu and lands in the field.
+                modal={false}
                 open={open}
                 onOpenChange={(next) => {
                     const shell = anchorRef.current?.getBoundingClientRect()

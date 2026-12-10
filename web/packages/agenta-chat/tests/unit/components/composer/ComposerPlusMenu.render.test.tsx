@@ -102,4 +102,32 @@ describe("the + menu", () => {
         expect(screen.getAllByRole("menuitem")).toHaveLength(4)
         expect(trigger.getAttribute("data-state")).toBe("open")
     })
+
+    it("leaves focus in the field when the user clicked there to close it", async () => {
+        stubWindow()
+        render(
+            <>
+                <ComposerPlusMenu
+                    actions={allActions()}
+                    anchorRef={createRef()}
+                    compact={false}
+                    touch={false}
+                    keyHints
+                />
+                <textarea aria-label="field" />
+            </>,
+        )
+        const trigger = screen.getByRole("button", {name: "Add files and more"})
+        const field = screen.getByRole("textbox", {name: "field"})
+        await act(async () => {
+            trigger.focus()
+            fireEvent.keyDown(trigger, {key: "Enter"})
+        })
+        await act(async () => {
+            fireEvent.pointerDown(field)
+            field.focus()
+        })
+        expect(screen.queryByRole("menuitem")).toBeNull()
+        expect(document.activeElement).toBe(field)
+    })
 })
