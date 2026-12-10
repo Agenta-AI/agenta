@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {Alert} from "@agenta/ui/ui"
 import {ArrowClockwise, WarningCircle, X} from "@phosphor-icons/react"
 
@@ -38,25 +39,31 @@ export function ComposerError({
             action={
                 <>
                     {onRetry ? (
+                        // The span keeps the "why" tooltip reachable on a held button.
+                        <SimpleTooltip title={retryHeld ? retryHeldReason : undefined}>
+                            <span className="inline-flex">
+                                <button
+                                    type="button"
+                                    onClick={onRetry}
+                                    disabled={retryHeld}
+                                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 text-meta font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                                >
+                                    <ArrowClockwise size={12} aria-hidden />
+                                    {t("chat.chatComposer.tryAgain")}
+                                </button>
+                            </span>
+                        </SimpleTooltip>
+                    ) : null}
+                    <SimpleTooltip title={t("chat.chatComposer.dismiss")}>
                         <button
                             type="button"
-                            onClick={onRetry}
-                            disabled={retryHeld}
-                            title={retryHeld ? retryHeldReason : undefined}
-                            className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-2 text-meta font-medium text-destructive transition-colors duration-fast hover:bg-destructive/10 focus-ring disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent"
+                            onClick={onDismiss}
+                            aria-label={t("chat.chatComposer.dismiss")}
+                            className="-ml-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
                         >
-                            <ArrowClockwise size={12} aria-hidden />
-                            {t("chat.chatComposer.tryAgain")}
+                            <X size={12} aria-hidden />
                         </button>
-                    ) : null}
-                    <button
-                        type="button"
-                        onClick={onDismiss}
-                        aria-label={t("chat.chatComposer.dismiss")}
-                        className="-ml-2 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent text-destructive transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
-                    >
-                        <X size={12} aria-hidden />
-                    </button>
+                    </SimpleTooltip>
                 </>
             }
         />

@@ -1504,7 +1504,7 @@
         "waiting": "acda3edd1902"
     },
     "chat.chatComposer": {
-        "attachComingSoon": "10da6cd6c1b1",
+        "attachComingSoon": "4f7d64017689",
         "attachFiles": "e697cc1e45af",
         "attachUpTo": "2260e5cd2f97",
         "clearFilter": "913a4cb91be2",
@@ -1635,18 +1635,18 @@
         "dictationLanguageUnsupported": "f5064edbecec",
         "editAboutToRun": "971c4a6a06b6",
         "editFailed": "08aec062fe0b",
-        "exceedsFileLimit": "65dcc7f9ea75",
+        "exceedsFileLimit": "2f99c5947d4a",
         "exceedsLimitAudio": "7bff51a0c9b6",
         "exceedsLimitDocument": "02eb06d11f67",
         "exceedsLimitFile": "3c300a32d9e0",
         "exceedsLimitImage": "6881b7736a85",
-        "folderReason": "814895dceab4",
+        "folderReason": "9a3fa44506a5",
         "invalidFile": "8011b8037ec2",
         "kindAudio": "6ed8919ce204",
         "kindDocuments": "9b16b44d0e0a",
         "kindImages": "21b2eed1e328",
         "kindOther": "b4dcffb0da96",
-        "micDenied": "310f3051c6b1",
+        "micDenied": "32ac8f06655e",
         "noAttachments": "8eb007598616",
         "noSpeech": "de39b88c8194",
         "notQueued": "e743a3296b9d",
@@ -1660,8 +1660,8 @@
         "sessionChanged": "2ac4acb1b167",
         "tooLargeMax": "9658ed2fda3c",
         "tooLargeToUpload": "e69bc2bc9f9a",
-        "unsupportedType": "45b73ccd98ab",
-        "uploadBlockWaiting": "d8b86c5bd44f",
+        "unsupportedType": "74e8477e28e0",
+        "uploadBlockWaiting": "d3ae6f82b9f9",
         "uploadConflict": "74d8940f6da8",
         "uploadFailed": "6efc5d27f30b",
         "uploadFailedRetry": "f264ec268315",
@@ -1681,7 +1681,7 @@
         "resumeFailed": "efa2281617d6"
     },
     "chat.mobileComposer": {
-        "addProviderKey": "d8a0de517b88",
+        "addProviderKey": "e0ecd635868b",
         "attachment": "040d2b3689dd",
         "backToCommands": "df3790ea06ea",
         "connectModelPlaceholder": "3526aaee9cce",
@@ -1689,7 +1689,7 @@
         "modelButton": "0960231fccde",
         "removeOneToAdd": "f86a8768b249",
         "searchModels": "10421935232f",
-        "setUpProviders": "1e908d96293a"
+        "setUpProviders": "248478dfd2c2"
     },
     "chat.mobileConfig": {
         "configuration": "b332c3492d5e",
@@ -1788,6 +1788,8 @@
         "textSaved": "c93679f1d982"
     },
     "chat.modelSetupBanner": {
+        "askAdmin": "165a75451409",
+        "noModel": "abf4f3acbd0b",
         "setUp": "4da10f1fbb17"
     },
     "chat.permissionsPickerPanel": {
@@ -1812,7 +1814,7 @@
         "quotesLabel_other": "737eeb91611b",
         "removeQueued": "1c99e5283577",
         "sendBlocked": "b59efa34794f",
-        "sendNow": "b6185804241b",
+        "sendNow": "588032878324",
         "sending": "e595f17fac1d",
         "waitsForAnswer": "3688765f967b"
     },
@@ -1859,24 +1861,24 @@
         "templates": "56b564b75c7f"
     },
     "chat.sharingAccess": {
-        "composerViewer": "e88ec3edccf6",
-        "composerPrivateAgent": "c0407da42402",
-        "composerNoOwner": "9f0f59651be6",
-        "composerOwnerLeft": "eb7931309eb3",
-        "ownerFallback": "60d707583c55",
-        "privateAgent": "b124c6f7a495",
-        "refusedSubject": "2f2e7b466ce8",
-        "refusedNoAgentAccess": "771d803a37e9",
-        "accessRemovedTitle": "4c8750abd5fe",
         "accessRemovedBody": "500bbc8e6951",
-        "backToSessions": "3740d2ced942",
+        "accessRemovedTitle": "4c8750abd5fe",
+        "agentNotFound": "9459d83ee7d8",
+        "agentPrivateMarker": "307e1a891d90",
+        "approvalWaiting": "64f4b0e0bfc5",
         "backToAgents": "7da2164b2679",
+        "backToSessions": "3740d2ced942",
         "chatNotFound": "3a114431a840",
         "chatNotFoundAskOwner": "2e5f4fe2a9d1",
-        "agentNotFound": "9459d83ee7d8",
-        "approvalWaiting": "64f4b0e0bfc5",
-        "rowMenuNotOwner": "1a688517a95d",
-        "agentPrivateMarker": "307e1a891d90"
+        "composerNoOwner": "9f0f59651be6",
+        "composerOwnerLeft": "eb7931309eb3",
+        "composerPrivateAgent": "c0407da42402",
+        "composerViewer": "128319e3b044",
+        "ownerFallback": "60d707583c55",
+        "privateAgent": "b124c6f7a495",
+        "refusedNoAgentAccess": "771d803a37e9",
+        "refusedSubject": "2f2e7b466ce8",
+        "rowMenuNotOwner": "1a688517a95d"
     },
     "chat.slashCommands": {
         "allowReads": "a86c1d50bd14",
@@ -7540,6 +7542,8 @@
         "openItem": "278a6689062c",
         "pasteBlocked": "1740a497b524",
         "pastingLarge": "d085ff1f2f50",
+        "queue": "3b2fe03e3689",
+        "queueHint": "7b2c257adc9f",
         "send": "f6f4688ff23d",
         "sending": "e595f17fac1d",
         "stop": "cae7d57bc067",

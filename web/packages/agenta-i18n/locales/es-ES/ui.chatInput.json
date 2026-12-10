@@ -12,6 +12,8 @@
     "noMatchFor": "Sin coincidencias para «{{query}}»",
     "pasteBlocked": "Pegado bloqueado. Superaría el límite de {{max}} caracteres en {{over}} caracteres ({{total}} en total). Reduce el contenido pegado e inténtalo de nuevo.",
     "pastingLarge": "Pegando contenido grande…",
+    "queue": "Poner en cola",
+    "queueHint": "Se envía cuando termine este turno",
     "select": "seleccionar",
     "send": "Enviar",
     "sending": "Enviando",

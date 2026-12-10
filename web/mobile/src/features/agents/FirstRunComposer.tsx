@@ -6,7 +6,7 @@ import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import agentsFirstRun from "@agenta/i18n/catalogs/agents.firstRun"
 import {Button} from "@agenta/ui/ui"
-import {ArrowRightIcon} from "@phosphor-icons/react"
+import {CircleNotch} from "@phosphor-icons/react"
 
 /** Describing an agent to create: files ride along; there is no chat to command yet. */
 const CREATE_FEATURES: Partial<ComposerFeatures> = {
@@ -63,8 +63,8 @@ export const FirstRunComposer = ({
                     disabled={creating}
                     onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
                 >
+                    {creating ? <CircleNotch size={14} className="animate-spin" /> : null}
                     {creating ? t("agents.firstRun.creating") : t("agents.firstRun.create")}
-                    <ArrowRightIcon size={14} />
                 </Button>
             }
         />

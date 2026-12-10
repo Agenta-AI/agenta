@@ -12,6 +12,8 @@
     "noMatchFor": "Keine Treffer für „{{query}}“",
     "pasteBlocked": "Einfügen blockiert. Das würde das Limit von {{max}} Zeichen um {{over}} Zeichen überschreiten ({{total}} insgesamt). Verkleinern Sie den eingefügten Inhalt und versuchen Sie es erneut.",
     "pastingLarge": "Großer Inhalt wird eingefügt…",
+    "queue": "Einreihen",
+    "queueHint": "Wird gesendet, wenn dieser Zug endet",
     "select": "auswählen",
     "send": "Senden",
     "sending": "Wird gesendet",

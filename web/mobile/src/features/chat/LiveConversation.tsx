@@ -75,6 +75,7 @@ import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {message, modal} from "@agenta/ui/app-message"
 import {ChatBubble} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
+import {useIsTouch} from "@agenta/ui/hooks"
 import {isAltChord} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
@@ -289,6 +290,7 @@ export const LiveConversation = ({
     // The builder's own chat: its answers carry the author line and its cards no always-allow.
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
+    const isTouch = useIsTouch()
     // The composer reads "Message <agent>" in the agent's own chat.
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(entityId))
     // Subscribed HERE, not in ChatScreen: this timestamp moves on every poll tick even when the
@@ -1261,7 +1263,8 @@ export const LiveConversation = ({
                                         onCancelEdit={cancelQueuedEdit}
                                         editingId={conversation.editingId}
                                         renderChildSession={renderChildSession}
-                                        touch
+                                        // Edit and Remove show on hover; touch has no hover.
+                                        touch={isTouch}
                                     />
                                 </ContentRail>
                             </div>

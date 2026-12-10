@@ -1,7 +1,7 @@
 {
-    "addProviderKey": "このエージェントを実行するには、モデルプロバイダーのキーを追加してください。",
+    "addProviderKey": "このプロジェクトにはまだプロバイダーキーがありません。",
     "attachment": "添付ファイル",
     "connectModelPlaceholder": "モデルを接続するとチャットを始められます…",
     "removeOneToAdd": "別のファイルを追加するには1つ削除してください（最大 {{count}} 件）",
-    "setUpProviders": "モデルプロバイダーを設定"
+    "setUpProviders": "プロバイダーを設定"
 }

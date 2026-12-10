@@ -23,9 +23,18 @@ describe("ModelSetupBanner", () => {
         setup.value.message = undefined
     })
 
-    it("shows the general sentence when the check names no fix", () => {
+    it("says no model is set up, and a viewer learns who can fix it", () => {
+        setup.value.canFix = true
+        render(<ModelSetupBanner revisionId="rev-1" onSetUp={() => {}} />)
+        expect(screen.getByText("No model is set up for this agent.")).toBeTruthy()
+        setup.value.canFix = false
+        cleanup()
         render(<ModelSetupBanner revisionId="rev-1" />)
-        expect(screen.getByText("The model needs setup before this agent can run.")).toBeTruthy()
+        expect(
+            screen.getByText(
+                "No model is set up for this agent. Ask a workspace admin to add one.",
+            ),
+        ).toBeTruthy()
     })
 
     it("shows the server's exact fix in place of the general sentence", () => {
@@ -34,6 +43,6 @@ describe("ModelSetupBanner", () => {
         expect(
             screen.getByText("Open the provider nogw in Settings and save it once."),
         ).toBeTruthy()
-        expect(screen.queryByText("The model needs setup before this agent can run.")).toBeNull()
+        expect(screen.queryByText(/No model is set up/)).toBeNull()
     })
 })

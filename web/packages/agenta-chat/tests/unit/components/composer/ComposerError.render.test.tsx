@@ -135,7 +135,12 @@ describe("Try again on a refused send", () => {
         await act(async () => inputRef.current?.insertText("kept draft"))
         const retry = screen.getByRole("button", {name: "Try again"}) as HTMLButtonElement
         expect(retry.disabled).toBe(true)
-        expect(retry.title).toBe("Remove the file that failed to send")
+        // A kit tooltip, not a native title, says why.
+        expect(retry.title).toBe("")
+        await act(async () => fireEvent.pointerMove(retry.parentElement!))
+        expect((await screen.findByRole("tooltip", {}, {timeout: 2_000})).textContent).toBe(
+            "Remove the file that failed to send",
+        )
         await act(async () => fireEvent.click(retry))
         expect(onSubmit).not.toHaveBeenCalled()
     })

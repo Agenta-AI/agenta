@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/ui"
 import {CircleNotch, FileText, WarningCircle, X} from "@phosphor-icons/react"
@@ -206,11 +207,12 @@ function CardText({
                 )}
             >
                 <span className="truncate">{meta}</span>
+                {onRetry ? <span aria-hidden>·</span> : null}
                 {onRetry ? (
                     <button
                         type="button"
                         onClick={onRetry}
-                        className="cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline-offset-2 hover:underline focus-ring"
+                        className="cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline underline-offset-2 focus-ring"
                     >
                         {t("chat.chatComposer.retry")}
                     </button>
@@ -259,26 +261,28 @@ function Mark({
     )
     if (!removable) return <span className={tile}>{face}</span>
     return (
-        <button
-            type="button"
-            onClick={onRemove}
-            aria-label={removeLabel}
-            className={cn(tile, "group/mark cursor-pointer border-0 p-0 focus-ring")}
-        >
-            {face}
-            {/* Opaque on a document tile, so the × replaces the icon; a scrim on an image. */}
-            <span
-                aria-hidden
-                className={cn(
-                    "absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none",
-                    image
-                        ? "bg-foreground/55 text-background"
-                        : "bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground",
-                )}
+        <SimpleTooltip title={removeLabel}>
+            <button
+                type="button"
+                onClick={onRemove}
+                aria-label={removeLabel}
+                className={cn(tile, "group/mark cursor-pointer border-0 p-0 focus-ring")}
             >
-                <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
-            </span>
-        </button>
+                {face}
+                {/* Opaque on a document tile, so the × replaces the icon; a scrim on an image. */}
+                <span
+                    aria-hidden
+                    className={cn(
+                        "absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none",
+                        image
+                            ? "bg-foreground/55 text-background"
+                            : "bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground",
+                    )}
+                >
+                    <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
+                </span>
+            </button>
+        </SimpleTooltip>
     )
 }
 

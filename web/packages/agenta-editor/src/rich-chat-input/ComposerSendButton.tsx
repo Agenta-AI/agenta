@@ -42,7 +42,7 @@ export function ComposerSendButton({
             )}
         >
             {sending ? (
-                <CircleNotch className="size-4 animate-spin" />
+                <CircleNotch className="size-3.5 animate-spin" />
             ) : (
                 (icon ?? <ArrowUp className="size-4" />)
             )}

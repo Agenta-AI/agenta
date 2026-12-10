@@ -251,7 +251,9 @@ describe("useVoiceInput", () => {
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
 
         expect(result.current.recording).toBe(false)
-        expect(result.current.error).toBe("Microphone access denied")
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in your browser’s site settings.",
+        )
     })
 
     it("rides out the errors that punctuate a long dictation", () => {
@@ -334,7 +336,9 @@ describe("useVoiceInput", () => {
         act(() => result.current.start())
         act(() => FakeRecognition.instances[0].onerror?.({error: "not-allowed"}))
         act(() => FakeRecognition.instances[0].endOnSilence())
-        expect(result.current.error).toBe("Microphone access denied")
+        expect(result.current.error).toBe(
+            "Microphone blocked. Allow it in your browser’s site settings.",
+        )
     })
 
     it("reports unsupported where the API is absent, and start is inert", () => {

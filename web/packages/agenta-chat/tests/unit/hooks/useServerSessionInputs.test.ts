@@ -958,7 +958,7 @@ describe("useServerSessionInputs", () => {
     })
 })
 
-describe("selected queued input Send Now", () => {
+describe("selected queued input Send now", () => {
     it("uses the selected row identity without invoking or removing its content", async () => {
         fetchSnapshot.mockResolvedValue(runningSnapshot())
         sendInputNow.mockResolvedValue({
