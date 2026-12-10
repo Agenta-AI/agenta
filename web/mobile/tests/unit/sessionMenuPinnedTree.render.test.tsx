@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+/**
+ * The session menu with child sessions shown: a pinned session's tree follows it into the Pinned
+ * group, once, and goes back to the list when the pin goes. With child sessions hidden the menu
+ * lists pins alone, as before.
+ */
+import type {ReactNode} from "react"
+
+import {toggleSessionPinAtom, useSessionCardList} from "@agenta/sessions/state"
+import {projectIdAtom} from "@agenta/shared/state"
+import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
+import {act, renderHook, waitFor} from "@testing-library/react"
+import {createStore, Provider} from "jotai"
+import {beforeEach, describe, expect, it, vi} from "vitest"
+
+import {sessionMenuListArgs} from "@/features/agent-layout/useAgentSessionOrder"
+
+const AGENT = "11111111-1111-4111-8111-111111111111"
+const OTHER_AGENT = "22222222-2222-4222-8222-222222222222"
+
+const server = vi.hoisted(() => {
+    const row = (id: string, parent: string | null, agent: string) => ({
+        session_id: id,
+        name: id,
+        origin: parent ? "calling_session" : "human",
+        calling_session: parent ? {id: parent} : null,
+        references: [{id: agent, key: "workflow"}],
+        flags: {is_alive: false, is_running: false},
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+    })
+    return {row, db: [] as ReturnType<typeof row>[], subtreeReads: 0}
+})
+
+vi.mock("@agenta/entities/session", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@agenta/entities/session")>()
+    type Row = (typeof server.db)[number]
+    const agentOf = (row: Row) => row.references[0].id
+    return {
+        ...actual,
+        queryInteractions: async () => [],
+        // The pins' tree, read by parent.
+        querySessions: async (args: {callingSessionIds?: string[]}) => {
+            server.subtreeReads += 1
+            return server.db.filter(
+                (row) =>
+                    row.calling_session && args.callingSessionIds?.includes(row.calling_session.id),
+            )
+        },
+        // The menu's own lists: the pins by id, and the agent's other sessions.
+        sessionListQueryOptions: (filters: {
+            agentId?: string | null
+            sessionIds?: string[]
+            excludeSessionIds?: string[]
+            excludeOrigins?: string[]
+        }) => ({
+            queryKey: ["session-list", JSON.stringify(filters)],
+            limit: 50,
+            order: "descending",
+            queryFn: async () => {
+                const sessions = server.db
+                    .filter((row) => !filters.agentId || agentOf(row) === filters.agentId)
+                    .filter(
+                        (row) => !filters.sessionIds || filters.sessionIds.includes(row.session_id),
+                    )
+                    .filter((row) => !filters.excludeSessionIds?.includes(row.session_id))
+                    .filter((row) => !filters.excludeOrigins?.includes(row.origin))
+                return {sessions, count: sessions.length, windowing: null}
+            },
+        }),
+        nextSessionCursor: () => undefined,
+    }
+})
+
+const setup = (childSessions: boolean) => {
+    const store = createStore()
+    store.set(projectIdAtom, "p1")
+    store.set(toggleSessionPinAtom, "pin")
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
+    const wrapper = ({children}: {children: ReactNode}) => (
+        <QueryClientProvider client={client}>
+            <Provider store={store}>{children}</Provider>
+        </QueryClientProvider>
+    )
+    const hook = renderHook(
+        () => useSessionCardList({...sessionMenuListArgs(AGENT, childSessions), limit: 50}),
+        {wrapper},
+    )
+    const group = (key: string) =>
+        hook.result.current.groups.find((g) => g.key === key)?.rows.map((vm) => vm.id) ?? []
+    return {store, hook, group}
+}
+
+describe("the session menu's pinned sessions with child sessions shown", () => {
+    beforeEach(() => {
+        localStorage.clear()
+        server.subtreeReads = 0
+        server.db = [
+            server.row("pin", null, AGENT),
+            server.row("kid", "pin", AGENT),
+            server.row("grand", "kid", AGENT),
+            // Another agent's session below the pin: not this agent's menu.
+            server.row("kid-elsewhere", "pin", OTHER_AGENT),
+            server.row("other", null, AGENT),
+            server.row("other-kid", "other", AGENT),
+        ]
+    })
+
+    it("puts the pin's tree in the Pinned group, once", async () => {
+        const menu = setup(true)
+        await waitFor(() => expect(menu.group("pinned")).toEqual(["pin", "kid", "grand"]))
+        await waitFor(() => expect(menu.group("recent")).toEqual(["other", "other-kid"]))
+    })
+
+    it("sends the tree back to the list when the pin goes", async () => {
+        const menu = setup(true)
+        await waitFor(() => expect(menu.group("pinned")).toEqual(["pin", "kid", "grand"]))
+        act(() => menu.store.set(toggleSessionPinAtom, "pin"))
+        expect(menu.group("pinned")).toEqual([])
+        await waitFor(() =>
+            expect([...menu.group("recent")].sort()).toEqual(
+                ["grand", "kid", "other", "other-kid", "pin"].sort(),
+            ),
+        )
+    })
+
+    it("lists the pins alone with child sessions hidden, and reads no tree", async () => {
+        const menu = setup(false)
+        await waitFor(() => expect(menu.group("pinned")).toEqual(["pin"]))
+        expect(server.subtreeReads).toBe(0)
+    })
+})

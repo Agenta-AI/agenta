@@ -28,6 +28,7 @@ import {
     pinnedSessionIdsAtom,
     useActionableInteractions,
 } from "@agenta/sessions/state"
+import {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "@agenta/sessions/tree"
 import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
@@ -134,6 +135,12 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         refetchOnWindowFocus: true,
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
+    // The sessions below the pins, while child sessions show: they sit under their pin, past every
+    // filter, as the pin does.
+    const subtreeQuery = useQuery({
+        ...pinnedSubtreeQueryOptions(projectId, pinnedIds, filters.childSessions),
+        placeholderData: keepPreviousData,
+    })
     // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
     // the previous page count's cached list.
     const queryClient = useQueryClient()
@@ -177,7 +184,14 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         const pinnedRows = new Map<string, SessionStream>()
         for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
-        const listed = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        // Read against the current pins, so an unpinned session's tree goes back to the list at once.
+        const subtree = filters.childSessions
+            ? pinnedSubtreeRows(subtreeQuery.data ?? [], pinnedSet, agentId)
+            : []
+        const subtreeIds = new Set(subtree.map((row) => row.session_id))
+        const listed = listRows.filter(
+            (row) => !pinnedIds.includes(row.session_id) && !subtreeIds.has(row.session_id),
+        )
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
         // read's copy in the list until then, so the row does not blink out. Only when the list's
         // filters would return it: the pinned read ignores them, so under Waiting it can hold a
@@ -199,9 +213,15 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                 ? [...listed, ...held].map(toSession).sort(byActivity)
                 : listed.map(toSession),
             listCount: listed.length,
-            pinned: [...pinnedRows.values()].map(toSession).sort(byActivity),
+            pinned: [
+                ...[...pinnedRows.values()].map(toSession).sort(byActivity),
+                ...subtree.map(toSession),
+            ],
         }
     }, [
+        agentId,
+        filters.childSessions,
+        subtreeQuery.data,
         pending,
         data?.sessions,
         pinnedQuery.data?.sessions,
@@ -317,8 +337,16 @@ export const createAgentSidebarScope = (
         const router = useRouter()
         const openSessionId =
             typeof router.query.session_id === "string" ? router.query.session_id : null
+        // The pins lead, in a group of their own, with the sessions below them.
+        const pinnedKeys = useMemo(() => new Set(pinned.map(sessionKey)), [pinned])
+        const treeItems = useMemo(() => [...pinned, ...sessions], [pinned, sessions])
+        const groupOf = useCallback(
+            (session: AgentSidebarSession) => (pinnedKeys.has(session.sessionId) ? "pinned" : ""),
+            [pinnedKeys],
+        )
         const tree = useSessionTree({
-            items: sessions,
+            items: treeItems,
+            groupOf,
             id: sessionKey,
             parentId: parentKey,
             running: isRunning,

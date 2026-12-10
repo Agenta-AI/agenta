@@ -12,6 +12,7 @@ import {
 } from "@agenta/entities/workflow"
 import {isAutomationSession, sessionActivityAt, sessionOpenTarget} from "@agenta/sessions/row"
 import {actionableInteractionsQueryOptions, pinnedSessionIdsAtom} from "@agenta/sessions/state"
+import {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "@agenta/sessions/tree"
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
 import {atom, type Getter} from "jotai"
 import {atomFamily} from "jotai-family"
@@ -60,6 +61,8 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     /** Null until the session resolves an open target (a client-created row has none yet). */
     appId: string | null
     pinned: boolean
+    /** Below a pinned session while child sessions show: it sits in Pinned, under its pin. */
+    underPin?: boolean
     alive: boolean
     /** The owning agent's workflow id — the grouping key, and what the agent facet filters on. */
     agentId: string | null
@@ -625,6 +628,54 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
 }
 
 /**
+ * The sessions below the pins, read while child sessions show. A pin's tree follows the pin: it
+ * ignores the rail's filters and recency window, so it is read by parent, not taken from the list.
+ */
+const sidebarPinnedSubtreeQueryAtomFamily = atomFamily((scopeId: string) =>
+    atomWithQuery<SessionStream[]>((get) => {
+        const projectId = get(projectIdAtom)
+        return {
+            ...pinnedSubtreeQueryOptions(
+                projectId ?? "",
+                get(pinnedSessionIdsAtom),
+                get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions,
+            ),
+            placeholderData: keepPreviousDataWithinProject<SessionStream[]>(scopeId, projectId),
+        }
+    }),
+)
+
+/** The rail rows below the current pins; none while child sessions are hidden. */
+const sidebarPinnedSubtreeRefsAtomFamily = atomFamily((scopeId: string) =>
+    atom<SessionSidebarRef[]>((get) => {
+        if (!get(sidebarSessionFiltersAtomFamily(scopeId)).childSessions) return []
+        const pinned = new Set(get(pinnedSessionIdsAtom))
+        const rows = pinnedSubtreeRows(
+            get(sidebarPinnedSubtreeQueryAtomFamily(scopeId)).data ?? [],
+            pinned,
+        )
+        return rows.flatMap((row) => {
+            const ref = toSidebarRef(row, pinned)
+            return ref ? [{...ref, underPin: true}] : []
+        })
+    }),
+)
+
+/**
+ * Puts the rows below the pins right after the pins, and drops the copies the list holds of them,
+ * so each shows once: under its pin.
+ */
+const withPinnedSubtrees = (
+    refs: SessionSidebarRef[],
+    subtree: readonly SessionSidebarRef[],
+): SessionSidebarRef[] => {
+    if (subtree.length === 0) return refs
+    const ids = new Set(subtree.map((ref) => ref.sessionId))
+    const rest = refs.filter((ref) => !ids.has(ref.sessionId))
+    return [...rest.filter((ref) => ref.pinned), ...subtree, ...rest.filter((ref) => !ref.pinned)]
+}
+
+/**
  * Sessions the server-backed queries cannot show yet, contributed by the HOST.
  *
  * A session is created CLIENT-side; the server first hears about it when its first turn runs, and
@@ -832,7 +883,10 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         // Archiving an agent has to take its conversations off the rail with it (#5944). Applied
         // to every scope, grouped or not: an archived agent's sessions are stale everywhere the
         // rail renders, not only where headings group them by agent.
-        const merged = dropMissingAgentSessions(narrowed, get(liveAgentIdsAtom))
+        const merged = dropMissingAgentSessions(
+            withPinnedSubtrees(narrowed, get(sidebarPinnedSubtreeRefsAtomFamily(scopeId))),
+            get(liveAgentIdsAtom),
+        )
 
         // An ungrouped scope needs neither, and the artifactName read would subscribe it to the
         // workflow catalog it never asked for.
@@ -1007,7 +1061,8 @@ export const sidebarSessionGroup = (
     groupBy: SidebarSessionGroupBy,
     now: number,
 ): SessionGroupBucket => {
-    if (ref.pinned) return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
+    if (ref.pinned || ref.underPin)
+        return {key: PINNED_GROUP_KEY, label: "Pinned", rank: PINNED_GROUP_RANK}
     if (groupBy === "none") return {key: "recent", label: "Recent", rank: 1}
     if (groupBy === "date") return dateBucket(ref.activityAt, now)
     if (groupBy === "status") {

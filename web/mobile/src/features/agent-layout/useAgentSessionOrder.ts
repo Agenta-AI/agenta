@@ -30,6 +30,7 @@ export const sessionMenuListArgs = (
     agentId: agentId ?? undefined,
     limit: 20,
     withPinned: true,
+    withPinnedChildren: childSessions,
 })
 
 /** A failed session-list request of this agent that a mounted list reads now. */

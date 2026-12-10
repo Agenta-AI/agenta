@@ -434,6 +434,35 @@ describe("the agent sidebar's session tree", () => {
         return items.sessions.submenu!.map((row) => row.key)
     }
 
+    it("draws the sessions below a pin under it in the Pinned group, and not in the day groups", () => {
+        const pinned = [session("pin", day(3)), session("kid", day(0), "pin")]
+        const listed = [session("other", day(0))]
+        const inPinned = new Set(pinned.map((row) => row.sessionId))
+        const rows = arrangeSessionTree([...pinned, ...listed], {
+            id: (row) => row.sessionId,
+            parentId: (row) => row.parentId,
+            groupOf: (row) => (inPinned.has(row.sessionId) ? "pinned" : ""),
+        })
+        const items = agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions: listed,
+            pinned,
+            total: null,
+            t,
+            tree: {rows, toggle: () => undefined},
+        })
+        expect(items.sessions.submenu!.map((row) => row.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-pin",
+            "agent-sidebar-session-kid",
+            "agent-sidebar-day-today",
+            "agent-sidebar-session-other",
+        ])
+    })
+
     it("keeps a tree under its newest child's day when the parent is collapsed", () => {
         const open = headingOf(new Set())
         expect(open[0]).toBe("agent-sidebar-day-today")

@@ -4,9 +4,11 @@ import {type SessionExpansion, type SessionStream} from "@agenta/entities/sessio
 import {useT} from "@agenta/i18n"
 import sessionsStatusCatalog from "@agenta/i18n/catalogs/sessions.status"
 import {projectIdAtom} from "@agenta/shared/state"
+import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 
 import {sessionRowVm, type SessionRowVm} from "../row/viewModel"
+import {pinnedSubtreeQueryOptions, pinnedSubtreeRows} from "../tree/pinnedSubtree"
 
 import {pinnedSessionIdsAtom} from "./pins"
 import {
@@ -62,6 +64,9 @@ export interface UseSessionCardListArgs {
     limit?: number
     /** Pinned sessions lead the list, and are excluded from the recent rows below them. */
     withPinned?: boolean
+    /** With `withPinned`: the sessions below a pin follow it into the pinned group, past the
+     * card's filters, as the pin does. For a list that shows child sessions under their parent. */
+    withPinnedChildren?: boolean
     /** The card sits beside the screen's content (the chat pane, the tab rail), not as it. */
     lowPriority?: boolean
 }
@@ -85,6 +90,7 @@ export const useSessionCardList = ({
     agentId,
     limit = 7,
     withPinned = false,
+    withPinnedChildren = false,
     lowPriority = false,
 }: UseSessionCardListArgs) => {
     const t = useT(sessionsStatusCatalog)
@@ -124,6 +130,20 @@ export const useSessionCardList = ({
     })
 
     const pinnedSet = useMemo(() => new Set(pinnedIds), [pinnedIds])
+    const useSubtree = usePins && withPinnedChildren
+    const subtreeQuery = useQuery({
+        ...pinnedSubtreeQueryOptions(projectId, pinnedIds, useSubtree),
+        placeholderData: keepPreviousData,
+    })
+    // Read against the current pins, so an unpinned session's tree goes back to the list at once.
+    const subtreeRows = useMemo(
+        () => (useSubtree ? pinnedSubtreeRows(subtreeQuery.data ?? [], pinnedSet, agentId) : []),
+        [useSubtree, subtreeQuery.data, pinnedSet, agentId],
+    )
+    const subtreeSet = useMemo(
+        () => new Set(subtreeRows.map((row) => row.session_id)),
+        [subtreeRows],
+    )
     // Memoized: `rowsFromPages` mints a new array per call, and an unstable array here would
     // re-derive every row VM (and re-render every memoized row) on every render.
     // Which rules each group applies (pins and waiting rows are exempt from all of them, both
@@ -155,10 +175,13 @@ export const useSessionCardList = ({
     const {groups, isEmpty, shownCount} = useMemo(() => {
         const waitingRows = waitingRowsAll.slice(0, shownLimit)
         const allPinned = usePins
-            ? pinnedIds.flatMap((id) => {
-                  const row = knownById.get(id)
-                  return row && !waitingSet.has(id) ? [row] : []
-              })
+            ? [
+                  ...pinnedIds.flatMap((id) => {
+                      const row = knownById.get(id)
+                      return row && !waitingSet.has(id) ? [row] : []
+                  }),
+                  ...subtreeRows.filter((row) => !waitingSet.has(row.session_id)),
+              ]
             : []
         const pinnedRows = allPinned.slice(0, Math.max(0, shownLimit - waitingRows.length))
         const recentRows = listRows
@@ -167,6 +190,7 @@ export const useSessionCardList = ({
             .filter(
                 (row) =>
                     (!withPinned || !pinnedSet.has(row.session_id)) &&
+                    !subtreeSet.has(row.session_id) &&
                     !waitingSet.has(row.session_id),
             )
             .slice(0, Math.max(0, shownLimit - waitingRows.length - pinnedRows.length))
@@ -206,6 +230,8 @@ export const useSessionCardList = ({
         usePins,
         pinnedIds,
         knownById,
+        subtreeRows,
+        subtreeSet,
         waitingSet,
         listRows,
         withPinned,

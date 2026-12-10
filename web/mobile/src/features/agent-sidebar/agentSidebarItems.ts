@@ -182,7 +182,8 @@ export const agentSidebarItems = ({
     newSessionHref: string
     onNewSession: () => void
     sessions: AgentSidebarSession[]
-    /** This agent's pinned sessions: their own group above the day groups, not in the tree. */
+    /** This agent's pinned sessions: their own group above the day groups. While the tree shows,
+     * the sessions below them follow them here, and the group is a tree of its own. */
     pinned?: AgentSidebarSession[]
     /** The pinned read failed: the Pinned group says so, with Retry. */
     pinnedFailed?: boolean
@@ -223,9 +224,16 @@ export const agentSidebarItems = ({
         prefetch: false,
     })
 
+    const pinnedKeys = new Set(pinned.map((session) => session.sessionId))
     const entries: SidebarEntry[] = tree
-        ? treeEntries(tree.rows, sessions)
+        ? treeEntries(
+              tree.rows.filter((row) => !pinnedKeys.has(row.id)),
+              sessions,
+          )
         : sessions.map((session) => ({session, row: null, anchor: session.activityAt}))
+    const pinnedEntries: Pick<SidebarEntry, "session" | "row">[] = tree
+        ? tree.rows.filter((row) => pinnedKeys.has(row.id)).map((row) => ({session: row.item, row}))
+        : pinned.map((session) => ({session, row: null}))
     const toRow = ({session, row}: Pick<SidebarEntry, "session" | "row">): SidebarConfig => ({
         key: agentSidebarSessionKey(session.sessionId),
         title: session.title,
@@ -256,7 +264,7 @@ export const agentSidebarItems = ({
     }
     const rows: SidebarConfig[] = [
         ...(pinned.length
-            ? [pinnedHeading, ...pinned.map((session) => toRow({session, row: null}))]
+            ? [pinnedHeading, ...pinnedEntries.map(toRow)]
             : pinnedFailed
               ? [
                     pinnedHeading,
