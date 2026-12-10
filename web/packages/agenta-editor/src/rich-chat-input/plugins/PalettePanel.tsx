@@ -29,6 +29,8 @@ export interface PalettePanelProps {
     pickVerb: string
     loading?: boolean
     emptyText?: ReactNode
+    /** The next step under the no-match title. */
+    emptyHint?: ReactNode
     /** Touch: 4px between rows, about 4½ rows before the list scrolls. */
     touch?: boolean
     /** The ↑↓ ↵ esc footer. Off on touch, on a compact window and in the model menu. */
@@ -63,6 +65,7 @@ export function PalettePanel({
     pickVerb,
     loading,
     emptyText,
+    emptyHint,
     touch,
     hints = !touch,
     compact,
@@ -135,8 +138,13 @@ export function PalettePanel({
                 {isEmpty && loading ? (
                     <ShimmerRows />
                 ) : isEmpty ? (
-                    <div className="flex h-8 items-center px-2 text-label text-muted-foreground">
-                        {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
+                    <div className="flex flex-col gap-0.5 px-2 pb-2.5 pt-2">
+                        <div className="text-label font-medium text-foreground">
+                            {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
+                        </div>
+                        {emptyHint ? (
+                            <div className="text-meta text-muted-foreground">{emptyHint}</div>
+                        ) : null}
                     </div>
                 ) : (
                     sections.map((section, sectionIndex) => [
@@ -179,7 +187,8 @@ export function PalettePanel({
                     {bottom}
                 </>
             ) : null}
-            {hints ? (
+            {/* No rows, no keys to explain. */}
+            {hints && !isEmpty ? (
                 <>
                     <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
                     <div className="flex h-7 shrink-0 items-center gap-3 px-2 text-meta text-muted-foreground">

@@ -7,6 +7,7 @@
     "move": "mover",
     "newline": "Salto de línea",
     "noCommand": "Ningún comando ni skill coincide con «{{query}}»",
+    "noCommandHint": "Revisa la ortografía o borra «{{query}}» para verlos todos. ↵ envía «/{{query}}» como mensaje.",
     "noMatchFor": "Sin coincidencias para «{{query}}»",
     "pasteBlocked": "Pegado bloqueado. Superaría el límite de {{max}} caracteres en {{over}} caracteres ({{total}} en total). Reduce el contenido pegado e inténtalo de nuevo.",
     "pastingLarge": "Pegando contenido grande…",

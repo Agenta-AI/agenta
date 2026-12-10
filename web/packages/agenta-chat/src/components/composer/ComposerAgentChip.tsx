@@ -96,6 +96,7 @@ export function ComposerAgentChip({
                 }}
             />
             <ComposerPopover
+                instant
                 open={open}
                 onOpenChange={setOpen}
                 anchorRef={anchorRef}

@@ -121,14 +121,21 @@ export function SendButton({
                 <TooltipTrigger asChild>
                     <span className="inline-flex">{button}</span>
                 </TooltipTrigger>
-                <TooltipContent>
+                {/* As the board: flush with the button's end, no arrow, a fade. */}
+                <TooltipContent
+                    side="top"
+                    align="end"
+                    sideOffset={6}
+                    arrow={false}
+                    className="ag-tip-fade"
+                >
                     {blockedTip ?? (
                         <span className="flex items-center gap-1.5">
                             {t("ui.chatInput.send")}
                             <Kbd>↵</Kbd>
-                            <span aria-hidden>·</span>
-                            {t("ui.chatInput.newline")}
-                            <Kbd>⇧↵</Kbd>
+                            <span className="opacity-60">{t("ui.chatInput.newline")}</span>
+                            <Kbd>⇧</Kbd>
+                            <Kbd>↵</Kbd>
                         </span>
                     )}
                 </TooltipContent>

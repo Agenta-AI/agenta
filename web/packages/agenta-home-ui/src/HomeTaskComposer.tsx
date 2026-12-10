@@ -272,7 +272,7 @@ export const HomeTaskComposer = ({
                         // While the ring runs it is the border; the shell's edge would cover it.
                         className={
                             ringed
-                                ? "[&_.ag-composer-shell:not([data-error=true])]:border-transparent [&_.ag-composer-shell]:shadow-none"
+                                ? "[&_.ag-composer-shell]:border-transparent [&_.ag-composer-shell]:shadow-none"
                                 : undefined
                         }
                     />

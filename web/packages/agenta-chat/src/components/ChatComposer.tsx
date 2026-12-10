@@ -393,7 +393,6 @@ export const ChatComposer = ({
                     maxHeightClassName={maxHeightClassName}
                     onSubmit={withQuotes(onSubmit)}
                     disabled={disabled}
-                    error={!!shownError || fileFailed}
                     active={plusOpen || modelOpen || agentOpen || dictation.recording}
                     hideSendButton={hideSendButton}
                     submitOnEnter={hasKeyboard}

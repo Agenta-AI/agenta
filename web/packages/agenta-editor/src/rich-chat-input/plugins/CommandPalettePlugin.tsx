@@ -1,7 +1,6 @@
 /** The trigger lists over the composer (`/` and `@`): one plugin, so only one claims Enter. */
 import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
-import {cn} from "@agenta/ui/ui"
 import {autoUpdate, flip, offset, shift, size, useFloating} from "@floating-ui/react"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
 import {
@@ -300,7 +299,7 @@ export function CommandPalettePlugin({
 
     // The menu spans the composer and sits above it, so it reads as part of the input rather than a
     // dropdown hanging off the caret.
-    const {refs, floatingStyles, placement} = useFloating({
+    const {refs, floatingStyles} = useFloating({
         open,
         placement: "top-start",
         middleware: [
@@ -372,32 +371,25 @@ export function CommandPalettePlugin({
             // A click anywhere in the list keeps the caret in the field.
             onMouseDown={(event) => event.preventDefault()}
         >
-            {/* The menus' open motion; the wrapper above owns the position transform. */}
-            <div
+            {/* MICRO-04: the `/` and `@` lists open and close at once. */}
+            <PalettePanel
                 key={active.key}
-                data-state="open"
-                className={cn(
-                    "ag-overlay-motion",
-                    placement.startsWith("top") ? "origin-bottom" : "origin-top",
-                )}
-            >
-                <PalettePanel
-                    listId={listId}
-                    label={level?.label ?? active.label}
-                    query={query}
-                    sections={visibleSections}
-                    activeIndex={activeIndex}
-                    optionId={optionId}
-                    onHover={setActiveIndex}
-                    onSelect={select}
-                    pickVerb={level?.pickVerb ?? active.pickVerb}
-                    loading={level ? false : active.loading}
-                    emptyText={active.emptyText?.(query)}
-                    touch={touch}
-                    compact={compact}
-                    hints={!touch && !compact}
-                />
-            </div>
+                listId={listId}
+                label={level?.label ?? active.label}
+                query={query}
+                sections={visibleSections}
+                activeIndex={activeIndex}
+                optionId={optionId}
+                onHover={setActiveIndex}
+                onSelect={select}
+                pickVerb={level?.pickVerb ?? active.pickVerb}
+                loading={level ? false : active.loading}
+                emptyText={active.emptyText?.(query)}
+                emptyHint={active.emptyHint?.(query)}
+                touch={touch}
+                compact={compact}
+                hints={!touch && !compact}
+            />
         </div>,
         document.body,
     )

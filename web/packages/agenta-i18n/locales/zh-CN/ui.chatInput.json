@@ -7,6 +7,7 @@
     "move": "移动",
     "newline": "换行",
     "noCommand": "没有与“{{query}}”匹配的命令或 Skill",
+    "noCommandHint": "请检查拼写，或删除“{{query}}”查看全部。↵ 会将“/{{query}}”作为消息发送。",
     "noMatchFor": "没有与“{{query}}”匹配的内容",
     "pasteBlocked": "粘贴已被阻止。这会超出 {{max}} 个字符的上限 {{over}} 个字符（共 {{total}} 个）。请减少粘贴的内容后重试。",
     "pastingLarge": "正在粘贴大段内容…",

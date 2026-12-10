@@ -58,9 +58,12 @@ function TooltipContent({
     sideOffset = 4,
     container,
     shortcut,
+    arrow = true,
     children,
     ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> & {
+    /** The pointer triangle; off for a tooltip aligned to an edge of its trigger. */
+    arrow?: boolean
     /** Portal target. Defaults to document.body; pass an element to render inline (e.g. inside
      * a modal/scroll container, or a forced-open parity story). */
     container?: HTMLElement | null
@@ -89,7 +92,7 @@ function TooltipContent({
                 {children}
                 <TooltipShortcutKeys shortcut={shortcut} />
                 {/* Same fill as bg; Radix renders it as an SVG triangle. */}
-                <TooltipPrimitive.Arrow className="fill-foreground" />
+                {arrow ? <TooltipPrimitive.Arrow className="fill-foreground" /> : null}
             </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>
     )

@@ -7360,9 +7360,11 @@
         "enterOpen": "2348f9987442",
         "enterRun": "acba25512100",
         "enterSend": "27ce1d1bf427",
+        "escKey": "177b7cb06867",
         "navigate": "d0cda6559bb3",
         "newline": "c4ba3cee4b10",
         "noCommand": "a8e8c5964d24",
+        "noCommandHint": "0f0ce89ec91a",
         "noMatchFor": "1a2e71df9139",
         "openItem": "278a6689062c",
         "pasteBlocked": "1740a497b524",
@@ -7371,8 +7373,7 @@
         "sending": "e595f17fac1d",
         "stop": "cae7d57bc067",
         "stopping": "a71ee1d4ac5c",
-        "typeMessage": "04711048a180",
-        "escKey": "177b7cb06867"
+        "typeMessage": "04711048a180"
     },
     "ui.controls": {
         "backToFilters": "543f862c0add",
