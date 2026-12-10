@@ -35,6 +35,14 @@ html body .lp.pp section.nsec.nsec {
 html body .lp.pp .ctlx section.nsec.nsec {
   --lp-rail: rgba(255, 255, 255, 0.1);
 }
+/* Keep the vertical page rails continuous across every 1120px hairline grid (.ngrid) on
+   product pages. base.css only gives side borders to .ctlx .ngrid (for the landing page's
+   dark band); without side borders here, light .ngrid cells paint over the section's
+   background-image rails. */
+html body .lp.pp .ngrid {
+  border-left: 1px solid var(--lp-line);
+  border-right: 1px solid var(--lp-line);
+}
 
 /* On a phone the content fills the column edge to edge, so a rail would cut through the
    text: no rails there, in the hero as in the sections. */
