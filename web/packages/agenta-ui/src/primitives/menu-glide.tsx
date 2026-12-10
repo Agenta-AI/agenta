@@ -24,8 +24,11 @@ const boxIn = (row: HTMLElement, list: HTMLElement) => {
     return {left, top, width: row.offsetWidth, height: row.offsetHeight}
 }
 
-/** One hover fill that glides between a list's rows (SURF-05); mount it as the list's first child. */
-export function MenuGlide() {
+/**
+ * One hover fill that glides between a list's rows (SURF-05); mount it as the list's first child.
+ * `rest={false}` fades it out when no row is active (a list with no chosen row, as the queue).
+ */
+export function MenuGlide({rest = true}: {rest?: boolean} = {}) {
     const ref = useRef<HTMLSpanElement>(null)
 
     useLayoutEffect(() => {
@@ -44,8 +47,14 @@ export function MenuGlide() {
         const place = () => {
             const active = list.querySelector<HTMLElement>(ACTIVE_ROW)
             if (active) lastActive = active
-            const resting = lastActive && list.contains(lastActive) ? lastActive : null
+            const resting = rest && lastActive && list.contains(lastActive) ? lastActive : null
             const row = active ?? resting ?? list.querySelector<HTMLElement>(HOME_ROW)
+            if (!row && !rest && shown) {
+                // Fade out where it stands; the next hover lands on its row without a slide.
+                glide.dataset.shown = "false"
+                shown = false
+                return
+            }
             if (!row) {
                 // Drop the box at once, or a fill on a filtered-out row keeps the list scrollable.
                 glide.dataset.instant = "true"
@@ -93,7 +102,7 @@ export function MenuGlide() {
             resize?.disconnect()
             list.classList.remove("ag-glide-list")
         }
-    }, [])
+    }, [rest])
 
     return <span ref={ref} aria-hidden data-slot="menu-glide" className="ag-menu-glide" />
 }

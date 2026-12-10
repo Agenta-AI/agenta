@@ -22,7 +22,7 @@ import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {Button} from "@agenta/ui/ui"
+import {Button, MenuGlide} from "@agenta/ui/ui"
 import {
     CaretDown,
     File as FileIcon,
@@ -117,6 +117,8 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
 const Row = ({
     message,
     editing,
+    active,
+    onHover,
     touch,
     onEdit,
     onCancelEdit,
@@ -127,6 +129,9 @@ const Row = ({
 }: {
     message: QueuedMessage
     editing: boolean
+    /** Under the pointer: the list's one gliding fill rests here (SURF-05, as the menus). */
+    active: boolean
+    onHover: () => void
     touch: boolean
     onEdit?: (message: QueuedMessage) => void
     onCancelEdit?: () => void
@@ -148,8 +153,10 @@ const Row = ({
     const attachmentCount = Math.max(files.length, message.attachmentCount ?? 0)
     return (
         <div
-            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
-                editing ? "bg-secondary" : "hover:bg-accent"
+            data-glide-active={active || undefined}
+            onMouseMove={touch || active ? undefined : onHover}
+            className={`ag-menu-row group relative flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
+                editing ? "bg-secondary" : touch ? "" : "hover:bg-accent"
             }`}
         >
             {childUpdate ? (
@@ -316,6 +323,7 @@ const QueuedMessagesDock = ({
 }: QueuedMessagesDockProps) => {
     const t = useT(chatQueuedMessagesDockCatalog)
     const [collapsed, setCollapsed] = useState(false)
+    const [hovered, setHovered] = useState<string | null>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const countRef = useRef(queued.length)
 
@@ -370,13 +378,20 @@ const QueuedMessagesDock = ({
                 motion as the accordion sections and the sibling docks — and it owns aria-hidden
                 + inert while shut, so the rows are unreachable when they are not visible. */}
             <HeightCollapse open={!collapsed} durationMs={200} fade>
-                <div ref={bodyRef} className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}>
+                <div
+                    ref={bodyRef}
+                    onMouseLeave={() => setHovered(null)}
+                    className={`${BODY_MAX_H} overflow-y-auto px-1 pb-1`}
+                >
+                    {touch ? null : <MenuGlide rest={false} />}
                     {queued.map((message) => (
                         <Row
                             // The send's id: the server copy takes over the just-sent row in place.
                             key={message.clientId ?? message.id}
                             message={message}
                             editing={message.id === editingId}
+                            active={hovered === (message.clientId ?? message.id)}
+                            onHover={() => setHovered(message.clientId ?? message.id)}
                             touch={touch}
                             onEdit={onEdit}
                             onCancelEdit={onCancelEdit}
