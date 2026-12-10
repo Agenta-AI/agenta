@@ -1,0 +1,143 @@
+---
+// S4 "Access control": the light landing grid on white, two by two, each cell with one
+// figure from the figure kit (styles/figures.css).
+import Badge from "../../Badge.astro";
+import { icon } from "./icons";
+
+const sharing = [
+  ["secrets", "Private by default", "Only the creator", "Private", false],
+  ["sharing", "Finance team", "Can chat and approve", "Can send", true],
+  ["eye", "Operations", "Inspect outputs only", "Can view", false],
+] as const;
+
+const access = [
+  ["shield", "Workspace roles", "Least privilege per member"],
+  ["key", "Single sign-on", "OIDC and domain rules"],
+  ["card", "Service accounts", "Keys that outlive offboarding"],
+] as const;
+---
+
+<section class="nsec ps-white" data-screen-label="Access control">
+  <header class="nhd">
+    <Badge>Access control</Badge>
+    <h2>Keep data and integrations scoped to the user.</h2>
+    <p class="pp-sub">
+      Let teams build and share agents while making sure each person only reaches the data and
+      apps they are allowed to use.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Manage agent sharing across your team.</b>
+        <p>
+          New agents and chats start private by default. Builders decide whether to keep an
+          agent personal, share it with named teammates, or open it to a project.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Share Invoice agent</b></div>
+          <div class="fg-rows">
+            {
+              sharing.map(([ic, title, sub, pill, on]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div><b>{title}</b><span>{sub}</span></div>
+                  <span class:list={["fg-pill fg-end", on && "ink"]}>{pill}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Share app connections privately or with the team.</b>
+        <p>
+          For each connected app or MCP server, choose whether an agent uses one shared team
+          account or requires each person to run with their own.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="ps-contrast">
+            <div class="fg-card quiet">
+              <span class="fg-lbl">Shared connection</span>
+              <b>Team Notion</b>
+              <span class="fg-lbl">One project account for shared docs and policies.</span>
+              <span class="fg-pill ps-foot">Project-wide</span>
+            </div>
+            <div class="fg-card lift">
+              <span class="fg-lbl">Personal connection</span>
+              <b>User's own Xero</b>
+              <span class="fg-lbl">Each person runs with their own login and limits.</span>
+              <span class="fg-pill ink ps-foot">Per user</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Check permissions on every request.</b>
+        <p>
+          Every message runs with the access of the person who sent it. Teammates and clients
+          only see data and trigger actions they are allowed to use.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg ps-check">
+          <div class="fg-card fg-behind ps-check-b" aria-hidden="true">
+            <div class="fg-h"><b>Order agent · #finance</b></div>
+            <p class="fg-fade-b">
+              Check PO #4812 for Acme Supply and post the matched bill to Xero.
+            </p>
+          </div>
+          <div class="fg-card lift ps-check-f">
+            <div class="fg-h"><b>Permission check</b></div>
+            <div class="fg-rows">
+              <div class="fg-row">
+                <div><b>Sender</b><span>Finance member</span></div>
+                <span class="fg-pill fg-end">Verified</span>
+              </div>
+              <div class="fg-row">
+                <div><b>Xero connection</b><span>Own account</span></div>
+                <span class="fg-pill ink fg-end">Allowed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Control roles, sign-in, and service accounts.</b>
+        <p>
+          Enforce least privilege with workspace roles and single sign-on. Restrict sign-ups to
+          your domain, and run scheduled work on service accounts.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Workspace access</b></div>
+          <div class="fg-rows">
+            {
+              access.map(([ic, title, sub]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div><b>{title}</b><span>{sub}</span></div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
