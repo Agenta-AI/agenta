@@ -2,105 +2,6 @@
    (control.css), the shared product layout (product.css), and the designer figure kit
    (figures.css); this file adds only what the page draws on top of them. */
 
-/* ── hero: 3-tab governance preview ─────────────────────────── */
-.ps .ps-hero {
-  width: min(1040px, 100%);
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  text-align: left;
-  font-family: var(--font-sans);
-  color: var(--lp-text);
-}
-.ps .ps-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.ps .ps-tab {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 12px 16px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font-family: inherit;
-  text-align: left;
-  color: var(--lp-text);
-  cursor: pointer;
-  transition:
-    background 0.12s,
-    box-shadow 0.12s;
-}
-.ps .ps-tab:hover {
-  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
-}
-.ps .ps-tab[aria-selected="true"] {
-  background: var(--lp-surface);
-  box-shadow:
-    inset 0 0 0 1.5px var(--lp-text),
-    0 2px 6px rgba(63, 70, 75, 0.08);
-}
-.ps .ps-tab:focus-visible {
-  outline: 2px solid var(--lp-text);
-  outline-offset: 2px;
-}
-.ps .ps-tab-n {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font: 600 13px / 1 var(--font-sans);
-  color: var(--lp-text-2);
-}
-.ps .ps-tab[aria-selected="true"] .ps-tab-n {
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-  color: var(--ink-900);
-}
-.ps .ps-tab-t {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ps .ps-tab-t b {
-  font-size: 14.5px;
-  line-height: 19px;
-  font-weight: 500;
-}
-.ps .ps-tab-t span {
-  font-size: 12.5px;
-  line-height: 17px;
-  color: var(--lp-mut);
-}
-.ps .ps-canvas {
-  display: grid;
-  padding: 20px;
-  border-radius: 18px;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.ps .ps-pane {
-  grid-area: 1 / 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  visibility: hidden;
-}
-.ps .ps-pane.on {
-  visibility: visible;
-}
-
 /* ── shared section & figure helpers ────────────────────────── */
 .ps .ps-white,
 .ps .ps-white .nc {
@@ -427,20 +328,6 @@ html body .lp.ps section.nsec.ps-proof {
 
 /* ── phone ──────────────────────────────────────────────────── */
 @media (max-width: 860px) {
-  .ps .ps-tabs {
-    grid-template-columns: 1fr;
-  }
-  .ps .ps-canvas {
-    padding: 12px;
-    border-radius: 16px;
-  }
-  .ps .ps-pane {
-    grid-template-columns: minmax(0, 1fr);
-    display: none;
-  }
-  .ps .ps-pane.on {
-    display: grid;
-  }
   html body .lp.pp .ps-proof .ngrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

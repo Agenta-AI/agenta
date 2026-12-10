@@ -3,18 +3,6 @@
 export const START_FREE = "https://cloud.agenta.ai/";
 export const TRUST_CENTER = "https://trustcenter.agenta.ai/";
 
-export interface HeroStage {
-  id: string;
-  title: string;
-  sub: string;
-}
-
-export const HERO_STAGES: HeroStage[] = [
-  { id: "actions", title: "Action control", sub: "Allow, ask, or deny" },
-  { id: "access", title: "User-scoped access", sub: "Private or shared" },
-  { id: "audit", title: "Audit and privacy", sub: "Full visibility" },
-];
-
 export const TRUST_STRIP = [
   [
     "SOC 2 Type II",
