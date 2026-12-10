@@ -5,6 +5,7 @@ import Badge from "../../Badge.astro";
 
 const warn = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M5.64 2.2c.62-1 2.1-1 2.72 0l4.02 6.5c.66 1.07-.1 2.45-1.36 2.45H2.98c-1.26 0-2.02-1.38-1.36-2.45l4.02-6.5ZM7 4.6c.3 0 .55.25.55.55v2.1a.55.55 0 1 1-1.1 0v-2.1c0-.3.25-.55.55-.55Zm.7 4.4a.7.7 0 1 1-1.4 0 .7.7 0 0 1 1.4 0Z"/></svg>`;
 const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
 ---
 
 <div class="ctlx pbx">
@@ -27,6 +28,9 @@ const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" strok
             Builder inspects the last 7 days of sessions, finds the root cause, and
             proposes the fix for your approval.
           </p>
+          <a class="pp-more" href="/product/automations">
+            Explore AI automations <Fragment set:html={arrow} />
+          </a>
         </div>
         <div class="pp-vis">
           <div class="fg fg-stage fg-band">

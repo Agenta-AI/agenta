@@ -4,6 +4,8 @@
 import Badge from "../../Badge.astro";
 import { icon } from "./icons";
 
+const arrow = icon("arrow", 12);
+
 const sharing = [
   ["secrets", "Private by default", "Only the creator", "Private", false],
   ["sharing", "Finance team", "Can chat and approve", "Can send", true],
@@ -35,6 +37,9 @@ const access = [
           New agents and chats start private by default. Builders decide whether to keep an
           agent personal, share it with named teammates, or open it to a project.
         </p>
+        <a class="pp-more" href="/product/agent-builder">
+          Explore Agent builder <Fragment set:html={arrow} />
+        </a>
       </div>
       <div class="pp-vis">
         <div class="fg fg-card lift">
@@ -122,6 +127,9 @@ const access = [
           Enforce least privilege with workspace roles and single sign-on. Restrict sign-ups to
           your domain, and run scheduled work on service accounts.
         </p>
+        <a class="pp-more" href="/product/automations">
+          Explore AI automations <Fragment set:html={arrow} />
+        </a>
       </div>
       <div class="pp-vis">
         <div class="fg fg-card lift">

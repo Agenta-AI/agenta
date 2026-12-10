@@ -350,6 +350,6 @@ export const SELF_HOST_FAQS: { question: string; answer: string }[] = [
     question:
       "Can I use self-hosted models like Ollama or my AI subscriptions?",
     answer:
-      'Yes. Connect local or on-prem models through Ollama or any OpenAI-compatible endpoint, bring API keys from supported providers, or connect the Claude and ChatGPT subscriptions you already pay for. See <a href="/product/models">Models and subscriptions</a> for details.',
+      "Yes. Connect local or on-prem models through Ollama or any OpenAI-compatible endpoint, bring API keys from supported providers, or connect the Claude and ChatGPT subscriptions you already pay for.",
   },
 ];

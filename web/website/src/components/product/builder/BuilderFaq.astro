@@ -19,7 +19,7 @@ import { BUILDER_FAQS } from "../../../lib/productBuilder";
         {
           BUILDER_FAQS.map((f, i) => (
             <FaqItem question={f.question} open={i === 0}>
-              {f.answer}
+              <Fragment set:html={f.answer} />
             </FaqItem>
           ))
         }

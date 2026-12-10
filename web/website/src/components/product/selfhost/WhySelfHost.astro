@@ -5,6 +5,7 @@ import Badge from "../../Badge.astro";
 import Mark from "../Mark.astro";
 
 const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
 
 const icon = (d: string) =>
   `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -65,6 +66,9 @@ const channels = [
           environment. Meet strict privacy and residency rules without giving up an agent
           workspace.
         </p>
+        <a class="pp-more" href="/product/security">
+          Explore Security and governance <Fragment set:html={arrow} />
+        </a>
       </div>
             <div class="pp-vis">
         <div class="fg fg-card lift">
@@ -91,6 +95,14 @@ const channels = [
           channels, MCP gateway, tracing, and evaluations. Enterprise differs only in
           governance and support.
         </p>
+        <span class="pp-links">
+          <a class="pp-more" href="/product/agent-builder">
+            Explore Agent builder <Fragment set:html={arrow} />
+          </a>
+          <a class="pp-more" href="/product/automations">
+            Explore AI automations <Fragment set:html={arrow} />
+          </a>
+        </span>
       </div>
             <div class="pp-vis">
         <div class="fg fg-card lift">
@@ -117,6 +129,9 @@ const channels = [
           agents, shared conversations, and channels across Slack, Microsoft Teams,
           WhatsApp, Telegram, Discord, and your website.
         </p>
+        <a class="pp-more" href="/product/channels">
+          Explore Channels <Fragment set:html={arrow} />
+        </a>
       </div>
             <div class="pp-vis">
         <div class="fg fg-tray sh-ws">

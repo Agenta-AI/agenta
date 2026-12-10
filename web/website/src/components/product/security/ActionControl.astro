@@ -5,6 +5,7 @@ import Badge from "../../Badge.astro";
 import Mark from "../Mark.astro";
 import { agentaMark, icon } from "./icons";
 
+const arrow = icon("arrow", 12);
 const check = icon("check", 12);
 
 const rules = [
@@ -79,6 +80,9 @@ const run = [
           Agents pause and show the exact details before a sensitive action runs. Teammates
           approve or deny in Agenta, Slack, Teams, WhatsApp, or Telegram.
         </p>
+        <a class="pp-more" href="/product/channels">
+          Explore Channels <Fragment set:html={arrow} />
+        </a>
       </div>
       <div class="pp-vis">
         <div class="fg ps-stack">
@@ -137,6 +141,9 @@ const run = [
           Each run gets its own isolated sandbox with access only to the shared volumes and
           network hosts you allow. Team and client workloads never mix.
         </p>
+        <a class="pp-more" href="/product/managed-ai-agents">
+          Explore Managed AI agents <Fragment set:html={arrow} />
+        </a>
       </div>
       <div class="pp-vis">
         <div class="fg fg-card lift">

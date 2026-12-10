@@ -259,11 +259,11 @@ export const BUILDER_FAQS: { question: string; answer: string }[] = [
     question:
       "Can my whole team or my clients use the agents without per-seat fees?",
     answer:
-      "Yes. Agenta has no per-seat pricing on any plan. Share an agent in the Agenta workspace or deploy it to Slack, Microsoft Teams, Discord, WhatsApp, Telegram or your website. For connected tools, you choose per app whether everyone shares one account or uses their own login.",
+      'Yes. Agenta has no per-seat pricing on any plan. Share an agent in the Agenta workspace or deploy it to <a href="/product/channels">Slack, Microsoft Teams, Discord, WhatsApp, Telegram or your website</a>. For connected tools, you choose per app whether everyone shares one account or uses their own login.',
   },
   {
     question: "Is it open source? Can we run it on our own servers?",
     answer:
-      "Yes. The Builder is part of Agenta, which is open source. Use it in our cloud or self-host on your own servers with Docker Compose or Helm, with a free registration key for unlimited projects and an Enterprise license for advanced roles, in-app SSO and audit logs.",
+      'Yes. The Builder is part of Agenta, which is open source. Use it in our cloud or <a href="/product/self-host">self-host on your own servers</a> with Docker Compose or Helm, with a free registration key for unlimited projects and an Enterprise license for advanced roles, in-app SSO and audit logs.',
   },
 ];

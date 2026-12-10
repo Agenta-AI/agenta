@@ -7,6 +7,7 @@ import "../../../styles/landing/features.css";
 import Badge from "../../Badge.astro";
 import { agentaMark, icon } from "./icons";
 
+const arrow = icon("arrow", 12);
 const checkB = icon("check", 12);
 const warn = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M5.64 2.2c.62-1 2.1-1 2.72 0l4.02 6.5c.66 1.07-.1 2.45-1.36 2.45H2.98c-1.26 0-2.02-1.38-1.36-2.45l4.02-6.5ZM7 4.6c.3 0 .55.25.55.55v2.1a.55.55 0 1 1-1.1 0v-2.1c0-.3.25-.55.55-.55Zm.7 4.4a.7.7 0 1 1-1.4 0 .7.7 0 0 1 1.4 0Z"/></svg>`;
 // Daily cost, as a share of the tallest day; the last four days run on Sonnet.
@@ -32,6 +33,7 @@ const switchAt = 5;
             Describe the workflow and our AI Builder builds, tests, and schedules it. When a run
             breaks, it finds the cause and proposes a fix.
           </p>
+          <a class="pp-more" href="/product/agent-builder">Explore Agent builder <Fragment set:html={arrow} /></a>
         </div>
         <div class="pp-vis">
           <div class="fg fg-stage pa-st">
@@ -106,6 +108,10 @@ const switchAt = 5;
             Set Allow, Ask, or Deny per action. Approve in Agenta, Slack, Teams, WhatsApp, or
             Telegram, and widen autonomy when ready.
           </p>
+          <span class="pp-links">
+            <a class="pp-more" href="/product/security">Explore Security and governance <Fragment set:html={arrow} /></a>
+            <a class="pp-more" href="/product/channels">Explore Channels <Fragment set:html={arrow} /></a>
+          </span>
         </div>
         <div class="pp-vis">
           <div class="fg fg-stage pa-st" style="--pa-st-h:104px">

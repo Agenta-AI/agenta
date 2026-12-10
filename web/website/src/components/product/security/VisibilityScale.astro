@@ -4,7 +4,6 @@
 import Badge from "../../Badge.astro";
 import { icon } from "./icons";
 
-const arrow = icon("arrow", 12);
 const check = icon("check", 12);
 
 // Weekly runs, as a share of the chart height (the label sits above the tallest bar);
@@ -93,9 +92,6 @@ const org = [
             Every run records each model call, tool call, human approval, and token cost out of
             the box. Security and engineering teams can review any step.
           </p>
-          <a class="pp-more" href="/product/tracing">
-            Explore Tracing <Fragment set:html={arrow} />
-          </a>
         </div>
         <div class="pp-vis">
           <div class="fg fg-stage fg-band" style="--fg-band-h:108px">

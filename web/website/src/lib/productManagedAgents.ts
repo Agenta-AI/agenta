@@ -106,6 +106,7 @@ export const RUNTIME_NODES: DiagramNode[] = [
     icon: "approvals",
     line: "Gate risky tool calls with Approve and Deny cards.",
     config: { kind: "approve", text: "Update invoice #4812 in NetSuite" },
+    link: { label: "See Security and governance", href: "/product/security" },
   },
   {
     id: "sharing",
@@ -154,6 +155,7 @@ export const RUNTIME_NODES: DiagramNode[] = [
       ],
       via: "wakes on command",
     },
+    link: { label: "See Self-host", href: "/product/self-host" },
   },
   {
     id: "volumes",
@@ -200,6 +202,7 @@ export const RUNTIME_NODES: DiagramNode[] = [
       ],
       tag: "Redacted in traces",
     },
+    link: { label: "See Security and governance", href: "/product/security" },
   },
   {
     id: "api",
@@ -292,6 +295,7 @@ export const AGENT_NODES: DiagramNode[] = [
     icon: "permissions",
     line: "Wire remote MCP servers and 1,000+ integrations with per-tool Allow, Ask, or Deny rules.",
     config: { kind: "seg", options: ["Allow", "Ask", "Deny"], on: 1 },
+    link: { label: "See Security and governance", href: "/product/security" },
   },
   {
     id: "subagents",
@@ -304,7 +308,6 @@ export const AGENT_NODES: DiagramNode[] = [
       lead: "Lead triage",
       subs: ["Document verifier", "Payout checker"],
     },
-    link: { label: "See Agent Orchestration", href: "/product/orchestration" },
   },
   {
     id: "files",
@@ -428,7 +431,7 @@ export const USE_CASES: UseCase[] = [
         { key: "Payout checker", value: "subagent" },
         { key: "status", value: "paused for adjuster approval", tone: "y" },
       ],
-      link: { label: "Agent Orchestration", href: "/product/orchestration" },
+      link: { label: "See Agent builder", href: "/product/agent-builder" },
     },
   },
   {

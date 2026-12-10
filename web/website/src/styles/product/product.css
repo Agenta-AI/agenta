@@ -177,6 +177,11 @@ html body .lp.pp .ctlx .nhd p {
 .pp .pp-faq {
   background: var(--lp-surface-3);
 }
+.pp .pp-faq .faq-a a {
+  color: var(--th-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .pp .pp-faq-in {
   max-width: 1120px;
   margin: 0 auto;
@@ -400,6 +405,11 @@ html body .lp.pp .ctlx .nhd p {
 }
 .pp .ctlx .pp-more svg {
   color: var(--yellow-400);
+}
+.pp .pp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 
 /* ── node flow: boxes joined by arrows; .hl marks the key node, .iso an isolated run ── */
