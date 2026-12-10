@@ -5,7 +5,9 @@ import type {MentionChipKind} from "@agenta/editor/palette"
 export const MENTION_HREF_PREFIX = "#agenta-mention/"
 
 export const mentionBasename = (path: string): string => {
-    const trimmed = path.replace(/\/+$/, "")
+    let end = path.length
+    while (end > 0 && path[end - 1] === "/") end -= 1
+    const trimmed = path.slice(0, end)
     return trimmed.split("/").pop() || trimmed
 }
 
