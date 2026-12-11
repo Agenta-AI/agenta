@@ -28,7 +28,8 @@
         "./skin": "./src/skin/index.ts",
         "./tests/goldenSessions": "./tests/unit/assets/__fixtures__/goldenSessions.ts",
         "./clientTools": "./src/clientTools/index.ts",
-        "./value-view": "./src/value-view/index.ts"
+        "./value-view": "./src/value-view/index.ts",
+        "./dock": "./src/dock/index.ts"
     },
     "dependencies": {
         "@agenta/editor": "workspace:../agenta-editor",

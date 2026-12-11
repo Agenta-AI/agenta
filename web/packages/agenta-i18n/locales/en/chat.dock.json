@@ -1,0 +1,6 @@
+{
+    "answerFailed": "Your answer did not go through, so the agent is still waiting. Try again.",
+    "more": "More options",
+    "outcome": "{{outcome}}: {{name}}",
+    "region": "{{status}}: {{name}}"
+}

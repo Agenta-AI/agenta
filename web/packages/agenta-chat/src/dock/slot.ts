@@ -1,0 +1,54 @@
+import {createContext, useContext} from "react"
+
+/** How the dock in front got there: it opened, an edge brought it forward, or it did not move. */
+export type DockArrival = "open" | "swap" | "none"
+
+export interface DockAnswerOptions {
+    /**
+     * The outcome a screen reader hears once the answer lands, with the dock's name
+     * ("Approved" → "Approved: Slack").
+     */
+    outcome: string
+    /** The banner the dock comes back with when the call fails. Defaults to the error's message. */
+    failureText?: string
+    /**
+     * Fallback only: keep the dock open with the pressed control busy, for a caller that cannot
+     * close it at once. Every answer closes the dock at once by default.
+     */
+    busy?: boolean
+}
+
+/** What the stack gives each dock: where it stands, and the one way to answer it. */
+export interface DockSlot {
+    key: string
+    name: string
+    status: string
+    /** The dock in front: it alone takes keys and shows key tooltips. */
+    front: boolean
+    arrival: DockArrival
+    /** A busy fallback answer is in flight. */
+    busy: boolean
+    /** The last answer failed; the dock came back with this banner. */
+    failure: string | null
+    /**
+     * Answers the dock. The dock folds at once and stays mounted (inert) until the request leaves;
+     * if `run` throws or returns `false` it comes back with the same values and `failure`.
+     * Resolves true when the answer landed.
+     */
+    answer: (run: () => unknown, options: DockAnswerOptions) => Promise<boolean>
+    /** The user is working in this dock (a typed value): a new request then waits behind it. */
+    setWorking: (working: boolean) => void
+    /** What a busy dock is doing, for its edge when it waits behind ("Signing in, in another window"). */
+    setActivity: (activity: string | null) => void
+    /** Whether the keys on screen belong to this dock (two conversations can show docks). */
+    ownsKeys: (element: HTMLElement) => boolean
+}
+
+export const DockSlotContext = createContext<DockSlot | null>(null)
+
+/** The slot of the dock being rendered. Every dock renders inside a `DockStack`. */
+export const useDockSlot = (): DockSlot => {
+    const slot = useContext(DockSlotContext)
+    if (!slot) throw new Error("A dock renders inside a DockStack")
+    return slot
+}

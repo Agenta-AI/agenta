@@ -23,6 +23,12 @@ export interface HeightCollapseProps {
      * Pair with `fade` so the collapsing frames read cleanly. Default 0 (no translate).
      */
     slideY?: number
+    /**
+     * The dock motion (MOTION, docks spec): the height eases with `ease-out`, content that comes
+     * fades in over `duration-fast` while the height grows, and content that goes fades out first,
+     * then the height shrinks. Implies `fade`.
+     */
+    dock?: boolean
     /** @deprecated No-op — a fully-closed body is always `inert` now (it is also `aria-hidden`). */
     inert?: boolean
 }
@@ -45,16 +51,21 @@ export function HeightCollapse({
     durationMs,
     animate: animateProp = true,
     collapsedHeight = 0,
-    fade = false,
+    fade: fadeProp = false,
     slideY = 0,
+    dock = false,
     inert = false,
 }: HeightCollapseProps) {
+    const fade = fadeProp || dock
     const collapsedHeightPx = useMemo(() => `${Math.max(0, collapsedHeight)}px`, [collapsedHeight])
 
     const reducedMotion = useReducedMotion()
     const animate = animateProp && !reducedMotion
-    const easing = "var(--ease-in-out, cubic-bezier(0.4, 0, 0.2, 1))"
+    const easing = dock
+        ? "var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1))"
+        : "var(--ease-in-out, cubic-bezier(0.4, 0, 0.2, 1))"
     const duration = durationMs === undefined ? "var(--duration-base, 200ms)" : `${durationMs}ms`
+    const fast = "var(--duration-fast, 120ms)"
 
     const outerStyle = useMemo(
         () =>
@@ -63,10 +74,12 @@ export function HeightCollapse({
                 opacity: fade ? (open ? 1 : 0) : undefined,
                 interpolateSize: "allow-keywords",
                 transitionProperty: animate ? (fade ? "height, opacity" : "height") : "none",
-                transitionDuration: animate ? duration : "0ms",
+                // The dock fades content over duration-fast; going, the height waits for the fade.
+                transitionDuration: animate ? (dock ? `${duration}, ${fast}` : duration) : "0ms",
+                transitionDelay: animate && dock && !open ? `${fast}, 0ms` : undefined,
                 transitionTimingFunction: animate ? easing : "linear",
             }) as React.CSSProperties,
-        [open, collapsedHeightPx, animate, fade, duration, easing],
+        [open, collapsedHeightPx, animate, fade, dock, duration, fast, easing],
     )
 
     const innerStyle = useMemo<React.CSSProperties | undefined>(

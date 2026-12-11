@@ -1,0 +1,303 @@
+import {useEffect, useRef, useState, type ReactNode} from "react"
+
+import {useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
+import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
+import {DockBanner, useDockPhone} from "@agenta/ui/dock"
+import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {AutoHeight, HeightCollapse} from "@agenta/ui/layout"
+import {BottomSheetMenu} from "@agenta/ui/phone"
+import {ShortcutKeys} from "@agenta/ui/shortcuts"
+import {cn} from "@agenta/ui/styles"
+import {Badge, Button, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
+import {Check, DotsThree, LockSimple} from "@phosphor-icons/react"
+
+import {useDockFeatures} from "./features"
+import {useDockSlot} from "./slot"
+
+export interface DockAction {
+    label: string
+    onPress: () => void
+    /** The primary takes ⌘↵ and the dismiss takes Esc, on the dock in front. */
+    role?: "primary" | "dismiss"
+    /** primary: the one filled button; outline: a primary that yields to a draft; danger: ACT-03. */
+    variant?: "primary" | "outline" | "ghost" | "danger"
+    /** Fallback busy state: a spinner and an -ing label on this control, everything else off. */
+    busy?: boolean
+    busyLabel?: string
+    disabled?: boolean
+    icon?: ReactNode
+}
+
+export interface DockSheetItem {
+    label: string
+    onSelect: () => void
+    checked?: boolean
+}
+
+export interface DockShellProps {
+    /** The app logo, the agent mark, a key icon: mark-md, neutral. */
+    mark: ReactNode
+    title: ReactNode
+    /** Who or what asks ("external server", "Maya's session", "for Bug Triager"). */
+    meta?: ReactNode
+    /** Only an outcome tag or a neutral step count; a waiting dock has none. */
+    badge?: ReactNode
+    /** Desktop only: the scope segment, the question layout segment, or the × of one question. */
+    headerEnd?: ReactNode
+    /** Phone only: what the ··· bottom sheet holds. No item, no ···. */
+    sheet?: DockSheetItem[]
+    /** The sheet's title: the dock's name and its meta ("Weekly digest · another session"). */
+    sheetTitle?: string
+    children?: ReactNode
+    /** Changes when the body shows another step; `bodyMotion` says which way it slides in. */
+    bodyKey?: string | number
+    bodyMotion?: "next" | "back" | null
+    /** Replaces the failure banner the stack keeps for a failed answer. */
+    banner?: ReactNode
+    footerStart?: ReactNode
+    actions?: DockAction[]
+    /** A dock that closes on its own: dimmed, a quiet tag, the reason ending "Closing.", no buttons. */
+    ended?: {tag: string; line: string}
+    /** Read-only: a lock and who can answer, in place of the buttons. */
+    lock?: {line: ReactNode; action?: DockAction}
+    /** Key handlers when they differ from the actions' roles (the × of one question). */
+    keys?: {primary?: () => void; dismiss?: () => void}
+    className?: string
+}
+
+const isField = (target: EventTarget | null): target is HTMLElement =>
+    target instanceof HTMLElement &&
+    (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+
+const VARIANT = {
+    primary: "default",
+    outline: "outline",
+    ghost: "ghost",
+    danger: "destructive-ghost",
+} as const
+
+/**
+ * One shell for every dock: a 44px header, the body, a banner slot and a footer with the actions
+ * on the right. It owns the keys (⌘↵ the primary, Esc the dismiss, front dock only, never from
+ * the composer), the tooltips with keys, the phone layout below 640px, the height motion and the
+ * screen-reader regions. A renderer gives it content; the stack gives it its place.
+ */
+export const DockShell = ({
+    mark,
+    title,
+    meta,
+    badge,
+    headerEnd,
+    sheet,
+    sheetTitle,
+    children,
+    bodyKey,
+    bodyMotion,
+    banner,
+    footerStart,
+    actions = [],
+    ended,
+    lock,
+    keys,
+    className,
+}: DockShellProps) => {
+    const t = useT(chatDockCatalog)
+    const slot = useDockSlot()
+    const phone = useDockPhone()
+    const {phoneSheet} = useDockFeatures()
+    const rootRef = useRef<HTMLElement>(null)
+    const bodyRef = useRef<HTMLDivElement>(null)
+    const [sheetOpen, setSheetOpen] = useState(false)
+    useScrollFadeEdges(bodyRef)
+
+    const live = !ended && !lock && slot.front
+    const busy = slot.busy || actions.some((action) => action.busy)
+    const primary = keys?.primary ?? actions.find((a) => a.role === "primary" && !a.disabled)?.onPress
+    const dismiss = keys?.dismiss ?? actions.find((a) => a.role === "dismiss" && !a.disabled)?.onPress
+    const handlers = useRef({primary, dismiss})
+    handlers.current = {primary, dismiss}
+
+    useEffect(() => {
+        if (!live) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            const root = rootRef.current
+            const send = (event.metaKey || event.ctrlKey) && event.key === "Enter"
+            const escape = event.key === "Escape" && !event.metaKey && !event.ctrlKey
+            if (!root || (!send && !escape) || event.repeat) return
+            // Something on top owns the keys: a dialog, a menu, a popover.
+            if (event.defaultPrevented || isOverlayOpen()) return
+            // Every visited session stays mounted; only the conversation in focus answers.
+            if (!isOnScreen(root) || !slot.ownsKeys(root)) return
+            const inside = event.target instanceof Node && root.contains(event.target)
+            // Never from the composer or any other field outside the dock.
+            if (isField(event.target) && !inside) return
+            if (escape && isField(event.target)) {
+                // Esc in a field first leaves the field.
+                event.preventDefault()
+                event.target.blur()
+                return
+            }
+            const run = send ? handlers.current.primary : handlers.current.dismiss
+            if (!run || busy) return
+            event.preventDefault()
+            run()
+        }
+        document.addEventListener("keydown", onKeyDown)
+        return () => document.removeEventListener("keydown", onKeyDown)
+    }, [live, busy, slot])
+
+    const sheetItems = phone && phoneSheet ? (sheet ?? []) : []
+    const status = ended ? ended.tag : slot.status
+    const swap = slot.arrival === "swap" ? "ag-dock-swap" : undefined
+    const failureBanner =
+        banner ?? (slot.failure ? <DockBanner tone="error">{slot.failure}</DockBanner> : null)
+
+    const button = (action: DockAction) => {
+        const keyId =
+            action.role === "primary" ? "dock.primary" : action.role === "dismiss" ? "dock.dismiss" : null
+        const control = (
+            <Button
+                key={action.label}
+                size="sm"
+                variant={VARIANT[action.variant ?? (action.role === "primary" ? "primary" : "ghost")]}
+                disabled={action.disabled || (busy && !action.busy)}
+                aria-busy={action.busy || undefined}
+                onClick={action.onPress}
+                className={cn(action.variant === "ghost" && action.role === "dismiss" && "text-muted-foreground")}
+            >
+                {action.busy ? <Spinner size="small" /> : action.icon}
+                {action.busy && action.busyLabel ? action.busyLabel : action.label}
+            </Button>
+        )
+        // Keys go to the dock in front only, so only it shows them; no tooltips on a phone.
+        if (!keyId || !slot.front || phone || action.busy) return control
+        return (
+            <Tooltip key={action.label} delayDuration={400}>
+                <TooltipTrigger asChild>{control}</TooltipTrigger>
+                <TooltipContent>
+                    {action.label}
+                    <ShortcutKeys id={keyId} className="ml-1.5" />
+                </TooltipContent>
+            </Tooltip>
+        )
+    }
+
+    return (
+        <section
+            ref={rootRef}
+            data-dock
+            aria-label={t("chat.dock.region", {status, name: slot.name})}
+            aria-busy={busy || undefined}
+            className={cn(
+                "box-border w-full overflow-hidden rounded-lg border border-solid border-border bg-background",
+                className,
+            )}
+        >
+            <AutoHeight easing="out">
+                <div className={cn(ended && "opacity-60")}>
+                    <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
+                        <span className="flex shrink-0 items-center">{mark}</span>
+                        <h3
+                            data-dock-heading
+                            tabIndex={-1}
+                            className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
+                        >
+                            {title}
+                        </h3>
+                        {meta && !(phone && sheetItems.length > 0) ? (
+                            <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
+                                {meta}
+                            </span>
+                        ) : null}
+                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                            {badge ? (
+                                <Badge aria-live="polite" className="max-w-40 truncate">
+                                    {badge}
+                                </Badge>
+                            ) : null}
+                            {phone || ended ? null : headerEnd}
+                            {sheetItems.length > 0 && !ended ? (
+                                <BottomSheetMenu
+                                    open={sheetOpen}
+                                    onOpenChange={setSheetOpen}
+                                    title={sheetTitle ?? slot.name}
+                                    items={sheetItems.map((item) => ({
+                                        key: item.label,
+                                        label: item.label,
+                                        icon: item.checked ? <Check /> : undefined,
+                                        onSelect: () => {
+                                            setSheetOpen(false)
+                                            item.onSelect()
+                                        },
+                                    }))}
+                                    trigger={
+                                        <Button
+                                            size="icon-sm"
+                                            variant="ghost"
+                                            aria-label={t("chat.dock.more")}
+                                        >
+                                            <DotsThree />
+                                        </Button>
+                                    }
+                                />
+                            ) : null}
+                        </span>
+                    </header>
+                    {children ? (
+                        <div
+                            ref={bodyRef}
+                            key={bodyKey}
+                            className={cn(
+                                "ag-scroll-fade box-border flex flex-col gap-2 overflow-y-auto px-3 pb-3 text-body text-foreground",
+                                phone ? "max-h-80" : "max-h-[236px]",
+                                bodyMotion === "next" && "ag-dock-next",
+                                bodyMotion === "back" && "ag-dock-back",
+                                !bodyMotion && swap,
+                            )}
+                        >
+                            {children}
+                        </div>
+                    ) : null}
+                </div>
+                <HeightCollapse dock open={Boolean(failureBanner) && !ended}>
+                    <div className="px-3 pb-2">{failureBanner}</div>
+                </HeightCollapse>
+                <footer
+                    className={cn(
+                        "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
+                        swap,
+                    )}
+                >
+                    {ended ? (
+                        <p aria-live="polite" className="m-0 min-w-0 flex-1 text-meta text-muted-foreground">
+                            {ended.line}
+                        </p>
+                    ) : lock ? (
+                        <>
+                            <p
+                                aria-live="polite"
+                                className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-meta text-muted-foreground"
+                            >
+                                <LockSimple className="mt-0.5 size-3.5 shrink-0" />
+                                <span className="[text-wrap:pretty]">{lock.line}</span>
+                            </p>
+                            {lock.action ? button(lock.action) : null}
+                        </>
+                    ) : (
+                        <>
+                            <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground">
+                                {footerStart}
+                            </div>
+                            {actions.length > 0 ? (
+                                <div className="ml-auto flex shrink-0 items-center gap-1">
+                                    {actions.map(button)}
+                                </div>
+                            ) : null}
+                        </>
+                    )}
+                </footer>
+            </AutoHeight>
+        </section>
+    )
+}

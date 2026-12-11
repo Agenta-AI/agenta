@@ -504,6 +504,7 @@ export const durations: ThemeVariable[] = [
 
 export const easings: ThemeVariable[] = [
     {name: "ease-out", value: "cubic-bezier(0.2, 0.8, 0.2, 1)", usage: "Things that enter."},
+    {name: "ease-in", value: "cubic-bezier(0.4, 0, 1, 1)", usage: "Things that leave."},
     {
         name: "ease-in-out",
         value: "cubic-bezier(0.4, 0, 0.2, 1)",
