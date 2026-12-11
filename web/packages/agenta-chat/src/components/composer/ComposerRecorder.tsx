@@ -89,12 +89,8 @@ export function ComposerRecorder({
             <span role="status" aria-live="polite" className="sr-only">
                 {announced ? t("chat.chatComposer.recording") : null}
             </span>
-            {/* The board keeps the dot, timer and wave with the buttons, on the right. */}
+            {/* The timer and wave sit with the buttons, on the right; the bars show the mic is live. */}
             <span className="ml-auto flex min-w-0 items-center gap-2">
-                <span
-                    aria-hidden
-                    className="ag-pulse size-1.5 shrink-0 rounded-round bg-destructive"
-                />
                 <Elapsed startedAt={startedAt} />
                 <Wave analyserRef={analyserRef} compact={compact} />
                 <KeyTip enabled={keyTips} label={t("chat.chatComposer.cancel")} keys="esc">

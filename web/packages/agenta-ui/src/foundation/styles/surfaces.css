@@ -471,7 +471,7 @@
 }
 
 /* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
-   `ag-pop` scales from .9 (`duration-fast`), `ag-sharpen` brings an image into focus (`duration-slow`),
+   `ag-pop` scales from .9 (`duration-fast`),
    `ag-unfold` opens a panel from its anchored edge (`duration-base`). */
 @keyframes ag-enter {
     from {
@@ -487,23 +487,12 @@
     }
 }
 
-@keyframes ag-sharpen {
-    from {
-        filter: blur(6px);
-        transform: scale(1.15);
-    }
-}
-
 .ag-enter {
     animation: ag-enter var(--duration-base) var(--ease-out);
 }
 
 .ag-pop {
     animation: ag-pop var(--duration-fast) var(--ease-out);
-}
-
-.ag-sharpen {
-    animation: ag-sharpen var(--duration-slow) var(--ease-out);
 }
 
 /* A tooltip that fades in (`duration-fast`); Radix's open states are `delayed-open` and `instant-open`. */
@@ -611,7 +600,6 @@
     .ag-enter,
     .ag-tip-fade[data-state$="open"],
     .ag-pop,
-    .ag-sharpen,
     .ag-unfold,
     .ag-pulse,
     .ag-level {
