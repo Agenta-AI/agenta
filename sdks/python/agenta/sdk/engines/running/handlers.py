@@ -631,12 +631,14 @@ async def auto_webhook_test_v0(
 
     threshold = parameters.get("threshold") or 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -749,12 +751,14 @@ async def auto_custom_code_run_v0(
 
     threshold = parameters.get("threshold") or 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -957,12 +961,14 @@ async def auto_ai_critique_v0(
 
     threshold = parameters.get("threshold") or 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     _outputs = None
 
@@ -1523,12 +1529,14 @@ def auto_levenshtein_distance_v0(
 
     threshold = parameters.get("threshold") or 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -1626,12 +1634,14 @@ def auto_similarity_match_v0(
         parameters.get("threshold") or parameters.get("similarity_threshold") or 0.5
     )
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -1730,12 +1740,14 @@ async def auto_semantic_similarity_v0(
 
     threshold = parameters.get("threshold") or 0.5
 
-    if not isinstance(threshold, float):
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)):
         raise InvalidConfigurationParameterV0Error(
             path="threshold",
             expected="float",
             got=threshold,
         )
+
+    threshold = float(threshold)
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
