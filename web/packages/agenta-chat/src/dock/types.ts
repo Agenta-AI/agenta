@@ -21,3 +21,13 @@ export interface DockEntry {
     /** The dock itself: a renderer that draws a `DockShell`. */
     render: () => ReactNode
 }
+
+/**
+ * Whether the viewer can answer a dock. The host words the read-only line from the session's
+ * sharing (owner left, no owner, private agent, viewer); while access loads the buttons are off.
+ */
+export type DockAccess =
+    | {kind: "can-answer"}
+    | {kind: "checking"}
+    | {kind: "unknown"; retry: () => void}
+    | {kind: "read-only"; line: string}
