@@ -83,6 +83,8 @@ export interface ChatComposerProps {
     placeholder?: string
     /** The run is parked on the user: new sends will queue. */
     waitingOnUser?: boolean
+    /** Requests of this chat a message skips: Send's tooltip counts them. */
+    skipRequests?: number
     initialMarkdown?: string
     onChange?: (markdown: string) => void
     sending?: boolean
@@ -133,6 +135,7 @@ export const ChatComposer = ({
     agentName,
     placeholder,
     waitingOnUser,
+    skipRequests = 0,
     initialMarkdown,
     onChange,
     sending,
@@ -423,6 +426,11 @@ export const ChatComposer = ({
                     sendForceEnabled={files.length > 0 || quotes.length > 0}
                     sendDisabled={sendHeld}
                     sendDisabledReason={sendHeldReason}
+                    sendLabel={
+                        skipRequests > 0
+                            ? t("chat.chatComposer.sendAndSkip", {count: skipRequests})
+                            : undefined
+                    }
                     sending={sending}
                     streaming={streaming}
                     stopping={stopping}

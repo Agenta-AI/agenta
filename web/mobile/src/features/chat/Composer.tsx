@@ -68,6 +68,8 @@ export const Composer = ({
     sendDisabled = false,
     sendDisabledReason,
     waitingOnUser = false,
+    skipRequests = 0,
+    onDraftChange,
     streaming = false,
     stopping = false,
     onStop,
@@ -101,6 +103,10 @@ export const Composer = ({
     /** Why Send is off, for its tooltip. */
     sendDisabledReason?: string
     waitingOnUser?: boolean
+    /** This chat's open requests a message skips, for Send's tooltip. */
+    skipRequests?: number
+    /** Whether the draft has text: an approval's Approve yields to Send while it does. */
+    onDraftChange?: (hasText: boolean) => void
     streaming?: boolean
     stopping?: boolean
     onStop?: () => void
@@ -265,7 +271,10 @@ export const Composer = ({
                         attachments={attachments}
                         attachmentsBlocked={attachmentsBlocked}
                         initialMarkdown={draft.initialDraft}
-                        onChange={draft.handleComposerChange}
+                        onChange={(text) => {
+                            draft.handleComposerChange(text)
+                            onDraftChange?.(text.trim().length > 0)
+                        }}
                         slashCommands={slashSections ?? slash.sections}
                         header={header}
                         notice={notice}
@@ -289,6 +298,7 @@ export const Composer = ({
                         placeholder={placeholder}
                         agentName={agentName}
                         waitingOnUser={waitingOnUser}
+                        skipRequests={skipRequests}
                         streaming={stoppable}
                         stopping={stopping}
                         onStop={onStop}
