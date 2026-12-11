@@ -1,5 +1,6 @@
 import type {ReactNode} from "react"
 
+import {TooltipProvider} from "@agenta/ui/ui"
 import {render} from "@testing-library/react"
 
 import {DockStack, type DockEntry, type DockKind} from "../../../src/dock"
@@ -16,4 +17,19 @@ export const dockEntry = (
 ): DockEntry => ({key, kind, name, status, mark: <span />, render})
 
 /** Renders entries in a real `DockStack`, as the host does. */
-export const renderDocks = (entries: DockEntry[]) => render(<DockStack entries={entries} />)
+export const renderDocks = (entries: DockEntry[]) => {
+    const view = render(
+        <TooltipProvider>
+            <DockStack entries={entries} />
+        </TooltipProvider>,
+    )
+    return {
+        ...view,
+        rerenderDocks: (next: DockEntry[]) =>
+            view.rerender(
+                <TooltipProvider>
+                    <DockStack entries={next} />
+                </TooltipProvider>,
+            ),
+    }
+}
