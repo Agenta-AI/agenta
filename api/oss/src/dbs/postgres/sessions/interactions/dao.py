@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from oss.src.core.sessions.interactions.dtos import (
     SessionInteraction,
     SessionInteractionCreate,
+    SessionInteractionKind,
     SessionInteractionQuery,
     SessionInteractionTransition,
 )
@@ -29,6 +30,8 @@ from oss.src.dbs.postgres.shared.utils import apply_windowing
 
 
 PENDING_INTERACTION_TTL = timedelta(days=7)
+# Marks a prior turn's pending gate that a live resume carried into this turn id.
+CARRIED_INTO_TURN_ID = "carried_into_turn_id"
 
 
 class SessionInteractionsDAO(SessionInteractionsDAOInterface):
@@ -183,15 +186,43 @@ class SessionInteractionsDAO(SessionInteractionsDAOInterface):
         except_turn_id: Optional[str] = None,
         except_tokens: Optional[List[str]] = None,
         only_turn_id: Optional[str] = None,
+        kinds: Optional[List[SessionInteractionKind]] = None,
+        except_carried_into_turn_id: Optional[str] = None,
         transaction: Optional[Any] = None,
     ) -> List[SessionInteraction]:
         """Cancel still-pending interactions for a session. With `except_turn_id`, spare the
         current turn's own gates (used at turn start to cancel prior turns' unanswered gates;
         without it, cancel all of them, e.g. on kill). `except_tokens` spares prior-turn gates
-        the current turn answers in-band, so the resume can resolve them instead. With
-        `only_turn_id`, touch nothing but that one turn's gates. Returns the rows cancelled."""
+        the current turn's live resume carries; with `except_turn_id` they are also stamped
+        `meta.carried_into_turn_id`, so a later sweep for that turn
+        (`except_carried_into_turn_id`) spares them too. With `only_turn_id`, touch nothing but
+        that one turn's gates; `kinds` limits the sweep to those kinds. Returns the rows
+        cancelled."""
 
         async def execute(session: Any) -> List[SessionInteraction]:
+            if except_turn_id is not None and except_tokens:
+                await session.execute(
+                    sa_update(SessionInteractionDBE)
+                    .where(
+                        SessionInteractionDBE.project_id == project_id,
+                        SessionInteractionDBE.session_id == session_id,
+                        SessionInteractionDBE.status == "pending",
+                        SessionInteractionDBE.turn_id != except_turn_id,
+                        SessionInteractionDBE.token.in_(except_tokens),
+                    )
+                    .values(
+                        meta=cast(
+                            func.coalesce(
+                                cast(SessionInteractionDBE.meta, JSONB),
+                                cast({}, JSONB),
+                            ).op("||")(
+                                cast({CARRIED_INTO_TURN_ID: except_turn_id}, JSONB)
+                            ),
+                            JSON,
+                        ),
+                        updated_at=datetime.now(timezone.utc),
+                    )
+                )
             stmt = (
                 sa_update(SessionInteractionDBE)
                 .where(
@@ -211,6 +242,20 @@ class SessionInteractionsDAO(SessionInteractionsDAOInterface):
                 stmt = stmt.where(SessionInteractionDBE.turn_id != except_turn_id)
             if except_tokens:
                 stmt = stmt.where(SessionInteractionDBE.token.notin_(except_tokens))
+            if kinds:
+                stmt = stmt.where(
+                    SessionInteractionDBE.kind.in_([kind.value for kind in kinds])
+                )
+            if except_carried_into_turn_id is not None:
+                stmt = stmt.where(
+                    func.coalesce(
+                        cast(SessionInteractionDBE.meta, JSONB).op("->>")(
+                            CARRIED_INTO_TURN_ID
+                        ),
+                        "",
+                    )
+                    != except_carried_into_turn_id
+                )
             result = await session.execute(stmt)
             return [map_interaction_dbe_to_dto(dbe) for dbe in result.scalars().all()]
 
