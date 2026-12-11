@@ -53,12 +53,13 @@ export const mountFolderListingQueryKey = (projectId: string, mountId: string, p
     ["mounts", "files-dir", projectId, mountId, path, "raw"] as const
 
 /**
- * A read the summary surfaces poll for a failure badge. The API helpers answer `null` for a failed
- * request; returned as data, that `null` is a SUCCESS to the query client: it never retries, a
- * recovered network or a refreshed session never heals it, and the drive keeps its "couldn't load"
- * warning until a turn ends or someone presses Try again. Throwing instead lets the client retry
- * the blip and report `isError` only when the retries fail too. Without a scope no request ran, so
- * that `null` stays an answer.
+ * A drive read: the summary's counts and roots, and the drawer's folder listings. The API helpers
+ * answer `null` for a failed request; returned as data, that `null` is a SUCCESS to the query
+ * client: it never retries, and a recovered network or a refreshed session never heals it. The
+ * summary kept its "couldn't load" warning, and the drawer its missing folder, until a turn ended
+ * or someone pressed Try again. Throwing instead lets the client retry the blip and report
+ * `isError` only when the retries fail too. Without a scope no request ran, so that `null` stays
+ * an answer.
  */
 async function readOrThrow<T>(
     label: string,
@@ -103,13 +104,15 @@ export const mountFilesQueryFamily = atomFamily(
             return {
                 queryKey: mountFilesQueryKey(projectId, mountId, includeGitignored),
                 queryFn: ({signal}) =>
-                    queryMountFiles({
-                        mountId,
-                        projectId,
-                        includeGitignored,
-                        abortSignal: signal,
-                        lowPriority: true,
-                    }),
+                    readOrThrow("[mountFiles]", Boolean(mountId && projectId), () =>
+                        queryMountFiles({
+                            mountId,
+                            projectId,
+                            includeGitignored,
+                            abortSignal: signal,
+                            lowPriority: true,
+                        }),
+                    ),
                 enabled: Boolean(mountId && projectId),
                 staleTime: 30_000,
                 refetchOnWindowFocus: false,
@@ -206,15 +209,17 @@ export const mountDirQueryFamily = atomFamily(
             return {
                 queryKey: mountDirQueryKey(projectId, mountId, path, includeGitignored),
                 queryFn: ({signal}) =>
-                    queryMountDir({
-                        mountId,
-                        projectId,
-                        path,
-                        withCounts: true,
-                        includeGitignored,
-                        abortSignal: signal,
-                        lowPriority: true,
-                    }),
+                    readOrThrow("[mountDir]", Boolean(mountId && projectId), () =>
+                        queryMountDir({
+                            mountId,
+                            projectId,
+                            path,
+                            withCounts: true,
+                            includeGitignored,
+                            abortSignal: signal,
+                            lowPriority: true,
+                        }),
+                    ),
                 enabled: Boolean(mountId && projectId),
                 staleTime: 30_000,
                 refetchOnWindowFocus: false,

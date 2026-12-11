@@ -156,8 +156,10 @@ export const DriveHeader = ({
     return (
         // The pane header the Configuration pane draws: Widen and Close keep their place across
         // contents. Back's icon sits on the pane's 16 px line.
+        // A size container: below 22rem (the default Files pane is 20rem) Forward steps out, so Back,
+        // the path and a file's tools still fit on one line. Its shortcut keeps working.
         <PaneHeader
-            className="gap-1 pl-2.25"
+            className="@container/drive-header gap-1 pl-2.25"
             onWiden={
                 panel && onToggleExpand
                     ? {wide: Boolean(expanded), onToggle: onToggleExpand}
@@ -167,10 +169,12 @@ export const DriveHeader = ({
             actions={
                 <>
                     {toolsRef ? (
+                        // No `min-w-0`: the slot never gets narrower than the controls a file view
+                        // puts in it, so the path shrinks instead of sitting under them.
                         <div
                             ref={toolsRef}
                             data-header-tools=""
-                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
+                            className="flex flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
                         />
                     ) : null}
                     <DrivePartialError
@@ -295,13 +299,15 @@ export const DriveHeader = ({
                         aria-keyshortcuts={shortcutAria("drive.forward")}
                         disabled={!canGoForward}
                         onClick={onForward}
-                        className={ROW_ICON_BTN}
+                        className={`${ROW_ICON_BTN} @max-[22rem]/drive-header:hidden`}
                     >
                         <CaretRight size={14} />
                     </Button>
                 </Tooltip>
-                {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it. */}
-                <div className="flex min-w-5 flex-1 items-center">
+                {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it.
+                    It may shrink to nothing: on a full row it clips inside its own scroller rather
+                    than pushing Back under the file's tools. */}
+                <div className="flex min-w-0 flex-1 items-center">
                     <DriveBreadcrumb
                         variant="icons"
                         shown={selectedPath ?? ""}

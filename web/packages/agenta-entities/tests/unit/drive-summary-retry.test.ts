@@ -1,9 +1,10 @@
 /**
- * The drive summary's reads must recover from a one-off failure. The API helpers answer null for a
- * failed request; when the query returned that null as data, the query client cached it as a
- * success, never retried, and the Files pane kept its "Some files couldn't be loaded" warning until
- * a turn ended or someone pressed Try again. These queries now throw, so the client's retry heals
- * a blip and only a failure that outlasts the retries reads as an error.
+ * Drive reads (the summary and the drawer listings) must recover from a one-off failure. The API
+ * helpers answer null for a failed request; when the query returned that null as data, the query
+ * client cached it as a success and never retried. The Files pane kept its "Some files couldn't be
+ * loaded" warning, and the drawer its unloaded folder, until a turn ended or someone pressed Try
+ * again. These queries now throw, so the client's retry heals a blip and only a failure that
+ * outlasts the retries reads as an error.
  */
 import {projectIdAtom} from "@agenta/shared/state"
 import {QueryClient} from "@tanstack/react-query"
@@ -27,6 +28,8 @@ vi.mock("@agenta/sdk/resources", () => ({
 import {driveMountsQueryFamily} from "../../src/drive/drives"
 import {
     latestMountFilesQueryFamily,
+    mountDirQueryFamily,
+    mountFilesQueryFamily,
     mountRootQueryFamily,
     sessionMountsQueryFamily,
 } from "../../src/session/state/mounts"
@@ -86,6 +89,20 @@ const cases: {
         data: [{path: "notes.md"}],
     },
     {
+        name: "the drawer's folder listing",
+        mock: () => fern.getMountFiles,
+        ok: {count: 1, files: [{path: "reports/q3.md"}]},
+        atom: () => mountDirQueryFamily({mountId: MOUNT.id, path: "reports"}),
+        data: [{path: "reports/q3.md"}],
+    },
+    {
+        name: "the drawer's full tree (search)",
+        mock: () => fern.getMountFiles,
+        ok: {count: 1, files: [{path: "reports/q3.md"}]},
+        atom: () => mountFilesQueryFamily({mountId: MOUNT.id}),
+        data: [{path: "reports/q3.md"}],
+    },
+    {
         name: "the session's mounts",
         mock: () => fern.querySessionMounts,
         ok: {count: 1, mounts: [MOUNT]},
@@ -109,6 +126,10 @@ describe("drive summary reads after a failed request", () => {
         latestMountFilesQueryFamily.setShouldRemove(null)
         mountRootQueryFamily.setShouldRemove(() => true)
         mountRootQueryFamily.setShouldRemove(null)
+        mountDirQueryFamily.setShouldRemove(() => true)
+        mountDirQueryFamily.setShouldRemove(null)
+        mountFilesQueryFamily.setShouldRemove(() => true)
+        mountFilesQueryFamily.setShouldRemove(null)
         sessionMountsQueryFamily.setShouldRemove(() => true)
         sessionMountsQueryFamily.setShouldRemove(null)
         driveMountsQueryFamily.setShouldRemove(() => true)
