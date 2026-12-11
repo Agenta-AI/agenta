@@ -269,18 +269,17 @@ def _compare_jsons(
     no_of_keys = len(keys)
 
     for key in keys:
-        ground_truth_value = flattened_ground_truth.get(key, None)
-        llm_app_output_value = flattened_app_output.get(key, None)
+        # A key that is absent from one side never matches. A JSON null that
+        # is present on both sides is a value like any other, so it must not
+        # be read as "absent".
+        if key not in flattened_ground_truth or key not in flattened_app_output:
+            continue
 
-        key_score = 0.0
-        if ground_truth_value is not None and llm_app_output_value is not None:
-            key_score = diff(
-                {key: ground_truth_value},
-                {key: llm_app_output_value},
-                compare_schema_only,
-            )
-
-        cumulated_score += key_score
+        cumulated_score += diff(
+            {key: flattened_ground_truth[key]},
+            {key: flattened_app_output[key]},
+            compare_schema_only,
+        )
     try:
         average_score = cumulated_score / no_of_keys
         return average_score
