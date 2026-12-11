@@ -72,13 +72,13 @@
         "create": "14de4863d7d4",
         "creating": "c69bce3e0de9",
         "hideTemplates": "d16d035f6344",
+        "importFoundLabel": "8eab0499e1b3",
         "importHint": "872562b5ea0e",
         "importNoneFound": "85124f0a7e06",
-        "importFoundLabel": "8eab0499e1b3",
         "importTitle": "8e27eb7e2fa3",
         "newAgentTitle": "98a23e6db343",
         "nextTemplates": "0434fe3e0823",
-        "placeholder": "69bb4f69f89e",
+        "placeholder": "d0552c84e675",
         "prevTemplates": "e8e129d50fef",
         "setupFailed": "e9d0522c826c",
         "showAgain": "4debc04efc13",
@@ -1539,8 +1539,7 @@
     "chat.composerQuotes": {
         "changed": "d67e2e944994",
         "removeQuote": "f84906293234",
-        "showComment": "b4b400ce628f",
-        "fromReply": "748755187ede"
+        "showComment": "b4b400ce628f"
     },
     "chat.composerRejections": {
         "dismiss": "17b6d59b14d1"
@@ -1875,13 +1874,18 @@
         "chatNotFoundAskOwner": "2e5f4fe2a9d1",
         "composerNoOwner": "9f0f59651be6",
         "composerOwnerLeft": "eb7931309eb3",
-        "composerPrivateAgent": "c0407da42402",
-        "composerViewer": "128319e3b044",
+        "composerPrivateAgent": "299a0294c309",
+        "composerPrivateAgentAsk": "9b701bef0535",
+        "composerRevoked": "954f2d9c05b2",
+        "composerRoleAsk": "4b89fafbeaae",
+        "composerViewer": "8932bea7ef11",
+        "copyDraft": "42af91ff5ced",
         "ownerFallback": "60d707583c55",
         "privateAgent": "b124c6f7a495",
         "refusedNoAgentAccess": "771d803a37e9",
         "refusedSubject": "2f2e7b466ce8",
-        "rowMenuNotOwner": "1a688517a95d"
+        "rowMenuNotOwner": "1a688517a95d",
+        "tryAgain": "d8b8392e2c54"
     },
     "chat.slashCommands": {
         "allowReads": "a86c1d50bd14",
@@ -4878,11 +4882,10 @@
     "home.composer": {
         "agent": "11b39c93777e",
         "chooseAgent": "f7c0bf69c3cf",
-        "chooseAgentHint": "9252cef3f79a",
         "clearTemplate": "f07b73d8d69d",
         "createPlaceholder": "45bc57bb8d3e",
         "newAgent": "98a23e6db343",
-        "taskPlaceholder": "00f5d42f2f90"
+        "taskPlaceholder": "5e18d343c285"
     },
     "home.createAgent": {
         "startFailed": "b4f9ee9812d9",
