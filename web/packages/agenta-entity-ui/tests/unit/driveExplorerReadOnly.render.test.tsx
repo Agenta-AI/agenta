@@ -172,6 +172,22 @@ describe("DriveExplorer on a phone (M03)", () => {
         expect(retry).toHaveBeenCalled()
     })
 
+    it("draws a failed mount's Retry as a row 1 icon button on the desktop", async () => {
+        const retry = vi.fn()
+        await renderExplorer(false, "", {...drive, partialErrored: true, retry})
+        const button = [...host.querySelectorAll("button")].find(
+            (b) => b.getAttribute("aria-label") === "Try loading files again",
+        )
+        // An icon button like its neighbours, with the rail's warning dot; no "Try again" text.
+        expect(button?.getAttribute("data-size")).toBe("icon-sm")
+        expect(button?.textContent).toBe("")
+        expect(button?.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe(
+            "Some files couldn’t be loaded",
+        )
+        await act(async () => button?.click())
+        expect(retry).toHaveBeenCalled()
+    })
+
     it("keeps row 1 on a phone host whose close lives in that row", async () => {
         const client = new QueryClient()
         const store = createStore()

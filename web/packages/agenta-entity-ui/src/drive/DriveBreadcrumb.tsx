@@ -27,7 +27,8 @@ export interface DriveCrumbs {
 /** Clickable path breadcrumb: each folder segment (and the home root) navigates via `onNavigate`
  * (a folder path, "" = root). The last segment is the current file/folder (plain). Scrolls
  * horizontally rather than truncating, so every part stays reachable. `variant="icons"` is the
- * Files pane's row-1 crumb (house root, folder glyphs, a typed mark on a file leaf). */
+ * Files pane's row-1 crumb (house root, folder glyphs, a typed mark on a file leaf); there the
+ * current part is the one exception: wider than the row, it ends in an ellipsis. */
 export const DriveBreadcrumb = ({
     shown,
     rootLabel,
@@ -50,23 +51,43 @@ export const DriveBreadcrumb = ({
 }) => {
     const t = useT(driveExplorerCatalog)
     const segs = shown.split("/").filter(Boolean)
-    // A path wider than the row shows its end: the current folder or file.
+    // A path wider than the row shows its end: the current folder or file. Again whenever the row
+    // resizes (the pane widens, or a file view's tools take part of the line), or it would keep
+    // showing a slice from the middle.
     const scrollRef = useRef<HTMLElement>(null)
     useLayoutEffect(() => {
         const el = scrollRef.current
-        if (el) el.scrollLeft = el.scrollWidth
+        if (!el) return
+        const toEnd = () => {
+            el.scrollLeft = el.scrollWidth
+        }
+        toEnd()
+        if (typeof ResizeObserver === "undefined") return
+        const observer = new ResizeObserver(toEnd)
+        observer.observe(el)
+        return () => observer.disconnect()
     }, [shown])
     if (variant === "icons") {
         // `inline-flex` restated: BreadcrumbLink's `inline-block` would stack glyph over label. Every
         // part keeps text-label's weight; the current one shows by its color (TYPE-05).
         const crumbLink =
             "inline-flex h-control-xs items-center gap-1.5 px-1.5 py-0 text-label text-muted-foreground"
+        // The current part: never wider than the row, so a long name ends in an ellipsis while the
+        // parts before it scroll out on the left.
+        const currentItem = "min-w-0 max-w-full"
+        const currentPage =
+            "flex h-control-xs min-w-0 items-center gap-1.5 px-1.5 py-0 [&>svg]:shrink-0"
+        const currentLabel = (label: string) => (
+            <span className="truncate" title={label}>
+                {label}
+            </span>
+        )
         return (
             <Breadcrumb
                 className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 ref={scrollRef}
             >
-                {/* Parts never shrink: a long path scrolls instead of cutting the last part. */}
+                {/* Parts before the current one never shrink: a long path scrolls them out. */}
                 <BreadcrumbList className="flex-nowrap gap-0.5 whitespace-nowrap text-label sm:gap-0.5 [&>li]:shrink-0">
                     {crumbs && showParent ? (
                         <>
@@ -85,12 +106,12 @@ export const DriveBreadcrumb = ({
                             <BreadcrumbSeparator className="mx-0.5 h-auto text-muted-foreground" />
                         </>
                     ) : null}
-                    <BreadcrumbItem>
+                    <BreadcrumbItem className={segs.length === 0 ? currentItem : undefined}>
                         {crumbs ? (
                             segs.length === 0 ? (
-                                <BreadcrumbPage className="flex h-control-xs items-center gap-1.5 px-1.5 py-0">
+                                <BreadcrumbPage className={currentPage}>
                                     <HardDrive size={14} />
-                                    {crumbs.root}
+                                    {currentLabel(crumbs.root)}
                                 </BreadcrumbPage>
                             ) : (
                                 <BreadcrumbLink asChild>
@@ -106,9 +127,9 @@ export const DriveBreadcrumb = ({
                                 </BreadcrumbLink>
                             )
                         ) : segs.length === 0 ? (
-                            <BreadcrumbPage className="flex h-control-xs items-center gap-1.5 px-1.5 py-0">
+                            <BreadcrumbPage className={currentPage}>
                                 <House size={14} />
-                                {t("entityUi.driveExplorer.allFiles")}
+                                {currentLabel(t("entityUi.driveExplorer.allFiles"))}
                             </BreadcrumbPage>
                         ) : (
                             <SimpleTooltip title={t("entityUi.driveExplorer.allFiles")}>
@@ -132,15 +153,15 @@ export const DriveBreadcrumb = ({
                         return (
                             <Fragment key={path}>
                                 <BreadcrumbSeparator className="mx-0.5 h-auto text-muted-foreground" />
-                                <BreadcrumbItem>
+                                <BreadcrumbItem className={isLast ? currentItem : undefined}>
                                     {isLast ? (
-                                        <BreadcrumbPage className="flex h-control-xs items-center gap-1.5 px-1.5 py-0">
+                                        <BreadcrumbPage className={currentPage}>
                                             {isFile ? (
                                                 <DriveTypeMark path={path} size="mini" />
                                             ) : (
                                                 <DriveFolderGlyph open size={14} />
                                             )}
-                                            {seg}
+                                            {currentLabel(seg)}
                                         </BreadcrumbPage>
                                     ) : (
                                         <BreadcrumbLink asChild>
