@@ -10,11 +10,16 @@
     "chatNotFoundAskOwner": "Wenn Ihnen jemand diesen Link gesendet hat, bitten Sie die Person, Sie über „Freigeben“ hinzuzufügen.",
     "composerNoOwner": "Ein API-Schlüssel oder eine Automatisierung hat diesen Chat gestartet. Sie können ihn lesen, aber hier nicht darin senden.",
     "composerOwnerLeft": "{{owner}} hat dieses Projekt verlassen, daher kann niemand in diesem Chat senden.",
-    "composerPrivateAgent": "Der Agent dieses Chats ist privat. Sie können den Verlauf lesen, aber nicht senden.",
-    "composerViewer": "Sie können diesen Chat ansehen, aber nicht darin senden. Bitten Sie {{owner}} um den Zugriff „Kann senden“.",
+    "composerPrivateAgent": "Der Agent dieses Chats ist privat.",
+    "composerPrivateAgentAsk": "Sie können den Verlauf lesen, aber nicht senden.",
+    "composerRevoked": "Ihr Zugriff hat sich geändert, daher wurde Ihr Entwurf nicht gesendet.",
+    "composerRoleAsk": "Bitten Sie einen Workspace-Admin um eine Rolle, die senden kann.",
+    "composerViewer": "Bitten Sie {{owner}} um den Zugriff „Kann senden“.",
+    "copyDraft": "Entwurf kopieren",
     "ownerFallback": "die Person, der dieser Chat gehört",
     "privateAgent": "Privater Agent",
     "refusedNoAgentAccess": "wurde nicht ausgeführt. Sie haben keinen Zugriff mehr auf den Agenten dieses Chats.",
     "refusedSubject": "Diese Nachricht",
-    "rowMenuNotOwner": "Nur {{owner}} kann diesen Chat umbenennen, teilen, archivieren oder löschen."
+    "rowMenuNotOwner": "Nur {{owner}} kann diesen Chat umbenennen, teilen, archivieren oder löschen.",
+    "tryAgain": "Erneut versuchen"
 }

@@ -10,11 +10,16 @@
     "chatNotFoundAskOwner": "If someone sent you this link, ask them to add you from Share.",
     "composerNoOwner": "An API key or an automation started this chat. You can read it, but you cannot send to it here.",
     "composerOwnerLeft": "{{owner}} left this project, so no one can send to this chat.",
-    "composerPrivateAgent": "The agent of this chat is private. You can read the history, but you cannot send.",
-    "composerViewer": "You can view this chat, but you cannot send to it. Ask {{owner}} for “Can send” access.",
+    "composerPrivateAgent": "The agent of this chat is private.",
+    "composerPrivateAgentAsk": "You can read the history, but you cannot send.",
+    "composerRevoked": "Your access changed, so your draft was not sent.",
+    "composerRoleAsk": "Ask a workspace admin for a role that can send.",
+    "composerViewer": "Ask {{owner}} for “Can send” access.",
+    "copyDraft": "Copy draft",
     "ownerFallback": "the owner",
     "privateAgent": "Private agent",
     "refusedNoAgentAccess": "did not run. You no longer have access to the agent of this chat.",
     "refusedSubject": "This message",
-    "rowMenuNotOwner": "Only {{owner}} can rename, share, archive or delete this chat."
+    "rowMenuNotOwner": "Only {{owner}} can rename, share, archive or delete this chat.",
+    "tryAgain": "Try again"
 }
