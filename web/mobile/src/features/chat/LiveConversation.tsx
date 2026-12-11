@@ -67,7 +67,6 @@ import {
 import {AgentIntroCard} from "@agenta/entity-ui/agent"
 import {SecretRequestDock} from "@agenta/entity-ui/clientTools"
 import {modelSetupPlaceholder} from "@agenta/entity-ui/needs-setup"
-import {PersonalAccountsCard} from "@agenta/entity-ui/onboarding"
 import {createT, useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
@@ -83,7 +82,6 @@ import {
     Key,
     Question,
     ShieldCheck,
-    UserCircle,
     type Icon as PhosphorIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
@@ -138,7 +136,6 @@ import {deriveMobileRemoteTurnPresentation, showTrailingWorkingPulse} from "./tu
 import {useApprovalActions, type ApprovalActions} from "./useApprovalActions"
 import {useChildApprovals} from "./useChildApprovals"
 import {useManageModelProviders} from "./useManageModelProviders"
-import {usePersonalSetupStep} from "./usePersonalSetupStep"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
@@ -646,10 +643,6 @@ export const LiveConversation = ({
         }),
         [locked, disabled, setupBlocked, hideComposer, send, beforeSend],
     )
-    // The viewer's own missing "user" items. Optional: it never holds a message.
-    const personalSetup = usePersonalSetupStep(sessionId, entityId)
-    // A view with no composer (an automation run) has nothing to send, so the card stays away.
-    const personalSetupOpen = personalSetup.open && !hideComposer && !readOnly && !accessPending
     useEffect(() => {
         if (!pendingTask || locked) return
         // A task abandoned on the wait bound still goes out by itself once the checks answer.
@@ -1392,24 +1385,6 @@ export const LiveConversation = ({
                                             </div>
                                         ),
                                     })),
-                                    // The viewer's own accounts for this agent's "user" items.
-                                    personalSetupOpen && {
-                                        key: "personal",
-                                        peek: dockPeek(UserCircle, t("chat.mobileLive.peekSetup")),
-                                        render: () => (
-                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                                <ContentRail>
-                                                    <PersonalAccountsCard
-                                                        workflowId={personalSetup.workflowId}
-                                                        items={personalSetup.items}
-                                                        pendingKeys={personalSetup.pendingKeys}
-                                                        onContinue={personalSetup.close}
-                                                        onDismiss={personalSetup.close}
-                                                    />
-                                                </ContentRail>
-                                            </div>
-                                        ),
-                                    },
                                 ] as (StackedDock | false | null | undefined)[]
                             ).filter((dock): dock is StackedDock => Boolean(dock))}
                         />
@@ -1451,8 +1426,7 @@ export const LiveConversation = ({
                                             childApprovals.length > 0 ||
                                             Boolean(secrets.front) ||
                                             elicits.open ||
-                                            connects.open ||
-                                            personalSetupOpen
+                                            connects.open
                                         }
                                         onSwitchModel={() => modelPickerRef.current?.()}
                                     />
