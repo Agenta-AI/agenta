@@ -48,11 +48,10 @@ const QuoteBlock = ({
     const note = quote.note.trim()
     // The note is what the user asked; without it here they retype it.
     const body = truncateQuoteText(note || quote.text, 240)
+    // Only a file names its source; a reply quote comes from the chat right above.
     const source = origin
         ? `${origin.fileName}${origin.location ? ` · ${origin.location}` : ""}`
-        : quote.source.kind === "message"
-          ? t("chat.composerQuotes.fromReply")
-          : null
+        : null
     const text = (
         <span className="flex min-w-0 flex-1 flex-col">
             {source || quote.stale ? (

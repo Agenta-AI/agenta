@@ -1,11 +1,9 @@
-import {useEffect, useRef, useState} from "react"
-
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/ui"
-import {CircleNotch, FileText, WarningCircle, X} from "@phosphor-icons/react"
+import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icons/react"
 
 import {formatBytes, isViewable, type AttachmentRejection} from "../assets/attachmentRules"
 import {fileKindLabel, truncateFileName} from "../assets/fileName"
@@ -40,7 +38,6 @@ const ComposerAttachments = ({
 }: ComposerAttachmentsProps) => {
     const t = useT(chatChatComposerCatalog)
     const touch = useIsTouch()
-    const previews = useImagePreviews(files)
 
     if (files.length === 0 && rejections.length === 0) return null
 
@@ -73,7 +70,7 @@ const ComposerAttachments = ({
                         state={state}
                         percent={percent}
                         meta={meta}
-                        image={previews[f.uid]}
+                        isImage={isImageFile(f)}
                         touch={touch}
                         onRemove={() => onRemove(f.uid)}
                         // A failed card is not openable: its text holds Retry instead.
@@ -106,7 +103,7 @@ function FileCard({
     state,
     percent,
     meta,
-    image,
+    isImage,
     touch,
     onRemove,
     onView,
@@ -116,7 +113,7 @@ function FileCard({
     state: CardState
     percent: number
     meta: string
-    image?: string
+    isImage?: boolean
     touch: boolean
     onRemove: () => void
     onView?: () => void
@@ -145,14 +142,14 @@ function FileCard({
                 aria-hidden={uploading ? undefined : true}
                 className={cn(
                     // Width moves linearly: an ease per progress event made the bar surge and stall each time.
-                    "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-linear-to-r from-foreground/5 to-foreground/7 [transition:width_var(--duration-base)_linear,opacity_var(--duration-base)_var(--ease-out)] motion-reduce:transition-none",
+                    "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-foreground/6 [transition:width_var(--duration-base)_linear,opacity_var(--duration-base)_var(--ease-out)] motion-reduce:transition-none",
                     uploading ? "opacity-100" : "opacity-0",
                 )}
                 style={{width: `${percent}%`}}
             />
             <Mark
                 state={state}
-                image={image}
+                isImage={isImage}
                 removable={!touch}
                 removeLabel={removeLabel}
                 onRemove={onRemove}
@@ -223,16 +220,17 @@ function CardText({
     )
 }
 
-/** The 32px tile: the file's icon or image; on desktop it is also the remove button. */
+/** The 32px tile: the file's icon; on desktop it is also the remove button. */
 function Mark({
     state,
-    image,
+    isImage,
     removable,
     removeLabel,
     onRemove,
 }: {
     state: CardState
-    image?: string
+    /** An image keeps its own Mark, like any file: no thumbnail. */
+    isImage?: boolean
     removable: boolean
     removeLabel: string
     onRemove: () => void
@@ -247,12 +245,8 @@ function Mark({
             />
         ) : failed ? (
             <WarningCircle size={16} aria-hidden className="ag-pop" />
-        ) : image ? (
-            <img
-                src={image}
-                alt=""
-                className="ag-sharpen absolute inset-0 size-full object-cover"
-            />
+        ) : isImage ? (
+            <FileImage size={16} aria-hidden className="ag-pop" />
         ) : (
             <FileText size={16} aria-hidden className="ag-pop" />
         )
@@ -270,15 +264,10 @@ function Mark({
                 className={cn(tile, "group/mark cursor-pointer border-0 p-0 focus-ring")}
             >
                 {face}
-                {/* Opaque on a document tile, so the × replaces the icon; a scrim on an image. */}
+                {/* On hover the tile turns a step darker and the × replaces the icon. */}
                 <span
                     aria-hidden
-                    className={cn(
-                        "absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none",
-                        image
-                            ? "bg-foreground/55 text-background"
-                            : "bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground",
-                    )}
+                    className="absolute inset-0 flex items-center justify-center bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none"
                 >
                     <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
                 </span>
@@ -287,40 +276,10 @@ function Mark({
     )
 }
 
-/** Object URLs for image thumbnails, minted once per row and released when the row goes. */
-function useImagePreviews(files: UploadFile[]): Record<string, string> {
-    const [previews, setPreviews] = useState<Record<string, string>>({})
-    const urlsRef = useRef(new Map<string, {file: File; url: string}>())
-    useEffect(() => {
-        const urls = urlsRef.current
-        const live = new Set<string>()
-        let changed = false
-        files.forEach((f) => {
-            const file = f.originFileObj as File | undefined
-            if (!file || !file.type.startsWith("image/")) return
-            live.add(f.uid)
-            const existing = urls.get(f.uid)
-            if (existing?.file === file) return
-            if (existing) URL.revokeObjectURL(existing.url)
-            urls.set(f.uid, {file, url: URL.createObjectURL(file)})
-            changed = true
-        })
-        for (const [uid, entry] of urls) {
-            if (live.has(uid)) continue
-            URL.revokeObjectURL(entry.url)
-            urls.delete(uid)
-            changed = true
-        }
-        if (changed) setPreviews(Object.fromEntries([...urls].map(([uid, e]) => [uid, e.url])))
-    }, [files])
-    useEffect(() => {
-        const urls = urlsRef.current
-        return () => {
-            urls.forEach((entry) => URL.revokeObjectURL(entry.url))
-            urls.clear()
-        }
-    }, [])
-    return previews
+/** An image file, by its type or, before the type is known, its name. */
+const isImageFile = (f: UploadFile): boolean => {
+    const type = (f.originFileObj as File | undefined)?.type ?? f.type ?? ""
+    return type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|svg|heic|bmp)$/i.test(f.name)
 }
 
 export default ComposerAttachments
