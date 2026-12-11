@@ -1,9 +1,8 @@
 {
     "agent": "Agent",
     "chooseAgent": "Choisir un agent",
-    "chooseAgentHint": "Choisissez un agent pour commencer.",
     "clearTemplate": "Retirer ce modèle",
     "createPlaceholder": "Décrivez l'Agent que vous voulez : ce qu'il fait, quand il s'exécute…",
     "newAgent": "Nouvel Agent",
-    "taskPlaceholder": "Décrivez la tâche ou démarrez la conversation…"
+    "taskPlaceholder": "Décrivez une tâche"
 }
