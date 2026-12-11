@@ -31,7 +31,9 @@ export const ReadOnlyComposerSlot = ({
         if (draft?.trim()) setLostDraft(draft)
     }, [sessionId])
 
-    if (lostDraft) {
+    const unknown = readOnly.reason === "access_unknown"
+    // A failed read changes nothing yet: the draft comes back with the composer.
+    if (lostDraft && !unknown) {
         return (
             <ReadOnlyComposerNotice
                 text={t("chat.sharingAccess.composerRevoked")}
@@ -43,7 +45,6 @@ export const ReadOnlyComposerSlot = ({
             />
         )
     }
-    const unknown = readOnly.reason === "access_unknown"
     return (
         <ReadOnlyComposerNotice
             text={readOnly.text}

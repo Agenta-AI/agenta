@@ -54,6 +54,20 @@ describe("the read-only notice", () => {
         expect(onRetry).toHaveBeenCalledTimes(1)
     })
 
+    it("keeps Try again over a draft when access only failed to load", async () => {
+        composerDraftBySession.set("s1", "half a thought")
+        render(
+            <ReadOnlyComposerSlot
+                readOnly={{...viewer, reason: "access_unknown", text: "Couldn't load.", ask: null}}
+                sessionId="s1"
+                onRetry={vi.fn()}
+            />,
+        )
+        await act(async () => {})
+        expect(screen.getByRole("button", {name: "Try again"})).toBeTruthy()
+        expect(screen.queryByText("Your access changed, so your draft was not sent.")).toBeNull()
+    })
+
     it("says a draft was not sent when access drops while it waits, and copies it", async () => {
         composerDraftBySession.set("s1", "half a thought")
         render(<ReadOnlyComposerSlot readOnly={viewer} sessionId="s1" />)
