@@ -124,7 +124,7 @@ import {ConversationRoot} from "./ConversationRoot"
 import {DockStack, type StackedDock} from "./DockStack"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
-import {ReadOnlyComposerNotice} from "./ReadOnlyComposerNotice"
+import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
@@ -200,6 +200,7 @@ export const LiveConversation = ({
     readOnly = null,
     canSend = true,
     accessPending = false,
+    onRetryAccess,
     parentOwnsShell = false,
     beforeSend,
     emptyState,
@@ -240,6 +241,8 @@ export const LiveConversation = ({
     canSend?: boolean
     /** The session row read has not answered yet. */
     accessPending?: boolean
+    /** Reads the chat's access again (the read-only notice's Try again). */
+    onRetryAccess?: () => void
     /**
      * Rendered inside a workspace pane — the shell and its rail belong to the parent. Layout only:
      * the conversation's role ("page" or "embedded" builder chat) comes from `ConversationRoleContext`.
@@ -1486,7 +1489,11 @@ export const LiveConversation = ({
                             />
                         ) : null}
                         {hideComposer ? null : readOnly ? (
-                            <ReadOnlyComposerNotice text={readOnly.notice} />
+                            <ReadOnlyComposerSlot
+                                readOnly={readOnly}
+                                sessionId={sessionId}
+                                onRetry={onRetryAccess}
+                            />
                         ) : (
                             <Composer
                                 // A new chat's group: 16 px under the intro, and the quick actions

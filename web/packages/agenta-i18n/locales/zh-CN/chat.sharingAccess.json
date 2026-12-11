@@ -10,11 +10,16 @@
     "chatNotFoundAskOwner": "如果有人向你发送了此链接，请让对方通过“共享”添加你。",
     "composerNoOwner": "此对话由 API 密钥或自动化启动。你可以阅读，但不能在此处发送消息。",
     "composerOwnerLeft": "{{owner}} 已离开此项目，因此没有人可以在此对话中发送消息。",
-    "composerPrivateAgent": "此对话的 Agent 是私有的。你可以阅读历史记录，但不能发送消息。",
-    "composerViewer": "你可以查看此对话，但不能向其发送消息。请向 {{owner}} 申请“可发送”权限。",
+    "composerPrivateAgent": "此对话的 Agent 是私有的。",
+    "composerPrivateAgentAsk": "你可以阅读历史记录，但不能发送消息。",
+    "composerRevoked": "你的权限已更改，因此草稿未发送。",
+    "composerRoleAsk": "请向工作区管理员申请可以发送的角色。",
+    "composerViewer": "请向 {{owner}} 申请“可发送”权限。",
+    "copyDraft": "复制草稿",
     "ownerFallback": "所有者",
     "privateAgent": "私有 Agent",
     "refusedNoAgentAccess": "未运行。你已无法访问此对话的 Agent。",
     "refusedSubject": "这条消息",
-    "rowMenuNotOwner": "只有 {{owner}} 可以重命名、分享、归档或删除此对话。"
+    "rowMenuNotOwner": "只有 {{owner}} 可以重命名、分享、归档或删除此对话。",
+    "tryAgain": "重试"
 }

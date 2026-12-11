@@ -16,6 +16,13 @@ export const sharingCopy = {
     get composerPrivateAgent() {
         return t("chat.sharingAccess.composerPrivateAgent")
     },
+    get composerPrivateAgentAsk() {
+        return t("chat.sharingAccess.composerPrivateAgentAsk")
+    },
+    get composerRoleAsk() {
+        return t("chat.sharingAccess.composerRoleAsk")
+    },
+
     // A channel chat the reader's project role cannot send to (the Share panel's sentence).
     get composerRoleViewOnly() {
         return sessionSharingCopy.panelYouViewOnly

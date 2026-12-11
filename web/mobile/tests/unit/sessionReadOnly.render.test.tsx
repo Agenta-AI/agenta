@@ -28,7 +28,9 @@ const state = (overrides: Partial<SessionSharingState> = {}): SessionSharingStat
 
 const noticeFor = (sharing: SessionSharingState | null, agentHidden = false) => {
     const reason = sessionReadOnlyReason({sharing, agentHidden})
-    return reason ? sessionReadOnlyText(reason, "Alice Martin") : null
+    if (!reason) return null
+    const {text, ask} = sessionReadOnlyText(reason, "Alice Martin")
+    return ask ? `${text} ${ask}` : text
 }
 
 describe("the composer notice per state", () => {
@@ -82,7 +84,9 @@ describe("the composer notice per state", () => {
                     not_shareable_reason: "channel",
                 }),
             ),
-        ).toBe("You can view this chat, but you cannot send to it.")
+        ).toBe(
+            "You can view this chat, but you cannot send to it. Ask a workspace admin for a role that can send.",
+        )
     })
 
     it("owner left", () => {

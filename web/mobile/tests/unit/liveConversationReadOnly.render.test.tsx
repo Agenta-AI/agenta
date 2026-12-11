@@ -350,6 +350,8 @@ afterEach(async () => {
 
 const viewer: SessionReadOnly = {
     reason: "viewer",
+    text: "You can view this chat, but you cannot send to it.",
+    ask: null,
     notice: "You can view this chat, but you cannot send to it.",
     approvalNote: "Waiting for Alice Martin or someone who can send in this chat.",
 }

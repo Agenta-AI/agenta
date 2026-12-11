@@ -10,11 +10,16 @@
     "chatNotFoundAskOwner": "Se alguém enviou este link para você, peça que adicione você em “Compartilhar”.",
     "composerNoOwner": "Uma chave de API ou uma automação iniciou este chat. Você pode lê-lo, mas não pode enviar mensagens aqui.",
     "composerOwnerLeft": "{{owner}} saiu deste projeto, então ninguém pode enviar mensagens para este chat.",
-    "composerPrivateAgent": "O agente deste chat é privado. Você pode ler o histórico, mas não pode enviar mensagens.",
-    "composerViewer": "Você pode ver este chat, mas não pode enviar mensagens para ele. Peça o acesso “Pode enviar” para {{owner}}.",
+    "composerPrivateAgent": "O agente deste chat é privado.",
+    "composerPrivateAgentAsk": "Você pode ler o histórico, mas não pode enviar mensagens.",
+    "composerRevoked": "Seu acesso mudou, então seu rascunho não foi enviado.",
+    "composerRoleAsk": "Peça a um administrador do workspace um papel que possa enviar.",
+    "composerViewer": "Peça o acesso “Pode enviar” para {{owner}}.",
+    "copyDraft": "Copiar rascunho",
     "ownerFallback": "a pessoa proprietária",
     "privateAgent": "Agente privado",
     "refusedNoAgentAccess": "não foi executada. Você não tem mais acesso ao agente deste chat.",
     "refusedSubject": "Esta mensagem",
-    "rowMenuNotOwner": "Somente {{owner}} pode renomear, compartilhar, arquivar ou excluir este chat."
+    "rowMenuNotOwner": "Somente {{owner}} pode renomear, compartilhar, arquivar ou excluir este chat.",
+    "tryAgain": "Tentar novamente"
 }
