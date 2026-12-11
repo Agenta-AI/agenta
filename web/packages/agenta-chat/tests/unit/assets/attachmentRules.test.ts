@@ -42,7 +42,7 @@ describe("validateIncoming", () => {
         const file = makeFile("a.zip", "application/zip", 1024)
         const {accepted, rejections} = validateIncoming([file], 0, limits)
         expect(accepted).toEqual([])
-        expect(rejections).toEqual([{name: "a.zip", reason: "isn't a supported file type"}])
+        expect(rejections).toEqual([{name: "a.zip", reason: "Not supported · .zip"}])
     })
 
     it("rejects a file over its kind's byte limit", () => {
@@ -53,7 +53,7 @@ describe("validateIncoming", () => {
         const file = makeFile("big.png", "image/png", 200)
         const {accepted, rejections} = validateIncoming([file], 0, limits)
         expect(accepted).toEqual([])
-        expect(rejections).toEqual([{name: "big.png", reason: "is too large, max 100 B supported"}])
+        expect(rejections).toEqual([{name: "big.png", reason: "Too large · limit 100 B"}])
     })
 
     it("rejects files once the remaining slot count is exhausted, keeping earlier ones in order", () => {
@@ -65,8 +65,8 @@ describe("validateIncoming", () => {
         const {accepted, rejections} = validateIncoming([a, b, c], 1, limits)
         expect(accepted).toEqual([a])
         expect(rejections).toEqual([
-            {name: "b.png", reason: "exceeds the 2-file limit"},
-            {name: "c.png", reason: "exceeds the 2-file limit"},
+            {name: "b.png", reason: "Limit is 2 files"},
+            {name: "c.png", reason: "Limit is 2 files"},
         ])
     })
 
@@ -75,7 +75,7 @@ describe("validateIncoming", () => {
         const a = makeFile("a.png", "image/png", 10)
         const {accepted, rejections} = validateIncoming([a], 3, limits)
         expect(accepted).toEqual([])
-        expect(rejections).toEqual([{name: "a.png", reason: "exceeds the 3-file limit"}])
+        expect(rejections).toEqual([{name: "a.png", reason: "Limit is 3 files"}])
     })
 })
 

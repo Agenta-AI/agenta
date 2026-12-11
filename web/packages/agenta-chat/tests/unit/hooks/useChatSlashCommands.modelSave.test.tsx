@@ -132,24 +132,32 @@ describe("composer model pick", () => {
         expect(hoisted.commits[0].revisionId).toBe("rev-1")
     })
 
-    it("tells the button's opening from the palette's", async () => {
-        const {result} = renderHook(() => useChatSlashCommands({entityId: "rev-2"}))
-        await act(async () => {
-            result.current.openModelPicker()
-            await vi.advanceTimersByTimeAsync(20)
-        })
-        expect(result.current.picker).toBe("model")
-        expect(result.current.pickerOrigin).toBe("direct")
-
-        act(() => result.current.closePicker())
+    it("the /model row opens the composer's model menu", () => {
+        const onOpenModel = vi.fn()
+        const {result} = renderHook(() => useChatSlashCommands({entityId: "rev-2", onOpenModel}))
         const modelRow = result.current.sections
             .flatMap((section) => section.items)
             .find((item) => item.key === "model")
-        await act(async () => {
-            modelRow?.onSelect?.()
-            await vi.advanceTimersByTimeAsync(20)
-        })
-        expect(result.current.picker).toBe("model")
-        expect(result.current.pickerOrigin).toBe("command")
+        expect(modelRow?.kind).toBe("open")
+        expect(modelRow?.tail).toBe("gpt-5.5")
+        act(() => modelRow?.onSelect?.())
+        expect(onOpenModel).toHaveBeenCalledTimes(1)
+    })
+
+    it("has no /model row when the host offers no model menu", () => {
+        const {result} = renderHook(() => useChatSlashCommands({entityId: "rev-3"}))
+        const keys = result.current.sections.flatMap((section) => section.items).map((i) => i.key)
+        expect(keys).not.toContain("model")
+    })
+
+    it("/permissions opens a second level with the current policy checked", () => {
+        const {result} = renderHook(() => useChatSlashCommands({entityId: "rev-4"}))
+        const row = result.current.sections
+            .flatMap((section) => section.items)
+            .find((item) => item.key === "permissions")
+        const options = row?.level?.sections.flatMap((section) => section.items) ?? []
+        expect(options.length).toBeGreaterThan(1)
+        expect(options.filter((option) => option.current)).toHaveLength(1)
+        expect(row?.level?.pickVerb).toBe("set")
     })
 })

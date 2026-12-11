@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {renderToStaticMarkup} from "react-dom/server"
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-afterEach(cleanup)
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+})
 
 import QueuedMessagesDock from "../../src/components/QueuedMessagesDock"
+
+import {stubWindow} from "./components/composer/media"
 
 describe("QueuedMessagesDock", () => {
     it("explains that a held message waits for the open answer", () => {
@@ -72,7 +77,7 @@ it("offers Remove on a just-sent row and edits an unsaved edit, not the saved te
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({id: "input-2", text: "my edit"}))
 })
 
-it("holds Send Now while another message is being sent, and marks the one on its way", () => {
+it("holds Send now while another message is being sent, and marks the one on its way", async () => {
     const sendNow = vi.fn()
     render(
         <QueuedMessagesDock
@@ -86,10 +91,16 @@ it("holds Send Now while another message is being sent, and marks the one on its
         />,
     )
     const sending = screen.getByRole("button", {name: "Sending"}) as HTMLButtonElement
-    const waiting = screen.getByRole("button", {name: "Send Now"}) as HTMLButtonElement
+    const waiting = screen.getByRole("button", {name: "Send now"}) as HTMLButtonElement
     expect(sending.disabled).toBe(true)
     expect(waiting.disabled).toBe(true)
-    expect(waiting.title).toBe("Another message is being sent first")
+    // A kit tooltip on the held button says why.
+    expect(waiting.title).toBe("")
+    stubWindow()
+    await act(async () => fireEvent.pointerMove(waiting.parentElement!))
+    expect((await screen.findByRole("tooltip", {}, {timeout: 2_000})).textContent).toBe(
+        "Another message is being sent first",
+    )
 })
 
 it("shows a child update as a read-only notice that names the child session", () => {
@@ -117,7 +128,7 @@ it("shows a child update as a read-only notice that names the child session", ()
     // The model-facing text never shows, and the row offers remove only.
     expect(screen.queryByText(/Update from child session c2f1/)).toBeNull()
     expect(screen.queryByRole("button", {name: "Edit queued message"})).toBeNull()
-    expect(screen.queryByRole("button", {name: "Send Now"})).toBeNull()
+    expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
     fireEvent.click(screen.getByRole("button", {name: "Remove queued message"}))
     expect(remove).toHaveBeenCalledWith("update-1")
 })
@@ -150,6 +161,45 @@ it("labels a child update without a structured part, and keeps another server ki
     expect(screen.queryByText("model text")).toBeNull()
     expect(screen.getByText("a reminder")).toBeTruthy()
     expect(screen.queryByRole("button", {name: "Edit queued message"})).toBeNull()
-    expect(screen.queryByRole("button", {name: "Send Now"})).toBeNull()
+    expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
     expect(screen.getAllByRole("button", {name: "Remove queued message"})).toHaveLength(2)
+})
+
+describe("the queued row being edited", () => {
+    it("shows only Cancel: no Send now, no Remove", () => {
+        render(
+            <QueuedMessagesDock
+                queued={[{id: "q1", text: "Draft the summary", source: "server"}]}
+                onRemove={vi.fn()}
+                onSendNow={vi.fn()}
+                onEdit={vi.fn()}
+                onCancelEdit={vi.fn()}
+                editingId="q1"
+            />,
+        )
+        expect(screen.getByRole("button", {name: "Cancel"})).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
+        expect(screen.queryByRole("button", {name: /Remove/})).toBeNull()
+    })
+})
+
+describe("the queue's hover fill", () => {
+    it("glides to the row under the pointer, as the menus, and leaves with it", () => {
+        render(
+            <QueuedMessagesDock
+                queued={[
+                    {id: "a", text: "first", source: "server"},
+                    {id: "b", text: "second", source: "server"},
+                ]}
+                onRemove={vi.fn()}
+                touch={false}
+            />,
+        )
+        expect(document.querySelector('[data-slot="menu-glide"]')).toBeTruthy()
+        const row = screen.getByText("second").closest(".ag-menu-row") as HTMLElement
+        fireEvent.mouseMove(row)
+        expect(row.hasAttribute("data-glide-active")).toBe(true)
+        fireEvent.mouseLeave(row.parentElement!)
+        expect(row.hasAttribute("data-glide-active")).toBe(false)
+    })
 })

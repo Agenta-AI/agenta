@@ -1,10 +1,9 @@
 import {useEffect, useState} from "react"
 
-import {agentNeedsSetupTitle, modelNeedsSetupMessage} from "@agenta/entity-ui/needs-setup"
 import {useT} from "@agenta/i18n"
 import chatModelSetupBannerCatalog from "@agenta/i18n/catalogs/chat.modelSetupBanner"
 import {Button} from "@agenta/ui/ui"
-import {WarningIcon} from "@phosphor-icons/react"
+import {Info} from "@phosphor-icons/react"
 
 import {useAgentModelSetup} from "../hooks/useAgentModelSetup"
 
@@ -31,23 +30,27 @@ export const ModelSetupBanner = ({revisionId, onSetUp}: ModelSetupBannerProps) =
     }, [answered, revisionId])
     const action =
         onSetUp && canFix ? (
-            <Button size="sm" variant="outline" className="shrink-0" onClick={onSetUp}>
+            <Button size="xs" variant="outline" className="shrink-0" onClick={onSetUp}>
                 {t("chat.modelSetupBanner.setUp")}
             </Button>
         ) : null
 
-    // Same strip as the connect-model gate above the composer, so the two read as one family.
+    // The neutral setup banner, as the connect-model gate: secondary fill, a muted info icon.
     return (
         <RevealCollapse open={blocked} animate={settledFor === revisionId}>
             <div
                 role="status"
-                className="flex items-center justify-between gap-3 rounded-lg border border-solid border-warning/30 bg-warning/10 px-3 py-2"
+                // The inset banner (.rc-info): 4px in from the shell, radius-sm, secondary fill.
+                className="mx-1 mt-1 flex min-h-8 items-center justify-between gap-2 rounded-sm bg-secondary py-1 pl-2 pr-1"
             >
-                <span className="flex min-w-0 items-center gap-2 text-meta text-warning">
-                    <WarningIcon size={14} className="shrink-0" />
+                <span className="flex min-w-0 items-center gap-2 text-meta text-foreground">
+                    <Info size={14} className="shrink-0 text-muted-foreground" aria-hidden />
                     <span className="min-w-0">
-                        <span className="block truncate font-medium">{agentNeedsSetupTitle()}</span>
-                        <span className="block">{message ?? modelNeedsSetupMessage()}</span>
+                        {/* The server's exact fix first; a viewer who cannot fix it learns who can. */}
+                        {message ??
+                            (action
+                                ? t("chat.modelSetupBanner.noModel")
+                                : t("chat.modelSetupBanner.askAdmin"))}
                     </span>
                 </span>
                 {action}

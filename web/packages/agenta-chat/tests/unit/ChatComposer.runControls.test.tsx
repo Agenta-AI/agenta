@@ -103,7 +103,7 @@ describe("ChatComposer running controls", () => {
     })
 })
 
-describe("queued row Send Now", () => {
+describe("queued row Send now", () => {
     it("targets the chosen row and shows the error its host puts on it", () => {
         const sendNow = vi.fn()
         const remove = vi.fn()
@@ -118,7 +118,7 @@ describe("queued row Send Now", () => {
                 touch
             />,
         )
-        fireEvent.click(screen.getAllByRole("button", {name: "Send Now"})[1])
+        fireEvent.click(screen.getAllByRole("button", {name: "Send now"})[1])
         expect(sendNow).toHaveBeenCalledWith("selected")
         expect(remove).not.toHaveBeenCalled()
         rerender(
@@ -141,7 +141,7 @@ describe("queued row Send Now", () => {
             "Couldn't send this message now. Try again.",
         )
         expect(screen.getByText("older message")).toBeTruthy()
-        fireEvent.click(screen.getAllByRole("button", {name: "Send Now"})[1])
+        fireEvent.click(screen.getAllByRole("button", {name: "Send now"})[1])
         expect(sendNow).toHaveBeenCalledTimes(2)
     })
 
@@ -153,6 +153,6 @@ describe("queued row Send Now", () => {
                 onRemove={vi.fn()}
             />,
         )
-        expect(screen.queryByRole("button", {name: "Send Now"})).toBeNull()
+        expect(screen.queryByRole("button", {name: "Send now"})).toBeNull()
     })
 })

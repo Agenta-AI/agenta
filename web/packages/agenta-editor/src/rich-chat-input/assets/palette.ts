@@ -1,48 +1,58 @@
 /**
  * Palette types + run matching for the chat composer's trigger menus.
  *
- * ONE plugin drives every palette (`/` commands, `@` file mentions): two would race for Enter at
- * CRITICAL by mount order, keep divergent dismissal latches, and clobber each other's
- * `aria-activedescendant` on the single contenteditable root.
- *
- * Kept out of the plugin file so a host can import the types without pulling Lexical in.
+ * ONE plugin drives every palette (`/` commands, `@` file mentions). Kept out of the plugin file
+ * so a host can import the types without pulling Lexical in.
  */
 import type {ReactNode} from "react"
 
 /**
- * What selecting an item does: drill into a picker the host owns, run a one-shot action, type text
- * into the message, or move the palette somewhere else without closing it (`navigate` — entering a
- * folder). `open` and `action` behave identically here; they differ only in what the footer promises.
+ * What selecting an item does: run the host's picker (`open`), a one-shot action (`action`), or
+ * put something into the message (`insert`). `open` and `action` differ only in the footer verb.
  */
-export type PaletteItemKind = "open" | "insert" | "action" | "navigate"
+export type PaletteItemKind = "open" | "insert" | "action"
 
-/**
- * How an `insert` reaches the message. `code` writes an inline-code text node rather than literal
- * backticks: `$convertToMarkdownString` escapes a typed backtick in unformatted text, so a path
- * written as plain text ships as `\`a/b.md\`` and never resolves to a file chip.
- */
-export type PaletteInsertAs = "text" | "code"
+/** What an `insert` puts in the draft: plain text, or one chip that stands for a file or a skill. */
+export type PaletteInsertAs = "text" | "chip"
+
+/** The chips a draft can hold. Files and folders send as inline code, skills as their `/token`. */
+export type MentionChipKind = "file" | "folder" | "skill"
 
 export interface PaletteItem {
     key: string
-    /** Displayed and matched against — a command's label, or a file's path. */
+    /** Displayed and matched against: a command's label, a skill or file name, an agent name. */
     label: string
-    /** `code` (the default) sets commands and paths in mono; `text` sets a name, such as an agent's. */
-    labelFont?: "code" | "text"
+    /** The line under the name. */
     description?: string
-    /** Dim, after the label — the parent directory on a recents row. */
-    secondary?: ReactNode
-    /** Right-aligned label — the current value for a command, size and age for a file. */
+    /** Longer text shown on hover over that line; defaults to the line itself. */
+    detail?: string
+    /** Muted text right after the name, on the same line ("Default  Sonnet 5.5"). */
+    meta?: string
+    /** Right-aligned text: the current value of a command, a file's age. */
     tail?: ReactNode
     icon?: ReactNode
+    /** A ready 24px tile in place of the icon tile (an agent's own icon and color). */
+    mark?: ReactNode
+    /** The current choice (the agent in use): a drawn check plus a "current" label for readers. */
+    current?: boolean
     kind: PaletteItemKind
     /** `insert` items only: the text put into the message. Defaults to `label`. */
     insertText?: string
     insertAs?: PaletteInsertAs
-    /** Runs after the menu closes, so a picker owns the keyboard. `navigate` runs without closing. */
+    /** `insertAs: "chip"` only: which chip. */
+    chip?: MentionChipKind
+    /** Opens a second level of the same list (`/permissions` → the policies); Escape steps back. */
+    level?: PaletteLevel
+    /** Runs after the list closes, so a picker owns the keyboard. */
     onSelect?: () => void
-    /** Tab (and the touch tap target) enters this item without closing the menu. */
-    onDrillIn?: () => void
+}
+
+/** A second level of a palette: its own rows and Enter verb, filtered by label. */
+export interface PaletteLevel {
+    key: string
+    label: string
+    sections: PaletteSection[]
+    pickVerb: string
 }
 
 export interface PaletteSection {
@@ -53,7 +63,7 @@ export interface PaletteSection {
 
 /** One palette the plugin can open, keyed on its trigger character. */
 export interface PaletteSpec {
-    /** Identity for the dismissal latch — an Escape in one palette must not suppress another. */
+    /** Identity for the dismissal latch: an Escape in one palette must not suppress another. */
     key: string
     trigger: string
     /** May the query hold a `/`? File paths need it; a command palette must not, or `/a/b` keeps it open. */
@@ -65,14 +75,13 @@ export interface PaletteSpec {
     filterMode: "label" | "none"
     /** The run's query, or null when this palette is closed. Fires from an effect, once per change. */
     onQueryChange?: (query: string | null) => void
-    header?: ReactNode
-    /** The whole footer bar, as a function of the highlighted row. */
-    footer?: (activeItem: PaletteItem | undefined) => ReactNode
+    /** The footer's word for Enter: "select", "insert", "switch". */
+    pickVerb: string
     /** Paint shimmer rows in place of the list; the keyboard stays live against `sections`. */
     loading?: boolean
     emptyText?: (query: string) => ReactNode
-    /** Return true to CONSUME Escape (stepped back a level) — the plugin then neither closes nor latches. */
-    onEscape?: () => boolean
+    /** The group label kept above the no-match and loading rows, so the menu keeps its shape. */
+    emptyLabel?: string
 }
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")

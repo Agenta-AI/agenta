@@ -1,12 +1,22 @@
-import type {MutableRefObject} from "react"
+import {useState, type MutableRefObject} from "react"
 
-import {ChatComposer} from "@agenta/chat/components"
+import {ChatComposer, type ComposerFeatures} from "@agenta/chat/components"
 import type {useComposerAttachments} from "@agenta/chat/hooks"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import agentsFirstRun from "@agenta/i18n/catalogs/agents.firstRun"
 import {Button} from "@agenta/ui/ui"
-import {ArrowRightIcon} from "@phosphor-icons/react"
+import {CircleNotch} from "@phosphor-icons/react"
+
+/** Describing an agent to create: files ride along; there is no chat to command yet. */
+const CREATE_FEATURES: Partial<ComposerFeatures> = {
+    dictation: false,
+    quotes: false,
+    agentChip: false,
+    modelPicker: false,
+    slash: false,
+    mention: false,
+}
 
 /**
  * The create surface's composer: describe an agent, send, and it exists.
@@ -31,36 +41,36 @@ export const FirstRunComposer = ({
     onCreate: (text: string) => Promise<void>
 }) => {
     const t = useT(agentsFirstRun)
+    // With no draft, Create agent is off and secondary, as Send.
+    const [empty, setEmpty] = useState(true)
     const start = async (text: string) => {
         if (!text.trim()) return
         await onCreate(text)
     }
 
     return (
-        // One box: `ChatComposer` renders two siblings (a usually-empty rejections dock plus the
-        // input), and the screen's gap-* column was paying a full gap around the invisible one.
-        <div className="flex flex-col">
-            <ChatComposer
-                inputRef={inputRef}
-                onSubmit={start}
-                attachments={attachments}
-                placeholder={t("agents.firstRun.placeholder")}
-                disabled={creating}
-                composerDisabled={creating}
-                // The desktop names the action instead of showing a bare send arrow: this composer
-                // CREATES an agent, it does not send a message to one that exists.
-                hideSendButton
-                trailing={
-                    <Button
-                        size="sm"
-                        disabled={creating}
-                        onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
-                    >
-                        {creating ? t("agents.firstRun.creating") : t("agents.firstRun.create")}
-                        <ArrowRightIcon size={14} />
-                    </Button>
-                }
-            />
-        </div>
+        <ChatComposer
+            inputRef={inputRef}
+            onSubmit={start}
+            attachments={attachments}
+            features={CREATE_FEATURES}
+            placeholder={t("agents.firstRun.placeholder")}
+            disabled={creating}
+            onChange={(markdown) => setEmpty(!markdown.trim())}
+            // The desktop names the action instead of showing a bare send arrow: this composer
+            // CREATES an agent, it does not send a message to one that exists.
+            hideSendButton
+            trailing={
+                <Button
+                    size="sm"
+                    variant={empty && !creating ? "secondary" : "default"}
+                    disabled={creating || empty}
+                    onClick={() => void start(inputRef.current?.getMarkdown() ?? "")}
+                >
+                    {creating ? <CircleNotch size={14} className="animate-spin" /> : null}
+                    {creating ? t("agents.firstRun.creating") : t("agents.firstRun.create")}
+                </Button>
+            }
+        />
     )
 }

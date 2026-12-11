@@ -227,12 +227,10 @@ export const useComposerAttachments = ({
         ? files.every((file) => file.status === "done" && hasUploadResponse(file))
         : files.every((file) => file.status === "done")
 
-    /** Why send is held, for the send button's tooltip. */
-    const uploadBlockReason = files.some((file) => file.status === "error")
-        ? tNow("chat.messages.uploadBlockFailed")
-        : files.some((file) => file.status === "uploading")
-          ? tNow("chat.messages.uploadBlockWaiting")
-          : undefined
+    /** Why send waits on uploads, for the send button's tooltip; a failed file is the composer's. */
+    const uploadBlockReason = files.some((file) => file.status === "uploading")
+        ? tNow("chat.messages.uploadBlockWaiting")
+        : undefined
 
     /** Add files from paste / programmatic sources through the guardrails. */
     const addFiles = (incoming: File[], extraRejections: AttachmentRejection[] = []) => {

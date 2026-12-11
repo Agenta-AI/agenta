@@ -18,15 +18,15 @@ describe("composer slot before Send", () => {
         )
         const model = screen.getByRole("button", {name: "Model"})
         const send = screen.getByRole("button", {name: "Send"})
-        expect(model.parentElement).toBe(send.parentElement)
-        const row = Array.from(send.parentElement!.children)
-        expect(row.indexOf(model)).toBe(row.indexOf(send) - 1)
-        expect(row.indexOf(screen.getByRole("button", {name: "After"}))).toBeGreaterThan(
-            row.indexOf(send),
-        )
+        // Send may sit in its tooltip trigger: compare the right group's direct children.
+        const row = Array.from(model.parentElement!.children)
+        const sendSlot = row.findIndex((child) => child.contains(send))
+        expect(sendSlot).toBeGreaterThan(-1)
+        expect(row.indexOf(model)).toBe(sendSlot - 1)
+        expect(row.indexOf(screen.getByRole("button", {name: "After"}))).toBeGreaterThan(sendSlot)
         // The prefix stays in its own group on the left.
         expect(screen.getByRole("button", {name: "Attach"}).parentElement).not.toBe(
-            send.parentElement,
+            model.parentElement,
         )
     })
 })

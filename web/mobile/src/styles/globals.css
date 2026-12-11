@@ -54,10 +54,6 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-    /* The composer's send button takes the primary fill (ComposerSendButton reads these hooks). */
-    --ag-composer-send-bg: var(--primary);
-    --ag-composer-send-fg: var(--background);
-    --ag-composer-send-hover-bg: var(--primary-hover);
 }
 
 /* Sizes, motion and tag hues the kit uses that the design system does not name yet. No colors

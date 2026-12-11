@@ -1,6 +1,6 @@
 import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEndpoint/refusal"
-
-import type {AttachmentRejection} from "../assets/attachmentRules"
+import {createT} from "@agenta/i18n"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 
 export interface ParsedRunError {
     message: string
@@ -180,20 +180,20 @@ export const describeRefusedSend = (error: unknown): string => {
     return REFUSED_SEND_REASON
 }
 
-/** The subject of the refusal chip's row. The message, not a file, is what was rejected. */
-const REFUSED_SEND_SUBJECT = "Message"
+const tNow = createT(chatChatComposerCatalog)
 
-/**
- * The composer's rejection rows for a send that never left, ready for `setRejections`.
- *
- * One place because there were three: the classic conversation's two catches and the mobile
- * composer's, each building the row by hand, and only the mobile one had a case over it. That
- * asymmetry is round-4 D98 — replacing the reason with a hardcoded string on classic left every
- * suite green. There is no per-app wording left to diverge now.
- */
-export const refusedSendRejections = (error: unknown): AttachmentRejection[] => [
-    {name: REFUSED_SEND_SUBJECT, reason: describeRefusedSend(error)},
-]
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+
+/** The composer banner's sentence for a send that never left: "Not sent. <reason>." */
+export const refusedSendMessage = (error: unknown): string => {
+    const status = (error as {status?: unknown; statusCode?: unknown} | null | undefined) ?? {}
+    const reason =
+        refusedSendReason(error) ??
+        (status.status === 403 || status.statusCode === 403 ? ACCESS_REFUSED_REASON : null)
+    return tNow("chat.chatComposer.notSent", {
+        reason: sentence(reason ?? tNow("chat.chatComposer.tryAgain")),
+    })
+}
 
 // Keep byte parity with the desktop parser until its duplicate is removed.
 /**

@@ -10,6 +10,7 @@
     "childUpdateLost": "Lost",
     "childUpdatePaused": "Paused",
     "childUpdateRunning": "Still running",
+    "edit": "Edit",
     "editQueued": "Edit queued message",
     "emptyMessage": "(empty message)",
     "noLongerQueued": "This message is no longer queued.",
@@ -17,9 +18,10 @@
     "queuedCount_other": "{{count}} queued messages",
     "quotesLabel_one": "{{count}} quote",
     "quotesLabel_other": "{{count}} quotes",
+    "remove": "Remove",
     "removeQueued": "Remove queued message",
     "sendBlocked": "Another message is being sent first",
-    "sendNow": "Send Now",
+    "sendNow": "Send now",
     "sending": "Sending",
     "waitsForAnswer": " · waits for your answer"
 }

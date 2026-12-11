@@ -1,0 +1,11 @@
+{
+    "longDocuments": "长文档",
+    "readsImages": "可读图像",
+    "carefulReasoning": "细致推理",
+    "everydayText": "日常文本",
+    "lowPrice": "低价",
+    "midPrice": "中等价格",
+    "premiumPrice": "高价",
+    "free": "免费",
+    "withPrice": "{{strength}}，{{price}}"
+}

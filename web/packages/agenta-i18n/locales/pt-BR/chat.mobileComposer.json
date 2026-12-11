@@ -1,11 +1,8 @@
 {
-    "addProviderKey": "Adicione a chave do seu provedor de modelos para executar este agente.",
+    "addProviderKey": "Ainda não há chave de provedor neste projeto.",
     "attachment": "Anexo",
-    "backToCommands": "← voltar aos comandos",
-    "connectModelPlaceholder": "Conecte um modelo para começar a conversar…",
-    "messageSubject": "Mensagem",
-    "modelButton": "Modelo: {{model}}",
-    "removeOneToAdd": "Remova um para adicionar outro (máximo de {{count}})",
-    "searchModels": "Pesquisar modelos",
-    "setUpProviders": "Configurar provedores de modelos"
+    "connectModelPlaceholder": "Adicione uma chave de provedor para começar",
+    "removeOneToAdd": "Remova um arquivo para adicionar outro",
+    "setUpModelToSend": "Configure um modelo para enviar",
+    "setUpProviders": "Configurar provedores"
 }

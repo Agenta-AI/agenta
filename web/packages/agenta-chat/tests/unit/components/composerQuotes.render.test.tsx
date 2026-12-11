@@ -46,21 +46,20 @@ const textQuote: Quote = {
 }
 
 describe("ComposerQuotes", () => {
-    it("shows each chip's location", () => {
+    it("names each block's file and location", () => {
         render(<ComposerQuotes quotes={[comment, textQuote]} onRemove={vi.fn()} />)
-        expect(
-            Array.from(document.querySelectorAll("[data-quote-range]")).map((el) => el.textContent),
-        ).toEqual(["slide 3", "L34–L36"])
+        expect(screen.getByText("deck.pptx · slide 3")).toBeTruthy()
+        expect(screen.getByText("schedule.mdx · L34–L36")).toBeTruthy()
     })
 
-    it("shows a preview comment on its file from its chip", () => {
+    it("shows a preview comment on its file from its block", () => {
         const onOpen = vi.fn()
         render(<ComposerQuotes quotes={[comment]} onRemove={vi.fn()} onOpen={onOpen} />)
         fireEvent.click(screen.getByRole("button", {name: "Show comment on the file"}))
         expect(onOpen).toHaveBeenCalledWith("c1")
     })
 
-    it("opens nothing from a text quote's chip", () => {
+    it("opens nothing from a text quote's block", () => {
         const onOpen = vi.fn()
         render(<ComposerQuotes quotes={[textQuote]} onRemove={vi.fn()} onOpen={onOpen} />)
         expect(screen.queryByRole("button", {name: "Show comment on the file"})).toBeNull()
@@ -68,7 +67,7 @@ describe("ComposerQuotes", () => {
         expect(onOpen).not.toHaveBeenCalled()
     })
 
-    it("shows a reply quote's note on its chip, the excerpt on hover", () => {
+    it("shows the note in place of the excerpt", () => {
         const replyQuote: Quote = {
             id: "m1",
             text: "The run failed on step 3.",
@@ -78,26 +77,19 @@ describe("ComposerQuotes", () => {
             source: {kind: "message", messageId: "msg-1"},
         }
         render(<ComposerQuotes quotes={[replyQuote]} onRemove={vi.fn()} />)
-        const label = screen.getByText("Why did it fail?")
+        expect(screen.getByText("Why did it fail?")).toBeTruthy()
         expect(screen.queryByText("The run failed on step 3.")).toBeNull()
-        expect(label.closest("[title]")?.getAttribute("title")).toBe("The run failed on step 3.")
     })
 
-    it("shows a file quote's note beside its location", () => {
-        render(
-            <ComposerQuotes
-                quotes={[{...textQuote, note: "Is this still true?"}]}
-                onRemove={vi.fn()}
-            />,
-        )
-        expect(screen.getByText("Is this still true?")).toBeTruthy()
-        expect(screen.getByText("schedule.mdx")).toBeTruthy()
-        expect(document.querySelector("[data-quote-range]")?.textContent).toBe("L34–L36")
+    it("tags a quote whose source changed", () => {
+        render(<ComposerQuotes quotes={[{...textQuote, stale: true}]} onRemove={vi.fn()} />)
+        expect(screen.getByText("changed")).toBeTruthy()
     })
 
-    it("names each tile's file", () => {
-        render(<ComposerQuotes quotes={[comment, textQuote]} onRemove={vi.fn()} />)
-        expect(screen.getByText("deck.pptx")).toBeTruthy()
-        expect(screen.getByText("schedule.mdx")).toBeTruthy()
+    it("removes a quote from its × button", () => {
+        const onRemove = vi.fn()
+        render(<ComposerQuotes quotes={[textQuote]} onRemove={onRemove} />)
+        fireEvent.click(screen.getByRole("button", {name: "Remove the quote"}))
+        expect(onRemove).toHaveBeenCalledWith("t1")
     })
 })

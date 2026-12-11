@@ -185,6 +185,20 @@ describe("the session screen on the agent layout", () => {
         expect(q("agent-panel-scrim")).toHaveLength(0)
     })
 
+    it("takes focus and typing from the conversation under the overlay, not from the header", async () => {
+        openConfiguration()
+        media.width = 1000
+        await render(createStore())
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
+        expect(screen.getByTestId("session-header").closest("[inert]")).toBeNull()
+    })
+
+    it("leaves the conversation live beside the panel", async () => {
+        openConfiguration()
+        await render(createStore())
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
+    })
+
     it("draws no scrim beside the page", async () => {
         openConfiguration()
         await render(createStore())

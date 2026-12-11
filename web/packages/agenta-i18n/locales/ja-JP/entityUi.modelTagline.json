@@ -1,0 +1,11 @@
+{
+    "longDocuments": "長い文書",
+    "readsImages": "画像を読める",
+    "carefulReasoning": "慎重な推論",
+    "everydayText": "日常のテキスト",
+    "lowPrice": "低価格",
+    "midPrice": "中価格",
+    "premiumPrice": "高価格",
+    "free": "無料",
+    "withPrice": "{{strength}}・{{price}}"
+}

@@ -1,0 +1,11 @@
+{
+    "longDocuments": "Long documents",
+    "readsImages": "Reads images",
+    "carefulReasoning": "Careful reasoning",
+    "everydayText": "Everyday text",
+    "lowPrice": "low price",
+    "midPrice": "mid price",
+    "premiumPrice": "premium price",
+    "free": "free",
+    "withPrice": "{{strength}}, {{price}}"
+}

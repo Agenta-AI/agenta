@@ -24,6 +24,8 @@ import {
     ElicitationDock,
     ModelSetupBanner,
     QueuedMessagesDock,
+    type ComposerAgent,
+    type ComposerFeatures,
 } from "@agenta/chat/components"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import {
@@ -39,14 +41,16 @@ import {
     getInteractionAvailability,
     getLivePendingApprovals,
     isSessionTurnStopping,
+    refusedSendMessage,
     refusedSendReason,
     SendRefusedError,
     type TurnViewModel,
 } from "@agenta/chat/model"
 import {resolveToolDisplay} from "@agenta/chat/skin"
 import {getSessionTurnId} from "@agenta/chat/state"
+import type {PaletteSection} from "@agenta/editor/palette"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
-import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -71,6 +75,7 @@ import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {message, modal} from "@agenta/ui/app-message"
 import {ChatBubble} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
+import {useIsTouch} from "@agenta/ui/hooks"
 import {isAltChord} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
@@ -119,7 +124,7 @@ import {ConversationRoot} from "./ConversationRoot"
 import {DockStack, type StackedDock} from "./DockStack"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
-import {ReadOnlyComposerNotice} from "./ReadOnlyComposerNotice"
+import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
@@ -195,6 +200,7 @@ export const LiveConversation = ({
     readOnly = null,
     canSend = true,
     accessPending = false,
+    onRetryAccess,
     parentOwnsShell = false,
     beforeSend,
     emptyState,
@@ -205,7 +211,8 @@ export const LiveConversation = ({
     newChatLayout,
     composerPlaceholder,
     inputRef,
-    hideSlashCommands = false,
+    composerFeatures,
+    composerAgent,
     slashSections,
     hideComposer = false,
     userMessageAccessory,
@@ -234,6 +241,8 @@ export const LiveConversation = ({
     canSend?: boolean
     /** The session row read has not answered yet. */
     accessPending?: boolean
+    /** Reads the chat's access again (the read-only notice's Try again). */
+    onRetryAccess?: () => void
     /**
      * Rendered inside a workspace pane — the shell and its rail belong to the parent. Layout only:
      * the conversation's role ("page" or "embedded" builder chat) comes from `ConversationRoleContext`.
@@ -261,10 +270,12 @@ export const LiveConversation = ({
     composerPlaceholder?: string
     /** The host's handle on the composer input, so the host can write into it. */
     inputRef?: MutableRefObject<RichChatInputHandle | null>
-    /** The `/` palette would change the agent's own configuration: offer none (the builder). */
-    hideSlashCommands?: boolean
-    /** The host's own `/` palette, in place of the agent's commands. */
-    slashSections?: SlashCommandSection[]
+    /** What the host turns off in the composer (the builder panel offers no `/`). */
+    composerFeatures?: Partial<ComposerFeatures>
+    /** The builder page's agent chip. */
+    composerAgent?: ComposerAgent
+    /** The host's own `/` list, in place of the agent's commands. */
+    slashSections?: PaletteSection[]
     /**
      * No composer and no model or credit strips: a finished automation run is read here only.
      * Its approval and connect cards still answer.
@@ -282,6 +293,7 @@ export const LiveConversation = ({
     // The builder's own chat: its answers carry the author line and its cards no always-allow.
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
+    const isTouch = useIsTouch()
     // The composer reads "Message <agent>" in the agent's own chat.
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(entityId))
     // Subscribed HERE, not in ChatScreen: this timestamp moves on every poll tick even when the
@@ -312,7 +324,8 @@ export const LiveConversation = ({
     // The composer's tray, owned here for the same reason: a refusal that arrives after the send
     // resolved has to put the files back from outside the composer's own submit.
     const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
-    const {restoreAttachments, setRejections} = attachments
+    const {restoreAttachments} = attachments
+    const [sendError, setSendError] = useState<string | null>(null)
     const restoreRefusedSend = useCallback(
         async (message: QueuedMessage) => {
             const taken = await restoreRefusedSendInto(
@@ -324,10 +337,10 @@ export const LiveConversation = ({
                 },
                 restoreAttachments,
             )
-            if (taken) setRejections([{name: "Message", reason: "wasn't sent — try again."}])
+            if (taken) setSendError(refusedSendMessage(null))
             return taken
         },
-        [restoreAttachments, setRejections, composerRef],
+        [restoreAttachments, composerRef],
     )
 
     // The rail row for a fresh session follows its first send: admitted keeps it until the server
@@ -1253,7 +1266,8 @@ export const LiveConversation = ({
                                         onCancelEdit={cancelQueuedEdit}
                                         editingId={conversation.editingId}
                                         renderChildSession={renderChildSession}
-                                        touch
+                                        // Edit and Remove show on hover; touch has no hover.
+                                        touch={isTouch}
                                     />
                                 </ContentRail>
                             </div>
@@ -1416,13 +1430,6 @@ export const LiveConversation = ({
                                 )}
                             >
                                 <ContentRail>
-                                    <ConnectModelStrip gateActive={modelBlocked} />
-                                    {modelBlocked ? null : (
-                                        <ModelSetupBanner
-                                            revisionId={entityId}
-                                            onSetUp={setUpModel}
-                                        />
-                                    )}
                                     {modelProviders.drawerOpen ? (
                                         <ProvidersDrawer
                                             open
@@ -1482,7 +1489,11 @@ export const LiveConversation = ({
                             />
                         ) : null}
                         {hideComposer ? null : readOnly ? (
-                            <ReadOnlyComposerNotice text={readOnly.notice} />
+                            <ReadOnlyComposerSlot
+                                readOnly={readOnly}
+                                sessionId={sessionId}
+                                onRetry={onRetryAccess}
+                            />
                         ) : (
                             <Composer
                                 // A new chat's group: 16 px under the intro, and the quick actions
@@ -1494,6 +1505,18 @@ export const LiveConversation = ({
                                 )}
                                 entityId={entityId}
                                 sessionId={sessionId}
+                                // The setup notices sit inside the composer's shell (setup states).
+                                notice={
+                                    <>
+                                        <ConnectModelStrip gateActive={modelBlocked} />
+                                        {modelBlocked ? null : (
+                                            <ModelSetupBanner
+                                                revisionId={entityId}
+                                                onSetUp={setUpModel}
+                                            />
+                                        )}
+                                    </>
+                                }
                                 agentName={builderChat ? undefined : agentName}
                                 attachments={attachments}
                                 onRefusedOverDraft={({text, parts}) =>
@@ -1524,19 +1547,9 @@ export const LiveConversation = ({
                                             composerRef.current?.setMarkdown(draft),
                                         )
                                 }}
-                                onSteer={async ({text, parts, stagedFiles}) => {
-                                    if (locked) return
-                                    const input = {
-                                        text,
-                                        parts,
-                                        stagedFiles,
-                                        executionText: beforeSend?.(text.trim()),
-                                    }
-                                    if (await steerOverDocks(input)) return
-                                    await conversation.steer(input)
-                                }}
                                 disabled={disabled}
                                 sendDisabled={setupBlocked}
+                                sendDisabledReason={t("chat.mobileComposer.setUpModelToSend")}
                                 placeholder={
                                     modelBlocked
                                         ? t("chat.mobileComposer.connectModelPlaceholder")
@@ -1555,12 +1568,18 @@ export const LiveConversation = ({
                                 inputBusy={conversation.inputBusy}
                                 inputRef={composerRef}
                                 modelPickerRef={modelPickerRef}
-                                headerExtra={composerHeaderExtra}
-                                hideSlashCommands={hideSlashCommands}
+                                header={composerHeaderExtra}
+                                features={{
+                                    ...composerFeatures,
+                                    // The builder has no Model view, so its composer keeps the picker.
+                                    ...(modelBlocked || (setupBlocked && !builderChat)
+                                        ? {modelPicker: false}
+                                        : null),
+                                }}
+                                agent={composerAgent}
                                 slashSections={slashSections}
-                                // The builder has no Model view to fix its model in: its
-                                // composer keeps the picker when the model needs setup.
-                                modelButtonHidden={modelBlocked || (setupBlocked && !builderChat)}
+                                sendError={sendError}
+                                onDismissSendError={() => setSendError(null)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined

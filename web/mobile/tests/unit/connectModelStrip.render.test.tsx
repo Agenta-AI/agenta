@@ -50,7 +50,7 @@ describe("ConnectModelStrip", () => {
         })
 
         const button = host.querySelector("button")
-        expect(button?.textContent).toContain("Set up model providers")
+        expect(button?.textContent).toContain("Set up providers")
         expect(host.querySelector('[role="dialog"]')).toBeNull()
 
         await act(async () => {

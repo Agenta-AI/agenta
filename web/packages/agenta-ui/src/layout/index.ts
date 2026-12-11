@@ -3,6 +3,7 @@
  * the tab title, HeightCollapse, the scroll sentinel and scroll-to-top button, the panel layouts
  * and the config sections.
  */
+export {AutoHeight, type AutoHeightProps} from "./AutoHeight"
 export {HeightCollapse, type HeightCollapseProps} from "./HeightCollapse"
 export {default as PageLayout, type PageLayoutProps} from "./PageLayout"
 export {PageTitle, type PageTitleProps} from "./page-title"

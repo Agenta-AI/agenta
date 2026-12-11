@@ -3,20 +3,13 @@ import {useCallback, useRef, useState} from "react"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {DriveSessionProvider} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
-import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {Button} from "@agenta/ui/ui"
-import {X} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useSetAtom, useStore} from "jotai"
 import {useRouter} from "next/router"
 
-import {cn} from "@/lib/utils"
-
 import {rememberBuilderChat} from "../builder/builderChatLink"
 import {BuilderChatNameContext} from "../builder/builderChatName"
-import {chipClass} from "../builder/chipText"
 import {agentPageContext, withContextLine} from "../builder/pageContext"
 import {sentContextDivider} from "../builder/SentContextDivider"
 import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
@@ -26,14 +19,13 @@ import {LiveConversation} from "../chat/LiveConversation"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
-import {AgentPicker} from "./AgentPicker"
 import type {HeroState} from "./hero/BuilderHero"
 import {MoreIdeasDialog} from "./MoreIdeasDialog"
 import {NewAgentIdeas} from "./NewAgentIdeas"
 import {NewBuilderChat} from "./NewBuilderChat"
 import {PageQuickActions} from "./PageQuickActions"
 import type {AgentRef} from "./paneAgent"
-import {useBuilderSlashSections} from "./useBuilderSlashSections"
+import {useBuilderComposer} from "./useBuilderComposer"
 
 /**
  * The conversation of one builder chat on the builder page. A new chat shows the hero, the
@@ -79,7 +71,7 @@ export const BuilderPageChat = ({
     /** A new chat for a new agent: ideas for one replace the quick actions about agents. */
     newAgent?: boolean
 }) => {
-    const t = useT(builderPageCatalog, builderContextCatalog)
+    const t = useT(builderPageCatalog)
     const store = useStore()
     const bumpLinkVersion = useSetAtom(builderChatLinkVersionAtom)
     const liveness = useLivenessPoll(projectId)
@@ -117,7 +109,16 @@ export const BuilderPageChat = ({
         () => void router.push(`/w/${workspaceId}/p/${projectId}/builder`),
         [projectId, router, workspaceId],
     )
-    const slashSections = useBuilderSlashSections({onPickAgent: pickAgent, onNewChat: startNewChat})
+    const removeAgent = useCallback(() => {
+        setPickedAgent(null)
+        setChipRemoved(true)
+    }, [])
+    const composer = useBuilderComposer({
+        current: chipAgent,
+        onPickAgent: pickAgent,
+        onRemoveAgent: removeAgent,
+        onNewChat: startNewChat,
+    })
 
     const handleMessages = useCallback(
         (messages: UIMessage[]) => {
@@ -156,42 +157,6 @@ export const BuilderPageChat = ({
         setHeroState(text.trim() ? "typing" : "idle")
     }
 
-    const chip = chipAgent ? (
-        <span data-testid="builder-page-context-chip" className={cn(chipClass, "self-start pr-1")}>
-            <SimpleTooltip title={`${t("builder.context.title")}: ${chipAgent.name}`}>
-                <span className="inline-flex min-w-0">
-                    <AgentPicker
-                        onPick={pickAgent}
-                        selectedId={chipAgent.id}
-                        trigger={
-                            <button
-                                type="button"
-                                aria-label={t("builder.page.changeAgent")}
-                                className="focus-ring flex min-w-0 cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-meta text-inherit [font-family:inherit] hover:text-foreground"
-                            >
-                                <span className="truncate">{chipAgent.name}</span>
-                            </button>
-                        }
-                    />
-                </span>
-            </SimpleTooltip>
-            <SimpleTooltip title={t("builder.context.remove")}>
-                <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("builder.context.remove")}
-                    onClick={() => {
-                        setPickedAgent(null)
-                        setChipRemoved(true)
-                    }}
-                    className="-my-1 text-muted-foreground hover:text-foreground"
-                >
-                    <X aria-hidden />
-                </Button>
-            </SimpleTooltip>
-        </span>
-    ) : null
-
     return (
         <ConversationRoleContext.Provider value="page">
             <BuilderChatContext.Provider value>
@@ -216,14 +181,13 @@ export const BuilderPageChat = ({
                                 sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
                                 beforeSend={beforeSend}
                                 inputRef={inputRef}
-                                hideSlashCommands
-                                slashSections={slashSections}
+                                composerAgent={composer.agent}
+                                slashSections={composer.slashSections}
                                 composerPlaceholder={
                                     isNew && !hasMessages
                                         ? t("builder.page.placeholderNew")
                                         : t("builder.page.placeholder")
                                 }
-                                composerHeaderExtra={chip}
                                 emptyState={<NewBuilderChat heroState={heroState} />}
                                 // Above the composer (B01), only in a new chat once it has loaded.
                                 aboveComposer={

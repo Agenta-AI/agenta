@@ -1,13 +1,18 @@
-/**
- * The floating palette panel — presentation only, so both the `/` command menu and the `@` file
- * menu paint identically and a story can drive every state without Lexical.
- */
-import type {CSSProperties, ReactNode, RefObject} from "react"
+/** The list every composer menu draws (`/`, `@`, agents, models); presentation only. */
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    type KeyboardEvent,
+    type ReactNode,
+    type RefObject,
+} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
-import {CaretRight} from "@phosphor-icons/react"
-import clsx from "clsx"
+import {useScrollEdges} from "@agenta/ui/hooks"
+import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
+import {Check, MagnifyingGlass} from "@phosphor-icons/react"
 
 import {matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
 
@@ -17,17 +22,37 @@ export interface PalettePanelProps {
     query: string
     sections: PaletteSection[]
     activeIndex: number
-    activeRowRef: RefObject<HTMLDivElement | null>
     optionId: (index: number) => string
     onHover: (index: number) => void
     onSelect: (item: PaletteItem) => void
-    onDrillIn: (item: PaletteItem) => void
-    header?: ReactNode
-    footer?: ReactNode
+    /** The footer's word for Enter. */
+    pickVerb: string
     loading?: boolean
     emptyText?: ReactNode
-    floatingRef: (node: HTMLElement | null) => void
-    floatingStyles: CSSProperties
+    /** The group label above the no-match and loading rows (Files, Commands and skills). */
+    emptyLabel?: string
+    /** The footer's word for Esc: "close", or "back" on a second level. */
+    escVerb?: string
+    /** Touch: 4px between rows, about 4½ rows before the list scrolls. */
+    touch?: boolean
+    /** The ↑↓ ↵ esc footer. Off on touch, on a compact window and in the model menu. */
+    hints?: boolean
+    /** A compact window: the inline list pads 6px. */
+    compact?: boolean
+    /** Drawn inside a sheet, which is its own surface and lets the list grow to 420px. */
+    sheet?: boolean
+    /** Drawn inside another surface (a popover or a sheet). */
+    bare?: boolean
+    /** A row above the list (the model filter line). */
+    top?: ReactNode
+    /** A row under the list after a divider (Add a model provider). */
+    bottom?: ReactNode
+    /** The list takes keyboard focus itself (opened from a button rather than typed in the field). */
+    listRef?: RefObject<HTMLDivElement | null>
+    onListKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void
+    /** The pointer left the list (the model menu returns the fill to the chosen model). */
+    onListLeave?: () => void
+    className?: string
 }
 
 export function PalettePanel({
@@ -36,102 +61,196 @@ export function PalettePanel({
     query,
     sections,
     activeIndex,
-    activeRowRef,
     optionId,
     onHover,
     onSelect,
-    onDrillIn,
-    header,
-    footer,
+    pickVerb,
     loading,
     emptyText,
-    floatingRef,
-    floatingStyles,
+    emptyLabel,
+    escVerb,
+    touch,
+    hints = !touch,
+    compact,
+    sheet,
+    bare,
+    top,
+    bottom,
+    listRef,
+    onListKeyDown,
+    onListLeave,
+    className,
 }: PalettePanelProps) {
     const t = useT(uiChatInputCatalog)
     let rowIndex = -1
     const isEmpty = sections.every((section) => section.items.length === 0)
+    const focusable = !!onListKeyDown
+    const ownListRef = useRef<HTMLDivElement | null>(null)
+    const edges = useScrollEdges(ownListRef, [sections, loading])
+    const fade =
+        edges.top && edges.bottom ? "both" : edges.top ? "top" : edges.bottom ? "bottom" : undefined
+    const titled = sections.some((section) => section.title && section.items.length > 0)
+
+    // A new search starts at the top; the old offset could scroll a short result out of sight.
+    useLayoutEffect(() => {
+        if (ownListRef.current) ownListRef.current.scrollTop = 0
+    }, [query])
+
+    // The highlight can move past the scrolled edge with the arrow keys.
+    useEffect(() => {
+        document.getElementById(optionId(activeIndex))?.scrollIntoView?.({block: "nearest"})
+    }, [activeIndex, optionId])
 
     return (
         <div
-            ref={floatingRef}
-            id={listId}
-            style={floatingStyles}
-            role="listbox"
-            aria-label={label}
-            // font-portal: portaled to <body>, escaping the app font scope (preflight off).
-            // box-border for the same reason: `size()` sets the ANCHOR's width, and with no
-            // preflight reset the default content-box would add the 1px borders on top, leaving the
-            // menu wider than the composer and nudged off-anchor by `shift`.
-            className="z-[1050] box-border overflow-hidden rounded-lg bg-popover font-portal shadow-overlay"
+            data-slot="palette"
+            className={cn(
+                "flex min-h-0 flex-col",
+                compact && !bare ? "p-1.5" : "p-1",
+                !bare && MENU_SURFACE,
+                className,
+            )}
         >
-            {header ? (
-                <div className="flex items-center gap-2 border-0 border-b border-solid border-border-muted px-3 py-2 text-label text-foreground">
-                    {header}
-                </div>
-            ) : null}
-            {/* ~8 rows: enough to browse a level, short enough to leave the transcript readable. */}
-            <div className="max-h-55 overflow-y-auto py-1.5">
+            {/* As the board: the header or filter line sits on the list, no divider. */}
+            {top}
+            <div
+                ref={(el) => {
+                    ownListRef.current = el
+                    if (listRef) listRef.current = el
+                }}
+                id={listId}
+                data-fade={fade}
+                role="listbox"
+                aria-label={label}
+                tabIndex={focusable ? 0 : undefined}
+                aria-activedescendant={focusable && !isEmpty ? optionId(activeIndex) : undefined}
+                onKeyDown={onListKeyDown}
+                onPointerLeave={onListLeave}
+                className={cn(
+                    "ag-list-fade relative flex min-h-0 flex-col overflow-y-auto outline-none",
+                    // The sticky label's height: the top fade and the scroll padding start under it.
+                    !titled ? "[--ag-fade-label:0px]" : touch ? "[--ag-fade-label:24px]" : null,
+                    sheet ? "max-h-105 gap-1" : touch ? "max-h-62 gap-1" : "max-h-74 gap-0.5",
+                )}
+            >
+                <MenuGlide />
+                {isEmpty && emptyLabel ? <GroupLabel touch={touch}>{emptyLabel}</GroupLabel> : null}
                 {isEmpty && loading ? (
                     <ShimmerRows />
                 ) : isEmpty ? (
-                    <div className="px-4 py-6 text-center">
-                        <div className="text-meta text-muted-foreground">
-                            {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
-                        </div>
+                    // The menu keeps its shape: one muted row in the row position, not an error.
+                    <div className="flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5 text-label text-muted-foreground">
+                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary">
+                            <MagnifyingGlass size={14} aria-hidden />
+                        </span>
+                        {emptyText ?? t("ui.chatInput.noMatchFor", {query})}
                     </div>
                 ) : (
-                    sections.map((section) => (
-                        <div key={section.key} className="group">
-                            {/* The list's own inset already spaces the first heading off the header. */}
-                            {section.title ? (
-                                <div className="px-3 pb-1 pt-2.5 text-meta font-medium leading-none text-muted-foreground group-first:pt-1">
-                                    {section.title}
-                                </div>
-                            ) : null}
-                            {section.items.map((item) => {
-                                rowIndex += 1
-                                const index = rowIndex
-                                const active = index === activeIndex
-                                return (
-                                    <PaletteRow
-                                        key={item.key}
-                                        item={item}
-                                        id={optionId(index)}
-                                        active={active}
-                                        rowRef={active ? activeRowRef : undefined}
-                                        query={query}
-                                        onHover={() => onHover(index)}
-                                        onSelect={() => onSelect(item)}
-                                        onDrillIn={() => onDrillIn(item)}
-                                    />
-                                )
-                            })}
-                        </div>
-                    ))
+                    sections.map((section, sectionIndex) => [
+                        section.title ? (
+                            <GroupLabel
+                                key={`${section.key}-title`}
+                                touch={touch}
+                                spaced={touch && sectionIndex > 0}
+                            >
+                                {section.title}
+                            </GroupLabel>
+                        ) : null,
+                        ...section.items.map((item) => {
+                            rowIndex += 1
+                            const index = rowIndex
+                            return (
+                                <PaletteRow
+                                    key={item.key}
+                                    item={item}
+                                    id={optionId(index)}
+                                    active={index === activeIndex}
+                                    query={query}
+                                    onHover={() => onHover(index)}
+                                    onSelect={() => onSelect(item)}
+                                />
+                            )
+                        }),
+                    ])
                 )}
-                {/* Rows are already listed, but a deeper level is still arriving. */}
                 {!isEmpty && loading ? <ShimmerRows rows={2} /> : null}
             </div>
-            {footer ? (
-                <div className="flex items-center gap-4 overflow-hidden border-0 border-t border-solid border-border-muted bg-muted px-3 py-2 text-caption text-muted-foreground">
-                    {footer}
-                </div>
+            {bottom ? (
+                <>
+                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                    {bottom}
+                </>
+            ) : null}
+            {/* No rows, no keys to explain. */}
+            {hints && !isEmpty ? (
+                <>
+                    <div className="-mx-1 my-1 h-px shrink-0 bg-border-muted" />
+                    <div className="flex h-7 shrink-0 items-center gap-3 px-2 text-meta text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                            <Kbd>↑</Kbd>
+                            <Kbd>↓</Kbd>
+                            {t("ui.chatInput.move")}
+                        </span>
+                        <span className="flex items-center gap-1">
+                            <Kbd>↵</Kbd>
+                            {pickVerb}
+                        </span>
+                        <span className="flex items-center gap-1">
+                            <Kbd>{t("ui.chatInput.escKey")}</Kbd>
+                            {escVerb ?? t("ui.chatInput.close")}
+                        </span>
+                    </div>
+                </>
             ) : null}
         </div>
     )
 }
 
-// Uneven widths so the placeholder reads as a list of names, not a progress bar.
-const SHIMMER_WIDTHS = ["w-1/2", "w-1/3", "w-3/5"]
+/** A group label: sticky over the rows (and the glide) while the list scrolls. */
+function GroupLabel({
+    touch,
+    spaced,
+    children,
+}: {
+    touch?: boolean
+    spaced?: boolean
+    children: ReactNode
+}) {
+    return (
+        <div
+            role="presentation"
+            className={cn(
+                "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
+                touch ? "h-6" : "h-7",
+                spaced && "mt-2",
+            )}
+        >
+            {children}
+        </div>
+    )
+}
 
+// Uneven widths so the placeholder reads as a list of names and lines, not a progress bar.
+const SHIMMER_WIDTHS = [
+    ["w-2/5", "w-3/5"],
+    ["w-3/10", "w-1/2"],
+    ["w-2/5", "w-1/2"],
+]
+
+/** A row's shape while it loads: the tile and two bars, pulsing in opacity (MOTION-02). */
 function ShimmerRows({rows = 3}: {rows?: number}) {
     return (
         <>
-            {SHIMMER_WIDTHS.slice(0, rows).map((width) => (
-                <div key={width} className="flex items-center gap-2 px-3 py-2">
-                    <span className="h-3.5 w-3.5 shrink-0 animate-pulse rounded bg-secondary" />
-                    <span className={clsx("h-2.5 animate-pulse rounded bg-secondary", width)} />
+            {SHIMMER_WIDTHS.slice(0, rows).map(([name, line]) => (
+                <div
+                    key={name + line}
+                    className="ag-pulse flex min-h-9 shrink-0 items-center gap-2.5 px-2 py-1.5"
+                >
+                    <span className="size-6 shrink-0 rounded-md bg-secondary" />
+                    <span className="flex flex-1 flex-col gap-1.5">
+                        <span className={cn("h-2.5 rounded-sm bg-secondary", name)} />
+                        <span className={cn("h-2 rounded-sm bg-secondary", line)} />
+                    </span>
                 </div>
             ))}
         </>
@@ -142,126 +261,92 @@ function PaletteRow({
     item,
     id,
     active,
-    rowRef,
     query,
     onHover,
     onSelect,
-    onDrillIn,
 }: {
     item: PaletteItem
     id: string
     active: boolean
-    rowRef?: RefObject<HTMLDivElement | null>
     query: string
     onHover: () => void
     onSelect: () => void
-    onDrillIn: () => void
 }) {
     const t = useT(uiChatInputCatalog)
     const parts = matchLabel(item.label, query)
+    // A row with no second line is one 32px line with a bare 16px icon (STATE-02).
+    const oneLine = !item.description
     return (
         <div
             id={id}
-            ref={rowRef}
             role="option"
-            // The palette has no value in effect, so — unlike the pickers it opens — the cursor IS
-            // the selection candidate.
             aria-selected={active}
-            onMouseEnter={onHover}
-            // mousedown, not click: the editor must not lose the caret before the selection runs.
+            data-glide-active={active || undefined}
+            // A move, not an enter: a row that opens under a still pointer must not take the highlight.
+            onMouseMove={active ? undefined : onHover}
+            // mousedown, not click: the field must not lose the caret before the pick runs.
             onMouseDown={(e) => {
                 if (e.button !== 0) return
                 e.preventDefault()
                 onSelect()
             }}
-            className={clsx(
-                "mx-1 flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5",
-                active && "bg-accent",
+            className={cn(
+                "ag-menu-row relative flex w-full shrink-0 cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 text-label",
+                oneLine ? "min-h-8 py-1" : "min-h-9 py-1.5",
             )}
         >
-            {/* No reserved slot when nothing supplies an icon — an empty one just reads as a
-                ragged left margin. */}
-            {item.icon ? (
-                <span
-                    className={clsx(
-                        "flex w-4 shrink-0 justify-start",
-                        active ? "text-muted-foreground" : "text-muted-foreground",
+            {item.mark ??
+                (item.icon ? (
+                    oneLine ? (
+                        <span className="mx-1 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
+                            {item.icon}
+                        </span>
+                    ) : (
+                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground [&_svg]:size-3.5">
+                            {item.icon}
+                        </span>
+                    )
+                ) : null)}
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium text-foreground">
+                    {parts?.match ? (
+                        <>
+                            {parts.before}
+                            <span className="underline decoration-foreground/40 underline-offset-[3px]">
+                                {parts.match}
+                            </span>
+                            {parts.after}
+                        </>
+                    ) : (
+                        item.label
                     )}
-                >
-                    {item.icon}
+                    {item.meta ? (
+                        <span className="ml-1.5 font-normal text-muted-foreground">
+                            {item.meta}
+                        </span>
+                    ) : null}
                 </span>
-            ) : null}
-            <span
-                className={clsx(
-                    "whitespace-nowrap text-label font-medium leading-tight text-foreground",
-                    item.labelFont !== "text" && "font-mono",
-                )}
-            >
-                {parts ? (
-                    <>
-                        {parts.before}
-                        {parts.match ? (
-                            // A primary tint, not colorInfoBg — that token sits within a hair of
-                            // the row background, so the match read as unmarked.
-                            <span className="rounded-xs bg-primary/20">{parts.match}</span>
-                        ) : null}
-                        {parts.after}
-                    </>
-                ) : (
-                    item.label
-                )}
+                {item.description ? (
+                    <span
+                        // Only a longer text gets a native tooltip; the line itself is not repeated.
+                        title={item.detail}
+                        className="truncate text-meta text-muted-foreground"
+                    >
+                        {item.description}
+                    </span>
+                ) : null}
             </span>
-            {item.secondary ? (
-                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-caption text-muted-foreground">
-                    {item.secondary}
-                </span>
-            ) : null}
-            {item.description ? (
-                <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-caption text-muted-foreground">
-                    {item.description}
-                </span>
-            ) : null}
-            {/* A row's last mark lands on the gutter either way — the caret on a folder row, the
-                meta text on a plain one — so the list reads with one right edge. */}
-            {item.onDrillIn ? (
-                // A real target, because a touch screen has no Tab. stopPropagation keeps the tap
-                // off the row's own reference action.
-                <button
-                    type="button"
-                    aria-label={t("ui.chatInput.openItem", {item: item.label})}
-                    // mousedown only guards the caret and the row beneath; the action hangs off
-                    // click, which a pointer and the keyboard both raise.
-                    onMouseDown={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                    }}
-                    onClick={(e) => {
-                        e.stopPropagation()
-                        onDrillIn()
-                    }}
-                    // p-0: the UA button padding would inset the meta text past the plain rows'.
-                    className="ml-auto flex shrink-0 cursor-pointer items-center gap-1 rounded border-0 bg-transparent p-0 pl-2.5 text-caption text-muted-foreground"
-                >
-                    <span className="whitespace-nowrap">{item.tail}</span>
-                    <CaretRight size={11} className="shrink-0" />
-                </button>
-            ) : (
-                <span className="ml-auto whitespace-nowrap pl-2.5 text-caption text-muted-foreground">
+            {item.tail ? (
+                <span className="shrink-0 whitespace-nowrap text-meta text-muted-foreground">
                     {item.tail}
                 </span>
-            )}
+            ) : null}
+            {item.current ? (
+                <span className="flex shrink-0 items-center text-foreground">
+                    <Check size={16} aria-hidden />
+                    <span className="sr-only">{t("ui.chatInput.current")}</span>
+                </span>
+            ) : null}
         </div>
-    )
-}
-
-/** One `key + label` footer hint, e.g. `↵ reference`. */
-export function HintKey({keys, label}: {keys: string; label: string}) {
-    return (
-        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-sm bg-secondary px-1 font-mono text-caption font-medium text-muted-foreground">
-                {keys}
-            </span>
-            {label}
-        </span>
     )
 }
