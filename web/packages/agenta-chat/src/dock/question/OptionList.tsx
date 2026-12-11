@@ -1,0 +1,209 @@
+import {useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject} from "react"
+
+import {useT} from "@agenta/i18n"
+import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
+import type {ElicitationStep} from "@agenta/shared/utils"
+import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {cn} from "@agenta/ui/styles"
+import {Checkbox, MenuGlide} from "@agenta/ui/ui"
+import {Check} from "@phosphor-icons/react"
+
+import {
+    isMultiSelect,
+    otherTextFor,
+    selectedRowFor,
+    selectedRowsFor,
+    withOtherText,
+    withoutEntry,
+    type OptionRow,
+} from "../../components/elicitation/options"
+
+export interface OptionListProps {
+    step: ElicitationStep
+    rows: OptionRow[]
+    value: unknown
+    /** The keyboard cursor. */
+    cursor: number
+    phone: boolean
+    disabled: boolean
+    /** The row the agent picked as the default, or -1. */
+    suggested: number
+    errorId?: string
+    otherRef: RefObject<HTMLInputElement | null>
+    /** A click on a listed row: pick one picks, pick any toggles. */
+    onPick: (index: number) => void
+    onCursor: (index: number) => void
+    /** The answer after a change in the Other field. */
+    onOther: (value: unknown) => void
+    /** ↵ in the Other field. */
+    onSubmit: () => void
+}
+
+/**
+ * The options of one question as rows: a number chip (pick one) or a checkbox (pick any), the
+ * label, the description as a second line. One hover fill glides between the rows; the last row
+ * may be the Other field.
+ */
+export const OptionList = ({
+    step,
+    rows,
+    value,
+    cursor,
+    phone,
+    disabled,
+    suggested,
+    errorId,
+    otherRef,
+    onPick,
+    onCursor,
+    onOther,
+    onSubmit,
+}: OptionListProps) => {
+    const t = useT(chatElicitationCatalog)
+    const baseId = useId()
+    const multi = isMultiSelect(step)
+    const listRef = useRef<HTMLDivElement>(null)
+    useScrollFadeEdges(listRef)
+    const [hover, setHover] = useState<number | null>(null)
+
+    const otherIndex = rows.at(-1)?.value === null ? rows.length - 1 : -1
+    const restored = selectedRowFor(step, value)
+    // Typed text that matches an option stays text while the Other field is in use.
+    const [otherActive, setOtherActive] = useState(otherIndex >= 0 && restored === otherIndex)
+    const [multiDraft, setMultiDraft] = useState<string | null>(null)
+    const selected = multi ? -1 : otherActive ? otherIndex : restored
+    const checked = selectedRowsFor(step, value)
+    const otherText = multi
+        ? (multiDraft ?? otherTextFor(step, value, false))
+        : otherActive
+          ? String(value ?? "")
+          : ""
+
+    useEffect(() => {
+        listRef.current
+            ?.querySelector<HTMLElement>(`[data-row="${cursor}"]`)
+            ?.scrollIntoView?.({block: "nearest"})
+    }, [cursor])
+
+    const typeOther = (text: string) => {
+        if (multi) {
+            const base = withoutEntry(value, multiDraft ?? otherTextFor(step, value, false))
+            setMultiDraft(text)
+            onOther(withOtherText(step, base, text))
+            return
+        }
+        setOtherActive(true)
+        onOther(text)
+    }
+
+    const press = (index: number) => {
+        if (disabled) return
+        onCursor(index)
+        if (index === otherIndex) {
+            otherRef.current?.focus({preventScroll: true})
+            return
+        }
+        if (!multi) setOtherActive(false)
+        onPick(index)
+    }
+
+    const onOtherKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (event.key !== "Enter" || event.metaKey || event.ctrlKey || event.shiftKey) return
+        event.preventDefault()
+        onSubmit()
+    }
+
+    const active = phone ? null : (hover ?? cursor)
+
+    return (
+        <div
+            ref={listRef}
+            role={multi ? "group" : "radiogroup"}
+            aria-label={step.label}
+            aria-invalid={errorId ? true : undefined}
+            aria-errormessage={errorId}
+            aria-activedescendant={`${baseId}-${cursor}`}
+            tabIndex={disabled ? -1 : 0}
+            data-option-list
+            onPointerLeave={() => setHover(null)}
+            className="ag-scroll-fade -mx-1 flex max-h-[164px] flex-col overflow-y-auto px-1 outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-ring"
+        >
+            <MenuGlide rest={false} />
+            {rows.map((row, index) => {
+                const isOther = index === otherIndex
+                const on = multi
+                    ? isOther
+                        ? otherText.trim() !== ""
+                        : checked.has(index)
+                    : index === selected
+                const sub = [
+                    isOther ? null : row.description,
+                    index === suggested ? t("chat.elicitation.suggested") : null,
+                ]
+                    .filter(Boolean)
+                    .join(" · ")
+                return (
+                    <div
+                        key={`${index}-${row.label}`}
+                        id={`${baseId}-${index}`}
+                        data-row={index}
+                        role={multi ? "checkbox" : "radio"}
+                        aria-checked={on}
+                        aria-disabled={disabled || undefined}
+                        data-glide-active={active === index || undefined}
+                        onPointerEnter={() => (phone ? undefined : setHover(index))}
+                        onClick={() => press(index)}
+                        className={cn(
+                            "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-3 rounded-md px-2 text-label text-foreground",
+                            sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                            disabled ? "cursor-default opacity-60" : "cursor-pointer",
+                        )}
+                    >
+                        {multi ? (
+                            <Checkbox
+                                checked={on}
+                                tabIndex={-1}
+                                aria-hidden
+                                disabled={disabled}
+                                className="pointer-events-none"
+                            />
+                        ) : (
+                            <span
+                                aria-hidden
+                                className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-secondary text-caption tabular-nums text-muted-foreground"
+                            >
+                                {index + 1}
+                            </span>
+                        )}
+                        {isOther ? (
+                            <input
+                                ref={otherRef}
+                                aria-label={t("chat.elicitation.other")}
+                                placeholder={t("chat.elicitation.other")}
+                                value={otherText}
+                                disabled={disabled}
+                                onFocus={() => onCursor(index)}
+                                onKeyDown={onOtherKeyDown}
+                                onChange={(event) => typeOther(event.target.value)}
+                                className="min-w-0 flex-1 border-none bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                            />
+                        ) : (
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="truncate">{row.label}</span>
+                                {sub ? (
+                                    <span className="truncate text-meta text-muted-foreground">
+                                        {sub}
+                                    </span>
+                                ) : null}
+                            </span>
+                        )}
+                        {on && !multi && !isOther ? (
+                            <Check size={14} aria-hidden className="shrink-0 text-foreground" />
+                        ) : null}
+                    </div>
+                )
+            })}
+        </div>
+    )
+}

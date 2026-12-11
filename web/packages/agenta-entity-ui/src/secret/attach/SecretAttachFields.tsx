@@ -58,6 +58,7 @@ export function SecretAttachFields({
     agentDirty = false,
     container,
     popupZIndex,
+    onCreateNew,
 }: {
     form: SecretAttachForm
     request?: AgentSecretRequestSeed
@@ -66,6 +67,8 @@ export function SecretAttachFields({
     /** A host panel the select's list stays within. */
     container?: HTMLElement | null
     popupZIndex?: number
+    /** "Create new secret" goes elsewhere (the right pane's form) instead of opening fields here. */
+    onCreateNew?: () => void
 }) {
     const t = useT(secretAttachmentCatalog, secretViewsCatalog)
     const nameRef = useRef<HTMLInputElement>(null)
@@ -76,6 +79,8 @@ export function SecretAttachFields({
     // A seeded name means the value is the only thing left to type.
     const focusNewSecretField = () =>
         (request?.name?.trim() ? valueRef.current : nameRef.current)?.focus()
+    const select = (value: string) =>
+        value === NEW_SECRET && onCreateNew ? onCreateNew() : form.select(value)
 
     if (form.skeleton) return <SecretAttachSkeleton {...form.skeleton} />
 
@@ -100,16 +105,12 @@ export function SecretAttachFields({
                             <NewSecretButton
                                 disabled={form.loading}
                                 // The new Name field takes focus as it mounts.
-                                onClick={() => form.select(NEW_SECRET)}
+                                onClick={() => select(NEW_SECRET)}
                             />
                         ) : undefined
                     }
                 >
-                    <Select
-                        value={form.selected}
-                        onValueChange={form.select}
-                        disabled={form.loading}
-                    >
+                    <Select value={form.selected} onValueChange={select} disabled={form.loading}>
                         <SelectTrigger
                             id={SECRET_FIELD_ID}
                             size="compact"

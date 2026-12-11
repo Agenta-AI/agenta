@@ -8,3 +8,7 @@ export {
 } from "./features"
 export {useDockSlot, type DockAnswerOptions, type DockSlot} from "./slot"
 export {DOCK_ORDER, type DockAccess, type DockEntry, type DockKind} from "./types"
+export * from "./approval"
+export * from "./connection"
+export {QuestionDock, type QuestionDockProps} from "./question/QuestionDock"
+export * from "./secret"

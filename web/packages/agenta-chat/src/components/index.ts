@@ -1,4 +1,3 @@
-export {ApprovalCard, type ApprovalCardProps} from "./ApprovalCard"
 export {ChatComposer, type ChatComposerProps} from "./ChatComposer"
 export {
     DEFAULT_COMPOSER_FEATURES,
@@ -54,8 +53,6 @@ export {ConnectionWarningStrip} from "./ConnectionWarningStrip"
 export {McpServerNoticeCard, type McpServerNoticeCardProps} from "./McpServerNoticeCard"
 export {SessionHistoryNotice, type SessionHistoryNoticeState} from "./SessionHistoryNotice"
 export {StartupActivity, WaitingForInput, WorkingDots} from "./TurnActivity"
-export {ConnectionDock, ConnectionPeek, type ConnectionDockProps} from "./ConnectionDock"
-export {ElicitationDock, type ElicitationDockProps} from "./ElicitationDock"
 export {ConnectionFocusProvider, type ConnectionFocusProviderProps} from "./ConnectionFocusProvider"
 export {default as QueuedMessagesDock, type QueuedMessagesDockProps} from "./QueuedMessagesDock"
 export {ChildUpdateNotice} from "./ChildUpdateNotice"

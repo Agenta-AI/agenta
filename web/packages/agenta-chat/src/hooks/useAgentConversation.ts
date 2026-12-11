@@ -847,7 +847,7 @@ export const useAgentConversation = ({
 
     // The server owns continuation after its 202.
     const handleApprovalResponse = useCallback(
-        async (args: {id: string; approved: boolean}) => {
+        async (args: {id: string; approved: boolean; reason?: string}) => {
             approvalResponseOwnerRef.current = args.id
             liveGateInteractionRef.current = {kind: "approval", id: args.id}
             const outcome = await submitServerOwnedApproval({
@@ -856,6 +856,7 @@ export const useAgentConversation = ({
                         sessionId,
                         toolCallId: args.id,
                         approved: args.approved,
+                        ...(args.reason ? {message: args.reason} : {}),
                     }),
                 retire: () => {
                     liveGateInteractionRef.current = null
@@ -915,7 +916,7 @@ export const useAgentConversation = ({
         respond: handleApprovalResponse,
         respondAll: handleApprovalResponses,
     })
-    const pendingApprovalId = approvals.current?.approvalId
+    const pendingApprovalId = approvals.approvals[0]?.approvalId
     if (pendingApprovalId && approvalResponseOwnerRef.current !== pendingApprovalId) {
         approvalResponseOwnerRef.current = pendingApprovalId
     }

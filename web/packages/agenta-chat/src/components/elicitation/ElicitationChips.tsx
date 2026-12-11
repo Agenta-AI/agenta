@@ -1,27 +1,27 @@
 /**
- * The control for a `list` step — an array the schema left open, with nothing to offer as rows.
- *
- * Chips rather than a comma-separated field: the separator was invisible until you got it wrong,
- * and a value containing a comma had no way in at all. Entries are committed one at a time, so what
- * the agent receives is exactly what the user saw.
+ * The field for a `list` step: entries as chips, added one at a time with ↵ or a comma, so what
+ * the agent receives is what the user saw.
  */
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useRef, useState, type KeyboardEvent, type Ref} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
+import {cn} from "@agenta/ui/styles"
 import {Badge} from "@agenta/ui/ui"
 import {X} from "@phosphor-icons/react"
 
 export interface ElicitationChipsProps {
     value: unknown
     label: string
-    /** Suppress the keyboard affordance on a surface that has no keyboard. */
-    touch?: boolean
-    inputRef: React.Ref<HTMLInputElement>
+    /** A phone: no ↵ hint. */
+    phone?: boolean
+    disabled?: boolean
+    errorId?: string
+    inputRef: Ref<HTMLInputElement>
     onChange: (value: string[]) => void
 }
 
-/** Tolerates the comma string a draft written before chips existed still holds. */
+/** Tolerates the comma string a draft from before chips still holds. */
 const chipsOf = (value: unknown): string[] => {
     if (Array.isArray(value))
         return value.filter((item): item is string => typeof item === "string")
@@ -35,43 +35,42 @@ const chipsOf = (value: unknown): string[] => {
 export const ElicitationChips = ({
     value,
     label,
-    touch,
+    phone,
+    disabled,
+    errorId,
     inputRef,
     onChange,
 }: ElicitationChipsProps) => {
     const t = useT(chatElicitationCatalog)
     const [draft, setDraft] = useState("")
-    // The entry a duplicate press pointed at. Without this the keystroke does nothing visible at
-    // all — no chip, no advance, no message — and reads as a dead field.
+    // The chip a duplicate entry points at: it flashes, and a word shows under the field.
     const [dupe, setDupe] = useState<string | null>(null)
     const chips = chipsOf(value)
     const boxRef = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
         if (!dupe) return
-        const timer = setTimeout(() => setDupe(null), 900)
+        const timer = setTimeout(() => setDupe(null), 1600)
         return () => clearTimeout(timer)
     }, [dupe])
 
-    const commit = (text: string): boolean => {
+    const commit = (text: string) => {
         const entry = text.trim()
-        if (!entry) return false
-        // A duplicate keeps the draft — clearing it reads as the field eating keystrokes — and
-        // points at the chip that already holds it.
+        if (!entry) return
+        // A duplicate keeps the draft, so the field does not seem to eat the keystrokes.
         if (chips.includes(entry)) {
             setDupe(entry)
-            return false
+            return
         }
         setDraft("")
+        setDupe(null)
         onChange([...chips, entry])
-        return true
     }
 
-    const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === "Enter") {
-            // Cmd/Ctrl+Enter leaves the step, and the card handles it; plain Enter only ever adds
-            // an entry here.
-            if (event.metaKey || event.ctrlKey) return
+    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        // ⌘↵ belongs to the dock.
+        if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
             event.preventDefault()
             commit(draft)
             return
@@ -88,54 +87,70 @@ export const ElicitationChips = ({
     }
 
     return (
-        <div
-            ref={boxRef}
-            onClick={() => boxRef.current?.querySelector("input")?.focus({preventScroll: true})}
-            className="flex min-h-8 w-full cursor-text flex-wrap items-center gap-1 rounded-md border border-solid border-border bg-background px-2 py-1 focus-ring-field"
-        >
-            {chips.map((chip) => (
-                <Badge
-                    key={chip}
-                    variant="default"
-                    className={`gap-1 pr-1 transition-colors ${
-                        dupe === chip ? "bg-warning/10 text-warning" : ""
-                    }`}
-                >
-                    <span className="truncate">{chip}</span>
-                    <button
-                        type="button"
-                        aria-label={t("chat.elicitation.removeChip", {chip})}
-                        onClick={(event) => {
-                            event.stopPropagation()
-                            onChange(chips.filter((item) => item !== chip))
-                        }}
-                        className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+        <div className="flex flex-col gap-1">
+            <div
+                ref={boxRef}
+                onClick={() => boxRef.current?.querySelector("input")?.focus({preventScroll: true})}
+                className={cn(
+                    "box-border flex min-h-control w-full cursor-text flex-wrap items-center gap-1 rounded-control border border-solid border-input px-2 py-1 focus-ring-field",
+                    errorId && "border-destructive",
+                    disabled && "pointer-events-none opacity-50",
+                )}
+            >
+                {chips.map((chip) => (
+                    <Badge
+                        key={chip}
+                        className={cn(
+                            "gap-1 pr-1 transition-colors duration-fast motion-reduce:transition-none",
+                            dupe === chip && "bg-warning/10 text-warning",
+                        )}
                     >
-                        <X size={9} />
-                    </button>
-                </Badge>
-            ))}
-            <input
-                ref={inputRef}
-                aria-label={label}
-                value={draft}
-                placeholder={chips.length ? "" : t("chat.elicitation.addOne")}
-                onKeyDown={onKeyDown}
-                onChange={(event) => setDraft(event.target.value)}
-                // A typed word left behind on blur reads as data loss, so commit it.
-                onBlur={() => commit(draft)}
-                className="min-w-20 flex-1 border-none bg-transparent text-label text-foreground outline-none placeholder:text-muted-foreground"
-            />
-            {/* The commit key sits at the field's edge, where the option rows put theirs, rather
-                than inside the placeholder where it read as part of the prompt. */}
-            {touch ? null : (
-                <kbd
-                    aria-hidden
-                    className="ml-auto shrink-0 pr-0.5 font-sans text-caption text-muted-foreground"
-                >
-                    ↵
-                </kbd>
-            )}
+                        <span className="truncate">{chip}</span>
+                        <button
+                            type="button"
+                            aria-label={t("chat.elicitation.removeChip", {chip})}
+                            disabled={disabled}
+                            onClick={(event) => {
+                                event.stopPropagation()
+                                onChange(chips.filter((item) => item !== chip))
+                            }}
+                            className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+                        >
+                            <X size={9} />
+                        </button>
+                    </Badge>
+                ))}
+                <input
+                    ref={inputRef}
+                    aria-label={label}
+                    aria-invalid={errorId ? true : undefined}
+                    aria-errormessage={errorId}
+                    disabled={disabled}
+                    value={draft}
+                    placeholder={chips.length ? "" : t("chat.elicitation.addOne")}
+                    onKeyDown={onKeyDown}
+                    onChange={(event) => {
+                        setDraft(event.target.value)
+                        setDupe(null)
+                    }}
+                    // A word left behind on blur would read as lost.
+                    onBlur={() => commit(draft)}
+                    className="min-w-[72px] flex-1 border-none bg-transparent font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
+                />
+                {phone ? null : (
+                    <kbd
+                        aria-hidden
+                        className="ml-auto shrink-0 pr-0.5 font-sans text-caption text-muted-foreground"
+                    >
+                        ↵
+                    </kbd>
+                )}
+            </div>
+            {dupe ? (
+                <p role="status" className="m-0 text-meta text-warning">
+                    {t("chat.elicitation.duplicate", {chip: dupe})}
+                </p>
+            ) : null}
         </div>
     )
 }

@@ -1,8 +1,5 @@
 {
     "answerSaved": "Votre réponse est enregistrée.",
-    "changesCount_one": "{{count}} modification",
-    "changesCount_many": "{{count}} modifications",
-    "changesCount_other": "{{count}} modifications",
     "filesCount_one": "{{count}} fichier",
     "filesCount_many": "{{count}} fichiers",
     "filesCount_other": "{{count}} fichiers",
@@ -23,7 +20,6 @@
     "reasonNoChange": "L’agent a déjà ces valeurs.",
     "revert": "Rétablir",
     "saved": "Enregistré",
-    "savedTogether": "Enregistrés ensemble en v{{version}}",
     "tryAgain": "Réessayer",
     "valueFromTo": "{{old}} vers {{new}}",
     "view": "Voir",

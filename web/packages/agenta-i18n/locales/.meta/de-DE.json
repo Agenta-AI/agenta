@@ -1545,18 +1545,8 @@
         "dismiss": "17b6d59b14d1"
     },
     "chat.connectionDock": {
-        "agentWaiting": "2645e73267a3",
         "cancel": "19766ed6ccb2",
-        "checkingHow": "59712f796ffd",
-        "connect": "1a2303ede074",
-        "connectFirst": "2697e151282c",
-        "connectPrompt": "396eee34805e",
-        "connecting": "9a91706b0c63",
-        "connectionFailed": "ab32978caeaa",
-        "connectionPosition": "c1ceee57cd96",
-        "dismissFailed": "85655fb65b26",
-        "notNow": "a0e63d7c7125",
-        "retry": "942087cc2d41"
+        "dismissFailed": "85655fb65b26"
     },
     "chat.connectionWarningStrip": {
         "interrupted": "183383d6bc23"
@@ -2752,7 +2742,6 @@
         "connectionRequestEnded": "5f9da172851a",
         "connectionNotCompleted": "ec94a9873af6",
         "notNow": "a0e63d7c7125",
-        "connect": "1a2303ede074",
         "thisAgent": "15af7e1b3e46",
         "secretRequestAria": "a0cddf7b22df",
         "secretNeededToContinue": "e09d8dc74c08",

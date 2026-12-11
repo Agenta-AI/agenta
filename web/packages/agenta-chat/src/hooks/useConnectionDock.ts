@@ -1,19 +1,11 @@
 /**
- * Headless state for the connect dock — the sibling of `useApprovalDock`, for parked
- * `request_connection` client tools instead of permission gates.
- *
- * A turn can park several connections at once, so the dock is a STACK: one card is in front and
- * owns the actions, the rest wait behind it and can be pulled forward. Two things this hook holds
- * that the render can't derive on its own:
- *
- *  - **which card is in front.** Pulling one forward is a user choice; it must survive re-renders
- *    and reset itself when that call settles and leaves the pending set.
- *  - **the batch.** The pending set SHRINKS as each connection settles and REORDERS when a card is
- *    pulled forward, so the progress dots read `batch` instead — every connect call on the turn,
- *    settled included, in the agent's order.
+ * The parked `request_connection` calls of the paused turn, one dock each: an app sign-in or a
+ * provider key. Each app request carries its place in the group the agent asked for together
+ * ("1 of 3"), so the count stays put as the group's requests are answered.
  */
-import {useCallback, useMemo, useRef, useState} from "react"
+import {useCallback, useMemo, useRef} from "react"
 
+import {gatewayDeclinedOutput} from "@agenta/entity-ui/clientTools"
 import {createT} from "@agenta/i18n"
 import chatConnectionDockCatalog from "@agenta/i18n/catalogs/chat.connectionDock"
 import {declinedConnectOutput} from "@agenta/shared/clientTools"
@@ -21,64 +13,31 @@ import type {UIMessage} from "ai"
 
 import type {ClientToolOutputHandler} from "../clientTools/ClientToolPart"
 import {
-    getConnectInteractions,
+    connectRequestOf,
     getPendingConnectInteractions,
+    type ConnectRequest,
 } from "../clientTools/connectInteractions"
-import type {ClientToolMeta} from "../skin"
 
 import {useSettlingIds} from "./useSettlingIds"
 
 export interface UseConnectionDockArgs {
     messages: UIMessage[]
-    /**
-     * False suppresses the dock entirely (still streaming, or the user stopped the run — nothing
-     * is really parked). Hosts pass their own gate; the pending set alone can't tell.
-     */
+    /** False when nothing is really parked (still streaming, or the run was stopped). */
     enabled?: boolean
-    /**
-     * An approval gate is pending. Approvals win: they bind the same Cmd/Ctrl+Enter and Escape, and
-     * both docks can be open on one turn, so this parks the connect shortcuts rather than letting
-     * one key fire two decisions. The rule lives here so neither host has to re-derive it.
-     */
-    approvalsPending?: boolean
-    /**
-     * A question form is parked. Same reason as `approvalsPending`, one rung down: the question dock
-     * is a TYPING surface, so its digits and arrows would otherwise leak into a connect card that
-     * binds neither. Precedence is approval > elicitation > connect, and the composer dock renders
-     * them in that order so visual and keyboard order never disagree.
-     */
-    elicitationPending?: boolean
-    /** Settle channel for the host-driven `dismiss`. Without it, `dismiss` is a no-op. */
+    /** Settle channel for the docks and for `dismiss`. Without it both do nothing. */
     onOutput?: ClientToolOutputHandler
 }
 
+/** One parked connection, with its place among the apps of its group. */
+export type ConnectDockRequest = ConnectRequest & {position: {index: number; total: number}}
+
 export interface ConnectionDockState {
-    /** At least one connection is parked — the dock should be visible. */
+    /** Every parked connection in the agent's order, answered ones included until they leave. */
+    requests: ConnectDockRequest[]
     open: boolean
-    /** Every parked connection, front card first (the user's pick, else the agent's order). */
-    stack: ClientToolMeta[]
-    /** The connections parked in this group, settled ones included, in the agent's order — what
-     *  the progress dots walk. Stable: it neither shrinks on a settle nor reorders on a pick. */
-    batch: ClientToolMeta[]
-    /** The card that owns the actions; null when nothing is parked. */
-    front: ClientToolMeta | null
-    /** 1-based position of the front card in the batch (the "N" of "N of M"). */
-    position: number
-    /** How many connections the batch started with (the "M"). */
-    total: number
-    /** Pull a card behind the front one forward. */
-    bringForward: (toolCallId: string) => void
-    /** Whether the dock may bind its keyboard shortcuts (see `approvalsPending`). */
-    shortcutsEnabled: boolean
-    /**
-     * Settle every parked connection as its card's "Not now" would, from outside the cards. The
-     * host calls this when the user sends a chat message over the dock: the message is the answer,
-     * so the requests go and the message follows them in. Mirrors `ElicitationDockState.dismiss`:
-     * resolves once every settle write lands; rejects (and re-opens the dock) when one fails,
-     * whether the handler threw or reported `false`. A no-op while nothing is parked.
-     */
+    /** Declines every parked connection, as Skip would; rejects when one write fails. */
     dismiss: () => Promise<void>
-    /** The cards' settle channel: `onOutput` wrapped to drop a card as its answer leaves. */
+    /** The docks' settle channel: `onOutput`, tracked in `settlingIds`. */
     settle: ClientToolOutputHandler
     /** Calls answered here whose transcript rows have not arrived. */
     settlingIds: ReadonlySet<string>
@@ -89,92 +48,51 @@ const tNow = createT(chatConnectionDockCatalog)
 export const useConnectionDock = ({
     messages,
     enabled = true,
-    approvalsPending = false,
-    elicitationPending = false,
     onOutput,
 }: UseConnectionDockArgs): ConnectionDockState => {
     const pending = useMemo(
         () => (enabled ? getPendingConnectInteractions(messages) : []),
         [messages, enabled],
     )
-    const turnConnections = useMemo(
-        () => (enabled ? getConnectInteractions(messages) : []),
-        [messages, enabled],
-    )
 
-    // The dots walk the connections parked in THIS group, not every connect call the turn ever
-    // made. A long turn accumulates them — the agent's own retries of one tool included — and
-    // reading the whole turn showed a row of dots for a single outstanding connection.
-    //
-    // The group opens with whatever is pending when the dock does, and holds those ids as each one
-    // settles so they stay on the row as progress. It empties with the dock, so the agent's next
-    // ask starts a fresh group.
-    const groupIdsRef = useRef<string[]>([])
-    if (pending.length === 0) groupIdsRef.current = []
-    else {
-        const known = new Set(groupIdsRef.current)
-        const added = pending.filter((meta) => !known.has(meta.toolCallId))
-        if (added.length)
-            groupIdsRef.current = [...groupIdsRef.current, ...added.map((m) => m.toolCallId)]
-    }
-    const batch = useMemo(() => {
-        const byId = new Map(turnConnections.map((meta) => [meta.toolCallId, meta]))
-        return groupIdsRef.current
-            .map((id) => byId.get(id))
-            .filter((meta): meta is ClientToolMeta => !!meta)
-    }, [turnConnections, pending])
-
-    // The user's pick. Cleared implicitly: once that call settles it drops out of `pending`, so
-    // the lookup below misses and the front falls back to the agent's first-asked.
-    const [frontId, setFrontId] = useState<string | null>(null)
+    // The group opens with what is pending when the docks appear and keeps each app as it is
+    // answered; it empties with the docks, so the agent's next ask starts a new count.
+    const groupRef = useRef<string[]>([])
+    const requests = useMemo(() => {
+        const all = pending.map(connectRequestOf)
+        if (all.length === 0) groupRef.current = []
+        const apps = all.filter((request) => request.kind === "app")
+        const known = new Set(groupRef.current)
+        const added = apps.map((r) => r.meta.toolCallId).filter((id) => !known.has(id))
+        if (added.length) groupRef.current = [...groupRef.current, ...added]
+        const group = groupRef.current
+        return all.map((request) => ({
+            ...request,
+            position: {
+                index: group.indexOf(request.meta.toolCallId) + 1,
+                total: request.kind === "app" ? group.length : 1,
+            },
+        }))
+    }, [pending])
 
     const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
 
-    // A card whose answer is out steps aside, so the next one comes forward at once.
-    const stack = useMemo(() => {
-        const live = pending.filter((meta) => !settlingIds.has(meta.toolCallId))
-        const picked = frontId ? live.find((meta) => meta.toolCallId === frontId) : undefined
-        if (!picked) return live
-        return [picked, ...live.filter((meta) => meta.toolCallId !== frontId)]
-    }, [pending, frontId, settlingIds])
-
-    const bringForward = useCallback((toolCallId: string) => setFrontId(toolCallId), [])
-
-    // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
+    // Read through a ref: the host calls `dismiss` from a send handler with a stale closure.
     const pendingRef = useRef(pending)
     pendingRef.current = pending
 
     const dismiss = useCallback(async () => {
         await dismissAll(
             pendingRef.current,
-            (meta) => declinedConnectOutput(meta.input) as Record<string, unknown>,
+            (meta) => {
+                const request = connectRequestOf(meta)
+                return request.kind === "provider-key"
+                    ? gatewayDeclinedOutput(request.target)
+                    : (declinedConnectOutput(meta.input) as Record<string, unknown>)
+            },
             tNow("chat.connectionDock.dismissFailed"),
         )
     }, [dismissAll])
 
-    // Derived from the group: it keeps its settled entries, so the counter simply reads how many
-    // are done rather than watching the pending set shrink.
-    const total = batch.length
-    const settled = batch.filter((meta) => meta.settled || settlingIds.has(meta.toolCallId)).length
-    const open = stack.length > 0
-
-    // Hold the last non-empty view so a host can animate the dock closed around content that is
-    // already gone. It lives here rather than as a `useRef` copy-pasted into each host.
-    const shownRef = useRef({stack, batch, position: 1, total})
-    if (open) shownRef.current = {stack, batch, position: settled + 1, total}
-    const shown = shownRef.current
-
-    return {
-        open,
-        stack: shown.stack,
-        batch: shown.batch,
-        front: shown.stack[0] ?? null,
-        position: shown.position,
-        total: shown.total,
-        bringForward,
-        shortcutsEnabled: !approvalsPending && !elicitationPending,
-        dismiss,
-        settle,
-        settlingIds,
-    }
+    return {requests, open: requests.length > 0, dismiss, settle, settlingIds}
 }
