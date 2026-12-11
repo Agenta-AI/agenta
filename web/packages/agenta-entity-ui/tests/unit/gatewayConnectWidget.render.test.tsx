@@ -57,12 +57,13 @@ afterEach(async () => {
 })
 
 describe("the default request_connection widget", () => {
-    it("answers a gateway target with the gateway surface", async () => {
+    it("answers a gateway target with the gateway row, which has no actions of its own", async () => {
         await renderWidget({target: {plane: "mcp", name: "acme-notion"}})
 
         expect(host.textContent).toContain("acme-notion")
         expect(host.textContent).toContain("MCP server")
-        expect(host.querySelectorAll("button")).toHaveLength(2)
+        // The provider-key dock acts; the transcript row only marks the request.
+        expect(host.querySelectorAll("button")).toHaveLength(0)
     })
 
     it("names the plane a model provider on the llm side", async () => {

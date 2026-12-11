@@ -316,6 +316,7 @@ export {
     type ElicitationStep,
     type ElicitationStepKind,
     type ElicitationStepOption,
+    type ElicitationStepProblem,
 } from "./elicitationSteps"
 
 // Polling utilities

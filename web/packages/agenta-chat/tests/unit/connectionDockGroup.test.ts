@@ -13,6 +13,9 @@ const part = (id: string, settled: boolean) => ({
 
 const turn = (parts: unknown[]) => [{id: "m1", role: "assistant", parts}] as never
 
+const positions = (requests: {meta: {toolCallId: string}; position: unknown}[]) =>
+    requests.map((request) => [request.meta.toolCallId, request.position])
+
 describe("useConnectionDock group scoping", () => {
     it("counts only the parked group, not the turn's earlier connections", () => {
         // The reported bug: 7 settled connect calls already in this turn, 1 pending.
@@ -29,9 +32,7 @@ describe("useConnectionDock group scoping", () => {
             part("gmail-live", false),
         ]
         const {result} = renderHook(() => useConnectionDock({messages: turn(parts)}))
-        expect(result.current.total).toBe(1)
-        expect(result.current.batch.map((m) => m.toolCallId)).toEqual(["gmail-live"])
-        expect(result.current.position).toBe(1)
+        expect(positions(result.current.requests)).toEqual([["gmail-live", {index: 1, total: 1}]])
     })
 
     it("keeps a settled member of the group as progress", () => {
@@ -39,20 +40,58 @@ describe("useConnectionDock group scoping", () => {
             ({parts}: {parts: unknown[]}) => useConnectionDock({messages: turn(parts)}),
             {initialProps: {parts: [part("a", false), part("b", false), part("c", false)]}},
         )
-        expect(result.current.total).toBe(3)
-        expect(result.current.position).toBe(1)
+        expect(positions(result.current.requests)).toEqual([
+            ["a", {index: 1, total: 3}],
+            ["b", {index: 2, total: 3}],
+            ["c", {index: 3, total: 3}],
+        ])
 
         rerender({parts: [part("a", true), part("b", false), part("c", false)]})
-        expect(result.current.total).toBe(3)
-        expect(result.current.position).toBe(2)
-        expect(result.current.batch.map((m) => m.toolCallId)).toEqual(["a", "b", "c"])
+        expect(positions(result.current.requests)).toEqual([
+            ["b", {index: 2, total: 3}],
+            ["c", {index: 3, total: 3}],
+        ])
+    })
+
+    it("routes a gateway target to a provider-key dock, outside the apps' count", () => {
+        const gateway = {
+            type: "tool-request_connection",
+            toolCallId: "llm-1",
+            state: "input-available",
+            input: {target: {plane: "llm", name: "openai"}},
+        }
+        const {result} = renderHook(() =>
+            useConnectionDock({messages: turn([part("github-1", false), gateway])}),
+        )
+        expect(result.current.requests.map((request) => request.kind)).toEqual([
+            "app",
+            "provider-key",
+        ])
+        expect(result.current.requests[0].position).toEqual({index: 1, total: 1})
+    })
+
+    it("keeps an answered request in the list until its transcript row arrives", async () => {
+        const onOutput = vi.fn(() => Promise.resolve(true))
+        const {result} = renderHook(() =>
+            useConnectionDock({messages: turn([part("github-1", false)]), onOutput}),
+        )
+        await act(async () => {
+            await result.current.settle({
+                toolName: "request_connection",
+                toolCallId: "github-1",
+                output: {connected: true},
+            })
+        })
+        // The stack hides an answered dock; the hook only tracks it for the host.
+        expect(result.current.requests).toHaveLength(1)
+        expect(result.current.settlingIds.has("github-1")).toBe(true)
     })
 })
 
 describe("useConnectionDock host-driven dismiss", () => {
     // A chat message sent over the dock replaces the requests. The host settles every parked card
     // through this, exactly as each card's own "Not now" would, before steering the message in.
-    it("declines every parked connection once, and closes the dock while the writes are out", async () => {
+    it("declines every parked connection once", async () => {
         const onOutput = vi.fn(() => Promise.resolve(true))
         const parts = [part("github-1", false), part("gmail-1", false)]
         const {result} = renderHook(() => useConnectionDock({messages: turn(parts), onOutput}))
@@ -78,9 +117,7 @@ describe("useConnectionDock host-driven dismiss", () => {
                 output: {connected: false, integration: "gmail", slug: "gmail", reason: "declined"},
             }),
         ])
-        // Shut, but still holding the cards so the host can animate the collapse.
-        expect(result.current.open).toBe(false)
-        expect(result.current.stack).toHaveLength(2)
+        expect([...result.current.settlingIds]).toEqual(["github-1", "gmail-1"])
     })
 
     it("re-opens the dock and lets the failure through when a write does not land", async () => {
@@ -92,7 +129,7 @@ describe("useConnectionDock host-driven dismiss", () => {
             await expect(result.current.dismiss()).rejects.toThrow("couldn't be dismissed")
         })
 
-        expect(result.current.open).toBe(true)
+        expect(result.current.settlingIds.size).toBe(0)
         // The latch let go too: the next attempt goes out again.
         await act(async () => {
             await result.current.dismiss().catch(() => undefined)

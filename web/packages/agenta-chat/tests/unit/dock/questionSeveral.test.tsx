@@ -1,0 +1,188 @@
+/** Several questions in the question dock: one at a time with a review, and all at once. */
+import {cleanup, fireEvent, screen} from "@testing-library/react"
+import {afterEach, beforeEach, describe, expect, it} from "vitest"
+
+import {
+    CHOICE_FORM_INPUT,
+    CHOICE_FORM_NOTES,
+} from "../../../../../storybook/fixtures/builderLayout/choice-form"
+import {ELICITATION_LAYOUT_KEY} from "../../../src/hooks/useElicitationLayout"
+
+import {installStorage, lastOutput, press, renderQuestion, request} from "./questionHelpers"
+
+const INVITE = request(
+    {
+        length: {type: "string", title: "Meeting length", enum: ["15 min", "30 min", "60 min"]},
+        who: {type: "string", title: "Who should attend?"},
+        note: {type: "string", title: "Note for the invite", format: "multiline"},
+    },
+    ["length", "who"],
+    {"x-ag-order": ["length", "who", "note"]},
+)
+const STEPPED = {...INVITE, requestedSchema: {...INVITE.requestedSchema, "x-ag-stepper": true}}
+
+let storage: Storage
+beforeEach(() => {
+    storage = installStorage()
+})
+afterEach(cleanup)
+
+const badge = () => screen.getByText(/^Question \d of \d$|^Review$/)
+
+describe("one at a time", () => {
+    it("moves on at once when a choice is clicked, with the Next motion and no hold", () => {
+        renderQuestion(STEPPED)
+        expect(badge().textContent).toBe("Question 1 of 3")
+
+        fireEvent.click(screen.getByText("30 min"))
+
+        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(screen.getByRole("textbox", {name: "Who should attend?"})).toBeTruthy()
+        expect(document.querySelector(".ag-dock-next")).toBeTruthy()
+        expect(screen.queryByText(/Picked/)).toBeNull()
+    })
+
+    it("picks with a digit and moves on; Back returns with the pick kept", () => {
+        renderQuestion(STEPPED)
+
+        press("3")
+        expect(badge().textContent).toBe("Question 2 of 3")
+
+        fireEvent.click(screen.getByRole("button", {name: "Back"}))
+        expect(badge().textContent).toBe("Question 1 of 3")
+        expect(document.querySelector(".ag-dock-back")).toBeTruthy()
+        expect(screen.getByRole("radio", {name: /60 min/}).getAttribute("aria-checked")).toBe(
+            "true",
+        )
+    })
+
+    it("shows the problem under the field instead of moving on", () => {
+        renderQuestion(STEPPED)
+        press("1")
+
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+
+        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(screen.getByText("This one is required")).toBeTruthy()
+    })
+
+    it("walks to the review with Skip and ⌘→, then sends the answers", () => {
+        const {settle} = renderQuestion(STEPPED)
+        press("2")
+        fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
+            target: {value: "Dana"},
+        })
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+        expect(screen.getByRole("button", {name: "Review answers"})).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+
+        expect(badge().textContent).toBe("Review")
+        expect(screen.getByText(/2 answered · 1 skipped/)).toBeTruthy()
+        const note = screen.getByRole("button", {name: "Change the answer to Note for the invite"})
+        expect(note.textContent).toContain("Skipped")
+
+        press("Enter", {metaKey: true})
+        expect(lastOutput(settle)).toMatchObject({
+            action: "accept",
+            content: {length: "30 min", who: "Dana"},
+        })
+    })
+
+    it("goes back to a question from its review row", () => {
+        renderQuestion(STEPPED)
+        press("1")
+        fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
+            target: {value: "Omar"},
+        })
+        press("ArrowRight", {metaKey: true})
+        press("ArrowRight", {metaKey: true})
+
+        fireEvent.click(screen.getByRole("button", {name: "Change the answer to Meeting length"}))
+
+        expect(badge().textContent).toBe("Question 1 of 3")
+    })
+})
+
+describe("all at once", () => {
+    it("is the default without x-ag-stepper and sends every answer", () => {
+        const {settle} = renderQuestion(INVITE)
+        expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()
+
+        fireEvent.click(screen.getByRole("radio", {name: "30 min"}))
+        fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
+            target: {value: "Lee"},
+        })
+        fireEvent.click(screen.getByRole("button", {name: "Send answers"}))
+
+        expect(lastOutput(settle)).toMatchObject({content: {length: "30 min", who: "Lee"}})
+    })
+
+    it("puts each problem under its question, counts them, and focuses the first", async () => {
+        const {settle} = renderQuestion(INVITE)
+
+        fireEvent.click(screen.getByRole("button", {name: "Send answers"}))
+
+        expect(settle).not.toHaveBeenCalled()
+        expect(screen.getByText("Pick one to continue")).toBeTruthy()
+        expect(screen.getByText("This one is required")).toBeTruthy()
+        expect(screen.getByText("2 answers need a fix")).toBeTruthy()
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        expect(
+            document.activeElement?.closest("[data-question]")?.getAttribute("data-question"),
+        ).toBe("length")
+    })
+
+    it("switches to one at a time, keeps the answers, clears the problems and remembers the pick", () => {
+        renderQuestion(INVITE)
+        fireEvent.click(screen.getByRole("radio", {name: "60 min"}))
+        fireEvent.click(screen.getByRole("button", {name: "Send answers"}))
+
+        fireEvent.click(screen.getByRole("radio", {name: "One at a time"}))
+
+        expect(storage.getItem(ELICITATION_LAYOUT_KEY)).toBe("one")
+        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(screen.queryByText("This one is required")).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Back"}))
+        expect(screen.getByRole("radio", {name: /60 min/}).getAttribute("aria-checked")).toBe(
+            "true",
+        )
+    })
+
+    it("lets the person's saved pick win over x-ag-stepper", () => {
+        storage.setItem(ELICITATION_LAYOUT_KEY, "all")
+        renderQuestion(STEPPED)
+
+        expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()
+    })
+})
+
+describe("the builder's choice form", () => {
+    it("shows every decision with the recommended option picked, and sends the note", () => {
+        const {settle} = renderQuestion(CHOICE_FORM_INPUT)
+        expect(
+            screen.getByRole("radio", {name: /^On every new ticket/}).getAttribute("aria-checked"),
+        ).toBe("true")
+
+        fireEvent.change(screen.getByRole("textbox", {name: "Anything else I should know?"}), {
+            target: {value: CHOICE_FORM_NOTES},
+        })
+        press("Enter", {metaKey: true})
+
+        expect(lastOutput(settle)).toEqual({
+            action: "accept",
+            content: {trigger: "new_ticket", reply: "draft", notes: CHOICE_FORM_NOTES},
+            humanFriendlyMessage: "Provided the requested input.",
+        })
+    })
+
+    it("declines with no content on Skip", () => {
+        const {settle} = renderQuestion(CHOICE_FORM_INPUT)
+
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+
+        expect(lastOutput(settle)).toEqual({
+            action: "decline",
+            humanFriendlyMessage: "Declined the request.",
+        })
+    })
+})

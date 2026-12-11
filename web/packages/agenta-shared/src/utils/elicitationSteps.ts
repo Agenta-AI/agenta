@@ -300,44 +300,56 @@ export function isStepAnswered(step: ElicitationStep, value: unknown): boolean {
 }
 
 /**
+ * Why an answer cannot be sent. A code, not words: the dock that shows it translates it. `limit`
+ * is the bound the answer missed.
+ */
+export type ElicitationStepProblem =
+    | {code: "pick-one"}
+    | {code: "required"}
+    | {code: "whole-number"}
+    | {code: "min"; limit: number}
+    | {code: "max"; limit: number}
+    | {code: "date"}
+    | {code: "email"}
+    | {code: "min-length"; limit: number}
+    | {code: "max-length"; limit: number}
+    | {code: "pattern"}
+
+/**
  * The blocking problem with this answer, or null.
  *
  * Beyond `required` this enforces the bounds the dialect already carries (`minimum`/`maximum`,
- * `minLength`/`maxLength`, `pattern`) — NEW behaviour, not a port: the old `SchemaForm` built its
- * rules as `required ? [{required: true}] : []` and dropped the rest on the floor.
+ * `minLength`/`maxLength`, `pattern`).
  */
-export function validateStep(step: ElicitationStep, value: unknown): string | null {
+export function validateStep(step: ElicitationStep, value: unknown): ElicitationStepProblem | null {
     if (!isStepAnswered(step, value)) {
         if (!step.required) return null
-        return step.kind === "enum" ? "Pick one to continue" : "This one is required"
+        return {code: step.kind === "enum" ? "pick-one" : "required"}
     }
 
     if (step.kind === "number" && typeof value === "number") {
-        if (step.integer && !Number.isInteger(value)) return "Whole numbers only"
+        if (step.integer && !Number.isInteger(value)) return {code: "whole-number"}
         if (step.minimum !== undefined && value < step.minimum)
-            return `Must be ${step.minimum} or more`
+            return {code: "min", limit: step.minimum}
         if (step.maximum !== undefined && value > step.maximum)
-            return `Must be ${step.maximum} or less`
+            return {code: "max", limit: step.maximum}
     }
 
     if (typeof value === "string") {
         const text = value.trim()
-        // Format checks the dialect implies but never enforced. Two are deliberately absent: a
-        // valid-but-odd cron is a scheduling decision for the agent, not a typo to reject, and a
-        // uri check rejected "agenta.ai" — a real address that only a standards reading calls
-        // malformed. Neither is worth blocking a user over; the agent can re-ask.
+        // A valid-but-odd cron is a decision for the agent, and a uri check rejected real
+        // addresses like "agenta.ai", so neither is checked.
         if (step.kind === "date" || step.kind === "date-time") {
-            if (!dayjs(text).isValid()) return "That isn't a real date"
+            if (!dayjs(text).isValid()) return {code: "date"}
         }
-        if (step.format === "email" && !isEmailShaped(text)) return "Needs a valid email address"
+        if (step.format === "email" && !isEmailShaped(text)) return {code: "email"}
         if (step.minLength !== undefined && text.length < step.minLength)
-            return `At least ${step.minLength} characters`
+            return {code: "min-length", limit: step.minLength}
         if (step.maxLength !== undefined && text.length > step.maxLength)
-            return `At most ${step.maxLength} characters`
+            return {code: "max-length", limit: step.maxLength}
         if (step.pattern !== undefined && !isCatastrophicPattern(step.pattern)) {
             try {
-                if (!new RegExp(step.pattern).test(text))
-                    return "That doesn't match the expected format"
+                if (!new RegExp(step.pattern).test(text)) return {code: "pattern"}
             } catch {
                 // An author's bad regex must not block an otherwise fine answer.
             }

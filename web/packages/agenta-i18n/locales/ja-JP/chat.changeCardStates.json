@@ -1,6 +1,5 @@
 {
     "answerSaved": "回答は保存されました。",
-    "changesCount_other": "{{count}} 件の変更",
     "filesCount_other": "{{count}} 個のファイル",
     "linesAdded_other": "{{count}} 行追加",
     "linesAddedRemoved": "{{added}}、{{removed}} 行削除",
@@ -15,7 +14,6 @@
     "reasonNoChange": "エージェントにはすでにこの値が設定されています。",
     "revert": "元に戻す",
     "saved": "保存済み",
-    "savedTogether": "まとめて v{{version}} として保存",
     "tryAgain": "再試行",
     "valueFromTo": "{{old}} から {{new}}",
     "view": "表示",

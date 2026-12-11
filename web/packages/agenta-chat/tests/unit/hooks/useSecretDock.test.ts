@@ -22,12 +22,12 @@ const turn = (...parts: unknown[]): UIMessage[] =>
     [{id: "m1", role: "assistant", parts}] as unknown as UIMessage[]
 
 describe("useSecretDock", () => {
-    it("opens on a parked secret request and fronts it", () => {
+    it("opens on a parked secret request and lists it", () => {
         const {result} = renderHook(() =>
             useSecretDock({messages: turn(secretPart(), renderPart("call_1")), onOutput: vi.fn()}),
         )
         expect(result.current.open).toBe(true)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.requests.map((meta) => meta.toolCallId)).toEqual(["call_1"])
     })
 
     it("stays closed while disabled", () => {
@@ -44,7 +44,7 @@ describe("useSecretDock", () => {
 
 describe("host-driven dismiss", () => {
     // A chat message sent over a parked secret request replaces it, as the card's "Not now" would.
-    it("settles the request as cancelled and closes the dock", async () => {
+    it("settles the request as cancelled and keeps it listed while it settles", async () => {
         const onOutput = vi.fn().mockResolvedValue(true)
         const {result} = renderHook(() =>
             useSecretDock({messages: turn(secretPart(), renderPart("call_1")), onOutput}),
@@ -60,6 +60,9 @@ describe("host-driven dismiss", () => {
             output: {status: "cancelled"},
         })
         expect(result.current.open).toBe(false)
+        // The stack hides the answered dock; the list keeps it until the transcript catches up.
+        expect(result.current.requests.map((meta) => meta.toolCallId)).toEqual(["call_1"])
+        expect(result.current.settlingIds.has("call_1")).toBe(true)
     })
 
     it("re-opens the dock and lets the failure through when the write is refused", async () => {

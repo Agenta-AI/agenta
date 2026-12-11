@@ -67,6 +67,8 @@ export interface SecretAttachFormOptions {
     bindings: AgentSecretBinding[]
     editingBinding?: {index: number; value: AgentSecretBinding}
     initialMode?: "existing" | "create"
+    /** Who owns a new secret until the person picks: the dock's scope, which follows the agent. */
+    defaultOwner: SecretOwner
     /** The agent has a change that is not saved yet: the production rule blocks the attach. */
     dirty?: boolean
     disabled?: boolean
@@ -117,6 +119,7 @@ export const useSecretAttachForm = ({
     bindings,
     editingBinding,
     initialMode = "existing",
+    defaultOwner,
     dirty: agentDirty = false,
     disabled = false,
     canCreateSecret = true,
@@ -152,7 +155,7 @@ export const useSecretAttachForm = ({
     const [error, setError] = useState<string | null>(null)
     const owners = newSecretOwners(access === "on", canCreateSecret)
     const canCreate = canCreateSecret || access === "on"
-    const [chosenOwner, setOwner] = useState<SecretOwner>("user")
+    const [chosenOwner, setOwner] = useState<SecretOwner>(defaultOwner)
     const owner = owners?.includes(chosenOwner) ? chosenOwner : (owners?.[0] ?? "project")
     // Set once the form has its opening choice, or the person picked one.
     const choiceMade = useRef(false)
@@ -223,7 +226,7 @@ export const useSecretAttachForm = ({
         choiceMade.current = Boolean(original && !isUserSecretBinding(original)) || startNew
         setSelected(startNew ? NEW_SECRET : initialValue)
         setCreatedSecret(null)
-        setOwner("user")
+        setOwner(defaultOwner)
         const openingEnv = original?.binding.name ?? suggestion(initialSecret)
         setEnvVarState(openingEnv)
         setInitialEnv(openingEnv)

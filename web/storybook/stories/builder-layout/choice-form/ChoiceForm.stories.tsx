@@ -1,17 +1,34 @@
-import {ElicitationDock} from "@agenta/chat/components"
+import {DockStack, QuestionDock} from "@agenta/chat/dock"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
-import {makeChoiceFormDockState} from "../../../fixtures/builderLayout/choice-form"
+import {CHOICE_FORM_META} from "../../../fixtures/builderLayout/choice-form"
 
 /**
- * The "Decisions for you" form of the builder (task 28.2): the elicitation card showing one
- * recorded `request_input` call. Two single choices (recommended first and preselected) and one
- * multiline field, all on one screen with one Accept. The header switch moves to one question at
- * a time.
+ * The "Decisions for you" form of the builder: the question dock showing one recorded
+ * `request_input` call. Two single choices (recommended first and preselected) and one long text
+ * field. The header segment switches between all questions and one at a time.
  */
 const ChoiceFormDemo = () => (
     <div data-testid="choice-form" className="w-[760px] bg-background p-4">
-        <ElicitationDock elicits={makeChoiceFormDockState()} onOutput={() => true} />
+        <DockStack
+            entries={[
+                {
+                    key: CHOICE_FORM_META.toolCallId,
+                    kind: "question",
+                    name: "Builder",
+                    mark: null,
+                    status: "Has a question",
+                    render: () => (
+                        <QuestionDock
+                            meta={CHOICE_FORM_META}
+                            settle={() => true}
+                            asker="Builder"
+                            access={{kind: "can-answer"}}
+                        />
+                    ),
+                },
+            ]}
+        />
     </div>
 )
 

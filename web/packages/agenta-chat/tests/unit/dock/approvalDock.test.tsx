@@ -1,0 +1,289 @@
+import {ApprovalNotPendingError} from "@agenta/entities/session"
+import {act, cleanup, fireEvent, screen, waitFor, within} from "@testing-library/react"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+
+import type {DockAccess} from "../../../src/dock"
+import type {PendingApproval} from "../../../src/model/approvals"
+
+import {dockEntry, renderDocks} from "./renderDock"
+
+const grant = vi.hoisted(() => ({eligible: true, alreadyAllowed: false, calls: [] as string[][]}))
+vi.mock("../../../src/hooks/useAlwaysAllowTool", () => ({
+    useAlwaysAllowTool: () => ({
+        infoFor: () => ({eligible: grant.eligible, alreadyAllowed: grant.alreadyAllowed}),
+        grantMany: (gates: {toolName: string}[]) => {
+            const names = gates.map((gate) => gate.toolName)
+            grant.calls.push(names)
+            return names
+        },
+    }),
+}))
+
+// The agent's latest version, as the latest-revision query would answer it.
+const versions = vi.hoisted(() => ({latest: undefined as number | undefined}))
+vi.mock("../../../src/hooks/useChangeVersions", () => {
+    const of = (base?: {version?: number}) => ({
+        baseVersion: base?.version,
+        latestVersion: base ? versions.latest : undefined,
+        agentName: base ? "Support triage" : undefined,
+    })
+    return {
+        useChangeVersions: of,
+        useChangeVersionsMany: (bases: ({version?: number} | undefined)[]) => bases.map(of),
+    }
+})
+
+const {ApprovalDock} = await import("../../../src/dock/approval")
+
+const step = (id: string, command = `ls ${id}`): PendingApproval => ({
+    approvalId: id,
+    toolName: "bash",
+    input: {command},
+})
+
+const change = (id: string): PendingApproval => ({
+    approvalId: id,
+    toolName: "edit_agent_config",
+    input: {agent: "support-triage", base_revision_id: "rev-4", operations: []},
+    changePreview: {
+        applies: true,
+        base: {id: "rev-4", version: "4"},
+        operations: [{index: 0, applies: true}],
+        changes: [
+            {path: ["llm", "model"], operation_indexes: [0], kind: "changed", old: "a", new: "b"},
+        ],
+    },
+})
+
+interface Setup {
+    approvals: PendingApproval[]
+    access?: DockAccess
+    composerHasDraft?: boolean
+    asker?: {sessionName: string; ownerName: string; openSession: () => void}
+    respond?: (id: string, approved: boolean, reason?: string) => Promise<void>
+    respondAll?: (ids: string[], approved: boolean) => Promise<void>
+}
+
+const setup = ({
+    approvals,
+    access = {kind: "can-answer"},
+    composerHasDraft = false,
+    asker,
+    respond = vi.fn(async () => undefined),
+    respondAll = vi.fn(async () => undefined),
+}: Setup) => {
+    renderDocks([
+        dockEntry("Approval", () => (
+            <ApprovalDock
+                approvals={approvals}
+                respond={respond}
+                respondAll={respondAll}
+                entityId="rev-1"
+                access={access}
+                composerHasDraft={composerHasDraft}
+                asker={asker}
+            />
+        )),
+    ])
+    return {respond, respondAll}
+}
+
+const dock = () => screen.getByRole("region", {name: /Approval/, hidden: true})
+const slot = () => dock().parentElement!
+const button = (name: string) => screen.queryByRole("button", {name})
+const checkbox = () => screen.queryByRole("checkbox")
+
+/** A respond whose answer the test settles by hand. */
+const deferred = () => {
+    let reject!: (error: Error) => void
+    const respond = vi.fn(() => new Promise<void>((_, no) => (reject = no)))
+    return {respond, fail: (error = new Error("network")) => act(async () => reject(error))}
+}
+
+beforeEach(() => {
+    grant.eligible = true
+    grant.alreadyAllowed = false
+    grant.calls = []
+    versions.latest = undefined
+})
+afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+})
+
+describe("answering", () => {
+    it("closes at once on Approve, and a rejected answer brings the dock back with its banner", async () => {
+        const {respond, fail} = deferred()
+        setup({approvals: [step("a1")], respond})
+        fireEvent.click(button("Approve")!)
+        expect(respond).toHaveBeenCalledWith("a1", true)
+        expect(slot().hasAttribute("inert")).toBe(true)
+
+        await fail()
+        await waitFor(() =>
+            expect(screen.getByRole("alert").textContent).toContain("did not go through"),
+        )
+        expect(slot().hasAttribute("inert")).toBe(false)
+    })
+
+    it("keeps the Always allow choice after a failed Deny, and grants nothing", async () => {
+        const {respond, fail} = deferred()
+        setup({approvals: [step("a1")], respond})
+        fireEvent.click(checkbox()!)
+        fireEvent.click(button("Deny")!)
+        expect(respond).toHaveBeenCalledWith("a1", false)
+        await fail()
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy())
+        expect(checkbox()!.getAttribute("aria-checked")).toBe("true")
+        expect(grant.calls).toEqual([])
+    })
+
+    it("writes the grant only on Approve, before the answer, and says so when the answer fails", async () => {
+        const {respond, fail} = deferred()
+        setup({approvals: [step("a1")], respond})
+        fireEvent.click(checkbox()!)
+        fireEvent.click(button("Approve")!)
+        expect(grant.calls).toEqual([["bash"]])
+        await fail()
+        await waitFor(() => expect(screen.getByText("Always allow is already saved.")).toBeTruthy())
+        expect(checkbox()).toBeNull()
+    })
+
+    it("turns Approve to outline while the composer holds a draft", () => {
+        setup({approvals: [step("a1")], composerHasDraft: true})
+        expect(button("Approve")!.getAttribute("data-variant")).toBe("outline")
+    })
+})
+
+describe("several steps", () => {
+    it("answers only the row's id with its ✕, and the title and footer speak of the rest", async () => {
+        const {respond, respondAll} = setup({approvals: [step("a1"), step("a2"), step("a3")]})
+        expect(screen.getByText("Approve 3 steps")).toBeTruthy()
+        fireEvent.click(screen.getAllByRole("button", {name: "Deny: Running a command"})[0])
+        await act(async () => undefined)
+        expect(respond).toHaveBeenCalledOnce()
+        expect(respond).toHaveBeenCalledWith("a1", false)
+        expect(respondAll).not.toHaveBeenCalled()
+        expect(screen.getByText("Denied")).toBeTruthy()
+        expect(screen.getByText("Approve 2 more steps")).toBeTruthy()
+
+        fireEvent.click(button("Approve the rest")!)
+        expect(respondAll).toHaveBeenCalledWith(["a2", "a3"], true)
+    })
+
+    it("marks a row whose answer failed and keeps its ✕ ✓", async () => {
+        const respond = vi.fn(async () => {
+            throw new Error("network")
+        })
+        setup({approvals: [step("a1"), step("a2")], respond})
+        const row = within(screen.getByTestId("approval-steps"))
+        fireEvent.click(row.getAllByRole("button", {name: "Approve: Running a command"})[1])
+        await waitFor(() => expect(screen.getByText("Not sent")).toBeTruthy())
+        expect(row.getAllByRole("button", {name: "Approve: Running a command"})).toHaveLength(2)
+    })
+})
+
+describe("Always allow", () => {
+    it("is hidden without the edit right (no eligible tool)", () => {
+        grant.eligible = false
+        setup({approvals: [step("a1")]})
+        expect(checkbox()).toBeNull()
+        expect(button("Approve")).toBeTruthy()
+    })
+
+    it("is never offered on an agent change, or for another session", () => {
+        setup({approvals: [change("c1")]})
+        expect(checkbox()).toBeNull()
+        cleanup()
+        setup({
+            approvals: [step("a1")],
+            asker: {sessionName: "Weekly digest", ownerName: "Maya", openSession: () => undefined},
+        })
+        expect(checkbox()).toBeNull()
+        expect(screen.getByText("Maya's session")).toBeTruthy()
+    })
+})
+
+describe("who can answer", () => {
+    it("read-only shows the lock line and no buttons or checkbox", () => {
+        setup({approvals: [step("a1")], access: {kind: "read-only", line: "Waiting for Maya."}})
+        expect(screen.getByText("Waiting for Maya.")).toBeTruthy()
+        expect(button("Approve")).toBeNull()
+        expect(button("Deny")).toBeNull()
+        expect(checkbox()).toBeNull()
+    })
+
+    it("while access loads, the buttons are off and it says it is checking, never who owns it", () => {
+        setup({approvals: [step("a1")], access: {kind: "checking"}})
+        expect(screen.getByText("Checking who can answer")).toBeTruthy()
+        expect((button("Approve") as HTMLButtonElement).disabled).toBe(true)
+        expect((button("Deny") as HTMLButtonElement).disabled).toBe(true)
+        expect(screen.queryByText(/Only the owner/)).toBeNull()
+    })
+
+    it("a failed check offers Try again in place of the answers", () => {
+        const retry = vi.fn()
+        setup({approvals: [step("a1")], access: {kind: "unknown", retry}})
+        expect(button("Approve")).toBeNull()
+        fireEvent.click(button("Try again")!)
+        expect(retry).toHaveBeenCalledOnce()
+    })
+})
+
+describe("docks that close on their own", () => {
+    it("a change that can no longer save shows no buttons and denies itself with the reason after 2s", async () => {
+        vi.useFakeTimers()
+        versions.latest = 5
+        const {respond} = setup({approvals: [change("c1")]})
+        expect(screen.getByText(/Someone saved v5 after the builder read v4/)).toBeTruthy()
+        expect(button("Don't save")).toBeNull()
+        expect(respond).not.toHaveBeenCalled()
+        await act(async () => vi.advanceTimersByTime(2000))
+        expect(respond).toHaveBeenCalledWith("c1", false, expect.stringContaining("v5"))
+    })
+
+    it("an approval answered elsewhere ends, then leaves after 2s without another call", async () => {
+        const respond = vi.fn(async () => {
+            throw new ApprovalNotPendingError()
+        })
+        setup({approvals: [step("a1")], respond})
+        fireEvent.click(button("Approve")!)
+        await waitFor(() =>
+            expect(screen.getByText(/answered this request in another place/)).toBeTruthy(),
+        )
+        expect(button("Approve")).toBeNull()
+        expect(screen.queryByRole("alert")).toBeNull()
+        await waitFor(() => expect(slot().hasAttribute("inert")).toBe(true), {timeout: 3000})
+        expect(respond).toHaveBeenCalledOnce()
+    })
+})
+
+describe("agent changes", () => {
+    it("names the agent and the change count, and saves with Don't save as the dismiss", () => {
+        const {respond} = setup({approvals: [change("c1")]})
+        expect(screen.getByText("Save 1 change to Support triage")).toBeTruthy()
+        fireEvent.click(button("Save 1 change")!)
+        expect(respond).toHaveBeenCalledWith("c1", true)
+    })
+
+    it("names several agents' changes in one dock and approves them together", () => {
+        const {respondAll} = setup({approvals: [change("c1"), change("c2")]})
+        expect(screen.getByText("Save 2 changes to Support triage")).toBeTruthy()
+        fireEvent.click(button("Save 2 changes")!)
+        expect(respondAll).toHaveBeenCalledWith(["c1", "c2"], true)
+    })
+})
+
+describe("another session", () => {
+    it("offers Open session in place of Approve when the step has no name, and keeps Deny", () => {
+        const openSession = vi.fn()
+        setup({
+            approvals: [{...step("a1"), toolName: ""}],
+            asker: {sessionName: "Invoice follow-ups", ownerName: "Maya", openSession},
+        })
+        expect(button("Approve")).toBeNull()
+        expect(button("Deny")).toBeTruthy()
+        fireEvent.click(button("Open session")!)
+        expect(openSession).toHaveBeenCalledOnce()
+    })
+})

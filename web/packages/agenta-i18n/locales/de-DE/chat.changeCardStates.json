@@ -1,7 +1,5 @@
 {
     "answerSaved": "Ihre Antwort ist gespeichert.",
-    "changesCount_one": "{{count}} Änderung",
-    "changesCount_other": "{{count}} Änderungen",
     "filesCount_one": "{{count}} Datei",
     "filesCount_other": "{{count}} Dateien",
     "linesAdded_one": "{{count}} Zeile hinzugefügt",
@@ -19,7 +17,6 @@
     "reasonNoChange": "Der Agent hat diese Werte bereits.",
     "revert": "Zurücksetzen",
     "saved": "Gespeichert",
-    "savedTogether": "Zusammen gespeichert als v{{version}}",
     "tryAgain": "Erneut versuchen",
     "valueFromTo": "{{old}} zu {{new}}",
     "view": "Ansehen",
