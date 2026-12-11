@@ -151,7 +151,11 @@ vi.mock("@agenta/chat/assets", () => ({
     shouldShowStopControl: () => false,
     restoreRefusedSend: vi.fn(),
 }))
-vi.mock("@agenta/chat/state", () => ({getSessionTurnId: () => null, runKey: () => ""}))
+vi.mock("@agenta/chat/state", () => ({
+    getSessionTurnId: () => null,
+    runKey: () => "",
+    composerDraftBySession: new Map<string, string>(),
+}))
 vi.mock("@agenta/entities/session", async () => {
     const {atom} = await import("jotai")
     return {
