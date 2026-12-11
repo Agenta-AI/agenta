@@ -8,10 +8,17 @@ export interface AutoHeightProps {
     className?: string
     /** Classes for the measured content box. */
     innerClassName?: string
+    /** `ease-out`, the dock's height motion; the default eases in and out. */
+    easing?: "in-out" | "out"
 }
 
 /** A box whose height eases to its content's; for open/closed content use `HeightCollapse`. */
-export function AutoHeight({children, className, innerClassName}: AutoHeightProps) {
+export function AutoHeight({
+    children,
+    className,
+    innerClassName,
+    easing = "in-out",
+}: AutoHeightProps) {
     // Keyed by node: the content box can remount.
     const [box, setBox] = useState<HTMLDivElement | null>(null)
     const [height, setHeight] = useState<number | null>(null)
@@ -29,7 +36,8 @@ export function AutoHeight({children, className, innerClassName}: AutoHeightProp
     return (
         <div
             className={clsx(
-                "shrink-0 overflow-hidden transition-[height] duration-base ease-in-out motion-reduce:transition-none",
+                "shrink-0 overflow-hidden transition-[height] duration-base motion-reduce:transition-none",
+                easing === "out" ? "ease-out" : "ease-in-out",
                 className,
             )}
             style={height === null ? undefined : {height}}

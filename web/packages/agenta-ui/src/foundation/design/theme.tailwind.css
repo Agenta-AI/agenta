@@ -131,6 +131,7 @@
     --spacing-page-margin: var(--page-margin);
     --container-panel-side: var(--panel-side);
     --ease-out: var(--ease-out);
+    --ease-in: var(--ease-in);
     --ease-in-out: var(--ease-in-out);
     --default-transition-duration: var(--duration-fast);
     --default-transition-timing-function: var(--ease-out);

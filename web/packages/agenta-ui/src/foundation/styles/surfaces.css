@@ -520,6 +520,83 @@
     animation: ag-overlay-in var(--duration-base) var(--ease-out);
 }
 
+/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu
+   (`ag-unfold` from its bottom edge), folds back toward the bottom over duration-fast with
+   ease-in when it is answered, swaps its parts with a 4px rise when an edge brings it forward,
+   and slides its body 8px between questions. Under reduced motion every move is off. */
+@keyframes ag-dock-fold {
+    to {
+        opacity: 0;
+        transform: scaleY(0.8);
+    }
+}
+
+@keyframes ag-dock-swap {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes ag-dock-next {
+    from {
+        opacity: 0;
+        transform: translateX(8px);
+    }
+}
+
+@keyframes ag-dock-back {
+    from {
+        opacity: 0;
+        transform: translateX(-8px);
+    }
+}
+
+@keyframes ag-dock-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+.ag-dock-open {
+    transform-origin: bottom center;
+    animation: ag-overlay-in var(--duration-base) var(--ease-out);
+}
+
+.ag-dock-fold {
+    transform-origin: bottom center;
+    animation: ag-dock-fold var(--duration-fast) var(--ease-in) forwards;
+}
+
+.ag-dock-swap {
+    animation: ag-dock-swap var(--duration-fast) var(--ease-out);
+}
+
+.ag-dock-next {
+    animation: ag-dock-next var(--duration-fast) var(--ease-out);
+}
+
+.ag-dock-back {
+    animation: ag-dock-back var(--duration-fast) var(--ease-out);
+}
+
+/* A request that arrives behind the dock you work in: its edge rises once, then settles. */
+@keyframes ag-dock-edge-new {
+    30%,
+    70% {
+        transform: translateY(-24px);
+    }
+}
+
+.ag-dock-edge-new {
+    animation: ag-dock-edge-new 1.2s var(--ease-out);
+}
+
+/* Content that comes into an open dock (a banner, a field error) fades in while the height grows. */
+.ag-dock-enter {
+    animation: ag-dock-fade-in var(--duration-fast) var(--ease-out);
+}
+
 /* A live recording: the dot breathes every 1.5s; a level bar with no mic level to show sways. */
 @keyframes ag-pulse {
     50% {
@@ -601,6 +678,13 @@
     .ag-tip-fade[data-state$="open"],
     .ag-pop,
     .ag-unfold,
+    .ag-dock-open,
+    .ag-dock-fold,
+    .ag-dock-swap,
+    .ag-dock-next,
+    .ag-dock-back,
+    .ag-dock-enter,
+    .ag-dock-edge-new,
     .ag-pulse,
     .ag-level {
         animation: none;

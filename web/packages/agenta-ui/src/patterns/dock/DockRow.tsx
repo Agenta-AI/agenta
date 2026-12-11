@@ -1,0 +1,81 @@
+import type {ReactNode} from "react"
+
+import {cn} from "../../foundation/utils/cn"
+
+export type DockRowState = "idle" | "selected" | "answered" | "error"
+
+export interface DockRowProps {
+    /** A 16px Mark or a number chip at the start. */
+    mark?: ReactNode
+    label: ReactNode
+    /** A plain summary on the same line, after the label. */
+    summary?: ReactNode
+    /** A second line: the row becomes a 48px two-line row (ROW-01). */
+    sub?: ReactNode
+    /** Controls or a status at the end (✕ ✓, a check, a spinner, "Denied"). */
+    end?: ReactNode
+    state?: DockRowState
+    /** Shows `end` only on hover or focus; touch shows it always. */
+    endOnHover?: boolean
+    onClick?: () => void
+    className?: string
+    "aria-selected"?: boolean
+    role?: string
+    id?: string
+}
+
+/**
+ * One row of a dock list: 36px for one line, 48px for two (ROW-01), radius-md. It carries
+ * `ag-menu-row`, so a `MenuGlide` in its list draws the one hover fill that glides between rows.
+ */
+export const DockRow = ({
+    mark,
+    label,
+    summary,
+    sub,
+    end,
+    state = "idle",
+    endOnHover = false,
+    onClick,
+    className,
+    ...aria
+}: DockRowProps) => {
+    const Tag = onClick ? "button" : "div"
+    return (
+        <Tag
+            type={onClick ? "button" : undefined}
+            onClick={onClick}
+            data-state={state}
+            {...aria}
+            className={cn(
+                "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center gap-3 rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
+                sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                onClick && "cursor-pointer focus-ring-inset",
+                state === "selected" && "bg-selected",
+                state === "error" && "bg-destructive/10",
+                state === "answered" && "text-muted-foreground",
+                className,
+            )}
+        >
+            {mark ? <span className="flex shrink-0 items-center">{mark}</span> : null}
+            <span className={cn("flex min-w-0 flex-1", sub ? "flex-col" : "items-baseline gap-2")}>
+                <span className="truncate">{label}</span>
+                {summary ? (
+                    <span className="min-w-0 truncate text-meta text-muted-foreground">{summary}</span>
+                ) : null}
+                {sub ? <span className="truncate text-meta text-muted-foreground">{sub}</span> : null}
+            </span>
+            {end ? (
+                <span
+                    className={cn(
+                        "flex shrink-0 items-center gap-1",
+                        endOnHover &&
+                            "opacity-0 transition-opacity duration-fast ease-out group-hover/row:opacity-100 group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100",
+                    )}
+                >
+                    {end}
+                </span>
+            ) : null}
+        </Tag>
+    )
+}
