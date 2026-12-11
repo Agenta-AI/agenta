@@ -693,11 +693,13 @@ async def auto_webhook_test_v0(
             raise WebhookClientV0Error(message=str(e)) from e
     # --------------------------------------------------------------------------
 
-    if isinstance(_outputs, (int, float)):
-        return {"score": _outputs, "success": _outputs >= threshold}
-
+    # bool before (int, float): bool is an int subclass and would otherwise be
+    # normalized into a score.
     if isinstance(_outputs, bool):
         return {"success": _outputs}
+
+    if isinstance(_outputs, (int, float)):
+        return {"score": _outputs, "success": _outputs >= threshold}
 
     if isinstance(_outputs, dict) or isinstance(_outputs, str):
         return _outputs
@@ -1067,15 +1069,17 @@ async def auto_ai_critique_v0(
         log.warning("LLM output is not valid JSON, using raw output.", exc_info=True)
         pass
 
+    # bool before (int, float): bool is an int subclass and would otherwise be
+    # normalized into a score.
+    if isinstance(_outputs, bool):
+        return {
+            "success": _outputs,
+        }
+
     if isinstance(_outputs, (int, float)):
         return {
             "score": _outputs,
             "success": _outputs >= threshold,
-        }
-
-    if isinstance(_outputs, bool):
-        return {
-            "success": _outputs,
         }
 
     if isinstance(_outputs, dict):
