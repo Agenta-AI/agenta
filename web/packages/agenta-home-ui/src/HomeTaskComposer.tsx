@@ -214,9 +214,8 @@ export const HomeTaskComposer = ({
     return (
         <div className="relative flex flex-col">
             {needsAgent && onAgentChange && !hideDock && !fixedAgentId ? (
-                // STATE-01: the reason and the next step, above the off composer.
-                <div className="mb-2 flex items-center gap-2 text-label text-muted-foreground">
-                    <span>{t("home.composer.chooseAgentHint")}</span>
+                // STATE-01: one next step above the off composer; no sentence repeats it.
+                <div className="mb-2 flex items-center">
                     <Button
                         size="xs"
                         variant="outline"

@@ -1,9 +1,8 @@
 {
     "agent": "Agent",
     "chooseAgent": "Choose agent",
-    "chooseAgentHint": "Choose an agent to start.",
     "clearTemplate": "Clear this template",
     "createPlaceholder": "Describe the agent you want — what it does, when it runs…",
     "newAgent": "New agent",
-    "taskPlaceholder": "Describe the task, or start the conversation…"
+    "taskPlaceholder": "Describe a task"
 }
