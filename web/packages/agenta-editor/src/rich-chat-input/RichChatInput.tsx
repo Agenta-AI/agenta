@@ -115,6 +115,8 @@ export interface RichChatInputProps {
     sendDisabled?: boolean
     /** Explain why submit is disabled without locking the editor. */
     sendDisabledReason?: ReactNode
+    /** The Send tooltip when Send does more than send. */
+    sendLabel?: string
     /** Hide the built-in send button (keyboard-only). */
     hideSendButton?: boolean
     /** The send is in flight; the button spins and refuses a second press. */
@@ -180,6 +182,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             busyActions,
             maxHeightClassName = "max-h-50",
             sendDisabledReason,
+            sendLabel,
             submitOnEnter = true,
             onChange,
             initialMarkdown,
@@ -381,6 +384,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                                         forceEnabled={sendForceEnabled}
                                         disabled={disabled || sendDisabled}
                                         disabledReason={sendDisabledReason}
+                                        label={sendLabel}
                                         sending={sending}
                                         streaming={streaming}
                                         onStop={onStop}
