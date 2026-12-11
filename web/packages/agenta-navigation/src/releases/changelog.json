@@ -1,5 +1,64 @@
 [
     {
+        "id": "v0.133.2",
+        "date": "2026-12-06",
+        "features": [
+            {
+                "id": "v0-133-2-wake-ups-phone",
+                "title": "Agents can come back to a conversation later",
+                "body": "An agent can now set a wake-up to continue a conversation later, up to 30 days ahead, with the whole conversation in front of it.\n\nYou can also add Agenta to your phone's home screen and open it like an app.",
+                "link": "https://agenta.ai/docs/changelog/v0-133-2-wake-ups-phone"
+            }
+        ],
+        "improvements": [
+            {
+                "area": "Errors",
+                "text": "When the model provider's safety filter blocks an answer, the chat says so instead of a general error"
+            },
+            {
+                "area": "Slack",
+                "text": "The Slack channel list loads faster in large workspaces"
+            },
+            {
+                "area": "Self-hosting",
+                "text": "The API refuses to start until AGENTA_AUTH_KEY and AGENTA_CRYPT_KEY are set to your own values"
+            }
+        ],
+        "fixes": [],
+        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading#upgrading-placeholder-auth-and-crypt-keys"
+    },
+    {
+        "id": "v0.133.1",
+        "date": "2026-12-05",
+        "features": [
+            {
+                "id": "v0-133-1-several-accounts-agent-automations",
+                "title": "Several accounts of one app, and an Automations page per agent",
+                "body": "An agent can now use two accounts of the same app, such as a work Gmail and a personal Gmail. Each account has its own name, and the agent picks the account by that name.\n\nEach agent now has an Automations page that lists only its automations. Shared drives are now called volumes in the app.",
+                "link": "https://agenta.ai/docs/changelog/v0-133-1-several-accounts-agent-automations"
+            }
+        ],
+        "improvements": [
+            {
+                "area": "Sessions",
+                "text": "Sessions that an agent starts show under the session that started them"
+            },
+            {
+                "area": "Approvals",
+                "text": "Always auto-approve on an approval card saves the tool as Allow in the agent's configuration, so it holds for everyone and in automations. MCP server tools have the box too"
+            },
+            {
+                "area": "Builder",
+                "text": "The builder pane can open full page"
+            },
+            {
+                "area": "Sidebar",
+                "text": "Choose what the sidebar shows with Edit sidebar"
+            }
+        ],
+        "fixes": []
+    },
+    {
         "id": "v0.133.0",
         "date": "2026-12-02",
         "features": [
@@ -432,34 +491,5 @@
                 "text": "Invite links open the app in the project you were invited to"
             }
         ]
-    },
-    {
-        "id": "v0.127.1",
-        "date": "2026-10-29",
-        "features": [
-            {
-                "id": "agent-run-startup-and-reliability",
-                "title": "Agent chats start faster",
-                "body": "Agent chats start faster, because Agenta no longer repeats setup work at the start of each chat. Pi agents also finish their turn sooner.\n\n- Organization owners and admins can test a connection from any project.\n- A long chat no longer stops working because of a broken character in an old message.",
-                "link": "https://agenta.ai/docs/changelog/agent-run-startup-and-reliability"
-            }
-        ],
-        "improvements": [],
-        "fixes": []
-    },
-    {
-        "id": "v0.127.0",
-        "date": "2026-10-29",
-        "features": [
-            {
-                "id": "first-agent-onboarding-and-automation-fixes",
-                "title": "A guided start for your first agent",
-                "body": "New accounts now get a short guided start that helps them build their first agent. The questions match the sign-up survey, so nobody answers the same thing twice.\n\n- Automations that start on an event in a connected app no longer miss events.\n- When you change an automation's event filters, the change now takes effect.\n- If you host Agenta yourself, read the upgrade notes before you update.",
-                "link": "https://agenta.ai/docs/changelog/first-agent-onboarding-and-automation-fixes"
-            }
-        ],
-        "improvements": [],
-        "fixes": [],
-        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading#upgrading-to-01270-workspaces-are-removed"
     }
 ]

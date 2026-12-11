@@ -1,0 +1,41 @@
+---
+title: "Agents can come back to a conversation later"
+slug: v0-133-2-wake-ups-phone
+date: 2026-12-06
+tags: [v0.133.2]
+upgrade_notes: /self-host/upgrade-and-migrate/upgrading#upgrading-placeholder-auth-and-crypt-keys
+improvements:
+  - area: Errors
+    text: "When the model provider's safety filter blocks an answer, the chat says so instead of a general error"
+  - area: Slack
+    text: "The Slack channel list loads faster in large workspaces"
+  - area: Self-hosting
+    text: "The API refuses to start until AGENTA_AUTH_KEY and AGENTA_CRYPT_KEY are set to your own values"
+description: "With Set a wake-up, an agent continues a conversation at a set time, and you can install Agenta on your phone's home screen."
+---
+
+<Summary>
+
+An agent can now set a wake-up to continue a conversation later, up to 30 days ahead, with the whole conversation in front of it.
+
+You can also add Agenta to your phone's home screen and open it like an app.
+
+</Summary>
+
+{/* truncate */}
+
+## Wake-ups
+
+Some work cannot finish right away, for example a pull request that waits for review. With the Agenta tool **Set a wake-up**, the agent sends itself a message for a later time, from 1 minute to 30 days ahead. At that time it continues in the same conversation. The tool is off until you add it to the agent.
+
+Read [An agent can come back to a conversation later](/concepts/automations#an-agent-can-come-back-to-a-conversation-later).
+
+## Agenta on your phone
+
+Open Agenta in your phone's browser and add it to your home screen. It then opens from its icon in its own window, without the browser's address bar.
+
+Read [Can I use Agenta on my phone?](/faq/platform/use-on-your-phone).
+
+## For self-hosted installs
+
+The API and the workers no longer start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset or still the placeholder `replace-me`. Set both before you upgrade. Read the [upgrade notes](/self-host/upgrade-and-migrate/upgrading#upgrading-placeholder-auth-and-crypt-keys).
