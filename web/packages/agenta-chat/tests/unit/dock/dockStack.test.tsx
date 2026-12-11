@@ -1,0 +1,115 @@
+import {useState} from "react"
+
+import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
+import {afterEach, describe, expect, it, vi} from "vitest"
+
+import {DockShell, useDockSlot, type DockKind} from "../../../src/dock"
+
+import {dockEntry, renderDocks} from "./renderDock"
+
+/** A dock with one field and Deny / Approve, answered through the slot like every renderer. */
+const TestDock = ({run}: {run: (approved: boolean) => unknown}) => {
+    const slot = useDockSlot()
+    const [value, setValue] = useState("")
+    return (
+        <DockShell
+            mark={<span />}
+            title={slot.name}
+            actions={[
+                {
+                    label: "Deny",
+                    role: "dismiss",
+                    onPress: () => void slot.answer(() => run(false), {outcome: "Denied"}),
+                },
+                {
+                    label: "Approve",
+                    role: "primary",
+                    onPress: () => void slot.answer(() => run(true), {outcome: "Approved"}),
+                },
+            ]}
+        >
+            <input aria-label={`${slot.name} value`} value={value} onChange={(e) => setValue(e.target.value)} />
+        </DockShell>
+    )
+}
+
+const entry = (key: string, run: (approved: boolean) => unknown = () => undefined, kind: DockKind = "approval") =>
+    dockEntry(key, () => <TestDock run={run} />, {kind})
+
+const slotOf = (name: string) =>
+    screen.getByRole("region", {name: `Needs approval: ${name}`, hidden: true}).parentElement!
+
+afterEach(cleanup)
+
+describe("DockStack", () => {
+    it("closes a dock at once on an answer and brings it back with its value and banner when the call fails", async () => {
+        let reject!: (error: Error) => void
+        const run = vi.fn(() => new Promise((_, no) => (reject = no)))
+        renderDocks([entry("Slack", run)])
+        fireEvent.change(screen.getByLabelText("Slack value"), {target: {value: "typed"}})
+
+        fireEvent.click(screen.getByRole("button", {name: "Approve"}))
+        const slot = slotOf("Slack")
+        expect(slot.className).toContain("ag-dock-fold")
+        expect(slot.hasAttribute("inert")).toBe(true)
+
+        await act(async () => reject(new Error("Your answer did not go through.")))
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("did not go through"))
+        expect(slotOf("Slack").hasAttribute("inert")).toBe(false)
+        expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("typed")
+    })
+
+    it("eases every height change over duration-base with ease-out", () => {
+        renderDocks([entry("Slack")])
+        const clip = screen.getByRole("region", {name: "Needs approval: Slack"}).firstElementChild!
+        expect(clip.className).toContain("duration-base")
+        expect(clip.className).toContain("ease-out")
+    })
+
+    it("keeps a new request behind while the front dock has focus, and lets it take the front otherwise", () => {
+        const {rerenderDocks} = renderDocks([entry("Question", undefined, "question")])
+        screen.getByLabelText("Question value").focus()
+        rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
+        expect(slotOf("Question").hidden).toBe(false)
+        expect(screen.getByRole("button", {name: "Needs approval: Slack"})).toBeTruthy()
+
+        const other = renderDocks([entry("Notion", undefined, "question")])
+        other.rerenderDocks([entry("Notion", undefined, "question"), entry("Linear")])
+        expect(
+            other.container.querySelector<HTMLElement>("[aria-label='Needs approval: Linear'][data-dock]"),
+        ).toBeTruthy()
+    })
+
+    it("shows every waiting dock as an edge and brings one forward on click", () => {
+        renderDocks(["A", "B", "C", "D", "E", "F"].map((key) => entry(key)))
+        const edges = screen.getAllByRole("button", {name: /^Needs approval: [B-F]$/})
+        expect(edges).toHaveLength(5)
+        fireEvent.mouseEnter(edges[4])
+        expect(edges[4].querySelector("span")!.className).toContain("opacity-100")
+        fireEvent.click(edges[4])
+        expect(slotOf("F").hidden).toBe(false)
+        expect(slotOf("A").hidden).toBe(true)
+    })
+
+    it("answers only the front dock with ⌘↵, and never from the composer", () => {
+        const front = vi.fn()
+        const behind = vi.fn()
+        renderDocks([entry("A", front), entry("B", behind)])
+        fireEvent.keyDown(document.body, {key: "Enter", metaKey: true})
+        expect(front).toHaveBeenCalledTimes(1)
+        expect(behind).not.toHaveBeenCalled()
+
+        const composer = document.createElement("textarea")
+        document.body.appendChild(composer)
+        composer.focus()
+        fireEvent.keyDown(composer, {key: "Enter", metaKey: true})
+        expect(front).toHaveBeenCalledTimes(1)
+        composer.remove()
+    })
+
+    it("cycles the waiting docks with ⌥↓", () => {
+        renderDocks([entry("A"), entry("B")])
+        fireEvent.keyDown(document.body, {key: "ArrowDown", altKey: true})
+        expect(slotOf("B").hidden).toBe(false)
+    })
+})
