@@ -52,6 +52,25 @@ export const mountDirQueryKey = (
 export const mountFolderListingQueryKey = (projectId: string, mountId: string, path: string) =>
     ["mounts", "files-dir", projectId, mountId, path, "raw"] as const
 
+/**
+ * A read the summary surfaces poll for a failure badge. The API helpers answer `null` for a failed
+ * request; returned as data, that `null` is a SUCCESS to the query client: it never retries, a
+ * recovered network or a refreshed session never heals it, and the drive keeps its "couldn't load"
+ * warning until a turn ends or someone presses Try again. Throwing instead lets the client retry
+ * the blip and report `isError` only when the retries fail too. Without a scope no request ran, so
+ * that `null` stays an answer.
+ */
+async function readOrThrow<T>(
+    label: string,
+    scoped: boolean,
+    read: () => Promise<T | null>,
+): Promise<T | null> {
+    if (!scoped) return null
+    const value = await read()
+    if (value === null) throw new Error(`${label} failed`)
+    return value
+}
+
 /** The mounts (drives) bound to one session. */
 export const sessionMountsQueryFamily = atomFamily((sessionId: string) =>
     atomWithQuery<Mount[] | null>((get) => {
@@ -59,7 +78,14 @@ export const sessionMountsQueryFamily = atomFamily((sessionId: string) =>
         return {
             queryKey: sessionMountsQueryKey(projectId, sessionId),
             queryFn: ({signal}) =>
-                querySessionMounts({sessionId, projectId, abortSignal: signal, lowPriority: true}),
+                readOrThrow("[sessionMounts]", Boolean(sessionId && projectId), () =>
+                    querySessionMounts({
+                        sessionId,
+                        projectId,
+                        abortSignal: signal,
+                        lowPriority: true,
+                    }),
+                ),
             enabled: Boolean(sessionId && projectId),
             staleTime: 30_000,
             refetchOnWindowFocus: false,
@@ -113,14 +139,16 @@ export const latestMountFilesQueryFamily = atomFamily(
             return {
                 queryKey: latestMountFilesQueryKey(projectId, mountId, order ?? "none", limit),
                 queryFn: ({signal}) =>
-                    queryLatestMountFiles({
-                        mountId,
-                        projectId,
-                        order,
-                        limit,
-                        abortSignal: signal,
-                        lowPriority: true,
-                    }),
+                    readOrThrow("[latestMountFiles]", Boolean(mountId && projectId), () =>
+                        queryLatestMountFiles({
+                            mountId,
+                            projectId,
+                            order,
+                            limit,
+                            abortSignal: signal,
+                            lowPriority: true,
+                        }),
+                    ),
                 enabled: Boolean(mountId && projectId),
                 staleTime: 30_000,
                 refetchOnWindowFocus: false,
@@ -140,13 +168,15 @@ export const mountRootQueryFamily = atomFamily((mountId: string) =>
         return {
             queryKey: mountRootQueryKey(projectId, mountId),
             queryFn: ({signal}) =>
-                queryMountDir({
-                    mountId,
-                    projectId,
-                    path: "",
-                    abortSignal: signal,
-                    lowPriority: true,
-                }),
+                readOrThrow("[mountRoot]", Boolean(mountId && projectId), () =>
+                    queryMountDir({
+                        mountId,
+                        projectId,
+                        path: "",
+                        abortSignal: signal,
+                        lowPriority: true,
+                    }),
+                ),
             enabled: Boolean(mountId && projectId),
             staleTime: 30_000,
             refetchOnWindowFocus: false,

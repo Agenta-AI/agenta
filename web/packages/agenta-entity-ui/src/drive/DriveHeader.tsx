@@ -15,9 +15,11 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    Spinner,
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
+    ArrowClockwise,
     ArrowsInSimple,
     ArrowsOutSimple,
     CaretDoubleRight,
@@ -29,12 +31,11 @@ import {
     Funnel,
     GitBranch,
     SidebarSimple,
-    WarningCircle,
     X,
 } from "@phosphor-icons/react"
 
 import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
-import {DriveRetryButton} from "./DriveFileRow"
+import {DriveWarningBadge} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
 /** The chrome's icon button: the kit's ghost icon-sm, muted until hover. */
@@ -447,7 +448,10 @@ export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
     )
 }
 
-/** One mount failed but the drive still browses: a compact warning and Retry. */
+/**
+ * One mount failed but the drive still browses: Retry as one of the row's icon buttons, carrying the
+ * same warning dot the chat rail's drawer trigger shows. The tooltip says what failed.
+ */
 export const DrivePartialError = ({
     partialErrored,
     onRetry,
@@ -457,10 +461,23 @@ export const DrivePartialError = ({
     if (!partialErrored || !onRetry) return null
     return (
         <Tooltip title={t("entityUi.driveExplorer.someFilesFailed")}>
-            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                <WarningCircle size={14} weight="fill" className="shrink-0 text-warning" />
-                <DriveRetryButton onRetry={onRetry} busy={retrying} />
-            </span>
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("entityUi.driveExplorer.tryLoadingAgain")}
+                aria-busy={retrying || undefined}
+                disabled={retrying}
+                onClick={onRetry}
+                className={ROW_ICON_BTN}
+            >
+                {retrying ? (
+                    <Spinner aria-hidden className="size-3.5" />
+                ) : (
+                    <DriveWarningBadge show tooltip={false}>
+                        <ArrowClockwise size={14} />
+                    </DriveWarningBadge>
+                )}
+            </Button>
         </Tooltip>
     )
 }
