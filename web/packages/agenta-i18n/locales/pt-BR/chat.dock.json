@@ -1,0 +1,13 @@
+{
+    "answerFailed": "Sua resposta não foi enviada, então o agente continua esperando. Tente de novo.",
+    "more": "Mais opções",
+    "outcome": "{{outcome}}: {{name}}",
+    "region": "{{status}}: {{name}}",
+    "statusApproval": "Precisa de aprovação",
+    "statusKey": "Precisa de uma chave",
+    "statusQuestion": "Tem uma pergunta",
+    "statusSecret": "Precisa de um segredo",
+    "statusSession": "De outra sessão",
+    "statusSignIn": "Precisa de login",
+    "untitledSession": "Sessão sem título"
+}

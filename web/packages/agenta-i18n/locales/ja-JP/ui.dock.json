@@ -1,0 +1,7 @@
+{
+    "scopeLabel": "使用できる人",
+    "scopeProject": "プロジェクト",
+    "scopeProjectTip": "このプロジェクトのメンバー全員が使用できます",
+    "scopeUser": "自分のみ",
+    "scopeUserTip": "自分だけが使用できます。他の人は各自で追加します"
+}
