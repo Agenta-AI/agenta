@@ -1089,3 +1089,95 @@ async def test_json_schema_bare_schema_in_range_is_returned_unchanged(
     )
 
     assert result == {"score": 0.4}
+
+
+_NULLABLE_NUMBER_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["number", "null"], "maximum": 1}},
+        "required": ["score"],
+    },
+}
+
+_NULLABLE_BOOLEAN_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["boolean", "null"]}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply",
+    [
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": 7}'),
+        (_NULLABLE_BOOLEAN_SCHEMA, '{"score": 0.4}'),
+    ],
+)
+async def test_json_schema_array_form_type_rejects_invalid_value(
+    mocked_secrets, mocked_llm_call, json_schema, reply
+):
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=json_schema,
+        )
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected",
+    [
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": null}', {"score": None}),
+        (_NULLABLE_NUMBER_SCHEMA, '{"score": 0.5}', {"score": 0.5}),
+        (_NULLABLE_BOOLEAN_SCHEMA, '{"score": null}', {"score": None}),
+    ],
+)
+async def test_json_schema_array_form_type_accepts_valid_value(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        reply,
+        response_type="json_schema",
+        json_schema=json_schema,
+    )
+
+    assert result == expected
+
+
+_HUGE_INTEGER_REPLY = '{"score": 1' + "0" * 309 + ', "comment": "x"}'
+
+
+async def test_json_schema_huge_integer_on_bounded_score_raises(
+    mocked_secrets, mocked_llm_call
+):
+    # math.isfinite(10**309) raises OverflowError, so ints skip that check.
+    with pytest.raises(InvalidOutputsV0Error):
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            _HUGE_INTEGER_REPLY,
+            response_type="json_schema",
+            json_schema=_NUMERIC_SCORE_SCHEMA,
+        )
+
+
+async def test_json_schema_huge_integer_on_unbounded_score_passes(
+    mocked_secrets, mocked_llm_call
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        '{"score": 1' + "0" * 309 + "}",
+        response_type="json_schema",
+        json_schema=_UNBOUNDED_NUMBER_SCHEMA,
+    )
+
+    assert result == {"score": 10**309}
