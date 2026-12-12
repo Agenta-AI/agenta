@@ -14,7 +14,7 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {useDockPhone} from "@agenta/ui/dock"
 import {cn} from "@agenta/ui/styles"
-import {Spinner} from "@agenta/ui/ui"
+import {Badge, Spinner, TooltipProvider} from "@agenta/ui/ui"
 
 import {DockSlotContext, type DockAnswerOptions, type DockArrival, type DockSlot} from "./slot"
 import {DOCK_ORDER, type DockEntry} from "./types"
@@ -26,6 +26,8 @@ const EDGE_INSET = 8
 const EDGE_RISEN = 30
 /** A phone shows two edges at most; a desktop shows every edge. */
 const PHONE_EDGES = 2
+/** How long a request that arrived behind stays risen before its edge settles. */
+const FRESH_MS = 1200
 
 type Phase = "open" | "folding" | "folded"
 
@@ -96,11 +98,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     // A folded dock stays mounted (its values survive a failed answer) but leaves the stack.
     const waiting = ordered.filter((entry) => stateOf(entry.key).phase !== "folded")
     const folding = waiting.find((entry) => stateOf(entry.key).phase === "folding")
-    const front =
-        folding ??
-        waiting.find((entry) => entry.key === frontKey) ??
-        waiting[0] ??
-        null
+    const front = folding ?? waiting.find((entry) => entry.key === frontKey) ?? waiting[0] ?? null
 
     // A request that appears takes the front, unless the user is working in the front dock.
     const seen = useRef<Set<string>>(new Set())
@@ -110,7 +108,9 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         seen.current = new Set(keys)
         // Forget the state of requests that left.
         setStates((prev) => {
-            const kept = Object.fromEntries(Object.entries(prev).filter(([key]) => keys.includes(key)))
+            const kept = Object.fromEntries(
+                Object.entries(prev).filter(([key]) => keys.includes(key)),
+            )
             return Object.keys(kept).length === Object.keys(prev).length ? prev : kept
         })
         if (arrived.length === 0) return
@@ -128,8 +128,17 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
             setArrival("open")
         }
         // `front` and the states are read at the moment a request arrives, on purpose.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ordered])
+
+    // A timer, not animationend: under reduced motion the edge has no animation to end.
+    useEffect(() => {
+        if (fresh.size === 0) return
+        const settled = [...fresh]
+        const timer = setTimeout(() => {
+            setFresh((prev) => new Set([...prev].filter((key) => !settled.includes(key))))
+        }, FRESH_MS)
+        return () => clearTimeout(timer)
+    }, [fresh])
 
     const frontKeyNow = front?.key ?? null
     useEffect(() => {
@@ -179,7 +188,8 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
             async (run: () => unknown, options: DockAnswerOptions): Promise<boolean> => {
                 const focusInside = Boolean(frontRef.current?.contains(document.activeElement))
                 if (options.busy) patch(entry.key, {busy: true, failure: null})
-                else patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
+                else
+                    patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
                 try {
                     const result = await run()
                     if (result === false) throw new Error(options.failureText ?? "")
@@ -202,7 +212,6 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 }
             },
         // `t` is read at call time.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
         [patch],
     )
 
@@ -240,7 +249,6 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         }
         return map
         // `stateOf` reads `states`, which is a dependency.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ordered, states, front?.key, arrival, answer, patch, ownsKeys])
 
     if (ordered.length === 0) return null
@@ -249,104 +257,108 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     const edges = phone ? behind.slice(0, PHONE_EDGES) : behind
 
     return (
-        <div className="relative shrink-0" data-dock-stack>
-            {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
-            {front && edges.length > 0 ? (
-                <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
-                    {edges.map((entry, index) => {
-                        const depth = index + 1
-                        // On a phone the first edge is always risen: touch has no hover.
-                        const up = risen === entry.key || (phone && index === 0)
-                        const isFresh = fresh.has(entry.key)
-                        const activity = stateOf(entry.key).activity
-                        const top = up ? -EDGE_RISEN : -EDGE_STEP * depth
-                        const inset = up ? EDGE_INSET : EDGE_INSET * depth
-                        return (
-                            <button
-                                key={entry.key}
-                                type="button"
-                                aria-label={t("chat.dock.region", {
-                                    status: entry.status,
-                                    name: entry.name,
-                                })}
-                                onMouseEnter={() => setRisen(entry.key)}
-                                onMouseLeave={() => setRisen(null)}
-                                onFocus={() => setRisen(entry.key)}
-                                onBlur={() => setRisen(null)}
-                                onClick={() => bringForward(entry.key)}
-                                onAnimationEnd={() =>
-                                    setFresh((prev) => {
-                                        const next = new Set(prev)
-                                        next.delete(entry.key)
-                                        return next
-                                    })
-                                }
-                                className={cn(
-                                    "pointer-events-auto absolute box-border flex cursor-pointer items-start overflow-hidden rounded-t-lg border border-b-0 border-solid border-border bg-background px-3 pt-1.5 text-left font-[inherit] focus-ring",
-                                    "transition-[top,height,left,right] duration-base ease-out motion-reduce:transition-none",
-                                    isFresh && "ag-dock-edge-new",
-                                )}
-                                style={{
-                                    top,
-                                    // The edge reaches down to the front dock's top border.
-                                    height: -top + 1,
-                                    left: inset,
-                                    right: inset,
-                                    zIndex: up ? edges.length + 1 : edges.length - index,
-                                }}
-                            >
-                                <span
-                                    aria-hidden
+        // The docks' key hints and segments carry their own tooltips, in every host.
+        <TooltipProvider>
+            <div className="relative shrink-0" data-dock-stack>
+                {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
+                {front && edges.length > 0 ? (
+                    <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+                        {edges.map((entry, index) => {
+                            const depth = index + 1
+                            // On a phone the first edge is always risen: touch has no hover.
+                            const isFresh = fresh.has(entry.key)
+                            const up = risen === entry.key || isFresh || (phone && index === 0)
+                            const activity = stateOf(entry.key).activity
+                            const top = up ? -EDGE_RISEN : -EDGE_STEP * depth
+                            const inset = up ? EDGE_INSET : EDGE_INSET * depth
+                            return (
+                                <button
+                                    key={entry.key}
+                                    type="button"
+                                    aria-label={t("chat.dock.bringForward", {
+                                        name: entry.name,
+                                        status: entry.status,
+                                    })}
+                                    onMouseEnter={() => setRisen(entry.key)}
+                                    onMouseLeave={() => setRisen(null)}
+                                    onFocus={() => setRisen(entry.key)}
+                                    onBlur={() => setRisen(null)}
+                                    onClick={() => bringForward(entry.key)}
                                     className={cn(
-                                        "flex min-w-0 flex-1 items-center gap-2 text-meta text-foreground transition-opacity duration-fast motion-reduce:transition-none",
-                                        up || isFresh ? "opacity-100" : "opacity-0",
+                                        "pointer-events-auto absolute box-border flex cursor-pointer items-start overflow-hidden rounded-t-lg border border-b-0 border-solid border-border bg-background px-3 pt-1.5 text-left font-[inherit] focus-ring",
+                                        "transition-[top,height,left,right] duration-base ease-out motion-reduce:transition-none",
                                     )}
+                                    style={{
+                                        top,
+                                        // The edge reaches down to the front dock's top border.
+                                        height: -top + 1,
+                                        left: inset,
+                                        right: inset,
+                                        zIndex: up ? edges.length + 1 : edges.length - index,
+                                    }}
                                 >
-                                    <span className="flex shrink-0">{entry.mark}</span>
-                                    <span className="min-w-0 truncate text-label font-medium">
-                                        {entry.name}
+                                    <span
+                                        aria-hidden
+                                        className={cn(
+                                            "flex min-w-0 flex-1 items-center gap-2 text-meta text-foreground transition-opacity duration-fast motion-reduce:transition-none",
+                                            up ? "opacity-100" : "opacity-0",
+                                        )}
+                                    >
+                                        {isFresh ? (
+                                            <span className="size-1.5 shrink-0 rounded-full bg-warning" />
+                                        ) : null}
+                                        <span className="flex shrink-0">{entry.mark}</span>
+                                        <span className="min-w-0 truncate text-body font-medium leading-5">
+                                            {entry.name}
+                                        </span>
+                                        {activity ? (
+                                            <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
+                                                <Spinner size="small" />
+                                                {activity}
+                                            </span>
+                                        ) : (
+                                            <Badge className="ml-auto shrink-0">
+                                                {entry.status}
+                                            </Badge>
+                                        )}
                                     </span>
-                                    {isFresh ? (
-                                        <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-                                    ) : null}
-                                    <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                        {activity ? <Spinner size="small" /> : null}
-                                        {activity ?? entry.status}
-                                    </span>
-                                </span>
-                            </button>
-                        )
-                    })}
-                </div>
-            ) : null}
-            {ordered.map((entry) => {
-                const state = stateOf(entry.key)
-                const isFront = entry.key === front?.key
-                return (
-                    <div
-                        key={entry.key}
-                        ref={isFront ? frontRef : undefined}
-                        hidden={!isFront}
-                        inert={!isFront || state.phase !== "open"}
-                        className={cn(
-                            isFront && state.phase === "folding" && "ag-dock-fold",
-                            isFront && state.phase === "open" && arrival === "open" && "ag-dock-open",
-                        )}
-                        onAnimationEnd={(event) => {
-                            if (event.target !== event.currentTarget) return
-                            if (state.phase === "folding") patch(entry.key, {phase: "folded"})
-                        }}
-                    >
-                        <DockSlotContext.Provider value={slots.get(entry.key) ?? null}>
-                            {entry.render()}
-                        </DockSlotContext.Provider>
+                                </button>
+                            )
+                        })}
                     </div>
-                )
-            })}
-            {/* The outcome of a closed dock ("Approved: Slack"); the dock itself is gone. */}
-            <p role="status" aria-live="polite" className="sr-only">
-                {announcement}
-            </p>
-        </div>
+                ) : null}
+                {ordered.map((entry) => {
+                    const state = stateOf(entry.key)
+                    const isFront = entry.key === front?.key
+                    return (
+                        <div
+                            key={entry.key}
+                            ref={isFront ? frontRef : undefined}
+                            hidden={!isFront}
+                            inert={!isFront || state.phase !== "open"}
+                            className={cn(
+                                isFront && state.phase === "folding" && "ag-dock-fold",
+                                isFront &&
+                                    state.phase === "open" &&
+                                    arrival === "open" &&
+                                    "ag-dock-open",
+                            )}
+                            onAnimationEnd={(event) => {
+                                if (event.target !== event.currentTarget) return
+                                if (state.phase === "folding") patch(entry.key, {phase: "folded"})
+                            }}
+                        >
+                            <DockSlotContext.Provider value={slots.get(entry.key) ?? null}>
+                                {entry.render()}
+                            </DockSlotContext.Provider>
+                        </div>
+                    )
+                })}
+                {/* The outcome of a closed dock ("Approved: Slack"); the dock itself is gone. */}
+                <p role="status" aria-live="polite" className="sr-only">
+                    {announcement}
+                </p>
+            </div>
+        </TooltipProvider>
     )
 })

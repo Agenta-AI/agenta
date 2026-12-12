@@ -1,5 +1,6 @@
 {
     "answerFailed": "Tu respuesta no llegó, así que el agente sigue esperando. Inténtalo de nuevo.",
+    "bringForward": "Traer al frente: {{name}} · {{status}}",
     "more": "Más opciones",
     "outcome": "{{outcome}}: {{name}}",
     "region": "{{status}}: {{name}}",

@@ -1,5 +1,6 @@
 {
     "answerFailed": "Votre réponse n’a pas été transmise, donc l’agent attend toujours. Réessayez.",
+    "bringForward": "Mettre au premier plan : {{name}} · {{status}}",
     "more": "Plus d’options",
     "outcome": "{{outcome}} : {{name}}",
     "region": "{{status}} : {{name}}",

@@ -5,12 +5,13 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {DockBanner, useDockPhone} from "@agenta/ui/dock"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {DotsIcon} from "@agenta/ui/icons"
 import {AutoHeight, HeightCollapse} from "@agenta/ui/layout"
 import {BottomSheetMenu} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Badge, Button, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {Check, DotsThree, LockSimple} from "@phosphor-icons/react"
+import {Check, LockSimple} from "@phosphor-icons/react"
 
 import {useDockFeatures} from "./features"
 import {useDockSlot} from "./slot"
@@ -113,8 +114,10 @@ export const DockShell = ({
 
     const live = !ended && !lock && slot.front
     const busy = slot.busy || actions.some((action) => action.busy)
-    const primary = keys?.primary ?? actions.find((a) => a.role === "primary" && !a.disabled)?.onPress
-    const dismiss = keys?.dismiss ?? actions.find((a) => a.role === "dismiss" && !a.disabled)?.onPress
+    const primary =
+        keys?.primary ?? actions.find((a) => a.role === "primary" && !a.disabled)?.onPress
+    const dismiss =
+        keys?.dismiss ?? actions.find((a) => a.role === "dismiss" && !a.disabled)?.onPress
     const handlers = useRef({primary, dismiss})
     handlers.current = {primary, dismiss}
 
@@ -155,16 +158,26 @@ export const DockShell = ({
 
     const button = (action: DockAction) => {
         const keyId =
-            action.role === "primary" ? "dock.primary" : action.role === "dismiss" ? "dock.dismiss" : null
+            action.role === "primary"
+                ? "dock.primary"
+                : action.role === "dismiss"
+                  ? "dock.dismiss"
+                  : null
         const control = (
             <Button
                 key={action.label}
                 size="sm"
-                variant={VARIANT[action.variant ?? (action.role === "primary" ? "primary" : "ghost")]}
+                variant={
+                    VARIANT[action.variant ?? (action.role === "primary" ? "primary" : "ghost")]
+                }
                 disabled={action.disabled || (busy && !action.busy)}
                 aria-busy={action.busy || undefined}
                 onClick={action.onPress}
-                className={cn(action.variant === "ghost" && action.role === "dismiss" && "text-muted-foreground")}
+                className={cn(
+                    action.variant === "ghost" &&
+                        action.role === "dismiss" &&
+                        "text-muted-foreground",
+                )}
             >
                 {action.busy ? <Spinner size="small" /> : action.icon}
                 {action.busy && action.busyLabel ? action.busyLabel : action.label}
@@ -190,113 +203,124 @@ export const DockShell = ({
             aria-label={t("chat.dock.region", {status, name: slot.name})}
             aria-busy={busy || undefined}
             className={cn(
-                "box-border w-full overflow-hidden rounded-lg border border-solid border-border bg-background",
+                "group/dock box-border w-full overflow-hidden rounded-lg border border-solid border-border bg-background",
                 className,
             )}
         >
             <AutoHeight easing="out">
-                <div className={cn(ended && "opacity-60")}>
-                    <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
-                        <span className="flex shrink-0 items-center">{mark}</span>
-                        <h3
-                            data-dock-heading
-                            tabIndex={-1}
-                            className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
-                        >
-                            {title}
-                        </h3>
-                        {meta && !(phone && sheetItems.length > 0) ? (
-                            <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
-                                {meta}
-                            </span>
-                        ) : null}
-                        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                            {badge ? (
-                                <Badge aria-live="polite" className="max-w-40 truncate">
-                                    {badge}
-                                </Badge>
-                            ) : null}
-                            {phone || ended ? null : headerEnd}
-                            {sheetItems.length > 0 && !ended ? (
-                                <BottomSheetMenu
-                                    open={sheetOpen}
-                                    onOpenChange={setSheetOpen}
-                                    title={sheetTitle ?? slot.name}
-                                    items={sheetItems.map((item) => ({
-                                        key: item.label,
-                                        label: item.label,
-                                        icon: item.checked ? <Check /> : undefined,
-                                        onSelect: () => {
-                                            setSheetOpen(false)
-                                            item.onSelect()
-                                        },
-                                    }))}
-                                    trigger={
-                                        <Button
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            aria-label={t("chat.dock.more")}
-                                        >
-                                            <DotsThree />
-                                        </Button>
-                                    }
-                                />
-                            ) : null}
+                <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
+                    <span className="flex shrink-0 items-center">{mark}</span>
+                    <h3
+                        data-dock-heading
+                        tabIndex={-1}
+                        className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
+                    >
+                        {title}
+                    </h3>
+                    {meta && !(phone && sheetItems.length > 0) ? (
+                        <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
+                            {meta}
                         </span>
-                    </header>
-                    {children ? (
-                        <div
-                            ref={bodyRef}
-                            key={bodyKey}
-                            className={cn(
-                                "ag-scroll-fade box-border flex flex-col gap-2 overflow-y-auto px-3 pb-3 text-body text-foreground",
-                                phone ? "max-h-80" : "max-h-[236px]",
-                                bodyMotion === "next" && "ag-dock-next",
-                                bodyMotion === "back" && "ag-dock-back",
-                                !bodyMotion && swap,
-                            )}
-                        >
-                            {children}
-                        </div>
                     ) : null}
-                </div>
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {badge ? (
+                            <Badge aria-live="polite" className="max-w-40 truncate">
+                                {badge}
+                            </Badge>
+                        ) : null}
+                        {phone || ended ? null : headerEnd}
+                        {sheetItems.length > 0 && !ended ? (
+                            <BottomSheetMenu
+                                open={sheetOpen}
+                                onOpenChange={setSheetOpen}
+                                title={sheetTitle ?? slot.name}
+                                items={sheetItems.map((item) => ({
+                                    key: item.label,
+                                    label: item.label,
+                                    icon: item.checked ? <Check /> : undefined,
+                                    onSelect: () => {
+                                        setSheetOpen(false)
+                                        item.onSelect()
+                                    },
+                                }))}
+                                trigger={
+                                    <Button
+                                        size="icon-xs"
+                                        variant="ghost"
+                                        aria-label={t("chat.dock.more")}
+                                    >
+                                        <DotsIcon />
+                                    </Button>
+                                }
+                            />
+                        ) : null}
+                    </span>
+                </header>
+                {children ? (
+                    <div
+                        ref={bodyRef}
+                        key={bodyKey}
+                        data-dock-body
+                        className={cn(
+                            "ag-scroll-fade box-border flex flex-col gap-2 overflow-y-auto px-3 pb-3 text-body text-foreground",
+                            phone ? "max-h-80" : "max-h-[236px]",
+                            ended && "opacity-60",
+                            bodyMotion === "next" && "ag-dock-next",
+                            bodyMotion === "back" && "ag-dock-back",
+                            !bodyMotion && swap,
+                        )}
+                    >
+                        {children}
+                    </div>
+                ) : null}
                 <HeightCollapse dock open={Boolean(failureBanner) && !ended}>
                     <div className="px-3 pb-2">{failureBanner}</div>
                 </HeightCollapse>
-                <footer
-                    className={cn(
-                        "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
-                        swap,
-                    )}
-                >
-                    {ended ? (
-                        <p aria-live="polite" className="m-0 min-w-0 flex-1 text-meta text-muted-foreground">
-                            {ended.line}
-                        </p>
-                    ) : lock ? (
-                        <>
+                {/* A footer with nothing left in it is removed (Spec, phone). */}
+                {ended || lock || footerStart || actions.length > 0 ? (
+                    <footer
+                        className={cn(
+                            "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
+                            // A body that scrolls keeps 8px above the footer.
+                            "group-has-[[data-dock-body][data-fade-top=true]]/dock:pt-2 group-has-[[data-dock-body][data-fade-bottom=true]]/dock:pt-2",
+                            swap,
+                        )}
+                    >
+                        {ended ? (
                             <p
                                 aria-live="polite"
-                                className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-meta text-muted-foreground"
+                                className="m-0 min-w-0 flex-1 text-meta text-muted-foreground"
                             >
-                                <LockSimple className="mt-0.5 size-3.5 shrink-0" />
-                                <span className="[text-wrap:pretty]">{lock.line}</span>
+                                {ended.line}
                             </p>
-                            {lock.action ? button(lock.action) : null}
-                        </>
-                    ) : (
-                        <>
-                            <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground">
-                                {footerStart}
-                            </div>
-                            {actions.length > 0 ? (
-                                <div className="ml-auto flex shrink-0 items-center gap-1">
-                                    {actions.map(button)}
+                        ) : lock ? (
+                            <>
+                                <p
+                                    aria-live="polite"
+                                    className="m-0 flex min-w-0 flex-1 items-start gap-1.5 text-meta text-muted-foreground"
+                                >
+                                    <LockSimple className="mt-0.5 size-3.5 shrink-0" />
+                                    <span className="[text-wrap:pretty]">{lock.line}</span>
+                                </p>
+                                {lock.action ? button(lock.action) : null}
+                            </>
+                        ) : (
+                            <>
+                                <div
+                                    aria-live="polite"
+                                    className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground"
+                                >
+                                    {footerStart}
                                 </div>
-                            ) : null}
-                        </>
-                    )}
-                </footer>
+                                {actions.length > 0 ? (
+                                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                                        {actions.map(button)}
+                                    </div>
+                                ) : null}
+                            </>
+                        )}
+                    </footer>
+                ) : null}
             </AutoHeight>
         </section>
     )

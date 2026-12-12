@@ -299,7 +299,12 @@ export const PLAYGROUND_SHORTCUTS: readonly Shortcut[] = [
         key: "↵",
         when: "focus is not in the composer",
     },
-    {id: "dock.dismiss", group: "dock", label: "Deny, Skip or Cancel the dock in front", key: "Esc"},
+    {
+        id: "dock.dismiss",
+        group: "dock",
+        label: "Deny, Skip or Cancel the dock in front",
+        key: "Esc",
+    },
     {
         id: "dock.cycle",
         group: "dock",

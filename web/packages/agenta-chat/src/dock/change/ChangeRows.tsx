@@ -231,7 +231,10 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
             {opens ? (
                 <HeightCollapse open={shown} fade>
                     <div className="flex flex-col items-start gap-1 pb-1 pt-0.5">
-                        <DiffBox lines={lines.short.slice(0, INLINE_LINES)} />
+                        <DiffBox
+                            lines={lines.short.slice(0, INLINE_LINES)}
+                            className="bg-background"
+                        />
                         {longer ? (
                             <button
                                 type="button"
@@ -254,7 +257,7 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
 export const ChangeRows = ({blocks, startOpen}: {blocks: ChangeBlock[]; startOpen: boolean}) => {
     const phone = useDockPhone()
     return (
-        <div className="flex flex-col gap-1 rounded-md border border-solid border-border p-1">
+        <div className="flex flex-col gap-1 rounded-md bg-secondary p-1">
             {blocks.map((block, index) => (
                 <ChangeRow
                     key={`${block.path.join("›")}-${index}`}

@@ -92,7 +92,7 @@ export const useSelfClose = (ended: boolean, run: () => unknown, outcome: string
 
 /** The plain title of a dock body: verb and object. */
 export const DockTitle = ({children}: {children: ReactNode}) => (
-    <p className="m-0 text-label font-medium text-foreground [text-wrap:pretty]">{children}</p>
+    <p className="m-0 text-body font-medium text-foreground [text-wrap:pretty]">{children}</p>
 )
 
 /**
@@ -127,7 +127,7 @@ export const MessageBox = ({sentence, items}: {sentence: string; items: Approval
             )}
             {opens ? (
                 <HeightCollapse open={open} fade>
-                    <dl className="m-0 mx-3 grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1 border-0 border-t border-solid border-border py-2 text-meta">
+                    <dl className="m-0 mx-3 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 border-0 border-t border-solid border-border-muted py-2 text-body-sm">
                         {items.map((item, index) => (
                             <Fragment key={`${item.title}-${index}`}>
                                 <dt className="text-muted-foreground">{item.title}</dt>

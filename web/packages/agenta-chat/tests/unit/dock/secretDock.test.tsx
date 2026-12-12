@@ -178,6 +178,11 @@ describe("a new secret", () => {
         await mount()
         expect(screen.getByRole("heading").textContent).toBe("Stripe key")
         expect(
+            screen.getByText(
+                /^The agent needs your Stripe key\. To bill the customer\. It is saved as/,
+            ),
+        ).toBeTruthy()
+        expect(
             screen.getByRole("button", {name: "Change the variable name STRIPE_KEY"}),
         ).toBeTruthy()
         expect(screen.getByText("You cannot see the value again after you save it")).toBeTruthy()
@@ -334,7 +339,9 @@ describe("scope", () => {
         expect(screen.getByRole("radio", {name: "Project"}).getAttribute("aria-checked")).toBe(
             "true",
         )
-        expect(screen.getByText(/shared with the project/)).toBeTruthy()
+        expect(
+            screen.getByText(/is shared with this project\. It needs the Stripe key\./),
+        ).toBeTruthy()
         type("sk_live_1")
         press("Save secret")
         await waitFor(() => expect(settle).toHaveBeenCalledTimes(1))

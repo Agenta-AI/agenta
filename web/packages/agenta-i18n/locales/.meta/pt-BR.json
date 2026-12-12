@@ -1728,7 +1728,8 @@
         "statusSecret": "066838088013",
         "statusSession": "2df9a746be07",
         "statusSignIn": "1077f6b6e64a",
-        "untitledSession": "3d9b66fd4938"
+        "untitledSession": "3d9b66fd4938",
+        "bringForward": "16863d9e96e2"
     },
     "chat.elicitation": {
         "accessChecking": "11287dc6be6b",
@@ -1788,7 +1789,11 @@
         "submitFailed": "8d1cf19d04af",
         "suggested": "c47e8ee18f9f",
         "tryAgain": "d8b8392e2c54",
-        "yes": "85a39ab345d6"
+        "yes": "85a39ab345d6",
+        "questions_one": "0509cefb07e4",
+        "questions_many": "1f9e5add1382",
+        "questions_other": "1f9e5add1382",
+        "previousQuestion": "d237e091b80c"
     },
     "chat.filePalette": {
         "acrossDrive": "7b828da9b734",
@@ -2041,11 +2046,10 @@
         "needsSecret": "066838088013",
         "forAgent": "513c42fdd8fb",
         "thisAgent": "15af7e1b3e46",
-        "sentence": "ac5da41ac1e3",
-        "sentenceForAgent": "db3ac3891d10",
+        "sentence": "30c9ec62510f",
+        "sentenceForAgent": "13edf1e660bb",
         "renameVariable": "839ab7ae99eb",
-        "sharedAgent": "8606d7d51d4d",
-        "memberSlot": "cb10e9173fa3",
+        "memberSlot": "1beacf8af471",
         "value": "8e37953d23da",
         "valueLabel": "6ef47d988031",
         "showValue": "fad206e22ec1",
@@ -2090,7 +2094,8 @@
         "outcomeAdded": "6b02e0d363a4",
         "outcomeNotAdded": "2460c620beba",
         "checkingAccess": "11287dc6be6b",
-        "accessUnknown": "722c65656bcb"
+        "accessUnknown": "722c65656bcb",
+        "sentenceShared": "881039fe49a5"
     },
     "chat.sessionHistoryNotice": {
         "incompleteDetail": "d7b40c93ef12",
