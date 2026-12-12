@@ -846,6 +846,14 @@ async def auto_custom_code_run_v0(
     raise InvalidOutputsV0Error(expected=["dict", "str"], got=_outputs)
 
 
+_JUDGE_OTHER_JSON_TYPES = {"string": str, "object": dict, "array": list}
+_JUDGE_OTHER_JSON_TYPE_NAMES = {
+    "string": "a string",
+    "object": "an object",
+    "array": "an array",
+}
+
+
 def _validate_judge_reply(reply: Dict[str, Any], json_schema: Any) -> None:
     """Check a parsed judge reply against the top level of its rendered schema.
 
@@ -890,6 +898,12 @@ def _validate_judge_reply(reply: Dict[str, Any], json_schema: Any) -> None:
         if value is None and "null" in allowed:
             continue
 
+        if any(
+            t in allowed and isinstance(value, py_type)
+            for t, py_type in _JUDGE_OTHER_JSON_TYPES.items()
+        ):
+            continue
+
         allows_boolean = "boolean" in allowed
         numeric_types = [t for t in ("number", "integer") if t in allowed]
         if not allows_boolean and not numeric_types:
@@ -927,6 +941,11 @@ def _validate_judge_reply(reply: Dict[str, Any], json_schema: Any) -> None:
 
         expected_types = (["a boolean"] if allows_boolean else []) + [
             f"a finite {t}" for t in numeric_types
+        ]
+        expected_types += [
+            _JUDGE_OTHER_JSON_TYPE_NAMES[t]
+            for t in _JUDGE_OTHER_JSON_TYPES
+            if t in allowed
         ]
         if "null" in allowed:
             expected_types.append("null")

@@ -1181,3 +1181,80 @@ async def test_json_schema_huge_integer_on_unbounded_score_passes(
     )
 
     assert result == {"score": 10**309}
+
+
+_NUMBER_OR_STRING_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["number", "string"], "maximum": 1}},
+        "required": ["score"],
+    },
+}
+
+_BOOLEAN_OR_STRING_SCHEMA = {
+    "name": "schema",
+    "schema": {
+        "type": "object",
+        "properties": {"score": {"type": ["boolean", "string"]}},
+        "required": ["score"],
+    },
+}
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected",
+    [
+        (_NUMBER_OR_STRING_SCHEMA, '{"score": "N/A"}', {"score": "N/A"}),
+        (_NUMBER_OR_STRING_SCHEMA, '{"score": 0.5}', {"score": 0.5}),
+        (_BOOLEAN_OR_STRING_SCHEMA, '{"score": "yes"}', {"score": "yes"}),
+        (_BOOLEAN_OR_STRING_SCHEMA, '{"score": true}', {"score": True}),
+    ],
+)
+async def test_json_schema_mixed_type_accepts_any_allowed_type(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected
+):
+    result = await _run_judge_with_reply(
+        mocked_secrets,
+        mocked_llm_call,
+        reply,
+        response_type="json_schema",
+        json_schema=json_schema,
+    )
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    "json_schema,reply,expected_message",
+    [
+        (
+            _NUMBER_OR_STRING_SCHEMA,
+            '{"score": 7}',
+            "Expected 'score <= 1 (maximum)'",
+        ),
+        (
+            _NUMBER_OR_STRING_SCHEMA,
+            '{"score": true}',
+            "Expected 'score to be a finite number or a string'",
+        ),
+        (
+            _BOOLEAN_OR_STRING_SCHEMA,
+            '{"score": 0.4}',
+            "Expected 'score to be a boolean or a string'",
+        ),
+    ],
+)
+async def test_json_schema_mixed_type_rejects_other_values(
+    mocked_secrets, mocked_llm_call, json_schema, reply, expected_message
+):
+    with pytest.raises(InvalidOutputsV0Error) as exc_info:
+        await _run_judge_with_reply(
+            mocked_secrets,
+            mocked_llm_call,
+            reply,
+            response_type="json_schema",
+            json_schema=json_schema,
+        )
+
+    assert expected_message in str(exc_info.value.message)
