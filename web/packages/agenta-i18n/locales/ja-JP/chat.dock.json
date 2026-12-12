@@ -1,0 +1,13 @@
+{
+    "answerFailed": "回答が送信されなかったため、エージェントはまだ待機しています。もう一度お試しください。",
+    "more": "その他のオプション",
+    "outcome": "{{outcome}}: {{name}}",
+    "region": "{{status}}: {{name}}",
+    "statusApproval": "承認が必要",
+    "statusKey": "キーが必要",
+    "statusQuestion": "質問あり",
+    "statusSecret": "シークレットが必要",
+    "statusSession": "別のセッションから",
+    "statusSignIn": "サインインが必要",
+    "untitledSession": "無題のセッション"
+}

@@ -1,0 +1,13 @@
+{
+    "answerFailed": "你的回答未能送达，Agent 仍在等待。请重试。",
+    "more": "更多选项",
+    "outcome": "{{outcome}}：{{name}}",
+    "region": "{{status}}：{{name}}",
+    "statusApproval": "需要审批",
+    "statusKey": "需要密钥",
+    "statusQuestion": "有一个问题",
+    "statusSecret": "需要机密",
+    "statusSession": "来自另一个会话",
+    "statusSignIn": "需要登录",
+    "untitledSession": "未命名会话"
+}

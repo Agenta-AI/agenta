@@ -1,0 +1,13 @@
+{
+    "answerFailed": "Ihre Antwort wurde nicht übermittelt, daher wartet der Agent weiter. Versuchen Sie es erneut.",
+    "more": "Weitere Optionen",
+    "outcome": "{{outcome}}: {{name}}",
+    "region": "{{status}}: {{name}}",
+    "statusApproval": "Genehmigung nötig",
+    "statusKey": "Schlüssel nötig",
+    "statusQuestion": "Hat eine Frage",
+    "statusSecret": "Geheimnis nötig",
+    "statusSession": "Aus einer anderen Sitzung",
+    "statusSignIn": "Anmeldung nötig",
+    "untitledSession": "Unbenannte Sitzung"
+}

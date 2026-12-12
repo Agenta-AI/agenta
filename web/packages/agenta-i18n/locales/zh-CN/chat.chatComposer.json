@@ -31,6 +31,7 @@
     "removeFailedFile": "请移除发送失败的文件",
     "removeFile": "移除 {{name}}",
     "retry": "重试",
+    "sendAndSkip_other": "发送并跳过此对话中的 {{count}} 个请求",
     "tryAgain": "重试",
     "uploadFailed": "上传失败",
     "uploadFiles": "上传文件",

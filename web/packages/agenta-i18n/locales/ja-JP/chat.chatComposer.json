@@ -31,6 +31,7 @@
     "removeFailedFile": "送信できなかったファイルを削除してください",
     "removeFile": "{{name}} を削除",
     "retry": "再試行",
+    "sendAndSkip_other": "送信して、このチャットの {{count}} 件のリクエストをスキップ",
     "tryAgain": "もう一度試す",
     "uploadFailed": "アップロードに失敗しました",
     "uploadFiles": "ファイルをアップロード",

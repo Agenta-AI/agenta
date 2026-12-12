@@ -1,0 +1,7 @@
+{
+    "scopeLabel": "谁可以使用",
+    "scopeProject": "项目",
+    "scopeProjectTip": "此项目中的所有人都可以使用",
+    "scopeUser": "仅你自己",
+    "scopeUserTip": "仅你可以使用；其他人需添加各自的"
+}

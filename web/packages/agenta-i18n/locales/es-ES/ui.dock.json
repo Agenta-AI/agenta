@@ -1,0 +1,7 @@
+{
+    "scopeLabel": "Quién puede usarlo",
+    "scopeProject": "Proyecto",
+    "scopeProjectTip": "Todos los miembros de este proyecto pueden usarlo",
+    "scopeUser": "Solo tú",
+    "scopeUserTip": "Solo tú puedes usarlo; los demás añaden el suyo"
+}

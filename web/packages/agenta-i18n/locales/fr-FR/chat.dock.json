@@ -1,0 +1,13 @@
+{
+    "answerFailed": "Votre réponse n’a pas été transmise, donc l’agent attend toujours. Réessayez.",
+    "more": "Plus d’options",
+    "outcome": "{{outcome}} : {{name}}",
+    "region": "{{status}} : {{name}}",
+    "statusApproval": "Approbation requise",
+    "statusKey": "Clé requise",
+    "statusQuestion": "A une question",
+    "statusSecret": "Secret requis",
+    "statusSession": "D’une autre session",
+    "statusSignIn": "Connexion requise",
+    "untitledSession": "Session sans titre"
+}

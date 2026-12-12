@@ -2,5 +2,12 @@
     "answerFailed": "Your answer did not go through, so the agent is still waiting. Try again.",
     "more": "More options",
     "outcome": "{{outcome}}: {{name}}",
-    "region": "{{status}}: {{name}}"
+    "region": "{{status}}: {{name}}",
+    "statusApproval": "Needs approval",
+    "statusKey": "Needs a key",
+    "statusQuestion": "Has a question",
+    "statusSecret": "Needs a secret",
+    "statusSession": "From another session",
+    "statusSignIn": "Needs sign-in",
+    "untitledSession": "Untitled session"
 }
