@@ -60,6 +60,7 @@ describe("childApprovalsOf", () => {
         expect(out).toEqual([
             {
                 sessionId: "child-a",
+                name: null,
                 approvals: [
                     {
                         approvalId: "gate-1",

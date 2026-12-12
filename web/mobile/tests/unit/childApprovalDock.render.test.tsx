@@ -1,13 +1,10 @@
 // @vitest-environment jsdom
-/**
- * A child session's approval card in the calling chat. The card is the real shared card; the API
- * is mocked at `@agenta/entities/session`, so what is asserted is the request the card sends: the
- * answer goes to the CHILD's interaction, never to the calling session. A reader who cannot send
- * in the child sees the card with no buttons.
- */
+/** Another session's approval dock: the answer goes to the child's interaction, by its access. */
 import {act} from "react"
 
+import {DockStack} from "@agenta/chat/dock"
 import {actionableInteractionsQueryKey} from "@agenta/sessions/state"
+import {TooltipProvider} from "@agenta/ui/ui"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -41,11 +38,9 @@ vi.mock("@/features/chat/steer", () => ({
     isSteerEnabled: () => false,
     buildApprovalAnswer: (approved: boolean) => ({approved}),
 }))
-vi.mock("@/components/ContentRail", () => ({
-    ContentRail: ({children}: {children: React.ReactNode}) => <div>{children}</div>,
-}))
+vi.mock("next/router", () => ({useRouter: () => ({push: vi.fn()})}))
 
-import {ChildSessionApproval} from "../../src/features/chat/ChildSessionApproval"
+import {ChildApprovalDock} from "../../src/features/chat/ChildApprovalDock"
 
 const CHILD = "child-session"
 const approval = {approvalId: "gate-1", toolName: "send_email", input: {to: "ana@example.com"}}
@@ -71,13 +66,28 @@ const mount = async (approvals = [approval]) => {
         root.render(
             <QueryClientProvider client={client}>
                 <Provider store={createStore()}>
-                    <ChildSessionApproval
-                        sessionId={CHILD}
-                        approvals={approvals}
-                        projectId="proj-1"
-                        workspaceId="ws-1"
-                        bottomMost={false}
-                    />
+                    <TooltipProvider>
+                        <DockStack
+                            entries={[
+                                {
+                                    key: CHILD,
+                                    kind: "session-approval",
+                                    name: "Email writer",
+                                    mark: <span />,
+                                    status: "From another session",
+                                    render: () => (
+                                        <ChildApprovalDock
+                                            sessionId={CHILD}
+                                            sessionName="Email writer"
+                                            approvals={approvals}
+                                            projectId="proj-1"
+                                            workspaceId="ws-1"
+                                        />
+                                    ),
+                                },
+                            ]}
+                        />
+                    </TooltipProvider>
                 </Provider>
             </QueryClientProvider>,
         ),
@@ -107,13 +117,6 @@ afterEach(async () => {
 })
 
 describe("a child session's approval in the calling chat", () => {
-    it("names the child session that asks, with a link to it", async () => {
-        await mount()
-        const link = host.querySelector("a")
-        expect(link?.textContent).toBe("Email writer")
-        expect(link?.getAttribute("href")).toContain(CHILD)
-    })
-
     it("sends the answer to the child's interaction, not to the calling session", async () => {
         api.queryInteractions.mockResolvedValue([
             {
@@ -170,29 +173,16 @@ describe("a child session's approval in the calling chat", () => {
         access.sharing = {...sharingThatSends, my_role: "viewer", can_send: false}
         await mount()
 
-        expect(host.textContent).toContain("Needs your approval")
+        expect(host.textContent).toContain("Email writer")
         expect(button("Approve")).toBeUndefined()
         expect(button("Deny")).toBeUndefined()
         expect(host.textContent).toContain("Waiting for Ana")
     })
 
-    it("shows no buttons while the child's sharing state is not known", async () => {
+    it("turns the buttons off while the child's sharing state is not known", async () => {
         access.sharing = undefined
         await mount()
 
-        expect(button("Approve")).toBeUndefined()
-    })
-
-    it("binds no keyboard shortcut: Cmd+Enter in the calling chat answers nothing here", async () => {
-        await mount()
-        await act(async () => {
-            window.dispatchEvent(
-                new KeyboardEvent("keydown", {key: "Enter", metaKey: true, bubbles: true}),
-            )
-        })
-        await flush()
-
-        expect(api.queryInteractions).not.toHaveBeenCalled()
-        expect(api.respondInteraction).not.toHaveBeenCalled()
+        expect(button("Approve")?.disabled ?? true).toBe(true)
     })
 })

@@ -1,6 +1,13 @@
 import {useMemo, useState, type RefObject} from "react"
 
-import {ApprovalCard} from "@agenta/chat/components"
+import {
+    ApprovalDock,
+    DockFeaturesProvider,
+    DockStack,
+    useApprovalDockIdentity,
+} from "@agenta/chat/dock"
+import {useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 
 import {getApiUrl} from "@/lib/env"
 
@@ -34,6 +41,8 @@ export const EmbedChat = ({
         [embedId, visitorKey],
     )
     const chat = useEmbedConversation({client, embedId, visitorKey, host})
+    const tDock = useT(chatDockCatalog)
+    const approvalIdentity = useApprovalDockIdentity(chat.pendingApprovals)
     const [listOpen, setListOpen] = useState(false)
 
     if (chat.unavailable) return <EmbedUnavailable />
@@ -69,7 +78,7 @@ export const EmbedChat = ({
                 running={chat.running}
                 waitingForReply={chat.waitingForReply}
                 waitingOnUser={chat.pendingApprovals.length > 0}
-                resuming={chat.approvalResponding || chat.approvalAnswered}
+                resuming={chat.answering}
                 fileBlob={chat.fileBlob}
                 greeting={
                     empty ? (
@@ -97,15 +106,34 @@ export const EmbedChat = ({
             <div className="flex min-h-0 grow flex-col overflow-y-auto">{body}</div>
             {chat.pendingApprovals.length > 0 && !listOpen && !chat.switching ? (
                 <div className="px-3 pb-2">
-                    <ApprovalCard
-                        approvals={chat.pendingApprovals}
-                        responding={chat.approvalResponding}
-                        answered={chat.approvalAnswered}
-                        touch
-                        onRespond={({approved}) => void chat.answerApproval(approved)}
-                        onApproveAll={() => void chat.answerApproval(true)}
-                        className="gap-2.5 rounded-md border border-solid border-border bg-background p-3"
-                    />
+                    {/* A visitor edits no agent: no Always allow. */}
+                    <DockFeaturesProvider features={{alwaysAllow: false}}>
+                        <DockStack
+                            entries={[
+                                {
+                                    key: `approval:${chat.pendingApprovals[0].approvalId}`,
+                                    kind: "approval",
+                                    name: approvalIdentity.name,
+                                    mark: approvalIdentity.mark,
+                                    status: tDock("chat.dock.statusApproval"),
+                                    render: () => (
+                                        <ApprovalDock
+                                            approvals={chat.pendingApprovals}
+                                            // The embed answers the whole turn with one choice.
+                                            respond={(_id, approved) =>
+                                                chat.answerApproval(approved)
+                                            }
+                                            respondAll={(_ids, approved) =>
+                                                chat.answerApproval(approved)
+                                            }
+                                            access={{kind: "can-answer"}}
+                                            composerHasDraft={false}
+                                        />
+                                    ),
+                                },
+                            ]}
+                        />
+                    </DockFeaturesProvider>
                 </div>
             ) : null}
             {chat.notice ? <EmbedNotice text={chat.notice} onDismiss={chat.dismissNotice} /> : null}

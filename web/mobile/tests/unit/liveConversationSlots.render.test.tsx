@@ -36,6 +36,15 @@ const tasks = vi.hoisted(() => ({
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
 
+vi.mock("@agenta/entities/secret", async () => {
+    const {atom} = await import("jotai")
+    return {personalAccountsAccessAtom: atom("on")}
+})
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
+vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: () => ({
         messages: [
@@ -62,14 +71,11 @@ vi.mock("@agenta/chat/hooks", () => ({
         status: "ready",
         sendInFlight: false,
         approvals: {
-            open: true,
-            recoverable: false,
-            answered: false,
-            responding: false,
-            errorText: null,
+            approvals: [],
             settledIds: new Set(),
-            respond: calls.respond,
-            approveAll: calls.approveAll,
+            respondOne: calls.respond,
+            respondAll: calls.approveAll,
+            dismiss: vi.fn(),
         },
         sendToolOutput: calls.sendToolOutput,
         removeQueued: calls.removeQueued,
@@ -95,22 +101,23 @@ vi.mock("@agenta/chat/hooks", () => ({
     // The docks open only when the screen enables them, as the real hooks do.
     useElicitationDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
+        queue: enabled ? [{toolCallId: "question-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useConnectionDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        stack: enabled ? [{toolCallId: "connect-1"}] : [],
-        bringForward: vi.fn(),
-        shortcutsEnabled: true,
+        requests: enabled
+            ? [{kind: "app", meta: {toolCallId: "connect-1"}, position: {index: 0, total: 1}}]
+            : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useSecretDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        front: enabled ? {toolCallId: "secret-1"} : null,
+        requests: enabled ? [{toolCallId: "secret-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
@@ -196,7 +203,7 @@ vi.mock("@agenta/entities/workflow", async () => {
             revisionId ? builderModelPending : notPending,
         invalidateAgentCommittedRevisionCache: vi.fn(),
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name}},
+        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({
@@ -218,9 +225,6 @@ vi.mock("@agenta/ui/components/presentational", () => ({
     ChatJumpToLatest: () => null,
 }))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
-vi.mock("@agenta/ui/shortcuts", () => ({
-    isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
-}))
 vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
 vi.mock("@tanstack/react-query", () => ({
     useQueryClient: () => ({invalidateQueries: vi.fn()}),
@@ -355,7 +359,7 @@ vi.mock("@/features/chat/useApprovalActions", () => ({
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: true})}))
 // No child session waits here; the child cards have their own test.
 vi.mock("@/features/chat/useChildApprovals", () => ({useChildApprovals: () => []}))
-vi.mock("@/features/chat/ChildSessionApproval", () => ({ChildSessionApproval: () => null}))
+vi.mock("@/features/chat/ChildApprovalDock", () => ({ChildApprovalDock: () => null}))
 // The builder follow reads `@agenta/playground/state`; it has its own test.
 vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,

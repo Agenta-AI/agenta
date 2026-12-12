@@ -17,16 +17,32 @@ import {
     scrollEdgeMask,
 } from "@agenta/chat/assets"
 import {
-    ConnectionDock,
     ConnectionFocusProvider,
-    ConnectionPeek,
     ConnectionWarningStrip,
-    ElicitationDock,
     ModelSetupBanner,
     QueuedMessagesDock,
     type ComposerAgent,
     type ComposerFeatures,
 } from "@agenta/chat/components"
+import {
+    AgentMark,
+    ApprovalDock,
+    ConnectionDock,
+    ConnectRequestMark,
+    connectRequestName,
+    DEFAULT_DOCK_FEATURES,
+    DockFeaturesProvider,
+    DockStack,
+    ProviderKeyDock,
+    QuestionDock,
+    SecretDock,
+    SecretMark,
+    secretRequestName,
+    useApprovalDockIdentity,
+    type DockEntry,
+    type DockFeatures,
+    type DockStackHandle,
+} from "@agenta/chat/dock"
 import type {QueuedMessage} from "@agenta/chat/hooks"
 import {
     useAgentConversation,
@@ -51,6 +67,7 @@ import {getSessionTurnId} from "@agenta/chat/state"
 import type {PaletteSection} from "@agenta/editor/palette"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -65,9 +82,10 @@ import {
     workflowMolecule,
 } from "@agenta/entities/workflow"
 import {AgentIntroCard} from "@agenta/entity-ui/agent"
-import {SecretRequestDock} from "@agenta/entity-ui/clientTools"
 import {modelSetupPlaceholder} from "@agenta/entity-ui/needs-setup"
+import {secretAttachView} from "@agenta/entity-ui/secret"
 import {createT, useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
@@ -75,15 +93,10 @@ import {message, modal} from "@agenta/ui/app-message"
 import {ChatBubble} from "@agenta/ui/components/presentational"
 import {IconTile} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
-import {isAltChord} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
-import {
-    Key,
-    Question,
-    ShieldCheck,
-    type Icon as PhosphorIcon,
-} from "@phosphor-icons/react"
+import {useViewOpener} from "@agenta/ui/view-stack"
+import {ChatsCircle} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import type {FileUIPart, UIMessage} from "ai"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
@@ -106,11 +119,10 @@ import {livenessQueryKey, useLivenessUpdatedAt} from "../sessions/useLivenessPol
 import {CreditAlertStrip} from "../wallet/CreditAlertStrip"
 import {useWalletSummary, walletSummaryKey} from "../wallet/useWalletSummary"
 
-import {ApprovalDock} from "./ApprovalDock"
 import {useIsBuilderChat} from "./builderChat"
 import {waitForBuildKit} from "./buildKitWait"
 import {ChangeResultHostContext} from "./changeResultHost"
-import {ChildSessionApproval} from "./ChildSessionApproval"
+import {ChildApprovalDock} from "./ChildApprovalDock"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {createCommitFollower} from "./commitFollower"
 import {committedRevisionIds} from "./committedRevisionIds"
@@ -119,7 +131,7 @@ import {ConnectModelStrip} from "./ConnectModelStrip"
 import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
-import {DockStack, type StackedDock} from "./DockStack"
+import {dockAccessFor} from "./dockAccess"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
 import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
@@ -133,7 +145,6 @@ import {TranscriptTurns} from "./TranscriptTurns"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {mergeAssistantRuns} from "./turnRuns"
 import {deriveMobileRemoteTurnPresentation, showTrailingWorkingPulse} from "./turnStatus"
-import {useApprovalActions, type ApprovalActions} from "./useApprovalActions"
 import {useChildApprovals} from "./useChildApprovals"
 import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
@@ -141,16 +152,6 @@ import {useStartBlankSession} from "./useStartBlankSession"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
 
 const tNow = createT(chatMobileLiveCatalog)
-
-/** What a dock behind the stack shows when it lifts: a 16px Mark and its title. */
-const dockPeek = (Glyph: PhosphorIcon, title: string) => (
-    <>
-        <IconTile aria-hidden size={16}>
-            <Glyph />
-        </IconTile>
-        <span className="truncate">{title}</span>
-    </>
-)
 
 // Loaded on the first Set up that no Configuration pane can take.
 const ProvidersDrawer = dynamic(
@@ -212,6 +213,7 @@ export const LiveConversation = ({
     composerAgent,
     slashSections,
     hideComposer = false,
+    dockFeatures: dockFeatureOverrides,
     userMessageAccessory,
     onMessagesChanged,
 }: {
@@ -278,6 +280,8 @@ export const LiveConversation = ({
      * Its approval and connect cards still answer.
      */
     hideComposer?: boolean
+    /** Turns dock features off for this host (all on by default). */
+    dockFeatures?: Partial<DockFeatures>
     /**
      * Shown with each sent user message, from the message as stored (with its full text), given
      * the shown messages before it (none for the first shown turn). Its chat drops the top fade.
@@ -932,42 +936,9 @@ export const LiveConversation = ({
             }),
         [conversation.messages, interactionAvailability.approvals],
     )
-    // The dock drops a gate as we answer it; `pendingApprovals` lags until the transcript catches up.
-    const approvalsOpen = pendingApprovals.length > 0 && conversation.approvals.open
-    // Steer keeps the detached resume dispatcher; plain approve/deny go through the engine.
-    const steerActions = useApprovalActions({
-        sessionId,
-        projectId,
-        pendingApprovalIds: useMemo(
-            () => pendingApprovals.map((approval) => approval.approvalId),
-            [pendingApprovals],
-        ),
-    })
-    const approvalActions: ApprovalActions = useMemo(
-        () => ({
-            phase: conversation.approvals.recoverable
-                ? "recoverable"
-                : conversation.approvals.answered
-                  ? "answered"
-                  : conversation.approvals.responding
-                    ? "resuming"
-                    : conversation.approvals.errorText
-                      ? "error"
-                      : steerActions.phase,
-            errorText: conversation.approvals.errorText ?? steerActions.errorText,
-            respond: ({approved, message, approvalId}) => {
-                if (locked) return
-                if (message) {
-                    steerActions.respond({approvalId, approved, message})
-                    return
-                }
-                conversation.approvals.respond(approved)
-            },
-            approveAll: () => {
-                if (!locked) conversation.approvals.approveAll()
-            },
-        }),
-        [conversation.approvals, locked, steerActions],
+    // An answered gate leaves the stack before the transcript catches up.
+    const approvalsOpen = pendingApprovals.some(
+        (approval) => !conversation.approvals.settledIds.has(approval.approvalId),
     )
 
     // The auto-scroll effect keys on IDENTITY, so a fresh array every render would re-pin the
@@ -985,72 +956,70 @@ export const LiveConversation = ({
         hideComposer ? "answer" : "latest",
     )
 
-    // Parked connect interactions → the dock above the composer owns their actions, so a paused
-    // run can't scroll out of reach. Gated the same way desktop gates it.
-    // Parked question forms → the docked card owns the questions and the answers; the transcript
-    // rows are passive markers.
+    // Every request the run parks on the user gets a dock above the composer.
+    const docksEnabled = interactionAvailability.parkedDocks
     const elicits = useElicitationDock({
         messages: conversation.messages,
-        enabled: interactionAvailability.parkedDocks && !locked,
-        approvalsPending: approvalsOpen,
+        enabled: docksEnabled,
         onOutput: conversation.sendToolOutput,
     })
     const connects = useConnectionDock({
         messages: conversation.messages,
-        enabled: interactionAvailability.parkedDocks && !locked,
-        approvalsPending: approvalsOpen,
-        elicitationPending: elicits.open,
+        enabled: docksEnabled,
         onOutput: conversation.sendToolOutput,
     })
-    // The stack's front card; a connect card is `connect:<toolCallId>`.
-    const [dockFront, setDockFront] = useState<string | null>(null)
-    const connectForward = connects.bringForward
-    const bringConnectForward = useCallback(
-        (toolCallId: string) => {
-            connectForward(toolCallId)
-            setDockFront(`connect:${toolCallId}`)
-        },
-        [connectForward],
-    )
-    const focusConnects = useMemo(
-        () => ({...connects, bringForward: bringConnectForward}),
-        [connects, bringConnectForward],
-    )
-    const onDockFront = useCallback(
-        (key: string) => {
-            setDockFront(key)
-            if (key.startsWith("connect:")) connectForward(key.slice("connect:".length))
-        },
-        [connectForward],
-    )
     const secrets = useSecretDock({
         messages: conversation.messages,
-        enabled: interactionAvailability.parkedDocks && !locked,
+        enabled: docksEnabled,
         onOutput: conversation.sendToolOutput,
     })
-    // Every dock the run can park on the user. A message typed over any of them answers it.
+    const stackRef = useRef<DockStackHandle>(null)
+    const tDock = useT(chatDockCatalog)
+    const approvalIdentity = useApprovalDockIdentity(pendingApprovals, entityId)
+    const [composerHasDraft, setComposerHasDraft] = useState(false)
+    const canConnect = useProjectPermission(projectId, "edit_tools")
+    const personalAccounts = useAtomValue(personalAccountsAccessAtom) !== "off"
+    const agentShared = useAtomValue(workflowMolecule.selectors.artifactShared(entityId))
+    const views = useViewOpener()
+    const dockFeatures = useMemo(
+        () => ({
+            ...DEFAULT_DOCK_FEATURES,
+            ...dockFeatureOverrides,
+            // The Builder's own chat writes no tool permissions.
+            ...(builderChat ? {alwaysAllow: false} : {}),
+        }),
+        [dockFeatureOverrides, builderChat],
+    )
+    // A transcript row's "Connect below" brings its dock to the front.
+    const focusConnection = useCallback(
+        (toolCallId: string) => stackRef.current?.bringForward(`connection:${toolCallId}`),
+        [],
+    )
+    // This chat's own requests. Another session's approvals are never answered by a message here.
     const parkedDocks = [
-        // A deny-with-note already answering the gate owns it; a second answer would race it.
-        {
-            open: approvalsOpen && steerActions.phase !== "resuming",
-            dismiss: conversation.approvals.dismiss,
-        },
+        {open: approvalsOpen, dismiss: conversation.approvals.dismiss},
         elicits,
         connects,
         secrets,
     ]
-    // The docks know an ask is answered before `hitlPending` does; an ask with no dock stays a wait.
     const cardOpen = parkedDocks.some((dock) => dock.open)
     const answerInFlight =
         conversation.approvals.settledIds.size > 0 ||
         elicits.settlingIds.size > 0 ||
         connects.settlingIds.size > 0 ||
         secrets.settlingIds.size > 0
-    // A message sent over open docks answers them: each settles as its own decline would, then
-    // the message steers into the resumed run so the agent reads it next. Settled together: a
-    // failure after one dock had gone would hand the text back with that request silently
-    // cancelled. The steer waits on the dismissals, but its message shows now. `steer` rather
-    // than `send`: the session has already run, so there is no registration to do.
+    // How many of this chat's requests a sent message skips (the Send tooltip says so).
+    const skipRequests =
+        pendingApprovals.filter(
+            (approval) => !conversation.approvals.settledIds.has(approval.approvalId),
+        ).length +
+        elicits.queue.filter((meta) => !meta.settled && !elicits.settlingIds.has(meta.toolCallId))
+            .length +
+        connects.requests.filter((request) => !connects.settlingIds.has(request.meta.toolCallId))
+            .length +
+        secrets.requests.filter((meta) => !secrets.settlingIds.has(meta.toolCallId)).length
+    // A message sent over open docks answers them: each settles as its own decline would, then the
+    // message steers into the resumed run. `steer`, since the session has already run.
     const steerOverDocks = async (input: Parameters<typeof conversation.steer>[0]) => {
         const open = parkedDocks.filter((dock) => dock.open)
         if (open.length === 0) return false
@@ -1103,33 +1072,22 @@ export const LiveConversation = ({
     const scrollerRef = autoScroll.ref
     // Read through a ref: `pendingApprovals` is rebuilt every streamed commit, so depending on it
     // would re-register the listener on the hot path.
-    const shortcutRef = useRef({streamingHere, pendingApprovals, approvalActions, stopHere, locked})
-    shortcutRef.current = {streamingHere, pendingApprovals, approvalActions, stopHere, locked}
+    const shortcutRef = useRef({streamingHere, stopHere})
+    shortcutRef.current = {streamingHere, stopHere}
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             const stopKey = e.key === "Escape" && !e.isComposing
-            const approveKey = isAltChord(e) && e.code === "KeyG"
-            if (!stopKey && !approveKey) return
-            // Radix lets a cancelled Escape through and never touches Alt+G; the pane can hide us.
+            if (!stopKey) return
+            // Radix lets a cancelled Escape through; the pane can hide us.
             if (e.defaultPrevented || isOverlayOpen()) return
             if (!isOnScreen(scrollerRef.current)) return
             // Two conversations can be on screen; a shortcut acts on the focused one only.
             if (!ownsShortcutAt(scrollerRef.current)) return
             const current = shortcutRef.current
-            if (stopKey && current.streamingHere) {
+            if (current.streamingHere) {
                 e.preventDefault()
                 // `stopHere`, not the local abort: Escape must cancel the run on the server too.
                 current.stopHere()
-                return
-            }
-            // ONE gate, never "Approve all" — a mis-press must not grant a tool nobody read.
-            // Someone who cannot send cannot approve either, by key no more than by tap.
-            if (approveKey && !current.locked && current.pendingApprovals.length > 0) {
-                e.preventDefault()
-                current.approvalActions.respond({
-                    approved: true,
-                    approvalId: current.pendingApprovals[0].approvalId,
-                })
             }
         }
         document.addEventListener("keydown", onKey)
@@ -1222,12 +1180,140 @@ export const LiveConversation = ({
         )
     }
 
-    const secretFront = secrets.front
+    const dockAccess = dockAccessFor({
+        readOnly,
+        // Until the reader's access is known, the docks answer nothing.
+        accessPending: accessPending || (locked && !readOnly),
+        retry: () => onRetryAccess?.(),
+    })
+    const agentMark = <AgentMark workflowId={agentId ?? undefined} size={16} />
+    const sessionMark = (
+        <IconTile aria-hidden size={16}>
+            <ChatsCircle />
+        </IconTile>
+    )
+    const dockEntries: DockEntry[] = [
+        ...(pendingApprovals.length > 0
+            ? [
+                  {
+                      key: `approval:${pendingApprovals[0].approvalId}`,
+                      kind: "approval" as const,
+                      name: approvalIdentity.name,
+                      mark: approvalIdentity.mark,
+                      status: tDock("chat.dock.statusApproval"),
+                      render: () => (
+                          <ApprovalDock
+                              approvals={pendingApprovals}
+                              respond={(id, approved, reason) =>
+                                  conversation.approvals.respondOne({id, approved, reason})
+                              }
+                              respondAll={(ids, approved) =>
+                                  conversation.approvals.respondAll({ids, approved})
+                              }
+                              entityId={entityId}
+                              access={dockAccess}
+                              composerHasDraft={composerHasDraft}
+                          />
+                      ),
+                  },
+              ]
+            : []),
+        ...(dockFeatures.childApprovals ? childApprovals : []).map((child) => {
+            const name = child.name ?? tDock("chat.dock.untitledSession")
+            return {
+                key: `session:${child.sessionId}`,
+                kind: "session-approval" as const,
+                name,
+                mark: sessionMark,
+                status: tDock("chat.dock.statusSession"),
+                render: () => (
+                    <ChildApprovalDock
+                        sessionId={child.sessionId}
+                        sessionName={name}
+                        approvals={child.approvals}
+                        projectId={projectId}
+                        workspaceId={workspaceId}
+                    />
+                ),
+            }
+        }),
+        ...secrets.requests.map((meta) => ({
+            key: `secret:${meta.toolCallId}`,
+            kind: "secret" as const,
+            name: secretRequestName(meta),
+            mark: <SecretMark />,
+            status: tDock("chat.dock.statusSecret"),
+            render: () => (
+                <SecretDock
+                    meta={meta}
+                    settle={secrets.settle}
+                    revisionId={entityId}
+                    onAdoptRevision={adoptSecretRevision}
+                    canEditSecrets={canEditSecrets}
+                    agentShared={agentShared}
+                    openNewSecret={(request, owner) => {
+                        if (!entityId) return
+                        void views.open(
+                            secretAttachView,
+                            {request, initialMode: "create", owner},
+                            {kind: "agent_draft", revisionId: entityId},
+                        )
+                    }}
+                    access={dockAccess}
+                />
+            ),
+        })),
+        ...elicits.queue.map((meta) => ({
+            key: `question:${meta.toolCallId}`,
+            kind: "question" as const,
+            name: agentName ?? tDock("chat.dock.statusQuestion"),
+            mark: agentMark,
+            status: tDock("chat.dock.statusQuestion"),
+            render: () => (
+                <QuestionDock
+                    meta={meta}
+                    settle={elicits.settle}
+                    asker={agentName ?? tDock("chat.dock.statusQuestion")}
+                    access={dockAccess}
+                    mark={agentMark}
+                />
+            ),
+        })),
+        ...connects.requests.map((request) => ({
+            key: `connection:${request.meta.toolCallId}`,
+            kind: "connection" as const,
+            name: connectRequestName(request),
+            mark: <ConnectRequestMark request={request} />,
+            status:
+                request.kind === "app"
+                    ? tDock("chat.dock.statusSignIn")
+                    : tDock("chat.dock.statusKey"),
+            render: () =>
+                request.kind === "app" ? (
+                    <ConnectionDock
+                        meta={request.meta}
+                        settle={connects.settle}
+                        agentShared={agentShared}
+                        personalAccounts={personalAccounts}
+                        canConnect={canConnect}
+                        position={request.position}
+                        access={dockAccess}
+                    />
+                ) : (
+                    <ProviderKeyDock
+                        meta={request.meta}
+                        settle={connects.settle}
+                        canAddKeys={canEditSecrets}
+                        access={dockAccess}
+                    />
+                ),
+        })),
+    ]
     // The stuck context divider marks the top edge; a fade there would wash it out.
     const edgeMask = hasAccessory ? withoutTopFade(autoScroll.edgeMask) : autoScroll.edgeMask
     // Wraps transcript AND dock: a parked "Connect to X below" row taps through to X's card.
     const scaffold = (
-        <ConnectionFocusProvider connects={focusConnects}>
+        <ConnectionFocusProvider connects={connects} focus={focusConnection}>
             <ScreenScaffold
                 scrollRef={autoScroll.ref}
                 onScroll={autoScroll.onScroll}
@@ -1275,119 +1361,21 @@ export const LiveConversation = ({
                                 </ContentRail>
                             </div>
                         ) : null}
-                        {/* One dock in front, the rest behind it as card edges (gates first). */}
-                        <DockStack
-                            front={dockFront}
-                            onFrontChange={onDockFront}
-                            docks={(
-                                [
-                                    approvalsOpen && {
-                                        key: "approval",
-                                        gate: true,
-                                        peek: dockPeek(
-                                            ShieldCheck,
-                                            t("chat.mobileLive.peekApproval"),
-                                        ),
-                                        render: (front: boolean) => (
-                                            <ApprovalDock
-                                                approvals={pendingApprovals}
-                                                actions={approvalActions}
-                                                entityId={entityId}
-                                                bottomMost={false}
-                                                // On a phone the card owns the bottom edge while it waits (COMPACT-01).
-                                                phoneBottomMost={
-                                                    !locked && !hideComposer && !readOnly
-                                                }
-                                                readOnly={locked}
-                                                readOnlyNote={readOnly?.approvalNote}
-                                                // A card behind the stack never takes the keys.
-                                                shortcuts={front}
-                                            />
-                                        ),
-                                    },
-                                    // Child sessions' approvals: each is answered in its child, by its rules.
-                                    childApprovals.length > 0 && {
-                                        key: "child-approvals",
-                                        gate: true,
-                                        peek: dockPeek(
-                                            ShieldCheck,
-                                            t("chat.mobileLive.peekChildApproval"),
-                                        ),
-                                        render: () => (
-                                            // Bounded, so many children never push the composer off screen.
-                                            <div className="ag-scroll-quiet max-h-[40dvh] min-h-0 overflow-y-auto">
-                                                {childApprovals.map((child) => (
-                                                    <ChildSessionApproval
-                                                        key={child.sessionId}
-                                                        sessionId={child.sessionId}
-                                                        approvals={child.approvals}
-                                                        projectId={projectId}
-                                                        workspaceId={workspaceId}
-                                                        bottomMost={false}
-                                                    />
-                                                ))}
-                                            </div>
-                                        ),
-                                    },
-                                    // Parked question forms, between approval and connect: the keyboard order.
-                                    secretFront && {
-                                        key: "secret",
-                                        gate: true,
-                                        peek: dockPeek(Key, t("chat.mobileLive.peekSecret")),
-                                        render: () => (
-                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                                <ContentRail>
-                                                    <SecretRequestDock
-                                                        key={secretFront.toolCallId}
-                                                        meta={secretFront}
-                                                        revisionId={entityId}
-                                                        onAdoptRevision={adoptSecretRevision}
-                                                        canEditSecrets={canEditSecrets}
-                                                        onOutput={secrets.settle}
-                                                    />
-                                                </ContentRail>
-                                            </div>
-                                        ),
-                                    },
-                                    elicits.open && {
-                                        key: "elicit",
-                                        gate: true,
-                                        peek: dockPeek(Question, t("chat.mobileLive.peekQuestion")),
-                                        render: () => (
-                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                                <ContentRail>
-                                                    <ElicitationDock
-                                                        elicits={elicits}
-                                                        onOutput={elicits.settle}
-                                                        touch
-                                                    />
-                                                </ContentRail>
-                                            </div>
-                                        ),
-                                    },
-                                    // Each parked connection is its own card in the stack.
-                                    ...(connects.open ? connects.stack : []).map((meta) => ({
-                                        key: `connect:${meta.toolCallId}`,
-                                        gate: true,
-                                        peek: <ConnectionPeek meta={meta} />,
-                                        render: (front: boolean) => (
-                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                                <ContentRail>
-                                                    <ConnectionDock
-                                                        meta={meta}
-                                                        onOutput={connects.settle}
-                                                        // A card behind the stack never takes the keys.
-                                                        shortcutsEnabled={
-                                                            front && connects.shortcutsEnabled
-                                                        }
-                                                    />
-                                                </ContentRail>
-                                            </div>
-                                        ),
-                                    })),
-                                ] as (StackedDock | false | null | undefined)[]
-                            ).filter((dock): dock is StackedDock => Boolean(dock))}
-                        />
+                        {/* One dock in front, every other waiting dock as an edge above it. */}
+                        {dockEntries.length > 0 ? (
+                            <div className="shrink-0 px-4 pt-3">
+                                <ContentRail>
+                                    <DockFeaturesProvider features={dockFeatures}>
+                                        <DockStack
+                                            ref={stackRef}
+                                            entries={dockEntries}
+                                            ownsKeys={ownsShortcutAt}
+                                            focusComposer={() => composerRef.current?.focus()}
+                                        />
+                                    </DockFeaturesProvider>
+                                </ContentRail>
+                            </div>
+                        ) : null}
                         {/* A new chat's quick actions sit above the banner, which stays next to the
                         composer it disables. */}
                         {newChat ? aboveComposer : null}
@@ -1421,13 +1409,7 @@ export const LiveConversation = ({
                                         projectId={projectId}
                                         entityId={entityId}
                                         hidden={modelBlocked || setupBlocked}
-                                        dockOpen={
-                                            approvalsOpen ||
-                                            childApprovals.length > 0 ||
-                                            Boolean(secrets.front) ||
-                                            elicits.open ||
-                                            connects.open
-                                        }
+                                        dockOpen={dockEntries.length > 0}
                                         onSwitchModel={() => modelPickerRef.current?.()}
                                     />
                                 </ContentRail>
@@ -1474,9 +1456,9 @@ export const LiveConversation = ({
                                 // 12 px under the box, 14 px on a phone.
                                 className={cn(
                                     groupLayout && Boolean(belowComposer) && "pt-0 pb-3.5 md:pb-3",
-                                    // Kept mounted (the draft stays); the approval card has the edge.
-                                    approvalsOpen && !locked && "max-sm:hidden",
                                 )}
+                                skipRequests={skipRequests}
+                                onDraftChange={setComposerHasDraft}
                                 entityId={entityId}
                                 sessionId={sessionId}
                                 // The setup notices sit inside the composer's shell (setup states).
@@ -1570,6 +1552,7 @@ export const LiveConversation = ({
             >
                 {body}
             </ScreenScaffold>
+            {views.drawer}
         </ConnectionFocusProvider>
     )
 

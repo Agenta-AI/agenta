@@ -42,12 +42,9 @@ const AWAIT_TIMEOUT_MS = 20_000
 const RECONNECT_DELAY_MS = 2_000
 /** A sent message whose turn never shows in the records is given up after this long. */
 const SEND_TIMEOUT_MS = 90_000
-const ANSWER_TIMEOUT_MS = 30_000
 const CHOICE_RETRIES = 10
 const CHOICE_RETRY_MS = 500
 const TERMINAL_EVENTS = ["execution.stopped", "execution.failed", "execution.lost"]
-
-type ApprovalPhase = {phase: "idle"} | {phase: "responding"} | {phase: "answered"; ids: string[]}
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -74,8 +71,8 @@ export const useEmbedConversation = ({
     const [pendingSend, setPendingSend] = useState<PendingSends | null>(null)
     const [running, setRunning] = useState(false)
     const [preview, setPreview] = useState(createSessionLivePreviewState)
-    const [approval, setApproval] = useState<ApprovalPhase>({phase: "idle"})
     const [notice, setNotice] = useState<string | null>(null)
+    const [answering, setAnswering] = useState(false)
     const [unavailable, setUnavailable] = useState(false)
 
     const list = useQuery({
@@ -228,25 +225,6 @@ export const useEmbedConversation = ({
     }, [recordMessages, pendingSend, preview])
 
     const pendingApprovals = useMemo(() => getPendingApprovals(recordMessages), [recordMessages])
-    const pendingIds = pendingApprovals.map((item) => item.approvalId).join(",")
-    useEffect(() => {
-        // The card resets once the records show the answered gate is no longer pending.
-        setApproval((state) =>
-            state.phase === "answered" &&
-            !state.ids.some((id) => pendingIds.split(",").includes(id))
-                ? {phase: "idle"}
-                : state,
-        )
-        // Also on a phase change: the gate can clear while the answer is still sending.
-    }, [pendingIds, approval.phase])
-
-    useEffect(() => {
-        if (approval.phase !== "answered") return
-        // An answer the server dropped leaves the gate pending: offer the buttons again.
-        const expire = setTimeout(() => setApproval({phase: "idle"}), ANSWER_TIMEOUT_MS)
-        return () => clearTimeout(expire)
-    }, [approval])
-
     const send = useCallback(
         async (text: string, files: File[]): Promise<boolean> => {
             setNotice(null)
@@ -325,34 +303,38 @@ export const useEmbedConversation = ({
         [command, current],
     )
 
+    const sendChoice = useCallback(
+        async (threadId: string, approved: boolean) => {
+            // The outbox writes the choice shortly after the run parks: retry briefly.
+            for (let attempt = 0; attempt < CHOICE_RETRIES; attempt += 1) {
+                const token = choiceToken(
+                    (await client.readConversation(threadId)).choiceTokens,
+                    approved,
+                )
+                if (token) {
+                    await client.send({id: newRequestId(), type: "action", token})
+                    return
+                }
+                await sleep(CHOICE_RETRY_MS)
+            }
+            throw new Error("No answer token")
+        },
+        [client],
+    )
+
+    /** Answers the open approvals; rejects when the answer could not be sent. */
     const answerApproval = useCallback(
         async (approved: boolean) => {
             const threadId = viewingRef.current?.thread_id
-            if (!threadId) return
-            const ids = pendingApprovals.map((item) => item.approvalId)
-            setApproval({phase: "responding"})
-            setNotice(null)
+            if (!threadId) throw new Error("No open conversation")
+            setAnswering(true)
             try {
-                // The outbox writes the choice shortly after the run parks: retry briefly.
-                for (let attempt = 0; attempt < CHOICE_RETRIES; attempt += 1) {
-                    const token = choiceToken(
-                        (await client.readConversation(threadId)).choiceTokens,
-                        approved,
-                    )
-                    if (token) {
-                        await client.send({id: newRequestId(), type: "action", token})
-                        setApproval({phase: "answered", ids})
-                        return
-                    }
-                    await sleep(CHOICE_RETRY_MS)
-                }
-                setNotice("The answer could not be sent. Try again.")
-            } catch (error) {
-                setNotice(describeRefusal(error))
+                await sendChoice(threadId, approved)
+            } finally {
+                setAnswering(false)
             }
-            setApproval({phase: "idle"})
         },
-        [client, pendingApprovals],
+        [sendChoice],
     )
 
     const viewingThreadId = viewing?.thread_id ?? ""
@@ -378,11 +360,11 @@ export const useEmbedConversation = ({
         notice,
         dismissNotice: () => setNotice(null),
         pendingApprovals,
-        approvalResponding: approval.phase === "responding",
-        approvalAnswered: approval.phase === "answered",
         send,
         newChat,
         reopen,
+        /** An approval answer is on its way. */
+        answering,
         answerApproval,
         fileBlob,
     }
