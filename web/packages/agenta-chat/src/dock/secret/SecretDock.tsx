@@ -4,7 +4,7 @@ import {
     retrievedWorkflowRevisionQueryKey,
 } from "@agenta/entities/workflow"
 import type {AgentSecretRequestSeed, SecretOwner} from "@agenta/entity-ui/secret"
-import {useT} from "@agenta/i18n"
+import {createT, useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
 import {getHostQueryClient} from "@agenta/shared/api/hostQueryClient"
 import {projectIdAtom} from "@agenta/shared/state"
@@ -47,6 +47,12 @@ const titleOf = (input: unknown, fallback: string) => {
     if (typeof env_var === "string" && env_var.trim()) return env_var.trim()
     return fallback
 }
+
+const tNow = createT(secretDockCatalog)
+
+/** The name a secret dock shows, for its edge in the stack. */
+export const secretRequestName = (meta: ClientToolMeta) =>
+    titleOf(meta.input, tNow("chat.secretDock.needsSecret"))
 
 /**
  * The dock for a parked `request_secret`: the agent asks for a value it reads as an environment

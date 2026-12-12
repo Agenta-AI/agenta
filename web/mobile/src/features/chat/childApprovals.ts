@@ -4,6 +4,8 @@ import type {SessionInteraction, SessionStream} from "@agenta/entities/session"
 /** The approvals one child session of the open chat waits on, in the order the child asked. */
 export interface ChildApprovals {
     sessionId: string
+    /** The child's own name; null while it has none. */
+    name: string | null
     approvals: PendingApproval[]
 }
 
@@ -68,10 +70,10 @@ export const childApprovalsOf = ({
     sessions: SessionStream[]
     sessionId: string
 }): ChildApprovals[] => {
-    const children = new Set(
+    const children = new Map(
         sessions
             .filter((row) => row.calling_session?.id === sessionId)
-            .map((row) => row.session_id),
+            .map((row) => [row.session_id, row.name?.trim() || null] as const),
     )
     const rows = (interactions ?? [])
         .filter((row) => isApproval(row) && children.has(row.session_id))
@@ -83,5 +85,9 @@ export const childApprovalsOf = ({
         approvals.push(pendingApprovalOf(row))
         bySession.set(row.session_id, approvals)
     }
-    return [...bySession].map(([childId, approvals]) => ({sessionId: childId, approvals}))
+    return [...bySession].map(([childId, approvals]) => ({
+        sessionId: childId,
+        name: children.get(childId) ?? null,
+        approvals,
+    }))
 }

@@ -28,6 +28,15 @@ const refusals = vi.hoisted(() => ({
     },
 }))
 
+vi.mock("@agenta/entities/secret", async () => {
+    const {atom} = await import("jotai")
+    return {personalAccountsAccessAtom: atom("on")}
+})
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
+vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: (options: {
         onSendFailed?: (message: unknown, error?: unknown) => void
@@ -45,14 +54,11 @@ vi.mock("@agenta/chat/hooks", () => ({
             status: "ready",
             sendInFlight: false,
             approvals: {
-                open: false,
-                recoverable: false,
-                answered: false,
-                responding: false,
-                errorText: null,
+                approvals: [],
                 settledIds: new Set(),
-                respond: vi.fn(),
-                approveAll: vi.fn(),
+                respondOne: vi.fn(),
+                respondAll: vi.fn(),
+                dismiss: vi.fn(),
             },
             sendToolOutput: vi.fn(),
             removeQueued: vi.fn(),
@@ -78,19 +84,21 @@ vi.mock("@agenta/chat/hooks", () => ({
     useAgentModelSetup: () => ({blocked: false, loading: false, canFix: false}),
     useElicitationDock: () => ({
         open: false,
+        queue: [],
         settlingIds: new Set(),
         settle: vi.fn(),
         dismiss: vi.fn(),
     }),
     useConnectionDock: () => ({
         open: false,
+        requests: [],
         settlingIds: new Set(),
         settle: vi.fn(),
         dismiss: vi.fn(),
     }),
     useSecretDock: () => ({
         open: false,
-        front: null,
+        requests: [],
         settlingIds: new Set(),
         settle: vi.fn(),
         dismiss: vi.fn(),
@@ -174,7 +182,7 @@ vi.mock("@agenta/entities/workflow", async () => {
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name}},
+        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
@@ -186,11 +194,11 @@ vi.mock("@agenta/ui/app-message", () => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
-vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
-vi.mock("@agenta/ui/shortcuts", () => ({
-    isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
+vi.mock("@agenta/ui/components/presentational", () => ({
+    ChatBubble: () => null,
+    ChatJumpToLatest: () => null,
 }))
+vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
 vi.mock("@tanstack/react-query", () => ({
     useQueryClient: () => ({invalidateQueries: vi.fn()}),
@@ -287,7 +295,7 @@ vi.mock("@/features/chat/useApprovalActions", () => ({
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: true})}))
 // No child session waits here; the child cards have their own test.
 vi.mock("@/features/chat/useChildApprovals", () => ({useChildApprovals: () => []}))
-vi.mock("@/features/chat/ChildSessionApproval", () => ({ChildSessionApproval: () => null}))
+vi.mock("@/features/chat/ChildApprovalDock", () => ({ChildApprovalDock: () => null}))
 // The builder follow reads `@agenta/playground/state`; it has its own test.
 vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,

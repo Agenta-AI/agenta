@@ -480,6 +480,17 @@ const artifactSlugAtomFamily = atomFamily((entityId: string) =>
     }),
 )
 
+/** Whether the agent is shared with the project (not private); true until the artifact loads. */
+const artifactSharedAtomFamily = atomFamily((entityId: string) =>
+    atom<boolean>((get) => {
+        if (!entityId) return true
+        const entity = get(workflowBaseEntityAtomFamily(entityId))
+        const artifactId = entity?.workflow_id ?? entityId
+        const artifactQuery = get(workflowArtifactQueryAtomFamily(artifactId))
+        return artifactQuery.data?.access?.visibility !== "private"
+    }),
+)
+
 /**
  * Variant label resolved from the VARIANT entity.
  *
@@ -1395,6 +1406,8 @@ export const workflowMolecule = {
         artifactName: artifactNameAtomFamily,
         /** Entity slug from the workflow artifact (a revision's slug is an opaque hex id) */
         artifactSlug: artifactSlugAtomFamily,
+        /** The agent is shared with the project (not private) */
+        artifactShared: artifactSharedAtomFamily,
         /** Variant label from the variant entity (name, then slug) */
         variantLabel: variantLabelAtomFamily,
         /** Workflow slug */

@@ -52,7 +52,9 @@ vi.mock("@/features/nav/AppShell", () => ({
     AppShell: ({children}: {children: ReactNode}) => children,
 }))
 vi.mock("@/features/sessions/useLivenessPoll", () => ({useLivenessPoll: () => world.liveness}))
-vi.mock("@/features/chat/ApprovalDock", () => ({ApprovalDock: () => null}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@/features/chat/LiveConversation", () => ({LiveConversation: () => null}))
 vi.mock("@/features/chat/ReadOnlyComposerNotice", () => ({ReadOnlyComposerNotice: () => null}))
 vi.mock("@/features/chat/SessionWorkspace", () => ({

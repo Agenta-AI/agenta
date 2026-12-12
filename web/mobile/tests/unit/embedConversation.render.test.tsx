@@ -211,44 +211,4 @@ describe("the widget's wait for a reply", () => {
         // The message that got no turn does not stay on screen as if it were sent.
         expect(chat.current?.messages).toHaveLength(2)
     })
-
-    it("ends the answered phase when the gate clears while the answer is still sending", async () => {
-        const {client, state} = fakeClient()
-        state.conversations = [conversation]
-        state.records = [record("r1", "user", "delete it", 1)]
-        vi.mocked(client.readConversation).mockImplementation(async () => ({
-            records: state.records,
-            choiceTokens: ["c:approve", "c:deny"],
-            unstartedTurns: 0,
-        }))
-        gates.pending = [{approvalId: "a1"}]
-        const {chat} = await mount(client)
-        expect(chat.current?.pendingApprovals).toHaveLength(1)
-
-        let release: () => void = vi.fn()
-        vi.mocked(client.send).mockImplementationOnce(
-            () => new Promise<void>((resolve) => (release = resolve)),
-        )
-        let answering: Promise<void> | undefined
-        act(() => {
-            answering = chat.current?.answerApproval(true)
-        })
-        await vi.waitFor(() => expect(client.send).toHaveBeenCalled())
-        // The run resumes and the records drop the gate before the send returns.
-        gates.pending = []
-        state.records = [...state.records, record("r2", "agent", "done", 2)]
-        // A dropped stream re-reads the records when it reconnects.
-        const handlers = vi.mocked(client.connectLive).mock.calls.at(-1)?.[1] as {
-            onDisconnect: (info: {reason: string; reconnect: boolean}) => void
-        }
-        act(() => handlers.onDisconnect({reason: "error", reconnect: true}))
-        await vi.waitFor(() => expect(chat.current?.pendingApprovals).toHaveLength(0), {
-            timeout: 3_000,
-        })
-        await act(async () => {
-            release()
-            await answering
-        })
-        expect(chat.current?.approvalAnswered).toBe(false)
-    })
 })

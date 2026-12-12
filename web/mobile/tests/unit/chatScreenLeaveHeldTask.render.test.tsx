@@ -55,7 +55,9 @@ vi.mock("@/features/nav/AppShell", () => ({
 vi.mock("@/features/sessions/useLivenessPoll", () => ({
     useLivenessPoll: () => ({data: [], isLoading: false}),
 }))
-vi.mock("@/features/chat/ApprovalDock", () => ({ApprovalDock: () => null}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@/features/chat/ReadOnlyComposerNotice", () => ({ReadOnlyComposerNotice: () => null}))
 vi.mock("@/features/chat/SessionWorkspace", () => ({
     SessionWorkspace: ({chat}: {chat: ReactNode}) => chat,

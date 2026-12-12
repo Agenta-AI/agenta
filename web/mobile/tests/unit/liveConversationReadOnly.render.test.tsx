@@ -29,6 +29,15 @@ const modelSetup = vi.hoisted(() => ({blocked: false, loading: false, canFix: fa
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
 
+vi.mock("@agenta/entities/secret", async () => {
+    const {atom} = await import("jotai")
+    return {personalAccountsAccessAtom: atom("on")}
+})
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
+vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: () => ({
         messages: [],
@@ -42,14 +51,11 @@ vi.mock("@agenta/chat/hooks", () => ({
         status: "ready",
         sendInFlight: false,
         approvals: {
-            open: true,
-            recoverable: false,
-            answered: false,
-            responding: false,
-            errorText: null,
+            approvals: [],
             settledIds: new Set(),
-            respond: calls.respond,
-            approveAll: calls.approveAll,
+            respondOne: calls.respond,
+            respondAll: calls.approveAll,
+            dismiss: vi.fn(),
         },
         sendToolOutput: calls.sendToolOutput,
         removeQueued: calls.removeQueued,
@@ -75,22 +81,23 @@ vi.mock("@agenta/chat/hooks", () => ({
     // The docks open only when the screen enables them, as the real hooks do.
     useElicitationDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
+        queue: enabled ? [{toolCallId: "question-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useConnectionDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        stack: enabled ? [{toolCallId: "connect-1"}] : [],
-        bringForward: vi.fn(),
-        shortcutsEnabled: true,
+        requests: enabled
+            ? [{kind: "app", meta: {toolCallId: "connect-1"}, position: {index: 0, total: 1}}]
+            : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useSecretDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        front: enabled ? {toolCallId: "secret-1"} : null,
+        requests: enabled ? [{toolCallId: "secret-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
@@ -174,7 +181,7 @@ vi.mock("@agenta/entities/workflow", async () => {
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name}},
+        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
@@ -189,12 +196,12 @@ vi.mock("@agenta/ui/app-message", () => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
+vi.mock("@agenta/ui/components/presentational", () => ({
+    ChatBubble: () => null,
+    ChatJumpToLatest: () => null,
+}))
 vi.mock("@agenta/editor/quote-selection", () => ({
     QuoteSelectionLayer: () => <div data-testid="quote-layer" />,
-}))
-vi.mock("@agenta/ui/shortcuts", () => ({
-    isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
 }))
 vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
 vi.mock("@tanstack/react-query", () => ({
@@ -313,7 +320,7 @@ vi.mock("@/features/chat/useApprovalActions", () => ({
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: true})}))
 // No child session waits here; the child cards have their own test.
 vi.mock("@/features/chat/useChildApprovals", () => ({useChildApprovals: () => []}))
-vi.mock("@/features/chat/ChildSessionApproval", () => ({ChildSessionApproval: () => null}))
+vi.mock("@/features/chat/ChildApprovalDock", () => ({ChildApprovalDock: () => null}))
 // The builder follow reads `@agenta/playground/state`; it has its own test.
 vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
@@ -384,16 +391,8 @@ const click = async (id: string) => {
     const node = byId(id)
     if (node) await act(async () => node.click())
 }
-const altG = async () =>
-    act(async () => {
-        document.dispatchEvent(
-            new KeyboardEvent("keydown", {key: "©", code: "KeyG", altKey: true, bubbles: true}),
-        )
-    })
-
 /** Everything a reader could press; returns how many writes went out. */
 const pressEverything = async () => {
-    await altG()
     await click("approve")
     await click("approve-all")
     await click("queued-send")
@@ -413,9 +412,10 @@ describe("the live chat for a reader who cannot send", () => {
         expect(byId("approval-card")?.dataset.readOnly).toBe("true")
         expect(byId("queued-dock")).toBeNull()
         expect(byId("tool-answer")).toBeNull()
-        expect(byId("elicitation-dock")).toBeNull()
-        expect(byId("connection-dock")).toBeNull()
-        expect(byId("secret-dock")).toBeNull()
+        // Every dock still shows, read-only: the reader sees what the agent waits on.
+        expect(byId("elicitation-dock")?.dataset.readOnly).toBe("true")
+        expect(byId("connection-dock")?.dataset.readOnly).toBe("true")
+        expect(byId("secret-dock")?.dataset.readOnly).toBe("true")
         expect(byId("transcript")?.dataset.rewind).toBe("false")
         expect(byId("task-retry")?.dataset.disabled).toBe("true")
         expect(await pressEverything()).toBe(0)
@@ -446,7 +446,7 @@ describe("a read-only run (F05)", () => {
 })
 
 describe("the live chat for a reader who can send", () => {
-    it("keeps the shortcut and every control", async () => {
+    it("keeps every control", async () => {
         await render({readOnly: null, canSend: true})
 
         expect(byId("approval-card")?.dataset.readOnly).toBe("false")
@@ -455,8 +455,12 @@ describe("the live chat for a reader who can send", () => {
         expect(byId("transcript")?.dataset.rewind).toBe("true")
         expect(byId("composer")?.dataset.disabled).toBe("false")
 
-        await altG()
-        expect(calls.respond).toHaveBeenCalledWith(true)
+        await click("approve")
+        expect(calls.respond).toHaveBeenCalledWith({
+            id: "gate-1",
+            approved: true,
+            reason: undefined,
+        })
         await click("queued-send")
         expect(calls.sendQueuedNow).toHaveBeenCalledWith("q1")
         await click("tool-answer")
