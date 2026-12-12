@@ -1592,10 +1592,16 @@
         "skipped": "12698ce1ea5c",
         "skippedCount": "dd5b4713afc4",
         "stepOf": "6f946728807b",
-        "submitFailed": "f90163dc4044",
+        "submitFailed": "8d1cf19d04af",
         "suggested": "c47e8ee18f9f",
         "tryAgain": "d8b8392e2c54",
-        "yes": "85a39ab345d6"
+        "yes": "85a39ab345d6",
+        "layout": "7a22df351c40",
+        "layoutAll": "5314becbd61c",
+        "layoutOne": "56e4b18baf5d",
+        "otherChip": "1e37529209c1",
+        "questions_other": "1f9e5add1382",
+        "previousQuestion": "d237e091b80c"
     },
     "chat.filePalette": {
         "acrossDrive": "7b828da9b734",
@@ -8032,7 +8038,8 @@
         "statusSecret": "066838088013",
         "statusSession": "2df9a746be07",
         "statusSignIn": "1077f6b6e64a",
-        "untitledSession": "3d9b66fd4938"
+        "untitledSession": "3d9b66fd4938",
+        "bringForward": "16863d9e96e2"
     },
     "chat.secretDock": {
         "accessUnknown": "722c65656bcb",
@@ -8050,7 +8057,7 @@
         "hideValue": "381d9c1845cf",
         "keepSaved": "884e111c1950",
         "malformed": "ffe619b0feb0",
-        "memberSlot": "cb10e9173fa3",
+        "memberSlot": "1beacf8af471",
         "missing": "d60f9febcb23",
         "needsSecret": "066838088013",
         "notAttached": "75b6e7a1828f",
@@ -8067,9 +8074,8 @@
         "saveFailed": "b51ed8875261",
         "saveUnderNewName": "524fd242855d",
         "saveWithChanges": "a15a0afc7ac5",
-        "sentence": "ac5da41ac1e3",
-        "sentenceForAgent": "db3ac3891d10",
-        "sharedAgent": "8606d7d51d4d",
+        "sentence": "30c9ec62510f",
+        "sentenceForAgent": "13edf1e660bb",
         "sharedValue": "c358098114fb",
         "showValue": "fad206e22ec1",
         "skip": "28d03596d24e",
@@ -8087,7 +8093,8 @@
         "usesSaved": "d3bcf90a8f0e",
         "value": "8e37953d23da",
         "valueLabel": "6ef47d988031",
-        "variable": "0b64682bead3"
+        "variable": "0b64682bead3",
+        "sentenceShared": "881039fe49a5"
     },
     "ui.dock": {
         "scopeLabel": "82d9af69e1a1",

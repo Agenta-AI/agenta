@@ -1,13 +1,21 @@
 import type {ReactNode} from "react"
 
+import {Info, Warning, WarningCircle} from "@phosphor-icons/react"
+
 import {cn} from "../../foundation/utils/cn"
 
 export type DockBannerTone = "error" | "warning" | "info"
 
 const TONE: Record<DockBannerTone, string> = {
-    error: "bg-destructive/10 text-foreground",
+    error: "bg-destructive/10 text-destructive",
     warning: "bg-warning/10 text-foreground",
     info: "bg-secondary text-foreground",
+}
+
+const ICON: Record<DockBannerTone, ReactNode> = {
+    error: <WarningCircle aria-hidden className="size-3.5 shrink-0" />,
+    warning: <Warning aria-hidden className="size-3.5 shrink-0 text-warning" />,
+    info: <Info aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />,
 }
 
 /**
@@ -30,12 +38,13 @@ export const DockBanner = ({
     <div
         role={tone === "error" ? "alert" : "status"}
         className={cn(
-            "flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-3 py-2 text-meta",
+            "flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg py-1 pl-2 pr-1 text-meta",
             TONE[tone],
             className,
         )}
     >
-        <span className="min-w-0 flex-1 [text-wrap:pretty]">{children}</span>
+        {ICON[tone]}
+        <span className="min-w-0 flex-1 py-1 [text-wrap:pretty]">{children}</span>
         {actions ? <span className="flex shrink-0 items-center gap-1">{actions}</span> : null}
     </div>
 )

@@ -26,9 +26,9 @@ import {
 } from "./options"
 
 const CHIP =
-    "inline-flex h-control-sm box-border cursor-pointer items-center gap-1.5 rounded-md border-0 px-2.5 text-left font-[inherit] text-label text-foreground transition-[background-color,color,opacity] duration-fast outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none"
-const CHIP_ON = "bg-selected font-medium ring-1 ring-inset ring-border-strong"
-const CHIP_OFF = "bg-background font-normal ring-1 ring-inset ring-border enabled:hover:bg-accent"
+    "inline-flex h-control-sm box-border cursor-pointer items-center gap-1 rounded-md border-0 px-3 text-left font-[inherit] text-label font-medium text-foreground transition-[background-color,color,opacity] duration-fast focus-ring disabled:cursor-default disabled:opacity-50 motion-reduce:transition-none"
+const CHIP_ON = "bg-selected"
+const CHIP_OFF = "bg-secondary enabled:hover:bg-accent"
 
 export interface ElicitationChoiceChipsProps {
     step: ElicitationStep
@@ -162,7 +162,7 @@ export const ElicitationChoiceChips = ({
                 aria-labelledby={labelledBy}
                 aria-invalid={errorId ? true : undefined}
                 aria-errormessage={errorId}
-                className="flex flex-wrap gap-1.5"
+                className="flex flex-wrap gap-1"
             >
                 {rows.map((row, index) => {
                     const on = isOn(index)
@@ -190,10 +190,10 @@ export const ElicitationChoiceChips = ({
                             onBlur={() => setPointed(null)}
                             className={cn(CHIP, on ? CHIP_ON : CHIP_OFF)}
                         >
-                            {isOther ? t("chat.elicitation.otherChip") : row.label}
                             {on && !isOther ? (
                                 <Check size={12} aria-hidden className="shrink-0" />
                             ) : null}
+                            {isOther ? t("chat.elicitation.otherChip") : row.label}
                             {row.description ? (
                                 <span id={`${descriptionId}-${index}`} className="sr-only">
                                     {row.description}

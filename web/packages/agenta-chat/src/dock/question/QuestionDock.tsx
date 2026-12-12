@@ -15,6 +15,7 @@ import {
 } from "@agenta/shared/utils"
 import {IconSegment, useDockPhone} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
+import {cn} from "@agenta/ui/styles"
 import {Button, Kbd, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
 import {CaretLeft, Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
 
@@ -327,14 +328,16 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     // --- header ---
     const failed = slot.failure !== null
     const stepCount = stepper.isMultiStep && !allAtOnce
-    const badge = !stepCount
-        ? undefined
-        : stepper.isReview
-          ? t("chat.elicitation.review")
-          : t(phone ? "chat.elicitation.stepOf" : "chat.elicitation.questionOf", {
-                position: stepper.position,
-                total: stepper.total,
-            })
+    const badge = allAtOnce
+        ? t("chat.elicitation.questions", {count: stepper.total})
+        : !stepCount
+          ? undefined
+          : stepper.isReview
+            ? t("chat.elicitation.review")
+            : t(phone ? "chat.elicitation.stepOf" : "chat.elicitation.questionOf", {
+                  position: stepper.position,
+                  total: stepper.total,
+              })
     // A single pick-one question skips with the × in the header.
     const headerSkip = !stepper.isMultiStep && pickOne
     const segment = stepper.isMultiStep ? (
@@ -351,7 +354,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         <Tooltip delayDuration={400}>
             <TooltipTrigger asChild>
                 <Button
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
                     aria-label={t("chat.elicitation.skipQuestion")}
                     disabled={disabled}
@@ -406,17 +409,30 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const problemCount = allAtOnce ? Object.keys(stepper.errors).length : 0
     const back =
         stepCount && stepper.canGoBack ? (
-            <Button
-                size={phone ? "icon" : "sm"}
-                variant="ghost"
-                aria-label={t("chat.elicitation.back")}
-                disabled={disabled}
-                onClick={stepper.back}
-                className="-ml-2"
-            >
-                <CaretLeft />
-                {phone ? null : t("chat.elicitation.back")}
-            </Button>
+            <Tooltip delayDuration={400}>
+                <TooltipTrigger asChild>
+                    <Button
+                        size={phone ? "icon" : "sm"}
+                        variant="ghost"
+                        aria-label={t("chat.elicitation.back")}
+                        disabled={disabled}
+                        onClick={stepper.back}
+                        className={cn(
+                            "text-muted-foreground [&_svg]:size-3.5",
+                            phone ? "-ml-2" : "-ml-1 gap-1.5 pl-[3px] pr-2",
+                        )}
+                    >
+                        <CaretLeft />
+                        {phone ? null : t("chat.elicitation.back")}
+                    </Button>
+                </TooltipTrigger>
+                {phone ? null : (
+                    <TooltipContent>
+                        {t("chat.elicitation.previousQuestion")}
+                        <ShortcutKeys id="form.step" className="ml-1.5" />
+                    </TooltipContent>
+                )}
+            </Tooltip>
         ) : null
     const picks =
         multi && step && Array.isArray(values[step.name])
@@ -449,12 +465,12 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             <span className="text-destructive">
                 {t("chat.elicitation.problems", {count: problemCount})}
             </span>
-        ) : (
+        ) : back || hint ? (
             <>
                 {back}
                 {hint}
             </>
-        )
+        ) : null
     const footerActions: DockAction[] =
         access.kind === "unknown"
             ? [{label: t("chat.elicitation.tryAgain"), variant: "outline", onPress: access.retry}]

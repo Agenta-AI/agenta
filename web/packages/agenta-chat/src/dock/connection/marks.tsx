@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {createElement, useState} from "react"
 
 import {PROVIDER_LABELS} from "@agenta/entities/secret"
 import {
@@ -55,10 +55,10 @@ export const AppMark = ({
 
 /** A gateway target's Mark: the provider's logo, or the MCP server icon. */
 export const TargetMark = ({target, size = 24}: {target: GatewayTarget; size?: MarkSize}) => {
-    const Icon = target.plane === "llm" ? providerIconFor(target.name) : HardDrivesIcon
+    const icon = target.plane === "llm" ? providerIconFor(target.name) : HardDrivesIcon
     return (
         <IconTile size={size} aria-hidden>
-            <Icon />
+            {createElement(icon)}
         </IconTile>
     )
 }

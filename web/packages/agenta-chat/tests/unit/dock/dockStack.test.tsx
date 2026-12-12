@@ -28,13 +28,20 @@ const TestDock = ({run}: {run: (approved: boolean) => unknown}) => {
                 },
             ]}
         >
-            <input aria-label={`${slot.name} value`} value={value} onChange={(e) => setValue(e.target.value)} />
+            <input
+                aria-label={`${slot.name} value`}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+            />
         </DockShell>
     )
 }
 
-const entry = (key: string, run: (approved: boolean) => unknown = () => undefined, kind: DockKind = "approval") =>
-    dockEntry(key, () => <TestDock run={run} />, {kind})
+const entry = (
+    key: string,
+    run: (approved: boolean) => unknown = () => undefined,
+    kind: DockKind = "approval",
+) => dockEntry(key, () => <TestDock run={run} />, {kind})
 
 const slotOf = (name: string) =>
     screen.getByRole("region", {name: `Needs approval: ${name}`, hidden: true}).parentElement!
@@ -54,7 +61,9 @@ describe("DockStack", () => {
         expect(slot.hasAttribute("inert")).toBe(true)
 
         await act(async () => reject(new Error("Your answer did not go through.")))
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("did not go through"))
+        await waitFor(() =>
+            expect(screen.getByRole("alert").textContent).toContain("did not go through"),
+        )
         expect(slotOf("Slack").hasAttribute("inert")).toBe(false)
         expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("typed")
     })
@@ -71,18 +80,39 @@ describe("DockStack", () => {
         screen.getByLabelText("Question value").focus()
         rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
         expect(slotOf("Question").hidden).toBe(false)
-        expect(screen.getByRole("button", {name: "Needs approval: Slack"})).toBeTruthy()
+        expect(
+            screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"}),
+        ).toBeTruthy()
 
         const other = renderDocks([entry("Notion", undefined, "question")])
         other.rerenderDocks([entry("Notion", undefined, "question"), entry("Linear")])
         expect(
-            other.container.querySelector<HTMLElement>("[aria-label='Needs approval: Linear'][data-dock]"),
+            other.container.querySelector<HTMLElement>(
+                "[aria-label='Needs approval: Linear'][data-dock]",
+            ),
         ).toBeTruthy()
+    })
+
+    it("raises the edge of a request that arrives behind once, then settles it without an animation", () => {
+        vi.useFakeTimers()
+        try {
+            const {rerenderDocks} = renderDocks([entry("Question", undefined, "question")])
+            screen.getByLabelText("Question value").focus()
+            rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
+            const edge = screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"})
+            expect(edge.style.top).toBe("-30px")
+            act(() => vi.advanceTimersByTime(1200))
+            expect(edge.style.top).toBe("-6px")
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it("shows every waiting dock as an edge and brings one forward on click", () => {
         renderDocks(["A", "B", "C", "D", "E", "F"].map((key) => entry(key)))
-        const edges = screen.getAllByRole("button", {name: /^Needs approval: [B-F]$/})
+        const edges = screen.getAllByRole("button", {
+            name: /^Bring forward: [B-F] · Needs approval$/,
+        })
         expect(edges).toHaveLength(5)
         fireEvent.mouseEnter(edges[4])
         expect(edges[4].querySelector("span")!.className).toContain("opacity-100")

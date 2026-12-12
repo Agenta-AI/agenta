@@ -20,7 +20,7 @@ export const DiffBox = ({
 }) => (
     <div
         className={cn(
-            "ag-list-fade box-border w-full overflow-auto rounded-md bg-secondary px-3 py-2 font-mono text-code",
+            "ag-list-fade box-border w-full overflow-auto rounded-md bg-secondary py-1.5 font-mono text-code font-medium leading-5",
             className,
         )}
         style={maxHeight ? {maxHeight} : undefined}
@@ -29,7 +29,7 @@ export const DiffBox = ({
             <div
                 key={index}
                 className={cn(
-                    "flex min-w-0 gap-2 whitespace-pre-wrap break-words",
+                    "flex min-w-0 gap-2.5 whitespace-pre-wrap break-words px-3",
                     line.kind === "add" && "text-success",
                     line.kind === "remove" && "text-destructive",
                     line.kind === "fold" && "text-muted-foreground",

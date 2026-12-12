@@ -4,7 +4,13 @@ import type {ReactNode} from "react"
  * The kinds of dock, in the order the stack shows them (Spec, Behavior · Order): approvals of this
  * chat, approvals of the sessions it started, secrets, questions, connections.
  */
-export const DOCK_ORDER = ["approval", "session-approval", "secret", "question", "connection"] as const
+export const DOCK_ORDER = [
+    "approval",
+    "session-approval",
+    "secret",
+    "question",
+    "connection",
+] as const
 
 export type DockKind = (typeof DOCK_ORDER)[number]
 

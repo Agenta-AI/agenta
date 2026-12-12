@@ -1,5 +1,6 @@
 {
     "answerFailed": "你的回答未能送达，Agent 仍在等待。请重试。",
+    "bringForward": "移到前面：{{name}} · {{status}}",
     "more": "更多选项",
     "outcome": "{{outcome}}：{{name}}",
     "region": "{{status}}：{{name}}",

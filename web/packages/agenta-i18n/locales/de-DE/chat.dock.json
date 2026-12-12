@@ -1,5 +1,6 @@
 {
     "answerFailed": "Ihre Antwort wurde nicht übermittelt, daher wartet der Agent weiter. Versuchen Sie es erneut.",
+    "bringForward": "Nach vorne holen: {{name}} · {{status}}",
     "more": "Weitere Optionen",
     "outcome": "{{outcome}}: {{name}}",
     "region": "{{status}}: {{name}}",

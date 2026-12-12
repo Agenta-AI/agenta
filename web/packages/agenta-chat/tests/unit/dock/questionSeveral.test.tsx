@@ -107,6 +107,7 @@ describe("all at once", () => {
     it("is the default without x-ag-stepper and sends every answer", () => {
         const {settle} = renderQuestion(INVITE)
         expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()
+        expect(screen.getByText("3 questions")).toBeTruthy()
 
         fireEvent.click(screen.getByRole("radio", {name: "30 min"}))
         fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {

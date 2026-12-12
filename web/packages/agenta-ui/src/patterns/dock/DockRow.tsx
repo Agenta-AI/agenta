@@ -48,8 +48,9 @@ export const DockRow = ({
             data-state={state}
             {...aria}
             className={cn(
-                "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center gap-3 rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
+                "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
                 sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                sub && mark ? "gap-3" : "gap-2",
                 onClick && "cursor-pointer focus-ring-inset",
                 state === "selected" && "bg-selected",
                 state === "error" && "bg-destructive/10",
@@ -61,9 +62,13 @@ export const DockRow = ({
             <span className={cn("flex min-w-0 flex-1", sub ? "flex-col" : "items-baseline gap-2")}>
                 <span className="truncate">{label}</span>
                 {summary ? (
-                    <span className="min-w-0 truncate text-meta text-muted-foreground">{summary}</span>
+                    <span className="min-w-0 truncate text-meta text-muted-foreground">
+                        {summary}
+                    </span>
                 ) : null}
-                {sub ? <span className="truncate text-meta text-muted-foreground">{sub}</span> : null}
+                {sub ? (
+                    <span className="truncate text-meta text-muted-foreground">{sub}</span>
+                ) : null}
             </span>
             {end ? (
                 <span

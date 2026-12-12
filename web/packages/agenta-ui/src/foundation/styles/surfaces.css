@@ -580,18 +580,6 @@
     animation: ag-dock-back var(--duration-fast) var(--ease-out);
 }
 
-/* A request that arrives behind the dock you work in: its edge rises once, then settles. */
-@keyframes ag-dock-edge-new {
-    30%,
-    70% {
-        transform: translateY(-24px);
-    }
-}
-
-.ag-dock-edge-new {
-    animation: ag-dock-edge-new 1.2s var(--ease-out);
-}
-
 /* Content that comes into an open dock (a banner, a field error) fades in while the height grows. */
 .ag-dock-enter {
     animation: ag-dock-fade-in var(--duration-fast) var(--ease-out);
@@ -705,7 +693,6 @@
     .ag-dock-next,
     .ag-dock-back,
     .ag-dock-enter,
-    .ag-dock-edge-new,
     .ag-pulse,
     .ag-level {
         animation: none;

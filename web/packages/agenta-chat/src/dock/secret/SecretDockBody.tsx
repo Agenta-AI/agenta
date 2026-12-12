@@ -684,17 +684,20 @@ export const SecretDockBody = ({
         )
     }
 
+    const agentName = artifactName || request.agent || t("chat.secretDock.thisAgent")
+    const sentenceVars = {
+        name: request.name,
+        envVar: envName || request.envVar,
+        reason: asSentence(request.reason),
+    }
     const sentence = richText(
-        forOtherAgent
-            ? t("chat.secretDock.sentenceForAgent", {
-                  agent: artifactName || request.agent || t("chat.secretDock.thisAgent"),
-                  envVar: envName || request.envVar,
-                  reason: request.reason,
-              })
-            : t("chat.secretDock.sentence", {
-                  envVar: envName || request.envVar,
-                  reason: request.reason,
-              }),
+        memberSlot
+            ? t("chat.secretDock.memberSlot", sentenceVars)
+            : forOtherAgent
+              ? t("chat.secretDock.sentenceForAgent", {...sentenceVars, agent: agentName})
+              : entry && agentShared && !replacing
+                ? t("chat.secretDock.sentenceShared", {...sentenceVars, agent: agentName})
+                : t("chat.secretDock.sentence", sentenceVars),
         {
             env: (text) =>
                 canEditSecrets && entity && !retry && !readOnlyAccess ? (
@@ -711,6 +714,7 @@ export const SecretDockBody = ({
                         {text}
                     </code>
                 ),
+            agent: (text) => <span className="font-medium">{text}</span>,
         },
     )
 
@@ -748,16 +752,6 @@ export const SecretDockBody = ({
                 }
             >
                 <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
-                {entry && agentShared && !replacing && !memberSlot ? (
-                    <p className="m-0 text-meta text-muted-foreground">
-                        {t("chat.secretDock.sharedAgent")}
-                    </p>
-                ) : null}
-                {memberSlot ? (
-                    <p className="m-0 text-meta text-muted-foreground">
-                        {t("chat.secretDock.memberSlot")}
-                    </p>
-                ) : null}
                 {editingEnv ? (
                     <label className="flex flex-col gap-1">
                         <span className="text-label text-foreground">
@@ -817,7 +811,7 @@ export const SecretDockBody = ({
                     onClose={() => setModalOpen(false)}
                     target={{
                         revisionId: targetId,
-                        label: artifactName || request.agent || t("chat.secretDock.thisAgent"),
+                        label: agentName,
                     }}
                     request={{...request, envVar: envName}}
                     bindings={bindings}
@@ -863,4 +857,12 @@ export const SecretDockBody = ({
             ) : null}
         </>
     )
+}
+
+/** The request's free-text reason as one sentence: capital first letter, end punctuation. */
+const asSentence = (reason: string): string => {
+    const text = reason.trim()
+    if (!text) return ""
+    const capital = text[0].toUpperCase() + text.slice(1)
+    return /[.!?。！？]$/.test(capital) ? capital : `${capital}.`
 }

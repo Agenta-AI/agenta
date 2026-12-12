@@ -77,7 +77,10 @@ export function IconSegment<V extends string>({
                                 onClick={() => onChange(option.value)}
                                 onKeyDown={(event) => onKeyDown(event, index)}
                                 className={cn(
-                                    "box-border inline-flex h-5 min-w-6 cursor-pointer items-center justify-center gap-1 rounded-sm border-0 px-1 font-[inherit] text-caption focus-ring [&_svg]:size-3.5",
+                                    "box-border inline-flex h-5 min-w-6 cursor-pointer items-center justify-center gap-1 rounded-sm border-0 font-[inherit] focus-ring",
+                                    option.label
+                                        ? "px-1.5 text-meta font-medium [&_svg]:size-3"
+                                        : "px-1 text-caption [&_svg]:size-3.5",
                                     "transition-colors duration-fast ease-out motion-reduce:transition-none",
                                     checked
                                         ? "bg-background text-foreground"

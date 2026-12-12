@@ -175,7 +175,7 @@ const StepsDock = ({
         ) : offerAllow && !phone ? (
             <label
                 htmlFor={checkboxId}
-                className="flex cursor-pointer items-center gap-2 text-label text-muted-foreground"
+                className="flex cursor-pointer items-center gap-1.5 text-meta text-muted-foreground"
             >
                 <Checkbox
                     id={checkboxId}
@@ -288,22 +288,24 @@ const StepRow = ({
                         {t("chat.approvalDock.notSent")}
                     </span>
                 ) : null}
-                <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("chat.approvalDock.denyStep", {step})}
-                    onClick={() => onAnswer(false)}
-                >
-                    <X />
-                </Button>
-                <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("chat.approvalDock.approveStep", {step})}
-                    onClick={() => onAnswer(true)}
-                >
-                    <Check />
-                </Button>
+                <span className="flex items-center gap-0.5">
+                    <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("chat.approvalDock.denyStep", {step})}
+                        onClick={() => onAnswer(false)}
+                    >
+                        <X />
+                    </Button>
+                    <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={t("chat.approvalDock.approveStep", {step})}
+                        onClick={() => onAnswer(true)}
+                    >
+                        <Check />
+                    </Button>
+                </span>
             </>
         ) : null
     return (

@@ -3,7 +3,6 @@ import {useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject} 
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
-import {useScrollFadeEdges} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
 import {Checkbox, MenuGlide} from "@agenta/ui/ui"
 import {Check} from "@phosphor-icons/react"
@@ -40,8 +39,8 @@ export interface OptionListProps {
 }
 
 /**
- * The options of one question as rows: a number chip (pick one) or a checkbox (pick any), the
- * label, the description as a second line. One hover fill glides between the rows; the last row
+ * The options of one question as rows: a number chip (pick one, none on a phone) or a checkbox
+ * (pick any), the label, the description as a second line. One hover fill glides between the rows; the last row
  * may be the Other field.
  */
 export const OptionList = ({
@@ -63,7 +62,6 @@ export const OptionList = ({
     const baseId = useId()
     const multi = isMultiSelect(step)
     const listRef = useRef<HTMLDivElement>(null)
-    useScrollFadeEdges(listRef)
     const [hover, setHover] = useState<number | null>(null)
 
     const otherIndex = rows.at(-1)?.value === null ? rows.length - 1 : -1
@@ -127,7 +125,7 @@ export const OptionList = ({
             tabIndex={disabled ? -1 : 0}
             data-option-list
             onPointerLeave={() => setHover(null)}
-            className="ag-scroll-fade -mx-1 flex max-h-[164px] flex-col overflow-y-auto px-1 outline-none focus-visible:rounded-md focus-visible:ring-1 focus-visible:ring-ring"
+            className="group/options -mx-2 flex flex-col outline-none"
         >
             <MenuGlide rest={false} />
             {rows.map((row, index) => {
@@ -151,13 +149,19 @@ export const OptionList = ({
                         role={multi ? "checkbox" : "radio"}
                         aria-checked={on}
                         aria-disabled={disabled || undefined}
+                        aria-label={isOther ? t("chat.elicitation.other") : row.label}
+                        aria-description={sub || undefined}
                         data-glide-active={active === index || undefined}
                         onPointerEnter={() => (phone ? undefined : setHover(index))}
                         onClick={() => press(index)}
                         className={cn(
-                            "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-3 rounded-md px-2 text-label text-foreground",
+                            "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
                             sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
+                            on && !multi && "bg-selected",
+                            // The list holds focus, so the cursor row draws the ring.
+                            index === cursor &&
+                                "group-focus-visible/options:outline-2 group-focus-visible/options:-outline-offset-2 group-focus-visible/options:outline-ring group-focus-visible/options:outline-solid",
                         )}
                     >
                         {multi ? (
@@ -168,10 +172,13 @@ export const OptionList = ({
                                 disabled={disabled}
                                 className="pointer-events-none"
                             />
-                        ) : (
+                        ) : phone ? null : (
                             <span
                                 aria-hidden
-                                className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-secondary text-caption tabular-nums text-muted-foreground"
+                                className={cn(
+                                    "flex size-5 shrink-0 items-center justify-center rounded-sm bg-secondary text-caption font-medium tabular-nums",
+                                    on ? "text-foreground" : "text-muted-foreground",
+                                )}
                             >
                                 {index + 1}
                             </span>
