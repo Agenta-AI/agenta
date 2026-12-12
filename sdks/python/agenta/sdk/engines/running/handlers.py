@@ -846,6 +846,116 @@ async def auto_custom_code_run_v0(
     raise InvalidOutputsV0Error(expected=["dict", "str"], got=_outputs)
 
 
+_JUDGE_OTHER_JSON_TYPES = {"string": str, "object": dict, "array": list}
+_JUDGE_OTHER_JSON_TYPE_NAMES = {
+    "string": "a string",
+    "object": "an object",
+    "array": "an array",
+}
+
+
+def _validate_judge_reply(reply: Dict[str, Any], json_schema: Any) -> None:
+    """Check a parsed judge reply against the top level of its rendered schema.
+
+    Covers ``required`` keys, the ``boolean`` type, finite ``number``/``integer``
+    values and their ``minimum``/``maximum``. Raises ``InvalidOutputsV0Error`` on
+    the first violation.
+    """
+    if not isinstance(json_schema, dict):
+        return
+
+    # Same rule as the UI's schema reader: the advanced editor can store a bare
+    # schema without the {"name", "schema", "strict"} wrapper.
+    schema = json_schema.get("schema")
+    if not isinstance(schema, dict):
+        if "properties" not in json_schema and "required" not in json_schema:
+            return
+        schema = json_schema
+
+    required = schema.get("required")
+    if isinstance(required, list):
+        for key in required:
+            if key not in reply:
+                raise InvalidOutputsV0Error(
+                    expected=f"required key {key} in the reply",
+                    got=reply,
+                )
+
+    properties = schema.get("properties")
+    if not isinstance(properties, dict):
+        return
+
+    for key, prop in properties.items():
+        if key not in reply or not isinstance(prop, dict):
+            continue
+
+        value = reply[key]
+        prop_type = prop.get("type")
+        allowed = [prop_type] if isinstance(prop_type, str) else prop_type
+        if not isinstance(allowed, list):
+            continue
+
+        if value is None and "null" in allowed:
+            continue
+
+        if any(
+            t in allowed and isinstance(value, py_type)
+            for t, py_type in _JUDGE_OTHER_JSON_TYPES.items()
+        ):
+            continue
+
+        allows_boolean = "boolean" in allowed
+        numeric_types = [t for t in ("number", "integer") if t in allowed]
+        if not allows_boolean and not numeric_types:
+            continue
+
+        if allows_boolean and isinstance(value, bool):
+            continue
+
+        # bool is an int subclass, so True would otherwise pass as 1.
+        if (
+            numeric_types
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        ):
+            # NaN fails every comparison, so it would pass minimum/maximum.
+            # Only floats can be non-finite; math.isfinite overflows on huge ints.
+            is_finite = not isinstance(value, float) or math.isfinite(value)
+            is_whole = isinstance(value, int) or value.is_integer()
+            if is_finite and ("number" in numeric_types or is_whole):
+                minimum = prop.get("minimum")
+                if isinstance(minimum, (int, float)) and value < minimum:
+                    raise InvalidOutputsV0Error(
+                        expected=f"{key} >= {minimum} (minimum)",
+                        got=value,
+                    )
+
+                maximum = prop.get("maximum")
+                if isinstance(maximum, (int, float)) and value > maximum:
+                    raise InvalidOutputsV0Error(
+                        expected=f"{key} <= {maximum} (maximum)",
+                        got=value,
+                    )
+
+                continue
+
+        expected_types = (["a boolean"] if allows_boolean else []) + [
+            f"a finite {t}" for t in numeric_types
+        ]
+        expected_types += [
+            _JUDGE_OTHER_JSON_TYPE_NAMES[t]
+            for t in _JUDGE_OTHER_JSON_TYPES
+            if t in allowed
+        ]
+        if "null" in allowed:
+            expected_types.append("null")
+
+        raise InvalidOutputsV0Error(
+            expected=f"{key} to be {' or '.join(expected_types)}",
+            got=value,
+        )
+
+
 @instrument()
 async def auto_ai_critique_v0(
     parameters: Optional[Data] = None,
@@ -1066,6 +1176,9 @@ async def auto_ai_critique_v0(
     except Exception:
         log.warning("LLM output is not valid JSON, using raw output.", exc_info=True)
         pass
+
+    if response_type == "json_schema" and isinstance(_outputs, dict):
+        _validate_judge_reply(_outputs, response_format.get("json_schema"))
 
     if isinstance(_outputs, (int, float)):
         return {
