@@ -211,6 +211,25 @@ describe("BottomSheetMenu", () => {
         expect(screen.getByText("closed")).toBeTruthy()
     })
 
+    it("marks the chosen row of a choice as a checked radio item", () => {
+        render(
+            <BottomSheetMenu
+                open
+                onOpenChange={vi.fn()}
+                title="Scope"
+                items={[
+                    {key: "user", label: "Only you", checked: true, onSelect: vi.fn()},
+                    {key: "project", label: "Project", checked: false, onSelect: vi.fn()},
+                ]}
+            />,
+        )
+        const user = screen.getByRole("menuitemradio", {name: /Only you/})
+        expect(user.getAttribute("aria-checked")).toBe("true")
+        expect(
+            screen.getByRole("menuitemradio", {name: /Project/}).getAttribute("aria-checked"),
+        ).toBe("false")
+    })
+
     it("Escape closes the sheet and runs nothing", () => {
         const onPick = vi.fn()
         render(<Menu onPick={onPick} />)

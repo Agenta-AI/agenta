@@ -90,7 +90,7 @@ export const OptionList = ({
             onOther(withOtherText(step, base, text))
             return
         }
-        setOtherActive(true)
+        setOtherActive(text.trim() !== "")
         onOther(text)
     }
 
@@ -113,6 +113,10 @@ export const OptionList = ({
     }
 
     const active = phone ? null : (hover ?? cursor)
+    // One row height per list (Spec, Rows): any second line makes every row two-line.
+    const twoLine = rows.some(
+        (row, index) => (index !== otherIndex && row.description) || index === suggested,
+    )
 
     return (
         <div
@@ -125,7 +129,10 @@ export const OptionList = ({
             tabIndex={disabled ? -1 : 0}
             data-option-list
             onPointerLeave={() => setHover(null)}
-            className="group/options -mx-2 flex flex-col outline-none"
+            className={cn(
+                "group/options -mx-2 flex flex-col outline-none",
+                twoLine ? "gap-2" : "gap-1",
+            )}
         >
             <MenuGlide rest={false} />
             {rows.map((row, index) => {
@@ -156,7 +163,7 @@ export const OptionList = ({
                         onClick={() => press(index)}
                         className={cn(
                             "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
-                            sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
                             // The list holds focus, so the cursor row draws the ring.

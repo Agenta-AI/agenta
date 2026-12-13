@@ -35,11 +35,24 @@ export const useScrollFadeEdges = (
         box.addEventListener("scroll", sync, {passive: true})
         // Content loads and resizes without a scroll event.
         const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(sync)
+        const observeChildren = () => {
+            for (const child of Array.from(box.children)) observer?.observe(child)
+        }
         observer?.observe(box)
-        for (const child of Array.from(box.children)) observer?.observe(child)
+        observeChildren()
+        // A replaced child (a re-keyed body) must be watched too.
+        const children =
+            typeof MutationObserver === "undefined"
+                ? null
+                : new MutationObserver(() => {
+                      observeChildren()
+                      sync()
+                  })
+        children?.observe(box, {childList: true})
         return () => {
             box.removeEventListener("scroll", sync)
             observer?.disconnect()
+            children?.disconnect()
             delete box.dataset.fadeTop
             delete box.dataset.fadeBottom
             delete box.dataset.fadeLeft

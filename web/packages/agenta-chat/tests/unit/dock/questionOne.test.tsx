@@ -142,6 +142,16 @@ describe("Other", () => {
         expect(lastOutput(settle)).toEqual(accepted({env: "Staging"}))
     })
 
+    it("unpicks Other and hides Send answer when its text is cleared", () => {
+        renderQuestion(ENV)
+        const field = screen.getByRole("textbox", {name: "Other"})
+        fireEvent.change(field, {target: {value: "abc"}})
+        fireEvent.change(field, {target: {value: ""}})
+
+        expect(screen.getAllByRole("radio").at(-1)?.getAttribute("aria-checked")).toBe("false")
+        expect(screen.queryByRole("button", {name: "Send answer"})).toBeNull()
+    })
+
     it("leaves an IME's ↵ to the composition", () => {
         const {settle} = renderQuestion(ENV)
         const field = screen.getByRole("textbox", {name: "Other"})
@@ -207,6 +217,18 @@ describe("fields", () => {
         })
         press("Enter", {metaKey: true})
         expect(lastOutput(second.settle)).toEqual(accepted({subject: "Hi"}))
+    })
+
+    it("leaves a field on Esc and keeps focus in the dock", () => {
+        const {settle} = renderQuestion(
+            request({subject: {type: "string", title: "Subject"}}, ["subject"]),
+        )
+        const field = screen.getByRole("textbox", {name: "Subject"})
+        field.focus()
+        fireEvent.keyDown(field, {key: "Escape"})
+
+        expect(document.activeElement?.hasAttribute("data-dock-heading")).toBe(true)
+        expect(settle).not.toHaveBeenCalled()
     })
 
     it("keeps ↵ as a new line in long text and sends on ⌘↵", () => {

@@ -11,7 +11,7 @@ import {BottomSheetMenu} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Badge, Button, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {Check, LockSimple} from "@phosphor-icons/react"
+import {LockSimple} from "@phosphor-icons/react"
 
 import {useDockFeatures} from "./features"
 import {useDockSlot} from "./slot"
@@ -110,6 +110,8 @@ export const DockShell = ({
     const rootRef = useRef<HTMLElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
     const [sheetOpen, setSheetOpen] = useState(false)
+    // The sheet closes for good when the dock leaves the phone layout.
+    if (sheetOpen && !phone) setSheetOpen(false)
     useScrollFadeEdges(bodyRef)
 
     const live = !ended && !lock && slot.front
@@ -136,9 +138,9 @@ export const DockShell = ({
             // Never from the composer or any other field outside the dock.
             if (isField(event.target) && !inside) return
             if (escape && isField(event.target)) {
-                // Esc in a field first leaves the field.
+                // Esc in a field first leaves the field, and focus stays in the dock.
                 event.preventDefault()
-                event.target.blur()
+                root.querySelector<HTMLElement>("[data-dock-heading]")?.focus({preventScroll: true})
                 return
             }
             const run = send ? handlers.current.primary : handlers.current.dismiss
@@ -237,7 +239,7 @@ export const DockShell = ({
                                 items={sheetItems.map((item) => ({
                                     key: item.label,
                                     label: item.label,
-                                    icon: item.checked ? <Check /> : undefined,
+                                    checked: item.checked,
                                     onSelect: () => {
                                         setSheetOpen(false)
                                         item.onSelect()
@@ -259,18 +261,24 @@ export const DockShell = ({
                 {children ? (
                     <div
                         ref={bodyRef}
-                        key={bodyKey}
                         data-dock-body
                         className={cn(
-                            "ag-scroll-fade box-border flex flex-col gap-2 overflow-y-auto px-3 pb-3 text-body text-foreground",
+                            "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden px-3 pb-3 text-body text-foreground",
                             phone ? "max-h-80" : "max-h-[236px]",
                             ended && "opacity-60",
-                            bodyMotion === "next" && "ag-dock-next",
-                            bodyMotion === "back" && "ag-dock-back",
-                            !bodyMotion && swap,
                         )}
                     >
-                        {children}
+                        <div
+                            key={bodyKey}
+                            className={cn(
+                                "flex flex-col gap-2",
+                                bodyMotion === "next" && "ag-dock-next",
+                                bodyMotion === "back" && "ag-dock-back",
+                                !bodyMotion && swap,
+                            )}
+                        >
+                            {children}
+                        </div>
                     </div>
                 ) : null}
                 <HeightCollapse dock open={Boolean(failureBanner) && !ended}>

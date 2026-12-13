@@ -101,20 +101,27 @@ export interface DiffRow {
     foldedLineCount?: number
 }
 
-/** The hunks of a unified diff: the file header lines before the first `@@` go. A `---` or `+++`
- * inside a hunk is a changed line (a Markdown rule, a line that starts with `++`) and stays. */
+const HUNK = /^@@ -(\d+)(?:,(\d+))? /
+
+/** The hunks of a unified diff: the file header lines before the first `@@` go, and each hunk
+ * header becomes a fold of the unchanged lines it skips (none when it skips nothing). */
 const unifiedRows = (diff: string): DiffRow[] => {
     const lines = diff.split("\n")
     const start = lines.findIndex((line) => line.startsWith("@@"))
-    return (start === -1 ? lines : lines.slice(start)).map((line) =>
-        line.startsWith("@@")
-            ? {type: "fold", content: ""}
-            : line.startsWith("+")
-              ? {type: "added", content: line.slice(1)}
-              : line.startsWith("-")
-                ? {type: "removed", content: line.slice(1)}
-                : {type: "context", content: line.startsWith(" ") ? line.slice(1) : line},
-    )
+    let nextOld = 1
+    return (start === -1 ? lines : lines.slice(start)).flatMap((line): DiffRow[] => {
+        const hunk = HUNK.exec(line)
+        if (hunk) {
+            const from = Number(hunk[1])
+            const skipped = from - nextOld
+            nextOld = from + Number(hunk[2] ?? 1)
+            return skipped > 0 ? [{type: "fold", content: "", foldedLineCount: skipped}] : []
+        }
+        if (line.startsWith("@@")) return []
+        if (line.startsWith("+")) return [{type: "added", content: line.slice(1)}]
+        if (line.startsWith("-")) return [{type: "removed", content: line.slice(1)}]
+        return [{type: "context", content: line.startsWith(" ") ? line.slice(1) : line}]
+    })
 }
 
 const linesOf = (text: string | undefined, type: DiffRow["type"]): DiffRow[] =>

@@ -448,7 +448,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             <Kbd>↓</Kbd> {t("chat.elicitation.keyMove")} · <Kbd>↵</Kbd>{" "}
             {t("chat.elicitation.keyPick")}
         </span>
-    ) : step?.kind === "multiline" && !allAtOnce ? (
+    ) : step?.kind === "multiline" && !stepper.isMultiStep ? (
         <span className="flex items-center gap-1">
             <ShortcutKeys id="dock.primary" /> {t("chat.elicitation.keySend")}
         </span>
@@ -532,7 +532,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                     onCursor={stepper.setCursor}
                     onOther={(value) => {
                         setValue(step.name, value)
-                        if (stepper.submitsOnPick) setArmed(true)
+                        // An emptied Other field is no answer: Send goes away again.
+                        if (stepper.submitsOnPick) setArmed(String(value ?? "").trim() !== "")
                     }}
                     onSubmit={primary}
                 />
