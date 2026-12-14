@@ -1,62 +1,13 @@
-import {Fragment, useEffect, useRef, useState, type ReactNode} from "react"
+import {Fragment, useState, type ReactNode} from "react"
 
 import {isApprovalNotPendingError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {CollapseCaret, Spinner} from "@agenta/ui/ui"
+import {CollapseCaret} from "@agenta/ui/ui"
 
 import type {ApprovalPreviewItem} from "../../model/approvalPreview"
-import type {DockAction, DockShellProps} from "../DockShell"
 import {useDockFeatures} from "../features"
-import {useDockSlot} from "../slot"
-import type {DockAccess} from "../types"
-
-/** The time a dock that closes on its own keeps its reason on screen. */
-export const SELF_CLOSE_MS = 2000
-
-/** The footer for the viewer's access: the actions, off while access loads, or the lock line. */
-export const useAccessFooter = (
-    access: DockAccess,
-    actions: DockAction[],
-): Pick<DockShellProps, "actions" | "footerStart" | "lock"> & {canAnswer: boolean} => {
-    const t = useT(approvalDockCatalog)
-    switch (access.kind) {
-        case "can-answer":
-            return {actions, canAnswer: true}
-        case "checking":
-            return {
-                actions: actions.map((action) => ({...action, disabled: true})),
-                footerStart: (
-                    <>
-                        <Spinner size="small" />
-                        <span className="[text-wrap:pretty]">
-                            {t("chat.approvalDock.checking")}
-                        </span>
-                    </>
-                ),
-                canAnswer: false,
-            }
-        case "unknown":
-            return {
-                actions: [
-                    {
-                        label: t("chat.approvalDock.tryAgain"),
-                        onPress: access.retry,
-                        role: "primary",
-                    },
-                ],
-                footerStart: (
-                    <span className="[text-wrap:pretty]">
-                        {t("chat.approvalDock.accessUnknown")}
-                    </span>
-                ),
-                canAnswer: false,
-            }
-        case "read-only":
-            return {lock: {line: access.line}, canAnswer: false}
-    }
-}
 
 /**
  * A request answered in another place: the dock shows "Answered elsewhere" and closes on its own.
@@ -73,21 +24,6 @@ export const useLostRequest = () => {
         }
     }
     return {lost, guard}
-}
-
-/** A dock that can no longer succeed answers itself `SELF_CLOSE_MS` after it ends. */
-export const useSelfClose = (ended: boolean, run: () => unknown, outcome: string) => {
-    const slot = useDockSlot()
-    const latest = useRef({slot, run, outcome})
-    latest.current = {slot, run, outcome}
-    useEffect(() => {
-        if (!ended) return
-        const timer = setTimeout(() => {
-            const {slot: now, run: answer, outcome: said} = latest.current
-            void now.answer(answer, {outcome: said})
-        }, SELF_CLOSE_MS)
-        return () => clearTimeout(timer)
-    }, [ended])
 }
 
 /** The plain title of a dock body: verb and object. */

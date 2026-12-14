@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "无法确认你是否可以回答。",
     "alwaysAllowMany_other": "始终允许这 {{count}} 个工具",
     "alwaysAllowSaved": "“始终允许”已保存。",
     "answeredElsewhere": "已在别处回答",
@@ -15,7 +14,6 @@
     "cancelled": "已取消",
     "changesToAgents": "对 {{count}} 个 Agent 的 {{changes}}",
     "changesCount_other": "{{count}} 项更改",
-    "checking": "正在检查谁可以回答",
     "conflictLine": "构建器读取 v{{base}} 后，有人保存了 v{{latest}}，因此无法保存此更改。构建器将重新读取该 Agent。正在关闭。",
     "conflictReason": "未保存：你读取 v{{base}} 后，有人保存了该 Agent 的 v{{latest}}。请重新读取该 Agent，然后再次提出更改。",
     "createAgent": "创建 Agent",
@@ -50,7 +48,6 @@
     "seeDetails_other": "查看更改内容（{{count}}）",
     "showFull_other": "显示完整更改（{{count}} 行）",
     "thisAgent": "此 Agent",
-    "tryAgain": "重试",
     "unchangedLines_other": "⋯ {{count}} 行未更改",
     "untitled": "此会话正在等待一个没有名称的步骤。请打开会话查看它的作用。"
 }

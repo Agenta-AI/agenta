@@ -1,4 +1,4 @@
-import {useEffect, useRef, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
@@ -9,10 +9,7 @@ import {Key} from "@phosphor-icons/react"
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
 import {DockShell, type DockAction} from "../DockShell"
-import {useDockSlot} from "../slot"
-
-/** How long a dock that can no longer succeed shows its reason before it answers itself. */
-export const ENDED_CLOSE_MS = 2000
+import {useSelfClose, useSettleAnswer} from "../slot"
 
 export const SecretMark = () => <Key className="size-4 text-muted-foreground" aria-hidden />
 
@@ -23,40 +20,15 @@ export const useSkipAction = (
     before?: () => void,
 ): DockAction => {
     const t = useT(secretDockCatalog)
-    const slot = useDockSlot()
+    const answer = useSettleAnswer(meta, settle)
     return {
         label: t("chat.secretDock.skip"),
         role: "dismiss",
         onPress: () => {
             before?.()
-            void slot.answer(
-                async () =>
-                    (await settle({
-                        toolName: meta.toolName,
-                        toolCallId: meta.toolCallId,
-                        output: {status: "cancelled"},
-                    })) !== false,
-                {outcome: t("chat.secretDock.outcomeNotAdded")},
-            )
+            void answer({status: "cancelled"}, {outcome: t("chat.secretDock.outcomeNotAdded")})
         },
     }
-}
-
-/** Answers the dock once, `ENDED_CLOSE_MS` after `active` turns true. */
-export const useAutoAnswer = (active: boolean, run: () => unknown, outcome: string) => {
-    const slot = useDockSlot()
-    const fired = useRef(false)
-    const latest = useRef({run, outcome, slot})
-    latest.current = {run, outcome, slot}
-    useEffect(() => {
-        if (!active || fired.current) return
-        const timer = setTimeout(() => {
-            fired.current = true
-            const {run, outcome, slot} = latest.current
-            void slot.answer(run, {outcome})
-        }, ENDED_CLOSE_MS)
-        return () => clearTimeout(timer)
-    }, [active])
 }
 
 /** A secret dock that can no longer succeed: dimmed, a quiet tag, the reason, then it answers. */
@@ -75,7 +47,7 @@ export const EndedSecretDock = ({
     answer: () => unknown
     outcome: string
 }) => {
-    useAutoAnswer(true, answer, outcome)
+    useSelfClose(true, answer, outcome)
     return <DockShell mark={<SecretMark />} title={title} meta={meta} ended={{tag, line}} />
 }
 

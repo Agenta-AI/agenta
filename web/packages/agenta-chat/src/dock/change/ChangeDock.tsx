@@ -6,19 +6,14 @@ import {DockBanner} from "@agenta/ui/dock"
 import {AgentMark} from "../../components/changeParts"
 import {groupChanges, removesOnly, type ChangeBlock} from "../../components/ChangeSections"
 import {useChangeVersionsMany, type ChangeVersions} from "../../hooks/useChangeVersions"
-import type {ApprovalPreview} from "../../model/approvalPreview"
+import {changeAgentName, type ApprovalPreview} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
-import {
-    DockTitle,
-    MessageBox,
-    useAccessFooter,
-    useLostRequest,
-    useSelfClose,
-} from "../approval/shared"
+import {useAccessFooter} from "../access"
+import {DockTitle, MessageBox, useLostRequest} from "../approval/shared"
 import {useSourceIdentity} from "../approval/source"
 import type {ApprovalDockProps} from "../approval/types"
 import {DockShell, type DockAction} from "../DockShell"
-import {useDockSlot} from "../slot"
+import {useDockSlot, useSelfClose} from "../slot"
 
 import {ChangeRows} from "./ChangeRows"
 
@@ -76,11 +71,7 @@ export const ChangeDock = ({
             approval,
             preview,
             blocks: groupChanges(preview.changes ?? []),
-            agentName:
-                preview.header?.path[0] ??
-                versions[index].agentName ??
-                preview.agentName ??
-                builder.name,
+            agentName: changeAgentName(preview, versions[index]) ?? builder.name,
             versions: versions[index],
             conflict: isConflict(versions[index]),
             refused: Boolean(preview.cannotApply),

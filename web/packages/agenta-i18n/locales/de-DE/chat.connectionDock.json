@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Es konnte nicht geprüft werden, wer antworten kann.",
     "activity": "Anmeldung in einem anderen Fenster",
     "addKey": "{{name}}-Schlüssel hinzufügen",
     "added": "Hinzugefügt",
@@ -9,7 +8,6 @@
     "bodyShared": "Dieser Agent ist für das Projekt freigegeben, daher funktioniert eine Projektverbindung für alle, die ihn ausführen.",
     "cancel": "Abbrechen",
     "cancelled": "Das Anmeldefenster wurde geschlossen, bevor {{name}} verbunden war.",
-    "checkingAccess": "Es wird geprüft, wer antworten kann",
     "connectApp": "{{name}} verbinden",
     "connected": "Verbunden",
     "dismissFailed": "Die Verbindungsanfrage konnte nicht verworfen werden.",

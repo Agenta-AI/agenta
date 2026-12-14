@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Could not check who can answer.",
     "activity": "Signing in, in another window",
     "addKey": "Add {{name}} key",
     "added": "Added",
@@ -9,7 +8,6 @@
     "bodyShared": "This agent is shared with the project, so a Project connection works for everyone who runs it.",
     "cancel": "Cancel",
     "cancelled": "The sign-in window closed before {{name}} connected.",
-    "checkingAccess": "Checking who can answer",
     "connectApp": "Connect {{name}}",
     "connected": "Connected",
     "dismissFailed": "The connection request couldn't be dismissed.",

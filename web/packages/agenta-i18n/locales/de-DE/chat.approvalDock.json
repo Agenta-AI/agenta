@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Es konnte nicht geprüft werden, ob Sie antworten können.",
     "alwaysAllowMany_one": "Dieses Tool immer erlauben",
     "alwaysAllowMany_other": "Diese {{count}} Tools immer erlauben",
     "alwaysAllowSaved": "„Immer erlauben“ ist bereits gespeichert.",
@@ -19,7 +18,6 @@
     "changesToAgents": "{{changes}} an {{count}} Agenten",
     "changesCount_one": "{{count}} Änderung",
     "changesCount_other": "{{count}} Änderungen",
-    "checking": "Es wird geprüft, wer antworten kann",
     "conflictLine": "Jemand hat v{{latest}} gespeichert, nachdem der Builder v{{base}} gelesen hat. Diese Änderung kann daher nicht gespeichert werden. Der Builder liest den Agenten erneut. Wird geschlossen.",
     "conflictReason": "Nicht gespeichert: Jemand hat v{{latest}} des Agenten gespeichert, nachdem Sie v{{base}} gelesen haben. Lesen Sie den Agenten erneut und schlagen Sie die Änderung dann noch einmal vor.",
     "createAgent": "Agent erstellen",
@@ -58,7 +56,6 @@
     "showFull_one": "Gesamte Änderung anzeigen ({{count}} Zeile)",
     "showFull_other": "Gesamte Änderung anzeigen ({{count}} Zeilen)",
     "thisAgent": "Dieser Agent",
-    "tryAgain": "Erneut versuchen",
     "unchangedLines_one": "⋯ {{count}} unveränderte Zeile",
     "unchangedLines_other": "⋯ {{count}} unveränderte Zeilen",
     "untitled": "Diese Sitzung wartet auf einen Schritt ohne Namen. Öffnen Sie die Sitzung, um zu sehen, was er bewirkt."

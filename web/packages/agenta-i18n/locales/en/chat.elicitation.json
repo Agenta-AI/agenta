@@ -1,6 +1,4 @@
 {
-    "accessChecking": "Checking who can answer",
-    "accessUnknown": "Could not check who can answer.",
     "addOne": "Add one",
     "answered": "Answered",
     "answeredCount": "{{count}} answered",

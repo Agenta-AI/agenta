@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Impossible de vérifier qui peut répondre.",
     "activity": "Connexion en cours, dans une autre fenêtre",
     "addKey": "Ajouter la clé {{name}}",
     "added": "Ajouté",
@@ -9,7 +8,6 @@
     "bodyShared": "Cet agent est partagé avec le projet, donc une connexion de projet fonctionne pour tous ceux qui l’exécutent.",
     "cancel": "Annuler",
     "cancelled": "La fenêtre de connexion s’est fermée avant que {{name}} ne soit connecté.",
-    "checkingAccess": "Vérification de qui peut répondre",
     "connectApp": "Connecter {{name}}",
     "connected": "Connecté",
     "dismissFailed": "Impossible d’ignorer la demande de connexion.",

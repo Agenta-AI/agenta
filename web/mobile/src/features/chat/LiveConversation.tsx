@@ -976,7 +976,10 @@ export const LiveConversation = ({
     })
     const stackRef = useRef<DockStackHandle>(null)
     const tDock = useT(chatDockCatalog)
-    const approvalIdentity = useApprovalDockIdentity(pendingApprovals, entityId)
+    const approvalIdentity = useApprovalDockIdentity(
+        pendingApprovals,
+        pendingApprovals.length > 0 ? entityId : undefined,
+    )
     const approvalKey = useApprovalDockKey(pendingApprovals)
     const [composerHasDraft, setComposerHasDraft] = useState(false)
     const canConnect = useProjectPermission(projectId, "edit_tools")

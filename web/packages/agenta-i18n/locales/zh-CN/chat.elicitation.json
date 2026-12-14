@@ -1,6 +1,4 @@
 {
-    "accessChecking": "正在检查谁可以回答",
-    "accessUnknown": "无法确认谁可以回答。",
     "addOne": "添加一项",
     "answered": "已回答",
     "answeredCount": "已回答 {{count}} 个",

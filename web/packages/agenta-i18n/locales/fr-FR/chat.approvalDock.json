@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Impossible de vérifier si vous pouvez répondre.",
     "alwaysAllowMany_one": "Toujours autoriser cet outil",
     "alwaysAllowMany_many": "Toujours autoriser ces {{count}} outils",
     "alwaysAllowMany_other": "Toujours autoriser ces {{count}} outils",
@@ -23,7 +22,6 @@
     "changesCount_one": "{{count}} modification",
     "changesCount_many": "{{count}} modifications",
     "changesCount_other": "{{count}} modifications",
-    "checking": "Vérification de qui peut répondre",
     "conflictLine": "Quelqu’un a enregistré la v{{latest}} après que le builder a lu la v{{base}}, donc cette modification ne peut pas être enregistrée. Le builder relit l’agent. Fermeture.",
     "conflictReason": "Non enregistré : quelqu’un a enregistré la v{{latest}} de l’agent après votre lecture de la v{{base}}. Relisez l’agent, puis proposez de nouveau la modification.",
     "createAgent": "Créer l’agent",
@@ -66,7 +64,6 @@
     "showFull_many": "Afficher la modification complète ({{count}} lignes)",
     "showFull_other": "Afficher la modification complète ({{count}} lignes)",
     "thisAgent": "Cet agent",
-    "tryAgain": "Réessayer",
     "unchangedLines_one": "⋯ {{count}} ligne inchangée",
     "unchangedLines_many": "⋯ {{count}} lignes inchangées",
     "unchangedLines_other": "⋯ {{count}} lignes inchangées",

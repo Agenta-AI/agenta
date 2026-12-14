@@ -1,4 +1,6 @@
 {
+    "accessChecking": "正在检查谁可以回答",
+    "accessUnknown": "无法确认谁可以回答。",
     "answerFailed": "你的回答未能送达，Agent 仍在等待。请重试。",
     "bringForward": "移到前面：{{name}} · {{status}}",
     "more": "更多选项",
@@ -10,5 +12,6 @@
     "statusSecret": "需要机密",
     "statusSession": "来自另一个会话",
     "statusSignIn": "需要登录",
+    "tryAgain": "重试",
     "untitledSession": "未命名会话"
 }

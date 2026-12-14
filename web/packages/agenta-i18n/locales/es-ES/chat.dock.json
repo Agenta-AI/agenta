@@ -1,4 +1,6 @@
 {
+    "accessChecking": "Comprobando quién puede responder",
+    "accessUnknown": "No se pudo comprobar quién puede responder.",
     "answerFailed": "Tu respuesta no llegó, así que el agente sigue esperando. Inténtalo de nuevo.",
     "bringForward": "Traer al frente: {{name}} · {{status}}",
     "more": "Más opciones",
@@ -10,5 +12,6 @@
     "statusSecret": "Necesita un secreto",
     "statusSession": "De otra sesión",
     "statusSignIn": "Necesita iniciar sesión",
+    "tryAgain": "Intentar de nuevo",
     "untitledSession": "Sesión sin título"
 }

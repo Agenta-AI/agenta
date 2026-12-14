@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
-import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
+import {isField, isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {DockBanner, useDockPhone} from "@agenta/ui/dock"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
 import {DotsIcon} from "@agenta/ui/icons"
@@ -10,7 +10,7 @@ import {AutoHeight, HeightCollapse} from "@agenta/ui/layout"
 import {BottomSheetMenu} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
-import {Badge, Button, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
+import {Badge, Button, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
 import {LockSimple} from "@phosphor-icons/react"
 
 import {useDockFeatures} from "./features"
@@ -23,9 +23,6 @@ export interface DockAction {
     role?: "primary" | "dismiss"
     /** primary: the one filled button; outline: a primary that yields to a draft; danger: ACT-03. */
     variant?: "primary" | "outline" | "ghost" | "danger"
-    /** Fallback busy state: a spinner and an -ing label on this control, everything else off. */
-    busy?: boolean
-    busyLabel?: string
     disabled?: boolean
     icon?: ReactNode
 }
@@ -66,10 +63,6 @@ export interface DockShellProps {
     keys?: {primary?: () => void; dismiss?: () => void}
     className?: string
 }
-
-const isField = (target: EventTarget | null): target is HTMLElement =>
-    target instanceof HTMLElement &&
-    (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
 
 const VARIANT = {
     primary: "default",
@@ -115,13 +108,12 @@ export const DockShell = ({
     useScrollFadeEdges(bodyRef)
 
     const live = !ended && !lock && slot.front
-    const busy = slot.busy || actions.some((action) => action.busy)
     const primary =
         keys?.primary ?? actions.find((a) => a.role === "primary" && !a.disabled)?.onPress
     const dismiss =
         keys?.dismiss ?? actions.find((a) => a.role === "dismiss" && !a.disabled)?.onPress
-    const handlers = useRef({primary, dismiss})
-    handlers.current = {primary, dismiss}
+    const handlers = useRef({primary, dismiss, ownsKeys: slot.ownsKeys})
+    handlers.current = {primary, dismiss, ownsKeys: slot.ownsKeys}
 
     useEffect(() => {
         if (!live) return
@@ -133,7 +125,7 @@ export const DockShell = ({
             // Something on top owns the keys: a dialog, a menu, a popover.
             if (event.defaultPrevented || isOverlayOpen()) return
             // Every visited session stays mounted; only the conversation in focus answers.
-            if (!isOnScreen(root) || !slot.ownsKeys(root)) return
+            if (!isOnScreen(root) || !handlers.current.ownsKeys(root)) return
             const inside = event.target instanceof Node && root.contains(event.target)
             // Never from the composer or any other field outside the dock.
             if (isField(event.target) && !inside) return
@@ -144,13 +136,13 @@ export const DockShell = ({
                 return
             }
             const run = send ? handlers.current.primary : handlers.current.dismiss
-            if (!run || busy) return
+            if (!run) return
             event.preventDefault()
             run()
         }
         document.addEventListener("keydown", onKeyDown)
         return () => document.removeEventListener("keydown", onKeyDown)
-    }, [live, busy, slot])
+    }, [live])
 
     const sheetItems = phone && phoneSheet ? (sheet ?? []) : []
     const status = ended ? ended.tag : slot.status
@@ -172,8 +164,7 @@ export const DockShell = ({
                 variant={
                     VARIANT[action.variant ?? (action.role === "primary" ? "primary" : "ghost")]
                 }
-                disabled={action.disabled || (busy && !action.busy)}
-                aria-busy={action.busy || undefined}
+                disabled={action.disabled}
                 onClick={action.onPress}
                 className={cn(
                     action.variant === "ghost" &&
@@ -181,12 +172,12 @@ export const DockShell = ({
                         "text-muted-foreground",
                 )}
             >
-                {action.busy ? <Spinner size="small" /> : action.icon}
-                {action.busy && action.busyLabel ? action.busyLabel : action.label}
+                {action.icon}
+                {action.label}
             </Button>
         )
         // Keys go to the dock in front only, so only it shows them; no tooltips on a phone.
-        if (!keyId || !slot.front || phone || action.busy) return control
+        if (!keyId || !slot.front || phone) return control
         return (
             <Tooltip key={action.label} delayDuration={400}>
                 <TooltipTrigger asChild>{control}</TooltipTrigger>
@@ -203,7 +194,6 @@ export const DockShell = ({
             ref={rootRef}
             data-dock
             aria-label={t("chat.dock.region", {status, name: slot.name})}
-            aria-busy={busy || undefined}
             className={cn(
                 "group/dock box-border w-full overflow-hidden rounded-lg border border-solid border-border bg-background",
                 className,

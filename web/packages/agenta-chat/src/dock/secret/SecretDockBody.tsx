@@ -31,15 +31,18 @@ import {
     DockBanner,
     ScopeSegment,
     defaultDockScope,
+    scopeSheetItems,
     useDockPhone,
     type DockScope,
 } from "@agenta/ui/dock"
+import {hasCoarsePointer} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
-import {Button, Input, Spinner} from "@agenta/ui/ui"
+import {Button, Input} from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
+import {useAccessFooter} from "../access"
 import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
 import {useDockFeatures} from "../features"
 import {useDockSlot} from "../slot"
@@ -273,7 +276,7 @@ export const SecretDockBody = ({
     // A phone keyboard would cover the dock as it arrives, so there the field waits for a tap.
     useEffect(() => {
         if (!entry || typingElsewhere()) return
-        if (window.matchMedia?.("(pointer: coarse)").matches) return
+        if (hasCoarsePointer()) return
         valueRef.current?.focus()
     }, [entry])
 
@@ -607,13 +610,7 @@ export const SecretDockBody = ({
     // ---- phone sheet ---------------------------------------------------------------------
 
     const sheet: DockSheetItem[] = [
-        ...(choosesScope && features.scopeSegment
-            ? (["user", "project"] as const).map((value) => ({
-                  label: value === "user" ? t("ui.dock.scopeUser") : t("ui.dock.scopeProject"),
-                  checked: owner === value,
-                  onSelect: () => setScope(value),
-              }))
-            : []),
+        ...(choosesScope && features.scopeSegment ? scopeSheetItems(owner, setScope) : []),
         ...(!entry && hasSaved && canChange && !lockedOut && !(rejected && entryChoice !== false)
             ? [
                   {label: t("chat.secretDock.changeValue"), onSelect: changeValueAction},
@@ -624,21 +621,7 @@ export const SecretDockBody = ({
 
     // ---- footer --------------------------------------------------------------------------
 
-    const accessFooter: ReactNode =
-        access.kind === "checking" ? (
-            <>
-                <Spinner size="small" />
-                {t("chat.secretDock.checkingAccess")}
-            </>
-        ) : access.kind === "unknown" ? (
-            t("chat.secretDock.accessUnknown")
-        ) : null
-    const actions: DockAction[] =
-        access.kind === "unknown"
-            ? [{label: t("chat.secretDock.tryAgain"), role: "primary", onPress: access.retry}]
-            : [skipAction, ...(primary ? [primary] : [])].map((action) =>
-                  access.kind === "checking" ? {...action, disabled: true} : action,
-              )
+    const footer = useAccessFooter(access, [skipAction, ...(primary ? [primary] : [])])
 
     const headerEnd =
         choosesScope && features.scopeSegment ? (
@@ -738,17 +721,17 @@ export const SecretDockBody = ({
                 sheetTitle={headerMeta ? `${title} · ${headerMeta}` : title}
                 banner={banner}
                 footerStart={
-                    accessFooter ?? (entry && !phone ? t("chat.secretDock.cannotSeeAgain") : null)
+                    footer.footerStart ??
+                    (entry && !phone ? t("chat.secretDock.cannotSeeAgain") : null)
                 }
-                actions={readOnlyAccess || lockedOut ? [] : actions}
+                actions={readOnlyAccess || lockedOut ? [] : footer.actions}
                 lock={
-                    readOnlyAccess
-                        ? {line: access.line}
-                        : readOnlyOk
-                          ? {line: t("chat.secretDock.readOnlyOk"), action: primary ?? undefined}
-                          : lockedOut
-                            ? {line: t("chat.secretDock.readOnly"), action: skipAction}
-                            : undefined
+                    footer.lock ??
+                    (readOnlyOk
+                        ? {line: t("chat.secretDock.readOnlyOk"), action: primary ?? undefined}
+                        : lockedOut
+                          ? {line: t("chat.secretDock.readOnly"), action: skipAction}
+                          : undefined)
                 }
             >
                 <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>

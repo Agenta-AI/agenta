@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "No se pudo comprobar si puedes responder.",
     "alwaysAllowMany_one": "Permitir siempre esta herramienta",
     "alwaysAllowMany_many": "Permitir siempre estas {{count}} herramientas",
     "alwaysAllowMany_other": "Permitir siempre estas {{count}} herramientas",
@@ -23,7 +22,6 @@
     "changesCount_one": "{{count}} cambio",
     "changesCount_many": "{{count}} cambios",
     "changesCount_other": "{{count}} cambios",
-    "checking": "Comprobando quién puede responder",
     "conflictLine": "Alguien guardó la v{{latest}} después de que el constructor leyera la v{{base}}, así que este cambio no se puede guardar. El constructor vuelve a leer el agente. Cerrando.",
     "conflictReason": "No guardado: alguien guardó la v{{latest}} del agente después de que leyeras la v{{base}}. Vuelve a leer el agente y propón el cambio de nuevo.",
     "createAgent": "Crear agente",
@@ -66,7 +64,6 @@
     "showFull_many": "Mostrar el cambio completo ({{count}} líneas)",
     "showFull_other": "Mostrar el cambio completo ({{count}} líneas)",
     "thisAgent": "Este agente",
-    "tryAgain": "Intentar de nuevo",
     "unchangedLines_one": "⋯ {{count}} línea sin cambios",
     "unchangedLines_many": "⋯ {{count}} líneas sin cambios",
     "unchangedLines_other": "⋯ {{count}} líneas sin cambios",

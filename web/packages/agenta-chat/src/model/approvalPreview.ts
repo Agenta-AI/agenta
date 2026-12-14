@@ -184,3 +184,9 @@ export const batchAgentRefs = (
         }),
     ),
 ]
+
+/** A change's agent: the one it creates, else its base revision's agent, else the preview's. */
+export const changeAgentName = (
+    preview: ApprovalPreview,
+    versions: {agentName?: string},
+): string | undefined => preview.header?.path[0] ?? versions.agentName ?? preview.agentName

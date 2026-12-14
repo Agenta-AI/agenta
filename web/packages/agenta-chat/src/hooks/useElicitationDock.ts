@@ -42,7 +42,6 @@ export interface UseElicitationDockArgs {
 export interface ElicitationDockState {
     /** A question waits: the host lists a dock for each call in `queue`. */
     open: boolean
-    front: ClientToolMeta | null
     /** Every waiting call, front first; one answered elsewhere carries `settled: true`. */
     queue: ClientToolMeta[]
     /**
@@ -202,7 +201,6 @@ export const useElicitationDock = ({
 
     return {
         open: queue.length > 0,
-        front: queue[0] ?? null,
         queue,
         dismiss,
         settle,

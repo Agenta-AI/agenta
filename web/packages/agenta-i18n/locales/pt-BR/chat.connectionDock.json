@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Não foi possível verificar quem pode responder.",
     "activity": "Entrando, em outra janela",
     "addKey": "Adicionar chave de {{name}}",
     "added": "Adicionada",
@@ -9,7 +8,6 @@
     "bodyShared": "Este agente é compartilhado com o projeto, então uma conexão do projeto vale para todos que o executam.",
     "cancel": "Cancelar",
     "cancelled": "A janela de login foi fechada antes de {{name}} se conectar.",
-    "checkingAccess": "Verificando quem pode responder",
     "connectApp": "Conectar {{name}}",
     "connected": "Conectado",
     "dismissFailed": "Não foi possível dispensar a solicitação de conexão.",
