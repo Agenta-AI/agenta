@@ -455,6 +455,8 @@ export function CommandPalettePlugin({
                 className={cn(
                     "ag-overlay-motion",
                     placement.startsWith("top") ? "origin-bottom" : "origin-top",
+                    // The fold holds its last frame until the list leaves, so it never flashes back.
+                    !open && "[animation-fill-mode:forwards]",
                 )}
             >
                 {lastPanel.current}
