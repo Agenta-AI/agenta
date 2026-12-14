@@ -12,6 +12,8 @@ import {createContext, useContext, useMemo, type ReactNode} from "react"
  *   one dock at a time.
  * - `details`: the details inside an approval's message box.
  * - `phoneSheet`: the ··· bottom sheet on a phone (off: no ···; what it held is not offered).
+ * - `agentIcon`: the chat agent's own icon and color on its requests (off: the plain robot mark,
+ *   as the Builder shows).
  */
 export interface DockFeatures {
     alwaysAllow: boolean
@@ -20,6 +22,7 @@ export interface DockFeatures {
     batchApprovals: boolean
     details: boolean
     phoneSheet: boolean
+    agentIcon: boolean
 }
 
 export const DEFAULT_DOCK_FEATURES: Readonly<DockFeatures> = Object.freeze({
@@ -29,6 +32,7 @@ export const DEFAULT_DOCK_FEATURES: Readonly<DockFeatures> = Object.freeze({
     batchApprovals: true,
     details: true,
     phoneSheet: true,
+    agentIcon: true,
 })
 
 const DockFeaturesContext = createContext<Readonly<DockFeatures>>(DEFAULT_DOCK_FEATURES)
