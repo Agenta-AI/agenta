@@ -684,14 +684,14 @@ export const SecretDockBody = ({
         {
             env: (text) =>
                 canEditSecrets && entity && !retry && !readOnlyAccess ? (
-                    <button
-                        type="button"
+                    <Button
+                        variant="secondary"
                         aria-label={t("chat.secretDock.renameVariable", {envVar: text})}
                         onClick={() => setEditingEnv(true)}
-                        className="cursor-pointer break-all rounded-sm border-0 bg-secondary px-1 font-mono text-code-sm text-foreground focus-ring hover:bg-accent"
+                        className="h-auto whitespace-normal break-all rounded-sm px-1 align-baseline font-mono text-code-sm font-normal text-foreground"
                     >
                         {text}
-                    </button>
+                    </Button>
                 ) : (
                     <code className="break-all rounded-sm bg-secondary px-1 font-mono text-code-sm">
                         {text}

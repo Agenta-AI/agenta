@@ -12,7 +12,7 @@ import {
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
-import {useDockPhone} from "@agenta/ui/dock"
+import {DockEdge, useDockPhone} from "@agenta/ui/dock"
 import {cn} from "@agenta/ui/styles"
 import {Badge, Spinner, TooltipProvider} from "@agenta/ui/ui"
 
@@ -298,57 +298,35 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                             const top = up ? -EDGE_RISEN : -EDGE_STEP * depth
                             const inset = up ? EDGE_INSET : EDGE_INSET * depth
                             return (
-                                <button
+                                <DockEdge
                                     key={entry.key}
-                                    type="button"
-                                    aria-label={t("chat.dock.bringForward", {
+                                    label={t("chat.dock.bringForward", {
                                         name: entry.name,
                                         status: entry.status,
                                     })}
-                                    onMouseEnter={() => setRisen(entry.key)}
-                                    onMouseLeave={() => setRisen(null)}
-                                    onFocus={() => setRisen(entry.key)}
-                                    onBlur={() => setRisen(null)}
-                                    onClick={() => bringForward(entry.key)}
-                                    className={cn(
-                                        "pointer-events-auto absolute box-border flex cursor-pointer items-start overflow-hidden rounded-t-lg border border-b-0 border-solid border-border bg-background px-3 pt-1.5 text-left font-[inherit] focus-ring",
-                                        "transition-[top,height,left,right] duration-base ease-out motion-reduce:transition-none",
-                                    )}
-                                    style={{
-                                        top,
-                                        // The edge reaches down to the front dock's top border.
-                                        height: -top + 1,
-                                        left: inset,
-                                        right: inset,
-                                        zIndex: up ? edges.length + 1 : edges.length - index,
-                                    }}
+                                    top={top}
+                                    inset={inset}
+                                    zIndex={up ? edges.length + 1 : edges.length - index}
+                                    up={up}
+                                    onRise={(rise) => setRisen(rise ? entry.key : null)}
+                                    onSelect={() => bringForward(entry.key)}
                                 >
-                                    <span
-                                        aria-hidden
-                                        className={cn(
-                                            "flex min-w-0 flex-1 items-center gap-2 text-meta text-foreground transition-opacity duration-fast motion-reduce:transition-none",
-                                            up ? "opacity-100" : "opacity-0",
-                                        )}
-                                    >
-                                        {isFresh ? (
-                                            <span className="size-1.5 shrink-0 rounded-full bg-warning" />
-                                        ) : null}
-                                        <span className="flex shrink-0">{entry.mark}</span>
-                                        <span className="min-w-0 truncate text-body font-medium leading-5">
-                                            {entry.name}
-                                        </span>
-                                        {activity ? (
-                                            <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                                                <Spinner size="small" />
-                                                {activity}
-                                            </span>
-                                        ) : (
-                                            <Badge className="ml-auto shrink-0">
-                                                {entry.status}
-                                            </Badge>
-                                        )}
+                                    {isFresh ? (
+                                        <span className="size-1.5 shrink-0 rounded-round bg-warning" />
+                                    ) : null}
+                                    <span className="flex shrink-0">{entry.mark}</span>
+                                    <span className="min-w-0 truncate text-body font-medium leading-5">
+                                        {entry.name}
                                     </span>
-                                </button>
+                                    {activity ? (
+                                        <span className="ml-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
+                                            <Spinner size="small" />
+                                            {activity}
+                                        </span>
+                                    ) : (
+                                        <Badge className="ml-auto shrink-0">{entry.status}</Badge>
+                                    )}
+                                </DockEdge>
                             )
                         })}
                     </div>

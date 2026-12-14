@@ -3,6 +3,7 @@ import {useLayoutEffect, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {cn} from "@agenta/ui/styles"
+import {Button} from "@agenta/ui/ui"
 
 /** The agent's message: three lines, then "Show all". */
 export const QuestionMessage = ({text}: {text: string}) => {
@@ -29,14 +30,14 @@ export const QuestionMessage = ({text}: {text: string}) => {
                 {text}
             </p>
             {clamped || open ? (
-                <button
-                    type="button"
+                <Button
+                    variant="link"
                     aria-expanded={open}
                     onClick={() => setOpen((value) => !value)}
-                    className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-ring"
+                    className="h-auto p-0 text-meta font-normal text-muted-foreground no-underline underline-offset-2 hover:text-foreground hover:underline"
                 >
                     {open ? t("chat.elicitation.showLess") : t("chat.elicitation.showAll")}
-                </button>
+                </Button>
             ) : null}
         </div>
     )

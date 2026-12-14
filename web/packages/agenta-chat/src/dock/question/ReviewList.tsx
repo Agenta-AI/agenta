@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {formatStepValue, type ElicitationStep} from "@agenta/shared/utils"
-import {cn} from "@agenta/ui/styles"
+import {DockRow} from "@agenta/ui/dock"
 import {PencilSimple} from "@phosphor-icons/react"
 
 import {optionRowsFor} from "../../components/elicitation/options"
@@ -55,38 +55,39 @@ export const ReviewList = ({
                         : ""}
                 </span>
             </p>
-            <div data-review-list className="-mx-1 flex flex-col px-1">
+            <div data-review-list className="-mx-2 flex flex-col">
                 {steps.map((step, index) => {
                     const answered = isAnswered(step)
                     return (
-                        <button
+                        <DockRow
                             key={step.name}
-                            type="button"
                             data-review-row
                             disabled={disabled}
                             aria-label={t("chat.elicitation.editAnswer", {label: step.label})}
                             onClick={() => onEdit(index)}
-                            className="group/row box-border flex min-h-row-single w-full min-w-0 shrink-0 cursor-pointer items-center gap-3 rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label transition-colors duration-fast hover:bg-accent focus-ring-inset disabled:cursor-default motion-reduce:transition-none"
-                        >
-                            <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-1.5 text-muted-foreground">
-                                <span className="truncate">{step.label}</span>
-                                <PencilSimple
-                                    aria-hidden
-                                    size={12}
-                                    className="shrink-0 opacity-0 transition-opacity duration-fast ease-out group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none"
-                                />
-                            </span>
-                            <span
-                                className={cn(
-                                    "ml-auto min-w-0 truncate",
-                                    answered ? "text-foreground" : "text-muted-foreground",
-                                )}
-                            >
-                                {answered
-                                    ? answerText(step, values[step.name])
-                                    : t("chat.elicitation.skipped")}
-                            </span>
-                        </button>
+                            className="shrink-0 gap-3 transition-colors duration-fast hover:bg-accent motion-reduce:transition-none"
+                            label={
+                                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                                    <span className="truncate">{step.label}</span>
+                                    <PencilSimple
+                                        aria-hidden
+                                        size={12}
+                                        className="shrink-0 opacity-0 transition-opacity duration-fast ease-out group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none"
+                                    />
+                                </span>
+                            }
+                            value={
+                                <span
+                                    className={
+                                        answered ? "text-foreground" : "text-muted-foreground"
+                                    }
+                                >
+                                    {answered
+                                        ? answerText(step, values[step.name])
+                                        : t("chat.elicitation.skipped")}
+                                </span>
+                            }
+                        />
                     )
                 })}
             </div>

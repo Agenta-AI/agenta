@@ -8,6 +8,7 @@ import {
     isInteractionEndedOutput,
     type ClientToolWidgetProps as ClientToolHandlerProps,
 } from "@agenta/shared/clientTools"
+import {Button} from "@agenta/ui/ui"
 import {CheckCircle, Plugs, Warning} from "@phosphor-icons/react"
 
 import {ChipRow} from "./ChipRow"
@@ -66,13 +67,13 @@ const GatewayConnectToolWidget = ({
     return (
         <ChipRow icon={bare ? null : <Plugs size={13} className="text-muted-foreground" />}>
             {jumpToDock ? (
-                <button
-                    type="button"
+                <Button
+                    variant="link"
                     onClick={jumpToDock}
-                    className="m-0 min-w-0 cursor-pointer truncate border-none bg-transparent p-0 text-left font-[inherit] text-meta leading-[inherit] text-foreground"
+                    className="h-auto min-w-0 justify-start truncate p-0 text-meta font-normal leading-[inherit] text-foreground no-underline hover:underline"
                 >
                     {text}
-                </button>
+                </Button>
             ) : (
                 <span className="truncate text-meta text-foreground">{text}</span>
             )}

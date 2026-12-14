@@ -12,7 +12,7 @@ import {
     useDockPhone,
     type DockScope,
 } from "@agenta/ui/dock"
-import {Spinner} from "@agenta/ui/ui"
+import {Button, Spinner} from "@agenta/ui/ui"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
@@ -180,13 +180,13 @@ export const ConnectionDock = ({
             <>
                 <Spinner size="small" />
                 <span className="min-w-0 truncate">{t("chat.connectionDock.waiting")}</span>
-                <button
-                    type="button"
+                <Button
+                    variant="link"
                     onClick={flow.reopen}
-                    className="shrink-0 cursor-pointer rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-link underline underline-offset-4 focus-ring"
+                    className="h-auto shrink-0 rounded-sm p-0 text-meta font-normal"
                 >
                     {t("chat.connectionDock.openAgain")}
-                </button>
+                </Button>
             </>
         )
         actions = [{label: t("chat.connectionDock.cancel"), role: "dismiss", onPress: flow.cancel}]

@@ -12,16 +12,21 @@ export interface DockRowProps {
     summary?: ReactNode
     /** A second line: the row becomes a 48px two-line row (ROW-01). */
     sub?: ReactNode
+    /** A value at the end that truncates; the label then takes at most 55% (a review row). */
+    value?: ReactNode
     /** Controls or a status at the end (✕ ✓, a check, a spinner, "Denied"). */
     end?: ReactNode
     state?: DockRowState
     /** Shows `end` only on hover or focus; touch shows it always. */
     endOnHover?: boolean
     onClick?: () => void
+    disabled?: boolean
     className?: string
     "aria-selected"?: boolean
     role?: string
     id?: string
+    "aria-label"?: string
+    [data: `data-${string}`]: string | boolean | undefined
 }
 
 /**
@@ -33,10 +38,12 @@ export const DockRow = ({
     label,
     summary,
     sub,
+    value,
     end,
     state = "idle",
     endOnHover = false,
     onClick,
+    disabled,
     className,
     ...aria
 }: DockRowProps) => {
@@ -44,6 +51,7 @@ export const DockRow = ({
     return (
         <Tag
             type={onClick ? "button" : undefined}
+            disabled={onClick ? disabled : undefined}
             onClick={onClick}
             {...aria}
             // After the spread: a dialog trigger's open state must not replace the row state.
@@ -52,7 +60,7 @@ export const DockRow = ({
                 "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
                 sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
                 sub && mark ? "gap-3" : "gap-2",
-                onClick && "cursor-pointer focus-ring-inset",
+                onClick && "cursor-pointer focus-ring-inset disabled:cursor-default",
                 state === "selected" && "bg-selected",
                 state === "error" && "bg-destructive/10",
                 state === "answered" && "text-muted-foreground",
@@ -60,7 +68,13 @@ export const DockRow = ({
             )}
         >
             {mark ? <span className="flex shrink-0 items-center">{mark}</span> : null}
-            <span className={cn("flex min-w-0 flex-1", sub ? "flex-col" : "items-baseline gap-2")}>
+            <span
+                className={cn(
+                    "flex min-w-0",
+                    value ? "max-w-[55%] shrink-0" : "flex-1",
+                    sub ? "flex-col" : "items-baseline gap-2",
+                )}
+            >
                 <span className="truncate">{label}</span>
                 {summary ? (
                     <span className="min-w-0 truncate text-meta text-muted-foreground">
@@ -71,6 +85,7 @@ export const DockRow = ({
                     <span className="truncate text-meta text-muted-foreground">{sub}</span>
                 ) : null}
             </span>
+            {value ? <span className="ml-auto min-w-0 truncate">{value}</span> : null}
             {end ? (
                 <span
                     className={cn(

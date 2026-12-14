@@ -493,6 +493,11 @@ export const sizes: ThemeVariable[] = [
     {name: "row-dense", value: "28px", usage: "Height of a tree row or a rail row."},
     {name: "row-single", value: "36px", usage: "Height of a one-line list row."},
     {name: "row-double", value: "48px", usage: "Height of a two-line list row (title + meta)."},
+    {
+        name: "dock-body",
+        value: "236px",
+        usage: "Height cap of a dock body on expanded windows; past it the body scrolls with a bottom fade.",
+    },
     {name: "border-w", value: "1px", usage: "Every border and divider."},
 ]
 
