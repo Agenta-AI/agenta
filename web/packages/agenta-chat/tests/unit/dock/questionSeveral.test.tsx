@@ -184,12 +184,58 @@ describe("one at a time", () => {
         fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
             target: {value: "Omar"},
         })
-        press("ArrowRight", {metaKey: true})
-        press("ArrowRight", {metaKey: true})
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
 
         fireEvent.click(screen.getByRole("button", {name: "Change the answer to Meeting length"}))
 
         expect(badge().textContent).toBe("1 of 3")
+    })
+})
+
+describe("keys between questions", () => {
+    it("moves ⌘→ only to a question already seen, and ⌘← ⌘→ from a field's edges", () => {
+        renderQuestion(STEPPED)
+        press("ArrowRight", {metaKey: true})
+        expect(badge().textContent).toBe("1 of 3")
+
+        press("1")
+        const who = screen.getByRole("textbox", {name: "Who should attend?"}) as HTMLInputElement
+        fireEvent.change(who, {target: {value: "Dana"}})
+        who.setSelectionRange(0, 0)
+        fireEvent.keyDown(who, {key: "ArrowLeft", metaKey: true})
+        expect(badge().textContent).toBe("1 of 3")
+
+        press("ArrowRight", {metaKey: true})
+        const back = screen.getByRole("textbox", {name: "Who should attend?"}) as HTMLInputElement
+        back.setSelectionRange(2, 2)
+        fireEvent.keyDown(back, {key: "ArrowLeft", metaKey: true})
+        expect(badge().textContent).toBe("2 of 3")
+    })
+
+    it("puts focus on the first review row when the last question moves on", () => {
+        renderQuestion(STEPPED)
+        press("1")
+        fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
+            target: {value: "Dana"},
+        })
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+
+        expect(document.activeElement?.hasAttribute("data-review-row")).toBe(true)
+    })
+
+    it("keeps Skip in the all-at-once form after the steps reached the review", () => {
+        renderQuestion(STEPPED)
+        press("1")
+        fireEvent.change(screen.getByRole("textbox", {name: "Who should attend?"}), {
+            target: {value: "Dana"},
+        })
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+        fireEvent.click(screen.getByRole("radio", {name: "All questions"}))
+
+        expect(screen.getByRole("button", {name: "Skip"})).toBeTruthy()
     })
 })
 

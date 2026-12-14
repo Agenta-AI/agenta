@@ -94,12 +94,15 @@ describe("one pick-one question", () => {
         expect(lastOutput(settle)).toEqual(accepted({env: "production"}))
     })
 
-    it("shows only Skip in the footer while idle, with no key hints and no header ×", () => {
+    it("has no footer while idle: Skip is the header ×, and no key hints", () => {
         renderQuestion(ENV)
 
-        expect(screen.getByRole("button", {name: "Skip"}).closest("footer")).toBeTruthy()
-        expect(screen.queryByRole("button", {name: "Skip this question"})).toBeNull()
+        expect(screen.queryByRole("button", {name: "Skip"})).toBeNull()
+        expect(
+            screen.getByRole("button", {name: "Skip this question"}).closest("header"),
+        ).toBeTruthy()
         expect(document.querySelector("[data-key-hint]")).toBeNull()
+        expect(document.querySelector("[data-dock] footer")).toBeNull()
     })
 
     it("puts each description on the label's line", () => {
@@ -129,9 +132,9 @@ describe("one pick-one question", () => {
         expect(screen.getByText("Pick one to continue")).toBeTruthy()
     })
 
-    it("skips with Skip in the footer, and with Esc", () => {
+    it("skips with the × in the header, and with Esc", () => {
         const first = renderQuestion(ENV)
-        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip this question"}))
         expect(lastOutput(first.settle)).toMatchObject({action: "decline"})
         cleanup()
 
