@@ -1,3 +1,5 @@
+import {useT} from "@agenta/i18n"
+import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
 import {cn} from "@agenta/ui/styles"
 
@@ -7,6 +9,7 @@ export const QuestionLabel = ({
     step,
     position,
     clamp = false,
+    skipped = false,
 }: {
     id?: string
     step: ElicitationStep
@@ -14,18 +17,24 @@ export const QuestionLabel = ({
     position?: number
     /** A phone caps the question at three lines. */
     clamp?: boolean
-}) => (
-    <div id={id} data-question-label className="flex flex-col gap-0.5">
-        <p
-            className={cn(
-                "m-0 text-body text-foreground [text-wrap:pretty]",
-                position ? "font-medium" : "font-normal",
-                clamp && "line-clamp-3",
-            )}
-        >
-            {position ? `${position}. ` : null}
-            {step.label}
-        </p>
-        {step.hint ? <p className="m-0 text-meta text-muted-foreground">{step.hint}</p> : null}
-    </div>
-)
+    /** The all-at-once form marks a question Skip passed over. */
+    skipped?: boolean
+}) => {
+    const t = useT(chatElicitationCatalog)
+    const hint = skipped ? t("chat.elicitation.skipped") : step.hint
+    return (
+        <div id={id} data-question-label className="flex flex-col gap-0.5">
+            <p
+                className={cn(
+                    "m-0 text-body text-foreground [text-wrap:pretty]",
+                    position ? "font-medium" : "font-normal",
+                    clamp && "line-clamp-3",
+                )}
+            >
+                {position ? `${position}. ` : null}
+                {step.label}
+            </p>
+            {hint ? <p className="m-0 text-meta text-muted-foreground">{hint}</p> : null}
+        </div>
+    )
+}

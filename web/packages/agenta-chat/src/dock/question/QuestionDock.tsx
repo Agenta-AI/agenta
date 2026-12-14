@@ -375,18 +375,41 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         disabled,
     }
     const showPrimary = !stepper.submitsOnPick || armed || failed || otherTyped(step, values, rows)
+    // The all-at-once Skip passes over the question in focus (else the first open one) and moves on.
+    const focusedRef = useRef<string | null>(null)
+    const skipFocused = () => {
+        if (disabled) return
+        const open = (name: string) => !stepper.isSkipped(name)
+        const focused = steps.find((s) => s.name === focusedRef.current && open(s.name))
+        const target = focused ?? steps.find((s) => !stepper.isAnswered(s) && open(s.name))
+        if (!target) return
+        stepper.skipQuestion(target.name)
+        const next = steps[steps.indexOf(target) + 1]
+        focusedRef.current = next?.name ?? null
+        const body = bodyRef.current
+        const group = Array.from(body?.querySelectorAll<HTMLElement>("[data-question]") ?? []).find(
+            (candidate) => candidate.dataset.question === next?.name,
+        )
+        const field = group?.querySelector<HTMLElement>(
+            "[data-elicitation-chip][tabindex='0'], input, textarea, button",
+        )
+        const send = [
+            ...(body?.closest("section")?.querySelectorAll<HTMLElement>("footer button") ?? []),
+        ].at(-1)
+        ;(field ?? send)?.focus()
+    }
     const skipAction: DockAction = {
         label: t("chat.elicitation.skip"),
         role: "dismiss",
         variant: "ghost",
         disabled,
-        onPress: stepCount ? () => !disabled && stepper.skip() : decline,
+        onPress: allAtOnce ? skipFocused : stepCount ? () => !disabled && stepper.skip() : decline,
     }
     // A phone moves Skip of a step form to the ··· sheet.
     const skipInSheet = phone && phoneSheet && stepCount && !stepper.isReview
     const actions: DockAction[] = []
-    // The all-at-once form ends with Send answers alone (board q-all); typed Other too (q-other).
-    const skipShown = !stepper.isReview && !allAtOnce && !skipInSheet
+    // Typed Other leaves Send answer alone (board q-other).
+    const skipShown = !stepper.isReview && !skipInSheet
     if (skipShown && !(pickOne && !stepCount && otherTyped(step, values, rows)))
         actions.push(skipAction)
     if (showPrimary) actions.push(primaryAction)
@@ -412,7 +435,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             : 0
     // A step form's footer holds the pager alone; one pick-one question shows keys after a keyboard pick.
     const hint = touch ? null : multi ? (
-        picks > 0 && !stepCount ? (
+        picks > 0 && !stepCount && !allAtOnce ? (
             t("chat.elicitation.picks", {count: picks})
         ) : null
     ) : pickOne && !stepCount && armed && !otherTyped(step, values, rows) ? (
@@ -455,6 +478,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 errors={stepper.errors}
                 phone={phone}
                 disabled={disabled}
+                isSkipped={stepper.isSkipped}
+                onFocusQuestion={(name) => (focusedRef.current = name)}
                 onChange={setValue}
             />
         </>

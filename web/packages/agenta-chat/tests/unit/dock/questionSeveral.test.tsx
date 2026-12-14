@@ -274,10 +274,28 @@ describe("the builder's choice form", () => {
         })
     })
 
-    it("ends the all-at-once form with Send answers alone, no Skip", () => {
-        renderQuestion(CHOICE_FORM_INPUT)
+    it("skips the question in focus with Skip, marks it, and moves to the next one", () => {
+        const {settle} = renderQuestion(CHOICE_FORM_INPUT)
+        const question = (name: string) => document.querySelector(`[data-question="${name}"]`)!
 
-        expect(screen.getByRole("button", {name: "Send answers"})).toBeTruthy()
-        expect(screen.queryByRole("button", {name: "Skip"})).toBeNull()
+        fireEvent.focus(screen.getByRole("radio", {name: /^On every new ticket/}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+
+        expect(question("trigger").textContent).toContain("Skipped")
+        expect(question("reply").contains(document.activeElement)).toBe(true)
+
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+        expect(question("reply").textContent).toContain("Skipped")
+        const notes = screen.getByRole("textbox", {name: "Anything else I should know?"})
+        expect(document.activeElement).toBe(notes)
+
+        fireEvent.change(notes, {target: {value: CHOICE_FORM_NOTES}})
+        expect(question("trigger").textContent).toContain("Skipped")
+        press("Enter", {metaKey: true})
+        expect(lastOutput(settle)).toMatchObject({
+            action: "accept",
+            content: {notes: CHOICE_FORM_NOTES},
+        })
+        expect(lastOutput(settle)?.content).not.toHaveProperty("trigger")
     })
 })

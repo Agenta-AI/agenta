@@ -16,6 +16,8 @@ export const AllQuestions = ({
     errors,
     phone,
     disabled,
+    isSkipped,
+    onFocusQuestion,
     onChange,
 }: {
     steps: ElicitationStep[]
@@ -23,6 +25,9 @@ export const AllQuestions = ({
     errors: Record<string, ElicitationStepProblem>
     phone: boolean
     disabled: boolean
+    isSkipped: (name: string) => boolean
+    /** The question that holds focus: Skip skips it. */
+    onFocusQuestion: (name: string) => void
     onChange: (name: string, value: unknown) => void
 }) => {
     const baseId = useId()
@@ -41,8 +46,15 @@ export const AllQuestions = ({
                         role={hasRows ? undefined : "group"}
                         aria-labelledby={hasRows ? undefined : labelId}
                         className="flex shrink-0 flex-col gap-1.5"
+                        onFocus={() => onFocusQuestion(step.name)}
+                        onPointerDown={() => onFocusQuestion(step.name)}
                     >
-                        <QuestionLabel id={labelId} step={step} position={index + 1} />
+                        <QuestionLabel
+                            id={labelId}
+                            step={step}
+                            position={index + 1}
+                            skipped={isSkipped(step.name)}
+                        />
                         {hasRows ? (
                             <ElicitationChoiceChips
                                 step={step}
