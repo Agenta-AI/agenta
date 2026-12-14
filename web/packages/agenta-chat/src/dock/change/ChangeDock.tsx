@@ -1,6 +1,5 @@
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
-import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import {DockBanner} from "@agenta/ui/dock"
 
 import {AgentMark} from "../../components/changeParts"
@@ -278,16 +277,10 @@ export const ChangeDock = ({
     )
 }
 
-/** One call's changes: the proposed-values note, then its rows (or its sentence when it lists none). */
+/** One call's changes: its rows, or its sentence when it lists none. */
 const ChangeGroupBody = ({group, startOpen}: {group: ChangeGroup; startOpen: boolean}) => {
-    const tCard = useT(chatChangeCardCatalog)
     return (
         <>
-            {group.preview.proposedValues ? (
-                <p className="m-0 text-meta text-muted-foreground" data-testid="change-proposed">
-                    {tCard("chat.changeCard.proposedValues")}
-                </p>
-            ) : null}
             {group.blocks.length ? (
                 <ChangeRows blocks={group.blocks} startOpen={startOpen} />
             ) : (
