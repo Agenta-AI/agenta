@@ -49,7 +49,7 @@
     "unchangedLines_one": "{{count}} unchanged line",
     "unchangedLines_other": "{{count}} unchanged lines",
     "untitled": "This session waits on a step with no name. Open the session to see what it does.",
-    "appliesAgents": "New chats with these agents use these changes. Everyone in the project gets them.",
+    "appliesAgents": "New chats with these agents use these changes.",
     "appliesPrivate": "Applies to every new chat with this agent. Only you can use it.",
     "alwaysAllowOff": "Asks before each use.",
     "alwaysAllowOn": "Runs without asking, for everyone who uses this agent.",
@@ -65,6 +65,6 @@
     "changeParts_other": "Change {{count}} parts of the agent",
     "changePartsOf_one": "Change {{count}} part of {{agent}}",
     "changePartsOf_other": "Change {{count}} parts of {{agent}}",
-    "appliesAgent_one": "New chats with this agent use this change. Everyone in the project gets it.",
-    "appliesAgent_other": "New chats with this agent use these changes. Everyone in the project gets them."
+    "appliesAgent_one": "New chats with this agent use this change.",
+    "appliesAgent_other": "New chats with this agent use these changes."
 }

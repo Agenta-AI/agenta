@@ -54,7 +54,7 @@
     "unchangedLines_many": "{{count}} linhas sem alteração",
     "unchangedLines_other": "{{count}} linhas sem alteração",
     "untitled": "Esta sessão espera por uma etapa sem nome. Abra a sessão para ver o que ela faz.",
-    "appliesAgents": "Novos chats com estes agentes usam estas alterações. Todos no projeto as recebem.",
+    "appliesAgents": "Novos chats com estes agentes usam estas alterações.",
     "appliesPrivate": "Vale para cada novo chat com este agente. Só você pode usá-lo.",
     "alwaysAllowOff": "Pergunta antes de cada uso.",
     "alwaysAllowOn": "Executa sem perguntar, para todos que usam este agente.",
@@ -70,10 +70,10 @@
     "changeParts_other": "Alterar {{count}} partes do agente",
     "changePartsOf_one": "Alterar {{count}} parte de {{agent}}",
     "changePartsOf_other": "Alterar {{count}} partes de {{agent}}",
-    "appliesAgent_one": "Novos chats com este agente usam esta alteração. Todos no projeto a recebem.",
-    "appliesAgent_other": "Novos chats com este agente usam estas alterações. Todos no projeto as recebem.",
+    "appliesAgent_one": "Novos chats com este agente usam esta alteração.",
+    "appliesAgent_other": "Novos chats com este agente usam estas alterações.",
     "changeAgents_many": "Alterar {{count}} agentes",
     "changeParts_many": "Alterar {{count}} partes do agente",
     "changePartsOf_many": "Alterar {{count}} partes de {{agent}}",
-    "appliesAgent_many": "Novos chats com este agente usam estas alterações. Todos no projeto as recebem."
+    "appliesAgent_many": "Novos chats com este agente usam estas alterações."
 }

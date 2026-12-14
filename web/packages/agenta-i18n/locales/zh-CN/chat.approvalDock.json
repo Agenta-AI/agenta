@@ -44,7 +44,7 @@
     "thisAgent": "此 Agent",
     "unchangedLines_other": "{{count}} 行未更改",
     "untitled": "此会话正在等待一个没有名称的步骤。请打开会话查看它的作用。",
-    "appliesAgents": "与这些智能体的新对话将使用这些更改。项目中的所有人都会获得。",
+    "appliesAgents": "与这些智能体的新对话将使用这些更改。",
     "appliesPrivate": "适用于与此智能体的每个新聊天。只有你可以使用它。",
     "alwaysAllowOff": "每次使用前都会询问。",
     "alwaysAllowOn": "无需询问即可运行，对使用此智能体的所有人生效。",
@@ -57,5 +57,5 @@
     "changeTwoPartsOf": "更改 {{agent}} 的 {{first}} 和 {{second}}",
     "changeParts_other": "更改智能体的 {{count}} 个部分",
     "changePartsOf_other": "更改 {{agent}} 的 {{count}} 个部分",
-    "appliesAgent_other": "与此智能体的新对话将使用这些更改。项目中的所有人都会获得。"
+    "appliesAgent_other": "与此智能体的新对话将使用这些更改。"
 }

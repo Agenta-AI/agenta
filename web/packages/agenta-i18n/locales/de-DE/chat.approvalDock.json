@@ -49,7 +49,7 @@
     "unchangedLines_one": "{{count}} unveränderte Zeile",
     "unchangedLines_other": "{{count}} unveränderte Zeilen",
     "untitled": "Diese Sitzung wartet auf einen Schritt ohne Namen. Öffnen Sie die Sitzung, um zu sehen, was er bewirkt.",
-    "appliesAgents": "Neue Chats mit diesen Agenten nutzen diese Änderungen. Alle im Projekt erhalten sie.",
+    "appliesAgents": "Neue Chats mit diesen Agenten nutzen diese Änderungen.",
     "appliesPrivate": "Gilt für jeden neuen Chat mit diesem Agenten. Nur Sie können ihn verwenden.",
     "alwaysAllowOff": "Fragt vor jeder Verwendung.",
     "alwaysAllowOn": "Läuft ohne Nachfrage, für alle, die diesen Agenten verwenden.",
@@ -65,6 +65,6 @@
     "changeParts_other": "{{count}} Teile des Agenten ändern",
     "changePartsOf_one": "{{count}} Teil von {{agent}} ändern",
     "changePartsOf_other": "{{count}} Teile von {{agent}} ändern",
-    "appliesAgent_one": "Neue Chats mit diesem Agenten nutzen diese Änderung. Alle im Projekt erhalten sie.",
-    "appliesAgent_other": "Neue Chats mit diesem Agenten nutzen diese Änderungen. Alle im Projekt erhalten sie."
+    "appliesAgent_one": "Neue Chats mit diesem Agenten nutzen diese Änderung.",
+    "appliesAgent_other": "Neue Chats mit diesem Agenten nutzen diese Änderungen."
 }
