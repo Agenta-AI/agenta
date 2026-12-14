@@ -13,7 +13,6 @@
     "approveSteps_one": "{{count}} Schritt genehmigen",
     "approveSteps_other": "{{count}} Schritte genehmigen",
     "approved": "Genehmigt",
-    "builtIn": "in diesen Agenten integriert",
     "cancelled": "Abgebrochen",
     "conflictLine": "Jemand hat v{{latest}} gespeichert, nachdem der Builder v{{base}} gelesen hat. Diese Änderung kann daher nicht gespeichert werden. Der Builder liest den Agenten erneut. Wird geschlossen.",
     "conflictReason": "Nicht gespeichert: Jemand hat v{{latest}} des Agenten gespeichert, nachdem Sie v{{base}} gelesen haben. Lesen Sie den Agenten erneut und schlagen Sie die Änderung dann noch einmal vor.",

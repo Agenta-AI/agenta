@@ -81,6 +81,5 @@ export const useSourceIdentity = (
     return {
         name: agentName ?? t("chat.approvalDock.thisAgent"),
         mark: <AgentMark workflowId={plain ? undefined : workflowId} size={size} />,
-        meta: t("chat.approvalDock.builtIn"),
     }
 }

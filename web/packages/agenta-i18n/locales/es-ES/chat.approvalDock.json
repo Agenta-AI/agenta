@@ -16,7 +16,6 @@
     "approveSteps_many": "Aprobar {{count}} pasos",
     "approveSteps_other": "Aprobar {{count}} pasos",
     "approved": "Aprobado",
-    "builtIn": "integrada en este agente",
     "cancelled": "Cancelado",
     "conflictLine": "Alguien guardó la v{{latest}} después de que el constructor leyera la v{{base}}, así que este cambio no se puede guardar. El constructor vuelve a leer el agente. Cerrando.",
     "conflictReason": "No guardado: alguien guardó la v{{latest}} del agente después de que leyeras la v{{base}}. Vuelve a leer el agente y propón el cambio de nuevo.",

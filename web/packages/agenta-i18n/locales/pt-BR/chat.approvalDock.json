@@ -16,7 +16,6 @@
     "approveSteps_many": "Aprovar {{count}} etapas",
     "approveSteps_other": "Aprovar {{count}} etapas",
     "approved": "Aprovada",
-    "builtIn": "integrada a este agente",
     "cancelled": "Cancelada",
     "conflictLine": "Alguém salvou a v{{latest}} depois que o construtor leu a v{{base}}, então esta alteração não pode ser salva. O construtor lê o agente de novo. Fechando.",
     "conflictReason": "Não salvo: alguém salvou a v{{latest}} do agente depois que você leu a v{{base}}. Leia o agente de novo e proponha a alteração outra vez.",
