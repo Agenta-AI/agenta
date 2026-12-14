@@ -47,4 +47,13 @@ describe("DiffBox", () => {
         expect(gutter?.textContent).toBe("⋯")
         expect(screen.getByText("12 unchanged lines")).toBeTruthy()
     })
+
+    it("scrolls only with a maxHeight, so an inline diff never traps the dock body's wheel", () => {
+        const lines = [{kind: "add" as const, text: "a"}]
+        const inline = render(<DiffBox lines={lines} />).container.firstElementChild
+        expect(inline?.className).not.toMatch(/overflow-auto|ag-list-fade/)
+        cleanup()
+        const tall = render(<DiffBox lines={lines} maxHeight={300} />).container.firstElementChild
+        expect(tall?.className).toMatch(/overflow-auto/)
+    })
 })
