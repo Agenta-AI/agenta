@@ -8,5 +8,7 @@
     "startSession": "启动 {{agent}} 的会话。新会话独立运行。",
     "startSessionMessage": "第一条消息",
     "startSessionName": "会话名称",
-    "writeAgentFile": "将文件 {{path}} 写入 Agent {{agent}} 的存储卷。如果文件已存在，将替换它。"
+    "writeAgentFile": "将文件 {{path}} 写入 Agent {{agent}} 的存储卷。如果文件已存在，将替换它。",
+    "writeVolumeFile": "将文件 {{path}} 保存到卷中。如果文件已存在，将被替换。",
+    "deleteVolumeFile": "从卷中删除 {{path}}。"
 }
