@@ -15,8 +15,10 @@ import {isChangeTool, useDescribedApprovals} from "./useDescribedApprovals"
 export const useApprovalDockIdentity = (
     approvals: PendingApproval[],
     entityId?: string,
+    /** Draws the chat's own agent with the plain mark; a host outside the dock's features sets it. */
+    plainAgent?: boolean,
 ): {name: string; mark: ReactNode} => {
-    const source = useSourceIdentity(sharedSource(approvals), entityId)
+    const source = useSourceIdentity(sharedSource(approvals), entityId, 24, plainAgent)
     const changes = approvals.length > 0 && approvals.every(isChangeTool)
     const previews = useDescribedApprovals(changes ? approvals : [])
     const versions = useChangeVersionsMany(

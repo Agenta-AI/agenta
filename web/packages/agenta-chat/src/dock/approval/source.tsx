@@ -10,6 +10,7 @@ import {useChangeVersions} from "../../hooks/useChangeVersions"
 import {describeApproval} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
 import {resolveToolDisplay} from "../../skin/registry"
+import {useDockFeatures} from "../features"
 
 /** Where a tool comes from: an app of the integration catalog, an MCP server, or the agent itself. */
 export type ApprovalSource =
@@ -56,8 +57,11 @@ export const useSourceIdentity = (
     source: ApprovalSource,
     entityId: string | undefined,
     size: 16 | 24 = 24,
+    plainAgent?: boolean,
 ): SourceIdentity => {
     const t = useT(approvalDockCatalog)
+    const {agentIcon} = useDockFeatures()
+    const plain = plainAgent ?? !agentIcon
     const app = useIntegrationIdentity(source.kind === "app" ? source.key : "")
     const agentRevision = source.kind === "agent" && entityId ? {revisionId: entityId} : undefined
     const {agentName, workflowId} = useChangeVersions(agentRevision)
@@ -76,7 +80,7 @@ export const useSourceIdentity = (
     }
     return {
         name: agentName ?? t("chat.approvalDock.thisAgent"),
-        mark: <AgentMark workflowId={workflowId} size={size} />,
+        mark: <AgentMark workflowId={plain ? undefined : workflowId} size={size} />,
         meta: t("chat.approvalDock.builtIn"),
     }
 }

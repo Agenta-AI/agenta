@@ -979,6 +979,7 @@ export const LiveConversation = ({
     const approvalIdentity = useApprovalDockIdentity(
         pendingApprovals,
         pendingApprovals.length > 0 ? entityId : undefined,
+        builderChat,
     )
     const approvalKey = useApprovalDockKey(pendingApprovals)
     const [composerHasDraft, setComposerHasDraft] = useState(false)
@@ -990,8 +991,8 @@ export const LiveConversation = ({
         () => ({
             ...DEFAULT_DOCK_FEATURES,
             ...dockFeatureOverrides,
-            // The Builder's own chat writes no tool permissions.
-            ...(builderChat ? {alwaysAllow: false} : {}),
+            // The Builder's own chat writes no tool permissions, and shows the Builder's plain mark.
+            ...(builderChat ? {alwaysAllow: false, agentIcon: false} : {}),
         }),
         [dockFeatureOverrides, builderChat],
     )
