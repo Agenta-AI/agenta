@@ -254,7 +254,7 @@ export const DockShell = ({
                         data-dock-body
                         className={cn(
                             "ag-scroll-fade box-border overflow-y-auto overflow-x-hidden px-3 pb-3 text-body text-foreground",
-                            phone ? "max-h-80" : "max-h-[236px]",
+                            phone ? "max-h-80" : "max-h-dock-body",
                             ended && "opacity-60",
                         )}
                     >

@@ -4,7 +4,7 @@ import {isApprovalNotPendingError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {CollapseCaret} from "@agenta/ui/ui"
+import {Button, CollapseCaret} from "@agenta/ui/ui"
 
 import type {ApprovalPreviewItem} from "../../model/approvalPreview"
 import {useDockFeatures} from "../features"
@@ -43,24 +43,23 @@ export const MessageBox = ({sentence, items}: {sentence: string; items: Approval
     const text = <span className="block [text-wrap:pretty]">{sentence}</span>
     return (
         <div className="rounded-md bg-secondary" data-testid="approval-message">
-            {opens ? (
-                <button
-                    type="button"
-                    aria-expanded={open}
-                    onClick={() => setOpen((value) => !value)}
-                    className="box-border block w-full cursor-pointer rounded-md border-0 bg-transparent px-3 py-2 text-left font-[inherit] text-body text-foreground focus-ring"
-                >
-                    {text}
-                    <span className="mt-1 flex items-center gap-1.5 text-meta text-muted-foreground">
+            <div className="px-3 py-2 text-body text-foreground">
+                {text}
+                {opens ? (
+                    <Button
+                        variant="ghost"
+                        size="xs"
+                        aria-expanded={open}
+                        onClick={() => setOpen((value) => !value)}
+                        className="-ml-1.5 mt-1 font-normal text-muted-foreground"
+                    >
                         <CollapseCaret open={open} />
                         {open
                             ? t("chat.approvalDock.hideDetails")
                             : t("chat.approvalDock.seeDetails", {count: items.length})}
-                    </span>
-                </button>
-            ) : (
-                <div className="px-3 py-2 text-body text-foreground">{text}</div>
-            )}
+                    </Button>
+                ) : null}
+            </div>
             {opens ? (
                 <HeightCollapse open={open} fade>
                     <dl className="m-0 mx-3 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 border-0 border-t border-solid border-border-muted py-2 text-body-sm">

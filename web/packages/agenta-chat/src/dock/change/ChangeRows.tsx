@@ -245,12 +245,13 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                         />
                         {longer
                             ? fullChange(
-                                  <button
-                                      type="button"
-                                      className="cursor-pointer rounded-sm border-0 bg-transparent px-2 py-0.5 font-[inherit] text-meta text-muted-foreground hover:text-foreground focus-ring"
+                                  <Button
+                                      variant="ghost"
+                                      size="xs"
+                                      className="font-normal text-muted-foreground"
                                   >
                                       {t("chat.approvalDock.showFull", {count: lines.full.length})}
-                                  </button>,
+                                  </Button>,
                               )
                             : null}
                     </div>

@@ -8,7 +8,6 @@ import {useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {cn} from "@agenta/ui/styles"
 import {Badge} from "@agenta/ui/ui"
-import {X} from "@phosphor-icons/react"
 
 export interface ElicitationChipsProps {
     value: unknown
@@ -100,24 +99,15 @@ export const ElicitationChips = ({
                 {chips.map((chip) => (
                     <Badge
                         key={chip}
+                        onRemove={() => onChange(chips.filter((item) => item !== chip))}
+                        removeLabel={t("chat.elicitation.removeChip", {chip})}
+                        removeDisabled={disabled}
                         className={cn(
                             "gap-1 pr-1 transition-colors duration-fast motion-reduce:transition-none",
                             dupe === chip && "bg-warning/10 text-warning",
                         )}
                     >
                         <span className="truncate">{chip}</span>
-                        <button
-                            type="button"
-                            aria-label={t("chat.elicitation.removeChip", {chip})}
-                            disabled={disabled}
-                            onClick={(event) => {
-                                event.stopPropagation()
-                                onChange(chips.filter((item) => item !== chip))
-                            }}
-                            className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-                        >
-                            <X size={9} />
-                        </button>
                     </Badge>
                 ))}
                 <input

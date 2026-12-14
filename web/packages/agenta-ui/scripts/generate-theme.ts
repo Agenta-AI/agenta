@@ -107,6 +107,8 @@ function tailwindCss(): string {
         "--spacing-header: var(--header-h);",
         "--spacing-page-margin: var(--page-margin);",
         "--container-panel-side: var(--panel-side);",
+        // max-h-dock-body: the dock body cap.
+        "--spacing-dock-body: var(--dock-body);",
         ...easings.map((e) => `--${e.name}: var(--${e.name});`),
         // A bare `transition-colors` moves on the theme's hover timing, not Tailwind's 150ms
         // default (MOTION-01: no duration or easing written in a component).

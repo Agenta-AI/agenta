@@ -13,7 +13,7 @@
     },
     "antd-color-names": {
         "mobile": 10,
-        "packages": 128
+        "packages": 123
     },
     "var(--ag-color": {
         "mobile": 0,
@@ -24,8 +24,8 @@
         "packages": 2
     },
     "h-[Npx]": {
-        "mobile": 8,
-        "packages": 34
+        "mobile": 4,
+        "packages": 28
     },
     "rounded-full": {
         "mobile": 0,
@@ -41,22 +41,22 @@
     },
     "border-text-color": {
         "mobile": 7,
-        "packages": 15
+        "packages": 13
     },
     "kit-control-height": {
         "mobile": 4,
-        "packages": 22
+        "packages": 20
     },
     "raw-button": {
-        "mobile": 99,
-        "packages": 330
+        "mobile": 90,
+        "packages": 325
     },
     "max-w-[Npx]": {
-        "mobile": 11,
-        "packages": 84
+        "mobile": 10,
+        "packages": 76
     },
     "extra-breakpoint": {
-        "mobile": 167,
-        "packages": 130
+        "mobile": 143,
+        "packages": 113
     }
 }

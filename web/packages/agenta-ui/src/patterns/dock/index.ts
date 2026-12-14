@@ -1,5 +1,6 @@
 export {DiffBox, type DiffLine} from "./DiffBox"
 export {DockBanner, type DockBannerTone} from "./DockBanner"
+export {DockEdge, type DockEdgeProps} from "./DockEdge"
 export {DockRow, type DockRowProps, type DockRowState} from "./DockRow"
 export {IconSegment, type IconSegmentOption} from "./IconSegment"
 export {ScopeSegment, defaultDockScope, scopeSheetItems, type DockScope} from "./ScopeSegment"
