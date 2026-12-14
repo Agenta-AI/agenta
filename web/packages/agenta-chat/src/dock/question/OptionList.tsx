@@ -187,7 +187,8 @@ export const OptionList = ({
                                     on ? "text-foreground" : "text-muted-foreground",
                                 )}
                             >
-                                {index + 1}
+                                {/* Only 1–9 pick, so later rows keep the box with no number. */}
+                                {index < 9 ? index + 1 : null}
                             </span>
                         )}
                         {isOther ? (

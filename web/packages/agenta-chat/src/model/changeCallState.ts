@@ -152,9 +152,9 @@ export const changeCallState = (input: ChangeCallInput): ChangeCallState => {
         if (outcome === "no_change") return {kind: "not_saved", reason: "no_change"}
         return {kind: "not_saved", reason: "failed"}
     }
-    if (input.answered || partState === "approval-responded" || approved === true) {
-        return {kind: "waiting"}
-    }
+    if (input.answered || approved === true) return {kind: "waiting"}
+    // Answered with no recorded verdict: "Saving" could be false after "Don't save", so no row yet.
+    if (partState === "approval-responded") return {kind: "pending"}
     return input.readOnly ? {kind: "read_only"} : {kind: "pending"}
 }
 

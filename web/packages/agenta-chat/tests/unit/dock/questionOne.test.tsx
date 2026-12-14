@@ -57,6 +57,28 @@ describe("one pick-one question", () => {
         expect(lastOutput(settle)).toEqual(accepted({env: "production"}))
     })
 
+    it("numbers only the rows that a digit picks, 1 to 9", () => {
+        const many = request(
+            {
+                env: {
+                    type: "string",
+                    title: "Region",
+                    oneOf: Array.from({length: 11}, (_, i) => ({
+                        const: `r${i}`,
+                        title: `Region ${i}`,
+                    })),
+                },
+            },
+            ["env"],
+        )
+        renderQuestion(many)
+        const chips = screen
+            .getAllByRole("radio")
+            .map((row) => row.querySelector("span")?.textContent)
+        expect(chips.slice(0, 9)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"])
+        expect(chips[9]).toBe("")
+    })
+
     it("selects with the arrows and shows Send answer, so ↵ does not send by accident", () => {
         const {settle} = renderQuestion(ENV)
 

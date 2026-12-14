@@ -87,6 +87,10 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     /** Requests that arrived behind a dock the user works in: their edge rises once, with a dot. */
     const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
     const [announcement, setAnnouncement] = useState("")
+    /** The open front dock the host took away (a composer send): it folds out like an answer. */
+    const [leaving, setLeaving] = useState<{entry: DockEntry; slot: DockSlot} | null>(null)
+    /** The open front dock of the last commit, which the next commit may find gone. */
+    const shownBefore = useRef<{entry: DockEntry; slot: DockSlot} | null>(null)
     const frontRef = useRef<HTMLDivElement>(null)
 
     const stateOf = (key: string) => states[key] ?? IDLE
@@ -106,6 +110,8 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         const keys = ordered.map((entry) => entry.key)
         const arrived = keys.filter((key) => !seen.current.has(key))
         seen.current = new Set(keys)
+        const last = shownBefore.current
+        if (last && !keys.includes(last.entry.key) && !reducedMotion()) setLeaving(last)
         // Forget the state of requests that left.
         setStates((prev) => {
             const kept = Object.fromEntries(
@@ -254,7 +260,15 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         // `stateOf` reads `states`, which is a dependency.
     }, [ordered, states, front?.key, arrival, answer, patch, ownsKeys])
 
-    if (ordered.length === 0) return null
+    const shownNow =
+        front && stateOf(front.key).phase === "open"
+            ? {entry: front, slot: slots.get(front.key)!}
+            : null
+    useEffect(() => {
+        shownBefore.current = shownNow
+    })
+
+    if (ordered.length === 0 && !leaving) return null
 
     const behind = waiting.filter((entry) => entry.key !== front?.key)
     const edges = phone ? behind.slice(0, PHONE_EDGES) : behind
@@ -264,7 +278,20 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         <TooltipProvider>
             <div className="relative shrink-0" data-dock-stack>
                 {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
-                {front && edges.length > 0 ? (
+                {leaving ? (
+                    <div
+                        inert
+                        className="ag-dock-fold"
+                        onAnimationEnd={(event) => {
+                            if (event.target === event.currentTarget) setLeaving(null)
+                        }}
+                    >
+                        <DockSlotContext.Provider value={{...leaving.slot, front: false}}>
+                            {leaving.entry.render()}
+                        </DockSlotContext.Provider>
+                    </div>
+                ) : null}
+                {front && edges.length > 0 && !leaving ? (
                     <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
                         {edges.map((entry, index) => {
                             const depth = index + 1
@@ -337,7 +364,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         <div
                             key={entry.key}
                             ref={isFront ? frontRef : undefined}
-                            hidden={!isFront}
+                            hidden={!isFront || leaving !== null}
                             inert={!isFront || state.phase !== "open"}
                             className={cn(
                                 isFront && state.phase === "folding" && "ag-dock-fold",

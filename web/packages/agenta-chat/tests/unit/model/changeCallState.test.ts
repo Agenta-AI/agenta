@@ -43,6 +43,10 @@ describe("changeCallState", () => {
         })
     })
 
+    it("shows no saving row for an answer whose verdict is not recorded", () => {
+        expect(changeCallState({partState: "approval-responded"})).toEqual({kind: "pending"})
+    })
+
     it("reads a denial from the state or the answer", () => {
         expect(changeCallState({partState: "output-denied"})).toEqual({kind: "denied"})
         expect(changeCallState({partState: "approval-responded", approved: false})).toEqual({
@@ -147,6 +151,8 @@ describe("answeredChangeCalls", () => {
         const waiting = [part("c1", {state: "approval-responded"})]
         expect(answeredChangeCalls(waiting).map((call) => call.state.kind)).toEqual(["waiting"])
         expect(answeredChangeCalls(waiting, {finished: true})).toEqual([])
+        const unknown = part("c2", {state: "approval-responded", approval: {id: "perm-c2"}})
+        expect(answeredChangeCalls([unknown])).toEqual([])
     })
 
     it("leaves out calls that wait, calls that never asked, and other tools", () => {
