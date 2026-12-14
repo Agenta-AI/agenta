@@ -44,7 +44,7 @@ describe("the composer placeholder", () => {
 
     it("still points at a parked question", async () => {
         expect(await placeholder({agentName: "Support triage", waitingOnUser: true})).toBe(
-            "Answer above, or type a message instead",
+            "Or send a message",
         )
     })
 
@@ -54,7 +54,7 @@ describe("the composer placeholder", () => {
 
     it("points at a parked question over a host's own placeholder (Builder)", async () => {
         expect(await placeholder({placeholder: "Ask the builder…", waitingOnUser: true})).toBe(
-            "Answer above, or type a message instead",
+            "Or send a message",
         )
     })
 })
