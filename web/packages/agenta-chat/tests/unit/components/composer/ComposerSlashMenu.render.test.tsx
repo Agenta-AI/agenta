@@ -109,6 +109,8 @@ describe("the / list", () => {
             await press(field, "Escape")
             const motion = document.querySelector('.ag-overlay-motion[data-state="closed"]')
             expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
+            // The fold keeps its last frame, so the list does not flash back before it leaves.
+            expect(motion?.className).toContain("[animation-fill-mode:forwards]")
             await act(async () => fireEvent.animationEnd(motion as Element))
             expect(document.querySelector('[role="listbox"]')).toBeNull()
         } finally {
