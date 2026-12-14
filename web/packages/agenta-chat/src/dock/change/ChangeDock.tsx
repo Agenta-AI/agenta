@@ -30,6 +30,12 @@ interface ChangeGroup {
 }
 
 /** The two versions a conflict line names. */
+/** The top part a change touches, as a title word: "Instructions" reads "instructions", "MCP servers" stays. */
+const partName = (block: ChangeBlock) => {
+    const name = block.path[0] ?? block.title
+    return /^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name
+}
+
 const versionValues = (group: ChangeGroup) => ({
     latest: group.versions.latestVersion ?? "",
     base: group.versions.baseVersion ?? "",
@@ -40,7 +46,7 @@ const isConflict = ({baseVersion, latestVersion}: ChangeVersions) =>
 
 /**
  * Builder agent changes (`edit_agent_config`, `create_agent`, `commit_revision`): the agent's
- * name, a plain title ("Save 3 changes to Support triage") and the changes as rows that open in
+ * name, a plain title ("Change the instructions") and the changes as rows that open in
  * place. Several calls group by agent. A change that can no longer save closes on its own and
  * tells the builder why.
  */
@@ -147,7 +153,7 @@ export const ChangeDock = ({
                   ? t("chat.approvalDock.createAgent")
                   : removes
                     ? t(removesTools ? "chat.approvalDock.removeTool" : "chat.approvalDock.remove")
-                    : t("chat.approvalDock.saveChanges", {count: changeCount(saving)}),
+                    : t("chat.approvalDock.save"),
               role: "primary",
               variant: removes ? "danger" : composerHasDraft ? "outline" : "primary",
               onPress: () => void answer(true),
@@ -160,14 +166,31 @@ export const ChangeDock = ({
         ended?.tag ?? "",
     )
 
+    // The header names the agent, so the title names only the parts, unless a child session asks.
+    const parts = [...new Set(groups.flatMap((group) => group.blocks.map(partName)))]
+    const agent = agents[0]
     const title = created
         ? t("chat.approvalDock.createTitle", {agent: created})
         : agents.length > 1
-          ? t("chat.approvalDock.changesToAgents", {
-                changes: t("chat.approvalDock.changesCount", {count: changeCount(groups)}),
-                count: agents.length,
-            })
-          : t("chat.approvalDock.saveChangesTo", {count: changeCount(groups), agent: agents[0]})
+          ? t("chat.approvalDock.changeAgents", {count: agents.length})
+          : parts.length === 0
+            ? t("chat.approvalDock.changeAgent", {agent})
+            : parts.length === 1
+              ? t(asker ? "chat.approvalDock.changePartOf" : "chat.approvalDock.changePart", {
+                    part: parts[0],
+                    agent,
+                })
+              : parts.length === 2
+                ? t(
+                      asker
+                          ? "chat.approvalDock.changeTwoPartsOf"
+                          : "chat.approvalDock.changeTwoParts",
+                      {first: parts[0], second: parts[1], agent},
+                  )
+                : t(asker ? "chat.approvalDock.changePartsOf" : "chat.approvalDock.changeParts", {
+                      count: parts.length,
+                      agent,
+                  })
 
     const visibility = (first.approval.input as {visibility?: unknown} | undefined)?.visibility
     const hint = t(
@@ -176,6 +199,7 @@ export const ChangeDock = ({
             : agents.length > 1
               ? "chat.approvalDock.appliesAgents"
               : "chat.approvalDock.appliesAgent",
+        {count: changeCount(groups)},
     )
     const hintLine = (
         <p className="m-0 text-meta text-muted-foreground" data-testid="change-hint">

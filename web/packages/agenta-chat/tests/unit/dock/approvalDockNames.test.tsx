@@ -104,7 +104,7 @@ describe("an agent change", () => {
                 input: {agent: SLUG, operations: [{op: "set", path: "/llm/model", value: "b"}]},
             },
         ])
-        expect(await screen.findByText("Save 1 change to Email writer")).toBeTruthy()
+        expect(await screen.findByRole("heading", {name: "Email writer"})).toBeTruthy()
         expect(document.body.textContent).not.toContain(SLUG)
     })
 })

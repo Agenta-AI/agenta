@@ -308,21 +308,33 @@ describe("docks that close on their own", () => {
 })
 
 describe("agent changes", () => {
-    it("names the agent and the change count, and saves with Don't save as the dismiss", () => {
+    it("names the part under the agent's header, says who gets it, and saves with Save", () => {
         const {respond} = setup({approvals: [change("c1")]})
-        expect(screen.getByText("Save 1 change to Support triage")).toBeTruthy()
+        expect(screen.getByRole("heading", {name: "Support triage"})).toBeTruthy()
+        expect(screen.getByText("Change the model")).toBeTruthy()
         expect(screen.getByTestId("change-hint").textContent).toBe(
-            "Applies to every new chat with this agent, for everyone in the project.",
+            "New chats with this agent use this change. Everyone in the project gets it.",
         )
-        fireEvent.click(button("Save 1 change")!)
+        fireEvent.click(button("Save")!)
         expect(respond).toHaveBeenCalledWith("c1", true)
     })
 
-    it("names several agents' changes in one dock and approves them together", () => {
+    it("names a part once when several changes touch it, and approves them together", () => {
         const {respondAll} = setup({approvals: [change("c1"), change("c2")]})
-        expect(screen.getByText("Save 2 changes to Support triage")).toBeTruthy()
-        fireEvent.click(button("Save 2 changes")!)
+        expect(screen.getByText("Change the model")).toBeTruthy()
+        expect(screen.getByTestId("change-hint").textContent).toBe(
+            "New chats with this agent use these changes. Everyone in the project gets them.",
+        )
+        fireEvent.click(button("Save")!)
         expect(respondAll).toHaveBeenCalledWith(["c1", "c2"], true)
+    })
+
+    it("keeps the agent in the title when the header names the asking session", () => {
+        setup({
+            approvals: [change("c1")],
+            asker: {sessionName: "Weekly report", ownerName: "Dana", openSession: vi.fn()},
+        })
+        expect(screen.getByText("Change the model of Support triage")).toBeTruthy()
     })
 })
 
