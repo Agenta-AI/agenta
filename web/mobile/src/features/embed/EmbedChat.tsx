@@ -10,6 +10,8 @@ import {
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 
+import {getApiUrl} from "@/lib/env"
+
 import {createEmbedClient} from "./embedClient"
 import {EmbedComposer} from "./EmbedComposer"
 import type {EmbedAppearance} from "./embedConfig"
@@ -22,8 +24,6 @@ import {EmbedNotice} from "./states/EmbedNotice"
 import {EmbedUnavailable} from "./states/EmbedUnavailable"
 import {useEmbedConversation} from "./useEmbedConversation"
 import type {HostDetails} from "./useEmbedVisitor"
-
-import {getApiUrl} from "@/lib/env"
 
 /** One visitor's chat: header, the open conversation or the list, approvals and the composer. */
 export const EmbedChat = ({

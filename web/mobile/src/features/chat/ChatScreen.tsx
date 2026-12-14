@@ -23,6 +23,10 @@ import {projectIdAtom} from "@agenta/shared/state"
 import {Badge} from "@agenta/ui/ui"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
+import {ContentRail} from "@/components/ContentRail"
+import {ContentRailCapContext} from "@/components/contentRailCap"
+import {ScreenScaffold} from "@/components/ScreenScaffold"
+
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {pendingTasksAtom} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
@@ -55,10 +59,6 @@ import {useSessionWatch} from "./useSessionWatch"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
 import {viewFormDirtyAtom} from "./viewFormDirty"
 import {watchAwarePollMs} from "./watchRelay"
-
-import {ContentRail} from "@/components/ContentRail"
-import {ContentRailCapContext} from "@/components/contentRailCap"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 /**
  * The chat screen router — mount it with `key={sessionId}` so per-session state resets.
