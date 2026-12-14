@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "无法确认谁可以回答。",
     "activity": "正在另一个窗口中登录",
     "addKey": "添加 {{name}} 密钥",
     "added": "已添加",
@@ -9,7 +8,6 @@
     "bodyShared": "此 Agent 与项目共享，因此项目级连接对所有运行它的人都有效。",
     "cancel": "取消",
     "cancelled": "{{name}} 连接完成前，登录窗口已关闭。",
-    "checkingAccess": "正在检查谁可以回答",
     "connectApp": "连接 {{name}}",
     "connected": "已连接",
     "dismissFailed": "无法忽略这个连接请求。",

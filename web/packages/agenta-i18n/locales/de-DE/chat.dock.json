@@ -1,4 +1,6 @@
 {
+    "accessChecking": "Es wird geprüft, wer antworten kann",
+    "accessUnknown": "Es konnte nicht geprüft werden, wer antworten kann.",
     "answerFailed": "Ihre Antwort wurde nicht übermittelt, daher wartet der Agent weiter. Versuchen Sie es erneut.",
     "bringForward": "Nach vorne holen: {{name}} · {{status}}",
     "more": "Weitere Optionen",
@@ -10,5 +12,6 @@
     "statusSecret": "Geheimnis nötig",
     "statusSession": "Aus einer anderen Sitzung",
     "statusSignIn": "Anmeldung nötig",
+    "tryAgain": "Erneut versuchen",
     "untitledSession": "Unbenannte Sitzung"
 }

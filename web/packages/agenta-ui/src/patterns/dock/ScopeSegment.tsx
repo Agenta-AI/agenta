@@ -1,8 +1,10 @@
-import {useT} from "@agenta/i18n"
+import {createT, useT} from "@agenta/i18n"
 import dockCatalog from "@agenta/i18n/catalogs/ui.dock"
 import {FolderSimple, User} from "@phosphor-icons/react"
 
 import {IconSegment} from "./IconSegment"
+
+const tNow = createT(dockCatalog)
 
 /** Who can use a new secret or connection: the person alone, or everyone in the project. */
 export type DockScope = "user" | "project"
@@ -45,3 +47,11 @@ export const ScopeSegment = ({
         />
     )
 }
+
+/** The Only you and Project items of a phone sheet; call it in a render that uses `useT`. */
+export const scopeSheetItems = (value: DockScope, onChange: (scope: DockScope) => void) =>
+    (["user", "project"] as const).map((scope) => ({
+        label: scope === "user" ? tNow("ui.dock.scopeUser") : tNow("ui.dock.scopeProject"),
+        checked: value === scope,
+        onSelect: () => onChange(scope),
+    }))

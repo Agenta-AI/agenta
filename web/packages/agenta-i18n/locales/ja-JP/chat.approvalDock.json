@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "回答できるか確認できませんでした。",
     "alwaysAllowMany_other": "これら {{count}} 件のツールを常に許可",
     "alwaysAllowSaved": "「常に許可」はすでに保存されています。",
     "answeredElsewhere": "別の場所で回答済み",
@@ -15,7 +14,6 @@
     "cancelled": "キャンセルしました",
     "changesToAgents": "{{count}} 件のエージェントへの{{changes}}",
     "changesCount_other": "{{count}} 件の変更",
-    "checking": "回答できる人を確認中",
     "conflictLine": "ビルダーが v{{base}} を読み取った後に、別の人が v{{latest}} を保存したため、この変更は保存できません。ビルダーがエージェントを再度読み取ります。閉じています。",
     "conflictReason": "保存されませんでした。v{{base}} を読み取った後に、別の人がエージェントの v{{latest}} を保存しました。エージェントを再度読み取り、もう一度変更を提案してください。",
     "createAgent": "エージェントを作成",
@@ -50,7 +48,6 @@
     "seeDetails_other": "変更内容を見る（{{count}}）",
     "showFull_other": "変更の全体を表示（{{count}} 行）",
     "thisAgent": "このエージェント",
-    "tryAgain": "もう一度試す",
     "unchangedLines_other": "⋯ 変更のない {{count}} 行",
     "untitled": "このセッションは、名前のないステップで待機しています。セッションを開いて内容を確認してください。"
 }

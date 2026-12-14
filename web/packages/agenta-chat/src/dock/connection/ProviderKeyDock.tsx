@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, type ReactNode} from "react"
+import {useCallback, useEffect, useRef} from "react"
 
 import {mcpReconnectTarget} from "@agenta/entities/mcpEndpoint"
 import {providerConnectionsAtom} from "@agenta/entities/secret"
@@ -17,8 +17,9 @@ import {useAtomValue} from "jotai"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
+import {useAccessFooter} from "../access"
 import {DockShell, type DockAction} from "../DockShell"
-import {useDockSlot} from "../slot"
+import {useDockSlot, useSettleAnswer} from "../slot"
 import type {DockAccess} from "../types"
 
 import {TargetMark, targetName} from "./marks"
@@ -51,22 +52,20 @@ const ProviderKeyDockBody = ({
 
     // The flow answers once; a failed answer keeps its output so Try again sends it again.
     const lastOutput = useRef<Record<string, unknown> | null>(null)
+    const answer = useSettleAnswer(meta, settle)
     const send = useCallback(
         (output: Record<string, unknown>) =>
-            slot.answer(
-                () => settle({toolName: meta.toolName, toolCallId: meta.toolCallId, output}),
-                {
-                    outcome:
-                        output.connected === true
-                            ? t(llm ? "chat.connectionDock.added" : "chat.connectionDock.connected")
-                            : t(
-                                  llm
-                                      ? "chat.connectionDock.notAdded"
-                                      : "chat.connectionDock.notConnected",
-                              ),
-                },
-            ),
-        [slot, settle, meta.toolName, meta.toolCallId, t, llm],
+            answer(output, {
+                outcome:
+                    output.connected === true
+                        ? t(llm ? "chat.connectionDock.added" : "chat.connectionDock.connected")
+                        : t(
+                              llm
+                                  ? "chat.connectionDock.notAdded"
+                                  : "chat.connectionDock.notConnected",
+                          ),
+            }),
+        [answer, t, llm],
     )
     const answerFlow = useCallback<SettleClientTool>(
         (args) => {
@@ -106,29 +105,6 @@ const ProviderKeyDockBody = ({
         onPress: flow.decline,
     }
 
-    if (access.kind === "read-only" || !canAddKeys) {
-        return (
-            <DockShell
-                {...header}
-                lock={
-                    access.kind === "read-only"
-                        ? {line: access.line}
-                        : {
-                              line: t(
-                                  llm
-                                      ? "chat.connectionDock.keyLocked"
-                                      : "chat.connectionDock.locked",
-                                  {name},
-                              ),
-                              action: skipAction,
-                          }
-                }
-            >
-                {body}
-            </DockShell>
-        )
-    }
-
     const failedOutput = slot.failure ? lastOutput.current : null
     const primary: DockAction = failedOutput
         ? {
@@ -144,22 +120,29 @@ const ProviderKeyDockBody = ({
               onPress: flow.runConnect,
           }
 
-    let footerStart: ReactNode = null
-    let actions: DockAction[] = failedOutput ? [primary] : [skipAction, primary]
-    if (access.kind === "checking") {
-        footerStart = (
-            <>
-                <Spinner size="small" />
-                {t("chat.connectionDock.checkingAccess")}
-            </>
+    const footer = useAccessFooter(access, failedOutput ? [primary] : [skipAction, primary])
+
+    if (footer.lock || !canAddKeys) {
+        return (
+            <DockShell
+                {...header}
+                lock={
+                    footer.lock ?? {
+                        line: t(
+                            llm ? "chat.connectionDock.keyLocked" : "chat.connectionDock.locked",
+                            {name},
+                        ),
+                        action: skipAction,
+                    }
+                }
+            >
+                {body}
+            </DockShell>
         )
-        actions = actions.map((action) => ({...action, disabled: true}))
-    } else if (access.kind === "unknown") {
-        footerStart = t("chat.connectionDock.accessUnknown")
-        actions = [
-            {label: t("chat.connectionDock.tryAgain"), role: "primary", onPress: access.retry},
-        ]
-    } else if (connecting) {
+    }
+
+    let {footerStart, actions = []} = footer
+    if (footer.canAnswer && connecting) {
         footerStart = (
             <>
                 <Spinner size="small" />

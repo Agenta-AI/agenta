@@ -6,6 +6,7 @@ import {
     buildAcceptResult,
     buildDeclineResult,
     buildElicitationSteps,
+    isField,
     isOnScreen,
     isOverlayOpen,
     isStepAnswered,
@@ -16,7 +17,7 @@ import {
 import {IconSegment, useDockPhone} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
-import {Button, Kbd, Spinner, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
+import {Button, Kbd, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
 import {CaretLeft, Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
@@ -31,9 +32,10 @@ import {
 import {useElicitationLayout, type ElicitationLayout} from "../../hooks/useElicitationLayout"
 import {useElicitationStepper} from "../../hooks/useElicitationStepper"
 import type {ClientToolMeta} from "../../skin"
+import {useAccessFooter} from "../access"
 import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
 import {useDockFeatures} from "../features"
-import {useDockSlot} from "../slot"
+import {useDockSlot, useSelfClose} from "../slot"
 import type {DockAccess} from "../types"
 
 import {AllQuestions} from "./AllQuestions"
@@ -55,19 +57,12 @@ export interface QuestionDockProps {
     mark?: ReactNode
 }
 
-/** How long a dock that can no longer be answered shows its reason. */
-const ENDED_MS = 2000
-
 const payloadOf = (input: unknown): ElicitationRequestPayload => {
     const parsed = parseElicitationPayload(input)
     // `useElicitationDock` lists only renderable requests.
     if (!parsed.ok) throw new Error(`QuestionDock got a request it cannot show: ${parsed.reason}`)
     return parsed.payload
 }
-
-const isField = (target: EventTarget | null): boolean =>
-    target instanceof HTMLElement &&
-    (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
 
 type AnswerOutput = Record<string, unknown>
 
@@ -90,7 +85,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const form = useMemo(() => buildElicitationSteps(payload), [payload])
     const lost = meta.settled
     const canAnswer = access.kind === "can-answer" && !lost
-    const disabled = !canAnswer || slot.busy
+    const disabled = !canAnswer
 
     // The slot's answer reads the latest stepper through this ref (the stepper needs `answer`).
     const discardRef = useRef<() => void>(() => undefined)
@@ -158,17 +153,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     )
 
     // Answered in another window: say so, then close.
-    const answerRef = useRef(slot.answer)
-    answerRef.current = slot.answer
     const endedTag = t("chat.elicitation.answeredElsewhere")
-    useEffect(() => {
-        if (!lost) return
-        const timer = setTimeout(
-            () => void answerRef.current(() => true, {outcome: endedTag}),
-            ENDED_MS,
-        )
-        return () => clearTimeout(timer)
-    }, [lost, endedTag])
+    useSelfClose(lost, () => true, endedTag)
 
     const switchLayout = (next: ElicitationLayout) => {
         stepper.clearErrors()
@@ -453,15 +439,10 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             <ShortcutKeys id="dock.primary" /> {t("chat.elicitation.keySend")}
         </span>
     ) : null
+    const footer = useAccessFooter(access, actions)
     const footerStart =
-        access.kind === "checking" ? (
-            <>
-                <Spinner size="small" />
-                {t("chat.elicitation.accessChecking")}
-            </>
-        ) : access.kind === "unknown" ? (
-            t("chat.elicitation.accessUnknown")
-        ) : problemCount > 0 ? (
+        footer.footerStart ??
+        (problemCount > 0 ? (
             <span className="text-destructive">
                 {t("chat.elicitation.problems", {count: problemCount})}
             </span>
@@ -470,13 +451,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 {back}
                 {hint}
             </>
-        ) : null
-    const footerActions: DockAction[] =
-        access.kind === "unknown"
-            ? [{label: t("chat.elicitation.tryAgain"), variant: "outline", onPress: access.retry}]
-            : access.kind === "checking"
-              ? actions.map((action) => ({...action, disabled: true}))
-              : actions
+        ) : null)
 
     // --- body ---
     const error = !allAtOnce && stepper.error ? problemText(stepper.error) : null
@@ -568,14 +543,14 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             bodyKey={stepKey}
             bodyMotion={stepCount ? stepper.motion : null}
             footerStart={footerStart}
-            actions={footerActions}
+            actions={footer.actions}
             keys={headerSkip ? {primary, dismiss: decline} : {primary}}
             ended={
                 lost
                     ? {tag: endedTag, line: t("chat.elicitation.answeredElsewhereLine")}
                     : undefined
             }
-            lock={access.kind === "read-only" ? {line: access.line} : undefined}
+            lock={footer.lock}
         >
             <div ref={bodyRef} className="flex flex-col gap-2">
                 {body}

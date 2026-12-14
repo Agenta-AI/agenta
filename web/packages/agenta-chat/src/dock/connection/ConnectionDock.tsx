@@ -3,12 +3,12 @@ import {useCallback, useEffect, useRef, useState, type ReactNode} from "react"
 import {useConnectFlow} from "@agenta/entity-ui/clientTools"
 import {richText, useT} from "@agenta/i18n"
 import connectionDockCatalog from "@agenta/i18n/catalogs/chat.connectionDock"
-import scopeCatalog from "@agenta/i18n/catalogs/ui.dock"
 import {declinedConnectOutput} from "@agenta/shared/clientTools"
 import {
     DockBanner,
     ScopeSegment,
     defaultDockScope,
+    scopeSheetItems,
     useDockPhone,
     type DockScope,
 } from "@agenta/ui/dock"
@@ -16,15 +16,13 @@ import {Spinner} from "@agenta/ui/ui"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
-import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
+import {useAccessFooter} from "../access"
+import {DockShell, type DockAction} from "../DockShell"
 import {useDockFeatures} from "../features"
-import {useDockSlot} from "../slot"
+import {useDockSlot, useSelfClose, useSettleAnswer} from "../slot"
 import type {DockAccess} from "../types"
 
 import {AppMark} from "./marks"
-
-/** How long a dock that can no longer succeed shows its reason before it answers itself. */
-const ENDED_CLOSE_MS = 2000
 
 export interface ConnectionDockProps {
     meta: ClientToolMeta
@@ -51,7 +49,6 @@ export const ConnectionDock = ({
     access,
 }: ConnectionDockProps) => {
     const t = useT(connectionDockCatalog)
-    const tScope = useT(scopeCatalog)
     const slot = useDockSlot()
     const phone = useDockPhone()
     const features = useDockFeatures()
@@ -60,23 +57,19 @@ export const ConnectionDock = ({
     const flow = useConnectFlow(meta, scope)
     const {integration, slug, label: name, logo, phase, problem, modeResolving} = flow
 
-    const answer = useCallback(
-        (output: Record<string, unknown>, outcome: string) =>
-            slot.answer(
-                () => settle({toolName: meta.toolName, toolCallId: meta.toolCallId, output}),
-                {outcome},
-            ),
-        [slot, settle, meta.toolName, meta.toolCallId],
-    )
+    const answer = useSettleAnswer(meta, settle)
     const answerConnected = useCallback(
-        () => answer({connected: true, integration, slug}, t("chat.connectionDock.connected")),
+        () =>
+            answer(
+                {connected: true, integration, slug},
+                {outcome: t("chat.connectionDock.connected")},
+            ),
         [answer, integration, slug, t],
     )
     const skip = () =>
-        answer(
-            declinedConnectOutput(meta.input) as Record<string, unknown>,
-            t("chat.connectionDock.notConnected"),
-        )
+        answer(declinedConnectOutput(meta.input) as Record<string, unknown>, {
+            outcome: t("chat.connectionDock.notConnected"),
+        })
 
     // A connection that lands closes the dock; a failed answer brings it back with Try again.
     const answered = useRef(false)
@@ -88,13 +81,16 @@ export const ConnectionDock = ({
 
     // Connected somewhere else: say so, then answer for the user.
     const lost = flow.connectedElsewhere
-    const latestAnswer = useRef(answerConnected)
-    latestAnswer.current = answerConnected
-    useEffect(() => {
-        if (!lost) return
-        const timer = setTimeout(() => void latestAnswer.current(), ENDED_CLOSE_MS)
-        return () => clearTimeout(timer)
-    }, [lost])
+    useSelfClose(
+        lost,
+        () =>
+            settle({
+                toolName: meta.toolName,
+                toolCallId: meta.toolCallId,
+                output: {connected: true, integration, slug},
+            }),
+        t("chat.connectionDock.connected"),
+    )
 
     const connecting = phase === "connecting"
     useEffect(() => {
@@ -115,6 +111,28 @@ export const ConnectionDock = ({
         title: name,
         meta: metaLine || undefined,
     }
+
+    const skipAction: DockAction = {
+        label: t("chat.connectionDock.skip"),
+        role: "dismiss",
+        variant: "ghost",
+        onPress: () => void skip(),
+    }
+
+    // An answer that did not land: Try again sends the same answer when the app is connected.
+    const retryAnswer = phase === "connected" && Boolean(slot.failure)
+    const primary: DockAction = {
+        label:
+            problem?.kind === "failed" || retryAnswer
+                ? t("chat.connectionDock.tryAgain")
+                : t("chat.connectionDock.connectApp", {name}),
+        role: "primary",
+        disabled: modeResolving,
+        icon: modeResolving ? <Spinner size="small" /> : undefined,
+        onPress: () => void (retryAnswer ? answerConnected() : flow.runConnect()),
+    }
+
+    const footer = useAccessFooter(access, [skipAction, primary])
 
     if (lost) {
         return (
@@ -140,21 +158,15 @@ export const ConnectionDock = ({
         </p>
     )
 
-    const skipAction: DockAction = {
-        label: t("chat.connectionDock.skip"),
-        role: "dismiss",
-        variant: "ghost",
-        onPress: () => void skip(),
-    }
-
-    if (access.kind === "read-only" || !canConnect) {
+    if (footer.lock || !canConnect) {
         return (
             <DockShell
                 {...header}
                 lock={
-                    access.kind === "read-only"
-                        ? {line: access.line}
-                        : {line: t("chat.connectionDock.locked", {name}), action: skipAction}
+                    footer.lock ?? {
+                        line: t("chat.connectionDock.locked", {name}),
+                        action: skipAction,
+                    }
                 }
             >
                 {body}
@@ -162,35 +174,8 @@ export const ConnectionDock = ({
         )
     }
 
-    // An answer that did not land: Try again sends the same answer when the app is connected.
-    const retryAnswer = phase === "connected" && Boolean(slot.failure)
-    const primary: DockAction = {
-        label:
-            problem?.kind === "failed" || retryAnswer
-                ? t("chat.connectionDock.tryAgain")
-                : t("chat.connectionDock.connectApp", {name}),
-        role: "primary",
-        disabled: modeResolving,
-        icon: modeResolving ? <Spinner size="small" /> : undefined,
-        onPress: () => void (retryAnswer ? answerConnected() : flow.runConnect()),
-    }
-
-    let footerStart: ReactNode = null
-    let actions: DockAction[] = [skipAction, primary]
-    if (access.kind === "checking") {
-        footerStart = (
-            <>
-                <Spinner size="small" />
-                {t("chat.connectionDock.checkingAccess")}
-            </>
-        )
-        actions = actions.map((action) => ({...action, disabled: true}))
-    } else if (access.kind === "unknown") {
-        footerStart = t("chat.connectionDock.accessUnknown")
-        actions = [
-            {label: t("chat.connectionDock.tryAgain"), role: "primary", onPress: access.retry},
-        ]
-    } else if (connecting) {
+    let {footerStart, actions = []} = footer
+    if (footer.canAnswer && connecting) {
         footerStart = (
             <>
                 <Spinner size="small" />
@@ -225,17 +210,7 @@ export const ConnectionDock = ({
             )
     }
 
-    const scopeOptions: {value: DockScope; label: string}[] = [
-        {value: "user", label: tScope("ui.dock.scopeUser")},
-        {value: "project", label: tScope("ui.dock.scopeProject")},
-    ]
-    const sheet: DockSheetItem[] | undefined = showScope
-        ? scopeOptions.map((option) => ({
-              label: option.label,
-              checked: scope === option.value,
-              onSelect: () => setScope(option.value),
-          }))
-        : undefined
+    const sheet = showScope ? scopeSheetItems(scope, setScope) : undefined
 
     return (
         <DockShell

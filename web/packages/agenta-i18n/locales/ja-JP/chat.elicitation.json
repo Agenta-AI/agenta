@@ -1,6 +1,4 @@
 {
-    "accessChecking": "回答できる人を確認中",
-    "accessUnknown": "回答できる人を確認できませんでした。",
     "addOne": "追加",
     "answered": "回答済み",
     "answeredCount": "{{count}} 件回答済み",

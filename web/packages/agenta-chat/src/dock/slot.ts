@@ -1,4 +1,7 @@
-import {createContext, useContext} from "react"
+import {createContext, useCallback, useContext, useEffect, useRef} from "react"
+
+import type {ClientToolOutputHandler} from "../clientTools/ClientToolPart"
+import type {ClientToolMeta} from "../skin"
 
 /** How the dock in front got there: it opened, an edge brought it forward, or it did not move. */
 export type DockArrival = "open" | "swap" | "none"
@@ -11,11 +14,6 @@ export interface DockAnswerOptions {
     outcome: string
     /** The banner the dock comes back with when the call fails. Defaults to the error's message. */
     failureText?: string
-    /**
-     * Fallback only: keep the dock open with the pressed control busy, for a caller that cannot
-     * close it at once. Every answer closes the dock at once by default.
-     */
-    busy?: boolean
 }
 
 /** What the stack gives each dock: where it stands, and the one way to answer it. */
@@ -26,8 +24,6 @@ export interface DockSlot {
     /** The dock in front: it alone takes keys and shows key tooltips. */
     front: boolean
     arrival: DockArrival
-    /** A busy fallback answer is in flight. */
-    busy: boolean
     /** The last answer failed; the dock came back with this banner. */
     failure: string | null
     /**
@@ -51,4 +47,38 @@ export const useDockSlot = (): DockSlot => {
     const slot = useContext(DockSlotContext)
     if (!slot) throw new Error("A dock renders inside a DockStack")
     return slot
+}
+
+/** Answers the dock with a settle of its tool call: `(output, options)` sends that output. */
+export const useSettleAnswer = (
+    meta: Pick<ClientToolMeta, "toolName" | "toolCallId">,
+    settle: ClientToolOutputHandler,
+) => {
+    const slot = useDockSlot()
+    const {toolName, toolCallId} = meta
+    return useCallback(
+        (output: Record<string, unknown>, options: DockAnswerOptions) =>
+            slot.answer(() => settle({toolName, toolCallId, output}), options),
+        [slot, settle, toolName, toolCallId],
+    )
+}
+
+/** The time a dock that closes on its own keeps its reason on screen. */
+export const SELF_CLOSE_MS = 2000
+
+/** A dock that can no longer succeed answers itself once, `SELF_CLOSE_MS` after it ends. */
+export const useSelfClose = (ended: boolean, run: () => unknown, outcome: string) => {
+    const slot = useDockSlot()
+    const fired = useRef(false)
+    const latest = useRef({slot, run, outcome})
+    latest.current = {slot, run, outcome}
+    useEffect(() => {
+        if (!ended || fired.current) return
+        const timer = setTimeout(() => {
+            fired.current = true
+            const {slot: now, run: answer, outcome: said} = latest.current
+            void now.answer(answer, {outcome: said})
+        }, SELF_CLOSE_MS)
+        return () => clearTimeout(timer)
+    }, [ended])
 }

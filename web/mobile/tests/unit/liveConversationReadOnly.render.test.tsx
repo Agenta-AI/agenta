@@ -109,9 +109,7 @@ vi.mock("@agenta/chat/components", () => ({
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
-    ConnectionDock: () => <div data-testid="connection-dock" />,
     ConnectionPeek: () => null,
-    ElicitationDock: () => <div data-testid="elicitation-dock" />,
     QueuedMessagesDock: ({
         onRemove,
         onSendNow,
@@ -122,24 +120,6 @@ vi.mock("@agenta/chat/components", () => ({
         <div data-testid="queued-dock">
             <button data-testid="queued-send" onClick={() => onSendNow?.("q1")} />
             <button data-testid="queued-remove" onClick={() => onRemove("q1")} />
-        </div>
-    ),
-    // A card that answers whatever it is told to: the guard must not depend on it hiding buttons.
-    ApprovalCard: ({
-        readOnly,
-        onRespond,
-        onApproveAll,
-    }: {
-        readOnly?: boolean
-        onRespond: (input: {approvalId: string; approved: boolean}) => void
-        onApproveAll: () => void
-    }) => (
-        <div data-testid="approval-card" data-read-only={readOnly ? "true" : "false"}>
-            <button
-                data-testid="approve"
-                onClick={() => onRespond({approvalId: "gate-1", approved: true})}
-            />
-            <button data-testid="approve-all" onClick={() => onApproveAll()} />
         </div>
     ),
 }))
@@ -187,9 +167,6 @@ vi.mock("@agenta/entities/workflow", async () => {
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/needs-setup", () => ({
     modelSetupPlaceholder: () => "Set up the model to send messages",
-}))
-vi.mock("@agenta/entity-ui/clientTools", () => ({
-    SecretRequestDock: () => <div data-testid="secret-dock" />,
 }))
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
 vi.mock("@agenta/ui/app-message", () => ({

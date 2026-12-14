@@ -33,13 +33,12 @@ type Phase = "open" | "folding" | "folded"
 
 interface SlotState {
     phase: Phase
-    busy: boolean
     failure: string | null
     working: boolean
     activity: string | null
 }
 
-const IDLE: SlotState = {phase: "open", busy: false, failure: null, working: false, activity: null}
+const IDLE: SlotState = {phase: "open", failure: null, working: false, activity: null}
 
 const reducedMotion = () =>
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -55,8 +54,6 @@ export interface DockStackProps {
     ownsKeys?: (element: HTMLElement) => boolean
     /** Where focus goes when the last dock closes under it: the composer. */
     focusComposer?: () => void
-    /** Called with the front dock's key as it changes. */
-    onFrontChange?: (key: string | null) => void
 }
 
 const byOrder = (entries: DockEntry[]) =>
@@ -75,7 +72,7 @@ const byOrder = (entries: DockEntry[]) =>
  * themselves with `DockShell`.
  */
 export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function DockStack(
-    {entries, ownsKeys, focusComposer, onFrontChange},
+    {entries, ownsKeys, focusComposer},
     ref,
 ) {
     const t = useT(chatDockCatalog)
@@ -147,9 +144,6 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     }, [fresh])
 
     const frontKeyNow = front?.key ?? null
-    useEffect(() => {
-        onFrontChange?.(frontKeyNow)
-    }, [frontKeyNow, onFrontChange])
 
     const bringForward = useCallback(
         (key: string) => {
@@ -169,25 +163,29 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     useImperativeHandle(ref, () => ({bringForward}), [bringForward])
 
     // ⌥↓ / ⌥↑ cycle the waiting docks, from anywhere in this conversation.
+    const cycle = useRef({waiting, frontKeyNow, ownsKeys, bringForward})
+    cycle.current = {waiting, frontKeyNow, ownsKeys, bringForward}
+    const cycles = waiting.length >= 2
     useEffect(() => {
-        if (waiting.length < 2) return
+        if (!cycles) return
         const onKeyDown = (event: KeyboardEvent) => {
             if (!event.altKey || event.metaKey || event.ctrlKey) return
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
             const root = frontRef.current
             if (!root || event.defaultPrevented || isOverlayOpen() || !isOnScreen(root)) return
-            if (ownsKeys && !ownsKeys(root)) return
+            const now = cycle.current
+            if (now.ownsKeys && !now.ownsKeys(root)) return
             event.preventDefault()
             const at = Math.max(
                 0,
-                waiting.findIndex((entry) => entry.key === frontKeyNow),
+                now.waiting.findIndex((entry) => entry.key === now.frontKeyNow),
             )
             const step = event.key === "ArrowDown" ? 1 : -1
-            bringForward(waiting[(at + step + waiting.length) % waiting.length].key)
+            now.bringForward(now.waiting[(at + step + now.waiting.length) % now.waiting.length].key)
         }
         document.addEventListener("keydown", onKeyDown)
         return () => document.removeEventListener("keydown", onKeyDown)
-    })
+    }, [cycles])
 
     const focusAfterAnswer = useRef(false)
     const answer = useCallback(
@@ -197,17 +195,13 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 focusAfterAnswer.current = Boolean(
                     frontRef.current?.contains(document.activeElement),
                 )
-                if (options.busy) patch(entry.key, {busy: true, failure: null})
-                else
-                    patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
+                patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
                 try {
                     const result = await run()
                     if (result === false) throw new Error(options.failureText ?? "")
                     setAnnouncement(
                         t("chat.dock.outcome", {outcome: options.outcome, name: entry.name}),
                     )
-                    // The fold runs to its end; a busy fallback closes now.
-                    patch(entry.key, options.busy ? {phase: "folded", busy: false} : {busy: false})
                     return true
                 } catch (error) {
                     const message =
@@ -215,7 +209,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         (error instanceof Error && error.message) ||
                         t("chat.dock.answerFailed")
                     focusAfterAnswer.current = false
-                    patch(entry.key, {phase: "open", busy: false, failure: message})
+                    patch(entry.key, {phase: "open", failure: message})
                     setFrontKey(entry.key)
                     setArrival("open")
                     return false
@@ -244,7 +238,6 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 status: entry.status,
                 front: entry.key === front?.key && state.phase === "open",
                 arrival: entry.key === front?.key ? arrival : "none",
-                busy: state.busy,
                 failure: state.failure,
                 answer: answer(entry),
                 setWorking: (working) => {

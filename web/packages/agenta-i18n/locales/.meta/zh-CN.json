@@ -1376,7 +1376,6 @@
         "steerPlaceholder": "77d4156c811a"
     },
     "chat.approvalDock": {
-        "accessUnknown": "96e8e1906553",
         "alwaysAllowMany_other": "4c41c3da93f3",
         "alwaysAllowSaved": "af09e32cfccd",
         "answeredElsewhere": "071c496aa34a",
@@ -1392,7 +1391,6 @@
         "cancelled": "d353a99eb455",
         "changesToAgents": "a691de9c8e58",
         "changesCount_other": "440660f8047c",
-        "checking": "11287dc6be6b",
         "conflictLine": "df1d13444254",
         "conflictReason": "8abc1a8db882",
         "createAgent": "14de4863d7d4",
@@ -1427,7 +1425,6 @@
         "seeDetails_other": "9bc4ae8a0a3a",
         "showFull_other": "9d9877c993bc",
         "thisAgent": "15af7e1b3e46",
-        "tryAgain": "d8b8392e2c54",
         "unchangedLines_other": "f2754fbf9fcc",
         "untitled": "30ca8e74add2"
     },
@@ -1591,7 +1588,6 @@
         "dismiss": "17b6d59b14d1"
     },
     "chat.connectionDock": {
-        "accessUnknown": "eca8add2e74e",
         "activity": "f81848f1bcf6",
         "addKey": "0da6527b9c05",
         "added": "6b02e0d363a4",
@@ -1601,7 +1597,6 @@
         "bodyShared": "3001701ca9b3",
         "cancel": "19766ed6ccb2",
         "cancelled": "d9803fbe0e23",
-        "checkingAccess": "11287dc6be6b",
         "connectApp": "224b947e9fc5",
         "connected": "22965568d22a",
         "dismissFailed": "85655fb65b26",
@@ -1643,11 +1638,12 @@
         "statusSession": "2df9a746be07",
         "statusSignIn": "1077f6b6e64a",
         "untitledSession": "3d9b66fd4938",
-        "bringForward": "16863d9e96e2"
-    },
-    "chat.elicitation": {
+        "bringForward": "16863d9e96e2",
         "accessChecking": "11287dc6be6b",
         "accessUnknown": "eca8add2e74e",
+        "tryAgain": "d8b8392e2c54"
+    },
+    "chat.elicitation": {
         "addOne": "156e294d5dcd",
         "answered": "665590354e71",
         "answeredCount": "a89466a3d274",
@@ -1995,8 +1991,6 @@
         "tagAddedElsewhere": "b542bd5e2deb",
         "outcomeAdded": "6b02e0d363a4",
         "outcomeNotAdded": "2460c620beba",
-        "checkingAccess": "11287dc6be6b",
-        "accessUnknown": "722c65656bcb",
         "sentenceShared": "881039fe49a5"
     },
     "chat.sessionHistoryNotice": {

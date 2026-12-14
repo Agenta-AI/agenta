@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Não foi possível verificar se você pode responder.",
     "alwaysAllowMany_one": "Sempre permitir esta ferramenta",
     "alwaysAllowMany_many": "Sempre permitir estas {{count}} ferramentas",
     "alwaysAllowMany_other": "Sempre permitir estas {{count}} ferramentas",
@@ -23,7 +22,6 @@
     "changesCount_one": "{{count}} alteração",
     "changesCount_many": "{{count}} alterações",
     "changesCount_other": "{{count}} alterações",
-    "checking": "Verificando quem pode responder",
     "conflictLine": "Alguém salvou a v{{latest}} depois que o construtor leu a v{{base}}, então esta alteração não pode ser salva. O construtor lê o agente de novo. Fechando.",
     "conflictReason": "Não salvo: alguém salvou a v{{latest}} do agente depois que você leu a v{{base}}. Leia o agente de novo e proponha a alteração outra vez.",
     "createAgent": "Criar agente",
@@ -66,7 +64,6 @@
     "showFull_many": "Mostrar a alteração completa ({{count}} linhas)",
     "showFull_other": "Mostrar a alteração completa ({{count}} linhas)",
     "thisAgent": "Este agente",
-    "tryAgain": "Tentar de novo",
     "unchangedLines_one": "⋯ {{count}} linha sem alteração",
     "unchangedLines_many": "⋯ {{count}} linhas sem alteração",
     "unchangedLines_other": "⋯ {{count}} linhas sem alteração",

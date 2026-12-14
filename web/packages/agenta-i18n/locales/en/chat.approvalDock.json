@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "Could not check if you can answer.",
     "alwaysAllowMany_one": "Always allow this tool",
     "alwaysAllowMany_other": "Always allow these {{count}} tools",
     "alwaysAllowSaved": "Always allow is already saved.",
@@ -19,7 +18,6 @@
     "changesToAgents": "{{changes}} to {{count}} agents",
     "changesCount_one": "{{count}} change",
     "changesCount_other": "{{count}} changes",
-    "checking": "Checking who can answer",
     "conflictLine": "Someone saved v{{latest}} after the builder read v{{base}}, so this change cannot be saved. The builder reads the agent again. Closing.",
     "conflictReason": "Not saved: someone saved v{{latest}} of the agent after you read v{{base}}. Read the agent again, then propose the change again.",
     "createAgent": "Create agent",
@@ -58,7 +56,6 @@
     "showFull_one": "Show the full change ({{count}} line)",
     "showFull_other": "Show the full change ({{count}} lines)",
     "thisAgent": "This agent",
-    "tryAgain": "Try again",
     "unchangedLines_one": "⋯ {{count}} unchanged line",
     "unchangedLines_other": "⋯ {{count}} unchanged lines",
     "untitled": "This session waits on a step with no name. Open the session to see what it does."

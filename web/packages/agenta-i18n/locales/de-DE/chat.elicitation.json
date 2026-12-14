@@ -1,6 +1,4 @@
 {
-    "accessChecking": "Es wird geprüft, wer antworten kann",
-    "accessUnknown": "Es konnte nicht geprüft werden, wer antworten kann.",
     "addOne": "Eintrag hinzufügen",
     "answered": "Beantwortet",
     "answeredCount": "{{count}} beantwortet",

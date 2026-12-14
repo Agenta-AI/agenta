@@ -23,6 +23,7 @@ export const dockModuleMock = () => ({
         </div>
     ),
     useApprovalDockIdentity: () => ({name: "Tool", mark: null}),
+    useApprovalDockKey: () => "approval",
     AgentMark: () => null,
     SecretMark: () => null,
     ConnectRequestMark: () => null,

@@ -1,4 +1,6 @@
 {
+    "accessChecking": "Checking who can answer",
+    "accessUnknown": "Could not check who can answer.",
     "answerFailed": "Your answer did not go through, so the agent is still waiting. Try again.",
     "bringForward": "Bring forward: {{name}} · {{status}}",
     "more": "More options",
@@ -10,5 +12,6 @@
     "statusSecret": "Needs a secret",
     "statusSession": "From another session",
     "statusSignIn": "Needs sign-in",
+    "tryAgain": "Try again",
     "untitledSession": "Untitled session"
 }

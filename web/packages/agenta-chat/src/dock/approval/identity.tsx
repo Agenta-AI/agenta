@@ -2,6 +2,7 @@ import type {ReactNode} from "react"
 
 import {AgentMark} from "../../components/changeParts"
 import {useChangeVersionsMany} from "../../hooks/useChangeVersions"
+import {changeAgentName} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
 
 import {sharedSource, useSourceIdentity} from "./source"
@@ -22,12 +23,7 @@ export const useApprovalDockIdentity = (
         previews.map((preview) => (preview.header ? undefined : preview.base)),
     )
     const agents = [
-        ...new Set(
-            previews.map(
-                (preview, index) =>
-                    preview.header?.path[0] ?? versions[index].agentName ?? preview.agentName,
-            ),
-        ),
+        ...new Set(previews.map((preview, index) => changeAgentName(preview, versions[index]))),
     ]
     const agent = agents.length === 1 ? agents[0] : undefined
     if (!changes || !agent) return {name: source.name, mark: source.mark}

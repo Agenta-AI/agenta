@@ -82,10 +82,7 @@ vi.mock("@agenta/chat/components", () => ({
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
-    ConnectionDock: () => null,
-    ElicitationDock: () => null,
     QueuedMessagesDock: () => null,
-    ApprovalCard: () => null,
 }))
 vi.mock("@agenta/chat/model", () => ({
     getInteractionAvailability: () => ({approvals: true, parkedDocks: false}),
@@ -125,7 +122,6 @@ vi.mock("@agenta/entities/workflow", async () => {
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/needs-setup", () => ({modelSetupPlaceholder: () => ""}))
-vi.mock("@agenta/entity-ui/clientTools", () => ({SecretRequestDock: () => null}))
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
 vi.mock("@agenta/ui/app-message", () => ({message: {warning: vi.fn()}, modal: {}}))
 vi.mock("@agenta/ui/components/presentational", () => ({

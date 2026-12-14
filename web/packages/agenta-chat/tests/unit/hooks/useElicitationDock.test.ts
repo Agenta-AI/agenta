@@ -46,7 +46,7 @@ describe("what the dock picks up", () => {
         const {result} = setup(turn(toolPart(), renderPart("call_1")))
 
         expect(result.current.open).toBe(true)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
     })
 
     it("resolves the harness-wrapped wire name with no render hint", () => {
@@ -96,7 +96,7 @@ describe("queue", () => {
         )
 
         expect(result.current.queue).toHaveLength(2)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
     })
 
     it("keeps a call answered in another window for a moment, marked settled", () => {
@@ -108,7 +108,7 @@ describe("queue", () => {
             )
             rerender({messages: turn(toolPart({state: "output-available", output: {}}))})
 
-            expect(result.current.front).toMatchObject({toolCallId: "call_1", settled: true})
+            expect(result.current.queue[0]).toMatchObject({toolCallId: "call_1", settled: true})
             act(() => {
                 vi.advanceTimersByTime(3000)
             })
@@ -128,7 +128,7 @@ describe("queue", () => {
             await result.current.settle({toolName: "t", toolCallId: "call_1", output: {}})
         })
         // The stack hides an answered dock; the list keeps it so a failure can bring it back.
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
         expect(result.current.settlingIds.has("call_1")).toBe(true)
 
         rerender({messages: turn(toolPart({state: "output-available", output: {}}))})

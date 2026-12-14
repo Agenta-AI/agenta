@@ -1,5 +1,4 @@
 {
-    "accessUnknown": "No se pudo comprobar quién puede responder.",
     "activity": "Iniciando sesión en otra ventana",
     "addKey": "Añadir clave de {{name}}",
     "added": "Añadida",
@@ -9,7 +8,6 @@
     "bodyShared": "Este agente se comparte con el proyecto, así que una conexión de proyecto sirve para todos los que lo ejecutan.",
     "cancel": "Cancelar",
     "cancelled": "La ventana de inicio de sesión se cerró antes de conectar {{name}}.",
-    "checkingAccess": "Comprobando quién puede responder",
     "connectApp": "Conectar {{name}}",
     "connected": "Conectado",
     "dismissFailed": "No se pudo descartar la solicitud de conexión.",
