@@ -68,6 +68,16 @@ describe("DockStack", () => {
         expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("typed")
     })
 
+    it("folds out the front dock when the host takes it away, as a composer send does", () => {
+        const {rerenderDocks} = renderDocks([entry("Slack")])
+        rerenderDocks([])
+        const slot = slotOf("Slack")
+        expect(slot.className).toContain("ag-dock-fold")
+        expect(slot.hasAttribute("inert")).toBe(true)
+        fireEvent.animationEnd(slot)
+        expect(screen.queryByRole("region", {hidden: true})).toBeNull()
+    })
+
     it("eases every height change over duration-base with ease-out", () => {
         renderDocks([entry("Slack")])
         const clip = screen.getByRole("region", {name: "Needs approval: Slack"}).firstElementChild!

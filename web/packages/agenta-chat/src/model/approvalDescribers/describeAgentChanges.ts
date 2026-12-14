@@ -39,11 +39,12 @@ export const describeEditAgentConfig = (
     _manifest?: unknown,
     _appName?: string,
     changePreview?: unknown,
-    _agentName?: string,
+    agentName?: string,
     driveNames?: Readonly<Record<string, string>>,
 ): ApprovalPreview | null => {
-    const agent = agentCallTarget(input)
-    if (!agent) return null
+    const ref = agentCallTarget(input)
+    if (!ref) return null
+    const agent = agentName ?? ref
     const operations = asRecord(input)?.operations
     const items = describeOperationItems(operations)
     const described = describeConfigChanges(operations, changePreview, {
@@ -57,6 +58,7 @@ export const describeEditAgentConfig = (
         sentence: `Save ${changes(items.length)} to the agent ${agent}. Agenta saves this as a new version of that agent and does not deploy it.`,
         items,
         agentName: agent,
+        agentRef: ref,
         ...(described.changes.length || described.cannotApply
             ? {...described, ...(base ? {base} : {})}
             : {}),

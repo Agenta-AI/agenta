@@ -94,3 +94,17 @@ describe("the start session step", () => {
         expect(await screen.findByText(/Start a session of an agent\./)).toBeTruthy()
     })
 })
+
+describe("an agent change", () => {
+    it("names the agent that the change's slug names, never the slug", async () => {
+        render([
+            {
+                approvalId: "c1",
+                toolName: "edit_agent_config",
+                input: {agent: SLUG, operations: [{op: "set", path: "/llm/model", value: "b"}]},
+            },
+        ])
+        expect(await screen.findByText("Save 1 change to Email writer")).toBeTruthy()
+        expect(document.body.textContent).not.toContain(SLUG)
+    })
+})
