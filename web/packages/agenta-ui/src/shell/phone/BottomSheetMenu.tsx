@@ -1,5 +1,6 @@
-import {Check} from "@phosphor-icons/react"
 import type {ReactNode} from "react"
+
+import {Check} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {MENU_ITEM} from "../../primitives/menu-item"
@@ -108,7 +109,11 @@ export const BottomSheetMenu = ({
                             ) : null}
                         </span>
                         {item.checked ? (
-                            <Check size={16} aria-hidden className="ml-auto shrink-0 text-foreground" />
+                            <Check
+                                size={16}
+                                aria-hidden
+                                className="ml-auto shrink-0 text-foreground"
+                            />
                         ) : null}
                     </button>
                 ))}
