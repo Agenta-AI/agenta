@@ -1647,7 +1647,6 @@
         "answeredCount": "a89466a3d274",
         "answeredElsewhere": "071c496aa34a",
         "answeredElsewhereLine": "a85ff5de0424",
-        "back": "76900f1bfd16",
         "declined": "dce083a2c47f",
         "duplicate": "fa7aff927b0c",
         "editAnswer": "35a89e650e8b",
@@ -1680,7 +1679,6 @@
         "problems_one": "0e486730d0ef",
         "problems_many": "06c045d9589a",
         "problems_other": "06c045d9589a",
-        "questionOf": "3a279fe98001",
         "removeChip": "b969b707cd81",
         "review": "aff0766a5290",
         "reviewAnswers": "decd394b995b",
@@ -1701,7 +1699,10 @@
         "questions_one": "0509cefb07e4",
         "questions_many": "1f9e5add1382",
         "questions_other": "1f9e5add1382",
-        "previousQuestion": "d237e091b80c"
+        "previousQuestion": "d237e091b80c",
+        "pagerLabel": "9a72221a2747",
+        "answerFirst": "206055783e6d",
+        "pagerNext": "83d29a83ff0d"
     },
     "chat.filePalette": {
         "acrossDrive": "7b828da9b734",

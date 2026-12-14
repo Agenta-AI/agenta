@@ -27,33 +27,62 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const badge = () => screen.getByText(/^Question \d of \d$|^Review$/)
+const badge = () => screen.getByText(/^\d of \d$|^Review$/)
 
 describe("one at a time", () => {
     it("moves on at once when a choice is clicked, with the Next motion and no hold", () => {
         renderQuestion(STEPPED)
-        expect(badge().textContent).toBe("Question 1 of 3")
+        expect(badge().textContent).toBe("1 of 3")
 
         fireEvent.click(screen.getByText("30 min"))
 
-        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(badge().textContent).toBe("2 of 3")
         expect(screen.getByRole("textbox", {name: "Who should attend?"})).toBeTruthy()
         expect(document.querySelector(".ag-dock-next")).toBeTruthy()
         expect(screen.queryByText(/Picked/)).toBeNull()
     })
 
-    it("picks with a digit and moves on; Back returns with the pick kept", () => {
+    it("picks with a digit and moves on; ‹ returns with the pick kept", () => {
         renderQuestion(STEPPED)
 
         press("3")
-        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(badge().textContent).toBe("2 of 3")
 
-        fireEvent.click(screen.getByRole("button", {name: "Back"}))
-        expect(badge().textContent).toBe("Question 1 of 3")
+        fireEvent.click(screen.getByRole("button", {name: "Previous question"}))
+        expect(badge().textContent).toBe("1 of 3")
         expect(document.querySelector(".ag-dock-back")).toBeTruthy()
         expect(screen.getByRole("radio", {name: /60 min/}).getAttribute("aria-checked")).toBe(
             "true",
         )
+    })
+
+    it("keeps › off on a new question and on after going back", () => {
+        renderQuestion(STEPPED)
+        const pagerNext = () => screen.getByRole("button", {name: "Go to the next question"})
+
+        expect(pagerNext().getAttribute("aria-disabled")).toBe("true")
+        fireEvent.click(pagerNext())
+        expect(badge().textContent).toBe("1 of 3")
+
+        fireEvent.click(screen.getByText("30 min"))
+        expect(pagerNext().getAttribute("aria-disabled")).toBe("true")
+        fireEvent.click(screen.getByRole("button", {name: "Previous question"}))
+        expect(badge().textContent).toBe("1 of 3")
+        expect(screen.getByRole("radio", {name: /30 min/}).getAttribute("aria-checked")).toBe(
+            "true",
+        )
+
+        expect(pagerNext().getAttribute("aria-disabled")).toBe("false")
+        fireEvent.click(pagerNext())
+        expect(badge().textContent).toBe("2 of 3")
+        expect(document.querySelector(".ag-dock-next")).toBeTruthy()
+        expect(screen.getByRole("button", {name: "Next question"})).toBeTruthy()
+    })
+
+    it("counts in the footer pager, not in the header", () => {
+        renderQuestion(STEPPED)
+        expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()
+        expect(screen.getByRole("group", {name: "Questions"})).toBeTruthy()
     })
 
     it("shows the problem under the field instead of moving on", () => {
@@ -62,7 +91,7 @@ describe("one at a time", () => {
 
         fireEvent.click(screen.getByRole("button", {name: "Next question"}))
 
-        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(badge().textContent).toBe("2 of 3")
         expect(screen.getByText("This one is required")).toBeTruthy()
     })
 
@@ -99,7 +128,7 @@ describe("one at a time", () => {
 
         fireEvent.click(screen.getByRole("button", {name: "Change the answer to Meeting length"}))
 
-        expect(badge().textContent).toBe("Question 1 of 3")
+        expect(badge().textContent).toBe("1 of 3")
     })
 })
 
@@ -141,9 +170,9 @@ describe("all at once", () => {
         fireEvent.click(screen.getByRole("radio", {name: "One at a time"}))
 
         expect(storage.getItem(ELICITATION_LAYOUT_KEY)).toBe("one")
-        expect(badge().textContent).toBe("Question 2 of 3")
+        expect(badge().textContent).toBe("2 of 3")
         expect(screen.queryByText("This one is required")).toBeNull()
-        fireEvent.click(screen.getByRole("button", {name: "Back"}))
+        fireEvent.click(screen.getByRole("button", {name: "Previous question"}))
         expect(screen.getByRole("radio", {name: /60 min/}).getAttribute("aria-checked")).toBe(
             "true",
         )

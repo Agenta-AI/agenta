@@ -4,7 +4,6 @@
     "answeredCount": "{{count}} beantwortet",
     "answeredElsewhere": "Anderswo beantwortet",
     "answeredElsewhereLine": "Diese Frage wurde in einem anderen Fenster beantwortet. Wird geschlossen.",
-    "back": "Zurück",
     "previousQuestion": "Vorherige Frage",
     "declined": "Abgelehnt",
     "duplicate": "{{chip}} ist bereits in der Liste",
@@ -36,7 +35,6 @@
     "problemWholeNumber": "Nur ganze Zahlen",
     "problems_one": "{{count}} Antwort muss korrigiert werden",
     "problems_other": "{{count}} Antworten müssen korrigiert werden",
-    "questionOf": "Frage {{position}} von {{total}}",
     "questions_one": "{{count}} Frage",
     "questions_other": "{{count}} Fragen",
     "removeChip": "{{chip}} entfernen",
@@ -55,5 +53,8 @@
     "submitFailed": "Ihre Antwort konnte nicht gesendet werden.",
     "suggested": "Vom Agenten vorgeschlagen",
     "tryAgain": "Erneut versuchen",
-    "yes": "Ja"
+    "yes": "Ja",
+    "pagerLabel": "Fragen",
+    "answerFirst": "Beantworten oder überspringen Sie zuerst diese Frage",
+    "pagerNext": "Zur nächsten Frage"
 }

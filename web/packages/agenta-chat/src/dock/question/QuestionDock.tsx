@@ -16,9 +16,8 @@ import {
 } from "@agenta/shared/utils"
 import {IconSegment, useDockPhone} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {cn} from "@agenta/ui/styles"
 import {Button, Kbd, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {CaretLeft, Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
+import {Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import {ElicitationControl} from "../../components/elicitation/ElicitationControl"
@@ -42,6 +41,7 @@ import {AllQuestions} from "./AllQuestions"
 import {OptionList} from "./OptionList"
 import {QuestionLabel} from "./QuestionLabel"
 import {QuestionMessage} from "./QuestionMessage"
+import {QuestionPager} from "./QuestionPager"
 import {ReviewList} from "./ReviewList"
 import {useProblemText} from "./useProblemText"
 
@@ -314,16 +314,12 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     // --- header ---
     const failed = slot.failure !== null
     const stepCount = stepper.isMultiStep && !allAtOnce
+    // The step count lives in the footer pager; the header keeps only Review.
     const badge = allAtOnce
         ? t("chat.elicitation.questions", {count: stepper.total})
-        : !stepCount
-          ? undefined
-          : stepper.isReview
-            ? t("chat.elicitation.review")
-            : t(phone ? "chat.elicitation.stepOf" : "chat.elicitation.questionOf", {
-                  position: stepper.position,
-                  total: stepper.total,
-              })
+        : stepCount && stepper.isReview
+          ? t("chat.elicitation.review")
+          : undefined
     // A single pick-one question skips with the × in the header.
     const headerSkip = !stepper.isMultiStep && pickOne
     const segment = stepper.isMultiStep ? (
@@ -393,32 +389,17 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         sheet.push({label: t("chat.elicitation.skipQuestion"), onSelect: decline})
 
     const problemCount = allAtOnce ? Object.keys(stepper.errors).length : 0
-    const back =
-        stepCount && stepper.canGoBack ? (
-            <Tooltip delayDuration={400}>
-                <TooltipTrigger asChild>
-                    <Button
-                        size={phone ? "icon" : "sm"}
-                        variant="ghost"
-                        aria-label={t("chat.elicitation.back")}
-                        disabled={disabled}
-                        onClick={stepper.back}
-                        className={cn(
-                            "text-muted-foreground [&_svg]:size-3.5",
-                            phone ? "-ml-2" : "-ml-1 gap-1.5 pl-[3px] pr-2",
-                        )}
-                    >
-                        <CaretLeft />
-                        {phone ? null : t("chat.elicitation.back")}
-                    </Button>
-                </TooltipTrigger>
-                {phone ? null : (
-                    <TooltipContent>
-                        {t("chat.elicitation.previousQuestion")}
-                        <ShortcutKeys id="form.step" className="ml-1.5" />
-                    </TooltipContent>
-                )}
-            </Tooltip>
+    const pager =
+        stepCount && !stepper.isReview ? (
+            <QuestionPager
+                position={stepper.position}
+                total={stepper.total}
+                canGoBack={stepper.canGoBack && !disabled}
+                canGoForward={stepper.canGoForward && !disabled}
+                tips={!phone}
+                onBack={stepper.back}
+                onForward={stepper.forward}
+            />
         ) : null
     const picks =
         multi && step && Array.isArray(values[step.name])
@@ -446,9 +427,9 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             <span className="text-destructive">
                 {t("chat.elicitation.problems", {count: problemCount})}
             </span>
-        ) : back || hint ? (
+        ) : pager || hint ? (
             <>
-                {back}
+                {pager}
                 {hint}
             </>
         ) : null)

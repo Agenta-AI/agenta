@@ -4,7 +4,6 @@
     "answeredCount": "{{count}} répondues",
     "answeredElsewhere": "Réponse donnée ailleurs",
     "answeredElsewhereLine": "Cette question a reçu une réponse dans une autre fenêtre. Fermeture.",
-    "back": "Retour",
     "previousQuestion": "Question précédente",
     "declined": "Refusée",
     "duplicate": "{{chip}} est déjà dans la liste",
@@ -38,7 +37,6 @@
     "problems_one": "{{count}} réponse à corriger",
     "problems_many": "{{count}} réponses à corriger",
     "problems_other": "{{count}} réponses à corriger",
-    "questionOf": "Question {{position}} sur {{total}}",
     "questions_one": "{{count}} question",
     "questions_many": "{{count}} questions",
     "questions_other": "{{count}} questions",
@@ -58,5 +56,8 @@
     "submitFailed": "Votre réponse n’a pas été envoyée, donc l’agent attend toujours.",
     "suggested": "Suggéré par l’agent",
     "tryAgain": "Réessayer",
-    "yes": "Oui"
+    "yes": "Oui",
+    "pagerLabel": "Questions",
+    "answerFirst": "Répondez à cette question ou passez-la d’abord",
+    "pagerNext": "Aller à la question suivante"
 }
