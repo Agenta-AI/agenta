@@ -8,5 +8,7 @@
     "startSession": "{{agent}} のセッションを開始します。新しいセッションは単独で実行されます。",
     "startSessionMessage": "最初のメッセージ",
     "startSessionName": "セッション名",
-    "writeAgentFile": "エージェント {{agent}} のボリュームにファイル {{path}} を書き込みます。ファイルが存在する場合は置き換えます。"
+    "writeAgentFile": "エージェント {{agent}} のボリュームにファイル {{path}} を書き込みます。ファイルが存在する場合は置き換えます。",
+    "writeVolumeFile": "ファイル {{path}} をボリュームに保存します。ファイルが存在する場合は置き換えます。",
+    "deleteVolumeFile": "ボリュームから {{path}} を削除します。"
 }

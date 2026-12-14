@@ -8,5 +8,7 @@
     "startSession": "Start a session of {{agent}}. The new session runs on its own.",
     "startSessionMessage": "First message",
     "startSessionName": "Session name",
-    "writeAgentFile": "Write the file {{path}} in the volume of the agent {{agent}}. If the file exists, this replaces it."
+    "writeAgentFile": "Write the file {{path}} in the volume of the agent {{agent}}. If the file exists, this replaces it.",
+    "writeVolumeFile": "Save the file {{path}} to a volume. If the file exists, this replaces it.",
+    "deleteVolumeFile": "Delete {{path}} from a volume."
 }
