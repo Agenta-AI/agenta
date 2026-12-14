@@ -257,7 +257,7 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
             />
             {opens ? (
                 <HeightCollapse open={shown} fade>
-                    <div className="flex flex-col items-start gap-1 pb-1 pt-0.5">
+                    <div className="flex flex-col items-start gap-1 px-2 pb-1 pt-0.5">
                         <DiffBox
                             lines={lines.short.slice(0, INLINE_LINES)}
                             className="bg-background"
