@@ -246,7 +246,7 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
     return (
         <div data-testid="change-row" data-fails={block.fails || undefined}>
             <DockRow
-                mark={opens ? <CollapseCaret open={shown} /> : undefined}
+                end={opens ? <CollapseCaret open={shown} /> : undefined}
                 label={label}
                 summary={summary}
                 note={riskNote(shown)}
