@@ -98,8 +98,7 @@ export function AgentSecretAttachmentModal({
             request={request}
             agentDirty={dirty}
             container={container}
-            // The shared Select portals its list to <body> at z-50; one layer above the modal
-            // keeps the options over it (#6733).
+            // The Select list portals to <body> at z-50; one layer up keeps it over the modal (#6733).
             popupZIndex={zIndex + 1}
             onCreateNew={onCreateNew}
         />

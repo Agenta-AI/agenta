@@ -283,7 +283,10 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         inert
                         className="ag-dock-fold"
                         onAnimationEnd={(event) => {
-                            if (event.target === event.currentTarget) setLeaving(null)
+                            if (event.target !== event.currentTarget) return
+                            setLeaving(null)
+                            // The dock under it was hidden: it opens now.
+                            setArrival("open")
                         }}
                     >
                         <DockSlotContext.Provider value={{...leaving.slot, front: false}}>

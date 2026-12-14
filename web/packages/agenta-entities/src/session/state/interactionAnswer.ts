@@ -149,8 +149,7 @@ export const respondInteractionAnswersAtom = atom(
 
         const resolvedRows = rows as NonNullable<(typeof rows)[number]>[]
         const executionIds = new Set(resolvedRows.map((row) => row.turnId).filter(Boolean))
-        // The server cancels an older turn's approvals when a turn pauses, so a second execution
-        // means some of these are no longer pending.
+        // A pause cancels older turns' approvals, so a second execution means some are gone.
         if (executionIds.size !== 1) {
             throw new ApprovalNotPendingError(
                 "One or more approvals are no longer pending. Refresh and retry.",

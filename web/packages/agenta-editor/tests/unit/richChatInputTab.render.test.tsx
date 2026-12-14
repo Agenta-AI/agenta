@@ -38,3 +38,11 @@ describe("Tab in the composer", () => {
         expect(editable.querySelector("ul ul, ol ol, li ul")).toBeTruthy()
     })
 })
+
+describe("Tab in a code block", () => {
+    it("indents the code and keeps focus in the field", async () => {
+        const {editable, event} = await pressTab("```\nconst a = 1\n```")
+        expect(event.defaultPrevented).toBe(true)
+        expect(editable.textContent).toContain("\t")
+    })
+})

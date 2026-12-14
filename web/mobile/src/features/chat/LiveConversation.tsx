@@ -39,6 +39,7 @@ import {
     SecretMark,
     secretRequestName,
     useApprovalDockIdentity,
+    useApprovalDockKey,
     type DockEntry,
     type DockFeatures,
     type DockStackHandle,
@@ -102,10 +103,6 @@ import type {FileUIPart, UIMessage} from "ai"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 import dynamic from "next/dynamic"
 
-import {ContentRail} from "@/components/ContentRail"
-import {ContentRailCapContext} from "@/components/contentRailCap"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
-
 import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
 import {useProjectPermission} from "../context/useProjectPermission"
 import {
@@ -150,6 +147,10 @@ import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+
+import {ContentRail} from "@/components/ContentRail"
+import {ContentRailCapContext} from "@/components/contentRailCap"
+import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 const tNow = createT(chatMobileLiveCatalog)
 
@@ -976,6 +977,7 @@ export const LiveConversation = ({
     const stackRef = useRef<DockStackHandle>(null)
     const tDock = useT(chatDockCatalog)
     const approvalIdentity = useApprovalDockIdentity(pendingApprovals, entityId)
+    const approvalKey = useApprovalDockKey(pendingApprovals)
     const [composerHasDraft, setComposerHasDraft] = useState(false)
     const canConnect = useProjectPermission(projectId, "edit_tools")
     const personalAccounts = useAtomValue(personalAccountsAccessAtom) !== "off"
@@ -1018,8 +1020,7 @@ export const LiveConversation = ({
         connects.requests.filter((request) => !connects.settlingIds.has(request.meta.toolCallId))
             .length +
         secrets.requests.filter((meta) => !secrets.settlingIds.has(meta.toolCallId)).length
-    // A message sent over open docks answers them: each settles as its own decline would, then the
-    // message steers into the resumed run. `steer`, since the session has already run.
+    // A message over open docks declines each of them, then steers into the resumed run.
     const steerOverDocks = async (input: Parameters<typeof conversation.steer>[0]) => {
         const open = parkedDocks.filter((dock) => dock.open)
         if (open.length === 0) return false
@@ -1196,7 +1197,7 @@ export const LiveConversation = ({
         ...(pendingApprovals.length > 0
             ? [
                   {
-                      key: `approval:${pendingApprovals[0].approvalId}`,
+                      key: approvalKey,
                       kind: "approval" as const,
                       name: approvalIdentity.name,
                       mark: approvalIdentity.mark,

@@ -337,8 +337,7 @@ export function validateStep(step: ElicitationStep, value: unknown): Elicitation
 
     if (typeof value === "string") {
         const text = value.trim()
-        // A valid-but-odd cron is a decision for the agent, and a uri check rejected real
-        // addresses like "agenta.ai", so neither is checked.
+        // Cron and uri are not checked: a uri check rejected real addresses like "agenta.ai".
         if (step.kind === "date" || step.kind === "date-time") {
             if (!dayjs(text).isValid()) return {code: "date"}
         }
