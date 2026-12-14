@@ -183,10 +183,14 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         return () => document.removeEventListener("keydown", onKeyDown)
     })
 
+    const focusAfterAnswer = useRef(false)
     const answer = useCallback(
         (entry: DockEntry) =>
             async (run: () => unknown, options: DockAnswerOptions): Promise<boolean> => {
-                const focusInside = Boolean(frontRef.current?.contains(document.activeElement))
+                // Read now: the fold makes the dock inert, which drops the focus to the page.
+                focusAfterAnswer.current = Boolean(
+                    frontRef.current?.contains(document.activeElement),
+                )
                 if (options.busy) patch(entry.key, {busy: true, failure: null})
                 else
                     patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
@@ -198,13 +202,13 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                     )
                     // The fold runs to its end; a busy fallback closes now.
                     patch(entry.key, options.busy ? {phase: "folded", busy: false} : {busy: false})
-                    if (focusInside) focusAfterAnswer.current = true
                     return true
                 } catch (error) {
                     const message =
                         options.failureText ||
                         (error instanceof Error && error.message) ||
                         t("chat.dock.answerFailed")
+                    focusAfterAnswer.current = false
                     patch(entry.key, {phase: "open", busy: false, failure: message})
                     setFrontKey(entry.key)
                     setArrival("open")
@@ -216,7 +220,6 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     )
 
     // Focus after an answer: the next dock's heading, else the composer.
-    const focusAfterAnswer = useRef(false)
     useEffect(() => {
         if (!focusAfterAnswer.current || folding) return
         focusAfterAnswer.current = false

@@ -20,10 +20,11 @@ export const dockEntry = (
 ): DockEntry => ({key, kind, name, status, mark: <span />, render})
 
 /** Renders entries in a real `DockStack`, as the host does. */
-export const renderDocks = (entries: DockEntry[]) => {
-    const view = render(<DockStack entries={entries} />)
+export const renderDocks = (entries: DockEntry[], props: {focusComposer?: () => void} = {}) => {
+    const view = render(<DockStack entries={entries} {...props} />)
     return {
         ...view,
-        rerenderDocks: (next: DockEntry[]) => view.rerender(<DockStack entries={next} />),
+        rerenderDocks: (next: DockEntry[]) =>
+            view.rerender(<DockStack entries={next} {...props} />),
     }
 }
