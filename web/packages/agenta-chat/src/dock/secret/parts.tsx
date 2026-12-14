@@ -5,7 +5,7 @@ import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
 import {IconTile} from "@agenta/ui/composed"
 import {useDockPhone} from "@agenta/ui/dock"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {Key} from "@phosphor-icons/react"
+import {Vault} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../../skin"
@@ -14,7 +14,7 @@ import {useSelfClose, useSettleAnswer} from "../slot"
 
 export const SecretMark = () => (
     <IconTile aria-hidden>
-        <Key />
+        <Vault />
     </IconTile>
 )
 
