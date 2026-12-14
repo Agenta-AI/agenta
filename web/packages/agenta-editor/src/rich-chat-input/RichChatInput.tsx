@@ -24,7 +24,6 @@ import {LexicalExtensionComposer} from "@lexical/react/LexicalExtensionComposer"
 import {LinkPlugin} from "@lexical/react/LexicalLinkPlugin"
 import {ListPlugin} from "@lexical/react/LexicalListPlugin"
 import {MarkdownShortcutPlugin} from "@lexical/react/LexicalMarkdownShortcutPlugin"
-import {TabIndentationPlugin} from "@lexical/react/LexicalTabIndentationPlugin"
 import {RichTextExtension} from "@lexical/rich-text"
 import clsx from "clsx"
 import {
@@ -51,6 +50,7 @@ import {beginDictation, type DictationSession} from "./plugins/dictation"
 import {EditableSyncPlugin} from "./plugins/EditableSyncPlugin"
 import {EditorRefBridge} from "./plugins/EditorRefBridge"
 import {LinkPastePlugin} from "./plugins/LinkPastePlugin"
+import {ListTabPlugin} from "./plugins/ListTabPlugin"
 import {SendButton} from "./plugins/SendButton"
 import {SubmitPlugin} from "./plugins/SubmitPlugin"
 
@@ -404,8 +404,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     <EditorRefBridge editorRef={editorRef} />
                     <EditableSyncPlugin editable={!disabled && !dictating} />
                     <ListPlugin />
-                    {/* Tab / Shift+Tab indents + outdents list items (nesting). */}
-                    <TabIndentationPlugin />
+                    <ListTabPlugin />
                     {/* Link node behavior + the TOGGLE_LINK_COMMAND the paste plugin dispatches.
                         ClickableLinkPlugin opens a clicked link in a new tab (newTab defaults true);
                         it still lets you drag-select link text to edit it. */}
