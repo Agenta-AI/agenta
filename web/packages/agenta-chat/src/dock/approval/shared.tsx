@@ -1,10 +1,7 @@
-import {Fragment, useState, type ReactNode} from "react"
+import {useState, type ReactNode} from "react"
 
 import {isApprovalNotPendingError} from "@agenta/entities/session"
-import {useT} from "@agenta/i18n"
-import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
-import {HeightCollapse} from "@agenta/ui/layout"
-import {Button, CollapseCaret} from "@agenta/ui/ui"
+import {PayBox} from "@agenta/ui/dock"
 
 import type {ApprovalPreviewItem} from "../../model/approvalPreview"
 import {useDockFeatures} from "../features"
@@ -32,48 +29,39 @@ export const DockTitle = ({children}: {children: ReactNode}) => (
 )
 
 /**
- * The gray message box: the ask in one sentence. A click opens the details in the same box: the
- * whole message, a divider, then compact label and value lines.
+ * The ask: its sentence as the title, then the gray box of what it sends (the first readable
+ * field). A press opens the whole text and the other fields.
  */
-export const MessageBox = ({sentence, items}: {sentence: string; items: ApprovalPreviewItem[]}) => {
-    const t = useT(approvalDockCatalog)
+export const ApprovalMessage = ({
+    sentence,
+    items,
+    titled = true,
+}: {
+    sentence: string
+    items: ApprovalPreviewItem[]
+    /** Off under a title the dock already shows: the sentence reads as plain text. */
+    titled?: boolean
+}) => {
     const {details} = useDockFeatures()
-    const [open, setOpen] = useState(false)
-    const opens = details && items.length > 0
-    const text = <span className="block [text-wrap:pretty]">{sentence}</span>
+    const [first, ...rest] = items
+    const head = first?.detail ? first : undefined
+    const others = head ? rest : items
     return (
-        <div className="rounded-md bg-secondary" data-testid="approval-message">
-            <div className="px-3 py-2 text-body text-foreground">
-                {text}
-                {opens ? (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        aria-expanded={open}
-                        onClick={() => setOpen((value) => !value)}
-                        className="-ml-1.5 mt-1 font-normal text-muted-foreground"
-                    >
-                        <CollapseCaret open={open} />
-                        {open
-                            ? t("chat.approvalDock.hideDetails")
-                            : t("chat.approvalDock.seeDetails", {count: items.length})}
-                    </Button>
-                ) : null}
-            </div>
-            {opens ? (
-                <HeightCollapse open={open} fade>
-                    <dl className="m-0 mx-3 grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1 border-0 border-t border-solid border-border-muted py-2 text-body-sm">
-                        {items.map((item, index) => (
-                            <Fragment key={`${item.title}-${index}`}>
-                                <dt className="text-muted-foreground">{item.title}</dt>
-                                <dd className="m-0 whitespace-pre-wrap break-words text-foreground">
-                                    {item.detail ?? ""}
-                                </dd>
-                            </Fragment>
-                        ))}
-                    </dl>
-                </HeightCollapse>
+        <>
+            {titled ? (
+                <DockTitle>{sentence}</DockTitle>
+            ) : (
+                <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
+            )}
+            {head ? (
+                <PayBox
+                    label={head.title}
+                    text={head.detail}
+                    opens={details}
+                    details={others.map((item) => ({label: item.title, value: item.detail ?? ""}))}
+                    data-testid="approval-message"
+                />
             ) : null}
-        </div>
+        </>
     )
 }

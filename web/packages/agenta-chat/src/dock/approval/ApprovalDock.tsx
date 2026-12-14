@@ -17,7 +17,7 @@ import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
 import {useDockFeatures} from "../features"
 import {useDockSlot, useSelfClose} from "../slot"
 
-import {DockTitle, MessageBox, useLostRequest} from "./shared"
+import {ApprovalMessage, DockTitle, useLostRequest} from "./shared"
 import {approvalSource, sharedSource, useSourceIdentity} from "./source"
 import type {ApprovalDockProps} from "./types"
 import {isChangeTool, useDescribedApprovals} from "./useDescribedApprovals"
@@ -187,7 +187,19 @@ const StepsDock = ({
             </label>
         ) : undefined)
     const sheet: DockSheetItem[] | undefined = offerAllow
-        ? [{label: allowLabel, checked: allow, onSelect: () => setAllow((value) => !value)}]
+        ? [
+              {
+                  label: allowLabel,
+                  checked: allow,
+                  toggle: true,
+                  description: t(
+                      allow
+                          ? "chat.approvalDock.alwaysAllowOn"
+                          : "chat.approvalDock.alwaysAllowOff",
+                  ),
+                  onSelect: () => setAllow((value) => !value),
+              },
+          ]
         : undefined
 
     const name = asker ? asker.sessionName : identity.name
@@ -243,13 +255,13 @@ const StepsDock = ({
                     </div>
                 </>
             ) : previews[0] ? (
-                <MessageBox sentence={previews[0].sentence} items={previews[0].items} />
+                <ApprovalMessage sentence={previews[0].sentence} items={previews[0].items} />
             ) : null}
         </DockShell>
     )
 }
 
-/** One step of a batch: its app Mark, the step and the app, and ✕ ✓ that answer it alone. */
+/** One step of a batch: its mark-md app Mark, the step and the app, and ✕ ✓ that answer it alone. */
 const StepRow = ({
     approval,
     preview,
@@ -267,7 +279,7 @@ const StepRow = ({
 }) => {
     const t = useT(approvalDockCatalog)
     const phone = useDockPhone()
-    const source = useSourceIdentity(approvalSource(approval), entityId, 16)
+    const source = useSourceIdentity(approvalSource(approval), entityId, 24)
     const display = resolveToolDisplay(approval.toolName, approval.input)
     // A call that names an agent (`start_session`) says so in its own sentence.
     const step = preview?.agentRef ? preview.sentence : display.activity.running || display.label
@@ -315,6 +327,7 @@ const StepRow = ({
             label={step}
             summary={phone ? undefined : source.name}
             state={rowState}
+            className="rounded-sm"
             end={answered ? <span className="text-meta">{answered}</span> : buttons}
             endOnHover={!phone && !answered && !state.failed}
         />

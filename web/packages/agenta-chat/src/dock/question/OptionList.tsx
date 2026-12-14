@@ -40,8 +40,8 @@ export interface OptionListProps {
 
 /**
  * The options of one question as rows: a number chip (pick one, none on a phone) or a checkbox
- * (pick any), the label, the description as a second line. One hover fill glides between the rows; the last row
- * may be the Other field.
+ * (pick any), the label, the description after it on the same line. One hover fill glides between
+ * the rows; the last row may be the Other field.
  */
 export const OptionList = ({
     step,
@@ -113,10 +113,6 @@ export const OptionList = ({
     }
 
     const active = phone ? null : (hover ?? cursor)
-    // One row height per list (Spec, Rows): any second line makes every row two-line.
-    const twoLine = rows.some(
-        (row, index) => (index !== otherIndex && row.description) || index === suggested,
-    )
 
     return (
         <div
@@ -129,10 +125,7 @@ export const OptionList = ({
             tabIndex={disabled ? -1 : 0}
             data-option-list
             onPointerLeave={() => setHover(null)}
-            className={cn(
-                "group/options -mx-2 flex flex-col outline-none",
-                twoLine ? "gap-2" : "gap-1",
-            )}
+            className="group/options -mx-2 flex flex-col gap-1 outline-none"
         >
             <MenuGlide rest={false} />
             {rows.map((row, index) => {
@@ -162,8 +155,7 @@ export const OptionList = ({
                         onPointerEnter={() => (phone ? undefined : setHover(index))}
                         onClick={() => press(index)}
                         className={cn(
-                            "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
-                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
+                            "ag-menu-row relative z-[1] box-border flex min-h-row-single w-full min-w-0 shrink-0 items-center gap-2 rounded-md p-2 text-label text-foreground",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
                             // The list holds focus, so the cursor row draws the ring.
@@ -177,7 +169,7 @@ export const OptionList = ({
                                 tabIndex={-1}
                                 aria-hidden
                                 disabled={disabled}
-                                className="pointer-events-none"
+                                className="pointer-events-none rounded-sm border-border-strong enabled:data-[state=checked]:border-primary enabled:data-[state=checked]:bg-primary"
                             />
                         ) : phone ? null : (
                             <span
@@ -204,10 +196,20 @@ export const OptionList = ({
                                 className="min-w-0 flex-1 border-none bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
                             />
                         ) : (
-                            <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate">{row.label}</span>
+                            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                                <span
+                                    className={cn(
+                                        "min-w-0",
+                                        sub ? "max-w-[60%] flex-none" : "flex-1 truncate",
+                                    )}
+                                >
+                                    {row.label}
+                                </span>
                                 {sub ? (
-                                    <span className="truncate text-meta text-muted-foreground">
+                                    <span
+                                        data-row-description
+                                        className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
+                                    >
                                         {sub}
                                     </span>
                                 ) : null}

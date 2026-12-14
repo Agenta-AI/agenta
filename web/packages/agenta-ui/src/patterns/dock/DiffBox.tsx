@@ -2,7 +2,7 @@ import {cn} from "../../foundation/utils/cn"
 
 export type DiffLine =
     | {kind: "add" | "remove" | "same"; text: string}
-    /** Unchanged lines folded away: "⋯ 12 unchanged lines". */
+    /** Unchanged lines folded away: "12 unchanged lines", with ⋯ in the gutter. */
     | {kind: "fold"; text: string}
 
 /**
@@ -36,7 +36,13 @@ export const DiffBox = ({
                 )}
             >
                 <span aria-hidden className="w-2 shrink-0 select-none">
-                    {line.kind === "add" ? "+" : line.kind === "remove" ? "−" : ""}
+                    {line.kind === "add"
+                        ? "+"
+                        : line.kind === "remove"
+                          ? "−"
+                          : line.kind === "fold"
+                            ? "⋯"
+                            : ""}
                 </span>
                 <span className="min-w-0">{line.text}</span>
             </div>

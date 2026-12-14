@@ -9,7 +9,7 @@ import {useChangeVersionsMany, type ChangeVersions} from "../../hooks/useChangeV
 import {changeAgentName, type ApprovalPreview} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
 import {useAccessFooter} from "../access"
-import {DockTitle, MessageBox, useLostRequest} from "../approval/shared"
+import {ApprovalMessage, DockTitle, useLostRequest} from "../approval/shared"
 import {useSourceIdentity} from "../approval/source"
 import type {ApprovalDockProps} from "../approval/types"
 import {DockShell, type DockAction} from "../DockShell"
@@ -169,6 +169,20 @@ export const ChangeDock = ({
             })
           : t("chat.approvalDock.saveChangesTo", {count: changeCount(groups), agent: agents[0]})
 
+    const visibility = (first.approval.input as {visibility?: unknown} | undefined)?.visibility
+    const hint = t(
+        created && visibility !== "project"
+            ? "chat.approvalDock.appliesPrivate"
+            : agents.length > 1
+              ? "chat.approvalDock.appliesAgents"
+              : "chat.approvalDock.appliesAgent",
+    )
+    const hintLine = (
+        <p className="m-0 text-meta text-muted-foreground" data-testid="change-hint">
+            {hint}
+        </p>
+    )
+
     const header = asker
         ? {
               name: asker.sessionName,
@@ -198,10 +212,16 @@ export const ChangeDock = ({
             lock={footer.lock}
         >
             {empty ? (
-                <MessageBox sentence={first.preview.sentence} items={[]} />
+                <div className="flex flex-col gap-0.5">
+                    <ApprovalMessage sentence={first.preview.sentence} items={[]} />
+                    {hintLine}
+                </div>
             ) : (
                 <>
-                    <DockTitle>{title}</DockTitle>
+                    <div className="flex flex-col gap-0.5">
+                        <DockTitle>{title}</DockTitle>
+                        {hintLine}
+                    </div>
                     {groups.length === 1 ? (
                         <ChangeGroupBody group={first} startOpen />
                     ) : (
@@ -247,7 +267,11 @@ const ChangeGroupBody = ({group, startOpen}: {group: ChangeGroup; startOpen: boo
             {group.blocks.length ? (
                 <ChangeRows blocks={group.blocks} startOpen={startOpen} />
             ) : (
-                <MessageBox sentence={group.preview.sentence} items={group.preview.items} />
+                <ApprovalMessage
+                    sentence={group.preview.sentence}
+                    items={group.preview.items}
+                    titled={false}
+                />
             )}
         </>
     )

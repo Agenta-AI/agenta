@@ -51,7 +51,7 @@ export interface SourceIdentity {
     meta?: string
 }
 
-/** The name and mark a source shows in a dock header, at `size` (24 the header, 16 a row). */
+/** The name and mark a source shows, at `size` (24 is mark-md: a header or a batch row). */
 export const useSourceIdentity = (
     source: ApprovalSource,
     entityId: string | undefined,

@@ -12,6 +12,8 @@ export interface DockRowProps {
     summary?: ReactNode
     /** A second line: the row becomes a 48px two-line row (ROW-01). */
     sub?: ReactNode
+    /** A line under the text that wraps (a change's risk). */
+    note?: ReactNode
     /** A value at the end that truncates; the label then takes at most 55% (a review row). */
     value?: ReactNode
     /** Controls or a status at the end (✕ ✓, a check, a spinner, "Denied"). */
@@ -38,6 +40,7 @@ export const DockRow = ({
     label,
     summary,
     sub,
+    note,
     value,
     end,
     state = "idle",
@@ -48,6 +51,21 @@ export const DockRow = ({
     ...aria
 }: DockRowProps) => {
     const Tag = onClick ? "button" : "div"
+    const text = (
+        <span
+            className={cn(
+                "flex min-w-0",
+                value ? "max-w-[55%] shrink-0" : "flex-1",
+                sub ? "flex-col" : "items-baseline gap-2",
+            )}
+        >
+            <span className="truncate">{label}</span>
+            {summary ? (
+                <span className="min-w-0 truncate text-meta text-muted-foreground">{summary}</span>
+            ) : null}
+            {sub ? <span className="truncate text-meta text-muted-foreground">{sub}</span> : null}
+        </span>
+    )
     return (
         <Tag
             type={onClick ? "button" : undefined}
@@ -68,23 +86,14 @@ export const DockRow = ({
             )}
         >
             {mark ? <span className="flex shrink-0 items-center">{mark}</span> : null}
-            <span
-                className={cn(
-                    "flex min-w-0",
-                    value ? "max-w-[55%] shrink-0" : "flex-1",
-                    sub ? "flex-col" : "items-baseline gap-2",
-                )}
-            >
-                <span className="truncate">{label}</span>
-                {summary ? (
-                    <span className="min-w-0 truncate text-meta text-muted-foreground">
-                        {summary}
-                    </span>
-                ) : null}
-                {sub ? (
-                    <span className="truncate text-meta text-muted-foreground">{sub}</span>
-                ) : null}
-            </span>
+            {note ? (
+                <span className="flex min-w-0 flex-1 flex-col">
+                    {text}
+                    {note}
+                </span>
+            ) : (
+                text
+            )}
             {value ? <span className="ml-auto min-w-0 truncate">{value}</span> : null}
             {end ? (
                 <span

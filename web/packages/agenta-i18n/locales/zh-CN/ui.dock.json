@@ -1,7 +1,11 @@
 {
     "scopeLabel": "谁可以使用",
     "scopeProject": "项目",
+    "scopeProjectConnection": "这里的智能体对所有人都以你的账号操作",
+    "scopeProjectSecret": "运行此智能体的任何人都会使用你的密钥",
     "scopeProjectTip": "此项目中的所有人都可以使用",
     "scopeUser": "仅你自己",
+    "scopeUserConnection": "仅你的对话使用你的账号",
+    "scopeUserSecret": "仅你的对话使用",
     "scopeUserTip": "仅你可以使用；其他人需添加各自的"
 }

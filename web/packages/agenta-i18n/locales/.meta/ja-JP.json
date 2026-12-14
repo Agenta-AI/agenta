@@ -8001,7 +8001,6 @@
         "failed": "823efa304aa1",
         "groupConflict": "d968f7708be4",
         "groupRefused": "d07a5da33dc2",
-        "hideDetails": "8de822918adf",
         "lostLine": "7d69cd195de3",
         "notSaved": "22b3467c1ba9",
         "notSent": "cd5f943d5863",
@@ -8016,11 +8015,15 @@
         "saveChanges_other": "c28bcebcf102",
         "saveFailed": "c97f0dded47b",
         "saved": "b5c120b316c2",
-        "seeDetails_other": "9bc4ae8a0a3a",
         "showFull_other": "9d9877c993bc",
         "thisAgent": "15af7e1b3e46",
-        "unchangedLines_other": "f2754fbf9fcc",
-        "untitled": "30ca8e74add2"
+        "unchangedLines_other": "003948274ac2",
+        "untitled": "30ca8e74add2",
+        "appliesAgent": "debb024947b9",
+        "appliesAgents": "38bbc3314b01",
+        "appliesPrivate": "633483e8eed7",
+        "alwaysAllowOff": "8c0a95c4ce05",
+        "alwaysAllowOn": "8ab1a56ab036"
     },
     "chat.dock": {
         "answerFailed": "0596363ecdec",
@@ -8095,8 +8098,12 @@
     "ui.dock": {
         "scopeLabel": "82d9af69e1a1",
         "scopeProject": "985959785319",
+        "scopeProjectConnection": "1a40172e1845",
+        "scopeProjectSecret": "a91cb4dec1ba",
         "scopeProjectTip": "61ac36a64bf6",
         "scopeUser": "c080649df657",
+        "scopeUserConnection": "95ac2f150796",
+        "scopeUserSecret": "372ba3a83fb5",
         "scopeUserTip": "d97e73ba7243"
     }
 }

@@ -20,6 +20,19 @@ const INVITE = request(
     {"x-ag-order": ["length", "who", "note"]},
 )
 const STEPPED = {...INVITE, requestedSchema: {...INVITE.requestedSchema, "x-ag-stepper": true}}
+const MULTI_STEPPED = request(
+    {
+        channels: {
+            type: "array",
+            title: "Which channels?",
+            description: "Pick any",
+            items: {type: "string", enum: ["#support", "#billing"]},
+        },
+        who: {type: "string", title: "Who should attend?"},
+    },
+    [],
+    {"x-ag-order": ["channels", "who"], "x-ag-stepper": true},
+)
 
 let storage: Storage
 beforeEach(() => {
@@ -79,6 +92,24 @@ describe("one at a time", () => {
         expect(screen.getByRole("button", {name: "Next question"})).toBeTruthy()
     })
 
+    it("shows the question with no number and its hint on its own line", () => {
+        renderQuestion(MULTI_STEPPED)
+
+        const label = document.querySelector("[data-question-label]")
+        expect(label?.children[0]?.textContent).toBe("Which channels?")
+        expect(label?.children[1]?.textContent).toBe("Pick any")
+    })
+
+    it("keeps the footer to the pager, with no picked count", () => {
+        renderQuestion(MULTI_STEPPED)
+        fireEvent.click(screen.getByText("#support"))
+
+        expect(screen.getByRole("checkbox", {name: "#support"}).getAttribute("aria-checked")).toBe(
+            "true",
+        )
+        expect(screen.queryByText("1 picked")).toBeNull()
+    })
+
     it("counts in the footer pager, not in the header", () => {
         renderQuestion(STEPPED)
         expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()
@@ -99,7 +130,7 @@ describe("one at a time", () => {
             {"x-ag-order": ["channels", "note"], "x-ag-stepper": true},
         )
         renderQuestion(CHANNELS)
-        expect(screen.getByText(/pick one or more/)).toBeTruthy()
+        expect(screen.getByText("Pick one or more")).toBeTruthy()
 
         fireEvent.click(screen.getByRole("button", {name: "Next question"}))
 
@@ -134,7 +165,9 @@ describe("one at a time", () => {
         fireEvent.click(screen.getByRole("button", {name: "Skip"}))
 
         expect(badge().textContent).toBe("Review")
-        expect(screen.getByText(/2 answered · 1 skipped/)).toBeTruthy()
+        // The counts sit in the header meta; the body has no extra summary line.
+        expect(screen.getByText("2 answered, 1 skipped").closest("header")).toBeTruthy()
+        expect(screen.queryByText(/Review your answers/)).toBeNull()
         const note = screen.getByRole("button", {name: "Change the answer to Note for the invite"})
         expect(note.textContent).toContain("Skipped")
 
@@ -173,6 +206,14 @@ describe("all at once", () => {
         fireEvent.click(screen.getByRole("button", {name: "Send answers"}))
 
         expect(lastOutput(settle)).toMatchObject({content: {length: "30 min", who: "Lee"}})
+    })
+
+    it("numbers each question in 500 weight", () => {
+        renderQuestion(INVITE)
+
+        const first = document.querySelector("[data-question-label] p")
+        expect(first?.textContent).toBe("1. Meeting length")
+        expect(first?.className).toContain("font-medium")
     })
 
     it("puts each problem under its question, counts them, and focuses the first", async () => {
@@ -233,14 +274,10 @@ describe("the builder's choice form", () => {
         })
     })
 
-    it("declines with no content on Skip", () => {
-        const {settle} = renderQuestion(CHOICE_FORM_INPUT)
+    it("ends the all-at-once form with Send answers alone, no Skip", () => {
+        renderQuestion(CHOICE_FORM_INPUT)
 
-        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
-
-        expect(lastOutput(settle)).toEqual({
-            action: "decline",
-            humanFriendlyMessage: "Declined the request.",
-        })
+        expect(screen.getByRole("button", {name: "Send answers"})).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Skip"})).toBeNull()
     })
 })

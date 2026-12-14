@@ -155,6 +155,28 @@ describe("answering", () => {
     })
 })
 
+describe("one step", () => {
+    it("titles the ask, and its message box is one button that opens the other fields", () => {
+        setup({
+            approvals: [
+                {
+                    approvalId: "s1",
+                    toolName: "send_note",
+                    input: {text: "Release 4.12 is out.", channel: "#eng-releases"},
+                },
+            ],
+        })
+        expect(screen.queryByRole("button", {name: /See what changes/})).toBeNull()
+        const box = screen.getByTestId("approval-message")
+        expect(box.tagName).toBe("BUTTON")
+        expect(box.textContent).toContain("Release 4.12 is out.")
+        expect(box.getAttribute("aria-expanded")).toBe("false")
+        fireEvent.click(box)
+        expect(box.getAttribute("aria-expanded")).toBe("true")
+        expect(within(box).getByText("#eng-releases")).toBeTruthy()
+    })
+})
+
 describe("several steps", () => {
     it("answers only the row's id with its ✕, and the title and footer speak of the rest", async () => {
         const {respond, respondAll} = setup({approvals: [step("a1"), step("a2"), step("a3")]})
@@ -169,6 +191,15 @@ describe("several steps", () => {
 
         fireEvent.click(button("Approve the rest")!)
         expect(respondAll).toHaveBeenCalledWith(["a2", "a3"], true)
+    })
+
+    it("draws each row's app Mark at mark-md in a radius-sm row", () => {
+        setup({approvals: [step("a1"), step("a2")]})
+        const rows = screen.getByTestId("approval-steps").children
+        for (const row of Array.from(rows)) {
+            expect(row.className).toContain("rounded-sm")
+            expect(row.querySelector("[data-slot=icon-tile]")?.getAttribute("data-size")).toBe("24")
+        }
     })
 
     it("marks a row whose answer failed and keeps its ✕ ✓", async () => {
@@ -201,6 +232,24 @@ describe("Always allow", () => {
         })
         expect(checkbox()).toBeNull()
         expect(screen.getByText("Maya's session")).toBeTruthy()
+    })
+})
+
+describe("Always allow on a phone", () => {
+    it("is a switch row in the ··· sheet, with what it does under it", () => {
+        const original = window.matchMedia
+        window.matchMedia = ((query: string) => ({
+            matches: query.includes("max-width"),
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        })) as unknown as typeof window.matchMedia
+        setup({approvals: [step("a1")]})
+        fireEvent.click(screen.getByRole("button", {name: "More options"}))
+        const sheet = screen.getByTestId("dock-sheet")
+        expect(within(sheet).getByRole("switch", {name: /Always allow this tool/})).toBeTruthy()
+        expect(within(sheet).getByText("Asks before each use.")).toBeTruthy()
+        window.matchMedia = original
     })
 })
 
@@ -262,6 +311,9 @@ describe("agent changes", () => {
     it("names the agent and the change count, and saves with Don't save as the dismiss", () => {
         const {respond} = setup({approvals: [change("c1")]})
         expect(screen.getByText("Save 1 change to Support triage")).toBeTruthy()
+        expect(screen.getByTestId("change-hint").textContent).toBe(
+            "Applies to every new chat with this agent, for everyone in the project.",
+        )
         fireEvent.click(button("Save 1 change")!)
         expect(respond).toHaveBeenCalledWith("c1", true)
     })

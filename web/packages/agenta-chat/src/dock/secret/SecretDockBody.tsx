@@ -610,7 +610,9 @@ export const SecretDockBody = ({
     // ---- phone sheet ---------------------------------------------------------------------
 
     const sheet: DockSheetItem[] = [
-        ...(choosesScope && features.scopeSegment ? scopeSheetItems(owner, setScope) : []),
+        ...(choosesScope && features.scopeSegment
+            ? scopeSheetItems(owner, setScope, "secret")
+            : []),
         ...(!entry && hasSaved && canChange && !lockedOut && !(rejected && entryChoice !== false)
             ? [
                   {label: t("chat.secretDock.changeValue"), onSelect: changeValueAction},
