@@ -10,7 +10,6 @@
     "approveStep": "通过：{{step}}",
     "approveSteps_other": "通过 {{count}} 个步骤",
     "approved": "已通过",
-    "builtIn": "内置于此 Agent",
     "cancelled": "已取消",
     "conflictLine": "构建器读取 v{{base}} 后，有人保存了 v{{latest}}，因此无法保存此更改。构建器将重新读取该 Agent。正在关闭。",
     "conflictReason": "未保存：你读取 v{{base}} 后，有人保存了该 Agent 的 v{{latest}}。请重新读取该 Agent，然后再次提出更改。",

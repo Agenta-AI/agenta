@@ -13,7 +13,6 @@
     "approveSteps_one": "Approve {{count}} step",
     "approveSteps_other": "Approve {{count}} steps",
     "approved": "Approved",
-    "builtIn": "built into this agent",
     "cancelled": "Cancelled",
     "conflictLine": "Someone saved v{{latest}} after the builder read v{{base}}, so this change cannot be saved. The builder reads the agent again. Closing.",
     "conflictReason": "Not saved: someone saved v{{latest}} of the agent after you read v{{base}}. Read the agent again, then propose the change again.",

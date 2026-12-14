@@ -10,7 +10,6 @@
     "approveStep": "承認: {{step}}",
     "approveSteps_other": "{{count}} 件のステップを承認",
     "approved": "承認済み",
-    "builtIn": "このエージェントに組み込み",
     "cancelled": "キャンセルしました",
     "conflictLine": "ビルダーが v{{base}} を読み取った後に、別の人が v{{latest}} を保存したため、この変更は保存できません。ビルダーがエージェントを再度読み取ります。閉じています。",
     "conflictReason": "保存されませんでした。v{{base}} を読み取った後に、別の人がエージェントの v{{latest}} を保存しました。エージェントを再度読み取り、もう一度変更を提案してください。",
