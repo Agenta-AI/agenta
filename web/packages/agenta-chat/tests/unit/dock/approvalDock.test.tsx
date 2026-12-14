@@ -313,7 +313,7 @@ describe("agent changes", () => {
         expect(screen.getByRole("heading", {name: "Support triage"})).toBeTruthy()
         expect(screen.getByText("Change the model")).toBeTruthy()
         expect(screen.getByTestId("change-hint").textContent).toBe(
-            "New chats with this agent use this change. Everyone in the project gets it.",
+            "New chats with this agent use this change.",
         )
         fireEvent.click(button("Save")!)
         expect(respond).toHaveBeenCalledWith("c1", true)
@@ -323,7 +323,7 @@ describe("agent changes", () => {
         const {respondAll} = setup({approvals: [change("c1"), change("c2")]})
         expect(screen.getByText("Change the model")).toBeTruthy()
         expect(screen.getByTestId("change-hint").textContent).toBe(
-            "New chats with this agent use these changes. Everyone in the project gets them.",
+            "New chats with this agent use these changes.",
         )
         fireEvent.click(button("Save")!)
         expect(respondAll).toHaveBeenCalledWith(["c1", "c2"], true)

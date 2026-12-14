@@ -54,7 +54,7 @@
     "unchangedLines_many": "{{count}} lignes inchangées",
     "unchangedLines_other": "{{count}} lignes inchangées",
     "untitled": "Cette session attend une étape sans nom. Ouvrez la session pour voir ce qu’elle fait.",
-    "appliesAgents": "Les nouveaux chats avec ces agents utilisent ces modifications. Tout le projet les reçoit.",
+    "appliesAgents": "Les nouveaux chats avec ces agents utilisent ces modifications.",
     "appliesPrivate": "S’applique à chaque nouveau chat avec cet agent. Vous seul pouvez l’utiliser.",
     "alwaysAllowOff": "Demande avant chaque utilisation.",
     "alwaysAllowOn": "S’exécute sans demander, pour tous ceux qui utilisent cet agent.",
@@ -70,10 +70,10 @@
     "changeParts_other": "Modifier {{count}} parties de l'agent",
     "changePartsOf_one": "Modifier {{count}} partie de {{agent}}",
     "changePartsOf_other": "Modifier {{count}} parties de {{agent}}",
-    "appliesAgent_one": "Les nouveaux chats avec cet agent utilisent cette modification. Tout le projet la reçoit.",
-    "appliesAgent_other": "Les nouveaux chats avec cet agent utilisent ces modifications. Tout le projet les reçoit.",
+    "appliesAgent_one": "Les nouveaux chats avec cet agent utilisent cette modification.",
+    "appliesAgent_other": "Les nouveaux chats avec cet agent utilisent ces modifications.",
     "changeAgents_many": "Modifier {{count}} agents",
     "changeParts_many": "Modifier {{count}} parties de l'agent",
     "changePartsOf_many": "Modifier {{count}} parties de {{agent}}",
-    "appliesAgent_many": "Les nouveaux chats avec cet agent utilisent ces modifications. Tout le projet les reçoit."
+    "appliesAgent_many": "Les nouveaux chats avec cet agent utilisent ces modifications."
 }

@@ -44,7 +44,7 @@
     "thisAgent": "このエージェント",
     "unchangedLines_other": "変更のない {{count}} 行",
     "untitled": "このセッションは、名前のないステップで待機しています。セッションを開いて内容を確認してください。",
-    "appliesAgents": "これらのエージェントとの新しいチャットでこれらの変更が使われます。プロジェクトの全員に適用されます。",
+    "appliesAgents": "これらのエージェントとの新しいチャットでこれらの変更が使われます。",
     "appliesPrivate": "このエージェントとの新しいチャットすべてに適用されます。使えるのはあなただけです。",
     "alwaysAllowOff": "使うたびに確認します。",
     "alwaysAllowOn": "確認せずに実行します。このエージェントを使う全員に適用されます。",
@@ -57,5 +57,5 @@
     "changeTwoPartsOf": "{{agent}} の {{first}} と {{second}} を変更",
     "changeParts_other": "エージェントの {{count}} 項目を変更",
     "changePartsOf_other": "{{agent}} の {{count}} 項目を変更",
-    "appliesAgent_other": "このエージェントとの新しいチャットでこれらの変更が使われます。プロジェクトの全員に適用されます。"
+    "appliesAgent_other": "このエージェントとの新しいチャットでこれらの変更が使われます。"
 }
