@@ -218,7 +218,9 @@ const buildStep = (
     // toggle rows; without one there is nothing to list, so entries are collected as chips.
     if (field.type === "array") {
         if (options?.length) {
-            return {...withHint(base, "multiselect", "pick any"), options, allowOther: true}
+            // A required list never says "pick any": one pick is the least it takes.
+            const hint = base.required ? "pick one or more" : "pick any"
+            return {...withHint(base, "multiselect", hint), options, allowOther: true}
         }
         return withHint(base, "list", "one per entry")
     }
@@ -305,6 +307,7 @@ export function isStepAnswered(step: ElicitationStep, value: unknown): boolean {
  */
 export type ElicitationStepProblem =
     | {code: "pick-one"}
+    | {code: "pick-some"}
     | {code: "required"}
     | {code: "whole-number"}
     | {code: "min"; limit: number}
@@ -324,7 +327,9 @@ export type ElicitationStepProblem =
 export function validateStep(step: ElicitationStep, value: unknown): ElicitationStepProblem | null {
     if (!isStepAnswered(step, value)) {
         if (!step.required) return null
-        return {code: step.kind === "enum" ? "pick-one" : "required"}
+        if (step.kind === "enum") return {code: "pick-one"}
+        if (step.kind === "multiselect") return {code: "pick-some"}
+        return {code: "required"}
     }
 
     if (step.kind === "number" && typeof value === "number") {

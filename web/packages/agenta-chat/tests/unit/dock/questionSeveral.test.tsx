@@ -85,6 +85,34 @@ describe("one at a time", () => {
         expect(screen.getByRole("group", {name: "Questions"})).toBeTruthy()
     })
 
+    it("says a required choice is empty next to the buttons, focuses the first option, and clears on a pick", () => {
+        const CHANNELS = request(
+            {
+                channels: {
+                    type: "array",
+                    title: "Which channels?",
+                    items: {type: "string", enum: ["#support", "#billing"]},
+                },
+                note: {type: "string", title: "Note"},
+            },
+            ["channels"],
+            {"x-ag-order": ["channels", "note"], "x-ag-stepper": true},
+        )
+        renderQuestion(CHANNELS)
+        expect(screen.getByText(/pick one or more/)).toBeTruthy()
+
+        fireEvent.click(screen.getByRole("button", {name: "Next question"}))
+
+        const alert = screen.getByRole("alert")
+        expect(alert.textContent).toBe("Pick at least one")
+        expect(alert.closest("footer")).toBeTruthy()
+        expect(document.activeElement?.hasAttribute("data-option-list")).toBe(true)
+        expect(badge().textContent).toBe("1 of 2")
+
+        fireEvent.click(screen.getByText("#billing"))
+        expect(screen.queryByRole("alert")).toBeNull()
+    })
+
     it("shows the problem under the field instead of moving on", () => {
         renderQuestion(STEPPED)
         press("1")

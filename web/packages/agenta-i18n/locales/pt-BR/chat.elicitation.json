@@ -59,5 +59,6 @@
     "yes": "Sim",
     "pagerLabel": "Perguntas",
     "answerFirst": "Responda ou pule esta pergunta primeiro",
-    "pagerNext": "Ir para a próxima pergunta"
+    "pagerNext": "Ir para a próxima pergunta",
+    "problemPickSome": "Escolha pelo menos uma"
 }

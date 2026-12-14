@@ -53,5 +53,6 @@
     "yes": "はい",
     "pagerLabel": "質問",
     "answerFirst": "先にこの質問に回答するかスキップしてください",
-    "pagerNext": "次の質問へ移動"
+    "pagerNext": "次の質問へ移動",
+    "problemPickSome": "1つ以上選んでください"
 }
