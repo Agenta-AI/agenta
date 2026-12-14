@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type ReactNode} from "react"
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
@@ -119,6 +119,10 @@ export const DockShell = ({
     // The sheet closes for good when the dock leaves the phone layout.
     if (sheetOpen && !phone) setSheetOpen(false)
     useScrollFadeEdges(bodyRef)
+    // New body content (the next question) starts at its top, not where the last one was scrolled.
+    useLayoutEffect(() => {
+        if (bodyRef.current) bodyRef.current.scrollTop = 0
+    }, [bodyKey])
 
     const live = !ended && !lock && slot.front
     const primary =
