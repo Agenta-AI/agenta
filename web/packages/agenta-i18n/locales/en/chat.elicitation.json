@@ -4,7 +4,6 @@
     "answeredCount": "{{count}} answered",
     "answeredElsewhere": "Answered elsewhere",
     "answeredElsewhereLine": "This question was answered in another window. Closing.",
-    "back": "Back",
     "previousQuestion": "Previous question",
     "declined": "Declined",
     "duplicate": "{{chip}} is already in the list",
@@ -36,7 +35,6 @@
     "problemWholeNumber": "Whole numbers only",
     "problems_one": "{{count}} answer needs a fix",
     "problems_other": "{{count}} answers need a fix",
-    "questionOf": "Question {{position}} of {{total}}",
     "questions_one": "{{count}} question",
     "questions_other": "{{count}} questions",
     "removeChip": "Remove {{chip}}",
@@ -55,5 +53,8 @@
     "submitFailed": "Your answer did not send, so the agent is still waiting.",
     "suggested": "Suggested by the agent",
     "tryAgain": "Try again",
-    "yes": "Yes"
+    "yes": "Yes",
+    "pagerLabel": "Questions",
+    "answerFirst": "Answer or skip this question first",
+    "pagerNext": "Go to the next question"
 }

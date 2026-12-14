@@ -4,7 +4,6 @@
     "answeredCount": "已回答 {{count}} 个",
     "answeredElsewhere": "已在别处回答",
     "answeredElsewhereLine": "此问题已在另一个窗口中回答。正在关闭。",
-    "back": "返回",
     "previousQuestion": "上一个问题",
     "declined": "已拒绝",
     "duplicate": "列表中已有 {{chip}}",
@@ -34,7 +33,6 @@
     "problemRequired": "此项为必填",
     "problemWholeNumber": "只能填整数",
     "problems_other": "{{count}} 个回答需要修改",
-    "questionOf": "第 {{position}} 个问题，共 {{total}} 个",
     "questions_other": "{{count}} 个问题",
     "removeChip": "移除 {{chip}}",
     "review": "检查",
@@ -52,5 +50,8 @@
     "submitFailed": "你的回答未发送，Agent 仍在等待。",
     "suggested": "Agent 建议",
     "tryAgain": "重试",
-    "yes": "是"
+    "yes": "是",
+    "pagerLabel": "问题",
+    "answerFirst": "请先回答或跳过此问题",
+    "pagerNext": "转到下一个问题"
 }

@@ -4,7 +4,6 @@
     "answeredCount": "{{count}} 件回答済み",
     "answeredElsewhere": "別の場所で回答済み",
     "answeredElsewhereLine": "この質問には別のウィンドウで回答がありました。閉じています。",
-    "back": "戻る",
     "previousQuestion": "前の質問",
     "declined": "辞退しました",
     "duplicate": "{{chip}} はすでにリストにあります",
@@ -34,7 +33,6 @@
     "problemRequired": "この項目は必須です",
     "problemWholeNumber": "整数のみ使用できます",
     "problems_other": "修正が必要な回答が {{count}} 件あります",
-    "questionOf": "質問 {{position}} / {{total}}",
     "questions_other": "{{count}} 件の質問",
     "removeChip": "{{chip}} を削除",
     "review": "確認",
@@ -52,5 +50,8 @@
     "submitFailed": "回答を送信できませんでした。",
     "suggested": "エージェントからの提案",
     "tryAgain": "もう一度試す",
-    "yes": "はい"
+    "yes": "はい",
+    "pagerLabel": "質問",
+    "answerFirst": "先にこの質問に回答するかスキップしてください",
+    "pagerNext": "次の質問へ移動"
 }

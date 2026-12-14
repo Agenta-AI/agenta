@@ -87,19 +87,27 @@ interface State {
     errors: Record<string, ElicitationStepProblem>
     /** The keyboard cursor in an option list or the review list. */
     cursor: number
+    /** The furthest place reached, as an index; › moves forward only up to it. */
+    furthest: number
 }
 
 type Action =
-    | {type: "goTo"; at: Place; motion: StepMotion}
+    | {type: "goTo"; at: Place; motion: StepMotion; reach: number}
     | {type: "setValue"; name: string; value: unknown}
-    | {type: "pick"; name: string; value: unknown; next: Place}
+    | {type: "pick"; name: string; value: unknown; next: Place; reach: number}
     | {type: "toggle"; name: string; option: string}
-    | {type: "skip"; name: string; next: Place}
+    | {type: "skip"; name: string; next: Place; reach: number}
     | {type: "setCursor"; cursor: number}
     | {type: "error"; error: ElicitationStepProblem}
     | {type: "errors"; errors: Record<string, ElicitationStepProblem>}
     | {type: "clearErrors"}
-    | {type: "restore"; values: Record<string, unknown>; skipped: string[]; at: Place}
+    | {
+          type: "restore"
+          values: Record<string, unknown>
+          skipped: string[]
+          at: Place
+          reach: number
+      }
 
 const without = <V>(record: Record<string, V>, name: string): Record<string, V> => {
     if (!Object.hasOwn(record, name)) return record
@@ -119,7 +127,14 @@ const answered = (state: State, name: string, value: unknown): State => ({
 const reducer = (state: State, action: Action): State => {
     switch (action.type) {
         case "goTo":
-            return {...state, at: action.at, motion: action.motion, error: null, cursor: 0}
+            return {
+                ...state,
+                at: action.at,
+                motion: action.motion,
+                error: null,
+                cursor: 0,
+                furthest: Math.max(state.furthest, action.reach),
+            }
         case "setValue":
             return answered(state, action.name, action.value)
         case "pick":
@@ -128,6 +143,7 @@ const reducer = (state: State, action: Action): State => {
                 at: action.next,
                 motion: "next",
                 cursor: 0,
+                furthest: Math.max(state.furthest, action.reach),
             }
         case "toggle": {
             const current = Array.isArray(state.values[action.name])
@@ -150,6 +166,7 @@ const reducer = (state: State, action: Action): State => {
                 at: action.next,
                 motion: "next",
                 cursor: 0,
+                furthest: Math.max(state.furthest, action.reach),
             }
         case "setCursor":
             return {...state, cursor: action.cursor}
@@ -165,6 +182,7 @@ const reducer = (state: State, action: Action): State => {
                 values: {...state.values, ...action.values},
                 skipped: action.skipped,
                 at: action.at,
+                furthest: Math.max(state.furthest, action.reach),
             }
         default:
             return state
@@ -176,7 +194,7 @@ export interface ElicitationStepper {
     /** The question that shows, or null on the review screen. */
     step: ElicitationStep | null
     index: number
-    /** 1-based, for "Question 2 of 4". */
+    /** 1-based, for the pager "2 of 4". */
     position: number
     total: number
     isReview: boolean
@@ -191,6 +209,8 @@ export interface ElicitationStepper {
     errors: Record<string, ElicitationStepProblem>
     cursor: number
     canGoBack: boolean
+    /** The next place was reached before, so › can go to it without answering again. */
+    canGoForward: boolean
     answeredCount: number
     skippedCount: number
     isAnswered: (step: ElicitationStep) => boolean
@@ -201,6 +221,8 @@ export interface ElicitationStepper {
     toggle: (name: string, option: string) => void
     goTo: (index: number) => void
     back: () => void
+    /** Checks the question that shows, then goes to the next place already reached. */
+    forward: () => void
     /** Checks the question that shows, then moves on, or sends from the last screen. */
     primary: () => void
     /** Checks every question that is not skipped and sends, or returns the first failing name. */
@@ -241,17 +263,22 @@ export const useElicitationStepper = ({
         error: null,
         errors: {},
         cursor: 0,
+        furthest: 0,
     }))
 
-    const index =
-        state.at === undefined
-            ? 0
-            : state.at === null
-              ? lastIndex
-              : Math.max(
-                    0,
-                    steps.findIndex((s) => s.name === state.at),
-                )
+    const indexOf = useCallback(
+        (at: Place | undefined) =>
+            at === undefined
+                ? 0
+                : at === null
+                  ? lastIndex
+                  : Math.max(
+                        0,
+                        steps.findIndex((s) => s.name === at),
+                    ),
+        [steps, lastIndex],
+    )
+    const index = indexOf(state.at)
     const placeAt = useCallback(
         (target: number): Place => {
             const clamped = Math.max(0, Math.min(target, lastIndex))
@@ -272,8 +299,9 @@ export const useElicitationStepper = ({
                 values: draft.values,
                 skipped: draft.skipped ?? [],
                 at: draft.at,
+                reach: indexOf(draft.at),
             })
-    }, [toolCallId, steps])
+    }, [toolCallId, steps, indexOf])
 
     // Debounced, and flushed on unmount so a reload keeps the last word.
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -330,25 +358,32 @@ export const useElicitationStepper = ({
                 type: "goTo",
                 at: placeAt(target),
                 motion: target < index ? "back" : target > index ? "next" : null,
+                reach: Math.min(Math.max(target, 0), lastIndex),
             }),
-        [placeAt, index],
+        [placeAt, index, lastIndex],
     )
 
+    // A skipped question is declined, not empty: checking it again would trap it.
+    const blocks = useCallback((): boolean => {
+        if (!step || state.skipped.includes(step.name)) return false
+        const blocked = validateStep(step, state.values[step.name])
+        if (blocked) dispatch({type: "error", error: blocked})
+        return blocked !== null
+    }, [step, state.skipped, state.values])
+
+    const canGoForward = index < lastIndex && index < state.furthest
+    const forward = useCallback(() => {
+        if (canGoForward && !blocks()) goTo(index + 1)
+    }, [canGoForward, blocks, goTo, index])
+
     const primary = useCallback(() => {
-        // A skipped question is declined, not empty: checking it again would trap it.
-        if (step && !state.skipped.includes(step.name)) {
-            const blocked = validateStep(step, state.values[step.name])
-            if (blocked) {
-                dispatch({type: "error", error: blocked})
-                return
-            }
-        }
+        if (blocks()) return
         if (index >= lastIndex) {
             onComplete(content)
             return
         }
         goTo(index + 1)
-    }, [step, state.skipped, state.values, index, lastIndex, onComplete, content, goTo])
+    }, [blocks, index, lastIndex, onComplete, content, goTo])
 
     const acceptAll = useCallback((): string | null => {
         const errors: Record<string, ElicitationStepProblem> = {}
@@ -374,14 +409,26 @@ export const useElicitationStepper = ({
                 onComplete(collectStepContent(steps, {[name]: value}))
                 return
             }
-            dispatch({type: "pick", name, value, next: placeAt(index + 1)})
+            dispatch({
+                type: "pick",
+                name,
+                value,
+                next: placeAt(index + 1),
+                reach: Math.min(index + 1, lastIndex),
+            })
         },
-        [submitsOnPick, onComplete, steps, placeAt, index],
+        [submitsOnPick, onComplete, steps, placeAt, index, lastIndex],
     )
 
     const skip = useCallback(() => {
-        if (step) dispatch({type: "skip", name: step.name, next: placeAt(index + 1)})
-    }, [step, placeAt, index])
+        if (step)
+            dispatch({
+                type: "skip",
+                name: step.name,
+                next: placeAt(index + 1),
+                reach: Math.min(index + 1, lastIndex),
+            })
+    }, [step, placeAt, index, lastIndex])
 
     const answeredCount = steps.filter(isAnswered).length
 
@@ -401,6 +448,7 @@ export const useElicitationStepper = ({
         errors: state.errors,
         cursor: state.cursor,
         canGoBack: index > 0,
+        canGoForward,
         answeredCount,
         skippedCount: steps.length - answeredCount,
         isAnswered,
@@ -416,6 +464,7 @@ export const useElicitationStepper = ({
         ),
         goTo,
         back: useCallback(() => goTo(index - 1), [goTo, index]),
+        forward,
         primary,
         acceptAll,
         skip,
