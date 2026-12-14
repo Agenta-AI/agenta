@@ -53,5 +53,6 @@
     "yes": "是",
     "pagerLabel": "问题",
     "answerFirst": "请先回答或跳过此问题",
-    "pagerNext": "转到下一个问题"
+    "pagerNext": "转到下一个问题",
+    "problemPickSome": "请至少选择一项"
 }

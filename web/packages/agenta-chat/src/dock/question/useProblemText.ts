@@ -17,6 +17,8 @@ const textOf = (
     switch (problem.code) {
         case "pick-one":
             return t("chat.elicitation.problemPickOne")
+        case "pick-some":
+            return t("chat.elicitation.problemPickSome")
         case "required":
             return t("chat.elicitation.problemRequired")
         case "whole-number":

@@ -56,5 +56,6 @@
     "yes": "Ja",
     "pagerLabel": "Fragen",
     "answerFirst": "Beantworten oder überspringen Sie zuerst diese Frage",
-    "pagerNext": "Zur nächsten Frage"
+    "pagerNext": "Zur nächsten Frage",
+    "problemPickSome": "Wählen Sie mindestens eine Option"
 }

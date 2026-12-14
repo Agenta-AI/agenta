@@ -59,5 +59,6 @@
     "yes": "Oui",
     "pagerLabel": "Questions",
     "answerFirst": "Répondez à cette question ou passez-la d’abord",
-    "pagerNext": "Aller à la question suivante"
+    "pagerNext": "Aller à la question suivante",
+    "problemPickSome": "Choisissez-en au moins une"
 }

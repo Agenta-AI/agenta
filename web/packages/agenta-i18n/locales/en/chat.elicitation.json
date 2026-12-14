@@ -56,5 +56,6 @@
     "yes": "Yes",
     "pagerLabel": "Questions",
     "answerFirst": "Answer or skip this question first",
-    "pagerNext": "Go to the next question"
+    "pagerNext": "Go to the next question",
+    "problemPickSome": "Pick at least one"
 }

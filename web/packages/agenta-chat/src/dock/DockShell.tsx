@@ -54,6 +54,8 @@ export interface DockShellProps {
     /** Replaces the failure banner the stack keeps for a failed answer. */
     banner?: ReactNode
     footerStart?: ReactNode
+    /** Why the pressed button did nothing: red, next to the buttons, read out as an alert. */
+    alert?: ReactNode
     actions?: DockAction[]
     /** A dock that closes on its own: dimmed, a quiet tag, the reason ending "Closing.", no buttons. */
     ended?: {tag: string; line: string}
@@ -90,6 +92,7 @@ export const DockShell = ({
     bodyMotion,
     banner,
     footerStart,
+    alert,
     actions = [],
     ended,
     lock,
@@ -275,7 +278,7 @@ export const DockShell = ({
                     <div className="px-3 pb-2">{failureBanner}</div>
                 </HeightCollapse>
                 {/* A footer with nothing left in it is removed (Spec, phone). */}
-                {ended || lock || footerStart || actions.length > 0 ? (
+                {ended || lock || footerStart || alert || actions.length > 0 ? (
                     <footer
                         className={cn(
                             "flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-3 pt-1",
@@ -310,8 +313,16 @@ export const DockShell = ({
                                 >
                                     {footerStart}
                                 </div>
-                                {actions.length > 0 ? (
-                                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                                {alert || actions.length > 0 ? (
+                                    <div className="ml-auto flex min-w-0 items-center gap-1">
+                                        {alert ? (
+                                            <span
+                                                role="alert"
+                                                className="ag-dock-enter mr-1 min-w-0 max-w-40 truncate text-meta text-destructive"
+                                            >
+                                                {alert}
+                                            </span>
+                                        ) : null}
                                         {actions.map(button)}
                                     </div>
                                 ) : null}

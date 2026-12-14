@@ -375,6 +375,16 @@ describe("validateStep", () => {
         expect(validateStep(stepBy(steps, "name"), "  ")).toEqual({code: "required"})
     })
 
+    it("asks for at least one pick on a required list, and says so in its hint", () => {
+        const list = {type: "array", items: {type: "string", enum: ["a", "b"]}}
+        const {steps} = formOf(payload({must: list, may: list}, ["must"]))
+
+        expect(stepBy(steps, "must").hint).toBe("pick one or more")
+        expect(stepBy(steps, "may").hint).toBe("pick any")
+        expect(validateStep(stepBy(steps, "must"), [])).toEqual({code: "pick-some"})
+        expect(validateStep(stepBy(steps, "may"), [])).toBeNull()
+    })
+
     it("checks the formats the dialect implies but never enforced", () => {
         const {steps} = formOf(
             payload({

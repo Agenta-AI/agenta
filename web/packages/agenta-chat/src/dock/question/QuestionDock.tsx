@@ -311,6 +311,17 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         list.focus({preventScroll: true})
     }, [stepKey, phone, canAnswer, rows.length])
 
+    // A choice error puts the cursor and focus on the first option.
+    const choiceProblem = !allAtOnce && stepper.error !== null && rows.length > 0
+    const {setCursor} = stepper
+    useEffect(() => {
+        if (!choiceProblem) return
+        setCursor(0)
+        bodyRef.current
+            ?.querySelector<HTMLElement>("[data-option-list]")
+            ?.focus({preventScroll: true})
+    }, [choiceProblem, setCursor])
+
     // --- header ---
     const failed = slot.failure !== null
     const stepCount = stepper.isMultiStep && !allAtOnce
@@ -436,6 +447,9 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
 
     // --- body ---
     const error = !allAtOnce && stepper.error ? problemText(stepper.error) : null
+    // A choice says what is missing next to the button that was pressed; a field says it under itself.
+    const choiceError = error && rows.length > 0 ? error : null
+    const fieldError = error && rows.length === 0 ? error : null
     const body = allAtOnce ? (
         <>
             <QuestionMessage text={form.message} />
@@ -482,7 +496,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                             ? selectedRowFor(step, step.default)
                             : -1
                     }
-                    errorId={error ? errorId : undefined}
+                    errorId={choiceError ? errorId : undefined}
                     otherRef={otherRef}
                     onPick={pickRow}
                     onCursor={stepper.setCursor}
@@ -498,16 +512,16 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                     step={step}
                     value={values[step.name]}
                     disabled={disabled}
-                    errorId={error ? errorId : undefined}
+                    errorId={fieldError ? errorId : undefined}
                     autoFocus
                     phone={phone}
                     onChange={(value) => setValue(step.name, value)}
                     onSubmit={primary}
                 />
             )}
-            {error ? (
-                <p id={errorId} className="m-0 text-meta text-destructive">
-                    {error}
+            {fieldError ? (
+                <p id={errorId} className="ag-dock-enter m-0 text-meta text-destructive">
+                    {fieldError}
                 </p>
             ) : null}
         </>
@@ -524,6 +538,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             bodyKey={stepKey}
             bodyMotion={stepCount ? stepper.motion : null}
             footerStart={footerStart}
+            alert={choiceError ? <span id={errorId}>{choiceError}</span> : undefined}
             actions={footer.actions}
             keys={headerSkip ? {primary, dismiss: decline} : {primary}}
             ended={
