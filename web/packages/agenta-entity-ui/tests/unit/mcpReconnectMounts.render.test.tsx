@@ -11,7 +11,8 @@
  * carry the Reconnect affordance stand in for themselves too, since each reads a tool
  * catalogue on open and this file has no server.
  *
- * The two dialog mounts in this package are here. The agent's "Add MCP server" and server views
+ * The one dialog mount in this package is here; the in-chat connect request now opens the sheet
+ * from the connection dock (covered in agenta-chat's connectionDock.test.tsx). The agent's "Add MCP server" and server views
  * open the connect view instead (covered in mcpViews.render.test.tsx). The Settings row menu and
  * the chat notice card are mounted from their own packages and covered in their own suites.
  */
@@ -102,7 +103,6 @@ vi.mock("jotai", async (importOriginal) => ({
     useAtom: () => [false, () => undefined],
 }))
 
-import GatewayConnectToolWidget from "../../src/clientTools/GatewayConnectToolWidget"
 import {McpServerFormView} from "../../src/DrillInView/SchemaControls/McpServerFormView"
 
 let host: HTMLDivElement
@@ -164,19 +164,6 @@ const mounts: [string, () => Promise<void>][] = [
             )
             await click("Set permissions")
             await click("Reconnect from the drawer")
-        },
-    ],
-    [
-        "the in-chat connect request, for a server the tool plane refused",
-        async () => {
-            await show(
-                createElement(GatewayConnectToolWidget, {
-                    target: {plane: "mcp", name: TARGET.slug},
-                    meta: {settled: false, output: null} as never,
-                    settle: vi.fn(),
-                } as never),
-            )
-            await click("Connect")
         },
     ],
 ]

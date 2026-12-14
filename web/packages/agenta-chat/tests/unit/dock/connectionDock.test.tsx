@@ -5,9 +5,11 @@
 import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {handleCreate, findBySlug} = vi.hoisted(() => ({
+const {handleCreate, findBySlug, endpoints, journeys} = vi.hoisted(() => ({
     handleCreate: vi.fn(),
     findBySlug: vi.fn(async (): Promise<unknown> => null),
+    endpoints: [] as Record<string, unknown>[],
+    journeys: [] as ({slug?: string} | null)[],
 }))
 
 vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
@@ -35,12 +37,17 @@ vi.mock("@agenta/entity-ui/secretProvider", () => ({
             </div>
         ) : null,
 }))
-vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({McpConnectJourney: () => null}))
+vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
+    McpConnectJourney: ({open, reconnect}: {open: boolean; reconnect?: {slug?: string} | null}) => {
+        if (open) journeys.push(reconnect ?? null)
+        return null
+    },
+}))
 // The gateway flow reads the catalog drawer and endpoint atoms; neither matters here.
 vi.mock("jotai", async (importOriginal) => ({
     ...(await importOriginal<typeof import("jotai")>()),
     useAtom: () => [false, vi.fn()],
-    useAtomValue: () => ({data: []}),
+    useAtomValue: () => ({data: endpoints}),
 }))
 
 const {ConnectionDock, ProviderKeyDock} = await import("../../../src/dock/connection")
@@ -94,6 +101,8 @@ const button = (name: string) => screen.getByRole("button", {name})
 const fakePopup = () => ({closed: false, location: {href: ""}, close: vi.fn()})
 
 beforeEach(() => {
+    endpoints.length = 0
+    journeys.length = 0
     handleCreate.mockReset()
     findBySlug.mockReset()
     findBySlug.mockResolvedValue(null)
@@ -134,6 +143,41 @@ describe("ProviderKeyDock", () => {
         )
         expect(handleCreate).not.toHaveBeenCalled()
         expect(findBySlug).not.toHaveBeenCalled()
+    })
+
+    it("opens the reconnect sheet on the MCP server the agent named, not the first one (D154)", () => {
+        endpoints.push(
+            {
+                id: "mcp-1",
+                slug: "linear",
+                name: "Linear",
+                namespace: "custom",
+                auth_mode: "oauth",
+                data: {route: {base_url: "https://mcp.linear.app/mcp"}},
+            },
+            {
+                id: "mcp-9",
+                slug: "octolens",
+                name: "Octolens",
+                namespace: "custom",
+                auth_mode: "oauth",
+                data: {route: {base_url: "https://app.octolens.com/mcp"}},
+            },
+        )
+        const meta = metaFor({target: {plane: "mcp", name: "octolens"}})
+        renderDocks([
+            dockEntry(
+                "call-1",
+                () => (
+                    <ProviderKeyDock meta={meta} settle={vi.fn()} canAddKeys access={canAnswer} />
+                ),
+                {kind: "connection", name: "Octolens"},
+            ),
+        ])
+
+        fireEvent.click(screen.getByRole("button", {name: /^Connect/}))
+
+        expect(journeys.at(-1)).toMatchObject({slug: "octolens"})
     })
 
     it("without edit_secret shows the lock line and Skip only", () => {
