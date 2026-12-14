@@ -229,6 +229,10 @@ export interface ElicitationStepper {
     acceptAll: () => string | null
     /** Skips the question that shows and moves on. */
     skip: () => void
+    /** Skips one question by name and stays in place: the all-at-once form's Skip. */
+    skipQuestion: (name: string) => void
+    /** Whether the question was skipped and not answered since. */
+    isSkipped: (name: string) => boolean
     clearErrors: () => void
     /** Drops the saved draft for good; call it once the answer landed. */
     discardDraft: () => void
@@ -430,6 +434,12 @@ export const useElicitationStepper = ({
             })
     }, [step, placeAt, index, lastIndex])
 
+    const skipQuestion = useCallback(
+        (name: string) => dispatch({type: "skip", name, next: placeAt(index), reach: index}),
+        [placeAt, index],
+    )
+    const isSkipped = useCallback((name: string) => state.skipped.includes(name), [state.skipped])
+
     const answeredCount = steps.filter(isAnswered).length
 
     return {
@@ -468,6 +478,8 @@ export const useElicitationStepper = ({
         primary,
         acceptAll,
         skip,
+        skipQuestion,
+        isSkipped,
         clearErrors: useCallback(() => dispatch({type: "clearErrors"}), []),
         discardDraft,
     }
