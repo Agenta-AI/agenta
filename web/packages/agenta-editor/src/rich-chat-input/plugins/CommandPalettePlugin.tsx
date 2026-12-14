@@ -1,8 +1,18 @@
 /** The trigger lists over the composer (`/` and `@`): one plugin, so only one claims Enter. */
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
+import {
+    useCallback,
+    useEffect,
+    useId,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
+import {cn} from "@agenta/ui/ui"
 import {autoUpdate, flip, offset, shift, size, useFloating} from "@floating-ui/react"
 import {useLexicalComposerContext} from "@lexical/react/LexicalComposerContext"
 import {CaretLeft} from "@phosphor-icons/react"
@@ -303,7 +313,7 @@ export function CommandPalettePlugin({
 
     // The menu spans the composer and sits above it, so it reads as part of the input rather than a
     // dropdown hanging off the caret.
-    const {refs, floatingStyles} = useFloating({
+    const {refs, floatingStyles, placement} = useFloating({
         open,
         placement: "top-start",
         middleware: [
@@ -334,9 +344,26 @@ export function CommandPalettePlugin({
         )
     }, [editor, open, refs.floating])
 
+    // A closing list keeps its last content and folds back toward the field, like the other menus.
+    const lastPanel = useRef<ReactNode>(null)
+    const lastKey = useRef<string | undefined>(undefined)
+    const wasOpen = useRef(open)
+    const [closing, setClosing] = useState(false)
+    useLayoutEffect(() => {
+        if (wasOpen.current && !open) setClosing(true)
+        if (open) setClosing(false)
+        wasOpen.current = open
+    }, [open])
+    const motionRef = useRef<HTMLDivElement>(null)
     useEffect(() => {
-        refs.setReference(open ? anchorRef.current : null)
-    }, [anchorRef, open, refs])
+        // No running fold (no animation support): finish the close at once.
+        const node = motionRef.current
+        if (closing && !node?.getAnimations?.().length) setClosing(false)
+    }, [closing])
+
+    useEffect(() => {
+        refs.setReference(open || closing ? anchorRef.current : null)
+    }, [anchorRef, closing, open, refs])
 
     // The field is a combobox while it has lists; focus stays in it, so it names the active option.
     useEffect(() => {
@@ -365,17 +392,9 @@ export function CommandPalettePlugin({
         }
     }, [activeIndex, activeItem, editor, listId, open, optionId])
 
-    if (!open || !active) return null
-
-    return createPortal(
-        <div
-            ref={refs.setFloating}
-            style={floatingStyles}
-            className="z-50"
-            // A click anywhere in the list keeps the caret in the field.
-            onMouseDown={(event) => event.preventDefault()}
-        >
-            {/* MICRO-04: the `/` and `@` lists open and close at once. */}
+    if (open && active) {
+        lastKey.current = active.key
+        lastPanel.current = (
             <PalettePanel
                 key={active.key}
                 listId={listId}
@@ -411,6 +430,35 @@ export function CommandPalettePlugin({
                 compact={compact}
                 hints={!touch && !compact}
             />
+        )
+    } else if (!closing && !wasOpen.current) {
+        // `wasOpen` still holds the last frame here, so the closing frame keeps the same nodes.
+        return null
+    }
+
+    return createPortal(
+        <div
+            ref={refs.setFloating}
+            style={floatingStyles}
+            className={cn("z-50", !open && "pointer-events-none")}
+            // A click anywhere in the list keeps the caret in the field.
+            onMouseDown={(event) => event.preventDefault()}
+        >
+            {/* The menus' motion (ag-overlay-motion): unfold on open, fold back on close. */}
+            <div
+                key={lastKey.current}
+                ref={motionRef}
+                data-state={open ? "open" : "closed"}
+                onAnimationEnd={(event) => {
+                    if (!open && event.target === event.currentTarget) setClosing(false)
+                }}
+                className={cn(
+                    "ag-overlay-motion",
+                    placement.startsWith("top") ? "origin-bottom" : "origin-top",
+                )}
+            >
+                {lastPanel.current}
+            </div>
         </div>,
         document.body,
     )

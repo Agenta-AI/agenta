@@ -3,6 +3,7 @@ import {useMemo, useRef, useState, type ReactNode, type RefObject} from "react"
 import {PalettePanel, type PaletteItem, type PaletteSection} from "@agenta/editor/palette"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import entityUiAgentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
 
 import {ComposerChip} from "./ComposerChip"
 import {ComposerPopover} from "./ComposerPopover"
@@ -25,13 +26,15 @@ export interface ComposerAgent {
     renderMark: (id: string, size: 16 | 24) => ReactNode
 }
 
-/** Agent rows for a list: the chip's picker and the Builder's `/`. No description: one line, a 16px tile. */
-export const agentPaletteItems = (agent: ComposerAgent): PaletteItem[] =>
+/** Agent rows for a list: the chip's picker and the Builder's `/`. Every row has the 24px tile and
+ *  two lines; an agent with no description says so, so a default name ("New agent") does not read
+ *  as an action. */
+export const agentPaletteItems = (agent: ComposerAgent, noDescription: string): PaletteItem[] =>
     agent.agents.map((option) => ({
         key: `agent:${option.id}`,
         label: option.name,
-        description: option.description || undefined,
-        mark: agent.renderMark(option.id, option.description ? 24 : 16),
+        description: option.description || noDescription,
+        mark: agent.renderMark(option.id, 24),
         current: option.id === agent.currentId,
         kind: "action" as const,
         onSelect: () => agent.onChange(option.id),
@@ -51,7 +54,7 @@ export function ComposerAgentChip({
     touch: boolean
     onOpenChange?: (open: boolean) => void
 }) {
-    const t = useT(chatChatComposerCatalog)
+    const t = useT(chatChatComposerCatalog, entityUiAgentPickerCatalog)
     const [open, setOpenState] = useState(false)
     const setOpen = (next: boolean) => {
         setOpenState(next)
@@ -62,9 +65,10 @@ export function ComposerAgentChip({
     const current = agent.agents.find((option) => option.id === agent.currentId) ?? null
 
     const agentsTitle = t("chat.chatComposer.agents")
+    const noDescription = t("entityUi.agentPicker.noDescription")
     const sections = useMemo<PaletteSection[]>(
-        () => [{key: "agents", title: agentsTitle, items: agentPaletteItems(agent)}],
-        [agent, agentsTitle],
+        () => [{key: "agents", title: agentsTitle, items: agentPaletteItems(agent, noDescription)}],
+        [agent, agentsTitle, noDescription],
     )
     const pick = (item: PaletteItem) => {
         setOpen(false)
@@ -95,7 +99,6 @@ export function ComposerAgentChip({
                 }}
             />
             <ComposerPopover
-                instant
                 open={open}
                 onOpenChange={setOpen}
                 anchorRef={anchorRef}
