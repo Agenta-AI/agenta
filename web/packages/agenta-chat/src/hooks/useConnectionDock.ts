@@ -55,8 +55,7 @@ export const useConnectionDock = ({
         [messages, enabled],
     )
 
-    // The group opens with what is pending when the docks appear and keeps each app as it is
-    // answered; it empties with the docks, so the agent's next ask starts a new count.
+    // The group keeps each answered app until the docks empty; the next ask starts a new count.
     const groupRef = useRef<string[]>([])
     const requests = useMemo(() => {
         const all = pending.map(connectRequestOf)

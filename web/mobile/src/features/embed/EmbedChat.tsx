@@ -5,11 +5,10 @@ import {
     DockFeaturesProvider,
     DockStack,
     useApprovalDockIdentity,
+    useApprovalDockKey,
 } from "@agenta/chat/dock"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
-
-import {getApiUrl} from "@/lib/env"
 
 import {createEmbedClient} from "./embedClient"
 import {EmbedComposer} from "./EmbedComposer"
@@ -23,6 +22,8 @@ import {EmbedNotice} from "./states/EmbedNotice"
 import {EmbedUnavailable} from "./states/EmbedUnavailable"
 import {useEmbedConversation} from "./useEmbedConversation"
 import type {HostDetails} from "./useEmbedVisitor"
+
+import {getApiUrl} from "@/lib/env"
 
 /** One visitor's chat: header, the open conversation or the list, approvals and the composer. */
 export const EmbedChat = ({
@@ -43,6 +44,7 @@ export const EmbedChat = ({
     const chat = useEmbedConversation({client, embedId, visitorKey, host})
     const tDock = useT(chatDockCatalog)
     const approvalIdentity = useApprovalDockIdentity(chat.pendingApprovals)
+    const approvalKey = useApprovalDockKey(chat.pendingApprovals)
     const [listOpen, setListOpen] = useState(false)
 
     if (chat.unavailable) return <EmbedUnavailable />
@@ -111,7 +113,7 @@ export const EmbedChat = ({
                         <DockStack
                             entries={[
                                 {
-                                    key: `approval:${chat.pendingApprovals[0].approvalId}`,
+                                    key: approvalKey,
                                     kind: "approval",
                                     name: approvalIdentity.name,
                                     mark: approvalIdentity.mark,

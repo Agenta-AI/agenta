@@ -156,8 +156,7 @@ const OtherAgentSecretDock = ({
     const revisionId = revision.data?.workflowId ? revision.data.id : undefined
     const skip = useSkipAction(meta, settle)
     const headerMeta = t("chat.secretDock.forAgent", {agent: props.forAgent ?? agentRef})
-    // Only an answer that names no agent, or a 404, says the agent does not exist; a failed read
-    // leaves the call open, so the Builder is not told a false fact.
+    // Only no agent or a 404 means it does not exist; a failed read leaves the call open.
     const status = (revision.error as {statusCode?: number} | null | undefined)?.statusCode
     const missing = (revision.isSuccess && !revisionId) || status === 404
     const request = parseSecretRequest(meta.input)
@@ -220,8 +219,7 @@ const OtherAgentSecretDock = ({
             title={title}
             headerMeta={props.forAgent ? headerMeta : undefined}
             revisionId={revisionId}
-            // The agent's latest version moved. The next request for it must bind on the new
-            // version at once, or its commit conflicts with this one.
+            // The latest version moved: the next request binds on it, or its commit conflicts.
             onAdoptRevision={(next) => {
                 const queryClient = getHostQueryClient()
                 const queryKey = retrievedWorkflowRevisionQueryKey(projectId, key)

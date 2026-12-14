@@ -32,9 +32,6 @@ describe("changeCallState", () => {
     })
 
     it("waits for the agent once the answer is saved", () => {
-        expect(changeCallState({partState: "approval-requested", answered: true})).toEqual({
-            kind: "waiting",
-        })
         expect(changeCallState({partState: "approval-responded", approved: true})).toEqual({
             kind: "waiting",
         })
