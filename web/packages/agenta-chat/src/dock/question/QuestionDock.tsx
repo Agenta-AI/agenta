@@ -17,8 +17,8 @@ import {
 import {IconTile} from "@agenta/ui/composed"
 import {IconSegment, useDockPhone, useDockPhoneWindow} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {Kbd} from "@agenta/ui/ui"
-import {Cards, ChatCircleDots, Rows} from "@phosphor-icons/react"
+import {Button, Kbd, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
+import {Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import {ElicitationControl} from "../../components/elicitation/ElicitationControl"
@@ -72,6 +72,14 @@ type AnswerOutput = Record<string, unknown>
  * all at once. Every answer goes through the slot, so the dock closes at once and comes back with
  * the same values and a banner when the call fails.
  */
+/** Whether the caret sits at the start (⌘←) or the end (⌘→) of a text field, with nothing selected. */
+const atFieldEdge = (target: EventTarget | null, key: string): boolean => {
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false
+    const {selectionStart: start, selectionEnd: end, value} = target
+    if (start === null || start !== end) return false
+    return key === "ArrowLeft" ? start === 0 : start === value.length
+}
+
 export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockProps) => {
     const t = useT(chatElicitationCatalog)
     const problemText = useProblemText()
@@ -217,7 +225,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         if (stepper.submitsOnPick) setArmed(true)
     }
 
-    // Digits, arrows, Home, End, Space, ↵ and ⌘← ⌘→ on the dock in front, never from a field.
+    // Digits, arrows, Home, End, Space, ↵ and ⌘← ⌘→ on the dock in front; a field passes on only
+    // ⌘← at its start and ⌘→ at its end, so the caret moves first.
     const keysRef = useRef<(event: KeyboardEvent) => void>(() => undefined)
     keysRef.current = (event) => {
         const root = bodyRef.current?.closest<HTMLElement>("[data-dock]")
@@ -226,8 +235,9 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         const target = event.target
         const inside = target instanceof Node && root.contains(target)
         if (!inside && target !== document.body) return
-        if (isField(target)) return
         const mod = event.metaKey || event.ctrlKey
+        const pages = mod && (event.key === "ArrowLeft" || event.key === "ArrowRight")
+        if (isField(target) && !(pages && atFieldEdge(target, event.key))) return
         const onButton = target instanceof HTMLElement && target.tagName === "BUTTON"
 
         if (
@@ -236,8 +246,9 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             (event.key === "ArrowLeft" || event.key === "ArrowRight")
         ) {
             event.preventDefault()
+            // → only to a question already seen, as the pager's ›.
             if (event.key === "ArrowLeft") stepper.back()
-            else if (!stepper.isReview) primary()
+            else if (stepper.canGoForward) stepper.forward()
             return
         }
         if (mod || event.altKey) return
@@ -314,6 +325,18 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         list.focus({preventScroll: true})
     }, [stepKey, touch, canAnswer, rows.length])
 
+    // The review takes focus on its first row, so ↵ from the last field does not drop focus.
+    const inReview = stepper.isMultiStep && !allAtOnce && stepper.isReview
+    useEffect(() => {
+        if (touch || !inReview) return
+        const active = document.activeElement
+        const root = bodyRef.current?.closest("[data-dock]")
+        if (active && active !== document.body && !root?.contains(active)) return
+        bodyRef.current
+            ?.querySelector<HTMLElement>("[data-review-row]")
+            ?.focus({preventScroll: true})
+    }, [inReview, touch])
+
     // A choice error puts the cursor and focus on the first option.
     const choiceProblem = !allAtOnce && stepper.error !== null && rows.length > 0
     const {setCursor} = stepper
@@ -345,6 +368,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                   .filter(Boolean)
                   .join(", ")
             : undefined
+    // A single pick-one question skips with the × in the header (Spec, "Skip one question").
+    const headerSkip = !stepper.isMultiStep && pickOne
     const segment = stepper.isMultiStep ? (
         <IconSegment
             label={t("chat.elicitation.layout")}
@@ -355,6 +380,25 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 {value: "all", icon: <Rows />, tooltip: t("chat.elicitation.layoutAll")},
             ]}
         />
+    ) : headerSkip && canAnswer ? (
+        <Tooltip delayDuration={400}>
+            <TooltipTrigger asChild>
+                <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("chat.elicitation.skipQuestion")}
+                    disabled={disabled}
+                    onClick={decline}
+                    className="text-muted-foreground"
+                >
+                    <X />
+                </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+                {t("chat.elicitation.skipQuestion")}
+                <ShortcutKeys id="dock.dismiss" className="ml-1.5" />
+            </TooltipContent>
+        </Tooltip>
     ) : null
 
     // --- footer ---
@@ -409,12 +453,14 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const skipInSheet = phone && phoneSheet && stepCount && !stepper.isReview
     const actions: DockAction[] = []
     // Typed Other leaves Send answer alone (board q-other).
-    const skipShown = !stepper.isReview && !skipInSheet
+    const skipShown = !(stepCount && stepper.isReview) && !headerSkip && !skipInSheet
     if (skipShown && !(pickOne && !stepCount && otherTyped(step, values, rows)))
         actions.push(skipAction)
     if (showPrimary) actions.push(primaryAction)
     const sheet: DockSheetItem[] = []
     if (skipInSheet) sheet.push({label: skipAction.label, onSelect: skipAction.onPress})
+    if (headerSkip && canAnswer)
+        sheet.push({label: t("chat.elicitation.skipQuestion"), onSelect: decline})
 
     const problemCount = allAtOnce ? Object.keys(stepper.errors).length : 0
     const pager =
@@ -562,7 +608,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             footerStart={footerStart}
             alert={choiceError ? <span id={errorId}>{choiceError}</span> : undefined}
             actions={footer.actions}
-            keys={{primary}}
+            keys={headerSkip ? {primary, dismiss: decline} : {primary}}
             ended={
                 lost
                     ? {tag: endedTag, line: t("chat.elicitation.answeredElsewhereLine")}
