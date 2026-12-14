@@ -212,7 +212,7 @@ export const DockShell = ({
                 className,
             )}
         >
-            <AutoHeight easing="out">
+            <AutoHeight easing="out" anchor="bottom">
                 <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
                     <span className="flex shrink-0 items-center">{mark}</span>
                     <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
