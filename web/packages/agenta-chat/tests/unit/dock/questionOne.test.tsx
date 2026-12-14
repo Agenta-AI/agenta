@@ -88,9 +88,27 @@ describe("one pick-one question", () => {
             "true",
         )
         expect(screen.getByRole("button", {name: "Send answer"})).toBeTruthy()
+        expect(document.querySelector("[data-key-hint]")).toBeTruthy()
 
         press("Enter")
         expect(lastOutput(settle)).toEqual(accepted({env: "production"}))
+    })
+
+    it("shows only Skip in the footer while idle, with no key hints and no header ×", () => {
+        renderQuestion(ENV)
+
+        expect(screen.getByRole("button", {name: "Skip"}).closest("footer")).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Skip this question"})).toBeNull()
+        expect(document.querySelector("[data-key-hint]")).toBeNull()
+    })
+
+    it("puts each description on the label's line", () => {
+        renderQuestion(ENV)
+
+        const description = screen.getByText("Safe to break")
+        expect(description.hasAttribute("data-row-description")).toBe(true)
+        expect(description.parentElement?.className).toContain("items-baseline")
+        expect(screen.getByRole("radio", {name: /Staging/}).className).toContain("min-h-row-single")
     })
 
     it("selects the row under the cursor on a first ↵ and sends on the second", () => {
@@ -111,9 +129,9 @@ describe("one pick-one question", () => {
         expect(screen.getByText("Pick one to continue")).toBeTruthy()
     })
 
-    it("skips with the × in the header, and with Esc", () => {
+    it("skips with Skip in the footer, and with Esc", () => {
         const first = renderQuestion(ENV)
-        fireEvent.click(screen.getByRole("button", {name: "Skip this question"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
         expect(lastOutput(first.settle)).toMatchObject({action: "decline"})
         cleanup()
 
@@ -208,6 +226,16 @@ describe("pick any", () => {
 
         fireEvent.click(screen.getByRole("button", {name: "Send answer"}))
         expect(lastOutput(settle)).toEqual(accepted({files: ["app.js", "old.map"]}))
+    })
+
+    it("draws the box with the strong border and a primary fill when checked", () => {
+        renderQuestion(FILES)
+        fireEvent.click(screen.getByText("app.js"))
+
+        const box = document.querySelector<HTMLElement>("[data-slot=checkbox]")
+        expect(box?.className).toContain("border-border-strong")
+        expect(box?.className).toContain("enabled:data-[state=checked]:bg-primary")
+        expect(box?.className).not.toContain("enabled:data-[state=checked]:bg-foreground")
     })
 
     it("adds an Other entry next to the picks instead of replacing them", () => {

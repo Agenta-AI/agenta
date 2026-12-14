@@ -30,7 +30,6 @@
     "failed": "你的回答未能送达，Agent 仍在等待。请再次通过或拒绝。",
     "groupConflict": "构建器读取 v{{base}} 后，有人保存了 v{{latest}}。这些更改未保存。",
     "groupRefused": "这些更改无法应用到该 Agent 的当前版本。它们未保存。",
-    "hideDetails": "隐藏详情",
     "lostLine": "有人已在别处回答了此请求。正在关闭。",
     "notSent": "未发送",
     "openSession": "打开会话",
@@ -45,9 +44,13 @@
     "saveFailed": "你的回答未能送达，更改未保存。请重试。",
     "saved": "已保存",
     "notSaved": "未保存",
-    "seeDetails_other": "查看更改内容（{{count}}）",
     "showFull_other": "显示完整更改（{{count}} 行）",
     "thisAgent": "此 Agent",
-    "unchangedLines_other": "⋯ {{count}} 行未更改",
-    "untitled": "此会话正在等待一个没有名称的步骤。请打开会话查看它的作用。"
+    "unchangedLines_other": "{{count}} 行未更改",
+    "untitled": "此会话正在等待一个没有名称的步骤。请打开会话查看它的作用。",
+    "appliesAgent": "适用于与此智能体的每个新聊天，对项目中的所有人生效。",
+    "appliesAgents": "适用于与这些智能体的每个新聊天，对项目中的所有人生效。",
+    "appliesPrivate": "适用于与此智能体的每个新聊天。只有你可以使用它。",
+    "alwaysAllowOff": "每次使用前都会询问。",
+    "alwaysAllowOn": "无需询问即可运行，对使用此智能体的所有人生效。"
 }

@@ -210,7 +210,7 @@ export const ConnectionDock = ({
             )
     }
 
-    const sheet = showScope ? scopeSheetItems(scope, setScope) : undefined
+    const sheet = showScope ? scopeSheetItems(scope, setScope, "connection") : undefined
 
     return (
         <DockShell

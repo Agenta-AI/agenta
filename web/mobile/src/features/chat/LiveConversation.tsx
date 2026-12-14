@@ -103,10 +103,6 @@ import type {FileUIPart, UIMessage} from "ai"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 import dynamic from "next/dynamic"
 
-import {ContentRail} from "@/components/ContentRail"
-import {ContentRailCapContext} from "@/components/contentRailCap"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
-
 import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
 import {useProjectPermission} from "../context/useProjectPermission"
 import {
@@ -151,6 +147,10 @@ import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+
+import {ContentRail} from "@/components/ContentRail"
+import {ContentRailCapContext} from "@/components/contentRailCap"
+import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 const tNow = createT(chatMobileLiveCatalog)
 
@@ -1190,9 +1190,9 @@ export const LiveConversation = ({
         accessPending: accessPending || (locked && !readOnly),
         retry: () => onRetryAccess?.(),
     })
-    const agentMark = <AgentMark workflowId={agentId ?? undefined} size={16} />
+    const agentMark = <AgentMark workflowId={agentId ?? undefined} />
     const sessionMark = (
-        <IconTile aria-hidden size={16}>
+        <IconTile aria-hidden>
             <ChatsCircle />
         </IconTile>
     )

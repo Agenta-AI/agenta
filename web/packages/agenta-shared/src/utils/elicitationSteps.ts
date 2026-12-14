@@ -218,11 +218,11 @@ const buildStep = (
     // toggle rows; without one there is nothing to list, so entries are collected as chips.
     if (field.type === "array") {
         if (options?.length) {
-            // A required list never says "pick any": one pick is the least it takes.
-            const hint = base.required ? "pick one or more" : "pick any"
+            // A required list never says "Pick any": one pick is the least it takes.
+            const hint = base.required ? "Pick one or more" : "Pick any"
             return {...withHint(base, "multiselect", hint), options, allowOther: true}
         }
-        return withHint(base, "list", "one per entry")
+        return withHint(base, "list", "One per entry")
     }
 
     if (field.type === "boolean") return withHint(base, "boolean")

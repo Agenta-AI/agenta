@@ -34,7 +34,6 @@
     "failed": "Your answer did not go through, so the agent is still waiting. Approve or deny again.",
     "groupConflict": "Someone saved v{{latest}} after the builder read v{{base}}. These changes are not saved.",
     "groupRefused": "These changes cannot be applied to the current version of the agent. They are not saved.",
-    "hideDetails": "Hide the details",
     "lostLine": "Someone answered this request in another place. Closing.",
     "notSent": "Not sent",
     "openSession": "Open session",
@@ -51,12 +50,15 @@
     "saveFailed": "Your answer did not go through, so the changes did not save. Try again.",
     "saved": "Saved",
     "notSaved": "Not saved",
-    "seeDetails_one": "See what changes ({{count}})",
-    "seeDetails_other": "See what changes ({{count}})",
     "showFull_one": "Show the full change ({{count}} line)",
     "showFull_other": "Show the full change ({{count}} lines)",
     "thisAgent": "This agent",
-    "unchangedLines_one": "⋯ {{count}} unchanged line",
-    "unchangedLines_other": "⋯ {{count}} unchanged lines",
-    "untitled": "This session waits on a step with no name. Open the session to see what it does."
+    "unchangedLines_one": "{{count}} unchanged line",
+    "unchangedLines_other": "{{count}} unchanged lines",
+    "untitled": "This session waits on a step with no name. Open the session to see what it does.",
+    "appliesAgent": "Applies to every new chat with this agent, for everyone in the project.",
+    "appliesAgents": "Applies to every new chat with these agents, for everyone in the project.",
+    "appliesPrivate": "Applies to every new chat with this agent. Only you can use it.",
+    "alwaysAllowOff": "Asks before each use.",
+    "alwaysAllowOn": "Runs without asking, for everyone who uses this agent."
 }

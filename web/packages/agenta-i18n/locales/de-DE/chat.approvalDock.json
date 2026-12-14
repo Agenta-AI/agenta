@@ -34,7 +34,6 @@
     "failed": "Ihre Antwort wurde nicht übermittelt, daher wartet der Agent weiter. Genehmigen oder lehnen Sie erneut ab.",
     "groupConflict": "Jemand hat v{{latest}} gespeichert, nachdem der Builder v{{base}} gelesen hat. Diese Änderungen sind nicht gespeichert.",
     "groupRefused": "Diese Änderungen können nicht auf die aktuelle Version des Agenten angewendet werden. Sie sind nicht gespeichert.",
-    "hideDetails": "Details ausblenden",
     "lostLine": "Jemand hat diese Anfrage an anderer Stelle beantwortet. Wird geschlossen.",
     "notSent": "Nicht gesendet",
     "openSession": "Sitzung öffnen",
@@ -51,12 +50,15 @@
     "saveFailed": "Ihre Antwort wurde nicht übermittelt, daher wurden die Änderungen nicht gespeichert. Versuchen Sie es erneut.",
     "saved": "Gespeichert",
     "notSaved": "Nicht gespeichert",
-    "seeDetails_one": "Änderungen ansehen ({{count}})",
-    "seeDetails_other": "Änderungen ansehen ({{count}})",
     "showFull_one": "Gesamte Änderung anzeigen ({{count}} Zeile)",
     "showFull_other": "Gesamte Änderung anzeigen ({{count}} Zeilen)",
     "thisAgent": "Dieser Agent",
-    "unchangedLines_one": "⋯ {{count}} unveränderte Zeile",
-    "unchangedLines_other": "⋯ {{count}} unveränderte Zeilen",
-    "untitled": "Diese Sitzung wartet auf einen Schritt ohne Namen. Öffnen Sie die Sitzung, um zu sehen, was er bewirkt."
+    "unchangedLines_one": "{{count}} unveränderte Zeile",
+    "unchangedLines_other": "{{count}} unveränderte Zeilen",
+    "untitled": "Diese Sitzung wartet auf einen Schritt ohne Namen. Öffnen Sie die Sitzung, um zu sehen, was er bewirkt.",
+    "appliesAgent": "Gilt für jeden neuen Chat mit diesem Agenten, für alle im Projekt.",
+    "appliesAgents": "Gilt für jeden neuen Chat mit diesen Agenten, für alle im Projekt.",
+    "appliesPrivate": "Gilt für jeden neuen Chat mit diesem Agenten. Nur Sie können ihn verwenden.",
+    "alwaysAllowOff": "Fragt vor jeder Verwendung.",
+    "alwaysAllowOn": "Läuft ohne Nachfrage, für alle, die diesen Agenten verwenden."
 }

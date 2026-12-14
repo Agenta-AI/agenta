@@ -2,6 +2,7 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
+import {IconTile} from "@agenta/ui/composed"
 import {useDockPhone} from "@agenta/ui/dock"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import {Key} from "@phosphor-icons/react"
@@ -11,7 +12,11 @@ import type {ClientToolMeta} from "../../skin"
 import {DockShell, type DockAction} from "../DockShell"
 import {useSelfClose, useSettleAnswer} from "../slot"
 
-export const SecretMark = () => <Key className="size-4 text-muted-foreground" aria-hidden />
+export const SecretMark = () => (
+    <IconTile aria-hidden>
+        <Key />
+    </IconTile>
+)
 
 /** Skip: the request is answered "cancelled", and the dock closes at once. */
 export const useSkipAction = (

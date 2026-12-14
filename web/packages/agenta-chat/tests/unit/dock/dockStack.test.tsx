@@ -103,29 +103,29 @@ describe("DockStack", () => {
         ).toBeTruthy()
     })
 
-    it("raises the edge of a request that arrives behind once, then settles it without an animation", () => {
-        vi.useFakeTimers()
-        try {
-            const {rerenderDocks} = renderDocks([entry("Question", undefined, "question")])
-            screen.getByLabelText("Question value").focus()
-            rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
-            const edge = screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"})
-            expect(edge.style.top).toBe("-30px")
-            act(() => vi.advanceTimersByTime(1200))
-            expect(edge.style.top).toBe("-6px")
-        } finally {
-            vi.useRealTimers()
-        }
+    it("slides a request that arrives behind into the stack as a plain edge, with no rise", async () => {
+        const {rerenderDocks} = renderDocks([entry("Question", undefined, "question")])
+        screen.getByLabelText("Question value").focus()
+        rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
+        const edge = screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"})
+        expect(edge.style.top).toBe("0px")
+        await waitFor(() => expect(edge.style.top).toBe("-6px"))
+        expect(edge.childElementCount).toBe(0)
+        expect(edge.textContent).toBe("")
     })
 
-    it("shows every waiting dock as an edge and brings one forward on click", () => {
+    it("shows every waiting dock as a plain edge that tints on hover and comes forward on click", () => {
         renderDocks(["A", "B", "C", "D", "E", "F"].map((key) => entry(key)))
         const edges = screen.getAllByRole("button", {
             name: /^Bring forward: [B-F] · Needs approval$/,
         })
         expect(edges).toHaveLength(5)
-        fireEvent.mouseEnter(edges[4])
-        expect(edges[4].querySelector("span")!.className).toContain("opacity-100")
+        fireEvent.mouseEnter(edges[0])
+        fireEvent.focus(edges[0])
+        expect(edges[0].style.top).toBe("-6px")
+        expect(edges[0].textContent).toBe("")
+        expect(edges[0].className).toContain("hover:bg-accent")
+        expect(edges[0].className).toContain("focus-ring")
         fireEvent.click(edges[4])
         expect(slotOf("F").hidden).toBe(false)
         expect(slotOf("A").hidden).toBe(true)

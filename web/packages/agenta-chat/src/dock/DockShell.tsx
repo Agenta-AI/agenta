@@ -3,11 +3,16 @@ import {useEffect, useRef, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import {isField, isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
-import {DockBanner, useDockPhone} from "@agenta/ui/dock"
+import {
+    DockBanner,
+    DockMoreMenu,
+    useDockPhone,
+    useDockPhoneWindow,
+    type DockMenuItem,
+} from "@agenta/ui/dock"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
 import {DotsIcon} from "@agenta/ui/icons"
 import {AutoHeight, HeightCollapse} from "@agenta/ui/layout"
-import {BottomSheetMenu} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Badge, Button, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
@@ -27,11 +32,8 @@ export interface DockAction {
     icon?: ReactNode
 }
 
-export interface DockSheetItem {
-    label: string
-    onSelect: () => void
-    checked?: boolean
-}
+/** One entry of the ··· menu: a label and `onSelect`, with an optional icon, line, check or switch. */
+export type DockSheetItem = DockMenuItem
 
 export interface DockShellProps {
     /** The app logo, the agent mark, a key icon: mark-md, neutral. */
@@ -43,10 +45,14 @@ export interface DockShellProps {
     badge?: ReactNode
     /** Desktop only: the scope segment, the question layout segment, or the × of one question. */
     headerEnd?: ReactNode
-    /** Phone only: what the ··· bottom sheet holds. No item, no ···. */
+    /** Compact only: what the ··· menu holds. No item, no ···. */
     sheet?: DockSheetItem[]
-    /** The sheet's title: the dock's name and its meta ("Weekly digest · another session"). */
+    /** The sheet's accessible name: the dock's name and its meta ("Weekly digest · another session"). */
     sheetTitle?: string
+    /** The mark at mark-lg (32px) for the sheet header; else `mark` is centered in 32px. */
+    sheetMark?: ReactNode
+    /** The line under the name in the sheet header; defaults to `meta`. */
+    sheetMeta?: ReactNode
     children?: ReactNode
     /** Changes when the body shows another step; `bodyMotion` says which way it slides in. */
     bodyKey?: string | number
@@ -87,6 +93,8 @@ export const DockShell = ({
     headerEnd,
     sheet,
     sheetTitle,
+    sheetMark,
+    sheetMeta,
     children,
     bodyKey,
     bodyMotion,
@@ -102,6 +110,8 @@ export const DockShell = ({
     const t = useT(chatDockCatalog)
     const slot = useDockSlot()
     const phone = useDockPhone()
+    // A narrow pane on a desktop keeps tooltips and the dropdown; only a phone window drops them.
+    const touch = useDockPhoneWindow()
     const {phoneSheet} = useDockFeatures()
     const rootRef = useRef<HTMLElement>(null)
     const bodyRef = useRef<HTMLDivElement>(null)
@@ -180,7 +190,7 @@ export const DockShell = ({
             </Button>
         )
         // Keys go to the dock in front only, so only it shows them; no tooltips on a phone.
-        if (!keyId || !slot.front || phone) return control
+        if (!keyId || !slot.front || touch) return control
         return (
             <Tooltip key={action.label} delayDuration={400}>
                 <TooltipTrigger asChild>{control}</TooltipTrigger>
@@ -205,18 +215,21 @@ export const DockShell = ({
             <AutoHeight easing="out">
                 <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
                     <span className="flex shrink-0 items-center">{mark}</span>
-                    <h3
-                        data-dock-heading
-                        tabIndex={-1}
-                        className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
-                    >
-                        {title}
-                    </h3>
-                    {meta && !(phone && sheetItems.length > 0) ? (
-                        <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
-                            {meta}
-                        </span>
-                    ) : null}
+                    <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                        <h3
+                            data-dock-heading
+                            tabIndex={-1}
+                            className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
+                        >
+                            {title}
+                        </h3>
+                        {meta && !(phone && sheetItems.length > 0) ? (
+                            <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
+                                <span aria-hidden>{"· "}</span>
+                                <span>{meta}</span>
+                            </span>
+                        ) : null}
+                    </span>
                     <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {badge ? (
                             <Badge aria-live="polite" className="max-w-40 truncate">
@@ -225,19 +238,15 @@ export const DockShell = ({
                         ) : null}
                         {phone || ended ? null : headerEnd}
                         {sheetItems.length > 0 && !ended ? (
-                            <BottomSheetMenu
+                            <DockMoreMenu
                                 open={sheetOpen}
                                 onOpenChange={setSheetOpen}
+                                sheet={touch}
                                 title={sheetTitle ?? slot.name}
-                                items={sheetItems.map((item) => ({
-                                    key: item.label,
-                                    label: item.label,
-                                    checked: item.checked,
-                                    onSelect: () => {
-                                        setSheetOpen(false)
-                                        item.onSelect()
-                                    },
-                                }))}
+                                mark={sheetMark ?? mark}
+                                name={title}
+                                meta={sheetMeta ?? meta}
+                                items={sheetItems}
                                 trigger={
                                     <Button
                                         size="icon-xs"

@@ -14,10 +14,11 @@ import {
     serializeElicitationContent,
     type ElicitationRequestPayload,
 } from "@agenta/shared/utils"
-import {IconSegment, useDockPhone} from "@agenta/ui/dock"
+import {IconTile} from "@agenta/ui/composed"
+import {IconSegment, useDockPhone, useDockPhoneWindow} from "@agenta/ui/dock"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {Button, Kbd, Tooltip, TooltipContent, TooltipTrigger} from "@agenta/ui/ui"
-import {Cards, ChatCircleDots, Rows, X} from "@phosphor-icons/react"
+import {Kbd} from "@agenta/ui/ui"
+import {Cards, ChatCircleDots, Rows} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../../clientTools/ClientToolPart"
 import {ElicitationControl} from "../../components/elicitation/ElicitationControl"
@@ -76,6 +77,8 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const problemText = useProblemText()
     const slot = useDockSlot()
     const phone = useDockPhone()
+    // Touch-only choices (keys, tooltips, autofocus) follow the window, not a narrow pane.
+    const touch = useDockPhoneWindow()
     const {phoneSheet} = useDockFeatures()
     const errorId = useId()
     const bodyRef = useRef<HTMLDivElement>(null)
@@ -303,13 +306,13 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     // A list that shows takes focus when focus is nowhere or already in this dock.
     const stepKey = allAtOnce ? "all" : (step?.name ?? "review")
     useEffect(() => {
-        if (phone || !canAnswer || rows.length === 0) return
+        if (touch || !canAnswer || rows.length === 0) return
         const list = bodyRef.current?.querySelector<HTMLElement>("[data-option-list]")
         const active = document.activeElement
         const root = bodyRef.current?.closest("[data-dock]")
         if (!list || (active && active !== document.body && !root?.contains(active))) return
         list.focus({preventScroll: true})
-    }, [stepKey, phone, canAnswer, rows.length])
+    }, [stepKey, touch, canAnswer, rows.length])
 
     // A choice error puts the cursor and focus on the first option.
     const choiceProblem = !allAtOnce && stepper.error !== null && rows.length > 0
@@ -331,8 +334,17 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         : stepCount && stepper.isReview
           ? t("chat.elicitation.review")
           : undefined
-    // A single pick-one question skips with the × in the header.
-    const headerSkip = !stepper.isMultiStep && pickOne
+    const reviewMeta =
+        stepCount && stepper.isReview && !lost
+            ? [
+                  t("chat.elicitation.answeredCount", {count: stepper.answeredCount}),
+                  stepper.skippedCount > 0
+                      ? t("chat.elicitation.skippedCount", {count: stepper.skippedCount})
+                      : null,
+              ]
+                  .filter(Boolean)
+                  .join(", ")
+            : undefined
     const segment = stepper.isMultiStep ? (
         <IconSegment
             label={t("chat.elicitation.layout")}
@@ -343,25 +355,6 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 {value: "all", icon: <Rows />, tooltip: t("chat.elicitation.layoutAll")},
             ]}
         />
-    ) : headerSkip && canAnswer ? (
-        <Tooltip delayDuration={400}>
-            <TooltipTrigger asChild>
-                <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t("chat.elicitation.skipQuestion")}
-                    disabled={disabled}
-                    onClick={decline}
-                    className="text-muted-foreground"
-                >
-                    <X />
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-                {t("chat.elicitation.skipQuestion")}
-                <ShortcutKeys id="dock.dismiss" className="ml-1.5" />
-            </TooltipContent>
-        </Tooltip>
     ) : null
 
     // --- footer ---
@@ -389,15 +382,16 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         disabled,
         onPress: stepCount ? () => !disabled && stepper.skip() : decline,
     }
-    // A phone moves Skip of a step form, and the × of one question, to the ··· sheet.
+    // A phone moves Skip of a step form to the ··· sheet.
     const skipInSheet = phone && phoneSheet && stepCount && !stepper.isReview
     const actions: DockAction[] = []
-    if (!stepper.isReview && !headerSkip && !skipInSheet) actions.push(skipAction)
+    // The all-at-once form ends with Send answers alone (board q-all); typed Other too (q-other).
+    const skipShown = !stepper.isReview && !allAtOnce && !skipInSheet
+    if (skipShown && !(pickOne && !stepCount && otherTyped(step, values, rows)))
+        actions.push(skipAction)
     if (showPrimary) actions.push(primaryAction)
     const sheet: DockSheetItem[] = []
     if (skipInSheet) sheet.push({label: skipAction.label, onSelect: skipAction.onPress})
-    if (headerSkip && canAnswer)
-        sheet.push({label: t("chat.elicitation.skipQuestion"), onSelect: decline})
 
     const problemCount = allAtOnce ? Object.keys(stepper.errors).length : 0
     const pager =
@@ -407,7 +401,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 total={stepper.total}
                 canGoBack={stepper.canGoBack && !disabled}
                 canGoForward={stepper.canGoForward && !disabled}
-                tips={!phone}
+                tips={!touch}
                 onBack={stepper.back}
                 onForward={stepper.forward}
             />
@@ -416,19 +410,21 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         multi && step && Array.isArray(values[step.name])
             ? (values[step.name] as unknown[]).length
             : 0
-    const hint = phone ? null : multi ? (
-        picks > 0 ? (
+    // A step form's footer holds the pager alone; one pick-one question shows keys after a keyboard pick.
+    const hint = touch ? null : multi ? (
+        picks > 0 && !stepCount ? (
             t("chat.elicitation.picks", {count: picks})
         ) : null
-    ) : pickOne && !stepCount ? (
-        <span className="flex items-center gap-1">
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> {t("chat.elicitation.keyMove")} · <Kbd>↵</Kbd>{" "}
-            {t("chat.elicitation.keyPick")}
+    ) : pickOne && !stepCount && armed && !otherTyped(step, values, rows) ? (
+        <span data-key-hint className="flex items-center gap-1">
+            <Kbd className="text-foreground">↑</Kbd>
+            <Kbd className="text-foreground">↓</Kbd> {t("chat.elicitation.keyMove")} ·{" "}
+            <Kbd className="text-foreground">↵</Kbd> {t("chat.elicitation.keyPick")}
         </span>
     ) : step?.kind === "multiline" && !stepper.isMultiStep ? (
         <span className="flex items-center gap-1">
-            <ShortcutKeys id="dock.primary" /> {t("chat.elicitation.keySend")}
+            <ShortcutKeys id="dock.primary" className="[&_kbd]:text-foreground" />{" "}
+            {t("chat.elicitation.keySend")}
         </span>
     ) : null
     const footer = useAccessFooter(access, actions)
@@ -469,8 +465,6 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
                 steps={steps}
                 values={values}
                 isAnswered={stepper.isAnswered}
-                answeredCount={stepper.answeredCount}
-                skippedCount={stepper.skippedCount}
                 disabled={disabled}
                 onEdit={stepper.goTo}
             />
@@ -478,11 +472,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     ) : step ? (
         <>
             <QuestionMessage text={form.message} />
-            <QuestionLabel
-                step={step}
-                position={stepper.isMultiStep ? stepper.position : undefined}
-                clamp={phone}
-            />
+            <QuestionLabel step={step} clamp={phone} />
             {rows.length > 0 ? (
                 <OptionList
                     step={step}
@@ -529,9 +519,16 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
 
     return (
         <DockShell
-            mark={mark ?? <ChatCircleDots size={16} className="text-foreground" />}
+            mark={
+                mark ?? (
+                    <IconTile aria-hidden>
+                        <ChatCircleDots />
+                    </IconTile>
+                )
+            }
             title={asker}
             badge={lost ? endedTag : badge}
+            meta={reviewMeta}
             headerEnd={segment}
             sheet={sheet}
             sheetTitle={asker}
@@ -540,7 +537,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             footerStart={footerStart}
             alert={choiceError ? <span id={errorId}>{choiceError}</span> : undefined}
             actions={footer.actions}
-            keys={headerSkip ? {primary, dismiss: decline} : {primary}}
+            keys={{primary}}
             ended={
                 lost
                     ? {tag: endedTag, line: t("chat.elicitation.answeredElsewhereLine")}
@@ -548,7 +545,10 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
             }
             lock={footer.lock}
         >
-            <div ref={bodyRef} className="flex flex-col gap-2">
+            <div
+                ref={bodyRef}
+                className="flex flex-col gap-2 [&_input]:text-label [&_textarea]:text-label"
+            >
                 {body}
             </div>
         </DockShell>

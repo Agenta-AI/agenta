@@ -18,6 +18,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@agenta/ui/ui"
+import {Warning} from "@phosphor-icons/react"
 
 import {
     blockSummary,
@@ -200,11 +201,20 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
             risks={risks}
         />
     )
-    const riskLines = risks.map((risk) => (
-        <p key={risk} className="m-0 px-2 pb-1 text-meta text-warning [text-wrap:pretty]">
-            {risk}
-        </p>
-    ))
+    const riskNote = (shown: boolean) =>
+        risks.length && !shown ? (
+            <span className="flex flex-col" data-testid="change-risk">
+                {risks.map((risk) => (
+                    <span
+                        key={risk}
+                        className="flex items-center gap-1 text-meta text-warning [text-wrap:pretty]"
+                    >
+                        <Warning aria-hidden size={12} className="shrink-0" />
+                        {risk}
+                    </span>
+                ))}
+            </span>
+        ) : undefined
 
     if (phone) {
         return (
@@ -214,14 +224,21 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                         <DockRow
                             label={label}
                             sub={summary}
+                            note={riskNote(false)}
                             state={block.fails ? "error" : "idle"}
+                            className="rounded-sm"
                             onClick={() => undefined}
                         />,
                     )
                 ) : (
-                    <DockRow label={label} sub={summary} state={block.fails ? "error" : "idle"} />
+                    <DockRow
+                        label={label}
+                        sub={summary}
+                        note={riskNote(false)}
+                        state={block.fails ? "error" : "idle"}
+                        className="rounded-sm"
+                    />
                 )}
-                {riskLines}
             </div>
         )
     }
@@ -232,7 +249,9 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                 mark={opens ? <CollapseCaret open={shown} /> : undefined}
                 label={label}
                 summary={summary}
+                note={riskNote(shown)}
                 state={block.fails ? "error" : "idle"}
+                className="rounded-sm"
                 onClick={opens ? () => setOpen((value) => !value) : undefined}
                 aria-expanded={opens ? shown : undefined}
             />
@@ -257,7 +276,6 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                     </div>
                 </HeightCollapse>
             ) : null}
-            {riskLines}
         </div>
     )
 }
