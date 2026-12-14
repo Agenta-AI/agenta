@@ -9,7 +9,6 @@ import {
     ScopeSegment,
     defaultDockScope,
     scopeSheetItems,
-    useDockPhone,
     type DockScope,
 } from "@agenta/ui/dock"
 import {Button, Spinner} from "@agenta/ui/ui"
@@ -50,7 +49,6 @@ export const ConnectionDock = ({
 }: ConnectionDockProps) => {
     const t = useT(connectionDockCatalog)
     const slot = useDockSlot()
-    const phone = useDockPhone()
     const features = useDockFeatures()
     const [chosenScope, setScope] = useState<DockScope>(() => defaultDockScope(agentShared))
     const scope: DockScope = personalAccounts ? chosenScope : "project"
@@ -148,10 +146,9 @@ export const ConnectionDock = ({
 
     const body = (
         <p className="m-0 [text-wrap:pretty]">
-            {richText(
-                t(phone ? "chat.connectionDock.bodyPhone" : "chat.connectionDock.body", {name}),
-                {name: (text) => <span className="font-medium">{text}</span>},
-            )}
+            {richText(t("chat.connectionDock.body", {name}), {
+                name: (text) => <span className="font-medium">{text}</span>,
+            })}
             {showScope && scope === "project" && agentShared
                 ? ` ${t("chat.connectionDock.bodyShared")}`
                 : null}
