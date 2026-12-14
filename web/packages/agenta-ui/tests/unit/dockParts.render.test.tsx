@@ -43,8 +43,8 @@ describe("DockRow note", () => {
 describe("DiffBox", () => {
     it("puts ⋯ in the gutter of a folded run", () => {
         const {container} = render(<DiffBox lines={[{kind: "fold", text: "12 unchanged lines"}]} />)
-        const gutter = container.querySelector("[aria-hidden]")
-        expect(gutter?.textContent).toBe("⋯")
+        const gutter = container.querySelector('[data-gutter="fold"]')
+        expect(gutter?.querySelector("svg")).toBeTruthy()
         expect(screen.getByText("12 unchanged lines")).toBeTruthy()
     })
 

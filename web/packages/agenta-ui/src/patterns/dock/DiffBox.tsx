@@ -1,4 +1,5 @@
 import {cn} from "../../foundation/utils/cn"
+import {DotsIcon} from "../../icons"
 
 export type DiffLine =
     | {kind: "add" | "remove" | "same"; text: string}
@@ -33,14 +34,18 @@ export const DiffBox = ({
                     line.kind === "fold" && "text-muted-foreground",
                 )}
             >
-                <span aria-hidden className="w-3 shrink-0 select-none text-center">
-                    {line.kind === "add"
-                        ? "+"
-                        : line.kind === "remove"
-                          ? "−"
-                          : line.kind === "fold"
-                            ? "⋯"
-                            : ""}
+                <span
+                    aria-hidden
+                    data-gutter={line.kind}
+                    className="flex h-5 w-3 shrink-0 select-none items-center justify-center"
+                >
+                    {line.kind === "add" ? (
+                        "+"
+                    ) : line.kind === "remove" ? (
+                        "−"
+                    ) : line.kind === "fold" ? (
+                        <DotsIcon className="size-3" />
+                    ) : null}
                 </span>
                 <span className="min-w-0">{line.text}</span>
             </div>
