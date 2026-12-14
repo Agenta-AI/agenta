@@ -16,7 +16,7 @@ import type {ConnectRequest} from "../../clientTools/connectInteractions"
 
 type MarkSize = 16 | 24
 
-/** An app's Mark: its logo on a light plate, else the connections icon on a neutral tile. */
+/** An app's Mark: its logo at half the tile, as the board draws it, else the connections icon. */
 export const AppMark = ({
     logo,
     size = 24,
@@ -27,28 +27,18 @@ export const AppMark = ({
     pulse?: boolean
 }) => {
     const [broken, setBroken] = useState(false)
-    if (logo && !broken) {
-        return (
-            <span
-                aria-hidden
-                className={cn(
-                    "inline-flex shrink-0 items-center justify-center overflow-hidden bg-white p-px ring-1 ring-inset ring-border-muted",
-                    size === 24 ? "size-6 rounded-md" : "size-4 rounded-sm",
-                    pulse && "ag-pulse",
-                )}
-            >
+    return (
+        <IconTile size={size} aria-hidden className={cn(pulse && "ag-pulse")}>
+            {logo && !broken ? (
                 <img
                     src={logo}
                     alt=""
-                    className="size-full object-contain"
+                    className={cn("object-contain", size === 24 ? "size-3" : "size-2")}
                     onError={() => setBroken(true)}
                 />
-            </span>
-        )
-    }
-    return (
-        <IconTile size={size} aria-hidden className={cn(pulse && "ag-pulse")}>
-            <PlugsConnected />
+            ) : (
+                <PlugsConnected />
+            )}
         </IconTile>
     )
 }
