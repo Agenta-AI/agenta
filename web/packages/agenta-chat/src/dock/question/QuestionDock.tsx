@@ -352,11 +352,7 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
     const failed = slot.failure !== null
     const stepCount = stepper.isMultiStep && !allAtOnce
     // The step count lives in the footer pager; the header keeps only Review.
-    const badge = allAtOnce
-        ? t("chat.elicitation.questions", {count: stepper.total})
-        : stepCount && stepper.isReview
-          ? t("chat.elicitation.review")
-          : undefined
+    const badge = allAtOnce ? t("chat.elicitation.questions", {count: stepper.total}) : undefined
     const reviewMeta =
         stepCount && stepper.isReview && !lost
             ? [

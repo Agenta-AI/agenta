@@ -154,6 +154,14 @@ describe("one at a time", () => {
         expect(screen.getByText("This one is required")).toBeTruthy()
     })
 
+    it("starts the next question at the top of the body, not where the last one was scrolled", () => {
+        renderQuestion(STEPPED)
+        const body = document.querySelector<HTMLElement>("[data-dock-body]")!
+        body.scrollTop = 120
+        press("2")
+        expect(body.scrollTop).toBe(0)
+    })
+
     it("walks to the review with Skip and ⌘→, then sends the answers", () => {
         const {settle} = renderQuestion(STEPPED)
         press("2")
@@ -164,7 +172,7 @@ describe("one at a time", () => {
         expect(screen.getByRole("button", {name: "Review answers"})).toBeTruthy()
         fireEvent.click(screen.getByRole("button", {name: "Skip"}))
 
-        expect(badge().textContent).toBe("Review")
+        expect(screen.queryByText(/^Review$/)).toBeNull()
         // The counts sit in the header meta; the body has no extra summary line.
         expect(screen.getByText("2 answered, 1 skipped").closest("header")).toBeTruthy()
         expect(screen.queryByText(/Review your answers/)).toBeNull()
