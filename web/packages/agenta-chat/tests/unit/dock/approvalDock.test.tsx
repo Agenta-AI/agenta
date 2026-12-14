@@ -274,6 +274,52 @@ describe("agent changes", () => {
     })
 })
 
+describe("focus", () => {
+    it("gives focus back to Show the full change when the dialog closes", async () => {
+        const long = Array.from({length: 12}, (_, i) => `line ${i}`).join("\n")
+        const approval = change("c1")
+        approval.changePreview!.changes = [
+            {path: ["prompt"], operation_indexes: [0], kind: "changed", old: "a", new: long},
+        ]
+        const {respond} = setup({approvals: [approval]})
+        const show = screen.getByRole("button", {name: /Show the full change/})
+        show.focus()
+        fireEvent.click(show)
+        const dialog = await screen.findByTestId("change-full")
+        fireEvent.keyDown(dialog, {key: "Escape"})
+        await waitFor(() => expect(screen.queryByTestId("change-full")).toBeNull())
+        await waitFor(() => expect(document.activeElement).toBe(show))
+        expect(respond).not.toHaveBeenCalled()
+    })
+
+    it("moves focus to the composer when the fold ends, while the answer is still in flight", async () => {
+        const {respond} = deferred()
+        const composer = document.createElement("textarea")
+        document.body.append(composer)
+        renderDocks(
+            [
+                dockEntry("Approval", () => (
+                    <ApprovalDock
+                        approvals={[step("a1")]}
+                        respond={respond}
+                        respondAll={vi.fn(async () => undefined)}
+                        entityId="rev-1"
+                        access={{kind: "can-answer"}}
+                        composerHasDraft={false}
+                    />
+                )),
+            ],
+            {focusComposer: () => composer.focus()},
+        )
+        const deny = button("Deny")!
+        deny.focus()
+        fireEvent.click(deny)
+        fireEvent.animationEnd(slot())
+        await waitFor(() => expect(document.activeElement).toBe(composer))
+        composer.remove()
+    })
+})
+
 describe("another session", () => {
     it("offers Open session in place of Approve when the step has no name, and keeps Deny", () => {
         const openSession = vi.fn()

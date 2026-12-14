@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useState, type ReactElement} from "react"
 
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
@@ -16,6 +16,7 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
+    DialogTrigger,
 } from "@agenta/ui/ui"
 
 import {
@@ -100,17 +101,18 @@ const blockLines = (
     return {full, short}
 }
 
-/** The full change in the dialog every dock uses (a bottom sheet on a phone). Closing never denies. */
+/**
+ * The full change in the dialog every dock uses (a bottom sheet on a phone). Closing never denies,
+ * and gives focus back to the trigger.
+ */
 const FullChange = ({
-    open,
-    onOpenChange,
+    trigger,
     title,
     summary,
     lines,
     risks,
 }: {
-    open: boolean
-    onOpenChange: (open: boolean) => void
+    trigger: ReactElement
     title: string
     summary?: string
     lines: DiffLine[]
@@ -118,6 +120,7 @@ const FullChange = ({
 }) => {
     const t = useT(approvalDockCatalog)
     const phone = useDockPhone()
+    const [open, onOpenChange] = useState(false)
     const done = <Button onClick={() => onOpenChange(false)}>{t("chat.approvalDock.done")}</Button>
     const body = (
         <>
@@ -135,6 +138,7 @@ const FullChange = ({
                 open={open}
                 onOpenChange={onOpenChange}
                 title={title}
+                trigger={trigger}
                 hideClose
                 actions={done}
                 data-testid="change-full"
@@ -150,6 +154,7 @@ const FullChange = ({
     }
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogTrigger asChild>{trigger}</DialogTrigger>
             <DialogContent
                 data-testid="change-full"
                 className="sm:max-w-2xl"
@@ -176,7 +181,6 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
     const tChange = useT(chatChangeCardStatesCatalog, chatChangeCardCatalog)
     const phone = useDockPhone()
     const [open, setOpen] = useState(defaultOpen)
-    const [full, setFull] = useState(false)
     const label = rowLabel(block)
     const summary = blockSummary(block, tChange)
     const lines = blockLines(
@@ -187,10 +191,9 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
     const risks = block.risks.map((risk) => risk.message)
     const opens = lines.full.length > 0
     const longer = lines.short.length > INLINE_LINES || lines.full.length > lines.short.length
-    const fullChange = (
+    const fullChange = (trigger: ReactElement) => (
         <FullChange
-            open={full}
-            onOpenChange={setFull}
+            trigger={trigger}
             title={label}
             summary={summary}
             lines={lines.full}
@@ -206,14 +209,19 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
     if (phone) {
         return (
             <div data-testid="change-row" data-fails={block.fails || undefined}>
-                <DockRow
-                    label={label}
-                    sub={summary}
-                    state={block.fails ? "error" : "idle"}
-                    onClick={opens ? () => setFull(true) : undefined}
-                />
+                {opens ? (
+                    fullChange(
+                        <DockRow
+                            label={label}
+                            sub={summary}
+                            state={block.fails ? "error" : "idle"}
+                            onClick={() => undefined}
+                        />,
+                    )
+                ) : (
+                    <DockRow label={label} sub={summary} state={block.fails ? "error" : "idle"} />
+                )}
                 {riskLines}
-                {fullChange}
             </div>
         )
     }
@@ -235,20 +243,20 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                             lines={lines.short.slice(0, INLINE_LINES)}
                             className="bg-background"
                         />
-                        {longer ? (
-                            <button
-                                type="button"
-                                onClick={() => setFull(true)}
-                                className="cursor-pointer rounded-sm border-0 bg-transparent px-2 py-0.5 font-[inherit] text-meta text-muted-foreground hover:text-foreground focus-ring"
-                            >
-                                {t("chat.approvalDock.showFull", {count: lines.full.length})}
-                            </button>
-                        ) : null}
+                        {longer
+                            ? fullChange(
+                                  <button
+                                      type="button"
+                                      className="cursor-pointer rounded-sm border-0 bg-transparent px-2 py-0.5 font-[inherit] text-meta text-muted-foreground hover:text-foreground focus-ring"
+                                  >
+                                      {t("chat.approvalDock.showFull", {count: lines.full.length})}
+                                  </button>,
+                              )
+                            : null}
                     </div>
                 </HeightCollapse>
             ) : null}
             {riskLines}
-            {longer ? fullChange : null}
         </div>
     )
 }

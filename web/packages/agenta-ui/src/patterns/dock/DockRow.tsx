@@ -45,8 +45,9 @@ export const DockRow = ({
         <Tag
             type={onClick ? "button" : undefined}
             onClick={onClick}
-            data-state={state}
             {...aria}
+            // After the spread: a dialog trigger's open state must not replace the row state.
+            data-state={state}
             className={cn(
                 "ag-menu-row group/row relative box-border flex w-full min-w-0 items-center rounded-md border-0 bg-transparent px-2 text-left font-[inherit] text-label text-foreground",
                 sub ? "min-h-row-double py-1.5" : "min-h-row-single py-1",
