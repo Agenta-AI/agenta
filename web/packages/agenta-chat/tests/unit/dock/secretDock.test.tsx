@@ -188,6 +188,19 @@ describe("a new secret", () => {
         expect(screen.getByText("You cannot see the value again after you save it")).toBeTruthy()
     })
 
+    it("draws a web address in the reason as a short link that opens in a new tab", async () => {
+        await mount({
+            input: {...input, reason: "Create a token at https://www.github.com/settings/tokens/."},
+        })
+        const link = screen.getByRole("link", {name: "github.com/settings/tokens"})
+        expect(link.getAttribute("href")).toBe("https://www.github.com/settings/tokens/")
+        expect(link.getAttribute("target")).toBe("_blank")
+        expect(link.getAttribute("rel")).toBe("noopener noreferrer")
+        expect(link.parentElement?.textContent).toContain(
+            "github.com/settings/tokens. It is saved as",
+        )
+    })
+
     it("masks the value and the eye shows it", async () => {
         await mount()
         expect(valueField().dataset.masked).toBe("true")

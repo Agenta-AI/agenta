@@ -673,7 +673,7 @@ export const SecretDockBody = ({
     const sentenceVars = {
         name: request.name,
         envVar: envName || request.envVar,
-        reason: asSentence(request.reason),
+        reason: withLinks(asSentence(request.reason)),
     }
     const sentence = richText(
         memberSlot
@@ -684,6 +684,17 @@ export const SecretDockBody = ({
                 ? t("chat.secretDock.sentenceShared", {...sentenceVars, agent: agentName})
                 : t("chat.secretDock.sentence", sentenceVars),
         {
+            link: (url) => (
+                <a
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={url}
+                    className="break-all text-link underline"
+                >
+                    {shortUrl(url)}
+                </a>
+            ),
             env: (text) =>
                 canEditSecrets && entity && !retry && !readOnlyAccess ? (
                     <Button
@@ -843,6 +854,17 @@ export const SecretDockBody = ({
         </>
     )
 }
+
+/** A web address the agent wrote, without sentence punctuation that follows it. */
+const URL_PATTERN = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g
+
+/** Marks each web address in the reason, so the sentence draws it as a link. */
+const withLinks = (text: string): string =>
+    text.replace(URL_PATTERN, (url) => `<link>${url}</link>`)
+
+/** The address as a reader scans it: no scheme, no www, no trailing slash. */
+export const shortUrl = (url: string): string =>
+    url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")
 
 /** The request's free-text reason as one sentence: capital first letter, end punctuation. */
 const asSentence = (reason: string): string => {
