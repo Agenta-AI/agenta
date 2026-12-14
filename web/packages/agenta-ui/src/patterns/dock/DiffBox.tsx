@@ -37,7 +37,7 @@ export const DiffBox = ({
                 <span
                     aria-hidden
                     data-gutter={line.kind}
-                    className="flex h-5 w-3 shrink-0 select-none items-center justify-start"
+                    className="flex h-5 w-3 shrink-0 select-none items-center justify-center"
                 >
                     {line.kind === "add" ? (
                         "+"
