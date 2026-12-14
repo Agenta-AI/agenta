@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import {createRef} from "react"
 
-import {RichChatInput, type RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import type {PaletteSection} from "@agenta/editor/palette"
+import {RichChatInput, type RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {act, cleanup, fireEvent, render, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
@@ -96,6 +96,24 @@ describe("the / list", () => {
         await type(ref, "/")
         const motion = document.querySelector('.ag-overlay-motion[data-state="open"]')
         expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
+    })
+
+    it("folds back with the menus' close motion, then leaves", async () => {
+        // jsdom runs no animations; report one running fold so the list waits for its end.
+        const proto = HTMLElement.prototype as {getAnimations?: () => unknown[]}
+        const original = proto.getAnimations
+        proto.getAnimations = () => [{}]
+        try {
+            const {ref, field} = draw()
+            await type(ref, "/")
+            await press(field, "Escape")
+            const motion = document.querySelector('.ag-overlay-motion[data-state="closed"]')
+            expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
+            await act(async () => fireEvent.animationEnd(motion as Element))
+            expect(document.querySelector('[role="listbox"]')).toBeNull()
+        } finally {
+            proto.getAnimations = original
+        }
     })
 
     it("closes when focus leaves the field, stays open on a click inside it, and comes back on the next key", async () => {

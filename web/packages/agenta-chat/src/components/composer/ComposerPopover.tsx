@@ -18,7 +18,6 @@ export function ComposerPopover({
     title,
     children,
     focusList,
-    instant = false,
     onEscapeKeyDown,
 }: {
     open: boolean
@@ -31,8 +30,6 @@ export function ComposerPopover({
     children: ReactNode
     /** Move focus into the list on open. */
     focusList?: () => void
-    /** Opens and closes with no motion (MICRO-04: the agent list). */
-    instant?: boolean
     /** Esc before the menu closes; `preventDefault` keeps it open (a filter clears first). */
     onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
@@ -80,7 +77,6 @@ export function ComposerPopover({
                 className={cn(
                     MENU_SURFACE,
                     "flex max-h-(--radix-popover-content-available-height) w-(--radix-popper-anchor-width) flex-col",
-                    instant && "animate-none!",
                 )}
             >
                 {children}
