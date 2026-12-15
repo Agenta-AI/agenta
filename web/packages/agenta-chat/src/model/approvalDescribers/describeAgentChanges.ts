@@ -96,11 +96,10 @@ export const describeCreateAgent = (
         header: {
             title: tCard("chat.changeCard.titleCreateAgent"),
             path: [name],
-            note: tCard(
-                stringField(input, "visibility") === "project"
-                    ? "chat.changeCard.visibleToProject"
-                    : "chat.changeCard.visibleToYou",
-            ),
+            // The dock's own text already says a private agent is only yours.
+            ...(stringField(input, "visibility") === "project"
+                ? {note: tCard("chat.changeCard.visibleToProject")}
+                : {}),
         },
         changes: described.changes,
         // Nothing to label when the new agent has no operations.

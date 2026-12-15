@@ -51,6 +51,5 @@
     "titleRemoveSkill": "Remove a skill",
     "titleRemoveSkillFile": "Remove a skill file",
     "titleRemoveTool": "Remove a tool",
-    "visibleToProject": "Everyone in this project will see it",
-    "visibleToYou": "Only you will see it"
+    "visibleToProject": "Everyone in this project will see it"
 }
