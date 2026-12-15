@@ -105,13 +105,14 @@ describe("one pick-one question", () => {
         expect(document.querySelector("[data-dock] footer")).toBeNull()
     })
 
-    it("puts each description on the label's line", () => {
+    it("puts each description under a one-line label, in rows of one height", () => {
         renderQuestion(ENV)
 
         const description = screen.getByText("Safe to break")
         expect(description.hasAttribute("data-row-description")).toBe(true)
-        expect(description.parentElement?.className).toContain("items-baseline")
-        expect(screen.getByRole("radio", {name: /Staging/}).className).toContain("min-h-row-single")
+        expect(description.previousElementSibling?.className).toContain("truncate")
+        for (const row of screen.getAllByRole("radio"))
+            expect(row.className).toContain("min-h-row-double")
     })
 
     it("selects the row under the cursor on a first ↵ and sends on the second", () => {
