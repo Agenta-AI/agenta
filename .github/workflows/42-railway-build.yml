@@ -101,7 +101,7 @@ jobs:
             REF="$(printf "%s" "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
             REF="${REF#-}"
             REF="${REF%-}"
-            CACHE_SCOPE="${REF:-manual}"
+            CACHE_SCOPE="ref-${REF:-manual}"
           fi
 
           CACHE_SCOPE="${CACHE_SCOPE:0:80}"
@@ -197,11 +197,11 @@ jobs:
           sbom: false
           tags: ghcr.io/agenta-ai/${{ matrix.image_name }}:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
           # Per-arch cache refs so amd64 and arm64 don't clobber each other.
+          # The cache is scoped to one PR (pr-<n>) or one ref (ref-<name>), so
+          # one build never reads a cache that another branch wrote.
           cache-from: |
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-shared-${{ matrix.arch }}
             type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }}
           cache-to: |
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-shared-${{ matrix.arch }},mode=max
             type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }},mode=max
 
       - name: Verify SDK source path in image

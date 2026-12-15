@@ -101,7 +101,7 @@ jobs:
             REF="$(printf "%s" "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
             REF="${REF#-}"
             REF="${REF%-}"
-            CACHE_SCOPE="${REF:-manual}"
+            CACHE_SCOPE="ref-${REF:-manual}"
           fi
 
           CACHE_SCOPE="${CACHE_SCOPE:0:80}"
@@ -184,11 +184,12 @@ jobs:
           sbom: false
           tags: ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
           # Per-arch cache refs so amd64 and arm64 don't clobber each other.
+          # The cache is scoped to one PR (pr-<n>) or one ref (ref-<name>), so
+          # one build never reads a cache that another branch wrote.
           # cache-to is push-gated: PR runs (incl. forks) have no registry write.
           cache-from: |
-            type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-shared-${{ matrix.arch }}
             type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }}
-          cache-to: ${{ needs.prepare.outputs.push == 'true' && format('type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-shared-{0},mode=max', matrix.arch) || '' }}
+          cache-to: ${{ needs.prepare.outputs.push == 'true' && format('type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-{0}-{1},mode=max', needs.prepare.outputs.cache_scope, matrix.arch) || '' }}
 
       - name: Smoke-test the image serves /m
         run: |
