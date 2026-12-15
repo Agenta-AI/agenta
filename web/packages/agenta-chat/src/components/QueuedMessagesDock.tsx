@@ -2,8 +2,8 @@
  * The docked message queue — what you have lined up, pinned above the composer.
  *
  * Sibling of `ApprovalDock` / `ElicitationDock` / `ConnectionDock` in form, but not in kind: those
- * are gates the run is blocked on, this is a list the run will drain on its own. It therefore keeps
- * its place ABOVE them, so the gate that actually wants an answer stays nearest the input.
+ * are gates the run is blocked on, this is a list the run will drain on its own. In a
+ * `DockStack` it therefore comes last, so the gate that actually wants an answer stands in front.
  *
  * Two properties are the point:
  *
@@ -20,7 +20,7 @@ import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
-import {SimpleTooltip} from "@agenta/ui/composed"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button, MenuGlide} from "@agenta/ui/ui"
 import {
@@ -344,10 +344,13 @@ const QueuedMessagesDock = ({
 
     return (
         <div data-dock-surface className={`${CARD_SURFACE} ${className}`}>
-            {/* px-3 so the icon starts on the same 13px line as the row text below it and the
-                composer's own text — the card reads as one left edge, not three. */}
-            <div className="flex items-center gap-2 px-3 py-1.5">
-                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+            {/* The same header as `DockShell`, so the mark and name stay put when docks change. */}
+            <div
+                className={`flex min-h-11 items-center gap-2 px-3 pt-2.5 ${collapsed ? "pb-2.5" : "pb-1.5"}`}
+            >
+                <IconTile aria-hidden>
+                    <Hourglass />
+                </IconTile>
                 <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
                     {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
