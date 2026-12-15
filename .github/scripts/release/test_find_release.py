@@ -19,6 +19,12 @@ import yaml
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "find-release.sh"
 WORKFLOW = HERE.parents[1] / "workflows" / "02-publish-release.yml"
+PINNED_WORKFLOWS = [
+    "17-check-mobile.yml",
+    "23-check-release-scripts.yml",
+    "42-railway-build.yml",
+    "50-railway-lifecycle-checks.yml",
+]
 REPO = "Agenta-AI/agenta"
 VERSION = "0.134.0"
 SHA = "a" * 40
@@ -551,11 +557,24 @@ class WorkflowContractTest(unittest.TestCase):
             )
 
     def test_every_action_is_pinned(self):
-        for name, job in self.jobs.items():
-            for step in job["steps"]:
-                if "uses" in step:
-                    with self.subTest(job=name, uses=step["uses"]):
-                        self.assertRegex(step["uses"], r"^[^@]+@[0-9a-f]{40}$")
+        # Workflow 02 and the other workflows this change pins.
+        for workflow in [WORKFLOW.name, *PINNED_WORKFLOWS]:
+            data = yaml.safe_load((WORKFLOW.parent / workflow).read_text())
+            for name, job in data["jobs"].items():
+                for step in job.get("steps", []):
+                    uses = step.get("uses", "")
+                    if uses and not uses.startswith("./"):
+                        with self.subTest(workflow=workflow, job=name, uses=uses):
+                            self.assertRegex(uses, r"^[^@]+@[0-9a-f]{40}$")
+
+    def test_find_release_checkout_keeps_no_credentials(self):
+        checkouts = [
+            s
+            for s in self.jobs["find-release"]["steps"]
+            if "actions/checkout" in s.get("uses", "")
+        ]
+        self.assertEqual(len(checkouts), 1)
+        self.assertIs(checkouts[0]["with"]["persist-credentials"], False)
 
 
 STEP = "Check the inputs, create the tag and the release, send publish-release"

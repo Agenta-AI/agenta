@@ -81,6 +81,15 @@ class JobPermissionsTest(unittest.TestCase):
         self.assertIn("if: needs.prepare.outputs.push == 'true'", push)
         self.assertNotIn("run:", push)
         self.assertNotIn("node ", push)
+        for key in [
+            "secrets:",
+            "build-args:",
+            "ssh:",
+            "github-token:",
+            "secret-files:",
+        ]:
+            with self.subTest(key=key):
+                self.assertNotIn(key, push)
 
     def test_checkouts_keep_no_credentials(self):
         for name in FILES:
