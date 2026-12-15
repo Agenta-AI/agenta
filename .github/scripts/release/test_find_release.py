@@ -374,24 +374,59 @@ class FindReleaseTest(FakeGhCase):
         }
         self.assert_refused("does not point at")
 
-    def test_refuses_version_mismatch_in_any_file(self):
-        paths = [
-            "sdks/python/pyproject.toml",
-            "api/pyproject.toml",
-            "web/mobile/package.json",
-            "hosting/kubernetes/helm/Chart.yaml",
+    def test_refuses_version_mismatch_in_each_field(self):
+        # One case per field that workflow 01 sets; each changes only that field.
+        cases = [
+            (
+                "sdks/python/pyproject.toml",
+                f'version = "{VERSION}"',
+                'version = "0.133.9"',
+            ),
+            (
+                "clients/python/pyproject.toml",
+                f'version = "{VERSION}"',
+                'version = "0.133.9"',
+            ),
+            ("api/pyproject.toml", f'version = "{VERSION}"', 'version = "0.133.9"'),
+            (
+                "services/pyproject.toml",
+                f'version = "{VERSION}"',
+                'version = "0.133.9"',
+            ),
+            ("web/package.json", f'"version": "{VERSION}"', '"version": "0.133.9"'),
+            (
+                "web/mobile/package.json",
+                f'"version": "{VERSION}"',
+                '"version": "0.133.9"',
+            ),
+            (
+                "web/packages/agenta-api-client/package.json",
+                f'"version": "{VERSION}"',
+                '"version": "0.133.9"',
+            ),
+            (
+                "hosting/kubernetes/helm/Chart.yaml",
+                f"version: {VERSION}\n",
+                "version: 0.133.9\n",
+            ),
+            (
+                "hosting/kubernetes/helm/Chart.yaml",
+                f'appVersion: "v{VERSION}"',
+                'appVersion: "v0.133.9"',
+            ),
         ]
-        for path in paths:
-            with self.subTest(path=path):
+        for path, old, new in cases:
+            with self.subTest(path=path, field=old):
                 self.fixtures = good_fixtures()
                 key = f"repos/{REPO}/contents/{path}?ref={SHA}"
                 text = base64.b64decode(self.fixtures[key]["content"]).decode()
-                self.fixtures[key] = content(text.replace(VERSION, "0.133.9"))
+                self.assertEqual(text.count(old), 1, text)
+                self.fixtures[key] = content(text.replace(old, new))
                 self.assert_refused("has version")
 
     def test_refuses_missing_version_file(self):
         del self.fixtures[f"repos/{REPO}/contents/web/package.json?ref={SHA}"]
-        self.assert_refused("has version")
+        self.assert_refused("Cannot read web/package.json")
 
 
 def load_workflow():
@@ -414,6 +449,15 @@ class WorkflowContractTest(unittest.TestCase):
             self.workflow["on"]["repository_dispatch"], {"types": ["publish-release"]}
         )
         self.assertEqual(self.workflow["permissions"], {})
+
+    def test_run_name_uses_the_tagged_value(self):
+        # The receiving workflow in agenta_cloud reads the run name.
+        expression = "${{ inputs.version || github.event.client_payload.version }}"
+        self.assertEqual(self.workflow["run-name"], f"Publish v{expression}")
+        find = next(
+            s for s in self.jobs["find-release"]["steps"] if s.get("id") == "find"
+        )
+        self.assertEqual(find["env"]["VERSION"], expression)
 
     def test_both_jobs_run_only_on_main(self):
         self.assertEqual(set(self.jobs), {"find-release", "publish"})

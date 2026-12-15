@@ -123,23 +123,28 @@ case "$rc" in
 esac
 
 # Every version that workflow 01 sets must be the version to publish.
-file_at() {
-    gh api "repos/$REPOSITORY/contents/$1?ref=$sha" | jq -r .content | base64 -d
+# read_file <path>: sets FILE_TEXT to the file at the release commit.
+read_file() {
+    local answer
+    answer="$(gh api "repos/$REPOSITORY/contents/$1?ref=$sha")" || fail "Cannot read $1 at $sha."
+    FILE_TEXT="$(jq -r .content <<<"$answer" | base64 -d)" || fail "Cannot decode $1 at $sha."
 }
 check_version() {
     [ "$2" = "$3" ] || fail "$1 at $sha has version '$2', not '$3'."
 }
 for file in sdks/python/pyproject.toml clients/python/pyproject.toml api/pyproject.toml services/pyproject.toml; do
-    check_version "$file" "$(file_at "$file" | sed -n 's/^version *= *"\(.*\)"/\1/p' | head -1)" "$VERSION"
+    read_file "$file"
+    check_version "$file" "$(sed -n 's/^version *= *"\(.*\)"/\1/p' <<<"$FILE_TEXT" | head -1)" "$VERSION"
 done
 for file in web/package.json web/mobile/package.json web/packages/agenta-api-client/package.json; do
-    check_version "$file" "$(file_at "$file" | jq -r .version)" "$VERSION"
+    read_file "$file"
+    check_version "$file" "$(jq -r .version <<<"$FILE_TEXT")" "$VERSION"
 done
-chart="$(file_at hosting/kubernetes/helm/Chart.yaml)"
+read_file hosting/kubernetes/helm/Chart.yaml
 check_version "hosting/kubernetes/helm/Chart.yaml version" \
-    "$(sed -n 's/^version: *//p' <<<"$chart" | head -1)" "$VERSION"
+    "$(sed -n 's/^version: *//p' <<<"$FILE_TEXT" | head -1)" "$VERSION"
 check_version "hosting/kubernetes/helm/Chart.yaml appVersion" \
-    "$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' <<<"$chart" | head -1)" "$tag"
+    "$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' <<<"$FILE_TEXT" | head -1)" "$tag"
 
 {
     echo "version=$VERSION"

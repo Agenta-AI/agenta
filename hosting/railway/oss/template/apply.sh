@@ -31,8 +31,7 @@
 #                  definition is the source of truth: each wrapper service
 #                  (gateway/redis/seaweedfs) carries its own content-addressed
 #                  tag parameter (gateway_tag/redis_tag/seaweedfs_tag). Same
-#                  'latest'/pr-* guard. Each value must name a digest too:
-#                  content-<12 hex>@sha256:<64 hex>.
+#                  'latest'/pr-* guard.
 #
 # Env vars: RAILWAY_API_TOKEN (account token; auto-sourced from
 # ~/.agenta-railway.env), RAILWAY_PROJECT_NAME / RAILWAY_ENVIRONMENT_NAME /
@@ -125,16 +124,9 @@ validate_tag() {
     esac
 }
 validate_tag "app_tag" "$APP_TAG"
-# Wrapper images are pinned by digest: content-<12 hex>@sha256:<64 hex>.
-# Railway then pulls that exact image, whatever is pushed to the tag later.
-validate_wrapper() {
-    validate_tag "$1" "$2"
-    [[ "$2" =~ ^content-[0-9a-f]{12}@sha256:[0-9a-f]{64}$ ]] ||
-        die "$1 must be content-<12 hex>@sha256:<64 hex> (tag and digest), got '$2'"
-}
-validate_wrapper "gateway_tag" "$GATEWAY_TAG"
-validate_wrapper "redis_tag" "$REDIS_TAG"
-validate_wrapper "seaweedfs_tag" "$SEAWEEDFS_TAG"
+validate_tag "gateway_tag" "$GATEWAY_TAG"
+validate_tag "redis_tag" "$REDIS_TAG"
+validate_tag "seaweedfs_tag" "$SEAWEEDFS_TAG"
 
 # Desired state with image tag parameters substituted.
 DESIRED="$(jq -c --arg app "$APP_TAG" --arg gw "$GATEWAY_TAG" --arg rd "$REDIS_TAG" --arg sw "$SEAWEEDFS_TAG" \

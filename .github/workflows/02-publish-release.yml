@@ -8,11 +8,14 @@ run-name: "Publish v${{ inputs.version || github.event.client_payload.version }}
 # .github/scripts/release/find-release.sh with a read-only token. The script
 # checks that the environment release-publish has exactly one required
 # reviewer (the release approver, by numeric user id), accepts only main and
-# has no administrator bypass. It
-# reads the merged release pull request (head branch release/vX.Y.Z, base
-# main) and takes the commit to tag from its merge_commit_sha. It writes the
-# version, the full commit hash, the link to the pull request and the account
-# that started the run into the run summary.
+# has no administrator bypass. It reads the merged release pull request (head
+# branch release/vX.Y.Z, base main) and takes the commit to tag from its
+# merge_commit_sha. It writes the version, the full commit hash, the link to
+# the pull request and the account that started the run into the run summary.
+#
+# The run name is "Publish v<version>", built from the same value that the
+# first job checks and the publish job tags. The receiving workflow in
+# agenta_cloud reads it.
 #
 # Job "publish" runs in the environment release-publish and waits until a
 # required reviewer approves it. After the approval, the job:
