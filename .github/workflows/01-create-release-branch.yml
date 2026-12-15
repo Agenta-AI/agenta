@@ -15,8 +15,14 @@ name: 01 - create release branch
 #    start on the PR. It checks out no code. It runs in the environment
 #    agenta-agents-ci, which accepts only main and holds the variable
 #    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
+#
+# The repository_dispatch event is accepted only from the App bot agenta-agents[bot].
+# If open-pr fails, use "Re-run failed jobs". A new run stops, because the release
+# branch exists already.
 permissions:
   contents: read
+# No job of this workflow reads or writes a GitHub Actions cache.
+cache-mode: none
 
 on:
   workflow_dispatch:
@@ -58,6 +64,7 @@ jobs:
     outputs:
       new_version: ${{ steps.bump_versions.outputs.NEW_VERSION }}
       versions_match: ${{ steps.bump_versions.outputs.VERSIONS_MATCH }}
+      sha: ${{ steps.commit.outputs.sha }}
 
     steps:
       # This step runs before any checkout. Inputs and payload values reach the shell
@@ -66,6 +73,8 @@ jobs:
         id: inputs
         env:
           RUN_REF: ${{ github.ref }}
+          EVENT_NAME: ${{ github.event_name }}
+          SENDER: ${{ github.event.sender.login }}
           SOURCE: ${{ inputs.source || github.event.client_payload.source || 'main' }}
           BUMP_TYPE: ${{ inputs.release-type || github.event.client_payload['release-type'] || 'patch' }}
           EXACT_VERSION: ${{ inputs.version || github.event.client_payload.version }}
@@ -73,6 +82,10 @@ jobs:
           set -euo pipefail
           if [ "$RUN_REF" != "refs/heads/main" ]; then
             echo "Start this workflow from main. Give the source branch as the input 'source'."
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "repository_dispatch" ] && [ "$SENDER" != "agenta-agents[bot]" ]; then
+            echo "The repository_dispatch event is accepted only from agenta-agents[bot]."
             exit 1
           fi
           if ! [[ "$SOURCE" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
@@ -137,13 +150,13 @@ jobs:
 
           # An exact version wins over the release type.
           next_version() {
-            if [ -n "$EXACT_VERSION" ]; then echo "$EXACT_VERSION"; else npx semver "$1" -i "$BUMP_TYPE"; fi
+            if [ -n "$EXACT_VERSION" ]; then echo "$EXACT_VERSION"; else semver "$1" -i "$BUMP_TYPE"; fi
           }
           set_python_version() {
-            if [ -n "$EXACT_VERSION" ]; then uv version "$EXACT_VERSION" --short; else uv version --bump "$BUMP_TYPE" --short; fi
+            if [ -n "$EXACT_VERSION" ]; then uv version "$EXACT_VERSION" --short --no-sync; else uv version --bump "$BUMP_TYPE" --short --no-sync; fi
           }
 
-          npm install semver -g
+          npm install -g semver@7.8.6
 
           echo "Bumping web"
           cd web
@@ -249,33 +262,43 @@ jobs:
             exit 1
           fi
 
-      - name: Push the release branch
+      - name: Commit the release branch
+        id: commit
         # The branch starts from the checked-out source, so a release branch made from
-        # another release branch keeps the fixes that are not on main yet.
+        # another release branch keeps the fixes that are not on main yet. Git hooks are
+        # off for the commit and the push.
+        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
+        env:
+          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          set -euo pipefail
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          git switch -c "release/v$NEW_VERSION"
+          git add -A
+          git -c core.hooksPath=/dev/null commit -m "v$NEW_VERSION"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Push the release branch
+        # Only this step gets the token. The push does not force.
         if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
         env:
           NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          ACTOR: ${{ github.actor }}
-          ACTOR_ID: ${{ github.actor_id }}
         run: |
           set -euo pipefail
-          branch="release/v$NEW_VERSION"
-          git config user.name "$ACTOR"
-          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
-          git switch -c "$branch"
-          git add -A
-          git commit -m "v$NEW_VERSION"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/$branch"
+          git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/release/v$NEW_VERSION"
 
       - name: Fail if versions don't match
         if: steps.bump_versions.outputs.VERSIONS_MATCH != 'true'
         run: |
-          echo "Versions in the three folders do not match. Please check and update manually."
+          echo "The versions of the packages do not match. Check them and update them by hand."
           exit 1
 
   open-pr:
@@ -286,19 +309,25 @@ jobs:
     environment: agenta-agents-ci
     permissions: {}
     steps:
-      # This job checks out no code. It gets only the version string from the first
-      # job and checks it before it creates the App token.
-      - name: Check the version
+      # This job checks out no code. It gets only the version and the commit hash from
+      # the first job and checks both before it creates the App token.
+      - name: Check the version and the commit
         id: version
         env:
           NEW_VERSION: ${{ needs.bump-version.outputs.new_version }}
+          PUSHED_SHA: ${{ needs.bump-version.outputs.sha }}
         run: |
           set -euo pipefail
           if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid version from the first job."
             exit 1
           fi
+          if ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit hash from the first job."
+            exit 1
+          fi
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha=$PUSHED_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Create an App token for this repository
         id: app-token
@@ -315,8 +344,15 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           NEW_VERSION: ${{ steps.version.outputs.version }}
+          PUSHED_SHA: ${{ steps.version.outputs.sha }}
         run: |
           set -euo pipefail
+          # Open the PR only for the commit that the first job pushed.
+          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/release/v$NEW_VERSION" --jq .object.sha)
+          if [ "$branch_sha" != "$PUSHED_SHA" ]; then
+            echo "release/v$NEW_VERSION is at $branch_sha, not at the pushed commit $PUSHED_SHA."
+            exit 1
+          fi
           body=$(printf '%s\n' \
             "New version v$NEW_VERSION in" \
             "- web" "  - web/mobile" \
@@ -325,7 +361,13 @@ jobs:
             "- sdks" "  - sdks/python" \
             "- clients" "  - clients/python" "  - clients/typescript" \
             "- kubernetes" "  - kubernetes/helm")
-          url=$(gh api "repos/$REPOSITORY/pulls" \
+          created=$(gh api "repos/$REPOSITORY/pulls" \
             -f base=main -f head="release/v$NEW_VERSION" \
-            -f title="[release] v$NEW_VERSION" -f body="$body" --jq .html_url)
-          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+            -f title="[release] v$NEW_VERSION" -f body="$body" --jq '"\(.number) \(.head.sha)"')
+          read -r number pr_sha <<< "$created"
+          if [ "$pr_sha" != "$PUSHED_SHA" ]; then
+            gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+            echo "PR #$number opened at $pr_sha, not at the pushed commit $PUSHED_SHA. Closed it."
+            exit 1
+          fi
+          echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"
