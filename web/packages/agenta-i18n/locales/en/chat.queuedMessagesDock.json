@@ -22,6 +22,5 @@
     "removeQueued": "Remove queued message",
     "sendBlocked": "Another message is being sent first",
     "sendNow": "Send now",
-    "sending": "Sending",
-    "waitsForAnswer": " · waits for your answer"
+    "sending": "Sending"
 }

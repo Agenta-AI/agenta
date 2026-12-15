@@ -1335,7 +1335,6 @@ export const LiveConversation = ({
                           <QueueDock editing={Boolean(conversation.editingId)}>
                               <QueuedMessagesDock
                                   queued={conversation.queued}
-                                  held={conversation.hitlPending}
                                   onRemove={conversation.removeQueued}
                                   onSendNow={conversation.sendQueuedNow}
                                   sendNowBlocked={conversation.sendNowPending}
