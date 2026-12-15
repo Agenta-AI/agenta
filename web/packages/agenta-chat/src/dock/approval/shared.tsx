@@ -29,18 +29,15 @@ export const DockTitle = ({children}: {children: ReactNode}) => (
 )
 
 /**
- * The ask: its sentence as the title, then the gray box of what it sends (the first readable
+ * The ask: its sentence as plain text, then the gray box of what it sends (the first readable
  * field). A press opens the whole text and the other fields.
  */
 export const ApprovalMessage = ({
     sentence,
     items,
-    titled = true,
 }: {
     sentence: string
     items: ApprovalPreviewItem[]
-    /** Off under a title the dock already shows: the sentence reads as plain text. */
-    titled?: boolean
 }) => {
     const {details} = useDockFeatures()
     const [first, ...rest] = items
@@ -48,11 +45,7 @@ export const ApprovalMessage = ({
     const others = head ? rest : items
     return (
         <>
-            {titled ? (
-                <DockTitle>{sentence}</DockTitle>
-            ) : (
-                <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
-            )}
+            <p className="m-0 text-body text-foreground [text-wrap:pretty]">{sentence}</p>
             {head ? (
                 <PayBox
                     label={head.title}
