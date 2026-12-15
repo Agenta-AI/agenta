@@ -1334,7 +1334,7 @@ export const LiveConversation = ({
                       mark: null,
                       status: tDock("chat.dock.statusQueue"),
                       render: () => (
-                          <QueueDock editing={Boolean(conversation.editingId)}>
+                          <QueueDock>
                               <QueuedMessagesDock
                                   queued={conversation.queued}
                                   onRemove={conversation.removeQueued}

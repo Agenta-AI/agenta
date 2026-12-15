@@ -115,11 +115,11 @@ describe("DockStack", () => {
     })
 
     it("stacks the queued messages behind a request, and brings them forward on click", () => {
-        const queue = (editing = false) =>
+        const queue = () =>
             dockEntry(
                 "1 queued message",
                 () => (
-                    <QueueDock editing={editing}>
+                    <QueueDock>
                         <p>hello later</p>
                     </QueueDock>
                 ),
@@ -137,19 +137,38 @@ describe("DockStack", () => {
             }),
         )
         expect(hidden("hello later")).toBe(false)
-
-        // While a row is edited, a new request waits behind the queue.
-        rerenderDocks([queue(true), entry("Slack")])
-        rerenderDocks([queue(true), entry("Slack"), entry("GitHub")])
-        expect(hidden("hello later")).toBe(false)
     })
+
+    it.each(["approval", "session-approval", "secret", "question", "connection"] as const)(
+        "puts an arriving %s in front of the queue, even while the queue has focus",
+        (kind) => {
+            const focusComposer = vi.fn()
+            const queue = dockEntry(
+                "queue",
+                () => (
+                    <QueueDock>
+                        <button>Collapse</button>
+                    </QueueDock>
+                ),
+                {kind: "queue"},
+            )
+            const {rerenderDocks} = renderDocks([queue], {focusComposer})
+            screen.getByRole("button", {name: "Collapse"}).focus()
+
+            rerenderDocks([queue, entry("Slack", undefined, kind)])
+
+            expect(slotOf("Slack").hidden).toBe(false)
+            expect(screen.getByRole("button", {name: /Bring forward: queue/})).toBeTruthy()
+            expect(focusComposer).toHaveBeenCalledOnce()
+        },
+    )
 
     it("keeps a request in front when a message is queued after it", () => {
         const {rerenderDocks} = renderDocks([entry("Slack")])
 
         rerenderDocks([
             entry("Slack"),
-            dockEntry("queue", () => <QueueDock editing={false}>later</QueueDock>, {kind: "queue"}),
+            dockEntry("queue", () => <QueueDock>later</QueueDock>, {kind: "queue"}),
         ])
 
         expect(slotOf("Slack").hasAttribute("hidden")).toBe(false)
