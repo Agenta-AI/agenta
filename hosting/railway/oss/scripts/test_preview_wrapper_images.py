@@ -1,6 +1,9 @@
-"""The preview wrapper images are built in every run and pinned by digest.
+"""Workflow 42 builds the preview wrapper images in two jobs.
 
-Checks workflow 42 (as text), template.json and the digest rule of apply.sh.
+wrapper-tags runs the repository scripts with a read-only token.
+wrapper-images checks each tag in workflow code, runs no repository script,
+and pushes the content tag only for a run started by hand on main.
+Reads the workflow as text (no YAML library on the runner).
 """
 
 import json
@@ -9,75 +12,165 @@ import re
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = ROOT / ".github" / "workflows" / "42-railway-build.yml"
-OSS = ROOT / "hosting" / "railway" / "oss"
-TEMPLATE = OSS / "template" / "template.json"
-APPLY = OSS / "template" / "apply.sh"
+TEMPLATE = ROOT / "hosting" / "railway" / "oss" / "template" / "template.json"
 WRAPPERS = ["gateway", "redis", "seaweedfs"]
-PIN = re.compile(r"^content-[0-9a-f]{12}@sha256:[0-9a-f]{64}$")
+CONTENT = "content-0123456789ab"
+RUN_TAG = "pr-12-" + "a" * 40 + "-345-1"
 
 
-def wrapper_job():
+def job(name):
     text = WORKFLOW.read_text()
-    start = text.index("\n  wrapper-images:\n")
-    end = text.index("\n  merge-manifests:\n", start)
-    return text[start:end]
+    start = text.index(f"\n  {name}:\n")
+    match = re.compile(r"\n  [a-z-]+:\n").search(text, start + 1)
+    return text[start : match.start() if match else len(text)]
 
 
-def step(job, name):
-    start = job.index(f"- name: {name}\n")
-    end = job.find("\n      - ", start + 1)
-    return job[start : end if end != -1 else len(job)]
+def step(job_text, name):
+    start = job_text.index(f"- name: {name}\n")
+    end = job_text.find("\n      - ", start + 1)
+    return job_text[start : end if end != -1 else len(job_text)]
 
 
-class WrapperBuildTest(unittest.TestCase):
-    def test_every_run_builds_and_pushes(self):
-        job = wrapper_job()
-        self.assertNotIn("manifest inspect", job)
-        self.assertNotIn("steps.existing", job)
-        build = step(job, "Build and push wrapper image")
-        self.assertNotIn("\n        if:", build)
-        self.assertIn("push: true", build)
-        self.assertIn("id: build", build)
-
-    def test_alias_and_summary_use_the_pushed_digest(self):
-        job = wrapper_job()
-        alias = step(job, "Tag per-build alias")
-        self.assertIn("DIGEST: ${{ steps.build.outputs.digest }}", alias)
-        self.assertIn('"${IMAGE}@${DIGEST}"', alias)
-        self.assertIn("^sha256:[0-9a-f]{64}$", alias)
-        self.assertIn("steps.build.outputs.digest", step(job, "Summary"))
-
-    def test_wrapper_pushes_go_to_preview_packages(self):
-        refs = re.findall(r"ghcr\.io/agenta-ai/(\S+)", wrapper_job())
-        self.assertTrue(refs)
-        for ref in refs:
-            with self.subTest(ref=ref):
-                self.assertTrue(ref.startswith("agenta-preview-"), ref)
+def run_block(step_text):
+    lines = step_text.split("\n")
+    i = next(n for n, line in enumerate(lines) if line.strip() == "run: |")
+    return textwrap.dedent("\n".join(lines[i + 1 :]))
 
 
-class TemplatePinTest(unittest.TestCase):
+class WrapperJobsTest(unittest.TestCase):
+    def test_scripts_run_only_in_the_read_only_job(self):
+        tags = job("wrapper-tags")
+        self.assertIn("permissions:\n      contents: read\n    outputs:", tags)
+        self.assertNotIn("packages:", tags)
+        self.assertNotIn("secrets.", tags)
+        self.assertIn("verify-wrappers.sh", tags)
+        self.assertIn("compute-tag.sh", tags)
+
+    def test_push_job_runs_no_repository_script(self):
+        images = job("wrapper-images")
+        self.assertIn("packages: write", images)
+        self.assertNotIn("hosting/railway/oss/images/verify", images)
+        self.assertIsNone(re.search(r"\.(sh|py)\b", images))
+        self.assertIn("tags: ${{ steps.check.outputs.tags }}", images)
+        self.assertNotIn("\n        if:", step(images, "Build and push wrapper image"))
+
+    def test_main_build_condition(self):
+        check = step(job("wrapper-images"), "Check the tags")
+        self.assertIn(
+            "MAIN_BUILD: ${{ github.workflow_ref == format('{0}/.github/workflows/"
+            "42-railway-build.yml@refs/heads/main', github.repository) "
+            "&& inputs.source_sha == '' }}",
+            check,
+        )
+
+
+class CheckStepTest(unittest.TestCase):
     def setUp(self):
-        self.template = json.loads(TEMPLATE.read_text())
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.script = run_block(step(job("wrapper-images"), "Check the tags"))
 
-    def test_wrappers_are_pinned_by_digest(self):
+    def run_check(self, name="gateway", content=CONTENT, run_tag=RUN_TAG, main="false"):
+        output = self.tmp / "output"
+        output.unlink(missing_ok=True)
+        env = {
+            "PATH": os.environ["PATH"],
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_REPOSITORY": "Agenta-AI/agenta",
+            "GITHUB_ACTOR": "someone",
+            "GITHUB_EVENT_NAME": "pull_request",
+            "GITHUB_RUN_ID": "987",
+            "IMAGE": f"ghcr.io/agenta-ai/agenta-preview-{name}",
+            "CONTENT_TAG": content,
+            "RUN_TAG": run_tag,
+            "MAIN_BUILD": main,
+        }
+        result = subprocess.run(
+            ["bash", "-e", "-c", self.script], env=env, capture_output=True, text=True
+        )
+        tags = []
+        if output.exists():
+            text = output.read_text()
+            tags = text.split("tags<<EOF\n", 1)[1].split("EOF\n", 1)[0].split()
+        return result, tags
+
+    def test_branch_run_pushes_only_the_run_tag(self):
         for name in WRAPPERS:
             with self.subTest(wrapper=name):
-                value = self.template["parameters"][f"{name}_tag"]["default"]
-                self.assertRegex(value, PIN)
+                result, tags = self.run_check(name)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(
+                    tags, [f"ghcr.io/agenta-ai/agenta-preview-{name}:{RUN_TAG}"]
+                )
 
+    def test_main_build_also_pushes_the_content_tag(self):
+        result, tags = self.run_check(main="true")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            tags,
+            [
+                f"ghcr.io/agenta-ai/agenta-preview-gateway:{RUN_TAG}",
+                f"ghcr.io/agenta-ai/agenta-preview-gateway:{CONTENT}",
+            ],
+        )
+
+    def assert_refused(self, message, **kwargs):
+        result, tags = self.run_check(**kwargs)
+        text = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, text)
+        self.assertEqual(tags, [])
+        self.assertIn(
+            "::error::Refused (repository=Agenta-AI/agenta actor=someone "
+            "event=pull_request run=987 image=",
+            text,
+        )
+        self.assertIn(message, text)
+        self.assertEqual(text.count("::error::"), 1)
+
+    def test_refuses_bad_content_tag_for_each_wrapper(self):
+        for name in WRAPPERS:
+            for bad in [
+                "",
+                "content-0123456789a",
+                "content-0123456789ab,ghcr.io/agenta-ai/agenta-api:latest",
+                "content-0123456789ab\nx",
+                "latest",
+            ]:
+                with self.subTest(wrapper=name, tag=bad):
+                    self.assert_refused(
+                        "The content tag is not valid.", name=name, content=bad
+                    )
+
+    def test_refuses_bad_run_tag(self):
+        for bad in [
+            "",
+            "latest",
+            "v1.2.3",
+            "pr-1-abc,other",
+            "pr-1-" + "a" * 7 + "\nx",
+        ]:
+            with self.subTest(tag=bad):
+                self.assert_refused("The run tag is not valid.", run_tag=bad)
+
+    def test_refuses_other_image(self):
+        self.assert_refused("The image name is not valid.", name="api")
+
+
+class TemplateTest(unittest.TestCase):
     def test_pinned_tag_matches_the_source(self):
+        template = json.loads(TEMPLATE.read_text())
         for name in WRAPPERS:
             with self.subTest(wrapper=name):
-                value = self.template["parameters"][f"{name}_tag"]["default"]
                 computed = subprocess.run(
                     [
                         "bash",
-                        str(OSS / "images" / "compute-tag.sh"),
+                        "hosting/railway/oss/images/compute-tag.sh",
                         f"hosting/railway/oss/images/{name}",
                     ],
                     cwd=ROOT,
@@ -85,64 +178,9 @@ class TemplatePinTest(unittest.TestCase):
                     text=True,
                     check=True,
                 ).stdout.strip()
-                self.assertEqual(value.split("@")[0], computed)
-
-    def test_wrapper_services_use_the_pinned_parameter(self):
-        images = [
-            s["image"] for s in self.template["services"].values() if "image" in s
-        ]
-        for name in WRAPPERS:
-            with self.subTest(wrapper=name):
-                self.assertIn(
-                    f"ghcr.io/agenta-ai/agenta-preview-{name}:{{{name}_tag}}", images
+                self.assertEqual(
+                    template["parameters"][f"{name}_tag"]["default"], computed
                 )
-        for image in images:
-            if "agenta-preview-" in image and "{app_tag}" not in image:
-                with self.subTest(image=image):
-                    self.assertRegex(image, r":\{(gateway|redis|seaweedfs)_tag\}$")
-
-
-class ApplyDigestRuleTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.env = {
-            "PATH": os.environ["PATH"],
-            "HOME": str(self.tmp),
-            "RAILWAY_API_TOKEN": "",
-        }
-
-    def run_apply(self, *args, definition=None):
-        path = self.tmp / "template.json"
-        path.write_text(json.dumps(definition or json.loads(TEMPLATE.read_text())))
-        return subprocess.run(
-            ["bash", str(APPLY), "--dry-run", "--definition", str(path), *args],
-            env=self.env,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-
-    def test_refuses_wrapper_without_digest_in_definition(self):
-        definition = json.loads(TEMPLATE.read_text())
-        definition["parameters"]["redis_tag"]["default"] = "content-cdbfac207702"
-        result = self.run_apply(definition=definition)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "redis_tag must be content-<12 hex>@sha256:<64 hex>", result.stderr
-        )
-
-    def test_refuses_override_without_digest(self):
-        result = self.run_apply("--wrapper-tag", "content-19357ba82883")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(
-            "gateway_tag must be content-<12 hex>@sha256:<64 hex>", result.stderr
-        )
-
-    def test_accepts_the_committed_definition(self):
-        # With no Railway token the script stops later, but not on the rule.
-        result = self.run_apply()
-        self.assertNotIn("must be content-", result.stderr)
 
 
 if __name__ == "__main__":

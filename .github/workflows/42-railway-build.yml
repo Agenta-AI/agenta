@@ -219,30 +219,32 @@ jobs:
           echo "- Built \`${{ matrix.image_name }}:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}\`" >> "$GITHUB_STEP_SUMMARY"
 
   # Prebuilt Railway wrapper images (gateway, redis, seaweedfs) for
-  # clone-based preview environments (issue #5650). Each run builds and pushes
-  # the image under its content tag (`compute-tag.sh` hashes the image
-  # directory) and prints the digest it pushed. It never reuses an image that
-  # is already in GHCR. The template pins each wrapper by tag and digest
-  # (template.json), so a later push to the same tag does not change what
-  # clones run. Never `latest`. Each run also aliases the digest it pushed with
-  # the run's image tag (`pr-<n>-<sha>` / `manual-<sha>`).
-  wrapper-images:
-    name: wrapper-image
+  # clone-based preview environments (issue #5650). Tags are content-addressed
+  # (`compute-tag.sh` hashes the image directory), never `latest`.
+  #
+  # Job wrapper-tags runs the repository scripts with a read-only token and
+  # passes on only the three content tags. Job wrapper-images checks each tag
+  # against a fixed pattern in workflow code, then builds and pushes. It runs
+  # no repository script. Only a run of this workflow started by hand on main
+  # (no source_sha) pushes the content tag, which the template uses. Every
+  # other run pushes the image only under its own run tag (`pr-<n>-<sha>` or
+  # `manual-<sha>`).
+  wrapper-tags:
+    name: wrapper-tags
     needs: prepare
-    # Wrapper pushes need registry write access; fork PRs run with a read-only
-    # GITHUB_TOKEN, so skip them cleanly there.
+    # Fork PRs run with a read-only GITHUB_TOKEN; skip them cleanly here and
+    # in wrapper-images.
     if: >-
       needs.prepare.outputs.build_images == 'true' &&
       (github.event_name != 'pull_request' ||
        github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        image_name:
-          - gateway
-          - redis
-          - seaweedfs
+    permissions:
+      contents: read
+    outputs:
+      gateway: ${{ steps.tag.outputs.gateway }}
+      redis: ${{ steps.tag.outputs.redis }}
+      seaweedfs: ${{ steps.tag.outputs.seaweedfs }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -255,11 +257,62 @@ jobs:
       - name: Verify wrapper sources match deploy-time generation
         run: bash hosting/railway/oss/images/verify-wrappers.sh
 
-      - name: Compute content tag
+      - name: Compute content tags
         id: tag
         run: |
-          CONTENT_TAG="$(bash hosting/railway/oss/images/compute-tag.sh "hosting/railway/oss/images/${{ matrix.image_name }}")"
-          echo "content_tag=${CONTENT_TAG}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          for name in gateway redis seaweedfs; do
+            echo "${name}=$(bash hosting/railway/oss/images/compute-tag.sh "hosting/railway/oss/images/${name}")" >> "$GITHUB_OUTPUT"
+          done
+
+  wrapper-images:
+    name: wrapper-image
+    needs: [prepare, wrapper-tags]
+    if: >-
+      needs.prepare.outputs.build_images == 'true' &&
+      (github.event_name != 'pull_request' ||
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image_name:
+          - gateway
+          - redis
+          - seaweedfs
+    steps:
+      # The build context only. No script from it runs in this job.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Check the tags
+        id: check
+        env:
+          IMAGE: ghcr.io/agenta-ai/agenta-preview-${{ matrix.image_name }}
+          CONTENT_TAG: ${{ needs.wrapper-tags.outputs[matrix.image_name] }}
+          RUN_TAG: ${{ needs.prepare.outputs.image_tag }}
+          MAIN_BUILD: ${{ github.workflow_ref == format('{0}/.github/workflows/42-railway-build.yml@refs/heads/main', github.repository) && inputs.source_sha == '' }}
+        run: |
+          set -euo pipefail
+          safe() { if [[ "$1" =~ $2 ]]; then printf '%s' "$1"; else printf 'invalid'; fi; }
+          fail() {
+            echo "::error::Refused (repository=$(safe "$GITHUB_REPOSITORY" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') actor=$(safe "$GITHUB_ACTOR" '^[A-Za-z0-9-]+(\[bot\])?$') event=$(safe "$GITHUB_EVENT_NAME" '^[a-z_]+$') run=$(safe "$GITHUB_RUN_ID" '^[0-9]+$') image=$(safe "$IMAGE" '^ghcr\.io/agenta-ai/agenta-preview-[a-z]+$')): $1"
+            exit 1
+          }
+          [[ "$IMAGE" =~ ^ghcr\.io/agenta-ai/agenta-preview-(gateway|redis|seaweedfs)$ ]] || fail "The image name is not valid."
+          [[ "$CONTENT_TAG" =~ ^content-[0-9a-f]{12}$ ]] || fail "The content tag is not valid."
+          [[ "$RUN_TAG" =~ ^(pr-[0-9]+|manual)-[0-9a-f]{7,40}(-[0-9]+-[0-9]+)?$ ]] || fail "The run tag is not valid."
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:${RUN_TAG}"
+            if [ "$MAIN_BUILD" = "true" ]; then echo "${IMAGE}:${CONTENT_TAG}"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
@@ -282,20 +335,14 @@ jobs:
           # for preview images.
           provenance: false
           sbom: false
-          tags: ghcr.io/agenta-ai/agenta-preview-${{ matrix.image_name }}:${{ steps.tag.outputs.content_tag }}
-
-      - name: Tag per-build alias
-        env:
-          IMAGE: ghcr.io/agenta-ai/agenta-preview-${{ matrix.image_name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-          ALIAS_TAG: ${{ needs.prepare.outputs.image_tag }}
-        run: |
-          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::The build returned no digest."; exit 1; }
-          docker buildx imagetools create -t "${IMAGE}:${ALIAS_TAG}" "${IMAGE}@${DIGEST}"
+          tags: ${{ steps.check.outputs.tags }}
 
       - name: Summary
+        env:
+          TAGS: ${{ steps.check.outputs.tags }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          echo "- Wrapper \`agenta-preview-${{ matrix.image_name }}:${{ steps.tag.outputs.content_tag }}@${{ steps.build.outputs.digest }}\` (alias \`${{ needs.prepare.outputs.image_tag }}\`)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Wrapper ${{ matrix.image_name }}: digest \`${DIGEST}\`, tags: $(tr '\n' ' ' <<<"$TAGS")" >> "$GITHUB_STEP_SUMMARY"
 
   merge-manifests:
     name: merge-manifest
