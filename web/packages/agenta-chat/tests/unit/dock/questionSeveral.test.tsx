@@ -69,6 +69,20 @@ describe("one at a time", () => {
         )
     })
 
+    it("rests the highlight on the picked row when you come back to a question", () => {
+        renderQuestion(STEPPED)
+
+        press("3")
+        fireEvent.click(screen.getByRole("button", {name: "Previous question"}))
+
+        const row = (name: RegExp) => screen.getByRole("radio", {name})
+        expect(row(/60 min/).hasAttribute("data-glide-active")).toBe(true)
+        fireEvent.pointerEnter(row(/15 min/))
+        fireEvent.pointerLeave(row(/15 min/).closest("[data-option-list]")!)
+        expect(row(/60 min/).hasAttribute("data-glide-active")).toBe(true)
+        expect(row(/15 min/).hasAttribute("data-glide-active")).toBe(false)
+    })
+
     it("keeps › off on a new question and on after going back", () => {
         renderQuestion(STEPPED)
         const pagerNext = () => screen.getByRole("button", {name: "Go to the next question"})
