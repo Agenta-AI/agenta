@@ -7,7 +7,7 @@
     "bodyShared": "このエージェントを実行する全員がプロジェクト接続を使えます。",
     "cancel": "キャンセル",
     "cancelled": "{{name}} が接続される前に、サインイン用ウィンドウが閉じられました。",
-    "connectApp": "{{name}} を接続",
+    "connect": "接続",
     "connected": "接続済み",
     "dismissFailed": "接続リクエストを閉じられませんでした。",
     "failed": "{{name}} に接続できませんでした。もう一度お試しください。",

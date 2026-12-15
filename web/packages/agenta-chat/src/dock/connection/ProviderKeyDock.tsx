@@ -113,9 +113,11 @@ const ProviderKeyDockBody = ({
               onPress: () => void send(failedOutput),
           }
         : {
-              label: t(llm ? "chat.connectionDock.addKey" : "chat.connectionDock.connectApp", {
-                  name,
-              }),
+              label: llm
+                  ? t("chat.connectionDock.addKey", {
+                        name,
+                    })
+                  : t("chat.connectionDock.connect"),
               role: "primary",
               onPress: flow.runConnect,
           }

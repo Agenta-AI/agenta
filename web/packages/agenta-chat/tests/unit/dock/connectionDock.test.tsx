@@ -206,7 +206,7 @@ describe("ConnectionDock", () => {
         renderApp()
 
         // A private agent defaults to Only you.
-        fireEvent.click(button("Connect GitHub"))
+        fireEvent.click(button("Connect"))
         await waitFor(() => expect(handleCreate).toHaveBeenCalledTimes(1))
         expect(handleCreate).toHaveBeenLastCalledWith(
             {slug: "github", name: "github", mode: "oauth"},
@@ -216,7 +216,7 @@ describe("ConnectionDock", () => {
 
         fireEvent.click(button("Cancel"))
         fireEvent.click(screen.getByRole("radio", {name: /Project/}))
-        fireEvent.click(button("Connect GitHub"))
+        fireEvent.click(button("Connect"))
         await waitFor(() => expect(handleCreate).toHaveBeenCalledTimes(2))
         expect(handleCreate).toHaveBeenLastCalledWith(
             {slug: "github", name: "github", mode: "oauth"},
@@ -229,7 +229,7 @@ describe("ConnectionDock", () => {
         renderApp({personalAccounts: false})
         expect(screen.queryByRole("radiogroup")).toBeNull()
         expect(screen.getByText("for this project")).toBeTruthy()
-        fireEvent.click(button("Connect GitHub"))
+        fireEvent.click(button("Connect"))
         await waitFor(() =>
             expect(handleCreate).toHaveBeenLastCalledWith(expect.anything(), "project"),
         )
@@ -239,7 +239,7 @@ describe("ConnectionDock", () => {
         handleCreate.mockRejectedValue({statusCode: 422, body: {detail: "No OAuth app"}})
         const settle = renderApp()
 
-        fireEvent.click(button("Connect GitHub"))
+        fireEvent.click(button("Connect"))
 
         expect(await screen.findByText("GitHub did not connect: No OAuth app")).toBeTruthy()
         expect(button("Try again")).toBeTruthy()
@@ -251,7 +251,7 @@ describe("ConnectionDock", () => {
         handleCreate.mockResolvedValue({connection: {id: "c1", data: {}}})
         const settle = renderApp()
         await act(async () => {
-            fireEvent.click(button("Connect GitHub"))
+            fireEvent.click(button("Connect"))
         })
         await waitFor(() =>
             expect(settle).toHaveBeenCalledWith({

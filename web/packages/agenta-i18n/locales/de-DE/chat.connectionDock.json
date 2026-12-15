@@ -7,7 +7,7 @@
     "bodyShared": "Alle, die diesen Agenten ausführen, können eine Projektverbindung nutzen.",
     "cancel": "Abbrechen",
     "cancelled": "Das Anmeldefenster wurde geschlossen, bevor {{name}} verbunden war.",
-    "connectApp": "{{name}} verbinden",
+    "connect": "Verbinden",
     "connected": "Verbunden",
     "dismissFailed": "Die Verbindungsanfrage konnte nicht verworfen werden.",
     "failed": "{{name}} konnte nicht verbunden werden. Versuchen Sie es erneut.",

@@ -7,7 +7,7 @@
     "bodyShared": "Everyone who runs this agent can use a Project connection.",
     "cancel": "Cancel",
     "cancelled": "The sign-in window closed before {{name}} connected.",
-    "connectApp": "Connect {{name}}",
+    "connect": "Connect",
     "connected": "Connected",
     "dismissFailed": "The connection request couldn't be dismissed.",
     "failed": "{{name}} did not connect. Try again.",
