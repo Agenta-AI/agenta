@@ -284,11 +284,7 @@ const ChangeGroupBody = ({group, startOpen}: {group: ChangeGroup; startOpen: boo
             {group.blocks.length ? (
                 <ChangeRows blocks={group.blocks} startOpen={startOpen} />
             ) : (
-                <ApprovalMessage
-                    sentence={group.preview.sentence}
-                    items={group.preview.items}
-                    titled={false}
-                />
+                <ApprovalMessage sentence={group.preview.sentence} items={group.preview.items} />
             )}
         </>
     )
