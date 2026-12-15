@@ -3,28 +3,37 @@ run-name: "Publish v${{ inputs.version || github.event.client_payload.version }}
 
 # Publishes a release whose release pull request is already merged into main.
 #
-# Job "find-release" reads the merged release pull request (head branch
-# release/vX.Y.Z, base main) and takes the commit to tag from its
-# merge_commit_sha. It writes the version, the full commit hash and the link
-# to the pull request into the run summary.
+# Job "find-release" runs .github/scripts/release/find-release.sh with a
+# read-only token. The script checks that the environment release-publish has
+# a required reviewer, accepts only main and has no administrator bypass. It
+# reads the merged release pull request (head branch release/vX.Y.Z, base
+# main) and takes the commit to tag from its merge_commit_sha. It writes the
+# version, the full commit hash, the link to the pull request and the account
+# that started the run into the run summary.
 #
 # Job "publish" runs in the environment release-publish and waits until a
-# required reviewer approves it. The environment accepts only the branch main.
-# After the approval, the job:
+# required reviewer approves it. After the approval, the job:
 #   1. creates the tag refs/tags/vX.Y.Z on that commit and the GitHub release,
 #      with a token of the "Agenta Release" App for this repository only;
 #   2. sends the repository_dispatch event publish-release to
-#      Agenta-AI/agenta_cloud with client_payload[version-tag]=vX.Y.Z, with a
-#      token of the same App for that repository only. That event starts the
-#      workflow that publishes the packages from the tag.
+#      Agenta-AI/agenta_cloud with a token of the same App for that repository
+#      only. The payload is:
+#        client_payload[version-tag]  vX.Y.Z
+#        client_payload[commit-sha]   the commit the tag points at
+#        client_payload[run-id]       the id of this run, whose approval the
+#                                     receiving workflow can read
 #
 # Start it by hand from main with the input "version", or with the
 # repository_dispatch event publish-release and client_payload.version, for
 # example: {"event_type": "publish-release", "client_payload": {"version": "0.134.0"}}
 #
 # The publish job checks out no code, runs no repository script and restores
-# no cache. It receives only the version and the commit hash from the first
-# job and checks both against a fixed pattern again before it uses them.
+# no cache. It receives only the version, the commit hash and a true or false
+# value from the first job, and checks each against a fixed pattern again.
+#
+# If the publish job fails after the tag exists, re-run it, or start the
+# workflow again: an existing tag on the same commit is accepted, and an
+# existing release is not created twice.
 
 on:
   workflow_dispatch:
@@ -47,81 +56,28 @@ jobs:
     name: Find the merged release pull request
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       version: ${{ steps.find.outputs.version }}
       sha: ${{ steps.find.outputs.sha }}
+      make_latest: ${{ steps.find.outputs.make_latest }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/release
+
       - name: Find the release commit
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          SENDER: ${{ github.event.sender.login }}
           VERSION: ${{ inputs.version || github.event.client_payload.version }}
-        run: |
-          set -euo pipefail
-
-          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Run this workflow on refs/heads/main, not on $GITHUB_REF."
-            exit 1
-          fi
-
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version must look like 1.2.3."; exit 1; }
-
-          if gh api "repos/$REPOSITORY/git/ref/tags/v$VERSION" >/dev/null 2>&1; then
-            echo "::error::The tag v$VERSION exists already."
-            exit 1
-          fi
-
-          # The release pull request: head branch release/vX.Y.Z of this
-          # repository, base main, merged. Exactly one must match.
-          branch="release/v$VERSION"
-          pulls="$(gh api -X GET "repos/$REPOSITORY/pulls" \
-            -f state=closed -f base=main -f head="$OWNER:$branch" -f per_page=100)"
-          merged="$(jq -c --arg branch "$branch" --arg repo "$REPOSITORY" \
-            '[.[] | select(.merged_at != null
-                           and .base.ref == "main"
-                           and .head.ref == $branch
-                           and .head.repo.full_name == $repo)]' <<<"$pulls")"
-          count="$(jq 'length' <<<"$merged")"
-          if [ "$count" != "1" ]; then
-            echo "::error::Expected one merged pull request from $branch into main, found $count."
-            exit 1
-          fi
-          sha="$(jq -r '.[0].merge_commit_sha' <<<"$merged")"
-          pr_url="$(jq -r '.[0].html_url' <<<"$merged")"
-          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The merge commit hash is not valid."; exit 1; }
-
-          # The commit must be on main.
-          status="$(gh api "repos/$REPOSITORY/compare/$sha...refs/heads/main" --jq .status)"
-          case "$status" in
-            identical | ahead) ;;
-            *) echo "::error::The commit $sha is not on main ($status)."; exit 1 ;;
-          esac
-
-          # The versions in that commit must be the version to publish.
-          for file in sdks/python/pyproject.toml clients/python/pyproject.toml; do
-            have="$(gh api "repos/$REPOSITORY/contents/$file?ref=$sha" --jq .content | base64 -d \
-              | sed -n 's/^version *= *"\(.*\)"/\1/p' | head -1)"
-            if [ "$have" != "$VERSION" ]; then
-              echo "::error::$file at $sha has version '$have', not $VERSION."
-              exit 1
-            fi
-          done
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          {
-            echo "### Release to publish"
-            echo
-            echo "- Version: \`v$VERSION\`"
-            echo "- Commit: \`$sha\`"
-            echo "- Release pull request: $pr_url"
-            echo
-            echo "Approve the \"publish\" job only if this commit and this pull request are the release you reviewed."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: bash .github/scripts/release/find-release.sh
 
   publish:
     name: Publish (waits for approval)
@@ -134,10 +90,12 @@ jobs:
         env:
           VERSION: ${{ needs.find-release.outputs.version }}
           SHA: ${{ needs.find-release.outputs.sha }}
+          MAKE_LATEST: ${{ needs.find-release.outputs.make_latest }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is not valid."; exit 1; }
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit hash is not valid."; exit 1; }
+          [[ "$MAKE_LATEST" =~ ^(true|false)$ ]] || { echo "::error::make_latest is not valid."; exit 1; }
 
       - name: Token of the release App for agenta
         id: agenta-token
@@ -154,12 +112,13 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           VERSION: ${{ needs.find-release.outputs.version }}
           SHA: ${{ needs.find-release.outputs.sha }}
+          MAKE_LATEST: ${{ needs.find-release.outputs.make_latest }}
         run: |
           set -euo pipefail
           tag="v$VERSION"
 
-          # A re-run after a partial failure finds the tag. Accept it only if
-          # it points at the same commit.
+          # A tag from an earlier, partly failed run is accepted only if it is
+          # a lightweight tag on the same commit.
           existing="$(gh api "repos/$REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
           if [ -z "$existing" ]; then
             gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null
@@ -168,11 +127,9 @@ jobs:
             exit 1
           fi
 
-          if gh api "repos/$REPOSITORY/releases/tags/$tag" >/dev/null 2>&1; then
-            url="$(gh api "repos/$REPOSITORY/releases/tags/$tag" --jq .html_url)"
-          else
+          if ! url="$(gh api "repos/$REPOSITORY/releases/tags/$tag" --jq .html_url 2>/dev/null)"; then
             url="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$tag" -f name="$tag" \
-              -F generate_release_notes=true -f make_latest=true --jq .html_url)"
+              -F generate_release_notes=true -f make_latest="$MAKE_LATEST" --jq .html_url)"
           fi
           echo "- GitHub release: $url (tag \`$tag\` on \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -189,8 +146,12 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.cloud-token.outputs.token }}
           VERSION: ${{ needs.find-release.outputs.version }}
+          SHA: ${{ needs.find-release.outputs.sha }}
         run: |
           set -euo pipefail
           gh api repos/Agenta-AI/agenta_cloud/dispatches \
-            -f event_type=publish-release -f "client_payload[version-tag]=v$VERSION"
-          echo "- Sent publish-release for \`v$VERSION\` to Agenta-AI/agenta_cloud." >> "$GITHUB_STEP_SUMMARY"
+            -f event_type=publish-release \
+            -f "client_payload[version-tag]=v$VERSION" \
+            -f "client_payload[commit-sha]=$SHA" \
+            -f "client_payload[run-id]=$GITHUB_RUN_ID"
+          echo "- Sent publish-release for \`v$VERSION\` (\`$SHA\`, run $GITHUB_RUN_ID) to Agenta-AI/agenta_cloud." >> "$GITHUB_STEP_SUMMARY"

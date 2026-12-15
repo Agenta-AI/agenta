@@ -1,0 +1,26 @@
+name: "23 - check release scripts"
+
+# Runs the tests of the scripts that workflow 02 uses. The tests use a fake
+# gh and fixture responses; they call no GitHub API and need no secret.
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/release/**"
+      - ".github/workflows/02-publish-release.yml"
+      - ".github/workflows/23-check-release-scripts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Test find-release.sh
+        run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
