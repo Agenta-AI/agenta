@@ -51,6 +51,5 @@
     "titleRemoveSkill": "Retirer un skill",
     "titleRemoveSkillFile": "Retirer un fichier de skill",
     "titleRemoveTool": "Retirer un outil",
-    "visibleToProject": "Tout le monde dans ce projet le verra",
-    "visibleToYou": "Vous seul le verrez"
+    "visibleToProject": "Tout le monde dans ce projet le verra"
 }
