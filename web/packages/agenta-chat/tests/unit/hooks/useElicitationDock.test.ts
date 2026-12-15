@@ -163,6 +163,8 @@ describe("host-driven dismiss", () => {
             output: {action: "decline"},
         })
         expect(result.current.settlingIds.has("call_1")).toBe(true)
+        // The card leaves now, not when the write and the transcript come back.
+        expect(result.current.queue).toEqual([])
 
         await act(async () => {
             release()

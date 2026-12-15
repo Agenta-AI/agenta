@@ -42,6 +42,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         approvals: {
             approvals: [],
             settledIds: new Set(),
+            dismissedIds: new Set(),
             respondOne: () => calls.approve(sessionId),
             respondAll: vi.fn(),
             dismiss: vi.fn(),

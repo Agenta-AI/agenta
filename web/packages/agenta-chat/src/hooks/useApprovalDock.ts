@@ -25,6 +25,8 @@ export interface ApprovalDock {
     approvals: PendingApproval[]
     /** Gates answered here whose transcript rows have not arrived: the host's in-flight check. */
     settledIds: ReadonlySet<string>
+    /** Gates denied by a sent message, not in their dock: the host takes that dock away at once. */
+    dismissedIds: ReadonlySet<string>
     /** Answer one gate. Rejects when the answer did not land, so the dock comes back. */
     respondOne: (args: {id: string; approved: boolean; reason?: string}) => Promise<void>
     /** Answer several gates of the turn at once. Rejects when the answer did not land. */
@@ -47,6 +49,7 @@ export const useApprovalDock = ({
     const approvals = useMemo(() => getPendingApprovals(messages), [messages])
 
     const [settledIds, setSettledIds] = useState<ReadonlySet<string>>(() => new Set())
+    const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set())
     const mark = useCallback((ids: readonly string[], settled: boolean) => {
         setSettledIds((prev) => {
             const next = new Set(prev)
@@ -101,21 +104,26 @@ export const useApprovalDock = ({
             .filter((id) => !settledIdsRef.current.has(id))
         if (ids.length === 0) return
         mark(ids, true)
+        setDismissedIds(new Set(ids))
+        const reopen = () => {
+            mark(ids, false)
+            setDismissedIds(new Set())
+        }
         let outcome: ApprovalResponse
         try {
             outcome = await onRespondAll({ids, approved: false})
         } catch (error) {
             // No saved row to deny: the gate is already dead, and the message must still go out.
             if (isApprovalNotPendingError(error)) return
-            mark(ids, false)
+            reopen()
             throw error
         }
         // Recorded, but nothing resumes on its own: a steer now would wait on a run that never comes.
         if (outcome?.recoverable === true) {
-            mark(ids, false)
+            reopen()
             throw new Error(tNow("chat.messages.approvalNotResumed"))
         }
     }, [onRespondAll, mark])
 
-    return {approvals, settledIds, respondOne, respondAll, dismiss}
+    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss}
 }

@@ -118,6 +118,9 @@ describe("useConnectionDock host-driven dismiss", () => {
             }),
         ])
         expect([...result.current.settlingIds]).toEqual(["github-1", "gmail-1"])
+        // The transcript still holds both calls; the docks do not wait for it.
+        expect(result.current.requests).toEqual([])
+        expect(result.current.open).toBe(false)
     })
 
     it("re-opens the dock and lets the failure through when a write does not land", async () => {
@@ -130,6 +133,7 @@ describe("useConnectionDock host-driven dismiss", () => {
         })
 
         expect(result.current.settlingIds.size).toBe(0)
+        expect(result.current.requests).toHaveLength(2)
         // The latch let go too: the next attempt goes out again.
         await act(async () => {
             await result.current.dismiss().catch(() => undefined)

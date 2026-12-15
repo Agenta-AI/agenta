@@ -74,7 +74,16 @@ export const useConnectionDock = ({
         }))
     }, [pending])
 
-    const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
+    const {
+        settlingIds,
+        dismissedIds,
+        settle,
+        dismiss: dismissAll,
+    } = useSettlingIds(pending, onOutput)
+    const shown = useMemo(
+        () => requests.filter((request) => !dismissedIds.has(request.meta.toolCallId)),
+        [requests, dismissedIds],
+    )
 
     // Read through a ref: the host calls `dismiss` from a send handler with a stale closure.
     const pendingRef = useRef(pending)
@@ -93,5 +102,5 @@ export const useConnectionDock = ({
         )
     }, [dismissAll])
 
-    return {requests, open: requests.length > 0, dismiss, settle, settlingIds}
+    return {requests: shown, open: shown.length > 0, dismiss, settle, settlingIds}
 }

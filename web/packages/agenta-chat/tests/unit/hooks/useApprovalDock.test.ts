@@ -128,12 +128,34 @@ describe("host-driven dismiss", () => {
         expect(result.current.settledIds).toEqual(new Set(["g1", "g2"]))
     })
 
+    it("marks the gates dismissed at once, while the denial is still out", () => {
+        const respondAll = vi.fn(() => new Promise<void>(() => undefined))
+        const {result} = setup(
+            [userTurn, assistantWithGates("g1", "g2")],
+            undefined,
+            respondAll as never,
+        )
+        act(() => {
+            void result.current.dismiss()
+        })
+        expect(result.current.dismissedIds).toEqual(new Set(["g1", "g2"]))
+    })
+
+    it("never marks a gate answered in its own dock as dismissed", async () => {
+        const {result} = setup([userTurn, assistantWithGates("g1")])
+        await act(async () => {
+            await result.current.respondOne({id: "g1", approved: true})
+        })
+        expect(result.current.dismissedIds.size).toBe(0)
+    })
+
     it("lets the failure through and clears the marks when the denial fails", async () => {
         const respondAll = vi.fn().mockRejectedValue(new Error("offline"))
         const {result} = setup([userTurn, assistantWithGates("g1")], undefined, respondAll)
         await act(async () => {
             await expect(result.current.dismiss()).rejects.toThrow("offline")
         })
+        expect(result.current.dismissedIds.size).toBe(0)
         expect(result.current.settledIds.size).toBe(0)
     })
 

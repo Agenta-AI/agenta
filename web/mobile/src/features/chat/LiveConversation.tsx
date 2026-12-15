@@ -932,12 +932,14 @@ export const LiveConversation = ({
         stopping,
         streaming: streamingHere,
     })
+    // A sent message denies the gates: their dock closes now, not when the transcript catches up.
+    const {dismissedIds: deniedBySend} = conversation.approvals
     const pendingApprovals = useMemo(
         () =>
             getLivePendingApprovals(conversation.messages, {
                 stopped: !interactionAvailability.approvals,
-            }),
-        [conversation.messages, interactionAvailability.approvals],
+            }).filter((approval) => !deniedBySend.has(approval.approvalId)),
+        [conversation.messages, interactionAvailability.approvals, deniedBySend],
     )
     // An answered gate leaves the stack before the transcript catches up.
     const approvalsOpen = pendingApprovals.some(
@@ -1382,20 +1384,19 @@ export const LiveConversation = ({
                             </div>
                         ) : null}
                         {/* One dock in front, every other waiting dock as an edge above it. */}
-                        {stackEntries.length > 0 ? (
-                            <div className="shrink-0 px-4 pt-3">
-                                <ContentRail>
-                                    <DockFeaturesProvider features={dockFeatures}>
-                                        <DockStack
-                                            ref={stackRef}
-                                            entries={stackEntries}
-                                            ownsKeys={ownsShortcutAt}
-                                            focusComposer={() => composerRef.current?.focus()}
-                                        />
-                                    </DockFeaturesProvider>
-                                </ContentRail>
-                            </div>
-                        ) : null}
+                        {/* Always mounted, so the last dock can fold out after its entry has left. */}
+                        <div className="shrink-0 px-4 has-[[data-dock-stack]]:pt-3">
+                            <ContentRail>
+                                <DockFeaturesProvider features={dockFeatures}>
+                                    <DockStack
+                                        ref={stackRef}
+                                        entries={stackEntries}
+                                        ownsKeys={ownsShortcutAt}
+                                        focusComposer={() => composerRef.current?.focus()}
+                                    />
+                                </DockFeaturesProvider>
+                            </ContentRail>
+                        </div>
                         {/* A new chat's quick actions sit above the banner, which stays next to the
                         composer it disables. */}
                         {newChat ? aboveComposer : null}

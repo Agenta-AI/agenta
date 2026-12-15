@@ -44,14 +44,14 @@ describe("useSecretDock", () => {
 
 describe("host-driven dismiss", () => {
     // A chat message sent over a parked secret request replaces it, as the card's "Not now" would.
-    it("settles the request as cancelled and keeps it listed while it settles", async () => {
-        const onOutput = vi.fn().mockResolvedValue(true)
+    it("settles the request as cancelled and drops it at once, while the write is still out", async () => {
+        const onOutput = vi.fn(() => new Promise<boolean>(() => undefined))
         const {result} = renderHook(() =>
             useSecretDock({messages: turn(secretPart(), renderPart("call_1")), onOutput}),
         )
 
-        await act(async () => {
-            await result.current.dismiss()
+        act(() => {
+            void result.current.dismiss()
         })
 
         expect(onOutput).toHaveBeenCalledExactlyOnceWith({
@@ -60,8 +60,7 @@ describe("host-driven dismiss", () => {
             output: {status: "cancelled"},
         })
         expect(result.current.open).toBe(false)
-        // The stack hides the answered dock; the list keeps it until the transcript catches up.
-        expect(result.current.requests.map((meta) => meta.toolCallId)).toEqual(["call_1"])
+        expect(result.current.requests).toEqual([])
         expect(result.current.settlingIds.has("call_1")).toBe(true)
     })
 
