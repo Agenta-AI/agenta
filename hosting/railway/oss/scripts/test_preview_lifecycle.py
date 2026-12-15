@@ -32,7 +32,6 @@ class GitHubFake:
         }
         self.permission = True
         self.runs = {(1, 1): True, (2, 1): True}
-        self.stopped = []
 
     def comments(self, pr):
         return copy.deepcopy(self.records)
@@ -49,10 +48,6 @@ class GitHubFake:
 
     def active(self, run, attempt):
         return self.runs.get((run, attempt), False)
-
-    def stop(self, run, attempt):
-        self.stopped.append((run, attempt))
-        self.runs[(run, attempt)] = False
 
 
 class RailwayFake:
@@ -134,6 +129,15 @@ class LifecycleTests(unittest.TestCase):
         self.deploy(run=1)
         self.assertEqual(self.c.data["manual_comment"], 10)
         self.assertEqual(self.c.data["manual_until"], self.time + 3600)
+
+    def test_manual_deploy_refuses_after_ownership_moved(self):
+        self.c.request(self.event(), 1, 1)
+        self.deploy(run=2)
+        created = list(self.rw.created)
+        with self.assertRaises(ValueError):
+            self.deploy("manual", run=1)
+        self.assertEqual(self.rw.created, created)
+        self.assertEqual(self.c.data["generation"], "2-1")
 
     def test_older_ci_cannot_replace_newer_generation(self):
         self.deploy(run=2)
@@ -265,11 +269,10 @@ class LifecycleTests(unittest.TestCase):
         self.c.finish("1-1")
         self.assertIsNone(self.rw.live)
 
-    def test_ci_timeout_stops_run_before_delete(self):
+    def test_ci_timeout_deletes_preview(self):
         self.deploy()
         self.time += 7200
         self.c.sweep()
-        self.assertEqual(self.gh.stopped, [(1, 1)])
         self.assertIsNone(self.rw.live)
 
     def test_new_revision_supersedes_old(self):
@@ -282,14 +285,13 @@ class LifecycleTests(unittest.TestCase):
         self.c.finish("1-1")
         self.assertIsNotNone(self.rw.live)
 
-    def test_closed_pr_cancels_manual(self):
+    def test_closed_pr_deletes_manual(self):
         self.manual()
         self.gh.info["state"] = "closed"
         self.c.sweep()
         self.assertIsNone(self.rw.live)
-        self.assertEqual(self.gh.stopped, [(1, 1)])
 
-    def test_draft_cancels_ci(self):
+    def test_draft_deletes_ci(self):
         self.deploy()
         self.gh.info["draft"] = True
         self.c.sweep()

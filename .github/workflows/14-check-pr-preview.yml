@@ -18,12 +18,10 @@ on:
         required: true
         type: string
 
+# Each job grants only what it needs. No job gets actions: write, because
+# these jobs run pull request code.
 permissions:
-  checks: write
   contents: read
-  packages: write
-  pull-requests: write
-  actions: write
 
 concurrency:
   group: railway-preview-automation-${{ github.event.pull_request.number || inputs.pr_number || github.ref_name }}
@@ -31,6 +29,9 @@ concurrency:
 
 jobs:
   resolve:
+    permissions:
+      contents: read
+      pull-requests: read
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
@@ -40,7 +41,7 @@ jobs:
       pr: ${{ steps.pr.outputs.pr }}
       sha: ${{ steps.pr.outputs.sha }}
     steps:
-      - uses: actions/github-script@v7
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         id: pr
         env:
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
@@ -57,23 +58,36 @@ jobs:
 
   build:
     needs: resolve
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/42-railway-build.yml
     with:
       pr_number: ${{ needs.resolve.outputs.pr }}
       source_sha: ${{ needs.resolve.outputs.sha }}
 
+  # Every call uses railway-preview, also on a manual start from main: the
+  # preview runs pull request code, so it gets only preview credentials.
   deploy:
     needs: [resolve, build]
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
     uses: ./.github/workflows/49-railway-lifecycle.yml
     with:
       operation: deploy-ci
       pr_number: ${{ needs.resolve.outputs.pr }}
+      environment: railway-preview
       source_sha: ${{ needs.resolve.outputs.sha }}
       image_tag: ${{ needs.build.outputs.image_tag }}
     secrets: inherit
 
   tests:
     needs: [resolve, deploy]
+    permissions:
+      contents: read
+      checks: write
     if: needs.deploy.outputs.preview_url != ''
     uses: ./.github/workflows/44-railway-tests.yml
     with:
@@ -88,9 +102,13 @@ jobs:
     # A failed/skipped test or partial setup must still release infrastructure.
     # Cancellation can interrupt this finalizer; workflow 45 is independent.
     needs: [resolve, build, deploy, tests]
+    permissions:
+      contents: read
+      pull-requests: write
     if: always() && needs.resolve.outputs.pr != '' && needs.build.result == 'success'
     uses: ./.github/workflows/49-railway-lifecycle.yml
     with:
       operation: finish
       pr_number: ${{ needs.resolve.outputs.pr }}
+      environment: railway-preview
     secrets: inherit

@@ -22,25 +22,27 @@ jobs:
   deploy:
     name: Build and deploy production
     runs-on: ubuntu-latest
+    # Production credentials live in this environment, which accepts only main.
+    environment: cloudflare-production
     # Only deploy from this repo (skip forks/mirrors that lack the secrets).
     if: github.repository == 'Agenta-AI/agenta'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # Nothing here pushes; do not leave a token in .git/config.
           persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: docs/package.json
 
+      # No dependency cache: this job holds production credentials, so it
+      # restores nothing that another run wrote.
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: 'pnpm'
-          cache-dependency-path: docs/pnpm-lock.yaml
 
       - name: Install dependencies
         run: cd docs && pnpm install --frozen-lockfile
@@ -58,7 +60,7 @@ jobs:
           # so without this guard a green deploy could quietly ship the docs
           # with analytics switched off.
           if [ -z "${POSTHOG_API_KEY}" ]; then
-            echo "::error::POSTHOG_API_KEY is not set. Add it as a repository secret before deploying the docs."
+            echo "::error::POSTHOG_API_KEY is not set. Add it to the cloudflare-production environment before deploying the docs."
             exit 1
           fi
           cd docs && pnpm run build:worker
@@ -83,10 +85,12 @@ jobs:
           echo "url=https://agenta.ai/docs/" >> "$GITHUB_OUTPUT"
 
       - name: Verify production serves the docs
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
         run: |
           for _ in 1 2 3 4 5; do
             code=$(curl -s -o /dev/null -w '%{http_code}' \
-              --connect-timeout 10 --max-time 30 "${{ steps.deploy.outputs.url }}")
+              --connect-timeout 10 --max-time 30 "$DEPLOY_URL")
             [ "$code" = "200" ] && exit 0
             sleep 5
           done
