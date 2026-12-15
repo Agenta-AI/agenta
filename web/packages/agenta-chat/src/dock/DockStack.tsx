@@ -101,7 +101,8 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     const folding = waiting.find((entry) => stateOf(entry.key).phase === "folding")
     const front = folding ?? waiting.find((entry) => entry.key === frontKey) ?? waiting[0] ?? null
 
-    // A request that appears takes the front, unless the user is working in the front dock.
+    // A request that appears takes the front, unless the user is working in another request. The
+    // queue never holds it back: the request is why the run stopped.
     const seen = useRef<Set<string>>(new Set())
     useLayoutEffect(() => {
         const keys = ordered.map((entry) => entry.key)
@@ -119,6 +120,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
         if (arrived.length === 0) return
         const working =
             front !== null &&
+            front.kind !== "queue" &&
             (stateOf(front.key).working ||
                 Boolean(frontRef.current?.contains(document.activeElement)))
         // Queued messages ask nothing, so they never take the front from a request.
@@ -130,6 +132,9 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
             setFresh((prev) => new Set([...prev, ...arrived]))
             return
         }
+        // The queue hides under the pointer's last click: its focus moves on instead of dropping.
+        if (front?.kind === "queue" && frontRef.current?.contains(document.activeElement))
+            focusComposer?.()
         setFrontKey(first.key)
         setArrival("open")
         // `front` and the states are read at the moment a request arrives, on purpose.
