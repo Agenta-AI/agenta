@@ -31,8 +31,9 @@ run-name: "Publish v${{ inputs.version || github.event.client_payload.version }}
 # example: {"event_type": "publish-release", "client_payload": {"version": "0.134.0"}}
 #
 # The publish job checks out no code, runs no repository script and restores
-# no cache. It receives only the version, the commit hash and a true or false
-# value from the first job, and checks each against a fixed pattern again.
+# no cache. It receives only the version and the commit hash from the first
+# job, and checks both against a fixed pattern again. It decides "Latest"
+# just before it creates the release.
 #
 # If the publish job fails after the tag exists, re-run it, or start the
 # workflow again: an existing tag on the same commit is accepted, and an
@@ -67,7 +68,6 @@ jobs:
     outputs:
       version: ${{ steps.find.outputs.version }}
       sha: ${{ steps.find.outputs.sha }}
-      make_latest: ${{ steps.find.outputs.make_latest }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -79,7 +79,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          OWNER: ${{ github.repository_owner }}
           SENDER: ${{ github.event.sender.login }}
           VERSION: ${{ inputs.version || github.event.client_payload.version }}
         run: bash .github/scripts/release/find-release.sh
@@ -92,17 +91,6 @@ jobs:
     environment: release-publish
     permissions: {}
     steps:
-      - name: Check the inputs from the first job
-        env:
-          VERSION: ${{ needs.find-release.outputs.version }}
-          SHA: ${{ needs.find-release.outputs.sha }}
-          MAKE_LATEST: ${{ needs.find-release.outputs.make_latest }}
-        run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The version is not valid."; exit 1; }
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::The commit hash is not valid."; exit 1; }
-          [[ "$MAKE_LATEST" =~ ^(true|false)$ ]] || { echo "::error::make_latest is not valid."; exit 1; }
-
       - name: Token of the release App for agenta
         id: agenta-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -112,31 +100,69 @@ jobs:
           repositories: agenta
           permission-contents: write
 
-      - name: Create the tag and the GitHub release
+      - name: Check the inputs, create the tag and the GitHub release
         env:
           GH_TOKEN: ${{ steps.agenta-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
+          SENDER: ${{ github.event.sender.login }}
           VERSION: ${{ needs.find-release.outputs.version }}
           SHA: ${{ needs.find-release.outputs.sha }}
-          MAKE_LATEST: ${{ needs.find-release.outputs.make_latest }}
         run: |
           set -euo pipefail
+          # Same refusal line as find-release.sh; each value is checked first.
+          safe() { if [[ "$1" =~ $2 ]]; then printf '%s' "$1"; else printf 'invalid'; fi; }
+          fail() {
+            echo "::error::Refused (repository=$(safe "$REPOSITORY" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') sender=$(safe "${SENDER:-}" '^[A-Za-z0-9-]+(\[bot\])?$') event=$(safe "$GITHUB_EVENT_NAME" '^[a-z_]+$') run=$(safe "$GITHUB_RUN_ID" '^[0-9]+$')): $1"
+            exit 1
+          }
+          # get <endpoint> <jq>: exit status 0 on success, 4 on HTTP 404, 1 on other errors.
+          gh_error="$(mktemp)"
+          get() {
+            if gh api "$1" --jq "$2" 2>"$gh_error"; then return 0
+            elif grep -q "HTTP 404" "$gh_error"; then return 4
+            else return 1; fi
+          }
+
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The version is not valid."
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "The commit hash is not valid."
           tag="v$VERSION"
 
           # A tag from an earlier, partly failed run is accepted only if it is
           # a lightweight tag on the same commit.
-          existing="$(gh api "repos/$REPOSITORY/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha' 2>/dev/null || true)"
-          if [ -z "$existing" ]; then
-            gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null
-          elif [ "$existing" != "commit $SHA" ]; then
-            echo "::error::The tag $tag exists and does not point at $SHA."
-            exit 1
-          fi
+          rc=0
+          existing="$(get "repos/$REPOSITORY/git/ref/tags/$tag" '.object.type + " " + .object.sha')" || rc=$?
+          case "$rc" in
+            0) [ "$existing" = "commit $SHA" ] || fail "The tag $tag exists and does not point at $SHA." ;;
+            4) gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null ;;
+            *) fail "Cannot read the tag $tag." ;;
+          esac
 
-          if ! url="$(gh api "repos/$REPOSITORY/releases/tags/$tag" --jq .html_url 2>/dev/null)"; then
-            url="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$tag" -f name="$tag" \
-              -F generate_release_notes=true -f make_latest="$MAKE_LATEST" --jq .html_url)"
-          fi
+          rc=0
+          url="$(get "repos/$REPOSITORY/releases/tags/$tag" .html_url)" || rc=$?
+          case "$rc" in
+            0) ;;
+            4)
+              # "Latest" only if no published release has a higher version,
+              # read now, so a re-run sees releases made in the meantime.
+              make_latest=true
+              rc=0
+              latest="$(get "repos/$REPOSITORY/releases/latest" .tag_name)" || rc=$?
+              case "$rc" in
+                0)
+                  latest="${latest#v}"
+                  if [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+                    [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+                    make_latest=false
+                  fi
+                  ;;
+                4) ;;
+                *) fail "Cannot read the latest release." ;;
+              esac
+              url="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$tag" -f name="$tag" \
+                -F generate_release_notes=true -f make_latest="$make_latest" --jq .html_url)"
+              ;;
+            *) fail "Cannot read the release $tag." ;;
+          esac
           echo "- GitHub release: $url (tag \`$tag\` on \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Token of the release App for agenta_cloud

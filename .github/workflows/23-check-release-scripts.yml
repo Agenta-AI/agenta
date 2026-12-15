@@ -26,5 +26,5 @@ jobs:
       - name: Test workflow 02 and find-release.sh
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.2
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r .github/scripts/release/requirements-test.txt
           "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s .github/scripts/release -p 'test_*.py' -v

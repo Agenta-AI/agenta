@@ -114,7 +114,6 @@ def good_fixtures(version=VERSION, sha=SHA):
             }
         ],
         f"repos/{REPO}/compare/{sha}...refs/heads/main": {"status": "ahead"},
-        f"repos/{REPO}/releases/latest": {"tag_name": "v0.133.3"},
     }
     for path, text in files.items():
         fixtures[f"repos/{REPO}/contents/{path}?ref={sha}"] = content(text)
@@ -159,7 +158,6 @@ class FindReleaseTest(FakeGhCase):
             {
                 "VERSION": VERSION,
                 "REPOSITORY": REPO,
-                "OWNER": "Agenta-AI",
                 "GITHUB_REF": "refs/heads/main",
                 "GITHUB_EVENT_NAME": "repository_dispatch",
                 "SENDER": "agenta-agents[bot]",
@@ -197,9 +195,7 @@ class FindReleaseTest(FakeGhCase):
     def test_merged_release_is_found(self):
         result, output = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(
-            output, {"version": VERSION, "sha": SHA, "make_latest": "true"}
-        )
+        self.assertEqual(output, {"version": VERSION, "sha": SHA})
         summary = (self.tmp / "summary").read_text()
         self.assertIn(SHA, summary)
         self.assertIn(f"https://github.com/{REPO}/pull/1", summary)
@@ -236,18 +232,6 @@ class FindReleaseTest(FakeGhCase):
         result, output = self.run_script()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(output["sha"], SHA)
-
-    def test_older_minor_is_not_marked_latest(self):
-        self.fixtures[f"repos/{REPO}/releases/latest"] = {"tag_name": "v0.135.0"}
-        result, output = self.run_script()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["make_latest"], "false")
-
-    def test_first_release_is_marked_latest(self):
-        del self.fixtures[f"repos/{REPO}/releases/latest"]
-        result, output = self.run_script()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(output["make_latest"], "true")
 
     # Refusals.
 
@@ -338,7 +322,6 @@ class FindReleaseTest(FakeGhCase):
             (f"repos/{REPO}/pulls", "Cannot read the pull requests"),
             (f"repos/{REPO}/compare/{SHA}...refs/heads/main", "Cannot compare"),
             (f"repos/{REPO}/git/ref/tags/v{VERSION}", "Cannot read the tag"),
-            (f"repos/{REPO}/releases/latest", "Cannot read the latest release"),
         ]:
             with self.subTest(endpoint=endpoint):
                 self.fixtures = good_fixtures()
@@ -490,6 +473,13 @@ class WorkflowContractTest(unittest.TestCase):
                         self.assertRegex(step["uses"], r"^[^@]+@[0-9a-f]{40}$")
 
 
+STEP = "Check the inputs, create the tag and the GitHub release"
+CONTEXT = (
+    f"Refused (repository={REPO} sender=agenta-agents[bot] "
+    "event=repository_dispatch run=123456)"
+)
+
+
 class PublishStepsTest(FakeGhCase):
     """Runs the shell steps of the publish job with the fake gh."""
 
@@ -501,9 +491,13 @@ class PublishStepsTest(FakeGhCase):
         self.fixtures = {
             f"POST repos/{REPO}/releases": {
                 "html_url": f"https://github.com/{REPO}/releases/1"
-            }
+            },
+            f"repos/{REPO}/releases/latest": {"tag_name": "v0.133.3"},
         }
-        self.inputs = {"VERSION": VERSION, "SHA": SHA, "MAKE_LATEST": "true"}
+        self.inputs = {"VERSION": VERSION, "SHA": SHA}
+        self.env.update(
+            {"GITHUB_EVENT_NAME": "repository_dispatch", "SENDER": "agenta-agents[bot]"}
+        )
 
     def run_steps(self):
         self.write_fixtures()
@@ -523,6 +517,17 @@ class PublishStepsTest(FakeGhCase):
             if result.returncode != 0:
                 return step["name"], result.stdout + result.stderr
         return None, ""
+
+    def assert_refused(self, message):
+        (self.tmp / "gh.log").unlink(missing_ok=True)
+        failed, text = self.run_steps()
+        self.assertEqual(failed, STEP, text)
+        self.assertIn(f"::error::{CONTEXT}: {message}", text)
+        self.assertEqual(text.count("::error::"), 1)
+        self.assertEqual(self.writes(), [])
+
+    def release_write(self):
+        return [w for w in self.writes() if w["endpoint"] == f"repos/{REPO}/releases"]
 
     def test_publishes_and_dispatches(self):
         failed, text = self.run_steps()
@@ -551,6 +556,23 @@ class PublishStepsTest(FakeGhCase):
             },
         )
 
+    def test_first_release_is_marked_latest(self):
+        del self.fixtures[f"repos/{REPO}/releases/latest"]
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        self.assertEqual(self.release_write()[0]["fields"]["make_latest"], "true")
+
+    def test_retry_after_a_newer_release_is_not_marked_latest(self):
+        # The first attempt created the tag and failed before the release.
+        # Meanwhile a higher version was published. The retry must see it.
+        self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {
+            "object": {"type": "commit", "sha": SHA}
+        }
+        self.fixtures[f"repos/{REPO}/releases/latest"] = {"tag_name": "v0.135.0"}
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        self.assertEqual(self.release_write()[0]["fields"]["make_latest"], "false")
+
     def test_existing_tag_and_release_are_reused(self):
         self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {
             "object": {"type": "commit", "sha": SHA}
@@ -569,27 +591,46 @@ class PublishStepsTest(FakeGhCase):
             {"type": "tag", "sha": SHA},
         ]:
             with self.subTest(tag=obj):
-                (self.tmp / "gh.log").unlink(missing_ok=True)
                 self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {"object": obj}
-                failed, text = self.run_steps()
-                self.assertEqual(failed, "Create the tag and the GitHub release", text)
-                self.assertIn("does not point at", text)
-                self.assertEqual(self.writes(), [])
+                self.assert_refused(f"The tag v{VERSION} exists and does not point at")
+
+    def test_refuses_failed_reads(self):
+        for endpoint, message in [
+            (f"repos/{REPO}/git/ref/tags/v{VERSION}", "Cannot read the tag"),
+            (f"repos/{REPO}/releases/tags/v{VERSION}", "Cannot read the release"),
+            (f"repos/{REPO}/releases/latest", "Cannot read the latest release"),
+        ]:
+            with self.subTest(endpoint=endpoint):
+                saved = dict(self.fixtures)
+                if "releases/" in endpoint:
+                    # Reach the release reads: the tag exists on the commit.
+                    self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {
+                        "object": {"type": "commit", "sha": SHA}
+                    }
+                self.fixtures[endpoint] = {"__http_error__": 500}
+                self.assert_refused(message)
+                self.fixtures = saved
 
     def test_refuses_bad_inputs_before_any_call(self):
-        for key, bad in [
-            ("VERSION", "0.134.0\nx"),
-            ("SHA", "a" * 39),
-            ("SHA", "A" * 40),
-            ("MAKE_LATEST", "legacy"),
+        for key, bad, message in [
+            ("VERSION", "0.134.0\nx", "The version is not valid."),
+            ("SHA", "a" * 39, "The commit hash is not valid."),
+            ("SHA", "A" * 40, "The commit hash is not valid."),
         ]:
             with self.subTest(key=key, value=bad):
-                (self.tmp / "gh.log").unlink(missing_ok=True)
-                self.inputs = {"VERSION": VERSION, "SHA": SHA, "MAKE_LATEST": "true"}
+                self.inputs = {"VERSION": VERSION, "SHA": SHA}
                 self.inputs[key] = bad
-                failed, _ = self.run_steps()
-                self.assertEqual(failed, "Check the inputs from the first job")
+                self.assert_refused(message)
                 self.assertEqual(self.calls(), [])
+
+    def test_refusal_does_not_log_unchecked_sender(self):
+        self.env["SENDER"] = "x\n::error::other"
+        self.inputs["SHA"] = "bad"
+        (self.tmp / "gh.log").unlink(missing_ok=True)
+        failed, text = self.run_steps()
+        self.assertEqual(failed, STEP)
+        self.assertIn("sender=invalid", text)
+        self.assertEqual(text.count("::error::"), 1)
 
 
 if __name__ == "__main__":
