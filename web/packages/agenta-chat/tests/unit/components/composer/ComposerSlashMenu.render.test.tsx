@@ -98,6 +98,35 @@ describe("the / list", () => {
         expect(motion?.querySelector('[role="listbox"]')).not.toBeNull()
     })
 
+    it("folds back from where the open motion is, so a list closed early does not flash", async () => {
+        const proto = HTMLElement.prototype as {getAnimations?: () => unknown[]}
+        const original = proto.getAnimations
+        proto.getAnimations = () => [{}]
+        try {
+            const {ref, field} = draw()
+            await type(ref, "/")
+            // The list is a third of the way into its unfold when Esc closes it.
+            const read = window.getComputedStyle
+            const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((node) =>
+                (node as Element).classList?.contains("ag-overlay-motion")
+                    ? ({
+                          opacity: "0.3",
+                          transform: "matrix(1, 0, 0, 0.86, 0, 0)",
+                      } as CSSStyleDeclaration)
+                    : read(node),
+            )
+            await press(field, "Escape")
+            const motion = document.querySelector<HTMLElement>(
+                '.ag-overlay-motion[data-state="closed"]',
+            )
+            expect(motion?.style.opacity).toBe("0.3")
+            expect(motion?.style.transform).toBe("matrix(1, 0, 0, 0.86, 0, 0)")
+            spy.mockRestore()
+        } finally {
+            proto.getAnimations = original
+        }
+    })
+
     it("folds back with the menus' close motion, then leaves", async () => {
         // jsdom runs no animations; report one running fold so the list waits for its end.
         const proto = HTMLElement.prototype as {getAnimations?: () => unknown[]}

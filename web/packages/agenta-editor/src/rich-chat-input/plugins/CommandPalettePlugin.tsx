@@ -355,6 +355,7 @@ export function CommandPalettePlugin({
         wasOpen.current = open
     }, [open])
     const motionRef = useRef<HTMLDivElement>(null)
+    const foldFrom = useRef<{opacity: number; transform: string} | null>(null)
     useEffect(() => {
         // No running fold (no animation support): finish the close at once.
         const node = motionRef.current
@@ -431,6 +432,14 @@ export function CommandPalettePlugin({
                 hints={!touch && !compact}
             />
         )
+    } else if (wasOpen.current && motionRef.current) {
+        // The closing frame: the fold starts where the open motion is now, so a list closed while
+        // it still unfolds does not jump to full opacity first. The DOM still shows the open frame.
+        const style = getComputedStyle(motionRef.current)
+        foldFrom.current = {
+            opacity: Number(style.opacity || 1),
+            transform: style.transform || "none",
+        }
     } else if (!closing && !wasOpen.current) {
         // `wasOpen` still holds the last frame here, so the closing frame keeps the same nodes.
         return null
@@ -448,6 +457,7 @@ export function CommandPalettePlugin({
             <div
                 key={lastKey.current}
                 ref={motionRef}
+                style={open ? undefined : (foldFrom.current ?? undefined)}
                 data-state={open ? "open" : "closed"}
                 onAnimationEnd={(event) => {
                     if (!open && event.target === event.currentTarget) setClosing(false)
