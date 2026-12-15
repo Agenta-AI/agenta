@@ -1,34 +1,45 @@
 name: "51 - translate locales"
 
-# When an English catalog changes on main or a release branch, translate the new and
-# changed keys into the other languages and open a PR with the result.
+# When an English catalog changes on main, translate the new and changed keys into the
+# other languages and open a PR with the result.
+#
+# The run starts from main only. To translate a release branch, start the workflow by
+# hand on main and give the branch as the input "target-branch" (release/vX.Y.Z). The
+# workflow checks the input against a fixed pattern before it checks out any code.
 #
 # Needs the repository secret ANTHROPIC_API_KEY. Without it the job skips with a notice
 # and does not fail, so forks and new setups stay green.
 #
-# A PR opened with the default GITHUB_TOKEN does not start other workflows. Close and
-# reopen the PR to run the checks on it.
+# Two jobs:
+# 1. translate does the work with the built-in token and pushes the branch
+#    i18n/translate-<target branch>.
+# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
 
 on:
   push:
     branches:
       - main
-      - "release/**"
     paths:
       - "web/packages/agenta-i18n/locales/en/**"
   workflow_dispatch:
     inputs:
+      target-branch:
+        description: "Branch to translate and to open the PR against: main or release/vX.Y.Z."
+        type: string
+        default: "main"
       language:
         description: "Language to translate, for example zh-CN. Leave empty for all languages."
         type: string
         default: ""
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
-  group: translate-locales-${{ github.ref_name }}
+  group: translate-locales-${{ inputs.target-branch || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,11 +47,34 @@ jobs:
     name: Translate catalogs
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.push.outputs.changed }}
+      target_branch: ${{ steps.target.outputs.branch }}
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       LANGUAGE: ${{ inputs.language }}
-      TARGET_BRANCH: ${{ github.ref_name }}
     steps:
+      # This step runs before any checkout. The input reaches the shell only as an
+      # environment variable.
+      - name: Check the run and the target branch
+        id: target
+        env:
+          RUN_REF: ${{ github.ref }}
+          TARGET_BRANCH: ${{ inputs.target-branch || 'main' }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "Start this workflow from main. Give the branch to translate as the input 'target-branch'."
+            exit 1
+          fi
+          if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid target branch. Use main or release/vX.Y.Z."
+            exit 1
+          fi
+          echo "branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+
       - name: Check the API key
         id: key
         run: |
@@ -53,11 +87,14 @@ jobs:
 
       - name: Check out the branch
         if: steps.key.outputs.present == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/${{ steps.target.outputs.branch }}
+          persist-credentials: false
 
       - name: Set up Node.js
         if: steps.key.outputs.present == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
 
@@ -77,19 +114,87 @@ jobs:
         working-directory: web/packages/agenta-i18n
         run: node scripts/check.ts
 
-      - name: Open a pull request
+      - name: Push the translation branch
+        id: push
         if: steps.key.outputs.present == 'true'
-        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
-        with:
-          add-paths: web/packages/agenta-i18n/locales
-          branch: i18n/translate-${{ github.ref_name }}
-          base: ${{ github.ref_name }}
-          commit-message: "chore(frontend): translate new and changed UI strings"
-          title: "chore(frontend): Translate new and changed UI strings"
-          body: |
-            Translates the keys that are new or changed in `web/packages/agenta-i18n/locales/en`
-            into the other supported languages, using `web/packages/agenta-i18n/scripts/translate.ts`.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: ${{ steps.target.outputs.branch }}
+        run: |
+          set -euo pipefail
+          locales="web/packages/agenta-i18n/locales"
+          if [ -z "$(git status --porcelain -- "$locales")" ]; then
+            echo "No change in the catalogs."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          head="i18n/translate-$TARGET_BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$head"
+          git add -- "$locales"
+          git commit -m "chore(frontend): translate new and changed UI strings"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/$head"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
 
-            Review the new strings before you merge. The commit changes only files under
-            `web/packages/agenta-i18n/locales`.
-          delete-branch: true
+  open-pr:
+    name: Open the translation PR as the App
+    needs: translate
+    if: needs.translate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # This job checks out no code. It gets only the target branch name from the
+      # first job and checks it before it creates the App token.
+      - name: Check the target branch
+        id: target
+        env:
+          TARGET_BRANCH: ${{ needs.translate.outputs.target_branch }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid target branch from the first job."
+            exit 1
+          fi
+          echo "branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the PR unless one is open
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TARGET_BRANCH: ${{ steps.target.outputs.branch }}
+        run: |
+          set -euo pipefail
+          head="i18n/translate-$TARGET_BRANCH"
+          open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" --jq 'length')
+          if [ "$open" != "0" ]; then
+            echo "The translation PR is already open. The push updated it."
+            exit 0
+          fi
+          body=$(cat <<'BODY'
+          Translates the keys that are new or changed in `web/packages/agenta-i18n/locales/en`
+          into the other supported languages, using `web/packages/agenta-i18n/scripts/translate.ts`.
+
+          Review the new strings before you merge. The commit changes only files under
+          `web/packages/agenta-i18n/locales`.
+          BODY
+          )
+          number=$(gh api "repos/$REPOSITORY/pulls" -f base="$TARGET_BRANCH" -f head="$head" \
+            -f title="chore(frontend): Translate new and changed UI strings" -f body="$body" --jq .number)
+          echo "Opened PR #$number" >> "$GITHUB_STEP_SUMMARY"

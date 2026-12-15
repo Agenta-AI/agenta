@@ -1,15 +1,26 @@
 name: 33 - update api docs
+
+# Regenerates the API reference docs from the production OpenAPI spec and opens a PR
+# against main. Runs daily, by hand, and on the push to main that merges a release PR.
+#
+# Two jobs:
+# 1. update-api-docs does the work with the built-in token and pushes the branch
+#    automated/update-api-docs. It installs the docs dependencies, so third-party
+#    packages run only in this job.
+# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 on:
   schedule:
     # Run daily at 06:00 UTC
     - cron: "0 6 * * *"
-  pull_request:
-    types:
-      - closed
+  # A merged release PR lands on main as a merge commit with the message
+  # "Merge pull request #<n> from Agenta-AI/release/...".
+  push:
     branches:
       - main
   workflow_dispatch:
@@ -18,26 +29,29 @@ jobs:
   update-api-docs:
     name: Update API reference docs
     if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.merged == true &&
-      startsWith(github.event.pull_request.head.ref, 'release/') &&
-      github.event.pull_request.head.repo.full_name == github.repository)
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'push' ||
+      contains(github.event.head_commit.message, 'from Agenta-AI/release/'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.push.outputs.changed }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: main
+          ref: refs/heads/main
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: docs/package.json
 
@@ -56,27 +70,79 @@ jobs:
         working-directory: docs
         run: npm run gen-api-docs -- agenta
 
-      - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v6
+      - name: Push the docs branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No change in the API reference."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c automated/update-api-docs
+          git add -A
+          git commit -m "docs(api): update API reference from production OpenAPI spec"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push --force "https://github.com/$REPOSITORY.git" HEAD:refs/heads/automated/update-api-docs
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  open-pr:
+    name: Open the docs PR as the App
+    needs: update-api-docs
+    if: needs.update-api-docs.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # This job checks out no code and takes no string from the first job. The branch
+      # name is fixed.
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          commit-message: "docs(api): update API reference from production OpenAPI spec"
-          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
-          branch: automated/update-api-docs
-          delete-branch: true
-          title: "[docs] Update API reference docs"
-          body: |
-            Automated daily update of API reference documentation.
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+          # Labels on a PR need the issues permission.
+          permission-issues: write
 
-            This PR was generated by downloading the latest OpenAPI spec from
-            `https://cloud.agenta.ai/api/openapi.json` and regenerating the
-            Docusaurus API docs.
+      - name: Open the PR unless one is open
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          head="automated/update-api-docs"
+          open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" --jq 'length')
+          if [ "$open" != "0" ]; then
+            echo "The docs PR is already open. The push updated it."
+            exit 0
+          fi
+          body=$(cat <<'BODY'
+          Automated daily update of API reference documentation.
 
-            **Changes include:**
-            - `docs/docs/reference/openapi.json` — updated OpenAPI spec
-            - `docs/docs/reference/api/*.api.mdx` — regenerated endpoint docs
-            - `docs/docs/reference/api/sidebar.ts` — regenerated sidebar
+          This PR was generated by downloading the latest OpenAPI spec from
+          `https://cloud.agenta.ai/api/openapi.json` and regenerating the
+          Docusaurus API docs.
 
-            > If this PR is empty (no file changes), it will not be created.
-          labels: |
-            documentation
-            automated
+          **Changes include:**
+          - `docs/docs/reference/openapi.json` — updated OpenAPI spec
+          - `docs/docs/reference/api/*.api.mdx` — regenerated endpoint docs
+          - `docs/docs/reference/api/sidebar.ts` — regenerated sidebar
+          BODY
+          )
+          number=$(gh api "repos/$REPOSITORY/pulls" -f base=main -f head="$head" \
+            -f title="[docs] Update API reference docs" -f body="$body" --jq .number)
+          gh api "repos/$REPOSITORY/issues/$number/labels" \
+            -f "labels[]=documentation" -f "labels[]=automated" > /dev/null
+          echo "Opened PR #$number" >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,22 @@
 name: 01 - create release branch
+
+# Bumps every version, pushes the branch release/vX.Y.Z and opens the release PR
+# against main.
+#
+# The run starts from main only. The source of the new release branch is main or an
+# existing release/vX.Y.Z branch, given as the input "source" or as client_payload.source
+# of the repository_dispatch event. The workflow checks every input against a fixed
+# pattern before it checks out any code.
+#
+# Two jobs:
+# 1. bump-version does the work with the built-in token and pushes the release branch.
+#    It uses no cache.
+# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -20,38 +35,83 @@ on:
         required: false
         default: ""
         type: string
+      source:
+        description: "Branch to start from: main, or release/vX.Y.Z for a hotfix that needs fixes not on main yet."
+        required: false
+        default: "main"
+        type: string
+  # The agents send this event with the App token. Payload: release-type (patch, minor,
+  # major; default patch), version (X.Y.Z, optional) and source (main or
+  # release/vX.Y.Z; default main).
+  repository_dispatch:
+    types: [create-release-branch]
 
 env:
   UV_VERSION: "0.11.14"
 
 jobs:
   bump-version:
-    name: Bump version and create PR
+    name: Bump version and push the release branch
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       new_version: ${{ steps.bump_versions.outputs.NEW_VERSION }}
       versions_match: ${{ steps.bump_versions.outputs.VERSIONS_MATCH }}
-      pr_number: ${{ steps.create-pr.outputs.pull-request-number }}
 
     steps:
+      # This step runs before any checkout. Inputs and payload values reach the shell
+      # only as environment variables.
+      - name: Check the run and its inputs
+        id: inputs
+        env:
+          RUN_REF: ${{ github.ref }}
+          SOURCE: ${{ inputs.source || github.event.client_payload.source || 'main' }}
+          BUMP_TYPE: ${{ inputs.release-type || github.event.client_payload['release-type'] || 'patch' }}
+          EXACT_VERSION: ${{ inputs.version || github.event.client_payload.version }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "Start this workflow from main. Give the source branch as the input 'source'."
+            exit 1
+          fi
+          if ! [[ "$SOURCE" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid source. Use main or release/vX.Y.Z."
+            exit 1
+          fi
+          if ! [[ "$BUMP_TYPE" =~ ^(patch|minor|major)$ ]]; then
+            echo "Invalid release type. Use patch, minor or major."
+            exit 1
+          fi
+          if [ -n "$EXACT_VERSION" ] && ! [[ "$EXACT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version. Use X.Y.Z, without a leading v."
+            exit 1
+          fi
+          {
+            echo "source=$SOURCE"
+            echo "release_type=$BUMP_TYPE"
+            echo "version=$EXACT_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.ref }}
+          ref: refs/heads/${{ steps.inputs.outputs.source }}
           persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: web/package.json
 
+      # No cache input on purpose: this job writes nothing to a cache.
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: 3.13
 
@@ -62,9 +122,9 @@ jobs:
       - name: Bump versions and compare
         id: bump_versions
         env:
-          EXACT_VERSION: ${{ inputs.version }}
+          EXACT_VERSION: ${{ steps.inputs.outputs.version }}
+          BUMP_TYPE: ${{ steps.inputs.outputs.release_type }}
         run: |
-          BUMP_TYPE=${{ inputs.release-type }}
           if [ -n "$EXACT_VERSION" ]; then
             if ! [[ "$EXACT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "Invalid version '$EXACT_VERSION'. Use X.Y.Z, without a leading v."
@@ -177,7 +237,7 @@ jobs:
           NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # create-pull-request would reset an open release branch to this commit.
+          # Never overwrite an open release branch. The push below also does not force.
           # ls-remote exits 2 when the branch is absent. Any other failure stops the run.
           status=0
           git ls-remote --exit-code --heads "https://github.com/$REPOSITORY.git" "release/v$NEW_VERSION" > /dev/null || status=$?
@@ -189,45 +249,83 @@ jobs:
             exit 1
           fi
 
-      - name: Create Pull Request
-        id: create-pr
+      - name: Push the release branch
+        # The branch starts from the checked-out source, so a release branch made from
+        # another release branch keeps the fixes that are not on main yet.
         if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
-        uses: peter-evans/create-pull-request@v6
-        with:
-          commit-message: v${{ steps.bump_versions.outputs.NEW_VERSION }}
-          author: ${{ github.actor }} <${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com>
-          branch: release/v${{ steps.bump_versions.outputs.NEW_VERSION }}
-          # No base here on purpose. With a base other than the checked-out branch, the action
-          # moves only the version commit onto that base, and the new release branch would lose
-          # the fixes of a source release branch that are not on main yet.
-          delete-branch: true
-          title: "[release] v${{ steps.bump_versions.outputs.NEW_VERSION }}"
-          body: |
-            New version v${{ steps.bump_versions.outputs.NEW_VERSION }} in
-            - web
-              - web/mobile
-            - services
-            - api
-            - sdks
-              - sdks/python
-            - clients
-              - clients/python
-              - clients/typescript
-            - kubernetes
-              - kubernetes/helm
-
-      - name: Point the release PR at main
-        # Release PRs always target main, also when the run starts from a release branch.
-        if: steps.create-pr.outputs.pull-request-number != '' && github.ref_name != 'main'
         env:
+          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
           REPOSITORY: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
         run: |
-          gh api -X PATCH "repos/$REPOSITORY/pulls/$PR_NUMBER" -f base=main > /dev/null
+          set -euo pipefail
+          branch="release/v$NEW_VERSION"
+          git config user.name "$ACTOR"
+          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -A
+          git commit -m "v$NEW_VERSION"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/$branch"
 
       - name: Fail if versions don't match
         if: steps.bump_versions.outputs.VERSIONS_MATCH != 'true'
         run: |
           echo "Versions in the three folders do not match. Please check and update manually."
           exit 1
+
+  open-pr:
+    name: Open the release PR as the App
+    needs: bump-version
+    if: needs.bump-version.outputs.versions_match == 'true'
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # This job checks out no code. It gets only the version string from the first
+      # job and checks it before it creates the App token.
+      - name: Check the version
+        id: version
+        env:
+          NEW_VERSION: ${{ needs.bump-version.outputs.new_version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version from the first job."
+            exit 1
+          fi
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the release PR against main
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          NEW_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          body=$(printf '%s\n' \
+            "New version v$NEW_VERSION in" \
+            "- web" "  - web/mobile" \
+            "- services" \
+            "- api" \
+            "- sdks" "  - sdks/python" \
+            "- clients" "  - clients/python" "  - clients/typescript" \
+            "- kubernetes" "  - kubernetes/helm")
+          url=$(gh api "repos/$REPOSITORY/pulls" \
+            -f base=main -f head="release/v$NEW_VERSION" \
+            -f title="[release] v$NEW_VERSION" -f body="$body" --jq .html_url)
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
