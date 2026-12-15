@@ -7,7 +7,8 @@
 #   REPOSITORY         owner/name of this repository
 #   OWNER              owner of this repository
 #   GITHUB_REF         must be refs/heads/main
-#   SENDER             login of the account that started the run (shown only)
+#   GITHUB_EVENT_NAME, GITHUB_RUN_ID
+#   SENDER             login of the account that started the run (logged only)
 #   GITHUB_OUTPUT, GITHUB_STEP_SUMMARY
 #   GH_TOKEN           read-only token for gh
 #
@@ -17,12 +18,45 @@
 
 set -euo pipefail
 
+# The only required reviewer that environment release-publish may have: the
+# numeric GitHub user id of the release approver. A numeric id stays the same
+# when a login is renamed. Change it only together with the environment.
+RELEASE_APPROVER_ID=4510758
+
+# Values for the log line. Each one is checked against a fixed pattern, so a
+# request cannot write its own text into the log.
+safe() {
+    if [[ "$1" =~ $2 ]]; then printf '%s' "$1"; else printf 'invalid'; fi
+}
+LOG_CONTEXT="repository=$(safe "${REPOSITORY:-}" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')"
+LOG_CONTEXT+=" sender=$(safe "${SENDER:-}" '^[A-Za-z0-9-]+(\[bot\])?$')"
+LOG_CONTEXT+=" event=$(safe "${GITHUB_EVENT_NAME:-}" '^[a-z_]+$')"
+LOG_CONTEXT+=" run=$(safe "${GITHUB_RUN_ID:-}" '^[0-9]+$')"
+
 fail() {
-    echo "::error::$*"
+    local reason="$*"
+    reason="${reason//$'\n'/ }"
+    reason="${reason//$'\r'/ }"
+    echo "::error::Refused ($LOG_CONTEXT): $reason"
     exit 1
 }
 
-[ "${GITHUB_REF:-}" = "refs/heads/main" ] || fail "Run this workflow on refs/heads/main, not on '${GITHUB_REF:-}'."
+gh_error="$(mktemp)"
+trap 'rm -f "$gh_error"' EXIT
+
+# get <endpoint>: prints the answer. Exit status 0 on success, 4 when GitHub
+# answers 404, and 1 on any other error.
+get() {
+    if gh api "$1" 2>"$gh_error"; then
+        return 0
+    elif grep -q "HTTP 404" "$gh_error"; then
+        return 4
+    else
+        return 1
+    fi
+}
+
+[ "${GITHUB_REF:-}" = "refs/heads/main" ] || fail "Run this workflow on refs/heads/main, not on another ref."
 [[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "The version must look like 1.2.3."
 
 tag="v$VERSION"
@@ -31,23 +65,31 @@ environment="release-publish"
 
 # The approval gate. GitHub creates a missing environment without any rule
 # when a job names it, so check the rules before the publish job starts.
-env_json="$(gh api "repos/$REPOSITORY/environments/$environment")" ||
-    fail "The environment $environment does not exist."
-jq -e '
-    .can_admins_bypass == false
-    and .deployment_branch_policy == {"protected_branches": false, "custom_branch_policies": true}
-    and ([.protection_rules[]? | select(.type == "required_reviewers") | (.reviewers // []) | length] | add // 0) > 0
+# Self-review is allowed on purpose: the release approver may start the run.
+rc=0
+env_json="$(get "repos/$REPOSITORY/environments/$environment")" || rc=$?
+[ "$rc" = 0 ] || fail "Cannot read the environment $environment (it may not exist)."
+jq -e '.can_admins_bypass == false
+    and .deployment_branch_policy == {"protected_branches": false, "custom_branch_policies": true}' \
+    <<<"$env_json" >/dev/null ||
+    fail "The environment $environment must have a custom branch policy and no administrator bypass."
+jq -e --argjson id "$RELEASE_APPROVER_ID" '
+    [.protection_rules[]? | select(.type == "required_reviewers")] as $rules
+    | ($rules | length) == 1
+    and [$rules[0].reviewers[]? | {type, id: .reviewer.id}] == [{"type": "User", "id": $id}]
 ' <<<"$env_json" >/dev/null ||
-    fail "The environment $environment must have a required reviewer, a custom branch policy and no administrator bypass."
-policies="$(gh api "repos/$REPOSITORY/environments/$environment/deployment-branch-policies")" ||
-    fail "Cannot read the branch policies of $environment."
+    fail "The environment $environment must have the release approver as its only required reviewer."
+rc=0
+policies="$(get "repos/$REPOSITORY/environments/$environment/deployment-branch-policies")" || rc=$?
+[ "$rc" = 0 ] || fail "Cannot read the branch policies of $environment."
 jq -e '[.branch_policies[]? | [.name, (.type // "branch")]] == [["main", "branch"]]' <<<"$policies" >/dev/null ||
     fail "The environment $environment must accept only the branch main."
 
 # The release pull request: head branch release/vX.Y.Z of this repository,
 # base main, merged. Exactly one must match.
 pulls="$(gh api -X GET "repos/$REPOSITORY/pulls" \
-    -f state=closed -f base=main -f head="$OWNER:$branch" -f per_page=100)"
+    -f state=closed -f base=main -f head="$OWNER:$branch" -f per_page=100)" ||
+    fail "Cannot read the pull requests."
 merged="$(jq -c --arg branch "$branch" --arg repo "$REPOSITORY" \
     '[.[] | select(.merged_at != null
                    and .base.ref == "main"
@@ -60,7 +102,10 @@ pr_url="$(jq -r '.[0].html_url' <<<"$merged")"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "The merge commit hash is not valid."
 
 # The commit must be on main.
-status="$(gh api "repos/$REPOSITORY/compare/$sha...refs/heads/main" | jq -r .status)"
+rc=0
+compare="$(get "repos/$REPOSITORY/compare/$sha...refs/heads/main")" || rc=$?
+[ "$rc" = 0 ] || fail "Cannot compare $sha with main."
+status="$(jq -r .status <<<"$compare")"
 case "$status" in
     identical | ahead) ;;
     *) fail "The commit $sha is not on main ($status)." ;;
@@ -68,13 +113,17 @@ esac
 
 # A tag from an earlier, partly failed run is accepted only if it is a
 # lightweight tag on the same commit. The publish job checks this again.
-if tag_json="$(gh api "repos/$REPOSITORY/git/ref/tags/$tag" 2>/dev/null)"; then
-    jq -e --arg sha "$sha" '.object.type == "commit" and .object.sha == $sha' <<<"$tag_json" >/dev/null ||
-        fail "The tag $tag exists and does not point at $sha."
-    tag_note="exists already on this commit"
-else
-    tag_note="will be created"
-fi
+rc=0
+tag_json="$(get "repos/$REPOSITORY/git/ref/tags/$tag")" || rc=$?
+case "$rc" in
+    0)
+        jq -e --arg sha "$sha" '.object.type == "commit" and .object.sha == $sha' <<<"$tag_json" >/dev/null ||
+            fail "The tag $tag exists and does not point at $sha."
+        tag_note="exists already on this commit"
+        ;;
+    4) tag_note="will be created" ;;
+    *) fail "Cannot read the tag $tag." ;;
+esac
 
 # Every version that workflow 01 sets must be the version to publish.
 file_at() {
@@ -96,15 +145,22 @@ check_version "hosting/kubernetes/helm/Chart.yaml appVersion" \
     "$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}/\1/p' <<<"$chart" | head -1)" "$tag"
 
 # Mark the release "Latest" only if no published release has a higher version.
+# Only a 404 means "no release yet"; any other error stops the run.
 make_latest=true
-if latest_json="$(gh api "repos/$REPOSITORY/releases/latest" 2>/dev/null)"; then
-    latest="$(jq -r .tag_name <<<"$latest_json")"
-    latest="${latest#v}"
-    if [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-        [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
-        make_latest=false
-    fi
-fi
+rc=0
+latest_json="$(get "repos/$REPOSITORY/releases/latest")" || rc=$?
+case "$rc" in
+    0)
+        latest="$(jq -r .tag_name <<<"$latest_json")"
+        latest="${latest#v}"
+        if [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+            [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            make_latest=false
+        fi
+        ;;
+    4) ;;
+    *) fail "Cannot read the latest release." ;;
+esac
 
 {
     echo "version=$VERSION"
@@ -117,7 +173,7 @@ fi
     echo "- Version: \`$tag\` (tag $tag_note; marked Latest: $make_latest)"
     echo "- Commit: \`$sha\`"
     echo "- Release pull request: $pr_url"
-    echo "- Started by: \`${SENDER:-unknown}\`"
+    echo "- Started by: \`$(safe "${SENDER:-}" '^[A-Za-z0-9-]+(\[bot\])?$')\` (event $(safe "${GITHUB_EVENT_NAME:-}" '^[a-z_]+$'), run $(safe "${GITHUB_RUN_ID:-}" '^[0-9]+$'))"
     echo
     echo "Approve the \"publish\" job only if this commit and this pull request are the release you reviewed."
 } >>"$GITHUB_STEP_SUMMARY"

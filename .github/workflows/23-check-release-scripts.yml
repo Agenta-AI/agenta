@@ -1,7 +1,8 @@
 name: "23 - check release scripts"
 
-# Runs the tests of the scripts that workflow 02 uses. The tests use a fake
-# gh and fixture responses; they call no GitHub API and need no secret.
+# Runs the tests of workflow 02 and of the script it uses. The tests read the
+# workflow file and use a fake gh with fixture responses; they call no GitHub
+# API and need no secret.
 
 on:
   pull_request:
@@ -22,5 +23,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Test find-release.sh
-        run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
+      - name: Test workflow 02 and find-release.sh
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.2
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s .github/scripts/release -p 'test_*.py' -v

@@ -1,42 +1,70 @@
-"""Tests for find-release.sh with a fake `gh` and fixture responses.
+"""Tests for workflow 02 and find-release.sh, with a fake `gh` and fixtures.
 
 Run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
+(needs PyYAML for the workflow tests)
 """
 
 import base64
 import json
 import os
+import shutil
 import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("find-release.sh")
+import yaml
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "find-release.sh"
+WORKFLOW = HERE.parents[1] / "workflows" / "02-publish-release.yml"
 REPO = "Agenta-AI/agenta"
 VERSION = "0.134.0"
 SHA = "a" * 40
+APPROVER_ID = 4510758
 
-# The fake reads FAKE_GH_FIXTURES (endpoint -> JSON body). An endpoint that is
-# missing answers like a 404. Query fields (-f) are ignored.
-FAKE_GH = """#!/usr/bin/env python3
-import json, os, sys
+# The fake gh. It logs each call as JSON (method, endpoint, fields). A call
+# with -f or -F and no -X is a POST, as with the real gh. GET answers come
+# from FAKE_GH_FIXTURES by endpoint; a missing GET answers 404. Write answers
+# come from the key "<METHOD> <endpoint>" and default to {}. An answer
+# {"__http_error__": <code>} fails with that HTTP code. --jq runs jq -r.
+FAKE_GH = r"""#!/usr/bin/env python3
+import json, os, subprocess, sys
 args = sys.argv[1:]
 assert args[0] == "api", args
-endpoint, i = None, 1
+endpoint, method, fields, jq = None, None, {}, None
+i = 1
 while i < len(args):
-    if args[i] in ("-X", "-f", "-F", "-H", "--jq"):
+    a = args[i]
+    if a == "-X":
+        method = args[i + 1]; i += 2
+    elif a in ("-f", "-F"):
+        key, _, value = args[i + 1].partition("="); fields[key] = value; i += 2
+    elif a == "--jq":
+        jq = args[i + 1]; i += 2
+    elif a == "-H":
         i += 2
-        continue
-    endpoint = endpoint or args[i]
-    i += 1
+    else:
+        assert endpoint is None, args
+        endpoint = a; i += 1
+if method is None:
+    method = "POST" if fields else "GET"
 with open(os.environ["FAKE_GH_LOG"], "a") as log:
-    log.write(" ".join(args) + "\\n")
+    log.write(json.dumps({"method": method, "endpoint": endpoint, "fields": fields}) + "\n")
 fixtures = json.load(open(os.environ["FAKE_GH_FIXTURES"]))
-if endpoint not in fixtures:
-    sys.stderr.write("gh: Not Found (HTTP 404)\\n")
-    sys.exit(1)
-print(json.dumps(fixtures[endpoint]))
+if method == "GET":
+    if endpoint not in fixtures:
+        sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+    body = fixtures[endpoint]
+else:
+    body = fixtures.get(f"{method} {endpoint}", {})
+if isinstance(body, dict) and "__http_error__" in body:
+    sys.stderr.write(f"gh: Server Error (HTTP {body['__http_error__']})\n"); sys.exit(1)
+text = json.dumps(body)
+if jq:
+    text = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True, check=True).stdout
+print(text, end="" if jq else "\n")
 """
 
 
@@ -63,7 +91,13 @@ def good_fixtures(version=VERSION, sha=SHA):
                 "custom_branch_policies": True,
             },
             "protection_rules": [
-                {"type": "required_reviewers", "reviewers": [{"type": "User"}]}
+                {
+                    "type": "required_reviewers",
+                    "prevent_self_review": False,
+                    "reviewers": [
+                        {"type": "User", "reviewer": {"id": APPROVER_ID}},
+                    ],
+                }
             ],
         },
         f"repos/{REPO}/environments/release-publish/deployment-branch-policies": {
@@ -87,29 +121,53 @@ def good_fixtures(version=VERSION, sha=SHA):
     return fixtures
 
 
-class FindReleaseTest(unittest.TestCase):
+class FakeGhCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         gh = self.tmp / "bin" / "gh"
         gh.parent.mkdir()
         gh.write_text(FAKE_GH)
         gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
-        self.fixtures = good_fixtures()
         self.env = {
             "PATH": f"{gh.parent}:{os.environ['PATH']}",
-            "VERSION": VERSION,
-            "REPOSITORY": REPO,
-            "OWNER": "Agenta-AI",
-            "GITHUB_REF": "refs/heads/main",
-            "SENDER": "someone",
             "GITHUB_OUTPUT": str(self.tmp / "output"),
             "GITHUB_STEP_SUMMARY": str(self.tmp / "summary"),
+            "GITHUB_RUN_ID": "123456",
             "FAKE_GH_LOG": str(self.tmp / "gh.log"),
             "FAKE_GH_FIXTURES": str(self.tmp / "fixtures.json"),
         }
 
-    def run_script(self):
+    def write_fixtures(self):
         (self.tmp / "fixtures.json").write_text(json.dumps(self.fixtures))
+
+    def calls(self):
+        log = self.tmp / "gh.log"
+        if not log.exists():
+            return []
+        return [json.loads(line) for line in log.read_text().splitlines()]
+
+    def writes(self):
+        return [c for c in self.calls() if c["method"] != "GET"]
+
+
+class FindReleaseTest(FakeGhCase):
+    def setUp(self):
+        super().setUp()
+        self.fixtures = good_fixtures()
+        self.env.update(
+            {
+                "VERSION": VERSION,
+                "REPOSITORY": REPO,
+                "OWNER": "Agenta-AI",
+                "GITHUB_REF": "refs/heads/main",
+                "GITHUB_EVENT_NAME": "repository_dispatch",
+                "SENDER": "agenta-agents[bot]",
+            }
+        )
+
+    def run_script(self):
+        self.write_fixtures()
         result = subprocess.run(
             ["bash", str(SCRIPT)], env=self.env, capture_output=True, text=True
         )
@@ -123,9 +181,16 @@ class FindReleaseTest(unittest.TestCase):
 
     def assert_refused(self, message):
         result, output = self.run_script()
-        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(message, result.stdout + result.stderr)
+        text = result.stdout + result.stderr
+        self.assertNotEqual(result.returncode, 0, text)
+        self.assertIn(message, text)
         self.assertEqual(output, {})
+        self.assertEqual(self.writes(), [])
+        return text
+
+    @property
+    def environment(self):
+        return self.fixtures[f"repos/{REPO}/environments/release-publish"]
 
     # The accepted case.
 
@@ -139,6 +204,23 @@ class FindReleaseTest(unittest.TestCase):
         self.assertIn(SHA, summary)
         self.assertIn(f"https://github.com/{REPO}/pull/1", summary)
         self.assertIn(f"v{VERSION}", summary)
+        self.assertIn("agenta-agents[bot]", summary)
+        self.assertEqual(self.writes(), [])
+
+    def test_pull_request_lookup_uses_the_filters(self):
+        self.run_script()
+        lookups = [c for c in self.calls() if c["endpoint"] == f"repos/{REPO}/pulls"]
+        self.assertEqual(len(lookups), 1)
+        self.assertEqual(lookups[0]["method"], "GET")
+        self.assertEqual(
+            lookups[0]["fields"],
+            {
+                "state": "closed",
+                "base": "main",
+                "head": f"Agenta-AI:release/v{VERSION}",
+                "per_page": "100",
+            },
+        )
 
     def test_identical_compare_is_accepted(self):
         self.fixtures[f"repos/{REPO}/compare/{SHA}...refs/heads/main"] = {
@@ -161,11 +243,27 @@ class FindReleaseTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(output["make_latest"], "false")
 
+    def test_first_release_is_marked_latest(self):
+        del self.fixtures[f"repos/{REPO}/releases/latest"]
+        result, output = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["make_latest"], "true")
+
     # Refusals.
 
-    def test_refuses_other_ref(self):
+    def test_refusal_names_the_request(self):
         self.env["GITHUB_REF"] = "refs/heads/feature"
-        self.assert_refused("refs/heads/main")
+        text = self.assert_refused("refs/heads/main")
+        self.assertIn(
+            f"repository={REPO} sender=agenta-agents[bot] event=repository_dispatch run=123456",
+            text,
+        )
+
+    def test_refusal_does_not_log_unchecked_sender(self):
+        self.env["GITHUB_REF"] = "refs/heads/feature"
+        self.env["SENDER"] = "x\n::error::other"
+        text = self.assert_refused("sender=invalid")
+        self.assertEqual(text.count("::error::"), 1)
 
     def test_refuses_bad_versions(self):
         for bad in [
@@ -173,7 +271,7 @@ class FindReleaseTest(unittest.TestCase):
             "v0.134.0",
             "0.134",
             "0.134.0-rc1",
-            "0.134.0\nsha=evil",
+            "0.134.0\nsha=other",
             "1.2.3 ",
         ]:
             with self.subTest(version=bad):
@@ -182,22 +280,38 @@ class FindReleaseTest(unittest.TestCase):
 
     def test_refuses_missing_environment(self):
         del self.fixtures[f"repos/{REPO}/environments/release-publish"]
-        self.assert_refused("does not exist")
+        self.assert_refused("Cannot read the environment")
 
     def test_refuses_environment_without_reviewer(self):
-        env = self.fixtures[f"repos/{REPO}/environments/release-publish"]
-        env["protection_rules"] = []
-        self.assert_refused("required reviewer")
+        self.environment["protection_rules"] = []
+        self.assert_refused("only required reviewer")
+
+    def test_refuses_other_reviewers(self):
+        cases = {
+            "other user": [{"type": "User", "reviewer": {"id": 1}}],
+            "extra user": [
+                {"type": "User", "reviewer": {"id": APPROVER_ID}},
+                {"type": "User", "reviewer": {"id": 1}},
+            ],
+            "team": [{"type": "Team", "reviewer": {"id": APPROVER_ID}}],
+            "team next to the approver": [
+                {"type": "User", "reviewer": {"id": APPROVER_ID}},
+                {"type": "Team", "reviewer": {"id": 14405461}},
+            ],
+        }
+        for name, reviewers in cases.items():
+            with self.subTest(case=name):
+                self.fixtures = good_fixtures()
+                self.environment["protection_rules"][0]["reviewers"] = reviewers
+                self.assert_refused("only required reviewer")
 
     def test_refuses_environment_with_admin_bypass(self):
-        env = self.fixtures[f"repos/{REPO}/environments/release-publish"]
-        env["can_admins_bypass"] = True
-        self.assert_refused("required reviewer")
+        self.environment["can_admins_bypass"] = True
+        self.assert_refused("no administrator bypass")
 
     def test_refuses_environment_without_branch_policy(self):
-        env = self.fixtures[f"repos/{REPO}/environments/release-publish"]
-        env["deployment_branch_policy"] = None
-        self.assert_refused("required reviewer")
+        self.environment["deployment_branch_policy"] = None
+        self.assert_refused("no administrator bypass")
 
     def test_refuses_branch_policy_other_than_main(self):
         for policies in [
@@ -214,6 +328,22 @@ class FindReleaseTest(unittest.TestCase):
                     f"repos/{REPO}/environments/release-publish/deployment-branch-policies"
                 ] = {"branch_policies": policies}
                 self.assert_refused("only the branch main")
+
+    def test_refuses_failed_reads(self):
+        for endpoint, message in [
+            (
+                f"repos/{REPO}/environments/release-publish",
+                "Cannot read the environment",
+            ),
+            (f"repos/{REPO}/pulls", "Cannot read the pull requests"),
+            (f"repos/{REPO}/compare/{SHA}...refs/heads/main", "Cannot compare"),
+            (f"repos/{REPO}/git/ref/tags/v{VERSION}", "Cannot read the tag"),
+            (f"repos/{REPO}/releases/latest", "Cannot read the latest release"),
+        ]:
+            with self.subTest(endpoint=endpoint):
+                self.fixtures = good_fixtures()
+                self.fixtures[endpoint] = {"__http_error__": 500}
+                self.assert_refused(message)
 
     def test_refuses_no_merged_pull_request(self):
         self.fixtures[f"repos/{REPO}/pulls"][0]["merged_at"] = None
@@ -279,13 +409,187 @@ class FindReleaseTest(unittest.TestCase):
         del self.fixtures[f"repos/{REPO}/contents/web/package.json?ref={SHA}"]
         self.assert_refused("has version")
 
-    def test_makes_no_write_call(self):
-        self.run_script()
-        for line in (self.tmp / "gh.log").read_text().splitlines():
-            if "-X" in line.split():
-                self.assertIn("-X GET", line)
-            self.assertNotIn("dispatches", line)
-            self.assertNotIn("git/refs", line)
+
+def load_workflow():
+    data = yaml.safe_load(WORKFLOW.read_text())
+    # PyYAML reads the key `on` as True.
+    data["on"] = data.pop(True, data.get("on"))
+    return data
+
+
+class WorkflowContractTest(unittest.TestCase):
+    def setUp(self):
+        self.workflow = load_workflow()
+        self.jobs = self.workflow["jobs"]
+
+    def test_triggers(self):
+        self.assertEqual(
+            set(self.workflow["on"]), {"workflow_dispatch", "repository_dispatch"}
+        )
+        self.assertEqual(
+            self.workflow["on"]["repository_dispatch"], {"types": ["publish-release"]}
+        )
+        self.assertEqual(self.workflow["permissions"], {})
+
+    def test_both_jobs_run_only_on_main(self):
+        self.assertEqual(set(self.jobs), {"find-release", "publish"})
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+
+    def test_find_release_has_read_only_token_and_no_secret(self):
+        job = self.jobs["find-release"]
+        self.assertEqual(
+            job["permissions"],
+            {"actions": "read", "contents": "read", "pull-requests": "read"},
+        )
+        self.assertNotIn("environment", job)
+        self.assertNotIn("secrets.", json.dumps(job))
+
+    def test_publish_job_shape(self):
+        job = self.jobs["publish"]
+        self.assertEqual(job["environment"], "release-publish")
+        self.assertEqual(job["permissions"], {})
+        self.assertEqual(job["needs"], "find-release")
+        for step in job["steps"]:
+            uses = step.get("uses", "")
+            self.assertNotIn("actions/checkout", uses)
+            self.assertNotIn("actions/cache", uses)
+            self.assertNotIn("download-artifact", uses)
+            self.assertNotIn("cache", step.get("with", {}))
+            self.assertNotIn("${{", step.get("run", ""))
+            if "run" in step:
+                self.assertNotIn(".github/", step["run"])
+
+    def test_publish_tokens_are_narrow(self):
+        steps = [
+            s
+            for s in self.jobs["publish"]["steps"]
+            if "create-github-app-token" in s.get("uses", "")
+        ]
+        self.assertEqual(
+            [s["with"]["repositories"] for s in steps], ["agenta", "agenta_cloud"]
+        )
+        for step in steps:
+            self.assertRegex(step["uses"], r"@[0-9a-f]{40}$")
+            self.assertEqual(
+                step["with"],
+                {
+                    "client-id": "${{ vars.RELEASE_APP_CLIENT_ID }}",
+                    "private-key": "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+                    "repositories": step["with"]["repositories"],
+                    "permission-contents": "write",
+                },
+            )
+
+    def test_every_action_is_pinned(self):
+        for name, job in self.jobs.items():
+            for step in job["steps"]:
+                if "uses" in step:
+                    with self.subTest(job=name, uses=step["uses"]):
+                        self.assertRegex(step["uses"], r"^[^@]+@[0-9a-f]{40}$")
+
+
+class PublishStepsTest(FakeGhCase):
+    """Runs the shell steps of the publish job with the fake gh."""
+
+    def setUp(self):
+        super().setUp()
+        self.steps = [
+            s for s in load_workflow()["jobs"]["publish"]["steps"] if "run" in s
+        ]
+        self.fixtures = {
+            f"POST repos/{REPO}/releases": {
+                "html_url": f"https://github.com/{REPO}/releases/1"
+            }
+        }
+        self.inputs = {"VERSION": VERSION, "SHA": SHA, "MAKE_LATEST": "true"}
+
+    def run_steps(self):
+        self.write_fixtures()
+        for step in self.steps:
+            env = dict(self.env)
+            for key in step.get("env", {}):
+                if key in self.inputs:
+                    env[key] = self.inputs[key]
+            env["REPOSITORY"] = REPO
+            env["GH_TOKEN"] = "fake"
+            result = subprocess.run(
+                ["bash", "-e", "-c", step["run"]],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            if result.returncode != 0:
+                return step["name"], result.stdout + result.stderr
+        return None, ""
+
+    def test_publishes_and_dispatches(self):
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        writes = self.writes()
+        self.assertEqual(
+            [(w["method"], w["endpoint"]) for w in writes],
+            [
+                ("POST", f"repos/{REPO}/git/refs"),
+                ("POST", f"repos/{REPO}/releases"),
+                ("POST", "repos/Agenta-AI/agenta_cloud/dispatches"),
+            ],
+        )
+        self.assertEqual(
+            writes[0]["fields"], {"ref": f"refs/tags/v{VERSION}", "sha": SHA}
+        )
+        self.assertEqual(writes[1]["fields"]["tag_name"], f"v{VERSION}")
+        self.assertEqual(writes[1]["fields"]["make_latest"], "true")
+        self.assertEqual(
+            writes[2]["fields"],
+            {
+                "event_type": "publish-release",
+                "client_payload[version-tag]": f"v{VERSION}",
+                "client_payload[commit-sha]": SHA,
+                "client_payload[run-id]": "123456",
+            },
+        )
+
+    def test_existing_tag_and_release_are_reused(self):
+        self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {
+            "object": {"type": "commit", "sha": SHA}
+        }
+        self.fixtures[f"repos/{REPO}/releases/tags/v{VERSION}"] = {"html_url": "x"}
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        self.assertEqual(
+            [w["endpoint"] for w in self.writes()],
+            ["repos/Agenta-AI/agenta_cloud/dispatches"],
+        )
+
+    def test_refuses_tag_on_other_commit_and_writes_nothing(self):
+        for obj in [
+            {"type": "commit", "sha": "b" * 40},
+            {"type": "tag", "sha": SHA},
+        ]:
+            with self.subTest(tag=obj):
+                (self.tmp / "gh.log").unlink(missing_ok=True)
+                self.fixtures[f"repos/{REPO}/git/ref/tags/v{VERSION}"] = {"object": obj}
+                failed, text = self.run_steps()
+                self.assertEqual(failed, "Create the tag and the GitHub release", text)
+                self.assertIn("does not point at", text)
+                self.assertEqual(self.writes(), [])
+
+    def test_refuses_bad_inputs_before_any_call(self):
+        for key, bad in [
+            ("VERSION", "0.134.0\nx"),
+            ("SHA", "a" * 39),
+            ("SHA", "A" * 40),
+            ("MAKE_LATEST", "legacy"),
+        ]:
+            with self.subTest(key=key, value=bad):
+                (self.tmp / "gh.log").unlink(missing_ok=True)
+                self.inputs = {"VERSION": VERSION, "SHA": SHA, "MAKE_LATEST": "true"}
+                self.inputs[key] = bad
+                failed, _ = self.run_steps()
+                self.assertEqual(failed, "Check the inputs from the first job")
+                self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":
