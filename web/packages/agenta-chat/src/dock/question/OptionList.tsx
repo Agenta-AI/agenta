@@ -125,7 +125,7 @@ export const OptionList = ({
             tabIndex={disabled ? -1 : 0}
             data-option-list
             onPointerLeave={() => setHover(null)}
-            className="group/options -mx-2 flex flex-col gap-1 outline-none"
+            className="-mx-2 flex flex-col gap-1 outline-none"
         >
             <MenuGlide rest={false} />
             {rows.map((row, index) => {
@@ -158,9 +158,6 @@ export const OptionList = ({
                             "ag-menu-row relative z-[1] box-border flex min-h-row-single w-full min-w-0 shrink-0 items-center gap-2 rounded-md p-2 text-label text-foreground",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
-                            // The list holds focus, so the cursor row draws the ring.
-                            index === cursor &&
-                                "group-focus-visible/options:outline-2 group-focus-visible/options:-outline-offset-2 group-focus-visible/options:outline-ring group-focus-visible/options:outline-solid",
                         )}
                     >
                         {multi ? (
