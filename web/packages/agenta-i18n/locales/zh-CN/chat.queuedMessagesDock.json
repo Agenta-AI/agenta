@@ -20,6 +20,5 @@
     "removeQueued": "移除排队中的消息",
     "sendBlocked": "另一条消息正在优先发送",
     "sendNow": "立即发送",
-    "sending": "正在发送",
-    "waitsForAnswer": " · 等待你的回答"
+    "sending": "正在发送"
 }

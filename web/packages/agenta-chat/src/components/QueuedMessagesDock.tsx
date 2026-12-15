@@ -291,8 +291,6 @@ const Row = ({
 export interface QueuedMessagesDockProps {
     /** Held messages in FIFO order — index 0 is released first. */
     queued: QueuedMessage[]
-    /** The run is parked on the user (HITL), so the queue is held rather than merely waiting. */
-    held?: boolean
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     /** A stop is already carrying one message into the next turn, so Send Now waits for it. */
@@ -312,7 +310,6 @@ export interface QueuedMessagesDockProps {
 
 const QueuedMessagesDock = ({
     queued,
-    held = false,
     onRemove,
     onSendNow,
     sendNowBlocked = false,
@@ -353,7 +350,6 @@ const QueuedMessagesDock = ({
                 </IconTile>
                 <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
-                    {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
                 </span>
                 <span className="flex-1" />
                 {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item

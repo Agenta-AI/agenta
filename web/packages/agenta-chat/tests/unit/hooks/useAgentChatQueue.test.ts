@@ -1132,7 +1132,7 @@ const echoText = (result: {current: {pendingSendRows: UIMessage[]}}) =>
 describe("useAgentChatQueue durable send echoes", () => {
     it("keeps a steer as a transcript echo, never a dock row", async () => {
         // A steer is on its way INTO the running turn. Read as a held message it would flash up
-        // in the queue dock ("waits for your answer") between the 202 and the turn saving it as a
+        // in the queue dock between the 202 and the turn saving it as a
         // user row — the very seam the dismiss-then-steer over a parked question sits on.
         const {server, watchers} = durableServer("queued")
         server.busy = true

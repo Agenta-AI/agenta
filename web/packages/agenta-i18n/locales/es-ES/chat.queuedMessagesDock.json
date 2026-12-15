@@ -24,6 +24,5 @@
     "removeQueued": "Quitar mensaje en cola",
     "sendBlocked": "Primero se está enviando otro mensaje",
     "sendNow": "Enviar ahora",
-    "sending": "Enviando",
-    "waitsForAnswer": " · espera tu respuesta"
+    "sending": "Enviando"
 }
