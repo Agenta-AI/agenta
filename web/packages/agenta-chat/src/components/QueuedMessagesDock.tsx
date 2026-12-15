@@ -42,7 +42,7 @@ import type {QueuedMessage} from "../hooks/useAgentChatQueue"
 import {ChildUpdateNotice} from "./ChildUpdateNotice"
 
 /** The dock family's surface: the same border, ground and radius as the other dock cards. */
-const CARD_SURFACE = "rounded-lg border border-solid border-border-muted bg-background"
+const CARD_SURFACE = "rounded-lg border border-solid border-border bg-background"
 
 /** Five rows at the design's 32px row height. Past that the body scrolls; the card does not grow. */
 const BODY_MAX_H = "max-h-40"
@@ -342,7 +342,7 @@ const QueuedMessagesDock = ({
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
-        <div className={`${CARD_SURFACE} ag-enter ${className}`}>
+        <div className={`${CARD_SURFACE} ${className}`}>
             {/* px-3 so the icon starts on the same 13px line as the row text below it and the
                 composer's own text — the card reads as one left edge, not three. */}
             <div className="flex items-center gap-2 px-3 py-1.5">

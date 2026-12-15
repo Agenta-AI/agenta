@@ -6,6 +6,7 @@ export {
     useDockFeatures,
     type DockFeatures,
 } from "./features"
+export {QueueDock} from "./QueueDock"
 export {useDockSlot, type DockAnswerOptions, type DockSlot} from "./slot"
 export {DOCK_ORDER, type DockAccess, type DockEntry, type DockKind} from "./types"
 export * from "./approval"

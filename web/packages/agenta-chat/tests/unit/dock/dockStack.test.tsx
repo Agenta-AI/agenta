@@ -3,7 +3,7 @@ import {useState} from "react"
 import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {DockShell, useDockSlot, type DockKind} from "../../../src/dock"
+import {DockShell, QueueDock, useDockSlot, type DockKind} from "../../../src/dock"
 
 import {dockEntry, renderDocks} from "./renderDock"
 
@@ -112,6 +112,48 @@ describe("DockStack", () => {
         await waitFor(() => expect(edge.style.top).toBe("-6px"))
         expect(edge.childElementCount).toBe(0)
         expect(edge.textContent).toBe("")
+    })
+
+    it("stacks the queued messages behind a request, and brings them forward on click", () => {
+        const queue = (editing = false) =>
+            dockEntry(
+                "1 queued message",
+                () => (
+                    <QueueDock editing={editing}>
+                        <p>hello later</p>
+                    </QueueDock>
+                ),
+                {kind: "queue", status: "Waits for your answer"},
+            )
+        const hidden = (text: string) => screen.getByText(text).closest("[hidden]") !== null
+        const {rerenderDocks} = renderDocks([queue()])
+        expect(hidden("hello later")).toBe(false)
+
+        rerenderDocks([queue(), entry("Slack")])
+        expect(hidden("hello later")).toBe(true)
+        fireEvent.click(
+            screen.getByRole("button", {
+                name: "Bring forward: 1 queued message · Waits for your answer",
+            }),
+        )
+        expect(hidden("hello later")).toBe(false)
+
+        // While a row is edited, a new request waits behind the queue.
+        rerenderDocks([queue(true), entry("Slack")])
+        rerenderDocks([queue(true), entry("Slack"), entry("GitHub")])
+        expect(hidden("hello later")).toBe(false)
+    })
+
+    it("keeps a request in front when a message is queued after it", () => {
+        const {rerenderDocks} = renderDocks([entry("Slack")])
+
+        rerenderDocks([
+            entry("Slack"),
+            dockEntry("queue", () => <QueueDock editing={false}>later</QueueDock>, {kind: "queue"}),
+        ])
+
+        expect(slotOf("Slack").hasAttribute("hidden")).toBe(false)
+        expect(screen.getByRole("button", {name: /Bring forward: queue/})).toBeTruthy()
     })
 
     it("shows every waiting dock as a plain edge that tints on hover and comes forward on click", () => {

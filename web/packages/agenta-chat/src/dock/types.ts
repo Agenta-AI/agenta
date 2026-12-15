@@ -2,7 +2,8 @@ import type {ReactNode} from "react"
 
 /**
  * The kinds of dock, in the order the stack shows them (Spec, Behavior · Order): approvals of this
- * chat, approvals of the sessions it started, secrets, questions, connections.
+ * chat, approvals of the sessions it started, secrets, questions, connections. The queued messages
+ * come last: they wait for the requests.
  */
 export const DOCK_ORDER = [
     "approval",
@@ -10,6 +11,7 @@ export const DOCK_ORDER = [
     "secret",
     "question",
     "connection",
+    "queue",
 ] as const
 
 export type DockKind = (typeof DOCK_ORDER)[number]

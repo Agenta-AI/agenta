@@ -9,6 +9,7 @@
     "statusApproval": "承認が必要",
     "statusKey": "キーが必要",
     "statusQuestion": "質問あり",
+    "statusQueue": "回答を待っています",
     "statusSecret": "シークレットが必要",
     "statusSession": "別のセッションから",
     "statusSignIn": "サインインが必要",
