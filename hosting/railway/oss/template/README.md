@@ -90,8 +90,10 @@ Four tag parameters in `template.json`:
 
 - `app_tag` — the four Agenta app images (`agenta-api`,
   `agenta-web-mobile`, `agenta-services`, `agenta-runner`), pinned to a release
-  tag. Clones patch these to `pr-<n>-<sha>` tags per PR via
-  `environmentPatchCommit`. Overridable via `--app-tag` or
+  tag. Clones patch these per PR via `environmentPatchCommit` to `pr-<n>-<sha>`
+  tags of the preview packages (`agenta-preview-api`,
+  `agenta-preview-web-mobile`, `agenta-preview-services`,
+  `agenta-preview-runner`), which workflow 42 builds. Overridable via `--app-tag` or
   `AGENTA_TEMPLATE_APP_TAG`. **`agenta-web-mobile` was first published at
   `v0.111.0`**, so an `app_tag` older than that leaves `web-mobile` unable to
   pull its image; keep the parameter on a release that shipped all four.

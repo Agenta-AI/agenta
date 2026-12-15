@@ -116,10 +116,10 @@ if [ "$VERIFY_ONLY" = false ]; then
     [ "$IMAGE_TAG" != "latest" ] || die "IMAGE_TAG must be a pinned tag, never 'latest'"
 fi
 
-API_REPO="${AGENTA_API_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-api}"
-WEB_MOBILE_REPO="${AGENTA_WEB_MOBILE_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-web-mobile}"
-SERVICES_REPO="${AGENTA_SERVICES_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-services}"
-RUNNER_REPO="${AGENTA_RUNNER_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-runner}"
+API_REPO="${AGENTA_API_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-preview-api}"
+WEB_MOBILE_REPO="${AGENTA_WEB_MOBILE_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-preview-web-mobile}"
+SERVICES_REPO="${AGENTA_SERVICES_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-preview-services}"
+RUNNER_REPO="${AGENTA_RUNNER_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-preview-runner}"
 
 # The eight image-patched app services; the api image backs five of them.
 APP_SERVICES=(api worker-streams worker-queues cron alembic web-mobile services runner)
