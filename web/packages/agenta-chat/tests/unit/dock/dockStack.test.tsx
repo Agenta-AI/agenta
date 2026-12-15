@@ -166,6 +166,8 @@ describe("DockStack", () => {
         fireEvent.focus(edges[0])
         expect(edges[0].dataset.top).toBe("-6")
         expect(edges[0].textContent).toBe("")
+        // Ends where the front dock starts, so it never covers that dock's top border.
+        expect(edges[0].style.height).toContain("6px")
         expect(edges[0].className).toContain("hover:[--lift:4px]")
         expect(edges[0].className).toContain("focus-ring")
         fireEvent.click(edges[4])

@@ -30,10 +30,10 @@ export const DockEdge = ({label, top, inset, zIndex, onSelect}: DockEdgeProps) =
             "last:before:absolute last:before:inset-x-0 last:before:-top-1.5 last:before:h-1.5 last:before:content-['']",
             "transition-[top,height,left,right] duration-base ease-out motion-reduce:transition-none",
         )}
-        // The edge reaches down to the front dock's top border.
+        // The edge ends above the front dock's top border, so the line between the two shows.
         style={{
             top: `calc(${top}px - var(--lift))`,
-            height: `calc(${-top + 1}px + var(--lift))`,
+            height: `calc(${-top}px + var(--lift))`,
             left: inset,
             right: inset,
             zIndex,
