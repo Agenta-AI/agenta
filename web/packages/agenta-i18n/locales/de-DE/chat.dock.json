@@ -9,6 +9,7 @@
     "statusApproval": "Genehmigung nötig",
     "statusKey": "Schlüssel nötig",
     "statusQuestion": "Hat eine Frage",
+    "statusQueue": "Wartet auf Ihre Antwort",
     "statusSecret": "Geheimnis nötig",
     "statusSession": "Aus einer anderen Sitzung",
     "statusSignIn": "Anmeldung nötig",

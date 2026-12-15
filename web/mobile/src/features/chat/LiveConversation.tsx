@@ -35,6 +35,7 @@ import {
     DockStack,
     ProviderKeyDock,
     QuestionDock,
+    QueueDock,
     SecretDock,
     SecretMark,
     secretRequestName,
@@ -89,6 +90,7 @@ import {createT, useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
+import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {message, modal} from "@agenta/ui/app-message"
 import {ChatBubble} from "@agenta/ui/components/presentational"
@@ -102,10 +104,6 @@ import {useQueryClient} from "@tanstack/react-query"
 import type {FileUIPart, UIMessage} from "ai"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 import dynamic from "next/dynamic"
-
-import {ContentRail} from "@/components/ContentRail"
-import {ContentRailCapContext} from "@/components/contentRailCap"
-import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
 import {useProjectPermission} from "../context/useProjectPermission"
@@ -151,6 +149,10 @@ import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+
+import {ContentRail} from "@/components/ContentRail"
+import {ContentRailCapContext} from "@/components/contentRailCap"
+import {ScreenScaffold} from "@/components/ScreenScaffold"
 
 const tNow = createT(chatMobileLiveCatalog)
 
@@ -976,6 +978,7 @@ export const LiveConversation = ({
     })
     const stackRef = useRef<DockStackHandle>(null)
     const tDock = useT(chatDockCatalog)
+    const tQueue = useT(chatQueuedMessagesDockCatalog)
     const approvalIdentity = useApprovalDockIdentity(
         pendingApprovals,
         pendingApprovals.length > 0 ? entityId : undefined,
@@ -1314,6 +1317,40 @@ export const LiveConversation = ({
                 ),
         })),
     ]
+    // The queue stacks with the requests, but it is not one: the composer ignores it.
+    const stackEntries: DockEntry[] =
+        locked || (conversation.queued.length === 0 && !conversation.editingId)
+            ? dockEntries
+            : [
+                  ...dockEntries,
+                  {
+                      key: "queue",
+                      kind: "queue",
+                      name: tQueue("chat.queuedMessagesDock.queuedCount", {
+                          count: conversation.queued.length,
+                      }),
+                      mark: null,
+                      status: tDock("chat.dock.statusQueue"),
+                      render: () => (
+                          <QueueDock editing={Boolean(conversation.editingId)}>
+                              <QueuedMessagesDock
+                                  queued={conversation.queued}
+                                  held={conversation.hitlPending}
+                                  onRemove={conversation.removeQueued}
+                                  onSendNow={conversation.sendQueuedNow}
+                                  sendNowBlocked={conversation.sendNowPending}
+                                  // An edit borrows the composer: none without one.
+                                  onEdit={hideComposer ? undefined : editQueued}
+                                  onCancelEdit={cancelQueuedEdit}
+                                  editingId={conversation.editingId}
+                                  renderChildSession={renderChildSession}
+                                  // Edit and Remove show on hover; touch has no hover.
+                                  touch={isTouch}
+                              />
+                          </QueueDock>
+                      ),
+                  },
+              ]
     // The stuck context divider marks the top edge; a fade there would wash it out.
     const edgeMask = hasAccessory ? withoutTopFade(autoScroll.edgeMask) : autoScroll.edgeMask
     // Wraps transcript AND dock: a parked "Connect to X below" row taps through to X's card.
@@ -1335,27 +1372,6 @@ export const LiveConversation = ({
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
                     <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
-                        {/* Outside the stack: what you lined up stays in view while a gate is open. */}
-                        {!locked && (conversation.queued.length > 0 || conversation.editingId) ? (
-                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                <ContentRail>
-                                    <QueuedMessagesDock
-                                        queued={conversation.queued}
-                                        held={conversation.hitlPending}
-                                        onRemove={conversation.removeQueued}
-                                        onSendNow={conversation.sendQueuedNow}
-                                        sendNowBlocked={conversation.sendNowPending}
-                                        // An edit borrows the composer: none without one.
-                                        onEdit={hideComposer ? undefined : editQueued}
-                                        onCancelEdit={cancelQueuedEdit}
-                                        editingId={conversation.editingId}
-                                        renderChildSession={renderChildSession}
-                                        // Edit and Remove show on hover; touch has no hover.
-                                        touch={isTouch}
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
                         {conversation.connectionWarning ? (
                             // The same 16px frame as the docks, so the edges line up (ALIGN-01).
                             <div className="shrink-0 px-4 pt-3">
@@ -1367,13 +1383,13 @@ export const LiveConversation = ({
                             </div>
                         ) : null}
                         {/* One dock in front, every other waiting dock as an edge above it. */}
-                        {dockEntries.length > 0 ? (
+                        {stackEntries.length > 0 ? (
                             <div className="shrink-0 px-4 pt-3">
                                 <ContentRail>
                                     <DockFeaturesProvider features={dockFeatures}>
                                         <DockStack
                                             ref={stackRef}
-                                            entries={dockEntries}
+                                            entries={stackEntries}
                                             ownsKeys={ownsShortcutAt}
                                             focusComposer={() => composerRef.current?.focus()}
                                         />

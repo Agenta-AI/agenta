@@ -9,6 +9,7 @@
     "statusApproval": "Approbation requise",
     "statusKey": "Clé requise",
     "statusQuestion": "A une question",
+    "statusQueue": "Attend votre réponse",
     "statusSecret": "Secret requis",
     "statusSession": "D’une autre session",
     "statusSignIn": "Connexion requise",

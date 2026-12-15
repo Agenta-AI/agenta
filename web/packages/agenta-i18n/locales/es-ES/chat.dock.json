@@ -9,6 +9,7 @@
     "statusApproval": "Necesita aprobación",
     "statusKey": "Necesita una clave",
     "statusQuestion": "Tiene una pregunta",
+    "statusQueue": "Espera tu respuesta",
     "statusSecret": "Necesita un secreto",
     "statusSession": "De otra sesión",
     "statusSignIn": "Necesita iniciar sesión",

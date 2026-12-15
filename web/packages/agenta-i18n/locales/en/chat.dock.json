@@ -9,6 +9,7 @@
     "statusApproval": "Needs approval",
     "statusKey": "Needs a key",
     "statusQuestion": "Has a question",
+    "statusQueue": "Waits for your answer",
     "statusSecret": "Needs a secret",
     "statusSession": "From another session",
     "statusSignIn": "Needs sign-in",

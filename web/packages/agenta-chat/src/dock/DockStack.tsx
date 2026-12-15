@@ -118,15 +118,17 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
             front !== null &&
             (stateOf(front.key).working ||
                 Boolean(frontRef.current?.contains(document.activeElement)))
-        if (working) {
+        // Queued messages ask nothing, so they never take the front from a request.
+        const first = ordered.find(
+            (entry) =>
+                arrived.includes(entry.key) && (entry.kind !== "queue" || ordered.length === 1),
+        )
+        if (working || !first) {
             setFresh((prev) => new Set([...prev, ...arrived]))
             return
         }
-        const first = ordered.find((entry) => arrived.includes(entry.key))
-        if (first) {
-            setFrontKey(first.key)
-            setArrival("open")
-        }
+        setFrontKey(first.key)
+        setArrival("open")
         // `front` and the states are read at the moment a request arrives, on purpose.
     }, [ordered])
 

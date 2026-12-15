@@ -9,6 +9,7 @@
     "statusApproval": "需要审批",
     "statusKey": "需要密钥",
     "statusQuestion": "有一个问题",
+    "statusQueue": "等待你的回答",
     "statusSecret": "需要机密",
     "statusSession": "来自另一个会话",
     "statusSignIn": "需要登录",

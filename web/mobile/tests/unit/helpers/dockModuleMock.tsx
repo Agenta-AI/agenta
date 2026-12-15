@@ -54,6 +54,7 @@ export const dockModuleMock = () => ({
             />
         </div>
     ),
+    QueueDock: ({children}: {children: ReactNode}) => children,
     QuestionDock: ({access}: {access: DockAccess}) => (
         <div data-testid="elicitation-dock" data-read-only={readOnly(access)} />
     ),
