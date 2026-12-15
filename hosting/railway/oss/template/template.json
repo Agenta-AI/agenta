@@ -19,16 +19,16 @@
       "description": "Tag for the four Agenta app images (agenta-api, agenta-web-mobile, agenta-services, agenta-runner). Pinned to a release tag; per-PR clones patch these services via environmentPatchCommit to pr-<n>-<sha> tags of the preview packages (agenta-preview-api, agenta-preview-web-mobile, agenta-preview-services, agenta-preview-runner), which workflow 42 builds. Never 'latest', never a pr-* tag (see notes.tag-policy). MUST be a release that published agenta-web-mobile too: that image starts at v0.111.0, so an older app_tag leaves web-mobile unable to pull."
     },
     "gateway_tag": {
-      "default": "content-19357ba82883",
-      "description": "Content-addressed tag for ghcr.io/agenta-ai/agenta-preview-gateway, built by workflow 42 from hosting/railway/oss/images/gateway. When the wrapper source changes, regenerate with images/compute-tag.sh (see template/README.md). Never 'latest', never a pr-* tag."
+      "default": "content-19357ba82883@sha256:2b2577137c1ed53c22480485a2aae292d5c54e3b2d33df0873908a44e9419836",
+      "description": "Content tag and digest (content-<12 hex>@sha256:<64 hex>) for ghcr.io/agenta-ai/agenta-preview-gateway, built by workflow 42 from hosting/railway/oss/images/gateway. Railway pulls by the digest, so a later push to the same tag does not change the image. When the wrapper source changes, take the tag and digest from the workflow 42 summary of the pull request that changes it (see template/README.md). Never 'latest', never a pr-* tag."
     },
     "redis_tag": {
-      "default": "content-cdbfac207702",
-      "description": "Content-addressed tag for ghcr.io/agenta-ai/agenta-preview-redis, built by workflow 42 from hosting/railway/oss/images/redis. When the wrapper source changes, regenerate with images/compute-tag.sh (see template/README.md). Never 'latest', never a pr-* tag."
+      "default": "content-cdbfac207702@sha256:f95fdd1eae885afdf5984d245879417ea3f565a5892402a00cfc45ade51460cc",
+      "description": "Content tag and digest (content-<12 hex>@sha256:<64 hex>) for ghcr.io/agenta-ai/agenta-preview-redis, built by workflow 42 from hosting/railway/oss/images/redis. Railway pulls by the digest, so a later push to the same tag does not change the image. When the wrapper source changes, take the tag and digest from the workflow 42 summary of the pull request that changes it (see template/README.md). Never 'latest', never a pr-* tag."
     },
     "seaweedfs_tag": {
-      "default": "content-e4dfd75d327c",
-      "description": "Content-addressed tag for ghcr.io/agenta-ai/agenta-preview-seaweedfs, built by workflow 42 from hosting/railway/oss/images/seaweedfs. When the wrapper source changes, regenerate with images/compute-tag.sh (see template/README.md). Never 'latest', never a pr-* tag."
+      "default": "content-e4dfd75d327c@sha256:52ca6d79ec5d3ad0cbd579f8a567fd93954e52f698711c9e8d6595816fb4923d",
+      "description": "Content tag and digest (content-<12 hex>@sha256:<64 hex>) for ghcr.io/agenta-ai/agenta-preview-seaweedfs, built by workflow 42 from hosting/railway/oss/images/seaweedfs. Railway pulls by the digest, so a later push to the same tag does not change the image. When the wrapper source changes, take the tag and digest from the workflow 42 summary of the pull request that changes it (see template/README.md). Never 'latest', never a pr-* tag."
     }
   },
   "deployOrder": {

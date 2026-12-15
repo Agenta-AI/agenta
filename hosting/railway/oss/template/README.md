@@ -98,7 +98,7 @@ Four tag parameters in `template.json`:
   `v0.111.0`**, so an `app_tag` older than that leaves `web-mobile` unable to
   pull its image; keep the parameter on a release that shipped all four.
 - `gateway_tag` / `redis_tag` / `seaweedfs_tag` — one content-addressed tag
-  per preview wrapper image
+  and its digest (`content-<12 hex>@sha256:<64 hex>`) per preview wrapper image
   (`ghcr.io/agenta-ai/agenta-preview-{gateway,redis,seaweedfs}`, built by
   workflow 42 from `../images/{gateway,redis,seaweedfs}/`). The definition is
   the source of truth; `--wrapper-tag` / `AGENTA_PREVIEW_WRAPPER_TAG` remains
@@ -112,24 +112,22 @@ findings.md "deploy-mode findings"). `apply.sh` refuses both.
 ### Regenerating wrapper content tags
 
 The wrapper tags are content-addressed: `content-<12 hex>` derived from a
-deterministic hash of the image source directory. When a wrapper source
-changes (Dockerfile, nginx.conf, an entrypoint script), the tag changes with
-it and the pinned default here goes stale. To update:
+deterministic hash of the image source directory. The template pins each
+wrapper by tag and digest, `content-<12 hex>@sha256:<64 hex>`, and Railway
+pulls by the digest. When a wrapper source changes (Dockerfile, nginx.conf,
+an entrypoint script), the pinned value goes stale. To update:
 
-1. Recompute the tag for the changed wrapper:
+1. Change the wrapper source in a pull request. The `wrapper-images` job in
+   workflow 42 (`.github/workflows/42-railway-build.yml`) builds and pushes
+   the image and prints `agenta-preview-<name>:content-<12 hex>@sha256:<64 hex>`
+   in the run summary of that pull request.
+2. Copy that tag and digest into the matching `*_tag` default in
+   `template.json`, in the same pull request. The reviewer checks that the
+   digest comes from the run of the reviewed commit.
+3. Run `apply.sh` after merge as usual. `apply.sh` refuses a wrapper value
+   without a digest.
 
-   ```bash
-   hosting/railway/oss/images/compute-tag.sh hosting/railway/oss/images/gateway
-   ```
-
-2. Let CI build and push it: the `wrapper-images` job in workflow 42
-   (`.github/workflows/42-railway-build.yml`) computes the same tag, builds
-   the image when that tag does not exist in GHCR yet, and pushes it.
-3. Update the matching `*_tag` default in `template.json` (same PR as the
-   wrapper source change), then run `apply.sh` after merge as usual.
-
-Only the changed wrapper's tag moves; the other two stay pinned. Unchanged
-sources hash to the already-published tag, so re-running the flow is a no-op.
+Only the changed wrapper's value moves; the other two stay pinned.
 
 ## Secrets and variable conventions
 

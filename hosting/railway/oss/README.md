@@ -175,13 +175,16 @@ do not survive Railway environment cloning.
   `linux/amd64`.
 - Tags are content-addressed, never `latest`: `images/compute-tag.sh <dir>`
   prints `content-<12 hex>` from a deterministic hash of the directory
-  content. Unchanged content maps to a tag that already exists in GHCR, so CI
-  skips the rebuild. Each run also aliases the content manifest with the run's
-  image tag (`pr-<number>-<sha>` or `manual-<sha>`). Railway's
+  content. Each CI run builds and pushes the image under that tag, never
+  reuses one that is already in GHCR, and prints the digest it pushed in the
+  run summary. Each run also aliases that digest with the run's image tag
+  (`pr-<number>-<sha>` or `manual-<sha>`). Railway's
   `environmentPatchCommit` no-ops when a patched tag equals the template's,
   which is why unique, disjoint tags matter.
-- The template pins one content tag per wrapper service
-  (`gateway_tag`/`redis_tag`/`seaweedfs_tag` in `template/template.json`).
+- The template pins one content tag and its digest per wrapper service
+  (`gateway_tag`/`redis_tag`/`seaweedfs_tag` in `template/template.json`,
+  as `content-<12 hex>@sha256:<64 hex>`). Railway pulls by the digest, so a
+  later push to the same tag does not change what clones run.
   When a wrapper source changes, regenerate and re-pin — see "Regenerating
   wrapper content tags" in `template/README.md`.
 
