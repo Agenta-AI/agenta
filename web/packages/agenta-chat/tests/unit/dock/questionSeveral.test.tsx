@@ -200,6 +200,27 @@ describe("one at a time", () => {
         })
     })
 
+    it("glides one highlight between the review rows, and drops it when the pointer leaves", () => {
+        renderQuestion(STEPPED)
+        press("1")
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+        fireEvent.click(screen.getByRole("button", {name: "Skip"}))
+
+        const list = document.querySelector("[data-review-list]")!
+        const active = () => [...list.querySelectorAll("[data-glide-active]")]
+        const row = (name: string) => screen.getByRole("button", {name})
+        expect(list.querySelector("[data-slot=menu-glide]")).toBeTruthy()
+
+        fireEvent.pointerOver(row("Change the answer to Meeting length"))
+        expect(active()).toEqual([row("Change the answer to Meeting length")])
+        fireEvent.pointerOver(row("Change the answer to Who should attend?"))
+        expect(active()).toEqual([row("Change the answer to Who should attend?")])
+
+        fireEvent.blur(document.activeElement!)
+        fireEvent.pointerLeave(list)
+        expect(active()).toEqual([])
+    })
+
     it("goes back to a question from its review row", () => {
         renderQuestion(STEPPED)
         press("1")
