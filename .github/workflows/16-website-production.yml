@@ -34,6 +34,9 @@ jobs:
     runs-on: ubuntu-latest
     # Production credentials live in this environment, which accepts only main.
     environment: cloudflare-production
+    # No GitHub Actions cache access at all: this job restores and saves no
+    # cache, so no cache written by another run reaches it.
+    cache-mode: none
     # Only deploy from this repo (skip forks/mirrors that lack the secrets).
     if: github.repository == 'Agenta-AI/agenta'
     steps:
