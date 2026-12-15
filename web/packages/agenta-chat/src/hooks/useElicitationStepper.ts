@@ -17,6 +17,8 @@ import {
     type ElicitationStepProblem,
 } from "@agenta/shared/utils"
 
+import {selectedRowFor, selectedRowsFor} from "../components/elicitation/options"
+
 const DRAFT_PREFIX = "agenta:elicitation-draft:"
 const DRAFT_DEBOUNCE_MS = 400
 
@@ -85,8 +87,8 @@ interface State {
     error: ElicitationStepProblem | null
     /** Problems from the last `acceptAll`, by question name (all at once). */
     errors: Record<string, ElicitationStepProblem>
-    /** The keyboard cursor in an option list or the review list. */
-    cursor: number
+    /** The keyboard cursor in an option list or the review list; null until it moves. */
+    cursor: number | null
     /** The furthest place reached, as an index; › moves forward only up to it. */
     furthest: number
 }
@@ -132,7 +134,7 @@ const reducer = (state: State, action: Action): State => {
                 at: action.at,
                 motion: action.motion,
                 error: null,
-                cursor: 0,
+                cursor: null,
                 furthest: Math.max(state.furthest, action.reach),
             }
         case "setValue":
@@ -142,7 +144,7 @@ const reducer = (state: State, action: Action): State => {
                 ...answered(state, action.name, action.value),
                 at: action.next,
                 motion: "next",
-                cursor: 0,
+                cursor: null,
                 furthest: Math.max(state.furthest, action.reach),
             }
         case "toggle": {
@@ -165,7 +167,7 @@ const reducer = (state: State, action: Action): State => {
                 error: null,
                 at: action.next,
                 motion: "next",
-                cursor: 0,
+                cursor: null,
                 furthest: Math.max(state.furthest, action.reach),
             }
         case "setCursor":
@@ -266,7 +268,7 @@ export const useElicitationStepper = ({
         skipped: [],
         error: null,
         errors: {},
-        cursor: 0,
+        cursor: null,
         furthest: 0,
     }))
 
@@ -339,6 +341,12 @@ export const useElicitationStepper = ({
 
     const isReview = isMultiStep && index >= total
     const step = isReview ? null : (steps[index] ?? null)
+    const value = step ? state.values[step.name] : undefined
+    // Until the cursor moves it rests on the picked row, or on the first row.
+    const pickedRow = Math.max(
+        0,
+        [...selectedRowsFor(step, value)][0] ?? selectedRowFor(step, value),
+    )
 
     const isAnswered = useCallback(
         (candidate: ElicitationStep) =>
@@ -456,7 +464,7 @@ export const useElicitationStepper = ({
         values: state.values,
         error: state.error,
         errors: state.errors,
-        cursor: state.cursor,
+        cursor: state.cursor ?? pickedRow,
         canGoBack: index > 0,
         canGoForward,
         answeredCount,
