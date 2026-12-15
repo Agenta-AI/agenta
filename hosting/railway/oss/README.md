@@ -375,7 +375,7 @@ The API image defaults to docker-compose hostnames for Redis (`redis-durable:638
 
 First deploys on Railway take longer because Docker layer caches are cold. Deploy now relies mostly on readiness polling in smoke checks instead of fixed sleeps, so slower starts are less likely to fail prematurely.
 
-For GitHub preview builds, workflow 42 uses BuildKit registry cache tags scoped to one PR (`buildcache-pr-<number>`) only when workflow 14 or 46 resolved the PR head commit. Any other start of workflow 42 uses `buildcache-ref-<hash>`, a hash of the full ref and the built commit. So a PR build reads only the cache of earlier builds of the same PR, and the first build of a PR starts with a cold cache. CI builds the API, web, services, and runner images in parallel matrix jobs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
+GitHub preview builds use no registry build cache. Each build starts cold. CI builds the API, web, services, and runner images in parallel matrix jobs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
 
 ### SDK source in preview builds
 

@@ -72,7 +72,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
-      cache_scope: ${{ steps.meta.outputs.cache_scope }}
       push: ${{ steps.meta.outputs.push }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -98,9 +97,6 @@ jobs:
             TAG="${INPUT_TAG:-manual-${SHA}}"
             PUSH="$INPUT_PUSH"
           fi
-          # Only a manual start that pushes uses a registry cache. Its scope is
-          # a hash of the full ref, so only builds of the same branch share it.
-          CACHE_SCOPE="ref-$(printf '%s' "$GITHUB_REF" | sha256sum | cut -c1-16)"
 
           # `image_tag` is interpolated into later `run:` blocks, so it must be a Docker tag and
           # nothing else. `case` matches the WHOLE value, including any newline — a line-based
@@ -125,7 +121,6 @@ jobs:
           fi
 
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "cache_scope=${CACHE_SCOPE}" >> "$GITHUB_OUTPUT"
           echo "push=${PUSH}" >> "$GITHUB_OUTPUT"
 
   build-image:
@@ -179,12 +174,7 @@ jobs:
           provenance: false
           sbom: false
           tags: ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
-          # Per-arch cache refs so amd64 and arm64 don't clobber each other.
-          # Only a manual start that pushes reads and writes a registry cache,
-          # scoped to a hash of its full ref. PR runs (incl. forks) have no
-          # registry write and build without a registry cache.
-          cache-from: ${{ needs.prepare.outputs.push == 'true' && format('type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-{0}-{1}', needs.prepare.outputs.cache_scope, matrix.arch) || '' }}
-          cache-to: ${{ needs.prepare.outputs.push == 'true' && format('type=registry,ref=ghcr.io/agenta-ai/agenta-preview-web-mobile:buildcache-{0}-{1},mode=max', needs.prepare.outputs.cache_scope, matrix.arch) || '' }}
+          # Preview builds use no registry build cache. Each build starts cold.
 
       - name: Smoke-test the image serves /m
         run: |
