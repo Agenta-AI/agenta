@@ -23,8 +23,9 @@ name: "51 - translate locales"
 # The first job runs no third-party package: translate.ts and check.ts use only Node
 # built-ins.
 #
-# A push with the built-in token starts no checks. So when the translation PR is open and
-# its head commit has no pull_request run yet, the second job closes and reopens the PR.
+# A push with the built-in token starts no checks (its pull_request runs wait for
+# approval). So when the translation PR is open and its head commit has no pull_request
+# run that is not waiting for approval, the second job closes and reopens the PR.
 # The close starts the preview cleanup workflow and the reopen starts the preview
 # workflows again. When the catalogs no longer differ from the target branch, the first
 # job deletes the branch, which closes the PR.
@@ -201,7 +202,9 @@ jobs:
           fi
           # Reopen an open PR when no pull_request run exists for this commit yet. This
           # also covers a run whose open-pr job failed after the push.
-          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=1" --jq .total_count)
+          # A run that waits for approval (conclusion action_required) does not count.
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion != "action_required")] | length')
           reopen=false
           if [ "$runs" = "0" ]; then reopen=true; fi
           {

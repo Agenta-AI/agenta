@@ -7,16 +7,17 @@ name: 33 - update api docs
 # 1. generate installs the docs dependencies and generates the docs with a read-only
 #    token, then uploads the change as a patch. Third-party packages run only in this
 #    job.
-# 2. push-docs applies the patch to main, checks that it changes only files under
-#    docs/docs/reference, and pushes the branch automated/update-api-docs with the
+# 2. push-docs checks that main did not move, applies the patch, checks that it changes
+#    only regular text files under docs/docs/reference, and pushes the branch automated/update-api-docs with the
 #    built-in token. It runs no third-party code.
 # 3. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
 #    start on the PR. It checks out no code. It runs in the environment
 #    agenta-agents-ci, which accepts only main and holds the variable
 #    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
 #
-# A push with the built-in token starts no checks. So when the docs PR is open and its
-# head commit has no pull_request run yet, open-pr closes and reopens the PR. The close
+# A push with the built-in token starts no checks (its pull_request runs wait for
+# approval). So when the docs PR is open and its head commit has no pull_request run
+# that is not waiting for approval, open-pr closes and reopens the PR. The close
 # starts the preview cleanup workflow and the reopen starts the preview workflows again.
 # When the docs no longer differ from main, push-docs deletes the branch, which closes
 # the PR.
@@ -24,6 +25,12 @@ permissions:
   contents: read
 # No job of this workflow reads or writes a GitHub Actions cache.
 cache-mode: none
+
+# One run at a time, so an older run cannot act on the branch of a newer one. Runs that
+# skip (pushes that are not a release merge) use another group and replace no real run.
+concurrency:
+  group: update-api-docs-${{ github.event_name != 'push' || contains(github.event.head_commit.message, 'from Agenta-AI/release/') }}
+  cancel-in-progress: false
 
 on:
   schedule:
@@ -46,6 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
 
     steps:
       - name: Checkout repository
@@ -53,6 +62,11 @@ jobs:
         with:
           ref: refs/heads/main
           persist-credentials: false
+
+      # Runs before any third-party code.
+      - name: Record the main commit
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -84,7 +98,7 @@ jobs:
         run: |
           set -euo pipefail
           git add -A
-          git diff --cached --binary --no-color > "$RUNNER_TEMP/docs.patch"
+          git diff --cached --no-renames --no-color > "$RUNNER_TEMP/docs.patch"
 
       - name: Upload the docs patch
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -98,9 +112,6 @@ jobs:
     name: Push the docs branch
     needs: generate
     runs-on: ubuntu-latest
-    concurrency:
-      group: update-api-docs-push
-      cancel-in-progress: false
     permissions:
       contents: write
       # Reads whether a pull_request run exists for the branch head.
@@ -111,11 +122,33 @@ jobs:
       sha: ${{ steps.push.outputs.sha }}
 
     steps:
+      - name: Check the main commit of the first job
+        id: source
+        env:
+          SOURCE_SHA: ${{ needs.generate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit hash from the first job."
+            exit 1
+          fi
+          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: refs/heads/main
           persist-credentials: false
+
+      - name: Check that main did not move
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]; then
+            echo "main moved after the docs were generated. The next run updates the docs."
+            exit 1
+          fi
 
       - name: Download the docs patch
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -123,17 +156,34 @@ jobs:
           name: docs-patch
           path: ${{ runner.temp }}/docs-patch
 
-      # The patch may change only files under docs/docs/reference.
+      # The patch may change only regular text files under docs/docs/reference. It may
+      # create and delete files, but not change a file mode, rename a file, or add a
+      # binary file or a symbolic link.
       - name: Apply and check the docs patch
         run: |
           set -euo pipefail
           patch="$RUNNER_TEMP/docs-patch/docs.patch"
+          if [ ! -f "$patch" ]; then
+            echo "The patch file is missing."
+            exit 1
+          fi
           if [ ! -s "$patch" ]; then
             echo "The patch is empty."
             exit 0
           fi
-          git apply "$patch"
           bad=0
+          if git apply --numstat "$patch" | cut -f1,2 | grep -q -- '-'; then
+            echo "The patch has a binary change."
+            bad=1
+          fi
+          while IFS= read -r line; do
+            if ! [[ "$line" =~ ^\ (create|delete)\ mode\ 100644\  ]]; then
+              echo "The patch has a change that is not allowed: $line"
+              bad=1
+            fi
+          done < <(git apply --summary "$patch")
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          git apply "$patch"
           while IFS= read -r path; do
             case "$path" in
               docs/docs/reference/*) ;;
@@ -187,7 +237,9 @@ jobs:
           fi
           # Reopen an open PR when no pull_request run exists for this commit yet. This
           # also covers a run whose open-pr job failed after the push.
-          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=1" --jq .total_count)
+          # A run that waits for approval (conclusion action_required) does not count.
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion != "action_required")] | length')
           reopen=false
           if [ "$runs" = "0" ]; then reopen=true; fi
           {
@@ -201,9 +253,6 @@ jobs:
     needs: push-docs
     if: needs.push-docs.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    concurrency:
-      group: update-api-docs-pr
-      cancel-in-progress: false
     environment: agenta-agents-ci
     permissions: {}
     steps:
