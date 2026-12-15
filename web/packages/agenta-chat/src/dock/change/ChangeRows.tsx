@@ -265,9 +265,9 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                         {longer
                             ? fullChange(
                                   <Button
-                                      variant="ghost"
+                                      variant="link"
                                       size="xs"
-                                      className="font-normal text-muted-foreground"
+                                      className="border-x-0 px-0 font-normal text-muted-foreground no-underline underline-offset-2 hover:text-foreground hover:underline"
                                   >
                                       {t("chat.approvalDock.showFull", {count: lines.full.length})}
                                   </Button>,
