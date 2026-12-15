@@ -36,6 +36,9 @@ interface SlotState {
 
 const IDLE: SlotState = {phase: "open", failure: null, working: false, activity: null}
 
+/** Matches `--duration-base` and `--ease-out`: the Web Animations API takes no CSS variables. */
+const SWAP_HEIGHT = {duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)"}
+
 const reducedMotion = () =>
     typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
@@ -146,6 +149,23 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
 
     const frontKeyNow = front?.key ?? null
 
+    // A swap keeps one shell: it eases from the old dock's height to the new one's.
+    const swapFrom = useRef<number | null>(null)
+    const swapHeight = useRef<Animation | null>(null)
+    const surface = () => frontRef.current?.querySelector<HTMLElement>("[data-dock-surface]")
+    useLayoutEffect(() => {
+        const from = swapFrom.current
+        swapFrom.current = null
+        const shell = surface()
+        if (from === null || !shell?.animate || reducedMotion()) return
+        const to = shell.offsetHeight
+        if (from === to) return
+        swapHeight.current = shell.animate(
+            [{height: `${from}px`}, {height: `${to}px`}],
+            SWAP_HEIGHT,
+        )
+    }, [frontKeyNow])
+
     const bringForward = useCallback(
         (key: string) => {
             if (key === frontKeyNow) return
@@ -155,6 +175,9 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 next.delete(key)
                 return next
             })
+            // Read before the cancel, so a click in the middle of a swap starts from that height.
+            swapFrom.current = surface()?.offsetHeight ?? null
+            swapHeight.current?.cancel()
             setFrontKey(key)
             setArrival("swap")
         },

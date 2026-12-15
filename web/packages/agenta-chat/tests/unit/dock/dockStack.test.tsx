@@ -108,8 +108,8 @@ describe("DockStack", () => {
         screen.getByLabelText("Question value").focus()
         rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
         const edge = screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"})
-        expect(edge.style.top).toBe("0px")
-        await waitFor(() => expect(edge.style.top).toBe("-6px"))
+        expect(edge.dataset.top).toBe("0")
+        await waitFor(() => expect(edge.dataset.top).toBe("-6"))
         expect(edge.childElementCount).toBe(0)
         expect(edge.textContent).toBe("")
     })
@@ -156,7 +156,7 @@ describe("DockStack", () => {
         expect(screen.getByRole("button", {name: /Bring forward: queue/})).toBeTruthy()
     })
 
-    it("shows every waiting dock as a plain edge that tints on hover and comes forward on click", () => {
+    it("shows every waiting dock as a plain edge that lifts on hover and comes forward on click", () => {
         renderDocks(["A", "B", "C", "D", "E", "F"].map((key) => entry(key)))
         const edges = screen.getAllByRole("button", {
             name: /^Bring forward: [B-F] · Needs approval$/,
@@ -164,13 +164,39 @@ describe("DockStack", () => {
         expect(edges).toHaveLength(5)
         fireEvent.mouseEnter(edges[0])
         fireEvent.focus(edges[0])
-        expect(edges[0].style.top).toBe("-6px")
+        expect(edges[0].dataset.top).toBe("-6")
         expect(edges[0].textContent).toBe("")
-        expect(edges[0].className).toContain("hover:bg-accent")
+        expect(edges[0].className).toContain("hover:[--lift:4px]")
         expect(edges[0].className).toContain("focus-ring")
         fireEvent.click(edges[4])
         expect(slotOf("F").hidden).toBe(false)
         expect(slotOf("A").hidden).toBe(true)
+    })
+
+    it("eases the shell from the old dock's height to the new one's when an edge is clicked", () => {
+        const heights: Record<string, number> = {Slack: 208, GitHub: 74}
+        const height = vi
+            .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+            .mockImplementation(function (this: HTMLElement) {
+                return heights[this.getAttribute("aria-label")?.split(": ")[1] ?? ""] ?? 0
+            })
+        const animate = vi.fn(() => ({cancel: vi.fn()}))
+        HTMLElement.prototype.animate = animate as never
+        try {
+            renderDocks([entry("Slack"), entry("GitHub")])
+            expect(animate).not.toHaveBeenCalled()
+
+            fireEvent.click(screen.getByRole("button", {name: /Bring forward: GitHub/}))
+
+            expect(animate).toHaveBeenCalledTimes(1)
+            expect(animate).toHaveBeenCalledWith(
+                [{height: "208px"}, {height: "74px"}],
+                expect.objectContaining({duration: 200}),
+            )
+        } finally {
+            height.mockRestore()
+            delete (HTMLElement.prototype as Partial<HTMLElement>).animate
+        }
     })
 
     it("answers only the front dock with ⌘↵, and never from the composer", () => {
