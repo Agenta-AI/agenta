@@ -49,7 +49,16 @@ export const useSecretDock = ({
         () => (enabled ? getPendingSecretInteractions(messages) : []),
         [messages, enabled],
     )
-    const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
+    const {
+        settlingIds,
+        dismissedIds,
+        settle,
+        dismiss: dismissAll,
+    } = useSettlingIds(pending, onOutput)
+    const requests = useMemo(
+        () => pending.filter((meta) => !dismissedIds.has(meta.toolCallId)),
+        [pending, dismissedIds],
+    )
     // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
     const pendingRef = useRef(pending)
     pendingRef.current = pending
@@ -63,5 +72,5 @@ export const useSecretDock = ({
     }, [dismissAll])
 
     const open = pending.some((meta) => !settlingIds.has(meta.toolCallId))
-    return {open, requests: pending, dismiss, settle, settlingIds}
+    return {open, requests, dismiss, settle, settlingIds}
 }

@@ -149,7 +149,12 @@ export const useElicitationDock = ({
     // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
     const pendingRef = useRef(pending)
     pendingRef.current = pending
-    const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
+    const {
+        settlingIds,
+        dismissedIds,
+        settle,
+        dismiss: dismissAll,
+    } = useSettlingIds(pending, onOutput)
 
     const dismiss = useCallback(async () => {
         const dismissed = await dismissAll(
@@ -197,7 +202,10 @@ export const useElicitationDock = ({
         return () => timers.forEach(clearTimeout)
     }, [])
 
-    const queue = useMemo(() => [...lost, ...live], [lost, live])
+    const queue = useMemo(
+        () => [...lost, ...live.filter((meta) => !dismissedIds.has(meta.toolCallId))],
+        [lost, live, dismissedIds],
+    )
 
     return {
         open: queue.length > 0,
