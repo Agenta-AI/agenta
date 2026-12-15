@@ -210,9 +210,11 @@ export const DockShell = ({
         <section
             ref={rootRef}
             data-dock
+            data-dock-surface
             aria-label={t("chat.dock.region", {status, name: slot.name})}
             className={cn(
-                "group/dock box-border w-full overflow-hidden rounded-lg border border-solid border-border bg-background",
+                // The content rests on the bottom edge while a swap eases the height.
+                "group/dock box-border flex w-full flex-col justify-end overflow-hidden rounded-lg border border-solid border-border bg-background",
                 className,
             )}
         >
