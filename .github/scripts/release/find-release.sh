@@ -84,12 +84,12 @@ jq -e '[.branch_policies[]? | [.name, (.type // "branch")]] == [["main", "branch
     fail "The environment $environment must accept only the branch main."
 
 # The release pull request: head branch release/vX.Y.Z of this repository,
-# base main, merged. Exactly one must match.
-pulls="$(gh api -X GET "repos/$REPOSITORY/pulls" \
+# base main, merged. Exactly one must match, over all pages of the answer.
+pulls="$(gh api --paginate --slurp -X GET "repos/$REPOSITORY/pulls" \
     -f state=closed -f base=main -f head="${REPOSITORY%%/*}:$branch" -f per_page=100)" ||
     fail "Cannot read the pull requests."
 merged="$(jq -c --arg branch "$branch" --arg repo "$REPOSITORY" \
-    '[.[] | select(.merged_at != null
+    '[.[][] | select(.merged_at != null
                    and .base.ref == "main"
                    and .head.ref == $branch
                    and .head.repo.full_name == $repo)]' <<<"$pulls")"

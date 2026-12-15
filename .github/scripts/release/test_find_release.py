@@ -29,11 +29,13 @@ APPROVER_ID = 4510758
 # from FAKE_GH_FIXTURES by endpoint; a missing GET answers 404. Write answers
 # come from the key "<METHOD> <endpoint>" and default to {}. An answer
 # {"__http_error__": <code>} fails with that HTTP code. --jq runs jq -r.
+# With --paginate --slurp, an answer {"__pages__": [...]} gives those pages,
+# and any other answer is one page.
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 args = sys.argv[1:]
 assert args[0] == "api", args
-endpoint, method, fields, jq = None, None, {}, None
+endpoint, method, fields, jq, paginate, slurp = None, None, {}, None, False, False
 i = 1
 while i < len(args):
     a = args[i]
@@ -45,6 +47,10 @@ while i < len(args):
         jq = args[i + 1]; i += 2
     elif a == "-H":
         i += 2
+    elif a == "--paginate":
+        paginate = True; i += 1
+    elif a == "--slurp":
+        slurp = True; i += 1
     else:
         assert endpoint is None, args
         endpoint = a; i += 1
@@ -52,6 +58,7 @@ if method is None:
     method = "POST" if fields else "GET"
 with open(os.environ["FAKE_GH_LOG"], "a") as log:
     log.write(json.dumps({"method": method, "endpoint": endpoint, "fields": fields,
+                          "paginate": paginate, "slurp": slurp,
                           "token": os.environ.get("GH_TOKEN")}) + "\n")
 fixtures = json.load(open(os.environ["FAKE_GH_FIXTURES"]))
 if method == "GET":
@@ -62,6 +69,9 @@ else:
     body = fixtures.get(f"{method} {endpoint}", {})
 if isinstance(body, dict) and "__http_error__" in body:
     sys.stderr.write(f"gh: Server Error (HTTP {body['__http_error__']})\n"); sys.exit(1)
+if slurp:
+    assert paginate, args
+    body = body["__pages__"] if isinstance(body, dict) and "__pages__" in body else [body]
 text = json.dumps(body)
 if jq:
     text = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True, check=True).stdout
@@ -209,6 +219,7 @@ class FindReleaseTest(FakeGhCase):
         lookups = [c for c in self.calls() if c["endpoint"] == f"repos/{REPO}/pulls"]
         self.assertEqual(len(lookups), 1)
         self.assertEqual(lookups[0]["method"], "GET")
+        self.assertTrue(lookups[0]["paginate"] and lookups[0]["slurp"])
         self.assertEqual(
             lookups[0]["fields"],
             {
@@ -218,6 +229,35 @@ class FindReleaseTest(FakeGhCase):
                 "per_page": "100",
             },
         )
+
+    def other_closed_pull(self, n):
+        return {
+            "merged_at": None,
+            "merge_commit_sha": None,
+            "html_url": f"https://github.com/{REPO}/pull/{n}",
+            "base": {"ref": "main"},
+            "head": {"ref": f"release/v{VERSION}", "repo": {"full_name": REPO}},
+        }
+
+    def test_merged_pull_request_on_page_two_is_found(self):
+        merged = self.fixtures[f"repos/{REPO}/pulls"][0]
+        self.fixtures[f"repos/{REPO}/pulls"] = {
+            "__pages__": [[self.other_closed_pull(n) for n in range(2, 102)], [merged]]
+        }
+        result, output = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(output["sha"], SHA)
+
+    def test_refuses_second_merged_pull_request_on_page_two(self):
+        merged = self.fixtures[f"repos/{REPO}/pulls"][0]
+        second = dict(merged, merge_commit_sha="b" * 40)
+        self.fixtures[f"repos/{REPO}/pulls"] = {
+            "__pages__": [
+                [merged] + [self.other_closed_pull(n) for n in range(2, 101)],
+                [second],
+            ]
+        }
+        self.assert_refused("found 2")
 
     def test_identical_compare_is_accepted(self):
         self.fixtures[f"repos/{REPO}/compare/{SHA}...refs/heads/main"] = {

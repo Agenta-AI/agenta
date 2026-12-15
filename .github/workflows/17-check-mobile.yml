@@ -47,6 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -75,6 +77,8 @@ jobs:
       push: ${{ steps.meta.outputs.push }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Determine build metadata
         id: meta
@@ -123,10 +127,12 @@ jobs:
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "push=${PUSH}" >> "$GITHUB_OUTPUT"
 
+  # build-image runs the repository's checks on the image with a read-only
+  # token. push-image, only for a manual start with push=true, builds the same
+  # commit again and pushes it; it runs no repository script.
   build-image:
     permissions:
       contents: read
-      packages: write
     name: build-image
     # Also `typecheck`, not just `prepare`: `web/mobile/next.config.ts` sets
     # `typescript.ignoreBuildErrors: true`, so the build and the smoke test can both pass while
@@ -149,14 +155,8 @@ jobs:
             platform: linux/arm64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Log in to GHCR
-        if: needs.prepare.outputs.push == 'true'
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -166,8 +166,8 @@ jobs:
         with:
           context: web
           file: web/mobile/docker/Dockerfile.gh
-          push: ${{ needs.prepare.outputs.push == 'true' }}
-          load: ${{ needs.prepare.outputs.push != 'true' }}
+          push: false
+          load: true
           platforms: ${{ matrix.platform }}
           # Mirror 42-railway-build: no provenance/SBOM attestations (they add
           # unknown/unknown manifest entries we don't consume).
@@ -179,9 +179,6 @@ jobs:
       - name: Smoke-test the image serves /m
         run: |
           IMAGE="ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
-          if [ "${{ needs.prepare.outputs.push }}" = "true" ]; then
-            docker pull "$IMAGE"
-          fi
           docker run -d --name mobile-smoke -p 3000:3000 "$IMAGE"
           # Every request is bounded. A container that accepts the connection but never answers
           # would otherwise hang until the job timeout, with no diagnostic.
@@ -241,12 +238,60 @@ jobs:
           SIZE="$(docker image ls --format '{{.Size}}' "$IMAGE" | head -1)"
           echo "- Built \`agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}\` (${SIZE}), smoke on /m passed" >> "$GITHUB_STEP_SUMMARY"
 
+  push-image:
+    permissions:
+      contents: read
+      packages: write
+    name: push-image
+    needs: [prepare, build-image]
+    if: needs.prepare.outputs.push == 'true'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+          - amd64
+          - arm64
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            platform: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+    steps:
+      # The build context only. No script from it runs in this job.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build and push per-arch image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: web
+          file: web/mobile/docker/Dockerfile.gh
+          push: true
+          platforms: ${{ matrix.platform }}
+          provenance: false
+          sbom: false
+          tags: ghcr.io/agenta-ai/agenta-preview-web-mobile:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
+
   merge-manifests:
     permissions:
       contents: read
       packages: write
     name: merge-manifest
-    needs: [prepare, build-image]
+    needs: [prepare, push-image]
     if: needs.prepare.outputs.push == 'true'
     runs-on: ubuntu-latest
     steps:
