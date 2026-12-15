@@ -190,9 +190,14 @@ async def test_float_threshold_is_unchanged(request, call, fixture):
     assert result["success"] is True
 
 
-@pytest.mark.parametrize("bad", [True, "1"], ids=["bool", "str"])
+@pytest.mark.parametrize(
+    "bad",
+    # 10**309 is a valid JSON integer that does not fit in a float.
+    [True, False, "1", 10**309],
+    ids=["true", "false", "str", "too_large"],
+)
 @pytest.mark.parametrize("call,fixture", EVALUATORS)
-async def test_bool_and_string_thresholds_are_rejected(request, call, fixture, bad):
+async def test_invalid_thresholds_are_rejected(request, call, fixture, bad):
     if fixture:
         request.getfixturevalue(fixture)
 
@@ -209,3 +214,16 @@ async def test_integer_threshold_above_one_is_out_of_range(request, call, fixtur
         await call(2)
 
     assert "float[0.0, 1.0]" in str(exc_info.value.message)
+
+
+async def test_levenshtein_zero_threshold_means_one_half_and_empty_texts_match():
+    def run(outputs, correct_answer):
+        return _levenshtein(
+            parameters={"threshold": 0},
+            inputs={"correct_answer": correct_answer},
+            outputs=outputs,
+        )
+
+    assert run("ax", "ab") == {"score": 0.5, "success": True}
+    assert run("xy", "ab") == {"score": 0.0, "success": False}
+    assert run("", "") == {"score": 1.0, "success": True}

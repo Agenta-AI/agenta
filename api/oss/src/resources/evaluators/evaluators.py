@@ -816,7 +816,7 @@ evaluators = [
                 "label": "Threshold",
                 "type": "number",
                 "required": False,
-                "description": "The minimum similarity score, from 0 to 1, for the output to pass. The score is 1 minus the Levenshtein distance divided by the length of the longer text. Defaults to 0.5.",
+                "description": "The minimum similarity score for the output to pass, above 0 and up to 1. The score is 1 minus the Levenshtein distance divided by the length of the longer text, or 1 when both texts are empty. Defaults to 0.5, which is also used when the threshold is 0.",
             },
             "correct_answer_key": {
                 "label": "Expected Answer Column",
@@ -826,7 +826,7 @@ evaluators = [
                 "description": "The name of the column in the test data that contains the correct answer",
             },
         },
-        "description": "This evaluator calculates the Levenshtein distance between the output and the correct answer and turns it into a similarity score from 0 to 1 (1 minus the distance divided by the length of the longer text). It returns the score, and success when the score is at or above the threshold.",
+        "description": "This evaluator calculates the Levenshtein distance between the output and the correct answer and turns it into a similarity score from 0 to 1 (1 minus the distance divided by the length of the longer text, or 1 when both texts are empty). It returns the score, and success when the score is at or above the threshold.",
         "requires_testcase": "always",
         "requires_trace": "always",
         "oss": True,
