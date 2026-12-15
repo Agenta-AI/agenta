@@ -113,6 +113,8 @@ export const OptionList = ({
     }
 
     const active = phone ? null : (hover ?? cursor)
+    // One description makes every row two-line tall, so the list keeps one rhythm.
+    const twoLine = suggested >= 0 || rows.some((row) => row.description)
 
     return (
         <div
@@ -155,7 +157,8 @@ export const OptionList = ({
                         onPointerEnter={() => (phone ? undefined : setHover(index))}
                         onClick={() => press(index)}
                         className={cn(
-                            "ag-menu-row relative z-[1] box-border flex min-h-row-single w-full min-w-0 shrink-0 items-center gap-2 rounded-md p-2 text-label text-foreground",
+                            "ag-menu-row relative z-[1] box-border flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-2 text-label text-foreground",
+                            twoLine ? "min-h-row-double py-1.5" : "min-h-row-single py-2",
                             disabled ? "cursor-default opacity-60" : "cursor-pointer",
                             on && !multi && "bg-selected",
                         )}
@@ -193,19 +196,19 @@ export const OptionList = ({
                                 className="min-w-0 flex-1 border-none bg-transparent p-0 font-[inherit] text-label text-foreground outline-none placeholder:text-muted-foreground"
                             />
                         ) : (
-                            <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                                <span
-                                    className={cn(
-                                        "min-w-0",
-                                        sub ? "max-w-[60%] flex-none" : "flex-1 truncate",
-                                    )}
-                                >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                {/* A phone has no hover title to show cut text, so it wraps there. */}
+                                <span title={row.label} className={cn(!phone && "truncate")}>
                                     {row.label}
                                 </span>
                                 {sub ? (
                                     <span
                                         data-row-description
-                                        className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
+                                        title={sub}
+                                        className={cn(
+                                            "text-meta text-muted-foreground",
+                                            !phone && "truncate",
+                                        )}
                                     >
                                         {sub}
                                     </span>
