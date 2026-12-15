@@ -95,16 +95,22 @@ jobs:
             BUILD_IMAGES=true
           fi
 
-          if [ -n "$PR" ]; then
+          # Build cache owner. Workflows 14 and 46 resolve the head commit of an
+          # open same-repository PR through the GitHub API before they call this
+          # workflow, so only their builds of that head use the PR scope. Any
+          # other start uses a scope named by a hash of the full ref and the
+          # built commit, so it shares its cache with no other build.
+          case "${GITHUB_WORKFLOW_REF}" in
+            */.github/workflows/14-check-pr-preview.yml@* | */.github/workflows/46-railway-preview-comment.yml@*)
+              CALLER_RESOLVED=true ;;
+            *)
+              CALLER_RESOLVED=false ;;
+          esac
+          if [ "$CALLER_RESOLVED" = true ] && [ -n "$SOURCE_SHA" ] && [[ "$PR" =~ ^[1-9][0-9]*$ ]]; then
             CACHE_SCOPE="pr-${PR}"
           else
-            REF="$(printf "%s" "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
-            REF="${REF#-}"
-            REF="${REF%-}"
-            CACHE_SCOPE="ref-${REF:-manual}"
+            CACHE_SCOPE="ref-$(printf '%s\n%s' "$GITHUB_REF" "$(git rev-parse HEAD)" | sha256sum | cut -c1-16)"
           fi
-
-          CACHE_SCOPE="${CACHE_SCOPE:0:80}"
 
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "pr_number=${PR}" >> "$GITHUB_OUTPUT"
@@ -197,8 +203,8 @@ jobs:
           sbom: false
           tags: ghcr.io/agenta-ai/${{ matrix.image_name }}:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
           # Per-arch cache refs so amd64 and arm64 don't clobber each other.
-          # The cache is scoped to one PR (pr-<n>) or one ref (ref-<name>), so
-          # one build never reads a cache that another branch wrote.
+          # The scope comes from the prepare job: pr-<n> only for a PR head
+          # that workflow 14 or 46 resolved, ref-<hash> for any other start.
           cache-from: |
             type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }}
           cache-to: |

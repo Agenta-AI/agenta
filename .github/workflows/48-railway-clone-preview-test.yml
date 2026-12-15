@@ -43,9 +43,8 @@ on:
         default: "3"
       patch_tag:
         description: "Pinned app-image tag in the agenta-preview-* packages, for example pr-<n>-<sha> from workflow 42 (never 'latest'; must differ from the template's app tag)"
-        required: false
+        required: true
         type: string
-        default: ""
 
 permissions:
   contents: read
