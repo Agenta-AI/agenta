@@ -7,7 +7,7 @@
     "bodyShared": "Todos que executam este agente podem usar uma conexão do projeto.",
     "cancel": "Cancelar",
     "cancelled": "A janela de login foi fechada antes de {{name}} se conectar.",
-    "connectApp": "Conectar {{name}}",
+    "connect": "Conectar",
     "connected": "Conectado",
     "dismissFailed": "Não foi possível dispensar a solicitação de conexão.",
     "failed": "{{name}} não se conectou. Tente de novo.",

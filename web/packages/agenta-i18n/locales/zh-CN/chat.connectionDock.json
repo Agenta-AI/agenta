@@ -7,7 +7,7 @@
     "bodyShared": "运行此 Agent 的每个人都可以使用项目连接。",
     "cancel": "取消",
     "cancelled": "{{name}} 连接完成前，登录窗口已关闭。",
-    "connectApp": "连接 {{name}}",
+    "connect": "连接",
     "connected": "已连接",
     "dismissFailed": "无法忽略这个连接请求。",
     "failed": "{{name}} 未能连接。请重试。",

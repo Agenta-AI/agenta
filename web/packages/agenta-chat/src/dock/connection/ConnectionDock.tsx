@@ -123,7 +123,7 @@ export const ConnectionDock = ({
         label:
             problem?.kind === "failed" || retryAnswer
                 ? t("chat.connectionDock.tryAgain")
-                : t("chat.connectionDock.connectApp", {name}),
+                : t("chat.connectionDock.connect"),
         role: "primary",
         disabled: modeResolving,
         icon: modeResolving ? <Spinner size="small" /> : undefined,
