@@ -6,8 +6,8 @@ name: "51 - translate locales"
 # The run starts from main only. To translate a release branch, start the workflow by
 # hand on main and give the branch as the input "target-branch" (release/vX.Y.Z). The
 # workflow checks the input against a fixed pattern before it checks out any code. The
-# translation scripts always come from the main commit of the run. Only the catalogs come
-# from the target branch.
+# translation scripts, and with them the list of languages, always come from the main
+# commit of the run. The catalogs and the glossaries come from the target branch.
 #
 # Needs the repository secret ANTHROPIC_API_KEY. Without it the job skips with a notice
 # and does not fail, so forks and new setups stay green.
@@ -20,10 +20,14 @@ name: "51 - translate locales"
 #    agenta-agents-ci, which accepts only main and holds the variable
 #    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
 #
-# When the translation PR is open and the first job pushed new commits, the second job
-# closes and reopens the PR, so the checks run on the new commits. When the catalogs no
-# longer differ from the target branch, the first job deletes the branch, which closes
-# the PR.
+# The first job runs no third-party package: translate.ts and check.ts use only Node
+# built-ins.
+#
+# A push with the built-in token starts no checks. So when the translation PR is open and
+# its head commit has no pull_request run yet, the second job closes and reopens the PR.
+# The close starts the preview cleanup workflow and the reopen starts the preview
+# workflows again. When the catalogs no longer differ from the target branch, the first
+# job deletes the branch, which closes the PR.
 
 on:
   push:
@@ -58,9 +62,11 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      # Reads whether a pull_request run exists for the branch head.
+      actions: read
     outputs:
       changed: ${{ steps.push.outputs.changed }}
-      pushed: ${{ steps.push.outputs.pushed }}
+      reopen: ${{ steps.push.outputs.reopen }}
       sha: ${{ steps.push.outputs.sha }}
       target_branch: ${{ steps.target.outputs.branch }}
     steps:
@@ -183,7 +189,6 @@ jobs:
           git add -- "$locales"
           git -c core.hooksPath=/dev/null commit -m "chore(frontend): translate new and changed UI strings"
           sha=$(git rev-parse HEAD)
-          pushed=false
           if [ -n "$remote_sha" ]; then
             git -c core.hooksPath=/dev/null fetch --depth=1 "$url" "$remote_sha"
             if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
@@ -193,11 +198,15 @@ jobs:
           fi
           if [ "$sha" != "$remote_sha" ]; then
             push "HEAD:refs/heads/$head"
-            pushed=true
           fi
+          # Reopen an open PR when no pull_request run exists for this commit yet. This
+          # also covers a run whose open-pr job failed after the push.
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=1" --jq .total_count)
+          reopen=false
+          if [ "$runs" = "0" ]; then reopen=true; fi
           {
             echo "changed=true"
-            echo "pushed=$pushed"
+            echo "reopen=$reopen"
             echo "sha=$sha"
           } >> "$GITHUB_OUTPUT"
 
@@ -217,19 +226,19 @@ jobs:
         env:
           TARGET_BRANCH: ${{ needs.translate.outputs.target_branch }}
           PUSHED_SHA: ${{ needs.translate.outputs.sha }}
-          PUSHED: ${{ needs.translate.outputs.pushed }}
+          REOPEN: ${{ needs.translate.outputs.reopen }}
         run: |
           set -euo pipefail
           if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]] \
             || ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]] \
-            || ! [[ "$PUSHED" =~ ^(true|false)$ ]]; then
+            || ! [[ "$REOPEN" =~ ^(true|false)$ ]]; then
             echo "Invalid output from the first job."
             exit 1
           fi
           {
             echo "branch=$TARGET_BRANCH"
             echo "sha=$PUSHED_SHA"
-            echo "pushed=$PUSHED"
+            echo "reopen=$REOPEN"
           } >> "$GITHUB_OUTPUT"
 
       - name: Create an App token for this repository
@@ -249,22 +258,36 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           TARGET_BRANCH: ${{ steps.target.outputs.branch }}
           PUSHED_SHA: ${{ steps.target.outputs.sha }}
-          PUSHED: ${{ steps.target.outputs.pushed }}
+          REOPEN: ${{ steps.target.outputs.reopen }}
         run: |
           set -euo pipefail
           head="i18n/translate-$TARGET_BRANCH"
-          open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" \
-            --jq '.[] | "\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"')
-          if [ -n "$open" ]; then
-            read -r number pr_sha base head_repo <<< "$open"
-            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$base" != "$TARGET_BRANCH" ] || [ "$head_repo" != "$REPOSITORY" ]; then
-              echo "PR #$number is not at the pushed commit $PUSHED_SHA on $TARGET_BRANCH of $REPOSITORY. Check it by hand."
+          base="$TARGET_BRANCH"
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"'
+          # Stops the job when a PR is not at the pushed commit on the expected base.
+          check_pr() {
+            local number pr_sha pr_base pr_repo
+            read -r number pr_sha pr_base pr_repo <<< "$1"
+            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
               exit 1
             fi
-            if [ "$PUSHED" = "true" ]; then
+          }
+          # GitHub can show the old head for a short time after a push.
+          open=""
+          for _ in 1 2 3 4 5 6; do
+            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" --jq ".[0] | select(.) | $fields")
+            if [ -z "$open" ] || [ "$(cut -d' ' -f2 <<< "$open")" = "$PUSHED_SHA" ]; then break; fi
+            sleep 5
+          done
+          if [ -n "$open" ]; then
+            check_pr "$open"
+            number=$(cut -d' ' -f1 <<< "$open")
+            if [ "$REOPEN" = "true" ]; then
               # A push with the built-in token starts no checks. A reopen by the App does.
               gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
-              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open > /dev/null
+              check_pr "$(gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open --jq "$fields")"
               echo "Reopened PR #$number at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
             fi
             exit 0
@@ -282,13 +305,9 @@ jobs:
           `web/packages/agenta-i18n/locales`.
           BODY
           )
-          created=$(gh api "repos/$REPOSITORY/pulls" -f base="$TARGET_BRANCH" -f head="$head" \
+          created=$(gh api "repos/$REPOSITORY/pulls" -f base="$base" -f head="$head" \
             -f title="chore(frontend): Translate new and changed UI strings" -f body="$body" \
-            --jq '"\(.number) \(.head.sha)"')
-          read -r number pr_sha <<< "$created"
-          if [ "$pr_sha" != "$PUSHED_SHA" ]; then
-            gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
-            echo "PR #$number opened at $pr_sha, not at the pushed commit $PUSHED_SHA. Closed it."
-            exit 1
-          fi
+            --jq "$fields")
+          check_pr "$created"
+          number=$(cut -d' ' -f1 <<< "$created")
           echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"

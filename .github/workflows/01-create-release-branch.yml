@@ -8,10 +8,13 @@ name: 01 - create release branch
 # of the repository_dispatch event. The workflow checks every input against a fixed
 # pattern before it checks out any code.
 #
-# Two jobs:
-# 1. bump-version does the work with the built-in token and pushes the release branch.
-#    It uses no cache.
-# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+# Three jobs:
+# 1. bump-version bumps the versions with a read-only token and uploads the change as a
+#    patch. Third-party tools (semver, uv) run only in this job.
+# 2. push-branch checks out the same commit, applies the patch, checks that it changes
+#    only version lines in the version files, and pushes the release branch with the
+#    built-in token. It runs no third-party code.
+# 3. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
 #    start on the PR. It checks out no code. It runs in the environment
 #    agenta-agents-ci, which accepts only main and holds the variable
 #    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
@@ -57,14 +60,15 @@ env:
 
 jobs:
   bump-version:
-    name: Bump version and push the release branch
+    name: Bump the versions
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     outputs:
+      source: ${{ steps.inputs.outputs.source }}
+      source_sha: ${{ steps.source.outputs.sha }}
       new_version: ${{ steps.bump_versions.outputs.NEW_VERSION }}
       versions_match: ${{ steps.bump_versions.outputs.VERSIONS_MATCH }}
-      sha: ${{ steps.commit.outputs.sha }}
 
     steps:
       # This step runs before any checkout. Inputs and payload values reach the shell
@@ -112,12 +116,10 @@ jobs:
           ref: refs/heads/${{ steps.inputs.outputs.source }}
           persist-credentials: false
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          package_json_file: web/package.json
+      - name: Record the source commit
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      # No cache input on purpose: this job writes nothing to a cache.
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -156,7 +158,7 @@ jobs:
             if [ -n "$EXACT_VERSION" ]; then uv version "$EXACT_VERSION" --short --no-sync; else uv version --bump "$BUMP_TYPE" --short --no-sync; fi
           }
 
-          npm install -g semver@7.8.6
+          npm install -g --ignore-scripts semver@7.8.6
 
           echo "Bumping web"
           cd web
@@ -244,10 +246,80 @@ jobs:
               echo "VERSIONS_MATCH=false" >> $GITHUB_OUTPUT
           fi
 
-      - name: Refuse an existing release branch
+      - name: Write the version patch
         if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
+        run: |
+          set -euo pipefail
+          git diff --no-color > "$RUNNER_TEMP/release.patch"
+
+      - name: Upload the version patch
+        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release.patch
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Fail if versions don't match
+        if: steps.bump_versions.outputs.VERSIONS_MATCH != 'true'
+        run: |
+          echo "The versions of the packages do not match. Check them and update them by hand."
+          exit 1
+
+
+  push-branch:
+    name: Push the release branch
+    needs: bump-version
+    if: needs.bump-version.outputs.versions_match == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      new_version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
+
+    steps:
+      # The first job ran third-party tools, so every string from it is checked again.
+      - name: Check the outputs of the first job
+        id: check
         env:
-          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
+          SOURCE: ${{ needs.bump-version.outputs.source }}
+          SOURCE_SHA: ${{ needs.bump-version.outputs.source_sha }}
+          NEW_VERSION: ${{ needs.bump-version.outputs.new_version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]] \
+            || ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid output from the first job."
+            exit 1
+          fi
+          {
+            echo "source=$SOURCE"
+            echo "source_sha=$SOURCE_SHA"
+            echo "version=$NEW_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/${{ steps.check.outputs.source }}
+          persist-credentials: false
+
+      - name: Check that the source did not move
+        env:
+          SOURCE_SHA: ${{ steps.check.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]; then
+            echo "The source branch moved after the first job. Start the workflow again."
+            exit 1
+          fi
+
+      - name: Refuse an existing release branch
+        env:
+          NEW_VERSION: ${{ steps.check.outputs.version }}
           REPOSITORY: ${{ github.repository }}
         run: |
           # Never overwrite an open release branch. The push below also does not force.
@@ -262,14 +334,78 @@ jobs:
             exit 1
           fi
 
+      - name: Download the version patch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-patch
+          path: ${{ runner.temp }}/release-patch
+
+      # The patch may change only these files, and only their version lines.
+      - name: Apply and check the version patch
+        env:
+          NEW_VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          allowed=(
+            web/package.json
+            web/mobile/package.json
+            web/packages/agenta-api-client/package.json
+            clients/python/pyproject.toml
+            clients/python/uv.lock
+            sdks/python/pyproject.toml
+            sdks/python/uv.lock
+            api/pyproject.toml
+            api/uv.lock
+            services/pyproject.toml
+            services/uv.lock
+            hosting/kubernetes/helm/Chart.yaml
+          )
+          git apply "$RUNNER_TEMP/release-patch/release.patch"
+          bad=0
+          while IFS= read -r path; do
+            found=0
+            for item in "${allowed[@]}"; do
+              if [ "$path" = "$item" ]; then found=1; fi
+            done
+            if [ "$found" -eq 0 ]; then
+              echo "The patch changes a file that is not a version file: $path"
+              bad=1
+            fi
+          done < <(git status --porcelain --untracked-files=all | cut -c4-)
+          semver='[0-9]+\.[0-9]+\.[0-9]+'
+          new=${NEW_VERSION//./\\.}
+          # Only lines inside a hunk are checked. File headers (diff, index, ---, +++)
+          # come before the first @@ of each file.
+          in_hunk=0
+          while IFS= read -r line; do
+            case "$line" in
+              "diff --git "*) in_hunk=0; continue ;;
+              @@*) in_hunk=1; continue ;;
+            esac
+            if [ "$in_hunk" -eq 0 ]; then continue; fi
+            case "$line" in
+              -*) pattern="^-[[:space:]]*(\"version\": \"$semver\",?|version = \"$semver\"|version: $semver|appVersion: \"v$semver\")$" ;;
+              +*) pattern="^\+[[:space:]]*(\"version\": \"$new\",?|version = \"$new\"|version: $new|appVersion: \"v$new\")$" ;;
+              *) echo "Unexpected line in the patch: $line"; bad=1; continue ;;
+            esac
+            if ! [[ "$line" =~ $pattern ]]; then
+              echo "The patch changes a line that is not a version line: $line"
+              bad=1
+            fi
+          done < <(git diff -U0 --no-color)
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "The patch changes nothing."
+            bad=1
+          fi
+          exit "$bad"
+
       - name: Commit the release branch
         id: commit
         # The branch starts from the checked-out source, so a release branch made from
         # another release branch keeps the fixes that are not on main yet. Git hooks are
         # off for the commit and the push.
-        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
         env:
-          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
+          NEW_VERSION: ${{ steps.check.outputs.version }}
           ACTOR: ${{ github.actor }}
           ACTOR_ID: ${{ github.actor_id }}
         run: |
@@ -283,9 +419,8 @@ jobs:
 
       - name: Push the release branch
         # Only this step gets the token. The push does not force.
-        if: steps.bump_versions.outputs.VERSIONS_MATCH == 'true'
         env:
-          NEW_VERSION: ${{ steps.bump_versions.outputs.NEW_VERSION }}
+          NEW_VERSION: ${{ steps.check.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
@@ -295,35 +430,28 @@ jobs:
           git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/release/v$NEW_VERSION"
 
-      - name: Fail if versions don't match
-        if: steps.bump_versions.outputs.VERSIONS_MATCH != 'true'
-        run: |
-          echo "The versions of the packages do not match. Check them and update them by hand."
-          exit 1
-
   open-pr:
     name: Open the release PR as the App
-    needs: bump-version
-    if: needs.bump-version.outputs.versions_match == 'true'
+    needs: push-branch
     runs-on: ubuntu-latest
     environment: agenta-agents-ci
     permissions: {}
     steps:
       # This job checks out no code. It gets only the version and the commit hash from
-      # the first job and checks both before it creates the App token.
+      # the push job and checks both before it creates the App token.
       - name: Check the version and the commit
         id: version
         env:
-          NEW_VERSION: ${{ needs.bump-version.outputs.new_version }}
-          PUSHED_SHA: ${{ needs.bump-version.outputs.sha }}
+          NEW_VERSION: ${{ needs.push-branch.outputs.new_version }}
+          PUSHED_SHA: ${{ needs.push-branch.outputs.sha }}
         run: |
           set -euo pipefail
           if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version from the first job."
+            echo "Invalid version from the push job."
             exit 1
           fi
           if ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid commit hash from the first job."
+            echo "Invalid commit hash from the push job."
             exit 1
           fi
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
@@ -347,7 +475,7 @@ jobs:
           PUSHED_SHA: ${{ steps.version.outputs.sha }}
         run: |
           set -euo pipefail
-          # Open the PR only for the commit that the first job pushed.
+          # Open the PR only for the commit that the push job pushed.
           branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/release/v$NEW_VERSION" --jq .object.sha)
           if [ "$branch_sha" != "$PUSHED_SHA" ]; then
             echo "release/v$NEW_VERSION is at $branch_sha, not at the pushed commit $PUSHED_SHA."
