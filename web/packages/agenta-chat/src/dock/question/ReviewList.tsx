@@ -31,7 +31,7 @@ const useAnswerText = () => {
 
 /**
  * One row per question: the label left, the answer right ("Skipped" muted). A pencil shows on
- * hover or focus; a click goes back to that question.
+ * the highlighted row; a click goes back to that question.
  */
 export const ReviewList = ({
     steps,
@@ -83,7 +83,7 @@ export const ReviewList = ({
                                 <PencilSimple
                                     aria-hidden
                                     size={12}
-                                    className="shrink-0 opacity-0 transition-opacity duration-fast ease-out group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none"
+                                    className="shrink-0 opacity-0 transition-opacity duration-base ease-out group-data-[glide-active]/row:opacity-100 motion-reduce:transition-none"
                                 />
                             </span>
                         }
