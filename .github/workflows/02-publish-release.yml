@@ -100,9 +100,19 @@ jobs:
           repositories: agenta
           permission-contents: write
 
-      - name: Check the inputs, create the tag and the GitHub release
+      - name: Token of the release App for agenta_cloud
+        id: cloud-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: agenta_cloud
+          permission-contents: write
+
+      - name: Check the inputs, create the tag and the release, send publish-release
         env:
-          GH_TOKEN: ${{ steps.agenta-token.outputs.token }}
+          AGENTA_TOKEN: ${{ steps.agenta-token.outputs.token }}
+          CLOUD_TOKEN: ${{ steps.cloud-token.outputs.token }}
           REPOSITORY: ${{ github.repository }}
           SENDER: ${{ github.event.sender.login }}
           VERSION: ${{ needs.find-release.outputs.version }}
@@ -115,6 +125,9 @@ jobs:
             echo "::error::Refused (repository=$(safe "$REPOSITORY" '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') sender=$(safe "${SENDER:-}" '^[A-Za-z0-9-]+(\[bot\])?$') event=$(safe "$GITHUB_EVENT_NAME" '^[a-z_]+$') run=$(safe "$GITHUB_RUN_ID" '^[0-9]+$')): $1"
             exit 1
           }
+          # Every call to agenta uses the agenta token; only the dispatch
+          # uses the agenta_cloud token.
+          export GH_TOKEN="$AGENTA_TOKEN"
           # get <endpoint> <jq>: exit status 0 on success, 4 on HTTP 404, 1 on other errors.
           gh_error="$(mktemp)"
           get() {
@@ -133,7 +146,10 @@ jobs:
           existing="$(get "repos/$REPOSITORY/git/ref/tags/$tag" '.object.type + " " + .object.sha')" || rc=$?
           case "$rc" in
             0) [ "$existing" = "commit $SHA" ] || fail "The tag $tag exists and does not point at $SHA." ;;
-            4) gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null ;;
+            4)
+              gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null ||
+                fail "Cannot create the tag $tag."
+              ;;
             *) fail "Cannot read the tag $tag." ;;
           esac
 
@@ -149,9 +165,8 @@ jobs:
               latest="$(get "repos/$REPOSITORY/releases/latest" .tag_name)" || rc=$?
               case "$rc" in
                 0)
-                  latest="${latest#v}"
-                  if [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-                    [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+                  if [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+                    [ "$(printf '%s\n%s\n' "${latest#v}" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
                     make_latest=false
                   fi
                   ;;
@@ -159,31 +174,17 @@ jobs:
                 *) fail "Cannot read the latest release." ;;
               esac
               url="$(gh api "repos/$REPOSITORY/releases" -f tag_name="$tag" -f name="$tag" \
-                -F generate_release_notes=true -f make_latest="$make_latest" --jq .html_url)"
+                -F generate_release_notes=true -f make_latest="$make_latest" --jq .html_url)" ||
+                fail "Cannot create the release $tag."
               ;;
             *) fail "Cannot read the release $tag." ;;
           esac
           echo "- GitHub release: $url (tag \`$tag\` on \`$SHA\`)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Token of the release App for agenta_cloud
-        id: cloud-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          repositories: agenta_cloud
-          permission-contents: write
-
-      - name: Send publish-release to agenta_cloud
-        env:
-          GH_TOKEN: ${{ steps.cloud-token.outputs.token }}
-          VERSION: ${{ needs.find-release.outputs.version }}
-          SHA: ${{ needs.find-release.outputs.sha }}
-        run: |
-          set -euo pipefail
-          gh api repos/Agenta-AI/agenta_cloud/dispatches \
+          GH_TOKEN="$CLOUD_TOKEN" gh api repos/Agenta-AI/agenta_cloud/dispatches \
             -f event_type=publish-release \
-            -f "client_payload[version-tag]=v$VERSION" \
+            -f "client_payload[version-tag]=$tag" \
             -f "client_payload[commit-sha]=$SHA" \
-            -f "client_payload[run-id]=$GITHUB_RUN_ID"
-          echo "- Sent publish-release for \`v$VERSION\` (\`$SHA\`, run $GITHUB_RUN_ID) to Agenta-AI/agenta_cloud." >> "$GITHUB_STEP_SUMMARY"
+            -f "client_payload[run-id]=$GITHUB_RUN_ID" ||
+            fail "Cannot send publish-release to Agenta-AI/agenta_cloud."
+          echo "- Sent publish-release for \`$tag\` (\`$SHA\`, run $GITHUB_RUN_ID) to Agenta-AI/agenta_cloud." >> "$GITHUB_STEP_SUMMARY"

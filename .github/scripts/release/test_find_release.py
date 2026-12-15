@@ -51,7 +51,8 @@ while i < len(args):
 if method is None:
     method = "POST" if fields else "GET"
 with open(os.environ["FAKE_GH_LOG"], "a") as log:
-    log.write(json.dumps({"method": method, "endpoint": endpoint, "fields": fields}) + "\n")
+    log.write(json.dumps({"method": method, "endpoint": endpoint, "fields": fields,
+                          "token": os.environ.get("GH_TOKEN")}) + "\n")
 fixtures = json.load(open(os.environ["FAKE_GH_FIXTURES"]))
 if method == "GET":
     if endpoint not in fixtures:
@@ -473,7 +474,7 @@ class WorkflowContractTest(unittest.TestCase):
                         self.assertRegex(step["uses"], r"^[^@]+@[0-9a-f]{40}$")
 
 
-STEP = "Check the inputs, create the tag and the GitHub release"
+STEP = "Check the inputs, create the tag and the release, send publish-release"
 CONTEXT = (
     f"Refused (repository={REPO} sender=agenta-agents[bot] "
     "event=repository_dispatch run=123456)"
@@ -507,7 +508,8 @@ class PublishStepsTest(FakeGhCase):
                 if key in self.inputs:
                     env[key] = self.inputs[key]
             env["REPOSITORY"] = REPO
-            env["GH_TOKEN"] = "fake"
+            env["AGENTA_TOKEN"] = "agenta-token"
+            env["CLOUD_TOKEN"] = "cloud-token"
             result = subprocess.run(
                 ["bash", "-e", "-c", step["run"]],
                 env=env,
@@ -518,13 +520,13 @@ class PublishStepsTest(FakeGhCase):
                 return step["name"], result.stdout + result.stderr
         return None, ""
 
-    def assert_refused(self, message):
+    def assert_refused(self, message, writes_before=()):
         (self.tmp / "gh.log").unlink(missing_ok=True)
         failed, text = self.run_steps()
         self.assertEqual(failed, STEP, text)
         self.assertIn(f"::error::{CONTEXT}: {message}", text)
         self.assertEqual(text.count("::error::"), 1)
-        self.assertEqual(self.writes(), [])
+        self.assertEqual([w["endpoint"] for w in self.writes()], list(writes_before))
 
     def release_write(self):
         return [w for w in self.writes() if w["endpoint"] == f"repos/{REPO}/releases"]
@@ -555,6 +557,43 @@ class PublishStepsTest(FakeGhCase):
                 "client_payload[run-id]": "123456",
             },
         )
+
+    def test_each_call_uses_the_token_of_its_repository(self):
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        for call in self.calls():
+            with self.subTest(call=call["endpoint"]):
+                expected = (
+                    "cloud-token"
+                    if call["endpoint"].startswith("repos/Agenta-AI/agenta_cloud/")
+                    else "agenta-token"
+                )
+                self.assertEqual(call["token"], expected)
+
+    def test_refuses_failed_writes(self):
+        tag_ref = f"repos/{REPO}/git/refs"
+        release = f"repos/{REPO}/releases"
+        dispatch = "repos/Agenta-AI/agenta_cloud/dispatches"
+        for endpoint, message, writes in [
+            (tag_ref, f"Cannot create the tag v{VERSION}.", [tag_ref]),
+            (release, f"Cannot create the release v{VERSION}.", [tag_ref, release]),
+            (
+                dispatch,
+                "Cannot send publish-release to Agenta-AI/agenta_cloud.",
+                [tag_ref, release, dispatch],
+            ),
+        ]:
+            with self.subTest(endpoint=endpoint):
+                saved = dict(self.fixtures)
+                self.fixtures[f"POST {endpoint}"] = {"__http_error__": 422}
+                self.assert_refused(message, writes)
+                self.fixtures = saved
+
+    def test_latest_tag_without_v_is_not_compared(self):
+        self.fixtures[f"repos/{REPO}/releases/latest"] = {"tag_name": "0.135.0"}
+        failed, text = self.run_steps()
+        self.assertIsNone(failed, text)
+        self.assertEqual(self.release_write()[0]["fields"]["make_latest"], "true")
 
     def test_first_release_is_marked_latest(self):
         del self.fixtures[f"repos/{REPO}/releases/latest"]
