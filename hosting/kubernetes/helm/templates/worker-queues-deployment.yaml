@@ -60,8 +60,9 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           command: ["python", "-m", "entrypoints.worker_queues"]
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "workerQueues" "section" "workerQueues" "extraEnv" $workerQueues.extraEnv "envFrom" $workerQueues.envFrom) }}
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "workerQueues" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             # empty ⇒ all queue loops; see docs/design/workers-sprawl/specs.md
             - name: AGENTA_WORKER_QUEUES
               value: {{ default "" $workerQueues.queues | quote }}

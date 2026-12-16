@@ -595,6 +595,138 @@ redisDurable:
 # ================================================================== #
 
 # ================================================================== #
+# secretAccess — the platform Secret keys each workload may read.
+#
+# The platform Secret is the chart's own Secret, or secrets.existingSecret.
+# Each workload gets only the keys on its list. A key that the chart would
+# add and that is not on the list is left out of that workload.
+#
+# With enforce: true (the default) the render fails when <workload>.extraEnv
+# reads a platform Secret key that is not on the list, or when
+# <workload>.envFrom pulls the whole platform Secret. To give a workload one
+# more key, add it to the list here, in your own values file.
+#
+# enforce: false turns that check off for one release while you move keys
+# from envFrom to lists. It does not widen the lists.
+#
+# "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
+# legacy maps.
+#
+# tests/test_secret_lists.py checks the rendered result against these lists.
+# ================================================================== #
+secretAccess:
+  enforce: true
+  keys:
+    api: &apiKeys
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - AGENTA_RUNNER_TOKEN
+      - SUPERTOKENS_API_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - AGENTA_AI_SERVICES_API_KEY
+      - AGENTA_AI_SERVICES_REFINE_PROMPT_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+      - LOOPS_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_BASE_URL
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_HD
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
+      - secrets.oauth
+      - DAYTONA_API_KEY
+      - ALEPHALPHA_API_KEY
+      - ANTHROPIC_API_KEY
+      - ANYSCALE_API_KEY
+      - COHERE_API_KEY
+      - DEEPINFRA_API_KEY
+      - GEMINI_API_KEY
+      - GROQ_API_KEY
+      - MINIMAX_API_KEY
+      - MISTRAL_API_KEY
+      - OPENAI_API_KEY
+      - OPENROUTER_API_KEY
+      - PERPLEXITYAI_API_KEY
+      - TOGETHERAI_API_KEY
+      - XAI_API_KEY
+      - secrets.llmProviders
+    # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
+    # tokens. They decrypt stored secrets, read and write session files in the
+    # store, and send e-mail.
+    workerStreams: &workerKeys
+      - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
+      - REDIS_DURABLE_PASSWORD
+      - AGENTA_AUTH_KEY
+      - AGENTA_CRYPT_KEY
+      - AGENTA_STORE_ACCESS_KEY
+      - AGENTA_STORE_SECRET_KEY
+      - AGENTA_STORE_SIGNING_KEY
+      - AGENTA_STORE_JWT_PRIVATE_KEY
+      - SENDGRID_API_KEY
+      - SMTP_PASSWORD
+    workerQueues: *workerKeys
+    # The scheduled jobs only call admin routes of the API.
+    cron:
+      - AGENTA_AUTH_KEY
+    # Data migrations re-encrypt stored secrets.
+    alembic:
+      - POSTGRES_PASSWORD
+      - AGENTA_CRYPT_KEY
+    services: *apiKeys
+    webMobile:
+      - AGENTA_AUTH_KEY
+      - AGENTA_CRYPT_KEY
+      - SUPERTOKENS_API_KEY
+      - SENDGRID_API_KEY
+      - COMPOSIO_API_KEY
+      - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - secrets.oauth
+    agentRunner:
+      - AGENTA_RUNNER_TOKEN
+    supertokens:
+      - POSTGRES_PASSWORD
+      - SUPERTOKENS_API_KEY
+
+# ================================================================== #
 # workers — topology A (workers-sprawl); see docs/design/workers-sprawl/specs.md
 # `streams`/`queues` = selector lists; empty ⇒ all loops in that kind.
 # ================================================================== #

@@ -1084,6 +1084,31 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   Platform Secret keys that the web container template adds itself.
+   secretAccess.keys.webMobile decides which of them it gets.
+   ================================================================ */}}
+{{- define "agenta.webMobile.platformEnv" -}}
+- name: AGENTA_AUTH_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_AUTH_KEY
+- name: AGENTA_CRYPT_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_CRYPT_KEY
+- name: SUPERTOKENS_URI_CORE
+  value: {{ include "agenta.supertokensUri" . | quote }}
+- name: SUPERTOKENS_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SUPERTOKENS_API_KEY
+      optional: true
+{{- end }}
+
+{{/* ================================================================
    Credential used only by the API and Services for trusted grant
    exchange. Keep it separate from commonEnv, which is also rendered
    into workers, cron, and alembic.
@@ -1820,4 +1845,87 @@ failureThreshold: 3
       {{- include "agenta.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ .component }}
 {{- end }}
+{{- end }}
+
+{{/* ================================================================
+   Secret lists per workload (secretAccess in values.yaml).
+
+   Each workload names the keys of the platform Secret (agenta.secretName)
+   that it may read. Two helpers apply the lists:
+
+   * agenta.secretAccess.filter renders an env list that a chart helper
+     built and drops every entry that reads a platform Secret key which is
+     not on the workload's list. The chart's own helpers can stay shared,
+     and each workload still gets only its list.
+   * agenta.secretAccess.validate fails the render when the operator's
+     extraEnv reads a platform Secret key that is not on the list, or when
+     envFrom pulls the whole platform Secret. secretAccess.enforce: false
+     turns this check off.
+
+   tests/test_secret_lists.py renders the chart and compares each workload
+   with its exact expected list.
+   ================================================================ */}}
+{{- define "agenta.secretAccess.list" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- $lists := default dict $access.keys -}}
+{{- if not (hasKey $lists .component) -}}
+{{- fail (printf "secretAccess.keys.%s is missing. Each workload needs a list of the platform Secret keys it may read." .component) -}}
+{{- end -}}
+{{- $names := list -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- range $name := (default list (index $lists .component)) -}}
+{{- /* The legacy flat maps secrets.oauth and secrets.llmProviders have operator-chosen
+       key names, so a list names the map and gets all of its keys. */ -}}
+{{- if eq $name "secrets.oauth" -}}
+{{- $names = concat $names (keys (default dict $secrets.oauth)) -}}
+{{- else if eq $name "secrets.llmProviders" -}}
+{{- $names = concat $names (keys (default dict $secrets.llmProviders)) -}}
+{{- else -}}
+{{- $names = append $names $name -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $names -}}
+{{- end }}
+
+{{- define "agenta.secretAccess.filter" -}}
+{{- $secretName := include "agenta.secretName" .ctx | toString -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $kept := list -}}
+{{- range $entry := (default list (.env | fromYamlArray)) -}}
+{{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
+{{- if and $ref (eq (toString (default "" $ref.name)) $secretName) (not (has (toString $ref.key) $allowed)) -}}
+{{- /* dropped: platform Secret key not on this workload's list */ -}}
+{{- else -}}
+{{- $kept = append $kept $entry -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end -}}
+{{- end }}
+
+{{- define "agenta.secretAccess.validate" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- if ne (toString $access.enforce) "false" -}}
+{{- $secretName := include "agenta.secretName" .ctx | toString -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- range $entry := (default list .extraEnv) -}}
+{{- if kindIs "map" $entry -}}
+{{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
+{{- if and $ref (eq (toString (default "" $ref.name)) $secretName) (not (has (toString $ref.key) $allowed)) -}}
+{{- fail (printf "%s.extraEnv reads %s from the platform Secret %s, but secretAccess.keys.%s does not list it. Add the key to that list if this workload needs it." $.section $ref.key $secretName $.component) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $entry := (default list .envFrom) -}}
+{{- if kindIs "map" $entry -}}
+{{- $ref := default dict $entry.secretRef -}}
+{{- if eq (toString (default "" $ref.name)) $secretName -}}
+{{- fail (printf "%s.envFrom pulls the whole platform Secret %s. Read single keys with %s.extraEnv and list them in secretAccess.keys.%s." $.section $secretName $.section $.component) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end }}

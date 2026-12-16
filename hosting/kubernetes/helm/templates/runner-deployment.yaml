@@ -71,6 +71,7 @@ spec:
             - name: http
               containerPort: {{ include "agenta.agentRunner.port" . }}
               protocol: TCP
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "agentRunner" "section" "agentRunner" "extraEnv" $runner.extraEnv "envFrom" $runner.envFrom) }}
           env:
             {{- /* Narrow by design (runner-selfhosting-cleanup): a local harness process shares
                    this container, so anything here is readable from /proc. Only the runner's own
