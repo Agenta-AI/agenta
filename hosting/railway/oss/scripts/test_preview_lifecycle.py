@@ -51,7 +51,8 @@ class GitHubFake:
 
 
 class RailwayFake:
-    def __init__(self):
+    def __init__(self, project="project-a"):
+        self.project = project
         self.live = None
         self.created = []
         self.deleted = []
@@ -194,6 +195,29 @@ class LifecycleTests(unittest.TestCase):
         self.deploy()
         self.c.finish("1-1")
         self.assertIsNone(self.rw.live)
+        self.assertEqual(self.c.data["phase"], "stopped")
+
+    def test_record_keeps_the_project_that_owns_the_preview(self):
+        self.deploy()
+        self.assertEqual(self.c.data["project"], "project-a")
+
+    def test_cleanup_refuses_a_different_project(self):
+        self.deploy()
+        other = RailwayFake("project-b")  # same name, other project: no preview
+        with self.assertRaisesRegex(RuntimeError, "another Railway project"):
+            Controller(self.gh, other, 123, lambda: self.time).sweep()
+        self.c.load()
+        self.assertEqual(self.c.data["phase"], "ready")
+        self.assertNotIn("absence verified", self.gh.records[0]["body"])
+        self.assertIsNotNone(self.rw.live)
+
+    def test_record_without_project_is_still_accepted(self):
+        self.deploy()
+        body = self.gh.records[0]["body"]
+        self.gh.records[0]["body"] = body.replace('"project":"project-a",', "")
+        self.c.load()
+        self.assertNotIn("project", self.c.data)
+        self.c.finish("1-1")
         self.assertEqual(self.c.data["phase"], "stopped")
 
     def test_ci_held_while_active(self):

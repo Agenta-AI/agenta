@@ -358,6 +358,8 @@ def parse_state(comment, pr):
         "cleanup-failed",
     }:
         raise ValueError("Invalid lifecycle phase")
+    if type(data.get("project", "")) is not str:
+        raise ValueError("Invalid lifecycle project")
     if data.get("mode") not in {"ci", "manual"}:
         raise ValueError("Invalid lifecycle mode")
     if data.get("generation") != f"{data['run_id']}-{data['attempt']}":
@@ -416,6 +418,13 @@ class Controller:
                 "Multiple lifecycle records; refusing ambiguous ownership"
             )
         self.comment_id, self.data = matches[0] if matches else (None, None)
+        # An empty search in another project must never count as cleanup.
+        # Records written before the project was saved have no "project" key.
+        project = (self.data or {}).get("project", self.rw.project)
+        if project != self.rw.project:
+            raise RuntimeError(
+                "Lifecycle record belongs to another Railway project; refusing to act"
+            )
 
     def save(self, note=""):
         self.data["note"] = note
@@ -457,6 +466,7 @@ class Controller:
             "manual_comment": comment,
             "last_comment": max(comment, old_last),
             "env_id": "",
+            "project": self.rw.project,
             "url": "",
             "image_tag": "",
         }
