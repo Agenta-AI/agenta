@@ -34,7 +34,8 @@ COPY --chown=agenta:agenta ./services/oss /app/oss/
 COPY --chown=agenta:agenta ./services/entrypoints /app/entrypoints/
 
 ENV PYTHONPATH=/sdks/python:/clients/python \
-    GUNICORN_CMD_ARGS="--config python:entrypoints.gunicorn_conf"
+    GUNICORN_CMD_ARGS="--config python:entrypoints.gunicorn_conf" \
+    LITELLM_OFFLINE_MODE=True
 
 USER 10001
 
