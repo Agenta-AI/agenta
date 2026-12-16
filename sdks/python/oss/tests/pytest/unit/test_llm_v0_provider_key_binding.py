@@ -17,6 +17,7 @@ from agenta.sdk.engines.running import handlers
 from agenta.sdk.engines.running.errors import (
     UnknownConnectionV0Error,
     InvalidConfigurationParameterV0Error,
+    InvalidSecretsV0Error,
 )
 
 pytestmark = pytest.mark.asyncio
@@ -265,3 +266,61 @@ async def test_custom_connection_without_key_stops_before_model_call(
     with pytest.raises(InvalidConfigurationParameterV0Error):
         await _run([{"model": model, "connection": connection}])
     assert litellm.calls == []
+
+
+async def test_a_model_without_settings_stops_before_model_call_in_hosted_mode(
+    litellm, vault, monkeypatch
+):
+    """Without settings litellm would read this process's environment."""
+    monkeypatch.setattr(handlers, "env_provider_keys_enabled", lambda: False)
+    vault([{"kind": "provider_key", "slug": "openai", "data": {"kind": "openai"}}])
+
+    with pytest.raises(InvalidSecretsV0Error):
+        await _run([{"model": "gpt-4o-mini"}])
+
+    assert litellm.calls == []
+
+
+async def test_an_entry_without_settings_falls_back_to_the_next_in_hosted_mode(
+    litellm, vault, monkeypatch
+):
+    monkeypatch.setattr(handlers, "env_provider_keys_enabled", lambda: False)
+    vault(
+        [
+            {"kind": "provider_key", "slug": "openai", "data": {"kind": "openai"}},
+            _provider_key(slug="anthropic", kind="anthropic", key="sk-ant"),
+        ]
+    )
+
+    await _run(
+        [
+            {"model": "gpt-4o-mini"},
+            {"model": "claude-sonnet-5", "connection": "anthropic"},
+        ]
+    )
+
+    assert [call["api_key"] for call in litellm.calls] == ["sk-ant"]
+
+
+async def test_an_entry_with_an_empty_key_falls_back_to_the_next_in_hosted_mode(
+    litellm, vault, monkeypatch
+):
+    from agenta.sdk.middlewares.running import vault as vault_module
+
+    monkeypatch.setattr(handlers, "env_provider_keys_enabled", lambda: False)
+    monkeypatch.setattr(vault_module, "env_provider_keys_enabled", lambda: False)
+    vault(
+        [
+            _provider_key(slug="openai", kind="openai", key=""),
+            _provider_key(slug="anthropic", kind="anthropic", key="sk-ant"),
+        ]
+    )
+
+    await _run(
+        [
+            {"model": "gpt-4o-mini", "connection": "openai"},
+            {"model": "claude-sonnet-5", "connection": "anthropic"},
+        ]
+    )
+
+    assert [call["api_key"] for call in litellm.calls] == ["sk-ant"]

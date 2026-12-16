@@ -30,9 +30,12 @@ from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowInspectRe
 from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.contexts.tracing import tracing_context_manager
 from agenta.sdk.engines.tracing.server import instrument_fastapi, setup_server_tracing
+from agenta.sdk.litellm.literals import require_secret_references_restricted
 from agenta.sdk.litellm.mocks import MOCKS
 from agenta.sdk.middlewares.running.vault import (
     drop_host_aws_credentials,
+    drop_host_alternate_provider_keys,
+    drop_host_azure_credentials,
     env_provider_keys_enabled,
     hold_env_provider_keys,
 )
@@ -103,6 +106,25 @@ if _dropped_host_aws_credentials:
         "keys use them.",
         names=_dropped_host_aws_credentials,
     )
+
+_dropped_host_alternate_keys = drop_host_alternate_provider_keys()
+if _dropped_host_alternate_keys:
+    log.warning(
+        "Provider keys under other names in the services environment are not used.",
+        names=_dropped_host_alternate_keys,
+    )
+
+_dropped_host_azure_credentials = drop_host_azure_credentials()
+if _dropped_host_azure_credentials:
+    log.warning(
+        "Azure identity settings in the services environment are not used: Azure "
+        "calls run on the connection's own key.",
+        names=_dropped_host_azure_credentials,
+    )
+
+# Provider settings come from project data, so litellm must not read `os.environ/` or `oidc/`
+# names in them as references to this process's environment, files or identity tokens.
+require_secret_references_restricted()
 
 
 # ---------------------------------------------------------------------------

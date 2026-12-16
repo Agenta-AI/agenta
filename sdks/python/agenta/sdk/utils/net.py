@@ -33,6 +33,11 @@ if not _ALLOW_INSECURE:
     )
 
 
+def insecure_egress_allowed() -> bool:
+    """Whether the deployment allows http and private targets (AGENTA_INSECURE_EGRESS_ALLOWED)."""
+    return _ALLOW_INSECURE
+
+
 # RFC 6598 shared address space, the one range this guard blocks that Python does not.
 #
 # `ipaddress` answers False to every predicate below for an address in this range and does

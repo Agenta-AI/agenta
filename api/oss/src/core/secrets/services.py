@@ -92,7 +92,9 @@ _SHAREABLE_CREDENTIAL_CHARACTERS = frozenset(
     chr(code) for code in range(0x21, 0x7F) if chr(code) not in '"\\<>&'
 )
 # Credential extras that are documents, not header values.
-_STRUCTURED_CREDENTIAL_KEYS = frozenset({"vertex_ai_credentials"})
+_STRUCTURED_CREDENTIAL_KEYS = frozenset({"vertex_ai_credentials", "vertex_credentials"})
+# Two names of one Vertex credential: bringing one replaces the other.
+_VERTEX_CREDENTIAL_NAMES = frozenset({"vertex_ai_credentials", "vertex_credentials"})
 _EFFECTIVE_MEMO = "secrets_effective"
 
 
@@ -360,6 +362,13 @@ def _carry_over_saved_extras(*, stored_data: Any, update_data: Any) -> None:
     replaced_keys = frozenset().union(
         *(way for way in AWS_SIGN_IN_WAYS if brought_ways and way not in brought_ways)
     )
+    brought_vertex = {
+        name
+        for name in _VERTEX_CREDENTIAL_NAMES
+        if update_extras.get(name) not in (None, "")
+    }
+    if brought_vertex:
+        replaced_keys = replaced_keys | (_VERTEX_CREDENTIAL_NAMES - brought_vertex)
 
     for extras_key in CREDENTIAL_EXTRAS_KEYS:
         stored_value = stored_extras.get(extras_key)

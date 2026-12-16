@@ -557,7 +557,9 @@ async def _vertex_auth(
     route: LLMResolvedRoute, secret: Optional[ResolvedSecret]
 ) -> Dict[str, str]:
     extras = _secret_extras(secret) if secret else {}
-    credentials = extras.get("vertex_ai_credentials")
+    credentials = extras.get("vertex_ai_credentials") or extras.get(
+        "vertex_credentials"
+    )
     project = (route.extras or {}).get("vertex_project")
     if not credentials or not project:
         raise LLMUpstreamError(

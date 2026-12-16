@@ -1430,3 +1430,42 @@ def test_channel_secret_rotation_rejects_a_blank_secondary_secret():
         _carry_over_saved_value(
             kind="channel_secret", stored_data=stored, update_data=update
         )
+
+
+def _vertex(extras):
+    secret = _bedrock(extras)
+    secret["data"]["kind"] = "vertex_ai"
+    return secret
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored, brought",
+    [
+        ("vertex_credentials", "vertex_ai_credentials"),
+        ("vertex_ai_credentials", "vertex_credentials"),
+    ],
+)
+async def test_a_vertex_credential_under_one_name_replaces_the_other(
+    service, stored, brought
+):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Vertex"},
+            secret=_vertex({stored: '{"old": 1}', "vertex_ai_project": "p"}),
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_vertex({brought: '{"new": 1}', "vertex_ai_project": "p"})
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        brought: '{"new": 1}',
+        "vertex_ai_project": "p",
+    }
