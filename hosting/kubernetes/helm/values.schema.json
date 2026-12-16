@@ -1563,7 +1563,7 @@
       "properties": {
         "enforce": {
           "type": "boolean",
-          "description": "Default true. false turns off only the render failures for extraEnv, envFrom and ...SecretRef settings, for one release. The lists still apply."
+          "description": "Default true. false turns off, for one release, the render failures for env, extraEnv, envFrom and agentRunner.providers.daytona.apiKeySecretRef. The lists and the required keys still apply."
         },
         "keys": {
           "type": "object",

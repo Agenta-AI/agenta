@@ -3,22 +3,29 @@
 {{- $enabledProviders := default (list "local") $providers.enabled -}}
 {{- $daytona := default dict $providers.daytona -}}
 {{- $auth := default dict $runner.auth -}}
-{{- /* The runner settings that point at a Secret: each must name a key on the list of every
-       workload that reads it (secretAccess in values.yaml). The runner token is read by the
-       runner, the api and services. */ -}}
+{{- /* The runner settings that read a Secret. The Daytona key must be on the runner's
+       list. The runner token is read by the runner, the api and services, and none of them
+       works without it, so each of their lists must have its key. */ -}}
 {{- $runnerEnabled := eq (include "agenta.agentRunner.enabled" .) "true" -}}
-{{- $tokenReaders := list -}}
+{{- if $runnerEnabled -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "components" (list "agentRunner")) -}}
+{{- $tokenKey := "AGENTA_RUNNER_TOKEN" -}}
+{{- if $auth.tokenSecretRef -}}
+{{- $tokenKey = include "agenta.secretAccess.refKey" (dict "ref" $auth.tokenSecretRef "secrets" (include "agenta.secretAccess.secrets" . | fromJson)) -}}
+{{- end -}}
+{{- if $tokenKey -}}
+{{- $tokenReaders := list "agentRunner" -}}
 {{- if eq (include "agenta.api.enabled" .) "true" -}}
 {{- $tokenReaders = append $tokenReaders "api" -}}
 {{- end -}}
 {{- if eq (include "agenta.services.enabled" .) "true" -}}
 {{- $tokenReaders = append $tokenReaders "services" -}}
 {{- end -}}
-{{- if $runnerEnabled -}}
-{{- $tokenReaders = append $tokenReaders "agentRunner" -}}
-{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "components" (list "agentRunner")) -}}
+{{- range $component := $tokenReaders -}}
+{{- include "agenta.secretAccess.require" (dict "ctx" $ "component" $component "key" $tokenKey) -}}
 {{- end -}}
-{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.auth.tokenSecretRef" "ref" $auth.tokenSecretRef "components" $tokenReaders) -}}
+{{- end -}}
+{{- end -}}
 {{- if $runnerEnabled }}
 apiVersion: apps/v1
 kind: Deployment

@@ -186,16 +186,32 @@ WORKLOADS = {
     "supertokens": "supertokens",
 }
 
-# One key the chart adds by default, per workload, to take off a narrowed list.
-NARROWED_OUT = {
-    "api": "AGENTA_CRYPT_KEY",
-    "services": "AGENTA_CRYPT_KEY",
-    "workerStreams": "SMTP_PASSWORD",
-    "workerQueues": "SMTP_PASSWORD",
-    "cron": "AGENTA_AUTH_KEY",
-    "alembic": "AGENTA_CRYPT_KEY",
-    "webMobile": "AGENTA_CRYPT_KEY",
+# Keys the chart adds by default, to take off narrowed lists: one render per dict, one key
+# per workload. api and services build their env with two filter calls each, so each
+# call gets a render. The runner token and the SuperTokens database password are required
+# keys; REQUIRED_KEYS checks that leaving them out fails the render.
+NARROWED_OUT = [
+    {
+        "api": "AGENTA_SERVICES_INTERNAL_KEY",
+        "services": "AGENTA_CRYPT_KEY",
+        "workerStreams": "SMTP_PASSWORD",
+        "workerQueues": "SMTP_PASSWORD",
+        "cron": "AGENTA_AUTH_KEY",
+        "alembic": "AGENTA_CRYPT_KEY",
+        "webMobile": "AGENTA_CRYPT_KEY",
+        "agentRunner": "AGENTA_RUNNER_DAYTONA_API_KEY",
+        "supertokens": "SUPERTOKENS_API_KEY",
+    },
+    {
+        "api": "AGENTA_CRYPT_KEY",
+        "services": "AGENTA_SERVICES_INTERNAL_KEY",
+    },
+]
+
+REQUIRED_KEYS = {
     "agentRunner": "AGENTA_RUNNER_TOKEN",
+    "api": "AGENTA_RUNNER_TOKEN",
+    "services": "AGENTA_RUNNER_TOKEN",
     "supertokens": "POSTGRES_PASSWORD",
 }
 
@@ -411,7 +427,7 @@ def collect_failures() -> list[str]:
             "--set",
             "agentRunner.auth.tokenSecretRef.key=AGENTA_CRYPT_KEY",
         ],
-        "secretAccess.keys.agentRunner does not list it",
+        "secretAccess.keys.agentRunner must list AGENTA_CRYPT_KEY",
         "unlisted key in the runner token setting",
     )
     # A ref to another Secret is not the platform Secret, so the lists do not apply.
@@ -431,23 +447,33 @@ def collect_failures() -> list[str]:
     # Narrow every list by one key the chart adds by default: the key must leave the workload.
     # This fails when a template stops passing its chart-built entries through the filter.
     lists = effective_lists()
-    narrowed: list[str] = []
-    for name, key in NARROWED_OUT.items():
+
+    def without(name: str, key: str) -> list[str]:
         assert key in lists[name], f"test setup: {key} is not on the {name} list"
         kept = [k for k in lists[name] if k != key]
-        narrowed += ["--set-json", f"secretAccess.keys.{name}={json.dumps(kept)}"]
-    narrowed_docs = render(narrowed)
-    narrowed_keys = keys_per_workload(narrowed_docs)
-    for name, key in sorted(NARROWED_OUT.items()):
-        label = WORKLOADS[name]
-        if narrowed_keys.get(label) != EXPECTED[label] - {key}:
-            failures.append(
-                f"narrowed lists: {label} does not get its list without {key}"
-            )
-    narrowed_uris = connection_strings_per_workload(narrowed_docs)
-    if "POSTGRESQL_CONNECTION_URI" in narrowed_uris.get("supertokens", set()):
-        failures.append(
-            "narrowed lists: supertokens keeps its database URI without POSTGRES_PASSWORD"
+        return ["--set-json", f"secretAccess.keys.{name}={json.dumps(kept)}"]
+
+    # With enforce false, so the filter alone does the work (the runner's Daytona setting would
+    # otherwise fail the render first).
+    for narrowed_out in NARROWED_OUT:
+        narrowed: list[str] = ["--set", "secretAccess.enforce=false"]
+        for name, key in narrowed_out.items():
+            narrowed += without(name, key)
+        narrowed_keys = keys_per_workload(render(narrowed))
+        for name, key in sorted(narrowed_out.items()):
+            label = WORKLOADS[name]
+            if narrowed_keys.get(label) != EXPECTED[label] - {key}:
+                failures.append(
+                    f"narrowed lists: {label} does not get its list without {key}"
+                )
+
+    # A list without a key its workload cannot start without fails the render, also with
+    # enforce false.
+    for name, key in REQUIRED_KEYS.items():
+        failures += render_must_fail(
+            without(name, key) + ["--set", "secretAccess.enforce=false"],
+            f"secretAccess.keys.{name} must list {key}",
+            f"{name} without {key}",
         )
 
     # Each workload calls the check: an extraEnv read of an unlisted key fails for each one.
@@ -492,20 +518,57 @@ def collect_failures() -> list[str]:
             "--set",
             "cron.extraEnv[0].valueFrom.secretKeyRef.key=POSTGRES_PASSWORD",
         ],
-        "cron.extraEnv reads the database password",
+        "cron.extraEnv reads POSTGRES_PASSWORD from the Secret secret-lists-test-pgauth",
         "database password from the bundled database's Secret",
     )
 
-    # A legacy map entry named like a platform key does not widen a list.
-    reserved = ["--set", "secrets.oauth.AGENTA_RUNNER_TOKEN=placeholder"]
-    if "AGENTA_RUNNER_TOKEN" in keys_per_workload(render(reserved)).get(
-        "web-mobile", set()
-    ):
-        failures.append(
-            "a secrets.oauth entry named AGENTA_RUNNER_TOKEN widened the web list"
-        )
+    # envFrom of the bundled database's Secret, or a ...SecretRef to it, is a read of
+    # POSTGRES_PASSWORD.
     failures += render_must_fail(
-        reserved
+        ["--set", "cron.envFrom[0].secretRef.name=secret-lists-test-pgauth"],
+        "cron.envFrom pulls the Secret secret-lists-test-pgauth",
+        "envFrom of the bundled database's Secret",
+    )
+    pgauth_ref = [
+        "--set",
+        "agentRunner.providers.daytona.apiKeySecretRef.name=secret-lists-test-pgauth",
+        "--set",
+        "agentRunner.providers.daytona.apiKeySecretRef.key=POSTGRES_PASSWORD",
+    ]
+    failures += render_must_fail(
+        pgauth_ref,
+        "secretAccess.keys.agentRunner does not list POSTGRES_PASSWORD",
+        "runner Daytona setting on the bundled database's Secret",
+    )
+    relaxed_pgauth = render(pgauth_ref + ["--set", "secretAccess.enforce=false"])
+    for container in workload_containers(relaxed_pgauth).get("runner", []):
+        for entry in container.get("env") or []:
+            ref = (entry.get("valueFrom") or {}).get("secretKeyRef") or {}
+            if ref.get("name") == "secret-lists-test-pgauth":
+                failures.append("enforce=false: the runner reads the database Secret")
+
+    # A legacy map entry named like a key the chart writes for another purpose does not widen
+    # a list. Probe with every key the chart writes, except the sign-in keys that
+    # secrets.oauth may legitimately hold: the web list must not change.
+    base_docs = render()
+    written = set()
+    for doc in base_docs:
+        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (
+            doc.get("stringData") or {}
+        ):
+            written = set(doc["stringData"])
+    probe = sorted(
+        k for k in written - LEGACY_OAUTH - {"GROQ_API_KEY"} if "_OAUTH_" not in k
+    )
+    reserved = [
+        "--set-json",
+        "secrets.oauth=" + json.dumps({k: "placeholder" for k in probe}),
+    ]
+    web_keys = keys_per_workload(render(reserved)).get("web-mobile", set())
+    for key in sorted(web_keys - EXPECTED["web-mobile"]):
+        failures.append(f"a secrets.oauth entry named {key} widened the web list")
+    failures += render_must_fail(
+        ["--set", "secrets.oauth.AGENTA_RUNNER_TOKEN=placeholder"]
         + [
             "--set",
             "webMobile.extraEnv[0].name=AGENTA_RUNNER_TOKEN",

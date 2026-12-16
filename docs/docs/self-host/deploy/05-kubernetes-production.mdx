@@ -324,8 +324,13 @@ The default lists are in the `secretAccess` block of the chart's `values.yaml`. 
 | `agentRunner`                   | `AGENTA_RUNNER_TOKEN`                                                                                                                                                |
 | `supertokens`                   | `POSTGRES_PASSWORD`, `SUPERTOKENS_API_KEY`                                                                                                                           |
 
-In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps, except a key
-with the name of a key the chart writes itself, such as `AGENTA_AUTH_KEY` or `POSTGRES_PASSWORD`.
+In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps. A map key
+with the name of a key the chart writes for another purpose does not count: `secrets.oauth` never
+stands for a platform or model provider key such as `AGENTA_AUTH_KEY` or `OPENAI_API_KEY`, and
+`secrets.llmProviders` never for a platform or sign-in key.
+
+The bundled database's own Secret (`<release>-pgauth`) holds the same `POSTGRES_PASSWORD`. A read of
+that Secret counts as a read of `POSTGRES_PASSWORD`.
 
 A connection string follows its password key. A workload gets `POSTGRES_URI_CORE`,
 `POSTGRES_URI_TRACING`, `POSTGRES_URI_SUPERTOKENS` (and, for the SuperTokens core,
@@ -342,12 +347,17 @@ The render fails when a workload would read a platform Secret key that is not on
 - `<workload>.envFrom` loads the whole platform Secret. Read single keys with `extraEnv` instead.
 - `<workload>.env` or `<workload>.extraEnv` sets one of the connection strings above, and the
   workload's list does not have its password key.
-- `<workload>.extraEnv` reads the database password from the bundled database's Secret
-  (`<release>-pgauth`), and the list does not have `POSTGRES_PASSWORD`.
-- `agentRunner.providers.daytona.apiKeySecretRef` or `agentRunner.auth.tokenSecretRef` names the
-  platform Secret and a key that is not on the list of a workload that reads it. The runner token
-  is read by the runner, the API and services. If you point `apiKeySecretRef` at a key of the
-  platform Secret, add that key to `secretAccess.keys.agentRunner`.
+- `<workload>.envFrom` loads the bundled database's Secret, and the list does not have
+  `POSTGRES_PASSWORD`.
+- `agentRunner.providers.daytona.apiKeySecretRef` names a key of the platform Secret that is not on
+  the runner's list. If you point it at the platform Secret, add its key to
+  `secretAccess.keys.agentRunner`.
+
+The render also fails when a list leaves out a key its workload cannot start without, whatever
+`secretAccess.enforce` says. When the runner is on, the runner, the API and services need the runner
+token:
+`AGENTA_RUNNER_TOKEN`, or the key that `agentRunner.auth.tokenSecretRef` names in the platform
+Secret. The SuperTokens core needs `POSTGRES_PASSWORD`.
 
 The error names the setting, the key and the list. To give the workload the key, add it to the
 workload's list. A list you set replaces the default list, so copy the default list from
@@ -371,8 +381,8 @@ secretAccess:
       - SLACK_SIGNING_SECRET
 ```
 
-The lists apply only to the platform Secret. A key that `extraEnv` reads from another Secret is not
-checked.
+The lists apply only to the platform Secret and the bundled database's Secret. A key that `extraEnv`
+reads from another Secret is not checked.
 
 ### Turn the check off for one release
 
@@ -381,8 +391,8 @@ secretAccess:
   enforce: false
 ```
 
-With `enforce: false` the render no longer fails for the cases above, and the install notes print a
-warning. The lists still apply to what the chart adds: it still leaves out each key that is not on a
+With `enforce: false` the render no longer fails for the cases in the first list above, and the
+install notes print a warning. A missing required key still fails the render. The lists still apply to what the chart adds: it still leaves out each key that is not on a
 list, also the keys that the two `...SecretRef` settings name, and the connection-string rule still
 holds. Your own `env`, `extraEnv` and `envFrom` entries are rendered as you wrote them. Move your
 keys to the lists, then remove the setting.

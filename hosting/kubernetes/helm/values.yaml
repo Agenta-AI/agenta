@@ -611,22 +611,32 @@ redisDurable:
 #
 # With enforce: true (the default) the render fails when:
 #   - <workload>.extraEnv reads a platform Secret key that is not on the list,
-#   - <workload>.envFrom pulls the whole platform Secret, or
-#   - a ...SecretRef setting (agentRunner.providers.daytona.apiKeySecretRef,
-#     agentRunner.auth.tokenSecretRef) points at a platform Secret key that is
-#     not on the list of a workload that reads it.
+#   - <workload>.envFrom pulls the whole platform Secret,
+#   - <workload>.env or extraEnv sets a connection string above and the list
+#     does not have its password key, or
+#   - agentRunner.providers.daytona.apiKeySecretRef points at a platform
+#     Secret key that is not on the runner's list.
+# The bundled database's own Secret (<release>-pgauth) holds the same
+# POSTGRES_PASSWORD, so a read of it counts as a read of that key.
+#
+# Whatever enforce says, the render fails when a list leaves out a key its
+# workload cannot start without: the runner token (AGENTA_RUNNER_TOKEN, or the
+# key agentRunner.auth.tokenSecretRef names in the platform Secret) on the
+# agentRunner, api and services lists, and POSTGRES_PASSWORD on the
+# supertokens list.
 # To give a workload one more key, add it to the list here, in your own
 # values file. A list you set replaces the default list as a whole, so copy
 # the default and add to it.
 #
-# enforce: false turns only these render failures off, for one release while
-# you move keys from envFrom to lists. It does not widen the lists: the chart
-# still leaves out each key it would add and that is not on the list, and the
-# connection-string rule above still applies.
+# enforce: false turns only the first group of render failures off, for one
+# release while you move keys from envFrom to lists. It does not widen the
+# lists: the chart still leaves out each key it would add and that is not on
+# the list, and the connection-string rule above still applies.
 #
 # "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
-# legacy maps, except the chart's own platform keys (AGENTA_AUTH_KEY,
-# POSTGRES_PASSWORD and the others the chart writes itself).
+# legacy maps, except a map key named like a key the chart writes for another
+# purpose: secrets.oauth never stands for a platform or model provider key,
+# secrets.llmProviders never for a platform or sign-in key.
 #
 # Not under these lists: the bundled data stores (redis-volatile,
 # redis-durable, seaweedfs), which read only their own fixed keys, and the

@@ -22,13 +22,12 @@ This applies to Helm installs. Docker Compose is not affected.
 The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
 The cron jobs, the migration job and the two workers lose keys that their code does not read. The
 API, services and the web app keep the keys they had. If `agentRunner.providers.daytona.apiKeySecretRef`
-points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. Otherwise the render fails, or, with
-`secretAccess.enforce: false`, the runner starts without its Daytona key.
+points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. Otherwise
+the render fails, or, with `secretAccess.enforce: false`, the runner starts without its Daytona key.
 
 The upgrade fails at render time when your values give a workload a platform Secret key that is not
-on its list, through `env`, `extraEnv`, `envFrom`, `agentRunner.providers.daytona.apiKeySecretRef`
-or `agentRunner.auth.tokenSecretRef`. To find out before you upgrade, render the new chart with your
-values:
+on its list, through `env`, `extraEnv`, `envFrom` or `agentRunner.providers.daytona.apiKeySecretRef`.
+To find out before you upgrade, render the new chart with your values:
 
 ```bash
 helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
