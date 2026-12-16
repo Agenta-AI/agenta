@@ -37,6 +37,25 @@ If it fails, the error names the setting, the key and the list. Add the key to t
 values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
 for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-production#secret-keys-per-workload).
 
+## Upgrading past 0.133.4 with Docker Compose: containers get only the names they list {#upgrading-compose-environment-lists}
+
+The `api`, `worker-streams`, `worker-queues`, `cron` and `alembic` containers, Postgres, SeaweedFS,
+SuperTokens and the proxies no longer load the env file whole. Each container lists the names it
+reads, and takes their values from the file you pass with `--env-file`. Pass `--env-file` as the
+commands in these guides do. A container gets a secret key only when the key is on its workload's
+list (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
+`AGENTA_AUTH_KEY` and no database password.
+
+If you set a variable that Agenta does not list, for example one that a proxy or a library reads,
+add it to that container's `environment` in an override file:
+
+```yaml
+services:
+    api:
+        environment:
+            - MY_PROXY_SETTING
+```
+
 ## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
 
 From this release, the API and the workers do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. The cron jobs stop with an error while `AGENTA_AUTH_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.

@@ -1,0 +1,238 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["PyYAML>=6"]
+# ///
+"""Each Compose container reads only the platform Secret keys on its workload's list.
+
+The key lists in hosting/kubernetes/helm/values.yaml (secretAccess.keys) are the one source for
+the chart and for Compose. This test parses every compose file under hosting/docker-compose and
+fails when:
+- a container's environment reads a platform Secret key that is not on its workload's list, by
+  its own name (a name without a value) or through ${...} in a value;
+- a container gets a connection string (POSTGRES_URI_*, POSTGRESQL_CONNECTION_URI, REDIS_URI*)
+  and its list does not have the password key of that string;
+- a container loads the env file whole with env_file, except the ones in KEEPS_ENV_FILE;
+- a compose service has no row in WORKLOADS, so a new container cannot skip the rule;
+- the api container does not get a setting that api/oss/src/utils/env.py reads.
+
+Run: uv run hosting/kubernetes/helm/tests/test_compose_secret_lists.py
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+import yaml
+
+TESTS_DIR = Path(__file__).resolve().parent
+CHART_DIR = TESTS_DIR.parent
+REPO = CHART_DIR.parents[2]
+COMPOSE_DIR = REPO / "hosting" / "docker-compose"
+ENV_PY = REPO / "api" / "oss" / "src" / "utils" / "env.py"
+
+sys.path.insert(0, str(TESTS_DIR))
+from test_secret_lists import EXPECTED  # noqa: E402
+
+# The keys of the platform Secret: every key templates/secrets.yaml writes, plus the runner's
+# Daytona key, which Compose reads from the env file.
+KEYS = set(
+    re.findall(
+        r"^\s+([A-Z][A-Z0-9_]+):",
+        (CHART_DIR / "templates" / "secrets.yaml").read_text(),
+        re.M,
+    )
+) | {"AGENTA_RUNNER_DAYTONA_API_KEY"}
+# Sign-in secrets that the chart takes from the secrets.oauth map. Compose reads them from the
+# env file, so a list stands for them when it has "secrets.oauth".
+OAUTH_MAP = re.compile(r"_OAUTH_CLIENT_SECRET$")
+# Connection strings, by the password key they hold.
+CONNECTION_STRINGS = {
+    "POSTGRES_URI_CORE": "POSTGRES_PASSWORD",
+    "POSTGRES_URI_TRACING": "POSTGRES_PASSWORD",
+    "POSTGRES_URI_SUPERTOKENS": "POSTGRES_PASSWORD",
+    "POSTGRESQL_CONNECTION_URI": "POSTGRES_PASSWORD",
+    "REDIS_URI": "REDIS_VOLATILE_PASSWORD",
+    "REDIS_URI_VOLATILE": "REDIS_VOLATILE_PASSWORD",
+    "REDIS_URI_DURABLE": "REDIS_DURABLE_PASSWORD",
+}
+
+LISTS = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["secretAccess"]["keys"]
+
+# Compose service name -> the keys it may read. A chart workload uses its list in values.yaml.
+# The data stores have no list; they use the fixed sets that test_secret_lists.py pins for the
+# chart. A container outside the chart reads no platform Secret key unless named here.
+WORKLOADS: dict[str, set[str]] = {
+    "api": set(LISTS["api"]),
+    "worker-streams": set(LISTS["workerStreams"]),
+    "worker-queues": set(LISTS["workerQueues"]),
+    "cron": set(LISTS["cron"]),
+    "alembic": set(LISTS["alembic"]),
+    "services": set(LISTS["services"]),
+    "web-mobile": set(LISTS["webMobile"]),
+    # Compose gives the runner its Daytona key from the env file, the case that values.yaml
+    # describes for a Daytona key in the platform Secret.
+    "runner": set(LISTS["agentRunner"]) | {"AGENTA_RUNNER_DAYTONA_API_KEY"},
+    "supertokens": set(LISTS["supertokens"]),
+    "postgres": {"POSTGRES_PASSWORD"},
+    "redis-volatile": EXPECTED["redis-volatile"],
+    "redis-durable": EXPECTED["redis-durable"],
+    "seaweedfs": EXPECTED["seaweedfs"],
+    # The Composio trigger listener of the dev stacks.
+    "composio": {"COMPOSIO_API_KEY"},
+    "traefik": set(),
+    "nginx": set(),
+    "stripe": set(),
+    "ngrok-mounts": set(),
+    "ngrok-ingress": set(),
+    "mock-llm-gateway": set(),
+    "mock-mcp-gateway": set(),
+    "otel-collector": set(),
+}
+# These containers still load the env file; their entries move with the change that sets
+# their lists.
+KEEPS_ENV_FILE = {"services", "web-mobile"}
+# Names that env.py reads but that the platform sets, not the env file.
+NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}
+
+REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)|\$([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def environment(service: dict) -> dict[str, str | None]:
+    env = service.get("environment") or {}
+    if isinstance(env, dict):
+        return {k: (None if v is None else str(v)) for k, v in env.items()}
+    out: dict[str, str | None] = {}
+    for item in env:
+        name, sep, value = str(item).partition("=")
+        out[name] = value if sep else None
+    return out
+
+
+def resolve(path: Path, name: str, seen: tuple = ()) -> dict:
+    """The service with its extends chain merged: environment and env_file."""
+    if (path, name) in seen:
+        raise ValueError(f"extends loop at {path}:{name}")
+    services = yaml.safe_load(path.read_text())["services"]
+    service = services[name]
+    merged: dict = {"environment": {}, "env_file": None}
+    ext = service.get("extends")
+    if ext:
+        if isinstance(ext, str):
+            ext = {"service": ext}
+        base_path = (path.parent / ext["file"]).resolve() if "file" in ext else path
+        base = resolve(base_path, ext["service"], seen + ((path, name),))
+        merged["environment"].update(base["environment"])
+        merged["env_file"] = base["env_file"]
+    merged["environment"].update(environment(service))
+    if service.get("env_file"):
+        merged["env_file"] = service["env_file"]
+    return merged
+
+
+def reads(name: str, value: str | None) -> set[str]:
+    if value is None:
+        return {name}
+    return {a or b for a, b in REF.findall(value)}
+
+
+def allowed(key: str, keys: set[str]) -> bool:
+    if key in keys:
+        return True
+    return bool(OAUTH_MAP.search(key)) and "secrets.oauth" in keys
+
+
+def compose_files() -> list[Path]:
+    return sorted(COMPOSE_DIR.glob("*/docker-compose*.yml"))
+
+
+def check_file(path: Path) -> list[str]:
+    failures: list[str] = []
+    rel = (
+        path.name
+        if not path.is_relative_to(COMPOSE_DIR)
+        else path.relative_to(COMPOSE_DIR)
+    )
+    services = yaml.safe_load(path.read_text()).get("services") or {}
+    for name in services:
+        if name.startswith("."):
+            continue
+        if name not in WORKLOADS:
+            failures.append(f"{rel}: {name} has no row in WORKLOADS")
+            continue
+        keys = WORKLOADS[name]
+        service = resolve(path, name)
+        if service["env_file"] and name not in KEEPS_ENV_FILE:
+            failures.append(f"{rel}: {name} loads the env file whole (env_file)")
+        for var, value in service["environment"].items():
+            for read in reads(var, value):
+                is_key = read in KEYS or bool(OAUTH_MAP.search(read))
+                if is_key and not allowed(read, keys):
+                    failures.append(
+                        f"{rel}: {name}.{var} reads {read}, not on its list"
+                    )
+                password = CONNECTION_STRINGS.get(read)
+                if password and password not in keys:
+                    failures.append(
+                        f"{rel}: {name}.{var} reads {read}, but the list lacks {password}"
+                    )
+        if name == "api":
+            env_py = set(
+                re.findall(r"[\"']([A-Z][A-Z0-9_]{2,})[\"']", ENV_PY.read_text())
+            )
+            missing = sorted(env_py - NOT_FROM_ENV_FILE - set(service["environment"]))
+            if missing:
+                shown = ", ".join(missing[:10])
+                failures.append(
+                    f"{rel}: api does not get {len(missing)} names: {shown}"
+                )
+    return failures
+
+
+def self_check() -> list[str]:
+    """The rule itself catches a key outside a list, a connection string and an env_file."""
+    failures: list[str] = []
+    probe = {
+        "cron": {"environment": ["AGENTA_CRYPT_KEY", "X=${POSTGRES_URI_CORE}"]},
+        "postgres": {"env_file": ["./.env"]},
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "docker-compose.yml"
+        path.write_text(yaml.safe_dump({"services": probe}))
+        found = "\n".join(check_file(path))
+    for expected in (
+        "cron.AGENTA_CRYPT_KEY reads AGENTA_CRYPT_KEY, not on its list",
+        "cron.X reads POSTGRES_URI_CORE, but the list lacks POSTGRES_PASSWORD",
+        "postgres loads the env file whole",
+    ):
+        if expected not in found:
+            failures.append(f"the check misses: {expected}")
+    return failures
+
+
+def collect_failures() -> list[str]:
+    files = compose_files()
+    failures = [] if files else [f"no compose files under {COMPOSE_DIR}"]
+    for path in files:
+        failures += check_file(path)
+    return failures + self_check()
+
+
+def failure_report(failures: list[str]) -> str:
+    return "compose secret lists do not hold:\n" + "\n".join(
+        f"  - {f}" for f in failures
+    )
+
+
+def test_compose_secret_lists() -> None:
+    failures = collect_failures()
+    assert not failures, failure_report(failures)
+
+
+if __name__ == "__main__":
+    _failures = collect_failures()
+    if _failures:
+        raise SystemExit(failure_report(_failures))
+    print("OK: each Compose container reads only the platform Secret keys on its list.")

@@ -122,8 +122,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .api-environment
         environment:
             # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
             AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}
@@ -196,8 +197,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-streams-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -254,8 +256,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-queues-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -302,8 +305,9 @@ services:
             - ../../../api/ee/src/crons/events.sh:/events.sh
             - ../../../api/ee/src/crons/records.sh:/records.sh
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .cron-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -332,8 +336,9 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
+        extends:
+            file: ../api-environment.yml
+            service: .alembic-environment
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
@@ -504,8 +509,6 @@ services:
             - postgres-data:/var/lib/postgresql/data/
             - ../../../api/oss/databases/postgres/init-db-oss.sql:/docker-entrypoint-initdb.d/init-db.sql
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             POSTGRES_USER: ${POSTGRES_USER:-username}
@@ -606,8 +609,6 @@ services:
               EOF
               exec weed server -dir=/data -ip=seaweedfs -volume.max=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -s3.iam.config=/etc/seaweedfs/iam.json
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The entrypoint bakes these into s3.json/iam.json via raw shell expansion, so unlike
@@ -775,8 +776,6 @@ services:
         # === IMAGE ================================================ #
         image: supertokens/supertokens-postgresql:11
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
@@ -938,9 +937,9 @@ services:
         volumes:
             - ../../../api/entrypoints/dispatcher_composio.py:/app/dispatcher_composio.py:ro
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            COMPOSIO_API_KEY:
+            COMPOSIO_API_URL:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             AGENTA_INGRESS_URL: http://api:8000/triggers/composio/events/
             PYTHONUNBUFFERED: "1"

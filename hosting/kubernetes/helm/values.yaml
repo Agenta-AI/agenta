@@ -600,6 +600,9 @@ redisDurable:
 # The platform Secret is the chart's own Secret, or secrets.existingSecret.
 # Each workload gets only the keys on its list. A key that the chart would
 # add and that is not on the list is left out of that workload.
+# The Docker Compose files use the same lists:
+# tests/test_compose_secret_lists.py checks each Compose container against
+# its workload's list.
 #
 # A connection string follows its password key: a workload gets
 # POSTGRES_URI_CORE, POSTGRES_URI_TRACING and POSTGRES_URI_SUPERTOKENS only
