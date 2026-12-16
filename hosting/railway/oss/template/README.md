@@ -76,7 +76,7 @@ hosting/railway/oss/template/apply.sh --env-name my-scratch-clone
 hosting/railway/oss/template/apply.sh --app-tag v0.109.0
 ```
 
-Auth: an **account** token in `RAILWAY_API_TOKEN` (auto-sourced from
+Auth: an **account** or **workspace** token in `RAILWAY_API_TOKEN` (auto-sourced from
 `~/.agenta-railway.env`; in CI, exported from `secrets.RAILWAY_TOKEN`). Never
 name the variable `RAILWAY_TOKEN` — the Railway CLI treats that name as
 project-scoped and account-level calls fail Unauthorized.

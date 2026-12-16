@@ -56,7 +56,7 @@
 #   RAILWAY_TEMPLATE_ENV      Template environment name (default pr-template).
 #   RAILWAY_TEMPLATE_PROJECT_ID / RAILWAY_TEMPLATE_ENV_ID
 #                             Skip name resolution entirely (saves reads).
-#   RAILWAY_API_TOKEN         Account token (auto-sourced from
+#   RAILWAY_API_TOKEN         Account or workspace token (auto-sourced from
 #                             ~/.agenta-railway.env locally; in CI exported
 #                             from secrets.RAILWAY_TOKEN — never named
 #                             RAILWAY_TOKEN, the CLI treats that name as
