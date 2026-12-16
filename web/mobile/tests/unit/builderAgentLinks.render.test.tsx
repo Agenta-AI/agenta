@@ -114,8 +114,8 @@ vi.mock("@/features/builder-page/BuilderTabContent", () => ({
         <div data-testid="tab-content">{`${tab.kind}:${tab.id}`}</div>
     ),
 }))
-vi.mock("@/features/builder-page/useBuilderTestSessions", () => ({
-    useBuilderTestSessions: () => ({
+vi.mock("@/features/chat/useChildSessions", () => ({
+    useChildSessions: () => ({
         byCallId: new Map(),
         claimNew: () => false,
         onMessagesChanged: () => undefined,

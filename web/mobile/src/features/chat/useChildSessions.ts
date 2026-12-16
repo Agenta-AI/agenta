@@ -7,57 +7,46 @@ import {
 } from "@agenta/entities/workflow"
 import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import type {UIMessage} from "ai"
-import {useAtomValue} from "jotai"
+import {atom, useAtomValue, type ExtractAtomValue} from "jotai"
 
 import {
-    matchTestSessions,
-    sameTestSessionFacts,
-    testSessionFacts,
-    type TestSession,
-    type TestSessionFacts,
-} from "./builderTestSessions"
+    matchChildSessions,
+    sameChildSessionFacts,
+    childSessionFacts,
+    type MatchedChildSession,
+    type ChildSessionFacts,
+} from "./childSessions"
 
-/** A chat starts few test sessions; this is far more than one chat holds. */
-const TEST_SESSIONS_LIMIT = 50
+/** A chat starts few sessions; this is far more than one chat holds. */
+const CHILD_SESSIONS_LIMIT = 50
 
-/**
- * The read cadence while a test session runs, or a `start_session` call waits for its result (up
- * to a minute): its session row exists from the start, so the card and the pane show it while
- * the builder waits, and the card turns to its end state soon after the session stops, also when
- * no chat event follows (a start that ended with the child still running).
- */
-export const TEST_SESSION_POLL_MS = 2_000
+/** The read cadence while a child runs or a start call waits on it, so the card turns soon after it stops. */
+export const CHILD_SESSION_POLL_MS = 2_000
 
-/** A matched test session with its agent, as the agent list names it. */
-export interface BuilderTestSession extends TestSession {
+type AgentRows = ExtractAtomValue<typeof agentWorkflowsListQueryStateAtom>["data"]
+const agentsAtom = atom<AgentRows | undefined>((get) => get(agentWorkflowsListQueryStateAtom).data)
+const noAgentsAtom = atom<AgentRows | undefined>(() => undefined)
+
+export type ChildSessionsLoadState = "loading" | "error" | "ready"
+
+/** A matched child session with its agent, as the agent list names it. */
+export interface ChildSession extends MatchedChildSession {
     /** Null when the agent list does not hold the agent the call names. */
     agent: {id: string; name: string} | null
 }
 
-/**
- * The test sessions of one builder chat (design D8): the sessions the chat started, read with
- * `/sessions/query` and `calling_session.ids = [chatId]` and polled while one runs, each matched
- * to its `start_session` call by the call id. `onMessagesChanged` takes the chat's messages.
- * `claimNew` answers true once per call that was not in the chat's first messages (history, as
- * builder saves are), so the pane follows each new test session once.
- */
-export const useBuilderTestSessions = ({
-    projectId,
-    chatId,
-}: {
-    projectId: string
-    chatId: string
-}) => {
+/** A chat's started sessions, matched to their calls; `claimNew` is true once per new call. */
+export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId: string}) => {
     const [held, setHeld] = useState<{
         chatId: string
-        facts: TestSessionFacts
+        facts: ChildSessionFacts
         history: Set<string>
     } | null>(null)
     const onMessagesChanged = useCallback(
         (messages: UIMessage[]) => {
             // No message yet (a new chat, or history still loading): nothing to read.
             if (!messages.length) return
-            const facts = testSessionFacts(messages)
+            const facts = childSessionFacts(messages)
             setHeld((current) => {
                 if (current?.chatId !== chatId)
                     return {
@@ -65,7 +54,7 @@ export const useBuilderTestSessions = ({
                         facts,
                         history: new Set(facts.calls.map((call) => call.toolCallId)),
                     }
-                return sameTestSessionFacts(current.facts, facts) ? current : {...current, facts}
+                return sameChildSessionFacts(current.facts, facts) ? current : {...current, facts}
             })
         },
         [chatId],
@@ -81,15 +70,15 @@ export const useBuilderTestSessions = ({
         // shows an ended session as running from an older read.
         // A waiting call that settles reads the list again too: its session may have come
         // after the last read, and the poll stops once no call waits.
-        queryKey: ["builder-test-sessions", projectId, chatId, callCount, pendingCount, updates],
+        queryKey: ["child-sessions", projectId, chatId, callCount, pendingCount, updates],
         queryFn: async ({signal}) => {
             const page = await querySessionsFlatPage({
                 projectId,
                 callingSessionIds: [chatId],
-                limit: TEST_SESSIONS_LIMIT,
+                limit: CHILD_SESSIONS_LIMIT,
                 abortSignal: signal,
             })
-            if (!page) throw new Error("The test sessions did not load")
+            if (!page) throw new Error("The child sessions did not load")
             return page.sessions
         },
         enabled: callCount > 0,
@@ -97,39 +86,40 @@ export const useBuilderTestSessions = ({
         // A failed read keeps polling, so the cards come back when the server does.
         refetchInterval: (query) =>
             waiting || query.state.data?.some((session) => session.flags?.is_running)
-                ? TEST_SESSION_POLL_MS
+                ? CHILD_SESSION_POLL_MS
                 : livenessRefetchInterval(query),
     })
 
-    const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data
+    // Only a chat that started a session reads the agent list.
+    const agents = useAtomValue(callCount ? agentsAtom : noAgentsAtom)
     const sessions = query.data
     const byCallId = useMemo(() => {
-        const matched = new Map<string, BuilderTestSession>()
+        const matched = new Map<string, ChildSession>()
         if (!current || !sessions) return matched
-        for (const [callId, test] of matchTestSessions(current.facts, sessions)) {
+        for (const [callId, child] of matchChildSessions(current.facts, sessions)) {
             // The session's own agent once it ran a turn, else the agent the call names.
-            const ran = test.session.references?.find((ref) => ref.key === "workflow")?.id
-            const ref = ran ?? test.agentRef
+            const ran = child.session.references?.find((ref) => ref.key === "workflow")?.id
+            const ref = ran ?? child.agentRef
             const row = ref
                 ? agents?.find((agent) => agent.id === ref || agent.slug === ref)
                 : undefined
             const id = row?.id ?? ran
             matched.set(callId, {
-                ...test,
+                ...child,
                 agent: id ? {id, name: row?.name || row?.slug || ""} : null,
             })
         }
         return matched
     }, [agents, current, sessions])
 
-    // The builder's new agent is not in the agent list until it loads again: load it once
+    // A new agent is not in the agent list until it loads again: load it once
     // per agent it does not name, so the card shows the agent's name and can open it.
     const reloadedFor = useRef(new Set<string>())
     useEffect(() => {
         if (!agents) return
-        for (const test of byCallId.values()) {
-            const ref = test.agent?.id ?? test.agentRef
-            if (!ref || reloadedFor.current.has(ref) || test.agent?.name) continue
+        for (const child of byCallId.values()) {
+            const ref = child.agent?.id ?? child.agentRef
+            if (!ref || reloadedFor.current.has(ref) || child.agent?.name) continue
             reloadedFor.current.add(ref)
             void invalidateWorkflowsListCache()
             return
@@ -150,6 +140,8 @@ export const useBuilderTestSessions = ({
         },
         [history],
     )
-    return {onMessagesChanged, byCallId, claimNew}
+    // The first read is what the cards wait on; a later failed read keeps the last sessions.
+    const loadState: ChildSessionsLoadState =
+        !callCount || query.data ? "ready" : query.isError ? "error" : "loading"
+    return {onMessagesChanged, byCallId, claimNew, loadState}
 }
-export type BuilderTestSessions = ReturnType<typeof useBuilderTestSessions>
