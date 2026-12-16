@@ -17,7 +17,7 @@ The multi-organization release flips OSS from invite-only to open signup. If you
 
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
-From the next release, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
+From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
 
 - **Docker Compose:** `docker compose up` stops with `required variable SUPERTOKENS_API_KEY is missing a value` and changes nothing. Other `docker compose` commands for the file, such as `down`, stop with the same message. Add `SUPERTOKENS_API_KEY` with the output of `openssl rand -hex 32` to your env file and run the `up` command again. Compose recreates the core and the containers that call it with the key.
 - **Helm:** `helm upgrade` stops before it changes anything, with `required secret(s) missing or still set to the placeholder "replace-me": supertokens.apiKey`. Set `supertokens.apiKey` to the output of `openssl rand -hex 32` and run `helm upgrade` again. The core and the pods that call it restart.
