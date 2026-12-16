@@ -132,7 +132,7 @@ Other knobs:
 
 - `RAILWAY_PREVIEW_ENV_NAME` — override the per-PR environment name (test
   cycles use `pr-clone-*` names).
-- Auth is an **account** token exported as `RAILWAY_API_TOKEN` (never
+- Auth is an **account** or **workspace** token exported as `RAILWAY_API_TOKEN` (never
   `RAILWAY_TOKEN` — the Railway CLI treats that name as project-scoped).
 
 ### Evidence
