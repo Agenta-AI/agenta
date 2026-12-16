@@ -363,7 +363,7 @@ async def create_accounts(
             try:
                 if not create_personal_organization:
                     log.info(
-                        "[scopes] Sign-ups are paused, skipping org creation for user [%s]",
+                        "[scopes] Personal organization not created for user [%s]",
                         user.id,
                     )
                 elif can_create_organization(email):

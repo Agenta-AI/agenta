@@ -12,6 +12,7 @@ import ThirdParty from "supertokens-web-js/recipe/thirdparty"
 import {AUTH_FAILURE_COPY, classifyAuthFailure, type AuthFailure} from "./authError"
 import {describeCreateCode, describeResendCode} from "./otpMachine"
 import {authApiUrl, authEnv} from "./runtime"
+import {SIGNUPS_PAUSED_MESSAGE} from "./signupsPaused"
 import {readAuthRejection} from "./turnstile"
 
 /**
@@ -286,7 +287,10 @@ export async function signInDetailed(
             }
         return {
             kind: "not-allowed",
-            message: "You need to be invited by the organization owner to gain access.",
+            message:
+                response.reason === SIGNUPS_PAUSED_MESSAGE
+                    ? response.reason
+                    : "You need to be invited by the organization owner to gain access.",
         }
     } catch (error) {
         const rejection = await readAuthRejection(error)
@@ -359,6 +363,7 @@ export type OtpDetailedOutcome =
     | {kind: "incorrect"; attemptsLeft: number}
     | {kind: "expired"}
     | {kind: "failed"; failure: AuthFailure}
+    | {kind: "not-allowed"; message: string}
     | {kind: "restart"}
 
 export async function submitEmailCodeDetailed(code: string): Promise<OtpDetailedOutcome> {
@@ -380,6 +385,11 @@ export async function submitEmailCodeDetailed(code: string): Promise<OtpDetailed
                     response.maximumCodeInputAttempts - response.failedCodeInputAttemptCount,
             }
         if (response.status === "EXPIRED_USER_INPUT_CODE_ERROR") return {kind: "expired"}
+        if (
+            response.status === "SIGN_IN_UP_NOT_ALLOWED" &&
+            response.reason === SIGNUPS_PAUSED_MESSAGE
+        )
+            return {kind: "not-allowed", message: response.reason}
         return {kind: "restart"}
     } catch (error) {
         // Offline, rate-limited or a server error says nothing about the code, so the attempt stays open.
