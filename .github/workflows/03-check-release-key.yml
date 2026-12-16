@@ -3,19 +3,13 @@ name: "03 - check release key"
 # A one-time check of the "Agenta Release" App key. Start it by hand from main.
 # The job waits for the approval of release-publish, like the publish job of
 # workflow 02, and then sends the repository_dispatch events build-images and
-# deploy-preview to Agenta-AI/agenta_cloud with a token of that App.
+# deploy-preview to Agenta-AI/agenta_cloud with a token of that App. The
+# expected result is recorded with the agenta_cloud workflows. The payloads ask
+# for no image build and for no image change.
 #
-# Workflows 19 and 29 of agenta_cloud must refuse these events from this App.
-# Each run that this job starts there must stop at its first step. Read the
-# result in those runs. This run only shows that GitHub accepted the two
-# events. The payloads ask for no image build (packages none) and for no image
-# change on the testing stage (every image skip).
-#
-# Start it only after the agenta_cloud change that adds the sender check to
-# workflows 19 and 29 is merged. Remove this workflow after the check,
-# together with ReleaseKeyCheckTest in .github/scripts/release/
-# test_workflow_contracts.py, its line in PINNED_WORKFLOWS of
-# test_find_release.py, and its path in workflow 23.
+# Remove this workflow after the check, together with ReleaseKeyCheckTest in
+# .github/scripts/release/test_workflow_contracts.py, its line in
+# PINNED_WORKFLOWS of test_find_release.py, and its path in workflow 23.
 
 on:
   workflow_dispatch:
@@ -56,4 +50,4 @@ jobs:
             -f 'client_payload[services]=skip' -f 'client_payload[runner]=skip' \
             -f 'client_payload[web-mobile]=skip' \
             -f "client_payload[request]=release-key-check-$GITHUB_RUN_ID"
-          echo "- Sent build-images and deploy-preview to Agenta-AI/agenta_cloud with the release App token (run $GITHUB_RUN_ID). Both runs there must stop at their first step." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Sent build-images and deploy-preview to Agenta-AI/agenta_cloud (run $GITHUB_RUN_ID)." >> "$GITHUB_STEP_SUMMARY"

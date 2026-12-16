@@ -96,6 +96,11 @@ class TokenRightsTest(unittest.TestCase):
             },
         )
 
+    def test_wrapper_scripts_get_no_cache(self):
+        tags = load("42-railway-build.yml")["jobs"]["wrapper-tags"]
+        self.assertEqual(tags["cache-mode"], "none")
+        self.assertEqual(tags["permissions"], {"contents": "read"})
+
     def test_wrapper_build_gets_no_secret(self):
         build = step(
             load("42-railway-build.yml")["jobs"]["wrapper-images"],
