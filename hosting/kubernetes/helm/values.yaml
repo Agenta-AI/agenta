@@ -619,11 +619,15 @@ redisDurable:
 # The bundled database's own Secret (<release>-pgauth) holds the same
 # POSTGRES_PASSWORD, so a read of it counts as a read of that key.
 #
-# Whatever enforce says, the render fails when a list leaves out a key its
-# workload cannot start without: the runner token (AGENTA_RUNNER_TOKEN, or the
-# key agentRunner.auth.tokenSecretRef names in the platform Secret) on the
-# agentRunner, api and services lists, and POSTGRES_PASSWORD on the
-# supertokens list.
+# Whatever enforce says, the render fails when a list leaves out a required
+# key:
+#   - the runner token (AGENTA_RUNNER_TOKEN, or the key
+#     agentRunner.auth.tokenSecretRef names in the platform Secret) on the
+#     agentRunner list when the runner is on, and on the api and services
+#     lists when a runner is set (here or with agentRunner.externalUrl);
+#   - POSTGRES_PASSWORD on the supertokens list;
+#   - CLOUDFLARE_TURNSTILE_SECRET_KEY on the api list when
+#     cloudflare.turnstile sets both keys.
 # To give a workload one more key, add it to the list here, in your own
 # values file. A list you set replaces the default list as a whole, so copy
 # the default and add to it.

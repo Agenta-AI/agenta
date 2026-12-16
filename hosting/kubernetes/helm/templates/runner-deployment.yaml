@@ -4,17 +4,25 @@
 {{- $daytona := default dict $providers.daytona -}}
 {{- $auth := default dict $runner.auth -}}
 {{- /* The runner settings that read a Secret. The Daytona key must be on the runner's
-       list. The runner token is read by the runner, the api and services, and none of them
-       works without it, so each of their lists must have its key. */ -}}
+       list. The runner token is read by the runner, and by the api and services whenever
+       they call a runner (this chart's or agentRunner.externalUrl). None of them works
+       without it, so each of their lists must have its key. */ -}}
 {{- $runnerEnabled := eq (include "agenta.agentRunner.enabled" .) "true" -}}
 {{- if $runnerEnabled -}}
-{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "components" (list "agentRunner")) -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "component" "agentRunner") -}}
+{{- end -}}
+{{- if include "agenta.agentRunner.url" . -}}
 {{- $tokenKey := "AGENTA_RUNNER_TOKEN" -}}
+{{- $reason := "the runner and the services that call it do not work without the runner token" -}}
 {{- if $auth.tokenSecretRef -}}
-{{- $tokenKey = include "agenta.secretAccess.refKey" (dict "ref" $auth.tokenSecretRef "secrets" (include "agenta.secretAccess.secrets" . | fromJson)) -}}
+{{- $tokenKey = include "agenta.secretAccess.refKey" (dict "ref" $auth.tokenSecretRef "secretNames" (include "agenta.secretAccess.secretNames" . | fromJson)) -}}
+{{- $reason = "agentRunner.auth.tokenSecretRef names it as the runner token, which the runner and the services that call it need" -}}
 {{- end -}}
 {{- if $tokenKey -}}
-{{- $tokenReaders := list "agentRunner" -}}
+{{- $tokenReaders := list -}}
+{{- if $runnerEnabled -}}
+{{- $tokenReaders = append $tokenReaders "agentRunner" -}}
+{{- end -}}
 {{- if eq (include "agenta.api.enabled" .) "true" -}}
 {{- $tokenReaders = append $tokenReaders "api" -}}
 {{- end -}}
@@ -22,7 +30,7 @@
 {{- $tokenReaders = append $tokenReaders "services" -}}
 {{- end -}}
 {{- range $component := $tokenReaders -}}
-{{- include "agenta.secretAccess.require" (dict "ctx" $ "component" $component "key" $tokenKey) -}}
+{{- include "agenta.secretAccess.require" (dict "ctx" $ "component" $component "key" $tokenKey "reason" $reason) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

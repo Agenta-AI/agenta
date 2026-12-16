@@ -432,7 +432,7 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
    through agenta.secretAccess.filter.
    ================================================================ */}}
 {{- define "agenta.supertokens.secretEnv" -}}
-{{- include "agenta.secretAccess.require" (dict "ctx" . "component" "supertokens" "key" "POSTGRES_PASSWORD") -}}
+{{- include "agenta.secretAccess.require" (dict "ctx" . "component" "supertokens" "key" "POSTGRES_PASSWORD" "reason" "the SuperTokens core needs its database") -}}
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef:
@@ -1932,8 +1932,8 @@ failureThreshold: 3
      of the form ...SecretRef points at a platform Secret key that is not on
      the list of a workload that reads it.
    * agenta.secretAccess.require fails the render when a list leaves out a
-     key its workload cannot start without (the runner token, the SuperTokens
-     database password).
+     required key: the runner token, the SuperTokens database password, and
+     the Turnstile secret of the api when Turnstile is set.
 
    The bundled database's own Secret (agenta.pgauthSecretName) holds the
    same POSTGRES_PASSWORD, so every helper treats a read of it as a read of
@@ -1956,15 +1956,15 @@ failureThreshold: 3
 {{- $secrets := default dict $values.secrets -}}
 {{- $chartKeys := include "agenta.secretAccess.chartKeys" . | fromJson -}}
 {{- $reserved := dict
-  "secrets.oauth" (concat $chartKeys.platform $chartKeys.providers)
-  "secrets.llmProviders" (concat $chartKeys.platform $chartKeys.identity)
+  "secrets.oauth" (concat $chartKeys.core $chartKeys.providers)
+  "secrets.llmProviders" (concat $chartKeys.core $chartKeys.identity)
 -}}
 {{- range $name := (default list (index $lists .component)) -}}
 {{- /* The legacy flat maps secrets.oauth and secrets.llmProviders have operator-chosen
        key names, so a list names the map and gets its keys. A map key named like a key
        the chart writes for another purpose does not count: secrets.oauth never stands
-       for a platform or model provider key, secrets.llmProviders never for a platform
-       or sign-in key. */ -}}
+       for a core or model provider key, secrets.llmProviders never for a core or
+       sign-in key (agenta.secretAccess.chartKeys). */ -}}
 {{- if hasKey $reserved $name -}}
 {{- range $key := keys (default dict (index $secrets (trimPrefix "secrets." $name))) -}}
 {{- if not (has $key (get $reserved $name)) -}}
@@ -1979,17 +1979,19 @@ failureThreshold: 3
 {{- end }}
 
 {{- /* The keys the chart itself writes to the platform Secret (templates/secrets.yaml),
-       by purpose. tests/test_secret_lists.py checks that this covers every key the chart
-       writes. */ -}}
+       by purpose: core (the platform's own credentials and service keys), providers
+       (model provider keys of llm.*) and identity (sign-in provider settings of
+       identity.*). tests/test_secret_lists.py probes every key secrets.yaml writes. */ -}}
 {{- define "agenta.secretAccess.chartKeys" -}}
 {{- dict
-  "platform" (list
+  "core" (list
     "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
     "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY" "SENDGRID_API_KEY" "SMTP_PASSWORD" "LOOPS_API_KEY"
-    "COMPOSIO_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "DAYTONA_API_KEY")
+    "COMPOSIO_API_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "DAYTONA_API_KEY"
+    "REDIS_DURABLE_CA_CERT")
   "providers" (list
     "ALEPHALPHA_API_KEY" "ANTHROPIC_API_KEY" "ANYSCALE_API_KEY" "COHERE_API_KEY"
     "DEEPINFRA_API_KEY" "GEMINI_API_KEY" "GROQ_API_KEY" "MINIMAX_API_KEY" "MISTRAL_API_KEY"
@@ -2025,30 +2027,30 @@ failureThreshold: 3
 
 {{- /* The two Secrets the lists cover: the platform Secret, and the bundled database's own
        Secret (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password. */ -}}
-{{- define "agenta.secretAccess.secrets" -}}
+{{- define "agenta.secretAccess.secretNames" -}}
 {{- $platform := include "agenta.secretName" . | toString -}}
 {{- $pgauth := include "agenta.pgauthSecretName" . | toString -}}
 {{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) | toJson -}}
 {{- end }}
 
 {{- /* The platform key a Secret reference reads, or "" when the reference is to another
-       Secret. Input: ref (name and key) and secrets (from agenta.secretAccess.secrets). */ -}}
+       Secret. Input: ref (name and key) and secretNames (from agenta.secretAccess.secretNames). */ -}}
 {{- define "agenta.secretAccess.refKey" -}}
 {{- $refName := toString (default "" (get (default dict .ref) "name")) -}}
-{{- if and $refName (eq $refName .secrets.platform) -}}
+{{- if and $refName (eq $refName .secretNames.platform) -}}
 {{- toString (get .ref "key") -}}
-{{- else if and $refName (eq $refName .secrets.pgauth) -}}
+{{- else if and $refName (eq $refName .secretNames.pgauth) -}}
 POSTGRES_PASSWORD
 {{- end -}}
 {{- end }}
 
 {{- define "agenta.secretAccess.filter" -}}
-{{- $secrets := include "agenta.secretAccess.secrets" .ctx | fromJson -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- $kept := list -}}
 {{- range $entry := (default list (.env | fromYamlArray)) -}}
-{{- $key := include "agenta.secretAccess.refKey" (dict "ref" (dig "valueFrom" "secretKeyRef" dict $entry) "secrets" $secrets) -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" (dig "valueFrom" "secretKeyRef" dict $entry) "secretNames" $secretNames) -}}
 {{- $name := toString (default "" $entry.name) -}}
 {{- if and $key (not (has $key $allowed)) -}}
 {{- /* dropped: platform key not on this workload's list */ -}}
@@ -2067,14 +2069,14 @@ POSTGRES_PASSWORD
 {{- $values := include "agenta.values" .ctx | fromYaml -}}
 {{- $access := default dict $values.secretAccess -}}
 {{- if ne (toString $access.enforce) "false" -}}
-{{- $secrets := include "agenta.secretAccess.secrets" .ctx | fromJson -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- $names := keys (default dict (get (default dict (index $values .section)) "env")) -}}
 {{- range $entry := (default list .extraEnv) -}}
 {{- if kindIs "map" $entry -}}
 {{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
-{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secrets" $secrets) -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secretNames" $secretNames) -}}
 {{- if and $key (not (has $key $allowed)) -}}
 {{- fail (printf "%s.extraEnv reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." $.section (toString $ref.key) (toString $ref.name) $.component $key) -}}
 {{- end -}}
@@ -2090,10 +2092,10 @@ POSTGRES_PASSWORD
 {{- range $entry := (default list .envFrom) -}}
 {{- if kindIs "map" $entry -}}
 {{- $refName := toString (default "" (get (default dict $entry.secretRef) "name")) -}}
-{{- if and $refName (eq $refName $secrets.platform) -}}
+{{- if and $refName (eq $refName $secretNames.platform) -}}
 {{- fail (printf "%s.envFrom pulls the whole platform Secret %s. Read single keys with %s.extraEnv and list them in secretAccess.keys.%s." $.section $refName $.section $.component) -}}
 {{- end -}}
-{{- if and $refName (eq $refName $secrets.pgauth) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
+{{- if and $refName (eq $refName $secretNames.pgauth) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
 {{- fail (printf "%s.envFrom pulls the Secret %s, which holds POSTGRES_PASSWORD, but secretAccess.keys.%s does not list POSTGRES_PASSWORD." $.section $refName $.component) -}}
 {{- end -}}
 {{- end -}}
@@ -2102,30 +2104,29 @@ POSTGRES_PASSWORD
 {{- end }}
 
 {{- /* Input: ctx, setting (the values path, for the message), ref (a dict with name and
-       key, or empty) and components (the workloads whose containers read it). */ -}}
+       key, or empty) and component (the workload whose container reads it). */ -}}
 {{- define "agenta.secretAccess.validateRef" -}}
 {{- $values := include "agenta.values" .ctx | fromYaml -}}
 {{- $access := default dict $values.secretAccess -}}
 {{- $ref := default dict .ref -}}
 {{- if and $ref (ne (toString $access.enforce) "false") -}}
-{{- $secrets := include "agenta.secretAccess.secrets" .ctx | fromJson -}}
-{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secrets" $secrets) -}}
+{{- $secretNames := include "agenta.secretAccess.secretNames" .ctx | fromJson -}}
+{{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secretNames" $secretNames) -}}
 {{- if $key -}}
-{{- range $component := .components -}}
-{{- $allowed := include "agenta.secretAccess.list" (dict "ctx" $.ctx "component" $component) | fromJsonArray -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- if not (has $key $allowed) -}}
-{{- fail (printf "%s reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." $.setting (toString $ref.key) (toString $ref.name) $component $key) -}}
-{{- end -}}
+{{- fail (printf "%s reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." .setting (toString $ref.key) (toString $ref.name) .component $key) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
 
-{{- /* A key a workload cannot start without. Fails the render, whatever
-       secretAccess.enforce says, when the list leaves it out. Input: ctx, component, key. */ -}}
+{{- /* A required key: one a workload does not work without, or whose absence turns a
+       check off. Fails the render, whatever secretAccess.enforce says, when the list
+       leaves it out. Input: ctx, component, key, reason (for the message). */ -}}
 {{- define "agenta.secretAccess.require" -}}
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
 {{- if not (has .key $allowed) -}}
-{{- fail (printf "secretAccess.keys.%s must list %s: the workload does not work without it." .component .key) -}}
+{{- fail (printf "secretAccess.keys.%s must list %s: %s." .component .key .reason) -}}
 {{- end -}}
 {{- end }}

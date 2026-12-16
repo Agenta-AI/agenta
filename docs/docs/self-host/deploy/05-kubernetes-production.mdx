@@ -354,10 +354,13 @@ The render fails when a workload would read a platform Secret key that is not on
   `secretAccess.keys.agentRunner`.
 
 The render also fails when a list leaves out a key its workload cannot start without, whatever
-`secretAccess.enforce` says. When the runner is on, the runner, the API and services need the runner
-token:
-`AGENTA_RUNNER_TOKEN`, or the key that `agentRunner.auth.tokenSecretRef` names in the platform
-Secret. The SuperTokens core needs `POSTGRES_PASSWORD`.
+`secretAccess.enforce` says:
+
+- The runner token, on the lists of the runner (when it is on), the API and services (when a runner
+  is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
+  the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
+- `POSTGRES_PASSWORD`, on the SuperTokens list.
+- `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile` sets both keys.
 
 The error names the setting, the key and the list. To give the workload the key, add it to the
 workload's list. A list you set replaces the default list, so copy the default list from

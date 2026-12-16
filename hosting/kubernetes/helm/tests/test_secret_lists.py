@@ -26,7 +26,10 @@ Requires the `helm` binary on PATH.
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -208,6 +211,19 @@ NARROWED_OUT = [
     },
 ]
 
+# Names the legacy maps may stand for.
+IDENTITY_KEY = re.compile(
+    r"^(APPLE|AZURE_AD|BITBUCKET|BOXY_SAML|DISCORD|FACEBOOK|GITHUB|GITLAB|GOOGLE"
+    r"|GOOGLE_WORKSPACES|LINKEDIN|OKTA|TWITTER)_"
+)
+PROVIDER_KEYS = {
+    f"{p}_API_KEY"
+    for p in (
+        "ALEPHALPHA ANTHROPIC ANYSCALE COHERE DEEPINFRA GEMINI GROQ MINIMAX MISTRAL OPENAI"
+        " OPENROUTER PERPLEXITYAI TOGETHERAI XAI"
+    ).split()
+}
+
 REQUIRED_KEYS = {
     "agentRunner": "AGENTA_RUNNER_TOKEN",
     "api": "AGENTA_RUNNER_TOKEN",
@@ -226,6 +242,35 @@ def effective_lists() -> dict[str, list[str]]:
     )
     lists.update(test_lists or {})
     return {name: list(keys) for name, keys in lists.items()}
+
+
+def render_notes(extra_args: list[str]) -> str:
+    """Render templates/NOTES.txt without a cluster.
+
+    helm template skips NOTES.txt and helm install --dry-run asks a cluster for its
+    version, so render a copy of the chart where NOTES.txt is a named template that a
+    probe manifest includes.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        chart = Path(tmp) / "chart"
+        shutil.copytree(CHART_DIR, chart, ignore=shutil.ignore_patterns("tests"))
+        notes = chart / "templates" / "NOTES.txt"
+        (chart / "templates" / "_notes_probe.tpl").write_text(
+            '{{- define "notesProbe" -}}\n' + notes.read_text() + "\n{{- end }}\n"
+        )
+        notes.unlink()
+        (chart / "templates" / "notes-probe.yaml").write_text(
+            'notes: {{ include "notesProbe" . | toJson }}\n'
+        )
+        result = subprocess.run(
+            ["helm", "template", "secret-lists-test", str(chart), "-f", str(VALUES)]
+            + [*extra_args, "--show-only", "templates/notes-probe.yaml"],
+            capture_output=True,
+            text=True,
+        )
+    if result.returncode != 0:
+        return ""
+    return (yaml.safe_load(result.stdout) or {}).get("notes", "")
 
 
 def helm_template(extra_args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -475,6 +520,22 @@ def collect_failures() -> list[str]:
             f"secretAccess.keys.{name} must list {key}",
             f"{name} without {key}",
         )
+    # Callers of a runner outside this chart need the token too.
+    failures += render_must_fail(
+        without("services", "AGENTA_RUNNER_TOKEN")
+        + ["--set", "agentRunner.enabled=false"]
+        + ["--set", "agentRunner.externalUrl=http://runner.example.com"]
+        + ["--set", "secretAccess.enforce=false"],
+        "secretAccess.keys.services must list AGENTA_RUNNER_TOKEN",
+        "external runner, services without the token",
+    )
+    # With Turnstile set, the api list must keep the Turnstile secret.
+    failures += render_must_fail(
+        without("api", "CLOUDFLARE_TURNSTILE_SECRET_KEY")
+        + ["--set", "secretAccess.enforce=false"],
+        "secretAccess.keys.api must list CLOUDFLARE_TURNSTILE_SECRET_KEY",
+        "api without the Turnstile secret",
+    )
 
     # Each workload calls the check: an extraEnv read of an unlisted key fails for each one.
     for name in WORKLOADS:
@@ -548,25 +609,38 @@ def collect_failures() -> list[str]:
                 failures.append("enforce=false: the runner reads the database Secret")
 
     # A legacy map entry named like a key the chart writes for another purpose does not widen
-    # a list. Probe with every key the chart writes, except the sign-in keys that
-    # secrets.oauth may legitimately hold: the web list must not change.
-    base_docs = render()
-    written = set()
-    for doc in base_docs:
-        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (
-            doc.get("stringData") or {}
-        ):
-            written = set(doc["stringData"])
-    probe = sorted(
-        k for k in written - LEGACY_OAUTH - {"GROQ_API_KEY"} if "_OAUTH_" not in k
+    # a list. Probe with every key name templates/secrets.yaml writes.
+    written = set(
+        re.findall(
+            r"^\s+([A-Z][A-Z0-9_]+):",
+            (CHART_DIR / "templates" / "secrets.yaml").read_text(),
+            re.M,
+        )
     )
-    reserved = [
-        "--set-json",
-        "secrets.oauth=" + json.dumps({k: "placeholder" for k in probe}),
-    ]
-    web_keys = keys_per_workload(render(reserved)).get("web-mobile", set())
+    probe = json.dumps({k: "placeholder" for k in sorted(written)})
+    # secrets.oauth may stand for sign-in keys only: the web list gains nothing else.
+    web_keys = keys_per_workload(render(["--set-json", "secrets.oauth=" + probe])).get(
+        "web-mobile", set()
+    )
     for key in sorted(web_keys - EXPECTED["web-mobile"]):
-        failures.append(f"a secrets.oauth entry named {key} widened the web list")
+        if not IDENTITY_KEY.match(key):
+            failures.append(f"a secrets.oauth entry named {key} widened the web list")
+    # secrets.llmProviders may stand for model provider keys only: a services list that holds
+    # only the map (and the required runner token) gains nothing else.
+    llm_only = [
+        "--set-json",
+        "secrets.llmProviders=" + probe,
+        "--set-json",
+        'secretAccess.keys.services=["AGENTA_RUNNER_TOKEN", "secrets.llmProviders"]',
+    ]
+    services_keys = keys_per_workload(render(llm_only)).get("services", set())
+    for key in sorted(services_keys - {"AGENTA_RUNNER_TOKEN"} - PROVIDER_KEYS):
+        failures.append(
+            f"a secrets.llmProviders entry named {key} widened the services list"
+        )
+    if not services_keys & PROVIDER_KEYS:
+        failures.append("secrets.llmProviders no longer stands for model provider keys")
+
     failures += render_must_fail(
         ["--set", "secrets.oauth.AGENTA_RUNNER_TOKEN=placeholder"]
         + [
@@ -614,13 +688,7 @@ def collect_failures() -> list[str]:
                     f"enforce=false: {component} does not get exactly its list"
                 )
 
-        notes = subprocess.run(
-            ["helm", "install", "--dry-run=client", "secret-lists-test", str(CHART_DIR)]
-            + ["-f", str(VALUES), *relaxed],
-            capture_output=True,
-            text=True,
-        )
-        if "WARNING: secretAccess.enforce is false" not in notes.stdout:
+        if "WARNING: secretAccess.enforce is false" not in render_notes(relaxed):
             failures.append("enforce=false: the install notes do not warn")
 
     # A workload without a list fails the render, so a new workload cannot skip the rule.
