@@ -129,6 +129,7 @@ vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     }
 })
 
+import {WithQueryClient} from "../support/queryClient"
 import {
     BUILDER_LAYOUT_KEY,
     DEFAULT_BUILDER_PANE_LAYOUT,
@@ -182,14 +183,16 @@ const renderPage = async ({
     if (tabs) window.localStorage.setItem(builderTabsStorageKey(chatId()), JSON.stringify(tabs))
     await act(async () => {
         render(
-            <Provider store={store}>
-                <BuilderPage
-                    workspaceId={WS}
-                    projectId={PROJECT}
-                    routeChatId={chatId()}
-                    tab={undefined}
-                />
-            </Provider>,
+            <WithQueryClient>
+                <Provider store={store}>
+                    <BuilderPage
+                        workspaceId={WS}
+                        projectId={PROJECT}
+                        routeChatId={chatId()}
+                        tab={undefined}
+                    />
+                </Provider>
+            </WithQueryClient>,
         )
     })
 }

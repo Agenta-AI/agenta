@@ -32,6 +32,12 @@ import {
 } from "streamdown"
 
 import {toMentionLinks} from "../assets/userMentions"
+import {
+    MENTION_TAG,
+    MentionElement,
+    rehypeResultMentions,
+    useResultMentions,
+} from "../transcript/changes/resultMentions"
 
 import {
     ChatAnchor,
@@ -46,12 +52,6 @@ import {
 } from "./chatMarkdownPlugins"
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
-import {
-    MENTION_TAG,
-    MentionElement,
-    rehypeResultMentions,
-    useResultMentions,
-} from "./resultMentions"
 
 export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 

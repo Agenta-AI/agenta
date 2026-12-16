@@ -30,11 +30,18 @@ export type ActivityStep =
           durationMs?: number
       }
 
+export interface TurnMessage {
+    /** The position in `items`, so a caller can key it the way it keys the others. */
+    index: number
+    part: TextUIPart
+    /** A thought had more work after it; it shows muted and leaves the chat once the run is over. */
+    role: "thought" | "answer"
+}
+
 export interface ActivitySplit {
     steps: ActivityStep[]
-    /** The agent's messages to the reader, in the order it wrote them, each with its position in
-     *  `items` so a caller can key it the way it keys the others. */
-    messages: {index: number; part: TextUIPart}[]
+    /** The agent's messages to the reader, in the order it wrote them. */
+    messages: TurnMessage[]
 }
 
 /** A call that ran and failed. Hidden from the fold by product rule; it stays in the parts. */
@@ -123,11 +130,13 @@ const isMessage = (item: RenderItem): item is RenderItem & {kind: "part"; part: 
 export interface SplitTurnActivityOptions {
     /** The run is over: messages written between steps fold in as thoughts. */
     settled?: boolean
+    /** The run stopped or failed: with no answer, its thoughts stay in the chat. */
+    cutShort?: boolean
 }
 
 export const splitTurnActivity = (
     items: RenderItem[],
-    {settled = false}: SplitTurnActivityOptions = {},
+    {settled = false, cutShort = false}: SplitTurnActivityOptions = {},
 ): ActivitySplit => {
     // Read from the turn's own items: a notice can sit in a different message of the same run, so
     // the call it explains is not always beside it by the time the run is merged.
@@ -196,7 +205,10 @@ export const splitTurnActivity = (
     })
     // Once the run is over the reader keeps the messages after the last step, or the last one.
     const trailing = written.filter((message) => message.work === work)
-    const kept = new Set(!settled ? written : trailing.length ? trailing : written.slice(-1))
+    const keepsThoughts = settled && cutShort && !trailing.length
+    const kept = new Set(
+        !settled || keepsThoughts ? written : trailing.length ? trailing : written.slice(-1),
+    )
     // Back to front, so each insert leaves the earlier `at` positions valid.
     for (let i = written.length - 1; i >= 0; i--) {
         const message = written[i]
@@ -210,16 +222,22 @@ export const splitTurnActivity = (
     }
     const messages = written
         .filter((message) => kept.has(message))
-        .map(({index, part}) => ({index, part}))
+        .map(
+            ({index, part, work: at}): TurnMessage => ({
+                index,
+                part,
+                role: at < work && (!settled || keepsThoughts) ? "thought" : "answer",
+            }),
+        )
     return {steps, messages}
 }
 
 /** Files the whole fold wrote, for the collapsed line's outcome. */
-export const activityFiles = (steps: ActivityStep[]): FileActivity[] =>
+export const activityFiles = (steps: readonly ActivityStep[]): FileActivity[] =>
     dedupeByPath(steps.flatMap((step) => (step.kind === "tool" ? step.files : [])))
 
 /** The step still in flight, if any; a client step is the reader's move and never counts. */
-export const currentStep = (steps: ActivityStep[]): ActivityStep | null => {
+export const currentStep = (steps: readonly ActivityStep[]): ActivityStep | null => {
     for (let i = steps.length - 1; i >= 0; i--) {
         const step = steps[i]
         if (step.kind === "client") continue
@@ -231,7 +249,7 @@ export const currentStep = (steps: ActivityStep[]): ActivityStep | null => {
 
 /** Whether any step is still in flight. A gate awaiting the user counts: the run is not done.
  * An answered gate does not: the resumed run streams, and its result can land on a sibling call. */
-export const hasLiveStep = (steps: ActivityStep[]): boolean =>
+export const hasLiveStep = (steps: readonly ActivityStep[]): boolean =>
     steps.some((step) =>
         step.kind === "client"
             ? false

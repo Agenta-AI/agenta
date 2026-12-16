@@ -30,9 +30,11 @@ const noAgentsAtom = atom<AgentRows | undefined>(() => undefined)
 export type ChildSessionsLoadState = "loading" | "error" | "ready"
 
 /** A matched child session with its agent, as the agent list names it. */
-export interface ChildSession extends MatchedChildSession {
+export interface StartedSession extends MatchedChildSession {
     /** Null when the agent list does not hold the agent the call names. */
     agent: {id: string; name: string} | null
+    /** The loaded agent list does not hold its agent: the reader may not open it. */
+    hidden: boolean
 }
 
 /** A chat's started sessions, matched to their calls; `claimNew` is true once per new call. */
@@ -93,8 +95,10 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
     // Only a chat that started a session reads the agent list.
     const agents = useAtomValue(callCount ? agentsAtom : noAgentsAtom)
     const sessions = query.data
+    // Agents the list still does not hold after it was read again for them.
+    const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(new Set())
     const byCallId = useMemo(() => {
-        const matched = new Map<string, ChildSession>()
+        const matched = new Map<string, StartedSession>()
         if (!current || !sessions) return matched
         for (const [callId, child] of matchChildSessions(current.facts, sessions)) {
             // The session's own agent once it ran a turn, else the agent the call names.
@@ -104,13 +108,15 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
                 ? agents?.find((agent) => agent.id === ref || agent.slug === ref)
                 : undefined
             const id = row?.id ?? ran
+            const hidden = Boolean(ref && !row && lookedUp.has(ref))
             matched.set(callId, {
                 ...child,
-                agent: id ? {id, name: row?.name || row?.slug || ""} : null,
+                agent: id && !hidden ? {id, name: row?.name || row?.slug || ""} : null,
+                hidden,
             })
         }
         return matched
-    }, [agents, current, sessions])
+    }, [agents, current, sessions, lookedUp])
 
     // A new agent is not in the agent list until it loads again: load it once
     // per agent it does not name, so the card shows the agent's name and can open it.
@@ -119,9 +125,11 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
         if (!agents) return
         for (const child of byCallId.values()) {
             const ref = child.agent?.id ?? child.agentRef
-            if (!ref || reloadedFor.current.has(ref) || child.agent?.name) continue
+            if (!ref || child.hidden || child.agent?.name || reloadedFor.current.has(ref)) continue
             reloadedFor.current.add(ref)
-            void invalidateWorkflowsListCache()
+            void Promise.resolve(invalidateWorkflowsListCache()).then(() =>
+                setLookedUp((seen) => new Set(seen).add(ref)),
+            )
             return
         }
     }, [agents, byCallId])
@@ -143,5 +151,7 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
     // The first read is what the cards wait on; a later failed read keeps the last sessions.
     const loadState: ChildSessionsLoadState =
         !callCount || query.data ? "ready" : query.isError ? "error" : "loading"
-    return {onMessagesChanged, byCallId, claimNew, loadState}
+    // To the minute: the rows tell minutes, and a read every two seconds must not redraw them.
+    const readAt = Math.floor(query.dataUpdatedAt / 60_000) * 60_000
+    return {onMessagesChanged, byCallId, claimNew, loadState, readAt}
 }

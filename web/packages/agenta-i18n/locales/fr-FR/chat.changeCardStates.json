@@ -1,5 +1,4 @@
 {
-    "answerSaved": "Votre réponse est enregistrée.",
     "filesCount_one": "{{count}} fichier",
     "filesCount_many": "{{count}} fichiers",
     "filesCount_other": "{{count}} fichiers",
@@ -10,26 +9,15 @@
     "linesRemoved_one": "{{count}} ligne supprimée",
     "linesRemoved_many": "{{count}} lignes supprimées",
     "linesRemoved_other": "{{count}} lignes supprimées",
-    "notSaved": "Non enregistré",
     "readOnly": "Seul le propriétaire peut approuver",
     "readOnlyDetail": "Vous pouvez lire ce chat.",
     "reasonAccessDenied": "Vous ne pouvez pas modifier cet agent.",
-    "reasonConflict": "Quelqu’un a modifié l’agent après que le builder l’a lu.",
     "reasonFailed": "La modification n’a pas pu être enregistrée.",
     "reasonInvalidConfiguration": "La nouvelle configuration ne peut pas s’exécuter.",
     "reasonNoChange": "L’agent a déjà ces valeurs.",
-    "revert": "Rétablir",
-    "saved": "Enregistré",
     "tryAgain": "Réessayer",
     "valueFromTo": "{{old}} vers {{new}}",
-    "view": "Voir",
-    "waiting": "En attente de l’agent",
     "createdSchedule": "Planification {{name}} créée",
     "createdTrigger": "Déclencheur {{name}} créé",
-    "wroteFile": "{{path}} écrit",
-    "openAgent": "Ouvrir l'agent",
-    "savingName": "Enregistrement de {{name}}",
-    "createdName": "{{name}} créé",
-    "updatedName": "{{name}} mis à jour",
-    "notSavedName": "Impossible d'enregistrer {{name}}"
+    "wroteFile": "{{path}} écrit"
 }

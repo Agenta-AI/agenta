@@ -36,12 +36,21 @@ const tasks = vi.hoisted(() => ({
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
 
-vi.mock("@agenta/entities/secret", async () => {
+vi.mock("@agenta/entities/secret", async (importOriginal) => {
     const {atom} = await import("jotai")
-    return {personalAccountsAccessAtom: atom("on")}
+    return {
+        ...(await importOriginal<object>()),
+        personalAccountsAccessAtom: atom("on"),
+    }
 })
-vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
-vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    secretAttachView: {},
+}))
+vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useViewOpener: () => ({open: vi.fn(), drawer: null}),
+}))
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
 )
@@ -61,7 +70,7 @@ vi.mock("@agenta/chat/hooks", () => ({
                 metadata: {display_content: "Hello"},
             },
         ],
-        turns: [{id: "t1", hidden: false, isUser: false, message: {}}],
+        turns: [{id: "t1", hidden: false, isUser: false, message: {}, status: {}}],
         isHydrating: engine.isHydrating,
         isEmpty: engine.isEmpty,
         queued: [{id: "q1", text: "queued text"}],
@@ -131,7 +140,6 @@ vi.mock("@agenta/chat/components", () => ({
         <button data-testid="model-set-up" onClick={onSetUp} />
     ),
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
-    ConnectionWarningStrip: () => null,
     ConnectionPeek: () => null,
     QueuedMessagesDock: ({
         onRemove,
@@ -147,24 +155,34 @@ vi.mock("@agenta/chat/components", () => ({
     ),
 }))
 
-vi.mock("@agenta/chat/model", () => ({
+vi.mock("@agenta/chat/model", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
     getInteractionAvailability: () => ({approvals: true, parkedDocks: true}),
     getLivePendingApprovals: () => [approval],
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
 vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
-vi.mock("@agenta/chat/assets", () => ({
+vi.mock("@agenta/chat/assets", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
     shouldShowStopControl: () => false,
     restoreRefusedSend: vi.fn(),
     scrollEdgeMask: () => "none",
 }))
-vi.mock("@agenta/chat/state", () => ({getSessionTurnId: () => null, runKey: () => ""}))
-vi.mock("@agenta/entities/session", async () => {
+vi.mock("@agenta/chat/state", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getSessionTurnId: () => null,
+    runKey: () => "",
+}))
+vi.mock("@agenta/entities/session", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         cancelSessionExecution: vi.fn(),
         dropUnacceptedLocalSessionAtom: atom(null, () => undefined),
         markLocalSessionAcceptedAtom: atom(null, () => undefined),
@@ -172,7 +190,7 @@ vi.mock("@agenta/entities/session", async () => {
         isSessionFresh: () => false,
     }
 })
-vi.mock("@agenta/entities/workflow", async () => {
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const {atom} = await import("jotai")
     const ready = atom(true)
     const name = atom("Support triage")
@@ -180,6 +198,7 @@ vi.mock("@agenta/entities/workflow", async () => {
     const builderModelPending = atom(() => builderModel.pending)
     const notPending = atom(false)
     return {
+        ...(await importOriginal<object>()),
         builderAgentModelPendingAtomFamily: (revisionId: string) =>
             revisionId ? builderModelPending : notPending,
         invalidateAgentCommittedRevisionCache: vi.fn(),
@@ -193,18 +212,28 @@ vi.mock("@agenta/entity-ui/agent", () => ({
 vi.mock("@agenta/entity-ui/needs-setup", () => ({
     modelSetupPlaceholder: () => "Set up the model to send messages",
 }))
-vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
-vi.mock("@agenta/ui/app-message", () => ({
+vi.mock("@agenta/shared/utils", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    isOnScreen: () => true,
+    isOverlayOpen: () => false,
+}))
+vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", () => ({
+vi.mock("@agenta/ui/components/presentational", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     ChatBubble: () => null,
     ChatJumpToLatest: () => null,
 }))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
-vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@agenta/ui/ui", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Button: () => null,
+}))
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useQueryClient: () => ({invalidateQueries: vi.fn()}),
 }))
 
@@ -235,9 +264,10 @@ vi.mock("@/components/ScreenScaffold", () => ({
     ),
 }))
 vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
-vi.mock("@/features/home/pendingTask", async () => {
+vi.mock("@/features/home/pendingTask", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         pendingTasksAtom: atom(() => tasks.value),
         sendPendingTaskAtom: atom(null, (_get, _set, input: unknown) =>
             calls.sendPendingTask(input),
@@ -257,24 +287,13 @@ vi.mock("@/features/wallet/useWalletSummary", () => ({
     useWalletSummary: () => ({data: undefined, isLoading: false}),
     walletSummaryKey: (projectId: string) => ["wallet", "summary", projectId],
 }))
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/buildKitWait", () => ({waitForBuildKit: async () => true}))
 vi.mock("@/features/chat/hasUnsavedConfigEdits", () => ({hasUnsavedConfigEdits: () => false}))
 vi.mock("@/features/chat/steer", () => ({isSteerEnabled: () => true}))
-vi.mock("@/features/chat/turnStatus", () => ({
-    deriveMobileRemoteTurnPresentation: () => ({showActivity: false}),
-    showTrailingWorkingPulse: () => false,
-}))
-vi.mock("@/features/chat/turnRowClass", () => ({mobileTurnRowClass: ""}))
 vi.mock("@/features/chat/states/ChatStates", () => ({ChatLoading: () => null}))
-vi.mock("@/features/chat/states/PendingTaskError", () => ({
-    PendingTaskError: ({onRetry, retryDisabled}: {onRetry: () => void; retryDisabled: boolean}) => (
-        <button
-            data-testid="task-retry"
-            data-disabled={retryDisabled ? "true" : "false"}
-            onClick={onRetry}
-        />
-    ),
-}))
 vi.mock("@/features/chat/ConnectModelStrip", () => ({ConnectModelStrip: () => null}))
 vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => null}))
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
@@ -323,14 +342,6 @@ vi.mock("@/features/chat/Composer", () => ({
 const composerSeen = vi.hoisted(() => ({inputRef: undefined as undefined | {current: unknown}}))
 const picker = vi.hoisted(() => ({open: vi.fn()}))
 const providers = vi.hoisted(() => ({setUp: vi.fn()}))
-vi.mock("@/features/chat/TranscriptTurns", () => ({
-    TranscriptTurns: ({
-        readUserMessageAccessory: read,
-    }: {
-        readUserMessageAccessory: ((id: string, firstShownId?: string) => ReactNode) | null
-        // m1 as the first rendered turn: older turns are still above the window.
-    }) => <div data-testid="accessory">{read ? read("m1", "m1") : "none"}</div>,
-}))
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: calls.steerRespond}),
 }))
@@ -343,9 +354,6 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}, onScroll: vi.fn(), edgeMask: ""}),
-}))
 
 import {BuilderChatContext} from "@/features/chat/builderChat"
 import {LiveConversation} from "@/features/chat/LiveConversation"

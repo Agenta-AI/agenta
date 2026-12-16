@@ -12,7 +12,6 @@
     "higherPlanRaises": "Ein höherer Tarif erhöht dieses Limit.",
     "keyHeadline": "Der Modellanbieter hat {{key}} abgelehnt.",
     "keyRemedy": "Prüfen Sie den Schlüssel in den Einstellungen des Agent und versuchen Sie es dann erneut.",
-    "messageNotSent": "Nachricht nicht gesendet",
     "modelKey": "den Modell-Schlüssel",
     "openAiProviders": "KI-Anbieter öffnen",
     "openProvider": "{{provider}} öffnen",
@@ -35,5 +34,6 @@
     "updateKey": "Schlüssel aktualisieren",
     "upgradeAndKey": "Wechseln Sie auf einen höheren Tarif oder fügen Sie Ihren eigenen Anbieter-Schlüssel hinzu, um fortzufahren.",
     "upgradeToContinue": "Wechseln Sie auf einen höheren Tarif, um fortzufahren.",
-    "useOwnKey": "Eigenen Anbieter-Schlüssel verwenden"
+    "useOwnKey": "Eigenen Anbieter-Schlüssel verwenden",
+    "askOwner": "Bitte eine Person mit Inhaberrechten, den Schlüssel zu prüfen."
 }

@@ -1,0 +1,80 @@
+import {useId, useState} from "react"
+
+import {useT} from "@agenta/i18n"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {ChatActionIconButton} from "@agenta/ui/components/presentational"
+import {cn, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
+import {ArrowClockwise, PencilSimple, WarningCircle} from "@phosphor-icons/react"
+
+import type {TurnFailure} from "../model/turnSignal"
+
+/** What did not happen, as one red line. Its reason is a hover, a focus or a tap away. */
+export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start" | "end"}) => {
+    const t = useT(chatTranscriptCatalog)
+    const reasonId = useId()
+    const [open, setOpen] = useState(false)
+    const actions = (
+        <span
+            className={cn(
+                "ag-slot-reveal flex items-center gap-2",
+                align === "end" ? "order-first" : "",
+            )}
+        >
+            {failure.onEdit ? (
+                <ChatActionIconButton
+                    label={t("chat.transcript.editMessage")}
+                    icon={<PencilSimple size={14} />}
+                    onClick={failure.onEdit}
+                />
+            ) : null}
+            {failure.onRetry ? (
+                <ChatActionIconButton
+                    label={t("chat.transcript.tryAgain")}
+                    icon={<ArrowClockwise size={14} />}
+                    onClick={failure.onRetry}
+                />
+            ) : null}
+        </span>
+    )
+    return (
+        <div className="group/slot flex h-6 items-center gap-2">
+            <TooltipProvider>
+                <Tooltip open={open} onOpenChange={setOpen}>
+                    <TooltipTrigger asChild>
+                        <button
+                            type="button"
+                            aria-describedby={reasonId}
+                            // Touch has no hover: a tap opens the reason and keeps it.
+                            onClick={(event) => {
+                                event.preventDefault()
+                                setOpen(true)
+                            }}
+                            className="focus-ring flex h-6 cursor-default items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-meta font-medium text-destructive"
+                        >
+                            <WarningCircle aria-hidden size={14} />
+                            <span role="alert">
+                                {t(
+                                    failure.what === "send"
+                                        ? "chat.transcript.failedToSend"
+                                        : "chat.transcript.failedToStop",
+                                )}
+                            </span>
+                        </button>
+                    </TooltipTrigger>
+                    <TooltipContent
+                        side="bottom"
+                        align={align}
+                        sideOffset={4}
+                        className="max-w-[272px]"
+                    >
+                        {failure.reason}
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+            <span id={reasonId} className="sr-only">
+                {failure.reason}
+            </span>
+            {failure.onEdit || failure.onRetry ? actions : null}
+        </div>
+    )
+}

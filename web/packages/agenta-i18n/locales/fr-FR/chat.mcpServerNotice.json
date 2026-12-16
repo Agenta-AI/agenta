@@ -3,6 +3,5 @@
     "needsSignIn": "{{name}} nécessite une nouvelle connexion.",
     "needsSignInDetail": "Ses outils échouent tant que quelqu’un du projet ne le reconnecte pas.",
     "notSetUp": "{{name}} n’est pas encore configuré, ses outils ont donc été ignorés.",
-    "reconnect": "Reconnecter",
-    "reconnectNamed": "Reconnecter {{name}}"
+    "reconnect": "Reconnecter"
 }

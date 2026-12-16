@@ -4,11 +4,13 @@
     "copy": "コピー",
     "editAndRerun": "編集して再実行",
     "goodAnswer": "良い回答",
-    "rerunTurn": "このターンを再実行",
-    "saveFailed": "フィードバックを保存できませんでした。もう一度お試しください。",
+    "rerunTurn": "ここから再実行",
+    "saveFailed": "保存できませんでした",
     "send": "送信",
     "skip": "スキップ",
-    "tryAgain": "もう一度試す",
+    "tryAgain": "再実行",
     "viewTrace": "トレースを表示",
-    "whyPrompt": "理由を教えてください（任意）"
+    "whyPrompt": "理由を教えてください（任意）",
+    "whatWorked": "良かった点は？",
+    "whatBetter": "改善してほしい点は？"
 }

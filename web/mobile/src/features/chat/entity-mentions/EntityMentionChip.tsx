@@ -1,6 +1,6 @@
 import {Children, isValidElement, type MouseEvent, type ReactNode} from "react"
 
-import {RESULT_PILL_CLASS} from "@agenta/chat/components"
+import {MENTION_CHIP} from "@agenta/chat/transcript"
 import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
 import {HoverCard, HoverCardContent, HoverCardTrigger} from "@agenta/ui/ui"
 import dynamic from "next/dynamic"
@@ -62,7 +62,7 @@ export const EntityMentionChip = ({
                         event.preventDefault()
                         onOpen()
                     }}
-                    className={`${RESULT_PILL_CLASS} max-w-popover-sm no-underline ${
+                    className={`${MENTION_CHIP} max-w-popover-sm no-underline ${
                         chrome.customised
                             ? "bg-[var(--agent-icon-bg)]/60 dark:bg-[var(--agent-icon-bg-dark)]"
                             : "bg-secondary"

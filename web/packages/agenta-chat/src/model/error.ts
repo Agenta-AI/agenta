@@ -107,11 +107,7 @@ const statedRefusal = (data: unknown): ParsedRunError | null => {
     return null
 }
 
-/**
- * The reason half of the composer's refusal chip when the server stated nothing usable. The
- * failed-echo row says the same thing with its subject attached (`PENDING_SEND_FAILED_NOTE`);
- * the two are one event, and two phrasings would read as carelessness.
- */
+/** The composer's refusal chip when the server stated nothing usable. */
 export const REFUSED_SEND_REASON = "wasn't sent — try again."
 
 /** A send the server refused outright, carrying whatever reason the refusal stated. */

@@ -65,8 +65,14 @@ export const CARD_FOOTER = "flex flex-wrap items-center gap-2 px-3 pb-3 pt-2"
 export const CARD_ACTIONS = "ml-auto flex flex-wrap items-center justify-end gap-1.5"
 
 /** The agent's own Mark: its icon and colours, or the robot for an agent with none. */
-export const AgentMark = ({workflowId, size = 24}: {workflowId?: string; size?: 16 | 20 | 24}) => {
-    const glyph = size === 24 ? 14 : size === 20 ? 12 : 10
+export const AgentMark = ({
+    workflowId,
+    size = 24,
+}: {
+    workflowId?: string
+    size?: 16 | 20 | 24 | 32
+}) => {
+    const glyph = size === 32 ? 16 : size === 24 ? 14 : size === 20 ? 12 : 10
     const chrome = useAgentIconChrome(workflowId, {
         size: glyph,
         fallbackGlyph: <Robot size={glyph} />,

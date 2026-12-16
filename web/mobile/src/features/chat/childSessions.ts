@@ -4,7 +4,8 @@ import {
     getMessageChildUpdate,
 } from "@agenta/chat/assets"
 import {isToolPart, partToolName} from "@agenta/chat/model"
-import type {SessionStream} from "@agenta/entities/session"
+import type {ChildSessionState} from "@agenta/chat/transcript"
+import type {SessionInteraction, SessionStream} from "@agenta/entities/session"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import type {ToolUIPart, UIMessage} from "ai"
 
@@ -148,29 +149,66 @@ export const matchChildSessions = (
 }
 
 /** The `start_session` calls of a turn that can have a session: sent, or answered without error. */
-export const startSessionCallIds = (parts: readonly unknown[]): string[] =>
+export const startSessionCalls = (
+    parts: readonly unknown[],
+): {callId: string; pending: boolean}[] =>
     parts.flatMap((part) => {
         const tool = part as ToolUIPart
         if (typeof tool?.type !== "string" || !isToolPart(tool.type) || !tool.toolCallId) return []
-        if (tool.state !== "input-available" && tool.state !== "output-available") return []
+        // A failed call can have made a session that never ran: its row says so.
+        if (!["input-available", "output-available", "output-error"].includes(tool.state)) return []
         return canonicalClientToolName(partToolName(tool)) === "start_session"
-            ? [tool.toolCallId]
+            ? [{callId: tool.toolCallId, pending: tool.state === "input-available"}]
             : []
     })
 
-/** What a session card says, from what the parent chat knows. */
-export type ChildSessionCardStatus = "started" | "waiting" | "replied" | "failed" | "stopped"
+/** A child that runs but sent nothing for this long reads as stale. */
+export const STALE_AFTER_MS = 10 * 60_000
 
-/** A child the parent waits on reads "waiting"; one left running after its start returned, "started". */
-export const childSessionCardStatus = ({
-    status,
-    pending,
+/** What a row says of its session, from what the parent chat knows at `now`. */
+export const childSessionState = ({
+    child: {status, pending, session, hidden},
+    interactions,
+    now,
 }: {
-    status: ChildSessionStatus
-    pending?: true
-}): ChildSessionCardStatus => {
-    if (status === "completed") return "replied"
-    if (status === "failed" || status === "lost") return "failed"
-    if (status === "cancelled") return "stopped"
-    return pending || status === "paused" ? "waiting" : "started"
+    child: {
+        status: ChildSessionStatus
+        pending?: true
+        session: SessionStream
+        /** The project's agent list does not hold its agent. */
+        hidden: boolean
+    }
+    interactions: readonly SessionInteraction[] | null | undefined
+    now: number
+}): ChildSessionState => {
+    if (hidden) return {kind: "private"}
+    switch (status) {
+        case "completed":
+            return {kind: "done"}
+        case "failed":
+        case "lost":
+        case "cancelled":
+            return {kind: status}
+        case "paused": {
+            const waits = (interactions ?? []).filter(
+                (row) => row.session_id === session.session_id,
+            )
+            // Until the list answers, an approval is the likely reason.
+            return waits.length && !waits.some((row) => row.kind === "user_approval")
+                ? {kind: "asked"}
+                : {kind: "needs_approval"}
+        }
+        case "running": {
+            if (pending && !session.flags?.is_running) return {kind: "starting"}
+            const last = Date.parse(session.updated_at ?? "")
+            const silent = Number.isNaN(last) ? 0 : now - last
+            return silent >= STALE_AFTER_MS
+                ? {kind: "stale", minutes: Math.floor(silent / 60_000)}
+                : {kind: "running"}
+        }
+        default: {
+            const unreachable: never = status
+            return unreachable
+        }
+    }
 }

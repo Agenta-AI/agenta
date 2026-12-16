@@ -1,0 +1,103 @@
+import {useId, useState, type ReactNode} from "react"
+
+import {HeightCollapse} from "@agenta/ui/layout"
+import {CollapseCaret, cn} from "@agenta/ui/ui"
+
+export type StepDot = "done" | "running" | "waiting"
+
+export interface TimelineStepProps {
+    /** A bare 16px icon, or an app's own logo. */
+    icon: ReactNode
+    words: ReactNode
+    /** The words bring their own action and take the whole row. */
+    wide?: boolean
+    dot?: StepDot
+    tone?: "default" | "danger"
+    /** The time or the result, at the right. */
+    end?: ReactNode
+    /** The row opens its details. */
+    toggle?: {open: boolean; onToggle: () => void}
+    /** Between the row and its details: the files a step wrote. */
+    chips?: ReactNode
+    /** What the open row shows. Mounted from the first open on. */
+    children?: ReactNode
+}
+
+const ROW =
+    "group/step focus-ring-inset -ml-1.5 flex h-6 min-w-0 items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-left text-label text-foreground"
+
+/** One 24px step: a dot on the line, an icon, the words. */
+export const TimelineStep = ({
+    icon,
+    words,
+    wide = false,
+    dot = "done",
+    tone = "default",
+    end,
+    toggle,
+    chips,
+    children,
+}: TimelineStepProps) => {
+    const panelId = useId()
+    const open = toggle?.open ?? false
+    // A payload is formatted only once opened; it stays mounted after, so closing moves.
+    const [everOpen, setEverOpen] = useState(open)
+    if (open && !everOpen) setEverOpen(true)
+    const row = (
+        <>
+            <span
+                aria-hidden
+                className={cn(
+                    "flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-[var(--duration-fast)] [&_svg]:size-4",
+                    toggle && "group-hover/step:text-foreground",
+                )}
+            >
+                {icon}
+            </span>
+            <span
+                className={cn(
+                    "min-w-0",
+                    wide ? "flex flex-1" : "truncate",
+                    dot === "running" && "ag-tl-sweep",
+                    tone === "danger" && "text-destructive",
+                )}
+            >
+                {words}
+            </span>
+            {toggle ? <CollapseCaret open={open} /> : null}
+        </>
+    )
+    return (
+        <>
+            <span aria-hidden className="ag-tl-dot" data-state={dot} />
+            <div className="flex h-6 min-w-0 items-center gap-2">
+                {toggle ? (
+                    <button
+                        type="button"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={toggle.onToggle}
+                        className={cn(ROW, "cursor-pointer")}
+                    >
+                        {row}
+                    </button>
+                ) : (
+                    <div className={cn(ROW, wide && "flex-1")}>{row}</div>
+                )}
+                {end ? (
+                    <span className="ag-fade-in ml-auto flex shrink-0 items-center pl-2 text-meta tabular-nums text-muted-foreground">
+                        {end}
+                    </span>
+                ) : null}
+            </div>
+            {chips}
+            {toggle ? (
+                <HeightCollapse open={open} dock>
+                    <div id={panelId} className="ml-6 flex min-w-0 flex-col gap-1 pb-1 pt-1">
+                        {everOpen ? children : null}
+                    </div>
+                </HeightCollapse>
+            ) : null}
+        </>
+    )
+}

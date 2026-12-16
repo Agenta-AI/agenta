@@ -1,6 +1,5 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useEffect, useMemo, useRef, useState} from "react"
 
-import type {ChildUpdate} from "@agenta/chat/assets"
 import {
     ApprovalDock,
     DockStack,
@@ -13,14 +12,26 @@ import {
     createExecutedToolIdentityCache,
     createTurnViewModelCache,
     getPendingApprovals,
+    IDLE_RUN,
+    mergeAssistantRuns,
+    type ConversationRun,
 } from "@agenta/chat/model"
 import {sessionStatusAtomFamily} from "@agenta/chat/state"
+import {
+    ChildSessionsContext,
+    FloatingRunBar,
+    Transcript,
+    TranscriptEmpty,
+    useTranscriptAutoScroll,
+    type TranscriptHost,
+} from "@agenta/chat/transcript"
+import {canViewSpansAtom} from "@agenta/entities/access"
 import {fetchSessionRecordsAtom, isSessionFresh} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
+import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
-import {Badge} from "@agenta/ui/ui"
 import type {UIMessage} from "ai"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
@@ -33,8 +44,6 @@ import {pendingTasksAtom} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
-import {ChildSessionCardsContext} from "./childSessionCards"
-import {ChildSessionLink} from "./ChildSessionLink"
 import {conversationKey} from "./conversationKey"
 import {ConversationRoleContext} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
@@ -46,20 +55,18 @@ import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevisi
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {SessionWorkspace} from "./SessionWorkspace"
 import {ChatNoAccess} from "./states/ChatNoAccess"
-import {ChatEmpty, ChatLoading} from "./states/ChatStates"
+import {ChatLoading} from "./states/ChatStates"
 import {ChatUnreachable} from "./states/ChatUnreachable"
-import {TranscriptTurns} from "./TranscriptTurns"
-import {mergeAssistantRuns} from "./turnRuns"
+import {TRANSCRIPT_PARTS} from "./transcriptParts"
 import {useAgentEntity} from "./useAgentEntity"
 import {useAgentVisibilityRecheck} from "./useAgentVisibilityRecheck"
 import {useApprovalActions} from "./useApprovalActions"
 import {useChatAccess} from "./useChatAccess"
+import {useChildSessionsView} from "./useChildSessionsView"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
-import {usePageChildSessionCards} from "./usePageChildSessionCards"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
-import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
 import {viewFormDirtyAtom} from "./viewFormDirty"
 import {watchAwarePollMs} from "./watchRelay"
 
@@ -183,13 +190,11 @@ export const ChatScreen = ({
     const liveness = useLivenessPoll(projectId)
     const liveStream = liveness.data?.find((s) => s.session_id === sessionId)
     // The sessions this chat started, as cards under the turn that started each.
-    const {cards: childSessionCards, onMessagesChanged: onChildMessages} = usePageChildSessionCards(
-        {
-            projectId,
-            workspaceId,
-            chatId: sessionId,
-        },
-    )
+    const {view: childSessions, onMessagesChanged: onChildMessages} = useChildSessionsView({
+        projectId,
+        workspaceId,
+        chatId: sessionId,
+    })
     const running = Boolean(liveStream?.flags?.is_running)
     const sharedReader = Boolean(liveStream?.capabilities?.shared_reader)
     // This tab's run state knows of a send or an approval wait before liveness does.
@@ -284,9 +289,9 @@ export const ChatScreen = ({
             // The session's own conversation. The builder panel gives its chat the role "embedded".
             chat={
                 <ConversationRoleContext.Provider value="page">
-                    <ChildSessionCardsContext.Provider value={childSessionCards}>
+                    <ChildSessionsContext.Provider value={childSessions}>
                         {chat}
-                    </ChildSessionCardsContext.Provider>
+                    </ChildSessionsContext.Provider>
                 </ConversationRoleContext.Provider>
             }
             deepLinks
@@ -359,35 +364,44 @@ const ReplayScreen = ({
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll(turns, sessionId)
-    const renderChildSession = useCallback(
-        (update: ChildUpdate) => (
-            <ChildSessionLink
-                sessionId={update.sessionId}
-                projectId={projectId}
-                base={`/w/${workspaceId}/p/${projectId}`}
-            />
-        ),
-        [projectId, workspaceId],
+    // The run belongs to another client: this screen only reads it.
+    const run = useMemo<ConversationRun>(
+        () =>
+            pendingCount > 0
+                ? {kind: "waiting"}
+                : running
+                  ? {kind: "running", elsewhere: true}
+                  : IDLE_RUN,
+        [pendingCount, running],
+    )
+    const openTrace = useSetAtom(openTraceDrawerAtom)
+    const canViewSpans = useAtomValue(canViewSpansAtom)
+    const transcriptHost = useMemo<TranscriptHost>(
+        () => ({
+            sessionId,
+            readsTurns: true,
+            parts: TRANSCRIPT_PARTS,
+            onViewTrace: canViewSpans ? (traceId) => openTrace({traceId}) : undefined,
+            onReload: refresh,
+        }),
+        [sessionId, canViewSpans, openTrace, refresh],
     )
 
     let body
     if (state === "loading") {
         body = <ChatLoading />
     } else if (state === "empty") {
-        body = <ChatEmpty />
+        body = <TranscriptEmpty />
     } else if (state === "failed") {
         body = <ChatUnreachable onRetry={retry} retrying={false} />
     } else {
         body = (
-            <ContentRail className="flex grow flex-col gap-3 p-4 pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <TranscriptTurns
+            <ContentRail className="flex grow flex-col px-4 pt-6 pb-[env(safe-area-inset-bottom)]">
+                <Transcript
                     turns={visibleTurns}
+                    run={run}
+                    host={transcriptHost}
                     scrollerRef={autoScroll.ref}
-                    sessionId={sessionId}
-                    remoteRunning={running}
-                    waitingOnUser={pendingCount > 0}
-                    pending={running && !!visibleTurns[visibleTurns.length - 1]?.isUser}
-                    renderChildSession={renderChildSession}
                 />
             </ContentRail>
         )
@@ -443,39 +457,27 @@ const ReplayScreen = ({
                                 : t("chat.mobileScreen.readOnlyNoAgent")}
                         </p>
                     )}
-                    {running ? (
-                        <div className="border-border shrink-0 border-b px-4 py-2">
-                            <ContentRail className="flex items-center justify-between">
-                                <Badge
-                                    variant="info"
-                                    icon={
-                                        <span
-                                            aria-hidden
-                                            className="size-1.5 rounded-round bg-current"
-                                        />
-                                    }
-                                >
-                                    {t("chat.mobileScreen.running")}
-                                </Badge>
-                            </ContentRail>
-                        </div>
-                    ) : null}
                 </>
             }
             footer={
-                approvalEntries.length > 0 || readOnly ? (
-                    <>
-                        {approvalEntries.length > 0 ? (
-                            <div className="shrink-0 px-4 pt-3">
-                                <ContentRail>
-                                    <DockStack entries={approvalEntries} />
-                                </ContentRail>
-                            </div>
-                        ) : null}
-                        {/* A sharing reason has its notice in the composer's place. */}
-                        {readOnly ? <ReadOnlyComposerNotice text={readOnly.notice} /> : null}
-                    </>
-                ) : undefined
+                <div className="relative">
+                    <FloatingRunBar
+                        turns={visibleTurns}
+                        run={run}
+                        sessionId={sessionId}
+                        show={autoScroll.showJump}
+                        onJump={autoScroll.jumpToLatest}
+                    />
+                    {approvalEntries.length > 0 ? (
+                        <div className="shrink-0 px-4 pt-3">
+                            <ContentRail>
+                                <DockStack entries={approvalEntries} />
+                            </ContentRail>
+                        </div>
+                    ) : null}
+                    {/* A sharing reason has its notice in the composer's place. */}
+                    {readOnly ? <ReadOnlyComposerNotice text={readOnly.notice} /> : null}
+                </div>
             }
         >
             {body}

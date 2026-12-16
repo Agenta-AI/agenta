@@ -1,0 +1,48 @@
+import type {SlotSignal} from "../model/turnSignal"
+
+import {useTranscriptFeatures} from "./features"
+import {LiveLine} from "./LiveLine"
+import {MetaLine, type MetaLineProps} from "./MetaLine"
+import {SlotError} from "./SlotError"
+
+/** The 24px every turn ends in. What it holds cross-fades; its height never changes. */
+export const TurnSlot = ({
+    signal,
+    meta,
+    since = null,
+    align = "start",
+}: {
+    signal: SlotSignal
+    meta: MetaLineProps
+    /** When the send left, for a cold start's clock. */
+    since?: number | null
+    align?: "start" | "end"
+}) => {
+    const {metaLine} = useTranscriptFeatures()
+    const body = () => {
+        switch (signal.kind) {
+            case "empty":
+                return null
+            case "meta":
+                return metaLine ? <MetaLine {...meta} /> : null
+            case "live":
+                return <LiveLine live={signal.live} since={since} />
+            case "error":
+                return <SlotError failure={signal.failure} align={align} />
+            default: {
+                const unreachable: never = signal
+                return unreachable
+            }
+        }
+    }
+    return (
+        <div
+            data-slot="turn-slot"
+            className={`flex h-6 min-w-0 items-center ${align === "end" ? "justify-end" : ""}`}
+        >
+            <div key={signal.kind} className="ag-slot-in min-w-0">
+                {body()}
+            </div>
+        </div>
+    )
+}

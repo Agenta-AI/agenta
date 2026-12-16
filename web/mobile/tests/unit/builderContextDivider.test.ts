@@ -7,7 +7,10 @@ import type {UIMessage} from "ai"
 import {describe, expect, it} from "vitest"
 
 import {withContextLine, type PageContext} from "@/features/builder/pageContext"
-import {sentContextDivider} from "@/features/builder/SentContextDivider"
+import {sentContextDivider as dividerFor} from "@/features/builder/SentContextDivider"
+
+const sentContextDivider = (message: UIMessage, earlier: UIMessage[]) =>
+    dividerFor(message, earlier, null)
 
 let nextId = 0
 const sent = (context: PageContext | null, words: string): UIMessage => ({

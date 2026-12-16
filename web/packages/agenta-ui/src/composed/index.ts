@@ -71,6 +71,8 @@ export {
     type IconTileSize,
     type IconTileTone,
 } from "./layout/icon-tile"
+export {CardRow, type CardRowProps} from "./layout/card-row"
+export {FileName} from "./layout/file-name"
 export {InlineConfirm, type InlineConfirmProps} from "./feedback/inline-confirm"
 export {SkeletonRows, type SkeletonRowsProps} from "./feedback/skeleton-rows"
 export {DateTimePicker, type DateTimePickerProps} from "./controls/date-time-picker"
