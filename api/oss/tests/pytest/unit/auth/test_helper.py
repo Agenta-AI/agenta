@@ -250,6 +250,8 @@ async def test_passwordless_create_code_checks_turnstile(monkeypatch):
         verify_turnstile_or_raise,
     )
 
+    monkeypatch.setattr(overrides, "guard_create_code", AsyncMock(return_value=None))
+
     overrides.override_passwordless_apis(implementation)
 
     await implementation.create_code_post(
@@ -287,6 +289,11 @@ async def test_passwordless_consume_code_does_not_check_turnstile(monkeypatch):
         overrides,
         "verify_turnstile_or_raise",
         verify_turnstile_or_raise,
+    )
+
+    monkeypatch.setattr(overrides, "guard_consume_code", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        overrides, "enforce_auth_code_consume_rate_limit", AsyncMock(return_value=None)
     )
 
     overrides.override_passwordless_apis(implementation)

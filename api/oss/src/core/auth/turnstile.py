@@ -139,6 +139,19 @@ async def verify_turnstile_or_raise(
             )
             raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
 
+        actual_action = (verification_result.get("action") or "").strip().lower()
+        expected_actions = env.cloudflare.turnstile.allowed_actions
+
+        if expected_actions and actual_action not in expected_actions:
+            log.warning(
+                "[AUTH] Turnstile verification rejected auth_flow=%s action=%s expected_actions=%s client_ip=%s",
+                auth_flow,
+                actual_action or None,
+                sorted(expected_actions),
+                remote_ip,
+            )
+            raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
         log.info(
             "[AUTH] Turnstile verification succeeded auth_flow=%s hostname=%s action=%s client_ip=%s",
             auth_flow,

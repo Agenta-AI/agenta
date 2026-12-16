@@ -1051,6 +1051,27 @@ async def get_project_invitation_by_organization_and_email(
         return result.scalars().first()
 
 
+async def has_pending_invitation(email: str) -> bool:
+    """True when an unused, unexpired invitation exists for the email."""
+
+    engine = get_transactions_engine()
+
+    async with engine.session() as session:
+        result = await session.execute(
+            select(InvitationDB.id)
+            .where(
+                func.lower(InvitationDB.email) == email.strip().lower(),
+                InvitationDB.used.is_not(True),
+                or_(
+                    InvitationDB.expiration_date.is_(None),
+                    InvitationDB.expiration_date > datetime.now(timezone.utc),
+                ),
+            )
+            .limit(1)
+        )
+        return result.scalars().first() is not None
+
+
 async def get_project_invitations(project_id: str) -> InvitationDB:
     """Get project invitations.
 

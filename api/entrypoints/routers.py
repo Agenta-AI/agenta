@@ -54,6 +54,7 @@ from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
+from oss.src.core.auth.supertokens.overrides import drain_code_emails
 
 # DBEs
 from oss.src.dbs.postgres.queries.dbes import (
@@ -462,6 +463,8 @@ async def lifespan(*args, **kwargs):
             )
 
     yield
+
+    await drain_code_emails(timeout=10)
 
     for task in (
         _orphan_sweep_task,

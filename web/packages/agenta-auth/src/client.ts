@@ -316,7 +316,9 @@ export async function signUpDetailed(
         }
         return {
             kind: "not-allowed",
-            message: "You need to be invited by the organization owner to gain access.",
+            message:
+                response.reason ||
+                "You need to be invited by the organization owner to gain access.",
         }
     } catch (error) {
         const rejection = await readAuthRejection(error)

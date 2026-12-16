@@ -112,6 +112,21 @@ describe("readAuthRejection", () => {
         )
     })
 
+    it("reads the message from the API's 503 body", async () => {
+        const error = json(503, {
+            detail: {
+                message: "Sign-in with an email code is not available right now. Try again later.",
+            },
+        })
+        expect(await readAuthRejection(error)).toBe(
+            "Sign-in with an email code is not available right now. Try again later.",
+        )
+        // A 503 from the load balancer has no such body, so the form keeps its own copy.
+        expect(
+            await readAuthRejection(new Response("Service Unavailable", {status: 503})),
+        ).toBeNull()
+    })
+
     it("ignores other statuses, other shapes, and non-Response errors", async () => {
         expect(await readAuthRejection(json(500, {detail: {message: "x"}}))).toBeNull()
         expect(await readAuthRejection(json(401, {detail: "Unauthorized"}))).toBeNull()
