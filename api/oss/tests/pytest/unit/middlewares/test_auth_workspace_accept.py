@@ -115,7 +115,10 @@ def world(monkeypatch):
     state = SimpleNamespace(oldest_organization=str(organization_id))
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_access_token_payload=lambda: {},
+        )
 
     async def _get_project_by_id(project_id):
         reads.append("get_project_by_id")

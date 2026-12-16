@@ -247,6 +247,28 @@ async def fetch_oldest_organization_id(*, user_id: str) -> Optional[str]:
     return str(organization_id) if organization_id is not None else None
 
 
+async def fetch_organization_ids(*, user_id: str) -> List[str]:
+    """The organizations of the user's memberships, oldest membership first."""
+
+    engine = get_transactions_engine()
+    async with engine.session() as session:
+        organization_ids = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT organization_id FROM organization_members "
+                        "WHERE user_id = CAST(:user_id AS uuid) "
+                        "ORDER BY created_at ASC NULLS LAST, id ASC"
+                    ),
+                    {"user_id": uuid.UUID(str(user_id))},
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return [str(organization_id) for organization_id in organization_ids]
+
+
 async def fetch_organization_by_id(
     organization_id: str,
 ) -> Optional[OrganizationDB]:
