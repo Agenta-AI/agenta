@@ -55,6 +55,32 @@ describe("canonical redirect configuration", () => {
     });
   });
 
+  it("updates its rule in place when it is already first", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(ok([{ id: "zone-id" }]))
+      .mockResolvedValueOnce(ok({ value: "off" }))
+      .mockResolvedValueOnce(
+        ok({
+          id: "ruleset-id",
+          rules: [
+            { id: "canonical-id", ref: RULE_REF },
+            { id: "other-id", ref: "unrelated" },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(ok({ id: "canonical-id" }));
+
+    await configureCanonicalRedirect({ token: "test", fetchImpl });
+
+    const [url, request] = fetchImpl.mock.calls[3];
+    expect(
+      url.endsWith("/zones/zone-id/rulesets/ruleset-id/rules/canonical-id"),
+    ).toBe(true);
+    expect(request.method).toBe("PATCH");
+    expect(JSON.parse(request.body)).toEqual(canonicalRedirectRule);
+  });
+
   it("adds its rule without replacing existing rules", async () => {
     const fetchImpl = vi
       .fn()
