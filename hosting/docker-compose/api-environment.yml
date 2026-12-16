@@ -8,8 +8,8 @@
 # list has the password inside it. hosting/kubernetes/helm/tests/test_compose_secret_lists.py
 # checks every compose file against those lists.
 #
-# A name without a value takes its value from --env-file or the shell when it is set there, and
-# stays unset otherwise. To pass a variable that is not listed here, name it in the container's
+# A name without a value takes its value from the shell or, when the shell does not set it, from
+# --env-file. It stays unset when neither sets it. To pass a variable that is not listed here, name it in the container's
 # environment in an override file.
 
 services:
@@ -234,7 +234,6 @@ services:
             - POSTGRES_POOL_RECYCLE_SECONDS
             - POSTGRES_POOL_SIZE
             - POSTGRES_POOL_TIMEOUT_SECONDS
-            - POSTGRES_URI
             - POSTGRES_USER
             - POSTGRES_WORKER_MAX_OVERFLOW
             - POSTGRES_WORKER_POOL_SIZE
@@ -342,6 +341,7 @@ services:
             - OPENROUTER_API_KEY
             - PERPLEXITYAI_API_KEY
             - POSTGRES_PASSWORD
+            - POSTGRES_URI
             - POSTGRES_URI_CORE
             - POSTGRES_URI_SUPERTOKENS
             - POSTGRES_URI_TRACING
@@ -370,6 +370,7 @@ services:
             - AGENTA_STORE_SECRET_KEY
             - AGENTA_STORE_SIGNING_KEY
             - POSTGRES_PASSWORD
+            - POSTGRES_URI
             - POSTGRES_URI_CORE
             - POSTGRES_URI_SUPERTOKENS
             - POSTGRES_URI_TRACING
@@ -393,6 +394,7 @@ services:
             - AGENTA_STORE_SECRET_KEY
             - AGENTA_STORE_SIGNING_KEY
             - POSTGRES_PASSWORD
+            - POSTGRES_URI
             - POSTGRES_URI_CORE
             - POSTGRES_URI_SUPERTOKENS
             - POSTGRES_URI_TRACING
@@ -418,6 +420,7 @@ services:
         environment:
             - AGENTA_CRYPT_KEY
             - POSTGRES_PASSWORD
+            - POSTGRES_URI
             - POSTGRES_URI_CORE
             - POSTGRES_URI_SUPERTOKENS
             - POSTGRES_URI_TRACING

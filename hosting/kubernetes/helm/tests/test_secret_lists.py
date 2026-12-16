@@ -160,7 +160,8 @@ POSTGRES_URIS = {
 REDIS_URIS = {"REDIS_URI", "REDIS_URI_VOLATILE", "REDIS_URI_DURABLE"}
 SHARED_URIS = POSTGRES_URIS | REDIS_URIS
 # The SuperTokens core's own name for its database URI.
-CONNECTION_STRINGS = SHARED_URIS | {"POSTGRESQL_CONNECTION_URI"}
+# POSTGRES_URI is the legacy name the EE migration utilities still read.
+CONNECTION_STRINGS = SHARED_URIS | {"POSTGRESQL_CONNECTION_URI", "POSTGRES_URI"}
 
 # Connection-string variables per workload. A connection string carries a password (a
 # reference to the password key, or the password itself in an operator URI), so a workload gets
@@ -536,6 +537,13 @@ def collect_failures() -> list[str]:
         "secretAccess.keys.api must list CLOUDFLARE_TURNSTILE_SECRET_KEY",
         "api without the Turnstile secret",
     )
+    failures += render_must_fail(
+        without("api", "CLOUDFLARE_TURNSTILE_SECRET_KEY")
+        + ["--set", "cloudflare.turnstile.siteKey="]
+        + ["--set", "secretAccess.enforce=false"],
+        "secretAccess.keys.api must list CLOUDFLARE_TURNSTILE_SECRET_KEY",
+        "api without the Turnstile secret, site key set elsewhere",
+    )
 
     # Each workload calls the check: an extraEnv read of an unlisted key fails for each one.
     for name in WORKLOADS:
@@ -557,6 +565,11 @@ def collect_failures() -> list[str]:
         ["--set", "cron.env.POSTGRES_URI_CORE=postgresql://agenta:placeholder@db/core"],
         "cron sets POSTGRES_URI_CORE",
         "connection string in env",
+    )
+    failures += render_must_fail(
+        ["--set", "cron.env.POSTGRES_URI=postgresql://agenta:placeholder@db/core"],
+        "cron sets POSTGRES_URI",
+        "legacy connection string in env",
     )
     failures += render_must_fail(
         [

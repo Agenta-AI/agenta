@@ -2015,6 +2015,7 @@ failureThreshold: 3
 {{- /* Connection-string variable name -> the platform key of its password. */ -}}
 {{- define "agenta.secretAccess.uriPasswordKeys" -}}
 {{- dict
+  "POSTGRES_URI" "POSTGRES_PASSWORD"
   "POSTGRES_URI_CORE" "POSTGRES_PASSWORD"
   "POSTGRES_URI_TRACING" "POSTGRES_PASSWORD"
   "POSTGRES_URI_SUPERTOKENS" "POSTGRES_PASSWORD"

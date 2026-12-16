@@ -50,6 +50,8 @@ KEYS = set(
 OAUTH_MAP = re.compile(r"_OAUTH_CLIENT_SECRET$")
 # Connection strings, by the password key they hold.
 CONNECTION_STRINGS = {
+    # The legacy name the EE migration utilities still read.
+    "POSTGRES_URI": "POSTGRES_PASSWORD",
     "POSTGRES_URI_CORE": "POSTGRES_PASSWORD",
     "POSTGRES_URI_TRACING": "POSTGRES_PASSWORD",
     "POSTGRES_URI_SUPERTOKENS": "POSTGRES_PASSWORD",
@@ -94,8 +96,15 @@ WORKLOADS: dict[str, set[str]] = {
 # These containers still load the env file; their entries move with the change that sets
 # their lists.
 KEEPS_ENV_FILE = {"services", "web-mobile"}
-# Names that env.py reads but that the platform sets, not the env file.
+# Quoted names in env.py that are not settings from the env file: log level words, and two
+# names that the platform sets.
 NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}
+
+# Top-level Compose features that can carry a value into a container and that this check does
+# not read.
+UNCHECKED_TOP_LEVEL = {"secrets", "configs", "include"}
+# Service fields the check reads for the environment; every other field is checked for ${...}.
+ENV_FIELDS = {"environment", "env_file", "extends"}
 
 REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)|\$([A-Za-z_][A-Za-z0-9_]*)")
 
@@ -155,7 +164,10 @@ def check_file(path: Path) -> list[str]:
         if not path.is_relative_to(COMPOSE_DIR)
         else path.relative_to(COMPOSE_DIR)
     )
-    services = yaml.safe_load(path.read_text()).get("services") or {}
+    document = yaml.safe_load(path.read_text())
+    for top in sorted(UNCHECKED_TOP_LEVEL & set(document)):
+        failures.append(f"{rel}: uses top-level {top}, which this check does not read")
+    services = document.get("services") or {}
     for name in services:
         if name.startswith("."):
             continue
@@ -166,7 +178,11 @@ def check_file(path: Path) -> list[str]:
         service = resolve(path, name)
         if service["env_file"] and name not in KEEPS_ENV_FILE:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
-        for var, value in service["environment"].items():
+        # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
+        others = {k: v for k, v in services[name].items() if k not in ENV_FIELDS}
+        entries = list(service["environment"].items())
+        entries.append(("(other fields)", yaml.safe_dump(others)))
+        for var, value in entries:
             for read in reads(var, value):
                 is_key = read in KEYS or bool(OAUTH_MAP.search(read))
                 if is_key and not allowed(read, keys):
@@ -195,17 +211,40 @@ def self_check() -> list[str]:
     """The rule itself catches a key outside a list, a connection string and an env_file."""
     failures: list[str] = []
     probe = {
-        "cron": {"environment": ["AGENTA_CRYPT_KEY", "X=${POSTGRES_URI_CORE}"]},
-        "postgres": {"env_file": ["./.env"]},
+        "secrets": {"s": {"file": "./s"}},
+        "services": {
+            ".base": {
+                "env_file": ["./.env"],
+                "environment": {"COMPOSIO_API_KEY": None},
+            },
+            ".middle": {"extends": {"service": ".base"}},
+            "cron": {
+                "environment": [
+                    "AGENTA_CRYPT_KEY",
+                    "X=${POSTGRES_URI_CORE}",
+                    "Y=${UNSET:-${REDIS_URI_DURABLE:-}}",
+                    "Z=prefix-$AGENTA_STORE_SECRET_KEY",
+                    "V=${POSTGRES_URI}",
+                ]
+            },
+            "worker-streams": {"extends": {"service": ".middle"}},
+            "postgres": {"command": "run --key ${AGENTA_AUTH_KEY}"},
+        },
     }
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "docker-compose.yml"
-        path.write_text(yaml.safe_dump({"services": probe}))
+        path.write_text(yaml.safe_dump(probe))
         found = "\n".join(check_file(path))
     for expected in (
         "cron.AGENTA_CRYPT_KEY reads AGENTA_CRYPT_KEY, not on its list",
         "cron.X reads POSTGRES_URI_CORE, but the list lacks POSTGRES_PASSWORD",
-        "postgres loads the env file whole",
+        "cron.Y reads REDIS_URI_DURABLE, but the list lacks REDIS_DURABLE_PASSWORD",
+        "cron.Z reads AGENTA_STORE_SECRET_KEY, not on its list",
+        "cron.V reads POSTGRES_URI, but the list lacks POSTGRES_PASSWORD",
+        "worker-streams loads the env file whole",
+        "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
+        "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
+        "uses top-level secrets",
     ):
         if expected not in found:
             failures.append(f"the check misses: {expected}")

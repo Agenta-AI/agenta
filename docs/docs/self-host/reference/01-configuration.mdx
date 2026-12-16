@@ -22,8 +22,10 @@ chart maps every value to the same canonical env var internally.
 The containers that run the API image (`api`, `worker-streams`, `worker-queues`, `cron` and
 `alembic`) and the bundled data stores do not load your env file whole. Each one lists the names it
 reads in its `environment`, and Compose takes their values from the file you pass with `--env-file`.
-The API image's names are in `hosting/docker-compose/api-environment.yml`. A container gets a secret
-key only when the key is on its workload's list in the Helm chart's `secretAccess.keys`. To give a
+The API image's names are in `hosting/docker-compose/api-environment.yml`. A container gets a platform
+Secret key or a connection string only when the key is on its workload's list in the Helm chart's
+`secretAccess.keys`. Other settings of the API image, including other credentials, reach every
+container that runs it. A value in the shell wins over the env file. To give a
 container a variable that is not listed, name it in that container's `environment` in an override
 file.
 :::

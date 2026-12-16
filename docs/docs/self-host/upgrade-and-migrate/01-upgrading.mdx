@@ -17,7 +17,7 @@ The multi-organization release flips OSS from invite-only to open signup. If you
 
 ## Upgrading past 0.133.4 with Helm: each workload reads only its listed Secret keys {#upgrading-helm-secret-access-lists}
 
-This applies to Helm installs. Docker Compose is not affected.
+This applies to Helm installs. For Docker Compose, see the next section.
 
 The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
 The cron jobs, the migration job and the two workers lose keys that their code does not read. The
@@ -42,9 +42,12 @@ for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-pro
 The `api`, `worker-streams`, `worker-queues`, `cron` and `alembic` containers, Postgres, SeaweedFS,
 SuperTokens and the proxies no longer load the env file whole. Each container lists the names it
 reads, and takes their values from the file you pass with `--env-file`. Pass `--env-file` as the
-commands in these guides do. A container gets a secret key only when the key is on its workload's
-list (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY` and no database password.
+commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
+in its Secret) or a connection string only when the key is on its workload's list
+(`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
+`AGENTA_AUTH_KEY` and no database password. Other settings that the API image reads, including
+other credentials such as Stripe, Slack or Telegram settings, still reach every container that
+runs the API image. The SuperTokens container keeps `API_KEYS` from your env file.
 
 If you set a variable that Agenta does not list, for example one that a proxy or a library reads,
 add it to that container's `environment` in an override file:

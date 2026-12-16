@@ -574,6 +574,8 @@ services:
             POSTGRESQL_USER: ${POSTGRES_USER:-username}
             POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
             POSTGRESQL_DATABASE_NAME: agenta_oss_supertokens
+            # The core's own API key setting, when the env file sets it.
+            API_KEYS:
         # === NETWORK ============================================== #
         networks:
             - agenta-oss-gh-network

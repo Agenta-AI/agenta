@@ -332,7 +332,7 @@ stands for a platform or model provider key such as `AGENTA_AUTH_KEY` or `OPENAI
 The bundled database's own Secret (`<release>-pgauth`) holds the same `POSTGRES_PASSWORD`. A read of
 that Secret counts as a read of `POSTGRES_PASSWORD`.
 
-A connection string follows its password key. A workload gets `POSTGRES_URI_CORE`,
+A connection string follows its password key. A workload gets `POSTGRES_URI`, `POSTGRES_URI_CORE`,
 `POSTGRES_URI_TRACING`, `POSTGRES_URI_SUPERTOKENS` (and, for the SuperTokens core,
 `POSTGRESQL_CONNECTION_URI`) only when its list has `POSTGRES_PASSWORD`.
 It gets `REDIS_URI` and `REDIS_URI_VOLATILE` only with `REDIS_VOLATILE_PASSWORD`, and
@@ -360,7 +360,7 @@ The render also fails when a list leaves out a key its workload cannot start wit
   is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
   the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
 - `POSTGRES_PASSWORD`, on the SuperTokens list.
-- `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile` sets both keys.
+- `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile.secretKey` is set.
 
 The error names the setting, the key and the list. To give the workload the key, add it to the
 workload's list. A list you set replaces the default list, so copy the default list from
