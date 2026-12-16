@@ -55,13 +55,14 @@ concurrency:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       image_tag: ${{ steps.meta.outputs.image_tag }}
       pr_number: ${{ steps.meta.outputs.pr_number }}
-      cache_scope: ${{ steps.meta.outputs.cache_scope }}
       build_images: ${{ steps.meta.outputs.build_images }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
@@ -95,20 +96,8 @@ jobs:
             BUILD_IMAGES=true
           fi
 
-          if [ -n "$PR" ]; then
-            CACHE_SCOPE="pr-${PR}"
-          else
-            REF="$(printf "%s" "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9._-' '-')"
-            REF="${REF#-}"
-            REF="${REF%-}"
-            CACHE_SCOPE="${REF:-manual}"
-          fi
-
-          CACHE_SCOPE="${CACHE_SCOPE:0:80}"
-
           echo "image_tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "pr_number=${PR}" >> "$GITHUB_OUTPUT"
-          echo "cache_scope=${CACHE_SCOPE}" >> "$GITHUB_OUTPUT"
           echo "build_images=${BUILD_IMAGES}" >> "$GITHUB_OUTPUT"
 
       - name: Summary
@@ -121,7 +110,6 @@ jobs:
             echo "| PR | \`${{ steps.meta.outputs.pr_number }}\` |"
             echo "| Image tag | \`${{ steps.meta.outputs.image_tag }}\` |"
             echo "| Build images | \`${{ steps.meta.outputs.build_images }}\` |"
-            echo "| Cache scope | \`${{ steps.meta.outputs.cache_scope }}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build-and-push:
@@ -133,10 +121,10 @@ jobs:
       fail-fast: false
       matrix:
         image_name:
-          - agenta-api
-          - agenta-web-mobile
-          - agenta-services
-          - agenta-runner
+          - agenta-preview-api
+          - agenta-preview-web-mobile
+          - agenta-preview-services
+          - agenta-preview-runner
         arch:
           - amd64
           - arm64
@@ -146,17 +134,17 @@ jobs:
           # SDK source (`[tool.uv.sources] agenta = { path = "../sdks/python" }`
           # in api/pyproject.toml and services/pyproject.toml) resolves inside
           # the Docker build without a separate inject step.
-          - image_name: agenta-api
+          - image_name: agenta-preview-api
             context: .
             dockerfile: api/docker/Dockerfile.gh
           # The web app, built from the `web` workspace with basePath "/m".
-          - image_name: agenta-web-mobile
+          - image_name: agenta-preview-web-mobile
             context: web
             dockerfile: web/mobile/docker/Dockerfile.gh
-          - image_name: agenta-services
+          - image_name: agenta-preview-services
             context: .
             dockerfile: services/docker/Dockerfile.gh
-          - image_name: agenta-runner
+          - image_name: agenta-preview-runner
             context: services/runner
             dockerfile: services/runner/docker/Dockerfile.gh
           # Per-arch config (runner + platform string)
@@ -167,23 +155,23 @@ jobs:
             runner: ubuntu-24.04-arm
             platform: linux/arm64
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build and push per-arch image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
@@ -196,16 +184,10 @@ jobs:
           provenance: false
           sbom: false
           tags: ghcr.io/agenta-ai/${{ matrix.image_name }}:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}
-          # Per-arch cache refs so amd64 and arm64 don't clobber each other.
-          cache-from: |
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-shared-${{ matrix.arch }}
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }}
-          cache-to: |
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-shared-${{ matrix.arch }},mode=max
-            type=registry,ref=ghcr.io/agenta-ai/${{ matrix.image_name }}:buildcache-${{ needs.prepare.outputs.cache_scope }}-${{ matrix.arch }},mode=max
+          # Preview builds use no registry build cache. Each build starts cold.
 
       - name: Verify SDK source path in image
-        if: matrix.image_name == 'agenta-api' || matrix.image_name == 'agenta-services'
+        if: matrix.image_name == 'agenta-preview-api' || matrix.image_name == 'agenta-preview-services'
         run: |
           IMAGE="ghcr.io/agenta-ai/${{ matrix.image_name }}:${{ needs.prepare.outputs.image_tag }}-${{ matrix.arch }}"
           docker pull "$IMAGE"
@@ -264,7 +246,7 @@ jobs:
           - redis
           - seaweedfs
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
@@ -282,14 +264,14 @@ jobs:
           echo "content_tag=${CONTENT_TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Check whether the content tag already exists
         id: existing
@@ -306,7 +288,7 @@ jobs:
 
       - name: Build and push wrapper image
         if: steps.existing.outputs.exists != 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: hosting/railway/oss/images/${{ matrix.image_name }}
           push: true
@@ -333,25 +315,28 @@ jobs:
     name: merge-manifest
     needs: [prepare, build-and-push]
     if: needs.prepare.outputs.build_images == 'true'
+    # No checkout: it only joins the per-arch images into one manifest list.
+    permissions:
+      packages: write
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         image_name:
-          - agenta-api
-          - agenta-web-mobile
-          - agenta-services
-          - agenta-runner
+          - agenta-preview-api
+          - agenta-preview-web-mobile
+          - agenta-preview-services
+          - agenta-preview-runner
     steps:
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Stitch per-arch tags into manifest list
         env:

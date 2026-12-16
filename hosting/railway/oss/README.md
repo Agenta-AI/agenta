@@ -43,7 +43,7 @@ baseline.
 - `scripts/deploy-gateway.sh` - deploy gateway image from local Dockerfile
 - `scripts/smoke.sh` - quick health checks
 - `scripts/upgrade.sh` - run full in-place upgrade flow
-- `scripts/build-and-push-images.sh` - build local `api/web-mobile/services/runner` images and push tags
+- `scripts/build-and-push-images.sh` - build local `api/web-mobile/services/runner` images and push them to the `agenta-preview-*` packages (tags `latest` and `v*` are refused)
 - `scripts/deploy-from-images.sh` - deploy Railway services from explicit image tags
 - `scripts/preview-clone-create.sh` - create or update a PR preview environment (issue #5650)
 - `scripts/preview-clone-destroy.sh` - delete a PR preview environment (plus `--stale-hours` sweep)
@@ -376,7 +376,7 @@ The API image defaults to docker-compose hostnames for Redis (`redis-durable:638
 
 First deploys on Railway take longer because Docker layer caches are cold. Deploy now relies mostly on readiness polling in smoke checks instead of fixed sleeps, so slower starts are less likely to fail prematurely.
 
-For GitHub preview builds, CI uses shared BuildKit registry cache tags (`buildcache-shared`) plus PR-scoped tags (`buildcache-pr-<number>`). It also builds API, web, services, and runner images in parallel matrix jobs. This keeps repeated PR builds fast and also improves first builds on new PRs by reusing layers from previous runs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
+GitHub preview builds use no registry build cache. Each build starts cold. CI builds the API, web, services, and runner images in parallel matrix jobs. Manual workflow dispatches without a PR number use `manual-<sha>` image tags and skip deploy.
 
 ### SDK source in preview builds
 

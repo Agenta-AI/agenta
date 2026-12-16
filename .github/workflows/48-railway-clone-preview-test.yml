@@ -42,10 +42,9 @@ on:
         type: string
         default: "3"
       patch_tag:
-        description: "Pinned app-image tag to patch to (never 'latest'; must differ from the template's app tag)"
-        required: false
+        description: "Pinned app-image tag in the agenta-preview-* packages, for example pr-<n>-<sha> from workflow 42 (never 'latest'; must differ from the template's app tag)"
+        required: true
         type: string
-        default: "pr-6235-927b6dc"
 
 permissions:
   contents: read
@@ -84,7 +83,7 @@ jobs:
       - name: Run consecutive clone cycles with the production scripts
         env:
           CYCLES: ${{ inputs.cycles || '3' }}
-          IMAGE_TAG: ${{ inputs.patch_tag || 'pr-6235-927b6dc' }}
+          IMAGE_TAG: ${{ inputs.patch_tag }}
           # One shared call-counter file so per-cycle API call deltas can be
           # computed here (every request in lib-graphql.sh appends a line).
           RW_CALLS_FILE: /tmp/rw-calls-48

@@ -16,7 +16,7 @@
   "parameters": {
     "app_tag": {
       "default": "v0.112.3",
-      "description": "Tag for the four Agenta app images (agenta-api, agenta-web-mobile, agenta-services, agenta-runner). Pinned to a release tag; per-PR clones patch these images to pr-<n>-<sha> tags via environmentPatchCommit. Never 'latest', never a pr-* tag (see notes.tag-policy). MUST be a release that published agenta-web-mobile too: that image starts at v0.111.0, so an older app_tag leaves web-mobile unable to pull."
+      "description": "Tag for the four Agenta app images (agenta-api, agenta-web-mobile, agenta-services, agenta-runner). Pinned to a release tag; per-PR clones patch these services via environmentPatchCommit to pr-<n>-<sha> tags of the preview packages (agenta-preview-api, agenta-preview-web-mobile, agenta-preview-services, agenta-preview-runner), which workflow 42 builds. Never 'latest', never a pr-* tag (see notes.tag-policy). MUST be a release that published agenta-web-mobile too: that image starts at v0.111.0, so an older app_tag leaves web-mobile unable to pull."
     },
     "gateway_tag": {
       "default": "content-19357ba82883",

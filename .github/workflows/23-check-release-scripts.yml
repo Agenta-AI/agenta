@@ -1,0 +1,34 @@
+name: "23 - check release scripts"
+
+# Runs the tests of workflow 02 and of the script it uses, and checks the
+# action pins of workflows 17, 23, 42 and 50. The tests read the
+# workflow file and use a fake gh with fixture responses; they call no GitHub
+# API and need no secret.
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/release/**"
+      - ".github/workflows/02-publish-release.yml"
+      - ".github/workflows/23-check-release-scripts.yml"
+      - ".github/workflows/17-check-mobile.yml"
+      - ".github/workflows/42-railway-build.yml"
+      - ".github/workflows/50-railway-lifecycle-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Test workflow 02 and find-release.sh
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r .github/scripts/release/requirements-test.txt
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
