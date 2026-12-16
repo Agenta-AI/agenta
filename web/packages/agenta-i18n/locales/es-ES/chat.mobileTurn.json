@@ -8,5 +8,18 @@
     "sendFailedNote": "El mensaje no se envió. Inténtalo de nuevo.",
     "somethingWentWrong": "Algo salió mal.",
     "stopped": "Detenido",
-    "textSaved": "Tu texto y tus archivos adjuntos están guardados."
+    "textSaved": "Tu texto y tus archivos adjuntos están guardados.",
+    "childSessionStarted": "Iniciada",
+    "childSessionWaiting": "Esperando respuesta",
+    "childSessionReplied": "Respondió",
+    "childSessionFailed": "Falló",
+    "childSessionStopped": "Detenida",
+    "childSessionOpen": "Abrir {{name}}",
+    "entityOpenAgent": "Abrir agente",
+    "entityOpenSkill": "Abrir habilidad",
+    "entityOpenAutomation": "Abrir automatización",
+    "entityOpenSession": "Abrir sesión",
+    "entityDetailsFailed": "No se pudieron cargar los detalles",
+    "childSessionUnavailable": "No se pudo cargar esta sesión",
+    "entityNoDescription": "Sin descripción"
 }

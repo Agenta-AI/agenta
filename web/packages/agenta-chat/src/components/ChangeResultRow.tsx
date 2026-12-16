@@ -149,7 +149,7 @@ const ResultLine = ({
 )
 
 /** A result named in the answer (R2): hover previews the receipt; tap or Enter opens it. */
-const PILL =
+export const RESULT_PILL_CLASS =
     "relative mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm border-0 px-1.5 py-0.5 align-middle text-label focus-ring after:pointer-events-none after:absolute after:inset-0 after:rounded-sm after:content-[''] hover:after:bg-accent aria-expanded:after:bg-accent"
 
 const HOVER_OPEN_MS = 250
@@ -230,7 +230,7 @@ const ResultPill = ({
                 <button
                     type="button"
                     data-testid="change-result-pill"
-                    className={`${PILL} ${tint ? tint.className : "bg-secondary"}`}
+                    className={`${RESULT_PILL_CLASS} ${tint ? tint.className : "bg-secondary"}`}
                     style={tint?.style}
                     onPointerDown={(event) => {
                         pointer.current = event.pointerType

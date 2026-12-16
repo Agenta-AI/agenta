@@ -21,6 +21,7 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import {projectIdAtom} from "@agenta/shared/state"
 import {Badge} from "@agenta/ui/ui"
+import type {UIMessage} from "ai"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
 import {ContentRail} from "@/components/ContentRail"
@@ -32,6 +33,7 @@ import {pendingTasksAtom} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
+import {ChildSessionCardsContext} from "./childSessionCards"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {conversationKey} from "./conversationKey"
 import {ConversationRoleContext} from "./conversationRole"
@@ -53,6 +55,7 @@ import {useAgentVisibilityRecheck} from "./useAgentVisibilityRecheck"
 import {useApprovalActions} from "./useApprovalActions"
 import {useChatAccess} from "./useChatAccess"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
+import {usePageChildSessionCards} from "./usePageChildSessionCards"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
@@ -179,6 +182,14 @@ export const ChatScreen = ({
     const showLoading = resolving && !heldEntityId
     const liveness = useLivenessPoll(projectId)
     const liveStream = liveness.data?.find((s) => s.session_id === sessionId)
+    // The sessions this chat started, as cards under the turn that started each.
+    const {cards: childSessionCards, onMessagesChanged: onChildMessages} = usePageChildSessionCards(
+        {
+            projectId,
+            workspaceId,
+            chatId: sessionId,
+        },
+    )
     const running = Boolean(liveStream?.flags?.is_running)
     const sharedReader = Boolean(liveStream?.capabilities?.shared_reader)
     // This tab's run state knows of a send or an approval wait before liveness does.
@@ -235,6 +246,7 @@ export const ChatScreen = ({
             readOnly={access.readOnly}
             canSend={access.canSend}
             accessPending={access.accessPending}
+            onMessagesChanged={onChildMessages}
         />
     ) : (
         <ReplayScreen
@@ -250,6 +262,7 @@ export const ChatScreen = ({
             agentId={heldAgentId}
             readOnly={access.readOnly}
             canSend={access.canSend}
+            onMessagesChanged={onChildMessages}
         />
     )
 
@@ -271,7 +284,9 @@ export const ChatScreen = ({
             // The session's own conversation. The builder panel gives its chat the role "embedded".
             chat={
                 <ConversationRoleContext.Provider value="page">
-                    {chat}
+                    <ChildSessionCardsContext.Provider value={childSessionCards}>
+                        {chat}
+                    </ChildSessionCardsContext.Provider>
                 </ConversationRoleContext.Provider>
             }
             deepLinks
@@ -289,6 +304,7 @@ const ReplayScreen = ({
     readOnly = null,
     canSend = true,
     embedded = false,
+    onMessagesChanged,
 }: {
     sessionId: string
     projectId: string
@@ -302,6 +318,8 @@ const ReplayScreen = ({
     canSend?: boolean
     /** Rendered inside a workspace pane — the shell belongs to the parent. */
     embedded?: boolean
+    /** Takes the transcript's messages, as the live conversation's prop does. */
+    onMessagesChanged?: (messages: UIMessage[]) => void
 }) => {
     const t = useT(chatMobileScreenCatalog)
     const tDock = useT(chatDockCatalog)
@@ -320,6 +338,7 @@ const ReplayScreen = ({
         onRecordsChanged: refresh,
         onInteractionChanged: interactionChanged,
     })
+    useEffect(() => onMessagesChanged?.(messages), [messages, onMessagesChanged])
     const pendingApprovals = useMemo(() => getPendingApprovals(messages), [messages])
     const pendingCount = pendingApprovals.length
     const approvals = useApprovalActions({sessionId, projectId})

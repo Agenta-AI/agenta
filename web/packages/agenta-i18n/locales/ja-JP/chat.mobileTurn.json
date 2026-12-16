@@ -8,5 +8,18 @@
     "sendFailedNote": "メッセージは送信されませんでした。もう一度お試しください。",
     "somethingWentWrong": "問題が発生しました。",
     "stopped": "停止しました",
-    "textSaved": "テキストと添付ファイルは保存されています。"
+    "textSaved": "テキストと添付ファイルは保存されています。",
+    "childSessionStarted": "開始済み",
+    "childSessionWaiting": "返信待ち",
+    "childSessionReplied": "返信済み",
+    "childSessionFailed": "失敗",
+    "childSessionStopped": "停止",
+    "childSessionOpen": "{{name}} を開く",
+    "entityOpenAgent": "エージェントを開く",
+    "entityOpenSkill": "スキルを開く",
+    "entityOpenAutomation": "オートメーションを開く",
+    "entityOpenSession": "セッションを開く",
+    "entityDetailsFailed": "詳細を読み込めませんでした",
+    "childSessionUnavailable": "このセッションを読み込めませんでした",
+    "entityNoDescription": "説明なし"
 }

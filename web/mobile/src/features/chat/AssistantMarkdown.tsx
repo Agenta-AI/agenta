@@ -1,12 +1,13 @@
 import {useMemo} from "react"
 
-import {useTypewriter} from "@agenta/chat/hooks"
 import ChatMarkdown from "@agenta/chat/markdown"
 import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
 import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
 import type {IconMap} from "streamdown"
 
 import {useBuilderPane} from "../builder-page/builderPaneContext"
+
+import {useEntityMentionLinks} from "./entity-mentions/useEntityMentionLinks"
 
 /**
  * Streamdown's built-in classes assume a 14–30px type scale; the app sets its own body scale
@@ -19,7 +20,7 @@ import {useBuilderPane} from "../builder-page/builderPaneContext"
  */
 const proseBase = [
     "w-full min-w-0 space-y-3 overflow-hidden wrap-anywhere sm:space-y-3.5",
-    "[&_a]:text-link [&_a]:underline",
+    "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:font-medium [&_a:not([data-entity-chip])]:underline",
     "[&_p]:text-foreground",
     // Headings are text styles only, never larger than the page title: h1 and h2 are card-size
     // titles, the rest are section titles. The style carries the weight.
@@ -39,6 +40,8 @@ const proseBase = [
     // background. Streamdown ships three borders for one block.
     "[&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:overflow-hidden [&_[data-streamdown=code-block]]:rounded-md [&_[data-streamdown=code-block]]:border-border-muted [&_[data-streamdown=code-block]]:bg-background [&_[data-streamdown=code-block]]:p-0",
     "[&_[data-streamdown=code-block-header]]:h-7 [&_[data-streamdown=code-block-header]]:border-b [&_[data-streamdown=code-block-header]]:border-border-muted [&_[data-streamdown=code-block-header]]:bg-muted [&_[data-streamdown=code-block-header]]:px-3 [&_[data-streamdown=code-block-header]]:text-caption [&_[data-streamdown=code-block-header]_span]:ml-0",
+    // A fence with no language names itself "text", so the header label is never blank.
+    "[&_[data-streamdown=code-block-header][data-language='']_span]:after:content-['text']",
     // The actions' sticky frame is unlabelled: reach it as the header's sibling.
     "[&_[data-streamdown=code-block-header]+div]:-mt-7 [&_[data-streamdown=code-block-header]+div]:h-7 [&_[data-streamdown=code-block-header]+div]:top-0 [&_[data-streamdown=code-block-header]+div]:pr-1.5",
     "[&_[data-streamdown=code-block-actions]]:rounded-none [&_[data-streamdown=code-block-actions]]:border-0 [&_[data-streamdown=code-block-actions]]:bg-transparent [&_[data-streamdown=code-block-actions]]:p-0 [&_[data-streamdown=code-block-actions]]:backdrop-blur-none",
@@ -78,37 +81,22 @@ const useBuilderPaneLinks = <T extends object>(resolver: T) => {
     )
 }
 
-/** The same links, plus an inline preview under the paragraph for each image the reply names. */
-const useReplyFileResolver = () => useBuilderPaneLinks(chatReplyFileResolver)
+/** The same links, image previews under the paragraph, and chips for linked entity pages. */
+const useReplyFileResolver = () => useEntityMentionLinks(useBuilderPaneLinks(chatReplyFileResolver))
 
 /** A user turn's links, as in a reply. */
 const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
 
-/**
- * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
- * delta — until the reveal drains, what is on screen is a truncated prefix.
- */
-export const AssistantMarkdown = ({
-    streaming,
-    text,
-    urgent = false,
-}: {
-    streaming: boolean
-    text: string
-    /** The item is no longer last: finish fast so a tool line below never outruns its prose. */
-    urgent?: boolean
-}) => {
-    const {text: revealed, settled} = useTypewriter(text, {urgent})
-    return (
-        <ChatMarkdown
-            baseClassName={chatProseClassName}
-            content={revealed}
-            streaming={streaming || !settled}
-            useLinkResolver={useReplyFileResolver}
-            icons={markdownIcons}
-        />
-    )
-}
+/** An agent reply as it arrives: each delta shows at once, with no typewriter reveal. */
+export const AssistantMarkdown = ({streaming, text}: {streaming: boolean; text: string}) => (
+    <ChatMarkdown
+        baseClassName={chatProseClassName}
+        content={text}
+        streaming={streaming}
+        useLinkResolver={useReplyFileResolver}
+        icons={markdownIcons}
+    />
+)
 
 /**
  * The user's own turn, through the same pipeline — no typewriter, nothing streams. The composer
