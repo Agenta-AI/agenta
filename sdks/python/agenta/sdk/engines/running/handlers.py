@@ -112,13 +112,21 @@ async def _compute_embedding(openai: Any, model: str, input: str) -> List[float]
 
 
 def _compute_similarity(embedding_1: List[float], embedding_2: List[float]) -> float:
-    # Cosine similarity
-    dot = sum(a * b for a, b in zip(embedding_1, embedding_2))
-    norm1 = math.sqrt(sum(a * a for a in embedding_1))
-    norm2 = math.sqrt(sum(b * b for b in embedding_2))
+    if not embedding_1 or len(embedding_1) != len(embedding_2):
+        raise SemanticSimilarityV0Error(
+            message="Embeddings must be non-empty and have the same dimensions."
+        )
+    norm1 = math.hypot(*embedding_1)
+    norm2 = math.hypot(*embedding_2)
+    if not math.isfinite(norm1) or not math.isfinite(norm2):
+        raise SemanticSimilarityV0Error(
+            message="Embeddings must have finite components and norms."
+        )
     if norm1 == 0 or norm2 == 0:
         return 0.0
-    return dot / (norm1 * norm2)
+    return math.fsum(
+        (a / norm1) * (b / norm2) for a, b in zip(embedding_1, embedding_2, strict=True)
+    )
 
 
 # Resolvers used by webhook/match evaluators below. Substitution for prompt
@@ -451,9 +459,12 @@ def field_match_test_v0(
     return {"success": success}
 
 
+_MISSING_FIELD = object()
+
+
 def _get_nested_value(obj: Any, path: str) -> Any:
     """
-    Get value from nested object using resolve_any() with graceful None on failure.
+    Get a nested value, preserving JSON null separately from an unresolved path.
 
     Supports multiple path formats:
         - Dot notation: "user.address.city", "items.0.name"
@@ -465,15 +476,15 @@ def _get_nested_value(obj: Any, path: str) -> Any:
         path: Path expression in any supported format
 
     Returns:
-        The value at the path, or None if path doesn't exist or resolution fails
+        The value at the path, or _MISSING_FIELD if resolution fails
     """
     if obj is None:
-        return None
+        return _MISSING_FIELD
 
     try:
         return resolve_any(path, obj)
     except (KeyError, IndexError, ValueError, TypeError, ImportError):
-        return None
+        return _MISSING_FIELD
 
 
 @instrument()
@@ -487,6 +498,7 @@ def json_multi_field_match_v0(
 
     Each configured field becomes a separate score (0 or 1), and an aggregate_score shows
     the percentage of matching fields. Useful for entity extraction validation.
+    A path must resolve in both documents to score 1. Two explicit nulls can match.
 
     Args:
         inputs: Testcase data with ground truth JSON
@@ -575,8 +587,11 @@ def json_multi_field_match_v0(
         expected_val = _get_nested_value(expected, field_path)
         actual_val = _get_nested_value(actual, field_path)
 
-        # Exact match comparison
-        match = expected_val == actual_val
+        match = (
+            expected_val is not _MISSING_FIELD
+            and actual_val is not _MISSING_FIELD
+            and expected_val == actual_val
+        )
 
         results[field_path] = 1.0 if match else 0.0
         if match:
@@ -1347,7 +1362,7 @@ def auto_contains_json_v0(
     outputs: Optional[Union[Data, str]] = None,
 ) -> Any:
     """
-    Contains JSON evaluator for checking if output contains valid JSON content.
+    Contains JSON evaluator for checking if output contains a valid JSON object or array.
 
     Args:
         inputs: Testcase data
@@ -1362,25 +1377,15 @@ def auto_contains_json_v0(
 
     outputs_str = outputs if isinstance(outputs, str) else dumps(outputs)
 
-    # --------------------------------------------------------------------------
-    success = True
-    potential_json = ""
-
-    try:
-        start_index = outputs_str.index("{")
-        end_index = outputs_str.rindex("}") + 1
-        potential_json = outputs_str[start_index:end_index]
-    except Exception:  # pylint: disable=broad-exception-caught
-        success = False
-
-    if success:
+    decoder = json.JSONDecoder()
+    for opener in re.finditer(r"[{\[]", outputs_str):
         try:
-            json.loads(potential_json)
-        except Exception:  # pylint: disable=broad-exception-caught
-            success = False
-    # --------------------------------------------------------------------------
+            decoder.raw_decode(outputs_str, opener.start())
+        except (json.JSONDecodeError, RecursionError):
+            continue
+        return {"success": True}
 
-    return {"success": success}
+    return {"success": False}
 
 
 @instrument()
@@ -2683,9 +2688,11 @@ async def _execute_match_node(
     # Execute child matchers depth-first
     child_matchers: List[Dict] = matcher.get("matchers") or []
     children: Dict[str, Any] = {}
-    for child in child_matchers:
+    for child, key in zip(
+        child_matchers, _match_result_keys(child_matchers), strict=True
+    ):
         child_result = await _execute_match_node(child, request)
-        children[str(child.get("key", ""))] = child_result
+        children[key] = child_result
 
     # Resolve the actual value at target path
     try:
@@ -2877,7 +2884,8 @@ async def code_v0(
             got=runtime,
         )
 
-    threshold = float(parameters.get("threshold") or 0.5)
+    threshold_value = parameters.get("threshold")
+    threshold = float(0.5 if threshold_value is None else threshold_value)
 
     declared_version = str(parameters.get("version") or "").strip()
     version = declared_version if declared_version in ("2", "3") else "2"
@@ -3099,6 +3107,22 @@ async def mock_v0(
     return result
 
 
+def _match_result_keys(matchers: List[Dict], *, root: bool = False) -> List[str]:
+    keys = []
+    seen = {"score", "success"} if root else set()
+    for matcher in matchers:
+        key = str(matcher.get("key", ""))
+        if key in seen:
+            raise InvalidConfigurationParameterV0Error(
+                path="matchers.key",
+                expected="a unique, non-reserved result key",
+                got=key,
+            )
+        seen.add(key)
+        keys.append(key)
+    return keys
+
+
 async def match_v0(
     request: Optional[Data] = None,
     revision: Optional[Data] = None,
@@ -3161,9 +3185,11 @@ async def match_v0(
     threshold = float(parameters.get("threshold", 1.0))
 
     results: Dict[str, Any] = {}
-    for matcher in matchers:
+    for matcher, key in zip(
+        matchers, _match_result_keys(matchers, root=True), strict=True
+    ):
         result = await _execute_match_node(matcher, request)
-        results[str(matcher.get("key", ""))] = result
+        results[key] = result
 
     if not results:
         return {"score": 1.0, "success": True}
