@@ -1,0 +1,127 @@
+name: 26 - lint workflows
+
+# Checks the workflow files that a change adds or edits. actionlint finds errors in
+# syntax, expressions and shell steps, and fails the job. zizmor finds unsafe
+# patterns, such as template injection and wide token permissions. Its findings of
+# medium severity or more fail the job for added files. For edited files they only
+# go to the job summary, because the existing workflows already have findings.
+# A zizmor error fails the job in both cases. Only changed files are checked, so a
+# change is not blocked by an older file.
+
+# No paths filter on pull_request: a required check that a paths filter skips stays
+# pending and blocks the merge. With no changed workflow file the job ends in seconds.
+# A pull request opened with the job token of another workflow starts no workflow,
+# so its files are checked only on the push to main. Where such pull requests exist,
+# do not make this check required.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/actions/**"
+
+permissions:
+  contents: read
+
+# Pushes to main are not cancelled: each run checks only the files of its own push.
+concurrency:
+  group: lint-workflows-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: List the changed workflow files
+        id: changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            RANGE="origin/${BASE_REF}...HEAD"
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            RANGE="${BEFORE}..${SHA}"
+          else
+            RANGE="${SHA}^..${SHA}"
+          fi
+          PATHS=('.github/workflows/*.yml' '.github/workflows/*.yaml'
+                 '.github/actions/**/action.yml' '.github/actions/**/action.yaml'
+                 ':(exclude).github/workflows/.archive/**')
+          # --no-renames: a renamed file counts as added, so the stricter rule applies.
+          git diff --no-renames --name-only --diff-filter=AMT "$RANGE" -- "${PATHS[@]}" > "$RUNNER_TEMP/changed.txt"
+          git diff --no-renames --name-only --diff-filter=AT "$RANGE" -- "${PATHS[@]}" > "$RUNNER_TEMP/added.txt"
+          git diff --no-renames --name-only --diff-filter=M "$RANGE" -- "${PATHS[@]}" > "$RUNNER_TEMP/edited.txt"
+          grep '^\.github/workflows/' "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/workflows.txt" || true
+          echo "Changed files:"
+          cat "$RUNNER_TEMP/changed.txt"
+          echo "files=$(wc -l < "$RUNNER_TEMP/changed.txt")" >> "$GITHUB_OUTPUT"
+          echo "workflows=$(wc -l < "$RUNNER_TEMP/workflows.txt")" >> "$GITHUB_OUTPUT"
+
+      - name: Install actionlint and zizmor
+        if: steps.changed.outputs.files != '0'
+        env:
+          ACTIONLINT_VERSION: 1.7.12
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          ZIZMOR_VERSION: 1.33.1
+          ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          curl -sSfL -o zizmor.tar.gz \
+            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${ZIZMOR_SHA256}  zizmor.tar.gz" | sha256sum -c -
+          tar -xzf zizmor.tar.gz zizmor
+          ./actionlint -version
+          ./zizmor --version
+
+      - name: Run zizmor
+        if: steps.changed.outputs.files != '0'
+        run: |
+          set -uo pipefail
+          # Exit codes: 0 no findings, 10 to 14 findings, anything else an error.
+          # --offline: no network audits and no token needed.
+          # No xargs here: it would turn every exit code into 123.
+          zizmor() {
+            local files
+            mapfile -t files < "$1"
+            [ "${#files[@]}" -gt 0 ] || return 0
+            "$RUNNER_TEMP/zizmor" --offline --format plain --min-severity medium -- "${files[@]}" \
+              >> "$RUNNER_TEMP/zizmor.txt" 2>&1
+          }
+          zizmor "$RUNNER_TEMP/added.txt"; ADDED=$?
+          zizmor "$RUNNER_TEMP/edited.txt"; EDITED=$?
+          cat "$RUNNER_TEMP/zizmor.txt" 2>/dev/null || true
+          {
+            echo "## zizmor"
+            echo
+            echo "Added files: exit ${ADDED}. Edited files: exit ${EDITED} (findings do not fail the job)."
+            if [ -s "$RUNNER_TEMP/zizmor.txt" ]; then
+              echo
+              echo '```'
+              head -c 60000 "$RUNNER_TEMP/zizmor.txt"
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          FAIL=0
+          [ "$ADDED" -eq 0 ] || FAIL=1
+          if [ "$EDITED" -ne 0 ] && { [ "$EDITED" -lt 10 ] || [ "$EDITED" -gt 14 ]; }; then FAIL=1; fi
+          exit "$FAIL"
+
+      - name: Run actionlint
+        if: always() && steps.changed.outputs.workflows != '0'
+        run: xargs -d '\n' -a "$RUNNER_TEMP/workflows.txt" "$RUNNER_TEMP/actionlint" -color --
