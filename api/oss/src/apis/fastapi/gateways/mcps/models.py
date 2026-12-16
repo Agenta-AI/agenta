@@ -7,8 +7,9 @@ The house triple, matching `triggers/models.py`, plus the connect shapes.
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
+from oss.src.apis.fastapi.gateways.utils import without_secret_bindings
 from oss.src.core.gateways.mcps.dtos import (
     MCPCredentialBinding,
     MCPEndpoint,
@@ -50,10 +51,18 @@ class MCPEndpointResponse(BaseModel):
     count: int = 0
     endpoint: Optional[MCPEndpointWithSignIn] = None
 
+    @field_serializer("endpoint", mode="wrap")
+    def _public(self, endpoint, handler):
+        return without_secret_bindings(handler(endpoint))
+
 
 class MCPEndpointsResponse(BaseModel):
     count: int = 0
     endpoints: List[MCPEndpointWithSignIn] = Field(default_factory=list)
+
+    @field_serializer("endpoints", mode="wrap")
+    def _public(self, endpoints, handler):
+        return [without_secret_bindings(item) for item in handler(endpoints)]
 
 
 class MCPEndpointCheckRequest(BaseModel):
