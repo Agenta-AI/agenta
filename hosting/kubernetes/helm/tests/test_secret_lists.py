@@ -25,6 +25,7 @@ Requires the `helm` binary on PATH.
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -154,20 +155,61 @@ POSTGRES_URIS = {
     "POSTGRES_URI_SUPERTOKENS",
 }
 REDIS_URIS = {"REDIS_URI", "REDIS_URI_VOLATILE", "REDIS_URI_DURABLE"}
-CONNECTION_STRINGS = POSTGRES_URIS | REDIS_URIS
+SHARED_URIS = POSTGRES_URIS | REDIS_URIS
+# The SuperTokens core's own name for its database URI.
+CONNECTION_STRINGS = SHARED_URIS | {"POSTGRESQL_CONNECTION_URI"}
 
 # Connection-string variables per workload. A connection string carries a password (a
 # reference to the password key, or the password itself in an operator URI), so a workload gets
 # it only when its list has the password key.
 EXPECTED_CONNECTION_STRINGS: dict[str, set[str]] = {
-    "api": CONNECTION_STRINGS,
-    "services": CONNECTION_STRINGS,
-    "worker-streams": CONNECTION_STRINGS,
-    "worker-queues": CONNECTION_STRINGS,
+    "api": SHARED_URIS,
+    "services": SHARED_URIS,
+    "worker-streams": SHARED_URIS,
+    "worker-queues": SHARED_URIS,
     # An EE data migration takes a lock in the volatile Redis.
     "alembic": POSTGRES_URIS | {"REDIS_URI", "REDIS_URI_VOLATILE"},
     "cron": set(),
+    "supertokens": {"POSTGRESQL_CONNECTION_URI"},
 }
+
+# values key -> component label, for every workload with a list.
+WORKLOADS = {
+    "api": "api",
+    "services": "services",
+    "workerStreams": "worker-streams",
+    "workerQueues": "worker-queues",
+    "cron": "cron",
+    "alembic": "alembic",
+    "webMobile": "web-mobile",
+    "agentRunner": "runner",
+    "supertokens": "supertokens",
+}
+
+# One key the chart adds by default, per workload, to take off a narrowed list.
+NARROWED_OUT = {
+    "api": "AGENTA_CRYPT_KEY",
+    "services": "AGENTA_CRYPT_KEY",
+    "workerStreams": "SMTP_PASSWORD",
+    "workerQueues": "SMTP_PASSWORD",
+    "cron": "AGENTA_AUTH_KEY",
+    "alembic": "AGENTA_CRYPT_KEY",
+    "webMobile": "AGENTA_CRYPT_KEY",
+    "agentRunner": "AGENTA_RUNNER_TOKEN",
+    "supertokens": "POSTGRES_PASSWORD",
+}
+
+
+def effective_lists() -> dict[str, list[str]]:
+    """The lists the test render uses: values.yaml, then tests/values/all-secrets.yaml."""
+    lists = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["secretAccess"][
+        "keys"
+    ]
+    test_lists = (yaml.safe_load(VALUES.read_text()).get("secretAccess") or {}).get(
+        "keys"
+    )
+    lists.update(test_lists or {})
+    return {name: list(keys) for name, keys in lists.items()}
 
 
 def helm_template(extra_args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -386,6 +428,103 @@ def collect_failures() -> list[str]:
             f"a ref to another Secret fails the render:\n{result.stderr.strip()}"
         )
 
+    # Narrow every list by one key the chart adds by default: the key must leave the workload.
+    # This fails when a template stops passing its chart-built entries through the filter.
+    lists = effective_lists()
+    narrowed: list[str] = []
+    for name, key in NARROWED_OUT.items():
+        assert key in lists[name], f"test setup: {key} is not on the {name} list"
+        kept = [k for k in lists[name] if k != key]
+        narrowed += ["--set-json", f"secretAccess.keys.{name}={json.dumps(kept)}"]
+    narrowed_docs = render(narrowed)
+    narrowed_keys = keys_per_workload(narrowed_docs)
+    for name, key in sorted(NARROWED_OUT.items()):
+        label = WORKLOADS[name]
+        if narrowed_keys.get(label) != EXPECTED[label] - {key}:
+            failures.append(
+                f"narrowed lists: {label} does not get its list without {key}"
+            )
+    narrowed_uris = connection_strings_per_workload(narrowed_docs)
+    if "POSTGRESQL_CONNECTION_URI" in narrowed_uris.get("supertokens", set()):
+        failures.append(
+            "narrowed lists: supertokens keeps its database URI without POSTGRES_PASSWORD"
+        )
+
+    # Each workload calls the check: an extraEnv read of an unlisted key fails for each one.
+    for name in WORKLOADS:
+        failures += render_must_fail(
+            [
+                "--set",
+                f"{name}.extraEnv[0].name=UNLISTED_TEST_KEY",
+                "--set",
+                f"{name}.extraEnv[0].valueFrom.secretKeyRef.name=secret-lists-test-agenta",
+                "--set",
+                f"{name}.extraEnv[0].valueFrom.secretKeyRef.key=UNLISTED_TEST_KEY",
+            ],
+            f"{name}.extraEnv reads UNLISTED_TEST_KEY",
+            f"unlisted key in {name}.extraEnv",
+        )
+
+    # Setting a connection string is a read of its password key.
+    failures += render_must_fail(
+        ["--set", "cron.env.POSTGRES_URI_CORE=postgresql://agenta:placeholder@db/core"],
+        "cron sets POSTGRES_URI_CORE",
+        "connection string in env",
+    )
+    failures += render_must_fail(
+        [
+            "--set",
+            "cron.extraEnv[0].name=REDIS_URI_DURABLE",
+            "--set",
+            "cron.extraEnv[0].value=redis://:placeholder@redis:6381/0",
+        ],
+        "cron sets REDIS_URI_DURABLE",
+        "connection string in extraEnv",
+    )
+
+    # The bundled database's own Secret holds POSTGRES_PASSWORD too.
+    failures += render_must_fail(
+        [
+            "--set",
+            "cron.extraEnv[0].name=POSTGRES_PASSWORD",
+            "--set",
+            "cron.extraEnv[0].valueFrom.secretKeyRef.name=secret-lists-test-pgauth",
+            "--set",
+            "cron.extraEnv[0].valueFrom.secretKeyRef.key=POSTGRES_PASSWORD",
+        ],
+        "cron.extraEnv reads the database password",
+        "database password from the bundled database's Secret",
+    )
+
+    # A legacy map entry named like a platform key does not widen a list.
+    reserved = ["--set", "secrets.oauth.AGENTA_RUNNER_TOKEN=placeholder"]
+    if "AGENTA_RUNNER_TOKEN" in keys_per_workload(render(reserved)).get(
+        "web-mobile", set()
+    ):
+        failures.append(
+            "a secrets.oauth entry named AGENTA_RUNNER_TOKEN widened the web list"
+        )
+    failures += render_must_fail(
+        reserved
+        + [
+            "--set",
+            "webMobile.extraEnv[0].name=AGENTA_RUNNER_TOKEN",
+            "--set",
+            "webMobile.extraEnv[0].valueFrom.secretKeyRef.name=secret-lists-test-agenta",
+            "--set",
+            "webMobile.extraEnv[0].valueFrom.secretKeyRef.key=AGENTA_RUNNER_TOKEN",
+        ],
+        "webMobile.extraEnv reads AGENTA_RUNNER_TOKEN",
+        "map entry named like a platform key",
+    )
+
+    # The schema rejects a misspelled workload name.
+    failures += render_must_fail(
+        ["--set-json", 'secretAccess.keys.crom=["AGENTA_AUTH_KEY"]'],
+        "crom",
+        "misspelled workload under secretAccess.keys",
+    )
+
     # The switch for one release: enforce false lets these through, but the lists still apply.
     relaxed = env_from + daytona_ref + ["--set", "secretAccess.enforce=false"]
     result = helm_template(relaxed)
@@ -402,13 +541,24 @@ def collect_failures() -> list[str]:
                 connection_strings_per_workload(relaxed_docs), "lists"
             )
         ]
-        # web-mobile (envFrom) and the runner (Daytona key setting) carry the relaxed inputs;
-        # every other workload must still get exactly its list.
-        for component in sorted(set(EXPECTED) - {"web-mobile", "runner"}):
-            if relaxed_keys.get(component) != EXPECTED[component]:
+        # web-mobile carries the whole-Secret envFrom. The runner's Daytona setting names
+        # AGENTA_CRYPT_KEY, which is not on its list, so the filter leaves it out.
+        relaxed_expected = dict(EXPECTED)
+        relaxed_expected["runner"] = {"AGENTA_RUNNER_TOKEN"}
+        for component in sorted(set(relaxed_expected) - {"web-mobile"}):
+            if relaxed_keys.get(component) != relaxed_expected[component]:
                 failures.append(
                     f"enforce=false: {component} does not get exactly its list"
                 )
+
+        notes = subprocess.run(
+            ["helm", "install", "--dry-run=client", "secret-lists-test", str(CHART_DIR)]
+            + ["-f", str(VALUES), *relaxed],
+            capture_output=True,
+            text=True,
+        )
+        if "WARNING: secretAccess.enforce is false" not in notes.stdout:
+            failures.append("enforce=false: the install notes do not warn")
 
     # A workload without a list fails the render, so a new workload cannot skip the rule.
     failures += render_must_fail(

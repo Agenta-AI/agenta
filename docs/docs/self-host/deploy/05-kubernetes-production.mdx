@@ -321,13 +321,15 @@ The default lists are in the `secretAccess` block of the chart's `values.yaml`. 
 | `cron`                          | `AGENTA_AUTH_KEY`                                                                                                                                                    |
 | `alembic` (the migration job)   | `POSTGRES_PASSWORD`, `REDIS_VOLATILE_PASSWORD`, `AGENTA_CRYPT_KEY`                                                                                                   |
 | `webMobile`                     | `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `SUPERTOKENS_API_KEY`, `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the keys of `secrets.oauth` |
-| `agentRunner`                   | `AGENTA_RUNNER_TOKEN`, `AGENTA_RUNNER_DAYTONA_API_KEY`                                                                                                               |
+| `agentRunner`                   | `AGENTA_RUNNER_TOKEN`                                                                                                                                                |
 | `supertokens`                   | `POSTGRES_PASSWORD`, `SUPERTOKENS_API_KEY`                                                                                                                           |
 
-In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps.
+In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps, except a key
+with the name of a key the chart writes itself, such as `AGENTA_AUTH_KEY` or `POSTGRES_PASSWORD`.
 
 A connection string follows its password key. A workload gets `POSTGRES_URI_CORE`,
-`POSTGRES_URI_TRACING` and `POSTGRES_URI_SUPERTOKENS` only when its list has `POSTGRES_PASSWORD`.
+`POSTGRES_URI_TRACING`, `POSTGRES_URI_SUPERTOKENS` (and, for the SuperTokens core,
+`POSTGRESQL_CONNECTION_URI`) only when its list has `POSTGRES_PASSWORD`.
 It gets `REDIS_URI` and `REDIS_URI_VOLATILE` only with `REDIS_VOLATILE_PASSWORD`, and
 `REDIS_URI_DURABLE` only with `REDIS_DURABLE_PASSWORD`. This also applies to a URI you set
 yourself, such as `postgresql.external.uriCore`, and when your database or Redis has no password.
@@ -338,9 +340,14 @@ The render fails when a workload would read a platform Secret key that is not on
 
 - `<workload>.extraEnv` reads the key with `valueFrom.secretKeyRef`.
 - `<workload>.envFrom` loads the whole platform Secret. Read single keys with `extraEnv` instead.
+- `<workload>.env` or `<workload>.extraEnv` sets one of the connection strings above, and the
+  workload's list does not have its password key.
+- `<workload>.extraEnv` reads the database password from the bundled database's Secret
+  (`<release>-pgauth`), and the list does not have `POSTGRES_PASSWORD`.
 - `agentRunner.providers.daytona.apiKeySecretRef` or `agentRunner.auth.tokenSecretRef` names the
   platform Secret and a key that is not on the list of a workload that reads it. The runner token
-  is read by the runner, the API and services.
+  is read by the runner, the API and services. If you point `apiKeySecretRef` at a key of the
+  platform Secret, add that key to `secretAccess.keys.agentRunner`.
 
 The error names the setting, the key and the list. To give the workload the key, add it to the
 workload's list. A list you set replaces the default list, so copy the default list from
@@ -375,9 +382,10 @@ secretAccess:
 ```
 
 With `enforce: false` the render no longer fails for the cases above, and the install notes print a
-warning. The lists still apply: the chart still leaves out each key it would add that is not on a
-list, and the connection-string rule still holds. Move your keys to the lists, then remove the
-setting.
+warning. The lists still apply to what the chart adds: it still leaves out each key that is not on a
+list, also the keys that the two `...SecretRef` settings name, and the connection-string rule still
+holds. Your own `env`, `extraEnv` and `envFrom` entries are rendered as you wrote them. Move your
+keys to the lists, then remove the setting.
 
 ## Settings that are required on Google Kubernetes Engine
 

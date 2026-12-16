@@ -625,7 +625,12 @@ redisDurable:
 # connection-string rule above still applies.
 #
 # "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
-# legacy maps.
+# legacy maps, except the chart's own platform keys (AGENTA_AUTH_KEY,
+# POSTGRES_PASSWORD and the others the chart writes itself).
+#
+# Not under these lists: the bundled data stores (redis-volatile,
+# redis-durable, seaweedfs), which read only their own fixed keys, and the
+# durable Redis CA certificate volume (redisDurable.external.caCert).
 #
 # tests/test_secret_lists.py checks the rendered result against these lists.
 # ================================================================== #
@@ -741,12 +746,10 @@ secretAccess:
       - COMPOSIO_API_KEY
       - CLOUDFLARE_TURNSTILE_SECRET_KEY
       - secrets.oauth
-    # AGENTA_RUNNER_DAYTONA_API_KEY is read only when
-    # agentRunner.providers.daytona.apiKeySecretRef points at the platform
-    # Secret with that key.
+    # When agentRunner.providers.daytona.apiKeySecretRef points at a key of
+    # the platform Secret, add that key here.
     agentRunner:
       - AGENTA_RUNNER_TOKEN
-      - AGENTA_RUNNER_DAYTONA_API_KEY
     supertokens:
       - POSTGRES_PASSWORD
       - SUPERTOKENS_API_KEY

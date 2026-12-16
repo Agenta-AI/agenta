@@ -388,6 +388,66 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
 {{- end }}
 
 {{/* ================================================================
+   The runner's env entries that read a Secret. runner-deployment.yaml
+   passes them through agenta.secretAccess.filter.
+   ================================================================ */}}
+{{- define "agenta.agentRunner.secretEnv" -}}
+{{- $runner := default dict .Values.agentRunner -}}
+{{- $daytona := default dict (default dict $runner.providers).daytona -}}
+{{- $auth := default dict $runner.auth -}}
+{{- if $daytona.apiKeySecretRef }}
+- name: AGENTA_RUNNER_DAYTONA_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $daytona.apiKeySecretRef.name | quote }}
+      key: {{ $daytona.apiKeySecretRef.key | quote }}
+      optional: true
+{{- end }}
+{{- /* Shared runner protocol credential (interface.md section 2): the runner verifies it
+       and Services sends the same value (see agentRunner.servicesEnv). REQUIRED — the
+       runner refuses to boot without it, so it is never `optional`, and
+       secretAccess.keys.agentRunner must list AGENTA_RUNNER_TOKEN when it comes from the
+       platform Secret. An explicit `auth.tokenSecretRef` overrides the platform Secret for
+       operators who keep the runner credential in their own vault. Note this mounts a
+       SINGLE key, not the whole Secret: the runner's env must stay narrow, because a
+       local harness shares its container and can read /proc (tests/test_runner_secret_absence.py).
+       The fallback goes through `agenta.secretName`, not `agenta.fullname`, so a
+       `secrets.existingSecret` install reads the operator's own Secret. The chart does
+       not create its own Secret in that case, so a hardcoded name would never resolve
+       and the runner would crash-loop (tests/test_existing_secret.py). */}}
+- name: AGENTA_RUNNER_TOKEN
+  valueFrom:
+    secretKeyRef:
+      {{- if $auth.tokenSecretRef }}
+      name: {{ $auth.tokenSecretRef.name | quote }}
+      key: {{ $auth.tokenSecretRef.key | quote }}
+      {{- else }}
+      name: {{ include "agenta.secretName" . | quote }}
+      key: AGENTA_RUNNER_TOKEN
+      {{- end }}
+{{- end }}
+{{/* ================================================================
+   The SuperTokens core's env entries that read the platform Secret or
+   carry the database password. supertokens-deployment.yaml passes them
+   through agenta.secretAccess.filter.
+   ================================================================ */}}
+{{- define "agenta.supertokens.secretEnv" -}}
+- name: POSTGRES_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: POSTGRES_PASSWORD
+- name: POSTGRESQL_CONNECTION_URI
+  value: {{ include "agenta.postgresUriSupertokens" . | quote }}
+- name: SUPERTOKENS_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SUPERTOKENS_API_KEY
+      optional: true
+{{- end }}
+
+{{/* ================================================================
    Supertokens image (default repo and tag).
    ================================================================ */}}
 {{- define "agenta.supertokensImage" -}}
@@ -1851,20 +1911,24 @@ failureThreshold: 3
    Secret lists per workload (secretAccess in values.yaml).
 
    Each workload names the keys of the platform Secret (agenta.secretName)
-   that it may read. Two helpers apply the lists:
+   that it may read. Three helpers apply the lists:
 
    * agenta.secretAccess.filter renders an env list that a chart helper
      built and drops every entry that reads a platform Secret key which is
      not on the workload's list. The chart's own helpers can stay shared,
      and each workload still gets only its list.
      It also drops a connection string whose password key is not on the
-     list: POSTGRES_URI_* follow POSTGRES_PASSWORD, REDIS_URI and
+     list: POSTGRES_URI_* and POSTGRESQL_CONNECTION_URI follow
+     POSTGRES_PASSWORD, REDIS_URI and
      REDIS_URI_VOLATILE follow REDIS_VOLATILE_PASSWORD, REDIS_URI_DURABLE
      follows REDIS_DURABLE_PASSWORD. An operator URI can hold the password
      as plain text, so the rule does not look at the value.
    * agenta.secretAccess.validate fails the render when the operator's
-     extraEnv reads a platform Secret key that is not on the list, or when
-     envFrom pulls the whole platform Secret.
+     extraEnv reads a platform Secret key that is not on the list, when
+     envFrom pulls the whole platform Secret, or when env or extraEnv sets
+     a connection string whose password key is not on the list. A read of
+     the bundled database's own Secret (agenta.pgauthSecretName) counts as
+     a read of POSTGRES_PASSWORD.
    * agenta.secretAccess.validateRef fails the render when a chart setting
      of the form ...SecretRef points at a platform Secret key that is not on
      the list of a workload that reads it.
@@ -1884,13 +1948,24 @@ failureThreshold: 3
 {{- end -}}
 {{- $names := list -}}
 {{- $secrets := default dict $values.secrets -}}
+{{- /* The platform keys that a map entry can never stand for: a map key with one of
+       these names does not widen a list. */ -}}
+{{- $platformKeys := list
+  "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+  "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
+  "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
+  "AGENTA_STORE_JWT_PRIVATE_KEY"
+-}}
 {{- range $name := (default list (index $lists .component)) -}}
 {{- /* The legacy flat maps secrets.oauth and secrets.llmProviders have operator-chosen
        key names, so a list names the map and gets all of its keys. */ -}}
-{{- if eq $name "secrets.oauth" -}}
-{{- $names = concat $names (keys (default dict $secrets.oauth)) -}}
-{{- else if eq $name "secrets.llmProviders" -}}
-{{- $names = concat $names (keys (default dict $secrets.llmProviders)) -}}
+{{- if or (eq $name "secrets.oauth") (eq $name "secrets.llmProviders") -}}
+{{- $map := ternary $secrets.oauth $secrets.llmProviders (eq $name "secrets.oauth") -}}
+{{- range $key := keys (default dict $map) -}}
+{{- if not (has $key $platformKeys) -}}
+{{- $names = append $names $key -}}
+{{- end -}}
+{{- end -}}
 {{- else -}}
 {{- $names = append $names $name -}}
 {{- end -}}
@@ -1898,17 +1973,23 @@ failureThreshold: 3
 {{- toJson $names -}}
 {{- end }}
 
-{{- define "agenta.secretAccess.filter" -}}
-{{- $secretName := include "agenta.secretName" .ctx | toString -}}
-{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
-{{- $uriPasswordKeys := dict
+{{- /* Connection-string variable name -> the platform key of its password. */ -}}
+{{- define "agenta.secretAccess.uriPasswordKeys" -}}
+{{- dict
   "POSTGRES_URI_CORE" "POSTGRES_PASSWORD"
   "POSTGRES_URI_TRACING" "POSTGRES_PASSWORD"
   "POSTGRES_URI_SUPERTOKENS" "POSTGRES_PASSWORD"
+  "POSTGRESQL_CONNECTION_URI" "POSTGRES_PASSWORD"
   "REDIS_URI" "REDIS_VOLATILE_PASSWORD"
   "REDIS_URI_VOLATILE" "REDIS_VOLATILE_PASSWORD"
   "REDIS_URI_DURABLE" "REDIS_DURABLE_PASSWORD"
--}}
+  | toJson -}}
+{{- end }}
+
+{{- define "agenta.secretAccess.filter" -}}
+{{- $secretName := include "agenta.secretName" .ctx | toString -}}
+{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- $kept := list -}}
 {{- range $entry := (default list (.env | fromYamlArray)) -}}
 {{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
@@ -1931,13 +2012,32 @@ failureThreshold: 3
 {{- $access := default dict $values.secretAccess -}}
 {{- if ne (toString $access.enforce) "false" -}}
 {{- $secretName := include "agenta.secretName" .ctx | toString -}}
+{{- $pgauthName := include "agenta.pgauthSecretName" .ctx | toString -}}
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $uriPasswordKeys := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
 {{- range $entry := (default list .extraEnv) -}}
 {{- if kindIs "map" $entry -}}
 {{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
-{{- if and $ref (eq (toString (default "" $ref.name)) $secretName) (not (has (toString $ref.key) $allowed)) -}}
+{{- $refName := toString (default "" (get $ref "name")) -}}
+{{- if and $ref (eq $refName $secretName) (not (has (toString $ref.key) $allowed)) -}}
 {{- fail (printf "%s.extraEnv reads %s from the platform Secret %s, but secretAccess.keys.%s does not list it. Add the key to that list if this workload needs it." $.section $ref.key $secretName $.component) -}}
 {{- end -}}
+{{- if and $ref (eq $refName $pgauthName) (ne $pgauthName $secretName) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
+{{- fail (printf "%s.extraEnv reads the database password from the Secret %s, but secretAccess.keys.%s does not list POSTGRES_PASSWORD. Add the key to that list if this workload needs it." $.section $pgauthName $.component) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- /* A connection string carries its password, so setting one is a read of that key. */ -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $names := keys (default dict (index (default dict (index $values .section)) "env")) -}}
+{{- range $entry := (default list .extraEnv) -}}
+{{- if kindIs "map" $entry -}}
+{{- $names = append $names (toString (default "" $entry.name)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $name := $names -}}
+{{- if and (hasKey $uriPasswordKeys $name) (not (has (get $uriPasswordKeys $name) $allowed)) -}}
+{{- fail (printf "%s sets %s, a connection string that carries %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." $.section $name (get $uriPasswordKeys $name) $.component (get $uriPasswordKeys $name)) -}}
 {{- end -}}
 {{- end -}}
 {{- range $entry := (default list .envFrom) -}}
