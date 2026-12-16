@@ -1989,8 +1989,13 @@ class WorkflowsService:
         if (slug and is_static_workflow_slug(slug)) or getattr(
             flags, "is_static", False
         ):
+            # A stored change to its editable fields has an author in the project.
+            author = getattr(revision, "author", None)
             return ResolvedTarget(
-                artifact_id=revision.artifact_id, revision_id=revision.id
+                artifact_id=revision.artifact_id,
+                revision_id=revision.id,
+                author=author,
+                is_static=author is None,
             )
         workflow = await self.fetch_workflow(
             project_id=project_id,
@@ -2000,6 +2005,7 @@ class WorkflowsService:
             artifact_id=revision.artifact_id,
             revision_id=revision.id,
             archived=workflow is None or workflow.deleted_at is not None,
+            author=revision.author,
         )
 
     async def is_agent_artifact(

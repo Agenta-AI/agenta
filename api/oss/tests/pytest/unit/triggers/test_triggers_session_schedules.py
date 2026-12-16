@@ -171,12 +171,14 @@ class TestShape:
 
 
 def _service(dao):
+    workflows = MagicMock()
+    workflows.resolve_request_target = AsyncMock(return_value=None)
     return TriggersService(
         adapter_registry=MagicMock(),
         catalog_service=MagicMock(),
         triggers_dao=dao,
         connections_service=MagicMock(),
-        workflows_service=MagicMock(),
+        workflows_service=workflows,
     )
 
 

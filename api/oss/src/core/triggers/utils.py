@@ -12,10 +12,14 @@ from typing import Any, Dict, Optional
 from uuid import UUID
 from urllib.parse import urlsplit, urlunsplit
 
+from agenta.sdk.decorators.running import WorkflowServiceRequest
+
 from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.triggers.dtos import TriggerSchedule, TriggerScheduleSessionInput
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
+from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
+from oss.src.core.workflows.dtos import ResolvedTarget
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.crypting import decrypt, encrypt
 from oss.src.utils.logging import get_module_logger
@@ -277,3 +281,86 @@ def wakeup_content(
     for message in content["data"]["inputs"]["messages"]:
         message["content"] = f"{prefix}\n{message['content']}"
     return content
+
+
+# A trigger runs as its owner (its principal), so a revision of its workflow that
+# another person committed runs only after the owner confirms it. The owner confirms
+# by saving the trigger or by starting it; a session schedule confirms the revision
+# its session runs when it is set. The confirmed revision is kept in `meta`.
+CONFIRMED_REVISION_KEY = "confirmed_revision_id"
+UNCONFIRMED_CHANGE_REASON = "unconfirmed_change"
+
+
+async def resolve_trigger_target(
+    workflows_service: Any,
+    *,
+    project_id: UUID,
+    references: Optional[Dict[str, Any]],
+    selector: Optional[Dict[str, Any]] = None,
+) -> Optional[ResolvedTarget]:
+    """The revision that a run with these references would run now, resolved as the
+    dispatcher resolves it. None when they resolve to nothing."""
+
+    if not references or workflows_service is None:
+        return None
+    request = WorkflowServiceRequest(references=references, selector=selector)
+    try:
+        return await workflows_service.resolve_request_target(
+            project_id=project_id, request=request
+        )
+    except (RetrieveRefsInconsistent, RetrieveRefsInsufficient):
+        return None
+
+
+def pin_revision(references: Dict[str, Any], revision_id: UUID) -> Dict[str, Any]:
+    """`references` that name `revision_id` in their own family, so the turn runs the
+    revision that was checked, or fails when the references no longer agree."""
+
+    family = next(
+        (
+            name
+            for name in ("workflow", "application", "evaluator")
+            if any(
+                references.get(key)
+                for key in (name, f"{name}_variant", f"{name}_revision")
+            )
+        ),
+        "workflow",
+    )
+    return {**references, f"{family}_revision": {"id": str(revision_id)}}
+
+
+def confirmed_revision_id(meta: Optional[Dict[str, Any]]) -> Optional[str]:
+    value = (meta or {}).get(CONFIRMED_REVISION_KEY)
+    return value if isinstance(value, str) else None
+
+
+def with_confirmed_revision(
+    meta: Optional[Dict[str, Any]], revision_id: Optional[UUID]
+) -> Optional[Dict[str, Any]]:
+    """`meta` with the confirmed revision set to `revision_id`, or removed when it is
+    None. A value that the client sent is never kept."""
+
+    rest = {k: v for k, v in dict(meta or {}).items() if k != CONFIRMED_REVISION_KEY}
+    if revision_id is not None:
+        rest[CONFIRMED_REVISION_KEY] = str(revision_id)
+    return rest or (None if meta is None else {})
+
+
+def needs_owner_confirmation(
+    *,
+    owner_id: Optional[UUID],
+    meta: Optional[Dict[str, Any]],
+    target: ResolvedTarget,
+) -> bool:
+    """True when the revision that would run was committed by someone other than the
+    trigger's owner and the owner has not confirmed it. `owner_id` is the user the
+    owner acts as (`AccessService.acting_user_id`), the id a commit by the owner
+    records as its author. Platform code (a static revision with no stored change)
+    never needs it."""
+
+    if target.is_static:
+        return False
+    if confirmed_revision_id(meta) == str(target.revision_id):
+        return False
+    return owner_id is None or target.author != owner_id

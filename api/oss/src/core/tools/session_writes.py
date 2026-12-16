@@ -2358,5 +2358,15 @@ async def set_wakeup(
             sender=caller.envelope.sender,
             context=RunContext(origin=RunOrigin.SCHEDULE),
         ),
+        # The calling turn's revision is the one its owner runs now. A wake-up into
+        # another session confirms none: it runs only a revision the owner committed.
+        references=(
+            {
+                **(keyed_references(calling.stream.references) or {}),
+                **(keyed_references(calling.turn.references) or {}),
+            }
+            if session_id == caller.run_session_id
+            else None
+        ),
     )
     return PlatformHandlerResult(content=_wakeup_result(schedule))

@@ -50,6 +50,7 @@ from oss.src.apis.fastapi.triggers.models import (
 from oss.src.core.triggers.exceptions import (
     AdapterError,
     ConnectionNotFoundError,
+    OwnerConfirmationRequired,
     ProviderNotConfiguredError,
     ProviderNotFoundError,
     ScheduleNotFoundError,
@@ -198,6 +199,21 @@ def _resume_refused(refusal, *, project_id) -> HTTPException:
         status_code=409,
         detail=missing_principal_error(
             next_step="Save the trigger again, then start it."
+        ).model_dump(exclude_none=True),
+    )
+
+
+def _owner_confirmation_required(refusal: OwnerConfirmationRequired) -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail=AgentError(
+            code="owner_confirmation_required",
+            message=refusal.message,
+            retryable=False,
+            next_step=(
+                "Ask the trigger's owner to turn it on. Saving the trigger makes you "
+                "its owner, and it then runs as you."
+            ),
         ).model_dump(exclude_none=True),
     )
 
@@ -1355,6 +1371,8 @@ class TriggersRouter:
             )
         except SubscriptionNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
         except (AccessDenied, MissingPrincipal) as refusal:
             raise _resume_refused(
                 refusal, project_id=request.state.project_id
@@ -1595,6 +1613,8 @@ class TriggersRouter:
             )
         except ScheduleNotFoundError as e:
             raise HTTPException(status_code=404, detail=e.message) from e
+        except OwnerConfirmationRequired as refusal:
+            raise _owner_confirmation_required(refusal) from refusal
         except (AccessDenied, MissingPrincipal) as refusal:
             raise _resume_refused(
                 refusal, project_id=request.state.project_id

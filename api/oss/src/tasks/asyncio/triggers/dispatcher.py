@@ -35,8 +35,12 @@ from oss.src.core.triggers.dtos import (
 )
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.utils import (
+    UNCONFIRMED_CHANGE_REASON,
     compose_event_inputs,
+    needs_owner_confirmation,
+    pin_revision,
     purge_hidden_schedule,
+    resolve_trigger_target,
     schedule_is_wakeup,
     wakeup_content,
 )
@@ -99,6 +103,18 @@ def _agent_deleted_error() -> AgentError:
         message="The trigger's agent was deleted, so the trigger is paused.",
         retryable=False,
         next_step="Point the trigger at another agent, then turn it on again.",
+    )
+
+
+def _unconfirmed_change_error() -> AgentError:
+    return AgentError(
+        code=UNCONFIRMED_CHANGE_REASON,
+        message=(
+            "Someone other than the trigger's owner changed the workflow it runs, "
+            "so the trigger is paused."
+        ),
+        retryable=False,
+        next_step="The trigger's owner checks the change, then turns the trigger on again.",
     )
 
 
@@ -397,6 +413,16 @@ class TriggersDispatcher:
                 if is_wakeup
                 else session_input.content
             )
+            target = (
+                await resolve_trigger_target(
+                    self.workflows_service,
+                    project_id=project_id,
+                    references=content.get("references"),
+                    selector=content.get("selector"),
+                )
+                if envelope is not None and content is not None
+                else None
+            )
             if envelope is None:
                 error = missing_principal_error(next_step="Create the schedule again.")
                 status = Status(code="409", message="failed")
@@ -404,7 +430,26 @@ class TriggersDispatcher:
             elif content is None:
                 status = Status(code="404", message="failed")
                 update = {"error": "The target session is gone."}
+            elif target is None:
+                status = Status(code="400", message="failed")
+                update = {"error": "The target session has no agent to run."}
+            elif await self._waits_for_owner(
+                project_id=project_id,
+                entity=schedule,
+                envelope=envelope,
+                target=target,
+            ):
+                error = _unconfirmed_change_error()
+                status = Status(code="403", message="failed")
+                update = {"error": error.message, "error_details": error}
             else:
+                if not target.is_static:
+                    content = {
+                        **content,
+                        "references": pin_revision(
+                            content["references"], target.revision_id
+                        ),
+                    }
                 result = await self.session_starts_service.enqueue_session_input(
                     project_id=project_id,
                     user_id=user_id,
@@ -684,6 +729,19 @@ class TriggersDispatcher:
                 )
                 return
 
+            if await self._waits_for_owner(
+                project_id=project_id, entity=entity, envelope=envelope, target=target
+            ):
+                await self._refuse(
+                    project_id=project_id,
+                    entity=entity,
+                    event_id=event_id,
+                    reason=UNCONFIRMED_CHANGE_REASON,
+                    error=_unconfirmed_change_error(),
+                    recorded_event=delivery_data.event,
+                )
+                return
+
         claimed = await self.session_claims_dao.claim_trigger_delivery(
             project_id=project_id,
             user_id=user_id,
@@ -854,6 +912,32 @@ class TriggersDispatcher:
             entity.id,
             event_id,
         )
+
+    async def _waits_for_owner(
+        self,
+        *,
+        project_id: UUID,
+        entity: Union[TriggerSubscription, TriggerSchedule],
+        envelope: Any,
+        target: Any,
+    ) -> bool:
+        """True when `target` was committed by someone other than the user the
+        trigger's owner acts as, and the owner has not confirmed it."""
+        owner_id = await self.access_service.acting_user_id(
+            authority=envelope.authority
+        )
+        if not needs_owner_confirmation(
+            owner_id=owner_id, meta=entity.meta, target=target
+        ):
+            return False
+        log.info(
+            "[triggers] revision waits for the owner",
+            trigger_id=str(entity.id),
+            project_id=str(project_id),
+            revision_id=str(target.revision_id),
+            author_id=str(target.author) if target.author else None,
+        )
+        return True
 
     async def _skip_delivery(
         self,

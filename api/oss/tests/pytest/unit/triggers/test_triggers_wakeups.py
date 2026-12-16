@@ -307,7 +307,11 @@ class TestFire:
 
     async def test_a_stored_input_is_sent_again_unchanged(self):
         project_id = uuid4()
-        stored_content = {"session_id": _SESSION_ID, "stored": True}
+        stored_content = {
+            "session_id": _SESSION_ID,
+            "references": {"workflow": {"id": str(uuid4())}},
+            "stored": True,
+        }
         world = _dispatcher(stored=SimpleNamespace(content=stored_content))
 
         await _fire(world, _wakeup(project_id), project_id)
