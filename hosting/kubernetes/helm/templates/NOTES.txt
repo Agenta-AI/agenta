@@ -133,9 +133,15 @@ Ensure it contains the following keys:
     - AGENTA_SERVICES_INTERNAL_KEY
     - AGENTA_RUNNER_TOKEN          # unless agentRunner.auth.tokenSecretRef is set
     - POSTGRES_PASSWORD
+{{- if eq (include "agenta.supertokens.enabled" .) "true" }}
+    - SUPERTOKENS_API_KEY          # with the bundled SuperTokens core
+                                   # (helm upgrade stops when the Secret lacks it)
+{{- end }}
 
   Optional (only if you enabled the corresponding feature):
+{{- if ne (include "agenta.supertokens.enabled" .) "true" }}
     - SUPERTOKENS_API_KEY
+{{- end }}
     - REDIS_VOLATILE_PASSWORD       # if bundled redis has a password
     - REDIS_DURABLE_PASSWORD        # if bundled redis has a password
     - SENDGRID_API_KEY              # email

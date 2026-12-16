@@ -149,6 +149,8 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
    agentRunner.auth.tokenSecretRef is a separate escape hatch for just
    the runner token: if set, the runner reads its token from the
    operator's own Secret and agenta.runnerToken is not required.
+   supertokens.apiKey is required when the chart runs the bundled
+   SuperTokens core.
    ================================================================ */}}
 {{- define "agenta.validateRequiredSecrets" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
@@ -159,6 +161,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- $postgresqlExternal := default dict $postgresql.external -}}
 {{- $agentRunner := default dict $values.agentRunner -}}
 {{- $runnerAuth := default dict $agentRunner.auth -}}
+{{- $supertokens := default dict $values.supertokens -}}
 {{- $placeholder := "replace-me" -}}
 {{- if not $secrets.existingSecret -}}
 {{- $missing := list -}}
@@ -167,6 +170,9 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
 {{- if not $runnerAuth.tokenSecretRef -}}
 {{- if or (not $agenta.runnerToken) (eq $agenta.runnerToken $placeholder) -}}{{- $missing = append $missing "agenta.runnerToken" -}}{{- end -}}
+{{- end -}}
+{{- if eq (include "agenta.supertokens.enabled" .) "true" -}}
+{{- if or (not $supertokens.apiKey) (eq ($supertokens.apiKey | toString) $placeholder) -}}{{- $missing = append $missing "supertokens.apiKey" -}}{{- end -}}
 {{- end -}}
 {{- /* postgres.password is required unless the operator supplied full
        external URIs for all three databases (core, tracing, supertokens),
@@ -196,6 +202,8 @@ Generate real values and set them in your values file:
     runnerToken: "<32+ random bytes hex>"
   postgres:
     password: "<your-postgres-password>"
+  supertokens:
+    apiKey:      "<32+ random bytes hex>"   # with the bundled SuperTokens core
 
 Or pass them on the command line:
 
@@ -204,14 +212,15 @@ Or pass them on the command line:
     --set agenta.cryptKey=$(openssl rand -hex 32) \
     --set agenta.servicesInternalKey=$(openssl rand -hex 32) \
     --set agenta.runnerToken=$(openssl rand -hex 32) \
-    --set postgres.password=<your-postgres-password>
+    --set postgres.password=<your-postgres-password> \
+    --set supertokens.apiKey=$(openssl rand -hex 32)
 
 Or provide a pre-created Kubernetes Secret and point the chart at it:
 
   secrets:
     existingSecret: my-agenta-secret
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD.
+The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 
@@ -555,4 +564,58 @@ Put the PEM in your own Secret under the key REDIS_DURABLE_CA_CERT, then set:
 `}}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/* ================================================================
+   The SuperTokens core reads supertokens.apiKey as API_KEYS and stops at
+   startup when the key breaks its rules: at least 20 characters of letters,
+   digits, "=" and "-". The API sends the same value, so it must be one key,
+   not the core's comma separated list. Fail the render instead, so a bad key
+   never reaches a rollout that cannot finish.
+
+   With secrets.existingSecret and the bundled core, the existing Secret must
+   hold a non-empty SUPERTOKENS_API_KEY. lookup is empty during `helm template`,
+   with --dry-run, and while the Secret does not exist yet, so the check is
+   skipped there and only enforced when the Secret is found. The core
+   container itself stops at start when the key it gets is empty
+   (supertokens-deployment.yaml).
+   ================================================================ */}}
+{{- define "agenta.validateSupertokensApiKey" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $supertokens := default dict $values.supertokens -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- if and $secrets.existingSecret (eq (include "agenta.supertokens.enabled" .) "true") -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secrets.existingSecret -}}
+{{- if $existing -}}
+{{- $key := index (default dict $existing.data) "SUPERTOKENS_API_KEY" | default "" | b64dec -}}
+{{- if not (regexMatch "^[A-Za-z0-9=-]{20,}$" $key) -}}
+{{- fail (printf `
+
+CONFIGURATION ERROR: the Secret %s has no valid SUPERTOKENS_API_KEY.
+
+The bundled SuperTokens core reads this key as API_KEYS and does not start
+without a valid one. Put a key of at least 20 characters, with only letters,
+digits, "=" and "-", in the Secret and run helm upgrade again. For example:
+
+  (umask 077; printf '{"data":{"SUPERTOKENS_API_KEY":"%%s"}}' \
+    "$(openssl rand -hex 32 | tr -d '\n' | base64 | tr -d '\n')" > st-key-patch.json)
+  kubectl -n %s patch secret %s --type merge --patch-file st-key-patch.json
+  rm st-key-patch.json
+` $secrets.existingSecret .Release.Namespace $secrets.existingSecret) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $supertokens.apiKey (not $secrets.existingSecret) -}}
+{{- if not (regexMatch "^[A-Za-z0-9=-]{20,}$" ($supertokens.apiKey | toString)) -}}
+{{- fail `
+
+CONFIGURATION ERROR: supertokens.apiKey is not a valid SuperTokens core API key.
+
+The core rejects the key and does not start. Use one key of at least 20
+characters, with only letters, digits, "=" and "-". To generate one:
+
+  openssl rand -hex 32
+` -}}
+{{- end -}}
+{{- end -}}
 {{- end }}

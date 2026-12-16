@@ -104,8 +104,8 @@ from oss.src.core.auth.passwordless_guard import (
     guard_create_code,
     guard_resend_code,
 )
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.core.auth.turnstile import (
-    get_client_ip,
     has_turnstile_token,
     verify_turnstile_or_raise,
 )

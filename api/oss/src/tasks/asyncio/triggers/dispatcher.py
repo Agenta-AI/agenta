@@ -37,8 +37,8 @@ from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.utils import (
     UNCONFIRMED_CHANGE_REASON,
     compose_event_inputs,
+    expect_revision,
     needs_owner_confirmation,
-    pin_revision,
     purge_hidden_schedule,
     resolve_trigger_target,
     schedule_is_wakeup,
@@ -443,13 +443,7 @@ class TriggersDispatcher:
                 status = Status(code="403", message="failed")
                 update = {"error": error.message, "error_details": error}
             else:
-                if not target.is_static:
-                    content = {
-                        **content,
-                        "references": pin_revision(
-                            content["references"], target.revision_id
-                        ),
-                    }
+                content = expect_revision(content, target)
                 result = await self.session_starts_service.enqueue_session_input(
                     project_id=project_id,
                     user_id=user_id,

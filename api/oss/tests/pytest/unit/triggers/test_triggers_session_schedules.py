@@ -344,7 +344,9 @@ class TestFireIntoSession:
         assert kwargs["project_id"] == project_id
         assert kwargs["session_id"] == _SESSION_ID
         assert kwargs["kind"] == PendingInputKind.child_update
-        assert kwargs["content"] == schedule.data.session_input.content
+        sent = dict(kwargs["content"])
+        assert set(sent.pop("flags")) == {"expected_revision_id"}
+        assert sent == schedule.data.session_input.content
         assert kwargs["idempotency_key"] == "ag:schedule:S:2026-06-22T10:30"
         assert kwargs["run_envelope"] is schedule.run_envelope
         assert kwargs["dispatch_boundary"] == TRIGGER_DISPATCH_BOUNDARY

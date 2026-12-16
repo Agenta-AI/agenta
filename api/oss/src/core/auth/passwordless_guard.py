@@ -30,7 +30,7 @@ from oss.src.core.auth.rate_limit import (
     enforce_auth_code_guess_limit,
     enforce_auth_code_resend_limit,
 )
-from oss.src.core.auth.turnstile import get_client_ip
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)

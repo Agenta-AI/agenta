@@ -33,6 +33,8 @@ BASE_ARGS = [
     "--set",
     "agenta.authKey=test-auth-key",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
@@ -67,7 +69,10 @@ def api_pod_annotations(extra_args: list[str] | None = None) -> dict:
         and doc.get("kind") == "Deployment"
         and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api"
     )
-    return api["spec"]["template"]["metadata"].get("annotations") or {}
+    annotations = api["spec"]["template"]["metadata"].get("annotations") or {}
+    # The SuperTokens key checksum is tested in test_supertokens_api_key.py.
+    annotations.pop("checksum/supertokens-api-key", None)
+    return annotations
 
 
 def main() -> int:

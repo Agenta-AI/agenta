@@ -377,7 +377,7 @@
         },
         "apiKey": {
           "type": "string",
-          "description": "SUPERTOKENS_API_KEY via Secret."
+          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API, web and worker pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
         },
         "env": {
           "type": "object",

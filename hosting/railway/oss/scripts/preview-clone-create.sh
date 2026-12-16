@@ -236,7 +236,8 @@ apply_ci_keys() {
     # internal calls while processing evaluation runs, so partial coverage
     # split-brains auth and evaluations finish with status "errors". web-mobile
     # carries AGENTA_AUTH_KEY in its runtime config, so it needs the CI key too.
-    for svc in web-mobile api services worker-queues worker-streams cron alembic; do
+    # services does not read either key and does not get them.
+    for svc in web-mobile api worker-queues worker-streams cron alembic; do
         svc_id="$(clone_service_id "$svc")"
         if [ -z "$svc_id" ]; then
             # A service the clone does not have yet (see OPTIONAL_SERVICES) is
@@ -358,6 +359,41 @@ apply_template_alembic_config() {
             >/dev/null || return 1
     done
     printf "Template alembic config applied to the clone.\n"
+}
+
+# The clone copies the live template, which can still give services settings that the
+# services program does not read (template.json no longer does). Remove them from the
+# clone's services before anything deploys, then check that none is left.
+SERVICES_REMOVED_VARS="AGENTA_AUTH_KEY AGENTA_CRYPT_KEY SUPERTOKENS_API_KEY POSTGRES_URI_CORE POSTGRES_URI_TRACING POSTGRES_URI_SUPERTOKENS AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY"
+
+services_var_names() {
+    rw_graphql \
+        'query($p: String!, $e: String!, $s: String!) { variables(projectId: $p, environmentId: $e, serviceId: $s) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$1" '{p: $p, e: $e, s: $s}')" \
+        | jq -er '.data.variables | keys[]'
+}
+
+remove_services_platform_vars() {
+    local svc_id live_vars name
+    svc_id="$(clone_service_id services)"
+    [ -n "$svc_id" ] || return 1
+    live_vars="$(services_var_names "$svc_id")" || return 1
+    for name in $SERVICES_REMOVED_VARS; do
+        grep -qx "$name" <<<"$live_vars" || continue
+        rw_graphql \
+            'mutation($in: VariableDeleteInput!) { variableDelete(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg n "$name" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, name: $n}}')" \
+            >/dev/null || return 1
+    done
+    live_vars="$(services_var_names "$svc_id")" || return 1
+    for name in $SERVICES_REMOVED_VARS; do
+        if grep -qx "$name" <<<"$live_vars"; then
+            printf "services in the clone still has %s\n" "$name" >&2
+            return 1
+        fi
+    done
+    printf "Settings that services does not read removed from the clone.\n"
 }
 
 clone_service_id() {
@@ -719,6 +755,7 @@ main() {
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
         apply_template_alembic_config || die "could not apply the template alembic config to the clone"
+        remove_services_platform_vars || die "could not remove the settings services does not read from the clone"
         t_created=$(( $(now) - t0 ))
 
         # Domain BEFORE app deploys: web-mobile/api render

@@ -141,6 +141,11 @@ def _parse_bool_env(name: str, default: bool) -> bool:
 _FALSY = {"false", "0", "f", "n", "no", "off", "disable", "disabled"}
 
 
+def _parse_on_unless_false_env(name: str) -> bool:
+    """On unless the value is a false word: unset, empty or unknown keeps it on."""
+    return (os.getenv(name) or "").strip().lower() not in _FALSY
+
+
 def _parse_fail_closed_bool_env(name: str) -> bool:
     """Off when unset, empty or a false word; on for a true word. Any other value
     turns the setting on and warns once, naming the setting but not the value."""
@@ -205,8 +210,8 @@ class AccessConfig(BaseModel):
 
     # How many proxies in front of the API append to X-Forwarded-For. Set to N, the client IP
     # is the Nth entry from the right, so entries a client sends itself are ignored. Unset
-    # keeps the first entry, which a client can set. Read by the sign-in rate limit,
-    # Turnstile and the auth log.
+    # keeps the first entry, which a client can set. Read through oss/src/utils/client_ip.py
+    # by the sign-in limits, Turnstile, the auth logs and the access log.
     trusted_proxy_hops: int | None = _parse_optional_positive_int_env(
         "AGENTA_ACCESS_TRUSTED_PROXY_HOPS"
     )
@@ -459,6 +464,9 @@ class LoggingConfig(BaseModel):
         or os.getenv("AGENTA_LOG_OTLP_LEVEL")
         or "INFO"
     ).upper()
+
+    # One access line per API request: who called which route, with what credential.
+    access_enabled: bool = _parse_on_unless_false_env("AGENTA_LOGGING_ACCESS_ENABLED")
 
     # "text" (colored, the default) or "json" (one object per line)
     format: str = (os.getenv("AGENTA_LOG_FORMAT") or "text").strip().lower()

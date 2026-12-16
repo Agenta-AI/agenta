@@ -31,6 +31,18 @@ def _disable_caching(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _supertokens_core_key(monkeypatch):
+    """The API does not start without a SuperTokens core key, and tests that import
+    entrypoints.routers run that start. Give them a test key; tests of the check set
+    their own value."""
+    monkeypatch.setattr(
+        env.supertokens,
+        "api_key",
+        "test-only-core-key-00000000",  # gitleaks:allow
+    )
+
+
+@pytest.fixture(autouse=True)
 def _stub_event_publishing(request, monkeypatch):
     """Unit tests must not touch Redis/DB for event telemetry.
 

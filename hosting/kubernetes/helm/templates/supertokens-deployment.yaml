@@ -41,6 +41,9 @@ spec:
              `$supertokens.podAnnotations`. */}}
       {{- $annotations := dict "cluster-autoscaler.kubernetes.io/safe-to-evict" (ternary "true" "false" (default false $supertokens.safeToEvict)) -}}
       {{- $annotations = merge (deepCopy (default dict $supertokens.podAnnotations)) $annotations }}
+      {{- with include "agenta.supertokensApiKeyChecksum" . }}
+      {{- $annotations = merge $annotations (dict "checksum/supertokens-api-key" .) }}
+      {{- end }}
       annotations:
         {{- toYaml $annotations | nindent 8 }}
       labels:
@@ -64,6 +67,26 @@ spec:
         - name: supertokens
           image: {{ include "agenta.supertokensImage" . }}
           imagePullPolicy: {{ include "agenta.supertokens.pullPolicy" . }}
+          {{- /* The core needs a key in API_KEYS. The chart
+                 cannot read an existing Secret under `helm template` or Argo CD, so the
+                 container checks the value it gets and stops before the core starts.
+                 It then runs the image's own entrypoint and command. */}}
+          command:
+            - sh
+            - -c
+            - |
+              case "${API_KEYS:-}" in
+                *[![:space:]]*) ;;
+                *)
+                  echo "SUPERTOKENS_API_KEY is empty or not set in the Secret. The SuperTokens core reads it as API_KEYS and does not start without it. Set a key (openssl rand -hex 32) and restart." >&2
+                  exit 1
+                  ;;
+              esac
+              exec docker-entrypoint.sh "$@"
+            - supertokens-core
+          args:
+            - supertokens
+            - start
           {{- with $supertokens.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -80,12 +103,14 @@ spec:
                   key: POSTGRES_PASSWORD
             - name: POSTGRESQL_CONNECTION_URI
               value: {{ include "agenta.postgresUriSupertokens" . | quote }}
-            - name: SUPERTOKENS_API_KEY
+            {{- /* The core image reads its key from API_KEYS. The API and web pods read the
+                   same Secret key as SUPERTOKENS_API_KEY, so both sides agree on one value.
+                   Not optional: the core does not start from a Secret without the key. */}}
+            - name: API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: {{ include "agenta.secretName" . }}
                   key: SUPERTOKENS_API_KEY
-                  optional: true
             {{- range $key, $val := $supertokens.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}

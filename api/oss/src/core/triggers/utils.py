@@ -15,6 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 
 from oss.src.core.sessions.inputs.dtos import PendingInputKind
+from oss.src.core.sharing.admission import EXPECTED_REVISION_FLAG
 from oss.src.core.triggers.dtos import TriggerSchedule, TriggerScheduleSessionInput
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
@@ -314,7 +315,9 @@ async def resolve_trigger_target(
 
 def pin_revision(references: Dict[str, Any], revision_id: UUID) -> Dict[str, Any]:
     """`references` that name `revision_id` in their own family, so the turn runs the
-    revision that was checked, or fails when the references no longer agree."""
+    revision that was checked, or fails when the references no longer agree. Environment
+    references are dropped: they resolve again when the turn starts and take precedence
+    over the revision."""
 
     family = next(
         (
@@ -327,7 +330,27 @@ def pin_revision(references: Dict[str, Any], revision_id: UUID) -> Dict[str, Any
         ),
         "workflow",
     )
-    return {**references, f"{family}_revision": {"id": str(revision_id)}}
+    pinned = {
+        key: value
+        for key, value in references.items()
+        if not key.startswith("environment")
+    }
+    pinned[f"{family}_revision"] = {"id": str(revision_id)}
+    return pinned
+
+
+def expect_revision(content: Dict[str, Any], target: ResolvedTarget) -> Dict[str, Any]:
+    """`content` that runs only `target`, the revision the owner check passed. A stored
+    revision is pinned in the references. Every target, also platform code with no
+    stored change, is named in the request flag `EXPECTED_REVISION_FLAG`, which the
+    admission checks when the input is delivered."""
+
+    references = content["references"]
+    if not target.is_static:
+        references = pin_revision(references, target.revision_id)
+    flags = {**(content.get("flags") or {})}
+    flags[EXPECTED_REVISION_FLAG] = str(target.revision_id)
+    return {**content, "references": references, "flags": flags}
 
 
 def confirmed_revision_id(meta: Optional[Dict[str, Any]]) -> Optional[str]:

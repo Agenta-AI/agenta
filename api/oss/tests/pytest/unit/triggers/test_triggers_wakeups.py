@@ -317,7 +317,10 @@ class TestFire:
         await _fire(world, _wakeup(project_id), project_id)
 
         kwargs = world.starts.enqueue_session_input.await_args.kwargs
-        assert kwargs["content"] is stored_content
+        # The same input, with the revision the owner check passed named in its flags.
+        sent = dict(kwargs["content"])
+        assert set(sent.pop("flags")) == {"expected_revision_id"}
+        assert sent == stored_content
         assert _completed(world)["status"].code == "202"
 
     @pytest.mark.parametrize(

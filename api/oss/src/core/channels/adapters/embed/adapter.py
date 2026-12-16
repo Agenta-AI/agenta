@@ -68,6 +68,16 @@ def visitor_key_hash(key: str) -> str:
     return sha256(key.encode("utf-8")).hexdigest()
 
 
+# Long enough to tell visitors apart in a log, short enough not to be the stored hash.
+_VISITOR_ID_LENGTH = 16
+
+
+def visitor_id(key: str) -> str:
+    """The visitor's id for logs: a prefix of the key's hash, never the key."""
+
+    return visitor_key_hash(key)[:_VISITOR_ID_LENGTH]
+
+
 def visitor_locator(key: str) -> Dict[str, str]:
     """The visitor's space and thread locator: the key's hash, never the key."""
 

@@ -487,6 +487,7 @@ async def test_a_session_schedule_runs_only_the_revision_it_confirmed():
     queued = starts.enqueue_session_input.await_args.kwargs["content"]
     assert queued["references"]["workflow_revision"] == {"id": str(confirmed)}
     assert queued["references"]["workflow"] == {"slug": "agent"}
+    assert queued["flags"] == {"expected_revision_id": str(confirmed)}
 
     setup, starts = await fire(_target(author=MEMBER.id))
     starts.enqueue_session_input.assert_not_awaited()
@@ -615,3 +616,192 @@ def test_the_refused_start_answers_403_with_a_code():
     assert error.status_code == 403
     assert error.detail["code"] == "owner_confirmation_required"
     assert error.detail["retryable"] is False
+
+
+def test_a_pinned_revision_drops_environment_references():
+    from oss.src.core.triggers.utils import pin_revision
+
+    revision = uuid4()
+    pinned = pin_revision(
+        {
+            "workflow": {"slug": "agent"},
+            "environment": {"slug": "production"},
+            "environment_revision": {"id": str(uuid4())},
+        },
+        revision,
+    )
+
+    # An environment reference resolves again when the queued turn starts and wins over
+    # the revision, so it would run whatever the environment points to by then.
+    assert pinned == {
+        "workflow": {"slug": "agent"},
+        "workflow_revision": {"id": str(revision)},
+    }
+
+
+def _static_session_schedule():
+    from oss.src.core.sessions.inputs.dtos import PendingInputKind
+    from oss.src.core.triggers.dtos import TriggerScheduleSessionInput
+
+    return TriggerSchedule(
+        id=uuid4(),
+        created_by_id=OWNER.id,
+        principal=OWNER,
+        flags=TriggerScheduleFlags(is_active=True),
+        data=TriggerScheduleData(
+            event_key="session.child_update",
+            run_at="2026-12-16T10:00:00Z",
+            session_id="session-1",
+            session_input=TriggerScheduleSessionInput(
+                kind=PendingInputKind.child_update,
+                content={
+                    "session_id": "session-1",
+                    "references": {"workflow": {"slug": "__ag__builder"}},
+                    "data": {"inputs": {"messages": []}},
+                },
+            ),
+        ),
+    )
+
+
+async def _queued_content(target):
+    setup = _dispatcher(target)
+    setup.dao.claim_schedule_delivery = AsyncMock(return_value=True)
+    setup.dao.purge_hidden_schedule = AsyncMock(return_value=None)
+    starts = MagicMock()
+    starts.enqueue_session_input = AsyncMock(
+        return_value=SimpleNamespace(model_dump=lambda **kw: {})
+    )
+    setup.dispatcher.session_starts_service = starts
+    await setup.dispatcher.dispatch_schedule(
+        project_id=uuid4(), schedule=_static_session_schedule(), event_id="t", event={}
+    )
+    starts.enqueue_session_input.assert_awaited_once()
+    return starts.enqueue_session_input.await_args.kwargs["content"]
+
+
+async def test_a_static_workflow_input_names_the_revision_it_was_checked_against():
+    # Platform code with no stored change is not pinned in the references; the request
+    # names the checked revision in its flags.
+    platform = _target(author=None, is_static=True)
+
+    queued = await _queued_content(platform)
+
+    assert queued["references"] == {"workflow": {"slug": "__ag__builder"}}
+    assert queued["flags"] == {"expected_revision_id": str(platform.revision_id)}
+
+
+async def test_a_queued_input_is_delivered_only_for_its_checked_revision(monkeypatch):
+    """Admission rejects a different or unresolved revision and accepts the expected
+    revision, on the stored request a queued input is delivered with."""
+
+    import json
+
+    from oss.src.core.sessions.commands import delivery
+    from oss.src.core.sessions.commands.dtos import (
+        SessionCommand,
+        SessionCommandKind,
+        SessionCommandState,
+    )
+    from oss.src.core.sharing.admission import RunAdmission
+    from oss.src.core.sharing.types import AdmissionDenied
+    from oss.tests.pytest.utils.principals import make_envelope
+
+    platform = _target(author=None, is_static=True)
+    # Stored as JSON in the input row, then copied into the delivery command.
+    stored = json.loads(json.dumps(await _queued_content(platform)))
+    project_id = uuid4()
+    envelope = make_envelope(
+        principal_id=OWNER.id, project_id=project_id, origin="schedule"
+    )
+
+    async def envelope_of(**kwargs):
+        return envelope
+
+    monkeypatch.setattr(delivery, "deliverable_envelope", envelope_of)
+    command = SessionCommand(
+        id=uuid4(),
+        project_id=project_id,
+        session_id="session-1",
+        kind=SessionCommandKind.continue_input,
+        target_turn_id="execution-1",
+        data={"request": stored},
+        state=SessionCommandState.pending,
+    )
+
+    async def deliver(target):
+        workflows = MagicMock()
+        workflows.resolve_request_target = AsyncMock(return_value=target)
+        workflows.invoke_workflow_detached = AsyncMock(return_value="run")
+        admission = RunAdmission(
+            access_service=AllowingAccessService(), workflows_service=workflows
+        )
+        try:
+            await delivery.deliver_continue_input(
+                command=command, workflows_service=workflows, run_admission=admission
+            )
+        except AdmissionDenied:
+            workflows.invoke_workflow_detached.assert_not_awaited()
+            return False
+        workflows.invoke_workflow_detached.assert_awaited_once()
+        return True
+
+    other = ResolvedTarget(
+        artifact_id=platform.artifact_id, revision_id=uuid4(), author=MEMBER.id
+    )
+    assert await deliver(other) is False
+    assert await deliver(None) is False
+    assert await deliver(platform) is True
+
+
+@pytest.mark.parametrize("origin", ["schedule", "subscription"])
+@pytest.mark.parametrize(
+    "boundary", ["queued_dispatch", "approval_resume"], ids=["child-update", "resume"]
+)
+async def test_a_continuation_of_a_trigger_turn_runs_only_the_revision_it_ran(
+    origin, boundary
+):
+    """A continuation with a trigger's authority must resolve to the revision its
+    references name: admission rejects a different or unresolved revision and accepts
+    that revision. A person's own turn is not affected."""
+
+    from oss.src.core.sharing.admission import RunAdmission
+    from oss.src.core.sharing.types import AdmissionDenied
+    from oss.tests.pytest.utils.principals import make_envelope
+
+    ran = _target(author=None, is_static=True)
+    request = SimpleNamespace(
+        references={
+            "workflow": {"slug": "__ag__builder"},
+            "workflow_revision": {"id": str(ran.revision_id)},
+        }
+    )
+    members_change = _target(author=MEMBER.id)
+
+    async def admit(target, origin):
+        workflows = MagicMock()
+        workflows.resolve_request_target = AsyncMock(return_value=target)
+        admission = RunAdmission(
+            access_service=AllowingAccessService(), workflows_service=workflows
+        )
+        return await admission.admit_request(
+            envelope=make_envelope(principal_id=OWNER.id, origin=origin),
+            session_id="session-1",
+            project_id=uuid4(),
+            request=request,
+            boundary=boundary,
+        )
+
+    with pytest.raises(AdmissionDenied):
+        await admit(members_change, origin)
+    with pytest.raises(AdmissionDenied):
+        await admit(None, origin)
+    assert await admit(ran, origin) == ran.artifact_id
+    assert await admit(members_change, "web") == members_change.artifact_id
+    # References that name no revision cannot be checked, so the turn is refused.
+    request.references = {"workflow": {"slug": "__ag__builder"}}
+    with pytest.raises(AdmissionDenied):
+        await admit(ran, origin)
+    request.references = None
+    with pytest.raises(AdmissionDenied):
+        await admit(None, origin)
