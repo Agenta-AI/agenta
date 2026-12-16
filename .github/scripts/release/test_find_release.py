@@ -24,8 +24,8 @@ PINNED_WORKFLOWS = [
     "12-check-unit-tests.yml",
     "17-check-mobile.yml",
     "23-check-release-scripts.yml",
-    "42-railway-build.yml",
     "32-generate-demo-traces.yml",
+    "42-railway-build.yml",
     "48-railway-clone-preview-test.yml",
     "50-railway-lifecycle-checks.yml",
 ]

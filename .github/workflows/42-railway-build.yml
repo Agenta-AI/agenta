@@ -75,16 +75,20 @@ jobs:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
+          fail() {
+            echo "::error::Refused (repository=$GITHUB_REPOSITORY actor=$GITHUB_ACTOR event=$GITHUB_EVENT_NAME run=$GITHUB_RUN_ID): $1"
+            exit 1
+          }
           SHA="$(git rev-parse --short HEAD)"
           # Later steps place these values in shell commands and image names.
-          [[ "$PR" =~ ^[0-9]{0,10}$ ]] || { echo '::error::pr_number must be a number or empty'; exit 1; }
+          [[ "$PR" =~ ^[0-9]{0,10}$ ]] || fail "pr_number must be a number or empty."
           [ -z "$INPUT_TAG" ] || [[ "$INPUT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] ||
-            { echo '::error::image_tag is not a valid image tag'; exit 1; }
+            fail "image_tag is not a valid image tag."
           if [ -n "$SOURCE_SHA" ]; then
-            [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
-            [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
-            [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || exit 1
-            [ -z "$INPUT_TAG" ] || { echo 'Exact-head builds cannot accept arbitrary tags'; exit 1; }
+            [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || fail "source_sha must be a full commit hash."
+            [[ "$PR" =~ ^[1-9][0-9]*$ ]] || fail "An exact-head build needs a pull request number."
+            [ "$(git rev-parse HEAD)" = "$SOURCE_SHA" ] || fail "The checkout is not source_sha."
+            [ -z "$INPUT_TAG" ] || fail "An exact-head build cannot accept image_tag."
           fi
 
           if [ -n "$SOURCE_SHA" ]; then

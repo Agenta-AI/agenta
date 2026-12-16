@@ -60,7 +60,10 @@ jobs:
           TOP_K: '5'
           LLM_MODEL: gpt-4o-mini
         run: |
-          [[ "$COUNT" =~ ^[1-9][0-9]{0,2}$ ]] || { echo '::error::count must be a number from 1 to 999'; exit 1; }
+          [[ "$COUNT" =~ ^[1-9][0-9]{0,2}$ ]] || {
+            echo "::error::Refused (repository=$GITHUB_REPOSITORY actor=$GITHUB_ACTOR event=$GITHUB_EVENT_NAME run=$GITHUB_RUN_ID): count must be a number from 1 to 999."
+            exit 1
+          }
           uv run python scripts/test_traces.py --count "$COUNT"
 
       - name: Summary

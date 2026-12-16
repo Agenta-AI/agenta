@@ -117,10 +117,27 @@ def run_script(script, env, cwd=None):
     )
 
 
+GITHUB_CONTEXT = {
+    "GITHUB_REPOSITORY": "Agenta-AI/agenta",
+    "GITHUB_ACTOR": "someone",
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
+    "GITHUB_RUN_ID": "1",
+    "GITHUB_RUN_ATTEMPT": "1",
+}
+REFUSED = (
+    "::error::Refused (repository=Agenta-AI/agenta actor=someone "
+    "event=workflow_dispatch run=1): "
+)
+
+
 class ManualInputTest(unittest.TestCase):
     """The shell checks of manual inputs refuse values that are not plain."""
 
     BAD = ["1; id", "$(id)", "1\nx", "`id`", "a b"]
+
+    def assert_refused(self, result, reason):
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(REFUSED + reason, result.stdout)
 
     def test_demo_trace_count(self):
         run = step(
@@ -130,64 +147,82 @@ class ManualInputTest(unittest.TestCase):
         # Stop before uv runs: only the check is under test.
         check = run.split("\nuv run", 1)[0]
         self.assertIn('--count "$COUNT"', run)
-        self.assertEqual(run_script(check, {"COUNT": "12"}).returncode, 0)
+        self.assertEqual(
+            run_script(check, {**GITHUB_CONTEXT, "COUNT": "12"}).returncode, 0
+        )
         for bad in [*self.BAD, "0", "1000", ""]:
             with self.subTest(count=bad):
-                self.assertNotEqual(run_script(check, {"COUNT": bad}).returncode, 0)
+                self.assert_refused(
+                    run_script(check, {**GITHUB_CONTEXT, "COUNT": bad}),
+                    "count must be a number from 1 to 999.",
+                )
 
-    def run_meta(self, pr, tag):
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "t"], check=True)
+        self.head = subprocess.run(
+            [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    def run_meta(self, pr, tag, source=""):
         meta = step(
             load("42-railway-build.yml")["jobs"]["prepare"], "Determine build metadata"
         )
-        tmp = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        subprocess.run(["git", "init", "-q", str(tmp)], check=True)
-        subprocess.run(
-            [
-                "git",
-                "-C",
-                str(tmp),
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "commit",
-                "-q",
-                "--allow-empty",
-                "-m",
-                "t",
-            ],
-            check=True,
-        )
-        output = tmp / "output"
+        output = self.repo / "output"
+        output.unlink(missing_ok=True)
         result = run_script(
             meta["run"],
             {
+                **GITHUB_CONTEXT,
                 "PR": pr,
                 "INPUT_TAG": tag,
-                "SOURCE_SHA": "",
+                "SOURCE_SHA": source,
                 "GITHUB_OUTPUT": str(output),
-                "GITHUB_RUN_ID": "1",
-                "GITHUB_RUN_ATTEMPT": "1",
             },
-            cwd=tmp,
+            cwd=self.repo,
         )
         return result, output.read_text() if output.exists() else ""
 
     def test_railway_build_inputs(self):
         result, output = self.run_meta("12", "pr-12-abc1234")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn("image_tag=pr-12-abc1234\n", output)
         result, output = self.run_meta("", "")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, 0, result.stdout)
         self.assertRegex(output, r"image_tag=manual-[0-9a-f]+\n")
-        for pr, tag in [
-            *((bad, "") for bad in self.BAD),
-            *(("12", bad) for bad in self.BAD),
-        ]:
-            with self.subTest(pr=pr, tag=tag):
-                result, output = self.run_meta(pr, tag)
-                self.assertNotEqual(result.returncode, 0)
+        for bad in self.BAD:
+            with self.subTest(pr=bad):
+                result, output = self.run_meta(bad, "")
+                self.assert_refused(result, "pr_number must be a number or empty.")
+                self.assertEqual(output, "")
+            with self.subTest(tag=bad):
+                result, output = self.run_meta("12", bad)
+                self.assert_refused(result, "image_tag is not a valid image tag.")
+                self.assertEqual(output, "")
+
+    def test_exact_head_build(self):
+        result, output = self.run_meta("12", "", self.head)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"image_tag=pr-12-{self.head}-1-1\n", output)
+        cases = [
+            ("12", "", self.head[:12], "source_sha must be a full commit hash."),
+            ("", "", self.head, "An exact-head build needs a pull request number."),
+            ("0", "", self.head, "An exact-head build needs a pull request number."),
+            ("12", "", "b" * 40, "The checkout is not source_sha."),
+            (
+                "12",
+                "pr-1-abc1234",
+                self.head,
+                "An exact-head build cannot accept image_tag.",
+            ),
+        ]
+        for pr, tag, source, reason in cases:
+            with self.subTest(reason=reason, pr=pr):
+                result, output = self.run_meta(pr, tag, source)
+                self.assert_refused(result, reason)
                 self.assertEqual(output, "")
 
 
