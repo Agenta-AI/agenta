@@ -601,13 +601,28 @@ redisDurable:
 # Each workload gets only the keys on its list. A key that the chart would
 # add and that is not on the list is left out of that workload.
 #
-# With enforce: true (the default) the render fails when <workload>.extraEnv
-# reads a platform Secret key that is not on the list, or when
-# <workload>.envFrom pulls the whole platform Secret. To give a workload one
-# more key, add it to the list here, in your own values file.
+# A connection string follows its password key: a workload gets
+# POSTGRES_URI_CORE, POSTGRES_URI_TRACING and POSTGRES_URI_SUPERTOKENS only
+# when its list has POSTGRES_PASSWORD, REDIS_URI and REDIS_URI_VOLATILE only
+# when it has REDIS_VOLATILE_PASSWORD, and REDIS_URI_DURABLE only when it has
+# REDIS_DURABLE_PASSWORD. This holds also when the database or Redis has no
+# password, and for a URI you set yourself (postgresql.external.uriCore and
+# the others), which can hold the password as plain text.
 #
-# enforce: false turns that check off for one release while you move keys
-# from envFrom to lists. It does not widen the lists.
+# With enforce: true (the default) the render fails when:
+#   - <workload>.extraEnv reads a platform Secret key that is not on the list,
+#   - <workload>.envFrom pulls the whole platform Secret, or
+#   - a ...SecretRef setting (agentRunner.providers.daytona.apiKeySecretRef,
+#     agentRunner.auth.tokenSecretRef) points at a platform Secret key that is
+#     not on the list of a workload that reads it.
+# To give a workload one more key, add it to the list here, in your own
+# values file. A list you set replaces the default list as a whole, so copy
+# the default and add to it.
+#
+# enforce: false turns only these render failures off, for one release while
+# you move keys from envFrom to lists. It does not widen the lists: the chart
+# still leaves out each key it would add and that is not on the list, and the
+# connection-string rule above still applies.
 #
 # "secrets.oauth" and "secrets.llmProviders" stand for all keys of those
 # legacy maps.
@@ -707,10 +722,16 @@ secretAccess:
     # The scheduled jobs only call admin routes of the API.
     cron:
       - AGENTA_AUTH_KEY
-    # Data migrations re-encrypt stored secrets.
+    # Data migrations re-encrypt stored secrets. An EE data migration
+    # (ee0000000007) holds the usage report's lock in the volatile Redis.
     alembic:
       - POSTGRES_PASSWORD
+      - REDIS_VOLATILE_PASSWORD
       - AGENTA_CRYPT_KEY
+    # Services runs the model calls. With the OSS license (and with EE when
+    # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true) it uses the model
+    # provider keys of llm.* and secrets.llmProviders from its environment,
+    # so they must stay on this list.
     services: *apiKeys
     webMobile:
       - AGENTA_AUTH_KEY
@@ -720,8 +741,12 @@ secretAccess:
       - COMPOSIO_API_KEY
       - CLOUDFLARE_TURNSTILE_SECRET_KEY
       - secrets.oauth
+    # AGENTA_RUNNER_DAYTONA_API_KEY is read only when
+    # agentRunner.providers.daytona.apiKeySecretRef points at the platform
+    # Secret with that key.
     agentRunner:
       - AGENTA_RUNNER_TOKEN
+      - AGENTA_RUNNER_DAYTONA_API_KEY
     supertokens:
       - POSTGRES_PASSWORD
       - SUPERTOKENS_API_KEY

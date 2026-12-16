@@ -11,9 +11,13 @@ with the exact set below. A key that a workload gets and that this file does not
 the test, and so does an expected key that is missing. A change to a list in values.yaml must
 therefore change this file too, so a reviewer sees it.
 
-It also checks that the render fails when an operator's extraEnv reads a key that is not on the
-list, or when envFrom pulls the whole platform Secret, and that secretAccess.enforce: false
-turns that check off.
+It also checks that:
+- a workload gets a connection string only when its list has the password key of that string,
+  also for a URI that the operator sets with the password inside it;
+- the render fails when an operator's extraEnv reads a key that is not on the list, when envFrom
+  pulls the whole platform Secret, or when a ...SecretRef setting points at a platform Secret key
+  that is not on the list of a workload that reads it;
+- secretAccess.enforce: false turns those render failures off, but not the lists.
 
 Run: uv run hosting/kubernetes/helm/tests/test_secret_lists.py
 Requires the `helm` binary on PATH.
@@ -91,8 +95,8 @@ EXPECTED: dict[str, set[str]] = {
         "SMTP_PASSWORD",
     },
     "cron": {"AGENTA_AUTH_KEY"},
-    "alembic": {"AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD"},
-    "runner": {"AGENTA_RUNNER_TOKEN"},
+    "alembic": {"AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD", "REDIS_VOLATILE_PASSWORD"},
+    "runner": {"AGENTA_RUNNER_DAYTONA_API_KEY", "AGENTA_RUNNER_TOKEN"},
     "supertokens": {"POSTGRES_PASSWORD", "SUPERTOKENS_API_KEY"},
     "redis-volatile": {"REDIS_VOLATILE_PASSWORD"},
     "redis-durable": {"REDIS_DURABLE_PASSWORD"},
@@ -144,10 +148,39 @@ EXPECTED["web-mobile"] = {
 
 WORKLOAD_KINDS = {"Deployment", "StatefulSet", "Job"}
 
+POSTGRES_URIS = {
+    "POSTGRES_URI_CORE",
+    "POSTGRES_URI_TRACING",
+    "POSTGRES_URI_SUPERTOKENS",
+}
+REDIS_URIS = {"REDIS_URI", "REDIS_URI_VOLATILE", "REDIS_URI_DURABLE"}
+CONNECTION_STRINGS = POSTGRES_URIS | REDIS_URIS
+
+# Connection-string variables per workload. A connection string carries a password (a
+# reference to the password key, or the password itself in an operator URI), so a workload gets
+# it only when its list has the password key.
+EXPECTED_CONNECTION_STRINGS: dict[str, set[str]] = {
+    "api": CONNECTION_STRINGS,
+    "services": CONNECTION_STRINGS,
+    "worker-streams": CONNECTION_STRINGS,
+    "worker-queues": CONNECTION_STRINGS,
+    # An EE data migration takes a lock in the volatile Redis.
+    "alembic": POSTGRES_URIS | {"REDIS_URI", "REDIS_URI_VOLATILE"},
+    "cron": set(),
+}
+
 
 def helm_template(extra_args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["helm", "template", "secret-lists-test", str(CHART_DIR), "-f", str(VALUES), *extra_args],
+        [
+            "helm",
+            "template",
+            "secret-lists-test",
+            str(CHART_DIR),
+            "-f",
+            str(VALUES),
+            *extra_args,
+        ],
         capture_output=True,
         text=True,
     )
@@ -162,9 +195,53 @@ def render(extra_args: list[str] | None = None) -> list[dict]:
 
 def platform_secret_name(docs: list[dict]) -> str:
     for doc in docs:
-        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (doc.get("stringData") or {}):
+        if doc.get("kind") == "Secret" and "AGENTA_AUTH_KEY" in (
+            doc.get("stringData") or {}
+        ):
             return doc["metadata"]["name"]
     raise AssertionError("no platform Secret in the rendered chart")
+
+
+def workload_containers(docs: list[dict]) -> dict[str, list[dict]]:
+    """Containers of each chart workload, by component label."""
+    out: dict[str, list[dict]] = {}
+    for doc in docs:
+        if doc.get("kind") not in WORKLOAD_KINDS:
+            continue
+        component = doc["metadata"].get("labels", {}).get("app.kubernetes.io/component")
+        if not component:
+            continue
+        spec = doc["spec"]["template"]["spec"]
+        out[component] = spec.get("containers", []) + spec.get("initContainers", [])
+    return out
+
+
+def connection_strings_per_workload(docs: list[dict]) -> dict[str, set[str]]:
+    out: dict[str, set[str]] = {}
+    for component, containers in workload_containers(docs).items():
+        out[component] = {
+            entry["name"]
+            for container in containers
+            for entry in container.get("env") or []
+            if entry.get("name") in CONNECTION_STRINGS
+        }
+    return out
+
+
+def compare_connection_strings(rendered: dict[str, set[str]], label: str) -> list[str]:
+    failures: list[str] = []
+    for component, expected in sorted(EXPECTED_CONNECTION_STRINGS.items()):
+        got = rendered.get(component)
+        if got is None:
+            failures.append(f"{label}: {component} not rendered")
+            continue
+        for name in sorted(got - expected):
+            failures.append(
+                f"{label}: {component} gets {name}, but its list lacks the password key"
+            )
+        for name in sorted(expected - got):
+            failures.append(f"{label}: {component} does not get {name}")
+    return failures
 
 
 def keys_per_workload(docs: list[dict]) -> dict[str, set[str]]:
@@ -209,17 +286,48 @@ def compare(rendered: dict[str, set[str]]) -> list[str]:
     return failures
 
 
-def render_must_fail(extra_args: list[str], expected_text: str, label: str) -> list[str]:
+def render_must_fail(
+    extra_args: list[str], expected_text: str, label: str
+) -> list[str]:
     result = helm_template(extra_args)
     if result.returncode == 0:
         return [f"{label}: the render passed, but it must fail"]
     if expected_text not in result.stderr:
-        return [f"{label}: the render failed for another reason:\n{result.stderr.strip()}"]
+        return [
+            f"{label}: the render failed for another reason:\n{result.stderr.strip()}"
+        ]
     return []
 
 
 def collect_failures() -> list[str]:
-    failures = compare(keys_per_workload(render()))
+    docs = render()
+    failures = compare(keys_per_workload(docs))
+    failures += compare_connection_strings(
+        connection_strings_per_workload(docs), "chart connection strings"
+    )
+
+    # An operator URI can hold the password as plain text. The same rule applies to it.
+    operator_uris = [
+        "--set",
+        "postgresql.enabled=false",
+        "--set",
+        "postgresql.external.uriCore=postgresql+asyncpg://agenta:placeholder@db.example.com:5432/core",
+        "--set",
+        "postgresql.external.uriTracing=postgresql+asyncpg://agenta:placeholder@db.example.com:5432/tracing",
+        "--set",
+        "postgresql.external.uriSupertokens=postgresql://agenta:placeholder@db.example.com:5432/st",
+        "--set",
+        "redisVolatile.enabled=false",
+        "--set",
+        "redisVolatile.external.uri=redis://:placeholder@redis.example.com:6379/0",
+        "--set",
+        "redisDurable.enabled=false",
+        "--set",
+        "redisDurable.external.uri=redis://:placeholder@redis.example.com:6381/0",
+    ]
+    failures += compare_connection_strings(
+        connection_strings_per_workload(render(operator_uris)), "operator URIs"
+    )
 
     # extraEnv that reads an unlisted platform Secret key fails the render.
     failures += render_must_fail(
@@ -238,14 +346,69 @@ def collect_failures() -> list[str]:
     # envFrom with the whole platform Secret fails the render.
     env_from = ["--set", "webMobile.envFrom[0].secretRef.name=secret-lists-test-agenta"]
     failures += render_must_fail(
-        env_from, "webMobile.envFrom pulls the whole platform Secret", "envFrom of the Secret"
+        env_from,
+        "webMobile.envFrom pulls the whole platform Secret",
+        "envFrom of the Secret",
     )
 
-    # The switch for one release: enforce false lets both through.
-    relaxed = env_from + ["--set", "secretAccess.enforce=false"]
+    # A ...SecretRef setting that points at an unlisted platform Secret key fails the render.
+    daytona_ref = [
+        "--set",
+        "agentRunner.providers.daytona.apiKeySecretRef.key=AGENTA_CRYPT_KEY",
+    ]
+    failures += render_must_fail(
+        daytona_ref,
+        "agentRunner.providers.daytona.apiKeySecretRef reads AGENTA_CRYPT_KEY",
+        "unlisted key in the runner's Daytona key setting",
+    )
+    # The runner token is read by the runner, the api and services: all three lists count.
+    failures += render_must_fail(
+        [
+            "--set",
+            "agentRunner.auth.tokenSecretRef.name=secret-lists-test-agenta",
+            "--set",
+            "agentRunner.auth.tokenSecretRef.key=AGENTA_CRYPT_KEY",
+        ],
+        "secretAccess.keys.agentRunner does not list it",
+        "unlisted key in the runner token setting",
+    )
+    # A ref to another Secret is not the platform Secret, so the lists do not apply.
+    result = helm_template(
+        [
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=agenta-runner-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
+        ]
+    )
+    if result.returncode != 0:
+        failures.append(
+            f"a ref to another Secret fails the render:\n{result.stderr.strip()}"
+        )
+
+    # The switch for one release: enforce false lets these through, but the lists still apply.
+    relaxed = env_from + daytona_ref + ["--set", "secretAccess.enforce=false"]
     result = helm_template(relaxed)
     if result.returncode != 0:
-        failures.append(f"secretAccess.enforce=false still fails:\n{result.stderr.strip()}")
+        failures.append(
+            f"secretAccess.enforce=false still fails:\n{result.stderr.strip()}"
+        )
+    else:
+        relaxed_docs = [doc for doc in yaml.safe_load_all(result.stdout) if doc]
+        relaxed_keys = keys_per_workload(relaxed_docs)
+        failures += [
+            f"enforce=false: {f}"
+            for f in compare_connection_strings(
+                connection_strings_per_workload(relaxed_docs), "lists"
+            )
+        ]
+        # web-mobile (envFrom) and the runner (Daytona key setting) carry the relaxed inputs;
+        # every other workload must still get exactly its list.
+        for component in sorted(set(EXPECTED) - {"web-mobile", "runner"}):
+            if relaxed_keys.get(component) != EXPECTED[component]:
+                failures.append(
+                    f"enforce=false: {component} does not get exactly its list"
+                )
 
     # A workload without a list fails the render, so a new workload cannot skip the rule.
     failures += render_must_fail(

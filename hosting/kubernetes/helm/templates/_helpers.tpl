@@ -1857,10 +1857,20 @@ failureThreshold: 3
      built and drops every entry that reads a platform Secret key which is
      not on the workload's list. The chart's own helpers can stay shared,
      and each workload still gets only its list.
+     It also drops a connection string whose password key is not on the
+     list: POSTGRES_URI_* follow POSTGRES_PASSWORD, REDIS_URI and
+     REDIS_URI_VOLATILE follow REDIS_VOLATILE_PASSWORD, REDIS_URI_DURABLE
+     follows REDIS_DURABLE_PASSWORD. An operator URI can hold the password
+     as plain text, so the rule does not look at the value.
    * agenta.secretAccess.validate fails the render when the operator's
      extraEnv reads a platform Secret key that is not on the list, or when
-     envFrom pulls the whole platform Secret. secretAccess.enforce: false
-     turns this check off.
+     envFrom pulls the whole platform Secret.
+   * agenta.secretAccess.validateRef fails the render when a chart setting
+     of the form ...SecretRef points at a platform Secret key that is not on
+     the list of a workload that reads it.
+
+   secretAccess.enforce: false turns the two render failures off. The
+   filter always applies.
 
    tests/test_secret_lists.py renders the chart and compares each workload
    with its exact expected list.
@@ -1891,11 +1901,22 @@ failureThreshold: 3
 {{- define "agenta.secretAccess.filter" -}}
 {{- $secretName := include "agenta.secretName" .ctx | toString -}}
 {{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
+{{- $uriPasswordKeys := dict
+  "POSTGRES_URI_CORE" "POSTGRES_PASSWORD"
+  "POSTGRES_URI_TRACING" "POSTGRES_PASSWORD"
+  "POSTGRES_URI_SUPERTOKENS" "POSTGRES_PASSWORD"
+  "REDIS_URI" "REDIS_VOLATILE_PASSWORD"
+  "REDIS_URI_VOLATILE" "REDIS_VOLATILE_PASSWORD"
+  "REDIS_URI_DURABLE" "REDIS_DURABLE_PASSWORD"
+-}}
 {{- $kept := list -}}
 {{- range $entry := (default list (.env | fromYamlArray)) -}}
 {{- $ref := dig "valueFrom" "secretKeyRef" dict $entry -}}
+{{- $name := toString (default "" $entry.name) -}}
 {{- if and $ref (eq (toString (default "" $ref.name)) $secretName) (not (has (toString $ref.key) $allowed)) -}}
 {{- /* dropped: platform Secret key not on this workload's list */ -}}
+{{- else if and (hasKey $uriPasswordKeys $name) (not (has (get $uriPasswordKeys $name) $allowed)) -}}
+{{- /* dropped: connection string whose password key is not on this workload's list */ -}}
 {{- else -}}
 {{- $kept = append $kept $entry -}}
 {{- end -}}
@@ -1924,6 +1945,25 @@ failureThreshold: 3
 {{- $ref := default dict $entry.secretRef -}}
 {{- if eq (toString (default "" $ref.name)) $secretName -}}
 {{- fail (printf "%s.envFrom pulls the whole platform Secret %s. Read single keys with %s.extraEnv and list them in secretAccess.keys.%s." $.section $secretName $.section $.component) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{- /* Input: ctx, setting (the values path, for the message), ref (a dict with name and
+       key, or empty) and components (the workloads whose containers read it). */ -}}
+{{- define "agenta.secretAccess.validateRef" -}}
+{{- $values := include "agenta.values" .ctx | fromYaml -}}
+{{- $access := default dict $values.secretAccess -}}
+{{- $ref := default dict .ref -}}
+{{- if and $ref (ne (toString $access.enforce) "false") -}}
+{{- $secretName := include "agenta.secretName" .ctx | toString -}}
+{{- if eq (toString (default "" $ref.name)) $secretName -}}
+{{- range $component := .components -}}
+{{- $allowed := include "agenta.secretAccess.list" (dict "ctx" $.ctx "component" $component) | fromJsonArray -}}
+{{- if not (has (toString $ref.key) $allowed) -}}
+{{- fail (printf "%s reads %s from the platform Secret %s, but secretAccess.keys.%s does not list it. Add the key to that list if this workload needs it." $.setting $ref.key $secretName $component) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -15,6 +15,27 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.4 with Helm: each workload reads only its listed Secret keys {#upgrading-helm-secret-access-lists}
+
+This applies to Helm installs. Docker Compose is not affected.
+
+The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
+The cron jobs, the migration job and the two workers lose keys that their code does not read. The
+API, services and the web app keep the keys they had.
+
+The upgrade fails at render time when your values give a workload a platform Secret key that is not
+on its list, through `extraEnv`, `envFrom`, `agentRunner.providers.daytona.apiKeySecretRef` or
+`agentRunner.auth.tokenSecretRef`. To find out before you upgrade, render the new chart with your
+values:
+
+```bash
+helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
+```
+
+If it fails, the error names the setting, the key and the list. Add the key to that list in your
+values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
+for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-production#secret-keys-per-workload).
+
 ## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
 
 From this release, the API and the workers do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. The cron jobs stop with an error while `AGENTA_AUTH_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.

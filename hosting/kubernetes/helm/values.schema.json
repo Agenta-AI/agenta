@@ -1555,9 +1555,62 @@
           "additionalProperties": true
         }
       }
+    },
+    "secretAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The platform Secret keys each workload may read. See the secretAccess block in values.yaml.",
+      "properties": {
+        "enforce": {
+          "type": "boolean",
+          "description": "Default true. false turns off only the render failures for extraEnv, envFrom and ...SecretRef settings, for one release. The lists still apply."
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One list per workload. A list you set replaces the default list.",
+          "properties": {
+            "api": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "services": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "cron": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "alembic": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "agentRunner": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
+    "secretAccessKeyList": {
+      "type": ["array", "null"],
+      "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "terminationGracePeriodSeconds": {
       "type": "integer",
       "minimum": 0,

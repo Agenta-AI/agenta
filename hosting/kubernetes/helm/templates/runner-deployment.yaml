@@ -3,7 +3,20 @@
 {{- $enabledProviders := default (list "local") $providers.enabled -}}
 {{- $daytona := default dict $providers.daytona -}}
 {{- $auth := default dict $runner.auth -}}
-{{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
+{{- /* The runner settings that point at a Secret: each must name a key on the list of every
+       workload that reads it (secretAccess in values.yaml). The runner token is read by the
+       runner, the api and services. */ -}}
+{{- $runnerEnabled := eq (include "agenta.agentRunner.enabled" .) "true" -}}
+{{- $tokenReaders := list "api" -}}
+{{- if eq (include "agenta.services.enabled" .) "true" -}}
+{{- $tokenReaders = append $tokenReaders "services" -}}
+{{- end -}}
+{{- if $runnerEnabled -}}
+{{- $tokenReaders = append $tokenReaders "agentRunner" -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "components" (list "agentRunner")) -}}
+{{- end -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.auth.tokenSecretRef" "ref" $auth.tokenSecretRef "components" $tokenReaders) -}}
+{{- if $runnerEnabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
