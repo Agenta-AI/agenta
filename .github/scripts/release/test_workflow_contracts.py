@@ -1,0 +1,156 @@
+"""Contract tests for token rights, download checks and the release key check.
+
+Run: python3 -m unittest discover -s .github/scripts/release -p 'test_*.py' -v
+(needs PyYAML)
+"""
+
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+WORKFLOWS = Path(__file__).resolve().parents[2] / "workflows"
+
+
+def load(name):
+    data = yaml.safe_load((WORKFLOWS / name).read_text())
+    # PyYAML reads the key `on` as True.
+    data["on"] = data.pop(True, data.get("on"))
+    return data
+
+
+def step(job, name):
+    return next(s for s in job["steps"] if s.get("name") == name)
+
+
+class ReleaseKeyCheckTest(unittest.TestCase):
+    def setUp(self):
+        self.workflow = load("03-check-release-key.yml")
+        self.job = self.workflow["jobs"]["send"]
+
+    def test_starts_only_by_hand_on_main_after_approval(self):
+        self.assertEqual(self.workflow["on"], {"workflow_dispatch": None})
+        self.assertEqual(self.workflow["permissions"], {})
+        self.assertEqual(self.workflow["cache-mode"], "none")
+        self.assertEqual(list(self.workflow["jobs"]), ["send"])
+        self.assertEqual(self.job["if"], "github.ref == 'refs/heads/main'")
+        self.assertEqual(self.job["environment"], "release-publish")
+        self.assertEqual(self.job["permissions"], {})
+
+    def test_token_is_for_agenta_cloud_contents_only(self):
+        token = step(self.job, "Token of the release App for agenta_cloud")
+        self.assertRegex(token["uses"], r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertEqual(
+            token["with"],
+            {
+                "client-id": "${{ vars.RELEASE_APP_CLIENT_ID }}",
+                "private-key": "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+                "repositories": "agenta_cloud",
+                "permission-contents": "write",
+            },
+        )
+
+    def test_runs_no_repository_code(self):
+        for s in self.job["steps"]:
+            self.assertNotIn("actions/checkout", s.get("uses", ""))
+            self.assertNotIn("${{", s.get("run", ""))
+        send = step(self.job, "Send the two events")
+        self.assertIn("client_payload[packages]=none", send["run"])
+        self.assertNotIn("client_payload[api]", send["run"])
+
+
+class TokenRightsTest(unittest.TestCase):
+    def test_unit_test_jobs_cannot_write_pull_requests(self):
+        jobs = load("12-check-unit-tests.yml")["jobs"]
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                self.assertNotEqual(
+                    job.get("permissions", {}).get("pull-requests"), "write"
+                )
+            for s in job.get("steps", []):
+                if "publish-unit-test-result-action" in s.get("uses", ""):
+                    with self.subTest(job=name, step=s.get("name")):
+                        # PyYAML reads the bare word off as False.
+                        self.assertIs(s["with"]["comment_mode"], False)
+
+    def test_clone_test_grants_write_rights_to_one_job(self):
+        workflow = load("48-railway-clone-preview-test.yml")
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        jobs = workflow["jobs"]
+        self.assertEqual(jobs["clone-cycles"]["permissions"], {"contents": "read"})
+        self.assertEqual(
+            jobs["lifecycle-proof"]["permissions"],
+            {
+                "contents": "read",
+                "packages": "write",
+                "pull-requests": "write",
+                "actions": "read",
+            },
+        )
+
+    def test_wrapper_build_gets_no_secret(self):
+        build = step(
+            load("42-railway-build.yml")["jobs"]["wrapper-images"],
+            "Build and push wrapper image",
+        )
+        for key in ["secrets", "secret-envs", "secret-files", "build-args", "ssh"]:
+            with self.subTest(key=key):
+                self.assertNotIn(key, build["with"])
+        self.assertNotIn("env", build)
+
+
+class DownloadChecksumTest(unittest.TestCase):
+    def test_uv_version_and_checksum_change_together(self):
+        workflow = load("32-generate-demo-traces.yml")
+        self.assertEqual(workflow["env"]["UV_VERSION"], "0.11.14")
+        uv = step(workflow["jobs"]["generate-traces"], "Install uv")
+        self.assertEqual(
+            uv["with"]["checksum"],
+            "f3b623eb0e6141a7053d571d59a0bdc341e0f238ea8f5f0b4815ddbec9a2a296",
+        )
+
+    def run_helm_step(self, archive_bytes):
+        helm = step(
+            load("12-check-unit-tests.yml")["jobs"]["run-helm-render-tests"],
+            "Set up Helm",
+        )
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "bin").mkdir()
+        payload = tmp / "payload"
+        payload.write_bytes(archive_bytes)
+        # A fake curl that writes the payload to the -o path.
+        curl = tmp / "bin" / "curl"
+        curl.write_text(
+            '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do\n'
+            '  if [ "$1" = -o ]; then cp "$PAYLOAD" "$2"; shift; fi; shift\ndone\n'
+        )
+        curl.chmod(0o755)
+        github_path = tmp / "github_path"
+        github_path.touch()
+        env = {
+            "PATH": f"{tmp / 'bin'}:{os.environ['PATH']}",
+            "PAYLOAD": str(payload),
+            "RUNNER_TEMP": str(tmp),
+            "GITHUB_PATH": str(github_path),
+            **helm["env"],
+        }
+        result = subprocess.run(
+            ["bash", "-e", "-c", helm["run"]], env=env, capture_output=True, text=True
+        )
+        return result, github_path.read_text(), tmp
+
+    def test_helm_archive_with_wrong_checksum_is_refused(self):
+        result, github_path, tmp = self.run_helm_step(b"not the helm archive")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("FAILED", result.stdout + result.stderr)
+        self.assertEqual(github_path, "")
+        self.assertFalse((tmp / "helm").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

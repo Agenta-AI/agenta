@@ -74,7 +74,12 @@ jobs:
           INPUT_TAG: ${{ inputs.image_tag }}
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
+          set -euo pipefail
           SHA="$(git rev-parse --short HEAD)"
+          # Later steps place these values in shell commands and image names.
+          [[ "$PR" =~ ^[0-9]{1,10}$ ]] || { echo '::error::pr_number must be a number'; exit 1; }
+          [ -z "$INPUT_TAG" ] || [[ "$INPUT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] ||
+            { echo '::error::image_tag is not a valid image tag'; exit 1; }
           if [ -n "$SOURCE_SHA" ]; then
             [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
             [[ "$PR" =~ ^[1-9][0-9]*$ ]] || exit 1
@@ -101,15 +106,19 @@ jobs:
           echo "build_images=${BUILD_IMAGES}" >> "$GITHUB_OUTPUT"
 
       - name: Summary
+        env:
+          PR: ${{ steps.meta.outputs.pr_number }}
+          TAG: ${{ steps.meta.outputs.image_tag }}
+          BUILD_IMAGES: ${{ steps.meta.outputs.build_images }}
         run: |
           {
             echo "### Railway Preview Build"
             echo
             echo "| Item | Value |"
             echo "| --- | --- |"
-            echo "| PR | \`${{ steps.meta.outputs.pr_number }}\` |"
-            echo "| Image tag | \`${{ steps.meta.outputs.image_tag }}\` |"
-            echo "| Build images | \`${{ steps.meta.outputs.build_images }}\` |"
+            echo "| PR | \`${PR}\` |"
+            echo "| Image tag | \`${TAG}\` |"
+            echo "| Build images | \`${BUILD_IMAGES}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   build-and-push:

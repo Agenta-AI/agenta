@@ -57,13 +57,19 @@ jobs:
           EMBEDDING_MODEL: openai
           TOP_K: '5'
           LLM_MODEL: gpt-4o-mini
+          COUNT: ${{ inputs.count || '12' }}
         run: |
-          uv run python scripts/test_traces.py --count ${{ github.event.inputs.count || '12' }}
+          [[ "$COUNT" =~ ^[1-9][0-9]{0,2}$ ]] || { echo '::error::count must be a number from 1 to 999'; exit 1; }
+          uv run python scripts/test_traces.py --count "$COUNT"
 
       - name: Summary
+        env:
+          COUNT: ${{ inputs.count || '12' }}
         run: |
-          echo "## Demo Traces Generated" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Count:** ${{ github.event.inputs.count || '12' }} traces" >> $GITHUB_STEP_SUMMARY
-          echo "- **Time:** $(date -u)" >> $GITHUB_STEP_SUMMARY
-          echo "- **View:** [Agenta Observability](https://cloud.agenta.ai/observability)" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Demo Traces Generated"
+            echo ""
+            echo "- **Count:** ${COUNT} traces"
+            echo "- **Time:** $(date -u)"
+            echo "- **View:** [Agenta Observability](https://cloud.agenta.ai/observability)"
+          } >> "$GITHUB_STEP_SUMMARY"
