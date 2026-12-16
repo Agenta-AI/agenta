@@ -20,9 +20,13 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "find-release.sh"
 WORKFLOW = HERE.parents[1] / "workflows" / "02-publish-release.yml"
 PINNED_WORKFLOWS = [
+    "03-check-release-key.yml",
+    "12-check-unit-tests.yml",
     "17-check-mobile.yml",
     "23-check-release-scripts.yml",
+    "32-generate-demo-traces.yml",
     "42-railway-build.yml",
+    "48-railway-clone-preview-test.yml",
     "50-railway-lifecycle-checks.yml",
 ]
 REPO = "Agenta-AI/agenta"
@@ -495,6 +499,7 @@ class WorkflowContractTest(unittest.TestCase):
             self.workflow["on"]["repository_dispatch"], {"types": ["publish-release"]}
         )
         self.assertEqual(self.workflow["permissions"], {})
+        self.assertEqual(self.workflow["cache-mode"], "none")
 
     def test_run_name_uses_the_tagged_value(self):
         # The receiving workflow in agenta_cloud reads the run name.
@@ -561,8 +566,9 @@ class WorkflowContractTest(unittest.TestCase):
         for workflow in [WORKFLOW.name, *PINNED_WORKFLOWS]:
             data = yaml.safe_load((WORKFLOW.parent / workflow).read_text())
             for name, job in data["jobs"].items():
-                for step in job.get("steps", []):
-                    uses = step.get("uses", "")
+                # A job that calls a reusable workflow has its own uses:.
+                for item in [job, *job.get("steps", [])]:
+                    uses = item.get("uses", "")
                     if uses and not uses.startswith("./"):
                         with self.subTest(workflow=workflow, job=name, uses=uses):
                             self.assertRegex(uses, r"^[^@]+@[0-9a-f]{40}$")

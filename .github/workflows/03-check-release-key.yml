@@ -1,0 +1,54 @@
+name: "03 - check release key"
+
+# A one-time check of the "Agenta Release" App key. Start it by hand from main.
+# The job waits for the approval of release-publish, like the publish job of
+# workflow 02, and then sends the repository_dispatch events build-images and
+# deploy-preview to Agenta-AI/agenta_cloud with a token of that App. The
+# expected result is recorded with the agenta_cloud workflows. The payloads ask
+# for no image build and for no image change. Start it only after the
+# agenta_cloud change that this check needs is merged.
+#
+# Remove this workflow after the check, together with ReleaseKeyCheckTest in
+# .github/scripts/release/test_workflow_contracts.py, its line in
+# PINNED_WORKFLOWS of test_find_release.py, and its path in workflow 23.
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# No job of this workflow restores or saves a GitHub Actions cache.
+cache-mode: none
+
+jobs:
+  send:
+    name: Send build-images and deploy-preview (waits for approval)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release-publish
+    permissions: {}
+    steps:
+      - name: Token of the release App for agenta_cloud
+        id: cloud-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          repositories: agenta_cloud
+          permission-contents: write
+
+      - name: Send the two events
+        env:
+          GH_TOKEN: ${{ steps.cloud-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Agenta-AI/agenta_cloud/dispatches -f event_type=build-images \
+            -f 'client_payload[branch]=main' -f 'client_payload[license]=oss' \
+            -f 'client_payload[packages]=none'
+          gh api repos/Agenta-AI/agenta_cloud/dispatches -f event_type=deploy-preview \
+            -f 'client_payload[stage]=testing' -f 'client_payload[chart]=main' \
+            -f 'client_payload[api]=skip' -f 'client_payload[web]=skip' \
+            -f 'client_payload[services]=skip' -f 'client_payload[runner]=skip' \
+            -f 'client_payload[web-mobile]=skip' \
+            -f "client_payload[request]=release-key-check-$GITHUB_RUN_ID"
+          echo "- Sent build-images and deploy-preview to Agenta-AI/agenta_cloud (run $GITHUB_RUN_ID)." >> "$GITHUB_STEP_SUMMARY"

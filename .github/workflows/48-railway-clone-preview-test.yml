@@ -48,9 +48,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  pull-requests: write
-  actions: read
 
 # Serialize runs: parallel cycles would contend for the template project and
 # for the token's hourly API budget.
@@ -132,6 +129,13 @@ jobs:
     if: inputs.lifecycle_pr != ''
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    # Tags the source images (packages), writes the proof comments on the pull
+    # request and reads the source run of workflow 14.
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: write
+      actions: read
     # The proof deploys pull request code, so it gets only preview credentials.
     environment: railway-preview
     env:
