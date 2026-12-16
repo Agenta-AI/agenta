@@ -5,7 +5,8 @@ name: "03 - check release key"
 # workflow 02, and then sends the repository_dispatch events build-images and
 # deploy-preview to Agenta-AI/agenta_cloud with a token of that App. The
 # expected result is recorded with the agenta_cloud workflows. The payloads ask
-# for no image build and for no image change.
+# for no image build and for no image change. Start it only after the
+# agenta_cloud change that this check needs is merged.
 #
 # Remove this workflow after the check, together with ReleaseKeyCheckTest in
 # .github/scripts/release/test_workflow_contracts.py, its line in
