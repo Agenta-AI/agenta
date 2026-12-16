@@ -140,6 +140,16 @@ class ManualInputTest(unittest.TestCase):
 
     BAD = ["1; id", "$(id)", "1\nx", "`id`", "a b"]
 
+    def setUp(self):
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
+        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "t"], check=True)
+        self.head = subprocess.run(
+            [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
     def assert_refused(self, result, reason):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(REFUSED + reason, result.stdout)
@@ -161,16 +171,6 @@ class ManualInputTest(unittest.TestCase):
                     run_script(check, {**GITHUB_CONTEXT, "COUNT": bad}),
                     "count must be a number from 1 to 999.",
                 )
-
-    def setUp(self):
-        self.repo = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.repo, ignore_errors=True)
-        git = ["git", "-C", str(self.repo), "-c", "user.name=t", "-c", "user.email=t@t"]
-        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
-        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "t"], check=True)
-        self.head = subprocess.run(
-            [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
-        ).stdout.strip()
 
     def run_meta(self, pr, tag, source=""):
         meta = step(
@@ -232,7 +232,8 @@ class ManualInputTest(unittest.TestCase):
 
 
 class DownloadChecksumTest(unittest.TestCase):
-    def test_uv_version_and_checksum_change_together(self):
+    def test_uv_version_and_checksum_are_pinned(self):
+        # A tripwire: a change of UV_VERSION must also change the checksum.
         workflow = load("32-generate-demo-traces.yml")
         self.assertEqual(workflow["env"]["UV_VERSION"], "0.11.14")
         uv = step(workflow["jobs"]["generate-traces"], "Install uv")
