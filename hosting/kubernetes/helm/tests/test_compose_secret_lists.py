@@ -96,6 +96,8 @@ WORKLOADS: dict[str, set[str]] = {
 # These containers still load the env file; their entries move with the change that sets
 # their lists.
 KEEPS_ENV_FILE = {"services", "web-mobile"}
+# Names a container must pass on from the env file. SuperTokens reads its own API key setting.
+REQUIRED_NAMES = {"supertokens": {"API_KEYS"}}
 # Quoted names in env.py that are not settings from the env file: log level words, and two
 # names that the platform sets.
 NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}
@@ -121,12 +123,13 @@ def environment(service: dict) -> dict[str, str | None]:
 
 
 def resolve(path: Path, name: str, seen: tuple = ()) -> dict:
-    """The service with its extends chain merged: environment and env_file."""
+    """The service with its extends chain merged: environment, env_file, and the other fields
+    of each service in the chain."""
     if (path, name) in seen:
         raise ValueError(f"extends loop at {path}:{name}")
     services = yaml.safe_load(path.read_text())["services"]
     service = services[name]
-    merged: dict = {"environment": {}, "env_file": None}
+    merged: dict = {"environment": {}, "env_file": None, "others": []}
     ext = service.get("extends")
     if ext:
         if isinstance(ext, str):
@@ -135,7 +138,9 @@ def resolve(path: Path, name: str, seen: tuple = ()) -> dict:
         base = resolve(base_path, ext["service"], seen + ((path, name),))
         merged["environment"].update(base["environment"])
         merged["env_file"] = base["env_file"]
+        merged["others"] += base["others"]
     merged["environment"].update(environment(service))
+    merged["others"].append({k: v for k, v in service.items() if k not in ENV_FIELDS})
     if service.get("env_file"):
         merged["env_file"] = service["env_file"]
     return merged
@@ -179,9 +184,8 @@ def check_file(path: Path) -> list[str]:
         if service["env_file"] and name not in KEEPS_ENV_FILE:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
         # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
-        others = {k: v for k, v in services[name].items() if k not in ENV_FIELDS}
         entries = list(service["environment"].items())
-        entries.append(("(other fields)", yaml.safe_dump(others)))
+        entries.append(("(other fields)", yaml.safe_dump(service["others"])))
         for var, value in entries:
             for read in reads(var, value):
                 is_key = read in KEYS or bool(OAUTH_MAP.search(read))
@@ -194,6 +198,10 @@ def check_file(path: Path) -> list[str]:
                     failures.append(
                         f"{rel}: {name}.{var} reads {read}, but the list lacks {password}"
                     )
+        for required in sorted(
+            REQUIRED_NAMES.get(name, set()) - set(service["environment"])
+        ):
+            failures.append(f"{rel}: {name} does not pass {required}")
         if name == "api":
             env_py = set(
                 re.findall(r"[\"']([A-Z][A-Z0-9_]{2,})[\"']", ENV_PY.read_text())
@@ -217,7 +225,11 @@ def self_check() -> list[str]:
                 "env_file": ["./.env"],
                 "environment": {"COMPOSIO_API_KEY": None},
             },
-            ".middle": {"extends": {"service": ".base"}},
+            ".middle": {
+                "extends": {"service": ".base"},
+                "healthcheck": {"test": "check ${AGENTA_RUNNER_TOKEN}"},
+            },
+            "supertokens": {"environment": {"POSTGRESQL_HOST": "postgres"}},
             "cron": {
                 "environment": [
                     "AGENTA_CRYPT_KEY",
@@ -244,6 +256,8 @@ def self_check() -> list[str]:
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
+        "worker-streams.(other fields) reads AGENTA_RUNNER_TOKEN, not on its list",
+        "supertokens does not pass API_KEYS",
         "uses top-level secrets",
     ):
         if expected not in found:
