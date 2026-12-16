@@ -1,10 +1,10 @@
 name: "23 - check release scripts"
 
-# Runs the tests of workflow 02 and of the script it uses, and checks the
-# action pins of workflows 03, 12, 17, 23, 32, 42, 48 and 50, the token rights
-# of workflows 03, 12, 42 and 48, and the download checksums of 12 and 32. The
-# tests read the workflow files and use a fake gh with fixture responses; they call no GitHub
-# API and need no secret.
+# Runs the tests in .github/scripts/release: workflow 02 and the script it
+# uses (test_find_release.py, which also checks the action pins of the
+# workflows below), and the contracts of the other workflows below
+# (test_workflow_contracts.py). The tests read the workflow files and use a
+# fake gh with fixture responses; they call no GitHub API and need no secret.
 
 on:
   pull_request:

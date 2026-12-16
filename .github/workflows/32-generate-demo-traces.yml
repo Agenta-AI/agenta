@@ -22,6 +22,8 @@ env:
 jobs:
   generate-traces:
     runs-on: ubuntu-latest
+    env:
+      COUNT: ${{ inputs.count || '12' }}
     defaults:
       run:
         working-directory: examples/python/RAG_QA_chatbot
@@ -57,14 +59,11 @@ jobs:
           EMBEDDING_MODEL: openai
           TOP_K: '5'
           LLM_MODEL: gpt-4o-mini
-          COUNT: ${{ inputs.count || '12' }}
         run: |
           [[ "$COUNT" =~ ^[1-9][0-9]{0,2}$ ]] || { echo '::error::count must be a number from 1 to 999'; exit 1; }
           uv run python scripts/test_traces.py --count "$COUNT"
 
       - name: Summary
-        env:
-          COUNT: ${{ inputs.count || '12' }}
         run: |
           {
             echo "## Demo Traces Generated"

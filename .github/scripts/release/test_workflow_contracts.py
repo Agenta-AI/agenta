@@ -178,6 +178,9 @@ class ManualInputTest(unittest.TestCase):
         result, output = self.run_meta("12", "pr-12-abc1234")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("image_tag=pr-12-abc1234\n", output)
+        result, output = self.run_meta("", "")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(output, r"image_tag=manual-[0-9a-f]+\n")
         for pr, tag in [
             *((bad, "") for bad in self.BAD),
             *(("12", bad) for bad in self.BAD),

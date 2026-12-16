@@ -77,7 +77,7 @@ jobs:
           set -euo pipefail
           SHA="$(git rev-parse --short HEAD)"
           # Later steps place these values in shell commands and image names.
-          [[ "$PR" =~ ^[0-9]{1,10}$ ]] || { echo '::error::pr_number must be a number'; exit 1; }
+          [[ "$PR" =~ ^[0-9]{0,10}$ ]] || { echo '::error::pr_number must be a number or empty'; exit 1; }
           [ -z "$INPUT_TAG" ] || [[ "$INPUT_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] ||
             { echo '::error::image_tag is not a valid image tag'; exit 1; }
           if [ -n "$SOURCE_SHA" ]; then

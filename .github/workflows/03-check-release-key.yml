@@ -12,7 +12,10 @@ name: "03 - check release key"
 # change on the testing stage (every image skip).
 #
 # Start it only after the agenta_cloud change that adds the sender check to
-# workflows 19 and 29 is merged. Remove this workflow after the check.
+# workflows 19 and 29 is merged. Remove this workflow after the check,
+# together with ReleaseKeyCheckTest in .github/scripts/release/
+# test_workflow_contracts.py, its line in PINNED_WORKFLOWS of
+# test_find_release.py, and its path in workflow 23.
 
 on:
   workflow_dispatch:
