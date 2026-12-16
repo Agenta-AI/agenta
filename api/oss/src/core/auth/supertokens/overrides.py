@@ -1,5 +1,7 @@
 import asyncio
-from typing import Dict, Any, List, Optional, Union
+import hashlib
+import time
+from typing import Callable, Dict, Any, List, Optional, Union
 from urllib.parse import urlparse
 
 import httpx
@@ -43,12 +45,18 @@ from supertokens_python.recipe.passwordless.interfaces import (
     ConsumeCodeOkResult,
 )
 from supertokens_python.recipe.emailpassword.interfaces import (
+    ConsumePasswordResetTokenOkResult,
     EmailAlreadyExistsError,
+    GeneratePasswordResetTokenPostOkResult,
+    PasswordResetTokenInvalidError,
     RecipeInterface as EmailPasswordRecipeInterface,
     APIInterface as EmailPasswordAPIInterface,
     APIOptions as EmailPasswordAPIOptions,
     SignInOkResult as EmailPasswordSignInOkResult,
     SignUpOkResult as EmailPasswordSignUpOkResult,
+    SignInPostNotAllowedResponse,
+    SignUpPostNotAllowedResponse,
+    WrongCredentialsError,
 )
 from supertokens_python.recipe.emailpassword.types import FormField
 from supertokens_python.recipe.session.interfaces import (
@@ -61,10 +69,14 @@ from supertokens_python.types import RecipeUserId, AccountInfo
 
 from oss.src.utils.common import is_cloud
 from oss.src.utils.env import env
+from oss.src.utils.exceptions import UnauthorizedException
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
+    email_domain,
+    email_log_ref,
     ensure_auth_info_not_blocked,
     is_auth_info_blocked,
+    is_sso_required_email,
     parse_auth_info,
 )
 from oss.src.core.auth.service import AuthService
@@ -81,7 +93,15 @@ from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
 from oss.src.core.gateways.egress import _pin_to_resolved_address
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
-from oss.src.core.auth.rate_limit import enforce_auth_code_rate_limit
+from oss.src.core.auth.rate_limit import (
+    enforce_auth_code_consume_rate_limit,
+    enforce_auth_code_rate_limit,
+)
+from oss.src.core.auth.passwordless_guard import (
+    guard_consume_code,
+    guard_create_code,
+    guard_resend_code,
+)
 from oss.src.core.auth.turnstile import (
     get_client_ip,
     has_turnstile_token,
@@ -112,14 +132,6 @@ providers_dao = OrganizationProvidersDAO()
 auth_service = AuthService()
 
 
-def _get_email_domain(email: Optional[str]) -> Optional[str]:
-    if not email or "@" not in email:
-        return None
-
-    domain = email.rsplit("@", 1)[-1].strip().lower()
-    return domain or None
-
-
 def _log_auth_attempt(
     *,
     auth_method: str,
@@ -133,7 +145,7 @@ def _log_auth_attempt(
         "[AUTH] Auth attempt auth_method=%s api_name=%s email_domain=%s client_ip=%s turnstile_token_present=%s tenant_id=%s provider_id=%s",
         auth_method,
         api_name,
-        _get_email_domain(email),
+        email_domain(email),
         get_client_ip(api_options.request),
         has_turnstile_token(api_options.request),
         tenant_id,
@@ -161,6 +173,167 @@ def _merge_session_identities(
 _SIGNED_IN_SESSION_KEY = "agenta_signed_in_session"
 
 _EXISTING_ACCOUNT_MESSAGE = "An account with this email already exists. Sign in with the method you used before."
+
+# The web app matches this exact text to link "Contact sales" (SIGNUPS_PAUSED_MESSAGE in @agenta/auth).
+SIGNUPS_PAUSED_MESSAGE = (
+    "We're experiencing heavy traffic and have paused new signups. "
+    "Contact sales to get access."
+)
+
+
+async def _is_signup_refused(email: Optional[str]) -> bool:
+    """True when sign-ups are paused and the email may not create an account:
+    it has no Agenta user and no pending invitation."""
+    if not env.agenta.access.signups_paused:
+        return False
+    auth_info = parse_auth_info(email)
+    if auth_info is None or auth_info.domain is None:
+        return False
+    if await get_user_with_email(email=auth_info.email) is not None:
+        return False
+    return not await db_manager.has_pending_invitation(auth_info.email)
+
+
+# The refusal text for an address whose domain must use single sign-on.
+_ACCESS_DENIED_MESSAGE = "Access Denied."
+
+
+def _request_from_user_context(user_context: Dict[str, Any]) -> Optional[Any]:
+    # The SDK keeps the request of its own API routes in the user context.
+    default = user_context.get("_default")
+    return default.get("request") if isinstance(default, dict) else None
+
+
+def _is_refused_for_sso_required_domain(
+    email: Optional[str],
+    *,
+    method: str,
+    user_context: Dict[str, Any],
+    request: Optional[Any] = None,
+) -> bool:
+    """True when the address is in a domain that must sign in with its organization's
+    SSO. Logs each refusal with the domain and the keyed hash of the address, never the
+    address."""
+    if not is_sso_required_email(email):
+        return False
+    request = request or _request_from_user_context(user_context)
+    log.info(
+        "[AUTH] Sign-in refused, the domain requires SSO",
+        method=method,
+        email_domain=email_domain(email),
+        email_ref=email_log_ref(email),
+        client_ip=get_client_ip(request) if request is not None else None,
+    )
+    return True
+
+
+# user_context key: the code request is for an address that may not sign up now.
+_SKIP_CODE_EMAIL_KEY = "agenta_skip_code_email"
+
+# Code e-mails that are being sent. A reference keeps each task alive until it ends.
+_code_email_tasks: "set[asyncio.Task]" = set()
+# At most this many code e-mails wait or run in one worker; above it a new one is dropped.
+_CODE_EMAIL_MAX_PENDING = 1000
+_CODE_EMAIL_MAX_SENDING = 20
+_CODE_EMAIL_SEND_TIMEOUT_SECONDS = 30
+_code_email_slots = asyncio.Semaphore(_CODE_EMAIL_MAX_SENDING)
+
+
+# user_context key: who asked for the code, for the delivery log lines.
+_CODE_REQUEST_KEY = "agenta_code_request"
+
+
+def _code_email_fields(template_vars, user_context: Dict[str, Any]) -> Dict[str, Any]:
+    """Log fields of one code e-mail. Never the address or the code."""
+    pre_auth_session_id = getattr(template_vars, "pre_auth_session_id", None) or ""
+    return {
+        **(user_context.get(_CODE_REQUEST_KEY) or {}),
+        "email_domain": email_domain(getattr(template_vars, "email", None)),
+        "pre_auth_session_id_prefix": pre_auth_session_id[:8] or None,
+    }
+
+
+async def _send_code_email(send_email, template_vars, user_context) -> None:
+    try:
+        async with _code_email_slots:
+            await asyncio.wait_for(
+                send_email(template_vars, user_context),
+                timeout=_CODE_EMAIL_SEND_TIMEOUT_SECONDS,
+            )
+    except asyncio.CancelledError:
+        log.error(
+            "[AUTH] Passwordless code e-mail cancelled",
+            **_code_email_fields(template_vars, user_context),
+        )
+        raise
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        log.error(
+            "[AUTH] Passwordless code e-mail failed",
+            error_type=type(error).__name__,
+            **_code_email_fields(template_vars, user_context),
+        )
+
+
+async def drain_code_emails(timeout: float) -> None:
+    """Wait up to `timeout` seconds for the code e-mails that are still being sent."""
+    if not _code_email_tasks:
+        return
+    _done, pending = await asyncio.wait(set(_code_email_tasks), timeout=timeout)
+    if pending:
+        log.error(
+            "[AUTH] Passwordless code e-mails not sent at shutdown", count=len(pending)
+        )
+
+
+def override_passwordless_email_delivery(original_implementation):
+    """Send code e-mails outside the request, so the answer to a code request does not
+    depend on the delivery. Send none for a request marked with `_SKIP_CODE_EMAIL_KEY`."""
+    original_send_email = original_implementation.send_email
+
+    async def send_email(template_vars, user_context: Dict[str, Any]) -> None:
+        if user_context.get(_SKIP_CODE_EMAIL_KEY):
+            return
+        if len(_code_email_tasks) >= _CODE_EMAIL_MAX_PENDING:
+            log.error(
+                "[AUTH] Passwordless code e-mail dropped: too many pending",
+                pending=len(_code_email_tasks),
+                **_code_email_fields(template_vars, user_context),
+            )
+            return
+        task = asyncio.create_task(
+            _send_code_email(original_send_email, template_vars, user_context)
+        )
+        _code_email_tasks.add(task)
+        task.add_done_callback(_code_email_tasks.discard)
+
+    original_implementation.send_email = send_email  # type: ignore
+    return original_implementation
+
+
+async def _prepare_code_email(
+    *,
+    email: Optional[str],
+    api_name: str,
+    tenant_id: str,
+    api_options: PasswordlessAPIOptions,
+    user_context: Dict[str, Any],
+) -> None:
+    """Keep the request fields for the delivery log lines. While sign-ups are paused, an
+    address that may not sign up gets the normal answer to a code request, and no e-mail.
+    The answer is the same for every address."""
+    request_fields = {
+        "api_name": api_name,
+        "client_ip": get_client_ip(api_options.request),
+        "tenant_id": tenant_id,
+    }
+    user_context[_CODE_REQUEST_KEY] = request_fields
+    if await _is_signup_refused(email):
+        user_context[_SKIP_CODE_EMAIL_KEY] = True
+        log.info(
+            "[AUTH] Passwordless code e-mail skipped: sign-ups paused",
+            email_domain=email_domain(email),
+            **request_fields,
+        )
 
 
 def _thirdparty_method_name(third_party_id: str) -> str:
@@ -320,6 +493,7 @@ async def _create_account(
     *,
     allow_existing: bool = True,
     email_verified: bool = False,
+    via_org_sso: bool = False,
 ) -> bool:
     """
     Create the internal user and related entities if missing.
@@ -345,6 +519,16 @@ async def _create_account(
         )
         return False
 
+    # While sign-ups are paused, a new user gets in only when invited or through
+    # their organization's SSO, and gets no personal organization.
+    create_personal_organization = True
+    if env.agenta.access.signups_paused and existing_user is None:
+        if not via_org_sso and not await db_manager.has_pending_invitation(
+            auth_info.email
+        ):
+            raise UnauthorizedException(message=SIGNUPS_PAUSED_MESSAGE)
+        create_personal_organization = False
+
     payload = {
         "uid": uid,
         "email": auth_info.email,
@@ -354,7 +538,10 @@ async def _create_account(
     # allowlist permits, a personal organization. Users not allowed to
     # create an organization sign in org-less and join via invitation.
     user = await create_accounts(
-        payload, allow_existing=allow_existing, email_verified=email_verified
+        payload,
+        allow_existing=allow_existing,
+        email_verified=email_verified,
+        create_personal_organization=create_personal_organization,
     )
 
     posthog = await _load_posthog()
@@ -690,6 +877,7 @@ def override_emailpassword_apis(
 ):
     og_sign_up_post = original.sign_up_post
     og_sign_in_post = original.sign_in_post
+    og_generate_password_reset_token_post = original.generate_password_reset_token_post
 
     async def verify_turnstile(
         *,
@@ -714,11 +902,7 @@ def override_emailpassword_apis(
         api_options: EmailPasswordAPIOptions,
         user_context: Dict[str, Any],
     ):
-        email = (
-            form_fields[0].value
-            if form_fields and form_fields[0].id == "email"
-            else None
-        )
+        email = next((f.value for f in form_fields if f.id == "email"), None)
         _log_auth_attempt(
             auth_method="emailpassword",
             api_name="sign_in_post",
@@ -732,10 +916,16 @@ def override_emailpassword_apis(
             auth_flow="emailpassword_sign_in",
         )
 
-        if form_fields[0].id == "email" and is_input_email(form_fields[0].value):
-            auth_info = await ensure_auth_info_not_blocked(
-                parse_auth_info(form_fields[0].value)
-            )
+        if _is_refused_for_sso_required_domain(
+            email,
+            method="email:password",
+            user_context=user_context,
+            request=api_options.request,
+        ):
+            return SignInPostNotAllowedResponse(_ACCESS_DENIED_MESSAGE)
+
+        if email is not None and is_input_email(email):
+            auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
             assert auth_info is not None
             user_id = await get_user_with_email(auth_info.email)
             if user_id is not None:
@@ -788,6 +978,17 @@ def override_emailpassword_apis(
             auth_flow="emailpassword_sign_up",
         )
 
+        if _is_refused_for_sso_required_domain(
+            email,
+            method="email:password",
+            user_context=user_context,
+            request=api_options.request,
+        ):
+            return SignUpPostNotAllowedResponse(_ACCESS_DENIED_MESSAGE)
+
+        if await _is_signup_refused(email):
+            return SignUpPostNotAllowedResponse(SIGNUPS_PAUSED_MESSAGE)
+
         # The recipe `sign_up` override refuses an email that already has a user.
         response = await og_sign_up_post(
             form_fields,
@@ -800,8 +1001,36 @@ def override_emailpassword_apis(
 
         return response
 
+    async def generate_password_reset_token_post(
+        form_fields: List[FormField],
+        tenant_id: str,
+        api_options: EmailPasswordAPIOptions,
+        user_context: Dict[str, Any],
+    ):
+        email = next((f.value for f in form_fields if f.id == "email"), None)
+
+        # The normal answer, with no e-mail, so the answer does not tell whether the
+        # account exists.
+        if _is_refused_for_sso_required_domain(
+            email,
+            method="email:password",
+            user_context=user_context,
+            request=api_options.request,
+        ):
+            return GeneratePasswordResetTokenPostOkResult()
+
+        return await og_generate_password_reset_token_post(
+            form_fields,
+            tenant_id,
+            api_options,
+            user_context,
+        )
+
     original.sign_up_post = sign_up_post  # type: ignore
     original.sign_in_post = sign_in_post  # type: ignore
+    original.generate_password_reset_token_post = generate_password_reset_token_post  # type: ignore
+    # No client calls the "email exists" route. Turned off, it answers 404.
+    original.disable_email_exists_get = True
     return original
 
 
@@ -853,6 +1082,20 @@ def override_passwordless_apis(
             auth_flow="passwordless_create_code",
         )
 
+        guarded = await guard_create_code(
+            email=email, api_options=api_options, user_context=user_context
+        )
+        if guarded is not None:
+            return guarded
+
+        await _prepare_code_email(
+            email=email,
+            api_name="create_code_post",
+            tenant_id=tenant_id,
+            api_options=api_options,
+            user_context=user_context,
+        )
+
         return await original_create_code_post(
             email,
             phone_number,
@@ -888,6 +1131,31 @@ def override_passwordless_apis(
         #     auth_flow="passwordless_resend_code",
         # )
 
+        guarded = await guard_resend_code(
+            device_id=device_id,
+            tenant_id=tenant_id,
+            api_options=api_options,
+            user_context=user_context,
+        )
+        if guarded is not None:
+            return guarded
+
+        device_email = None
+        if env.agenta.access.signups_paused:
+            device = await api_options.recipe_implementation.list_codes_by_device_id(
+                device_id=device_id,
+                tenant_id=tenant_id,
+                user_context=user_context,
+            )
+            device_email = device.email if device is not None else None
+        await _prepare_code_email(
+            email=device_email,
+            api_name="resend_code_post",
+            tenant_id=tenant_id,
+            api_options=api_options,
+            user_context=user_context,
+        )
+
         return await original_resend_code_post(
             device_id,
             pre_auth_session_id,
@@ -915,11 +1183,24 @@ def override_passwordless_apis(
             api_options=api_options,
             tenant_id=tenant_id,
         )
+        await enforce_auth_code_consume_rate_limit(
+            request=api_options.request,
+            api_name="consume_code_post",
+        )
         # await verify_turnstile(
         #     api_options=api_options,
         #     user_context=user_context,
         #     auth_flow="passwordless_consume_code",
         # )
+
+        guarded = await guard_consume_code(
+            pre_auth_session_id=pre_auth_session_id,
+            tenant_id=tenant_id,
+            api_options=api_options,
+            user_context=user_context,
+        )
+        if guarded is not None:
+            return guarded
 
         response = await original_consume_code_post(
             pre_auth_session_id,
@@ -938,6 +1219,10 @@ def override_passwordless_apis(
     original_implementation.create_code_post = create_code_post  # type: ignore
     original_implementation.resend_code_post = resend_code_post  # type: ignore
     original_implementation.consume_code_post = consume_code_post  # type: ignore
+    # No client calls the "email exists" and "phone number exists" routes.
+    # Turned off, they answer 404.
+    original_implementation.disable_email_exists_get = True
+    original_implementation.disable_phone_number_exists_get = True
     return original_implementation
 
 
@@ -1034,6 +1319,16 @@ def override_thirdparty_functions(
         if await is_auth_info_blocked(auth_info):
             return SignInUpNotAllowed("Access Denied.")
 
+        # Google, GitHub and every other provider that is not organization SSO.
+        if not third_party_id.startswith(
+            "sso:"
+        ) and _is_refused_for_sso_required_domain(
+            auth_info.email,
+            method=_thirdparty_method_name(third_party_id),
+            user_context=user_context,
+        ):
+            return SignInUpNotAllowed(_ACCESS_DENIED_MESSAGE)
+
         # An org SSO provider may sign in only emails in that org's verified domains.
         if third_party_id.startswith("sso:") and not (
             await auth_service.is_sso_email_allowed(third_party_id, auth_info.email)
@@ -1041,9 +1336,13 @@ def override_thirdparty_functions(
             log.info(
                 "[AUTH] SSO sign-in refused for unverified domain",
                 third_party_id=third_party_id,
-                email_domain=_get_email_domain(auth_info.email),
+                email_domain=email_domain(auth_info.email),
             )
             return SignInUpNotAllowed("Access Denied.")
+
+        is_org_sso = third_party_id.startswith("sso:")
+        if not is_org_sso and await _is_signup_refused(auth_info.email):
+            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
 
         method = _thirdparty_method_name(third_party_id)
 
@@ -1088,7 +1387,7 @@ def override_thirdparty_functions(
                 log.warning(
                     "[AUTH] Refusing unverified third-party sign-in for existing user",
                     third_party_id=third_party_id,
-                    email_domain=_get_email_domain(auth_info.email),
+                    email_domain=email_domain(auth_info.email),
                 )
                 return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
 
@@ -1112,7 +1411,7 @@ def override_thirdparty_functions(
                     log.warning(
                         "[AUTH] Refusing third-party sign-in link to unverified emailpassword account",
                         third_party_id=third_party_id,
-                        email_domain=_get_email_domain(auth_info.email),
+                        email_domain=email_domain(auth_info.email),
                     )
                     return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
 
@@ -1150,6 +1449,7 @@ def override_thirdparty_functions(
                 result.user.id,
                 allow_existing=approved_user is not None,
                 email_verified=email_proven,
+                via_org_sso=is_org_sso,
             )
             # The account must still be the one the checks approved.
             if approved_user is not None:
@@ -1371,6 +1671,9 @@ def override_emailpassword_functions(
 
     original_sign_in = original_implementation.sign_in
     original_sign_up = original_implementation.sign_up
+    original_consume_password_reset_token = (
+        original_implementation.consume_password_reset_token
+    )
 
     async def sign_in(
         email: str,
@@ -1387,6 +1690,12 @@ def override_emailpassword_functions(
         """
         auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
         assert auth_info is not None
+
+        # Every caller of the recipe, not only the sign-in route.
+        if _is_refused_for_sso_required_domain(
+            auth_info.email, method="email:password", user_context=user_context
+        ):
+            return WrongCredentialsError()
 
         # Call original implementation
         result = await original_sign_in(
@@ -1502,7 +1811,7 @@ def override_emailpassword_functions(
                 if not linking_existing_user:
                     log.warning(
                         "[AUTH] Refusing recipe-level emailpassword sign-up for existing user",
-                        email_domain=_get_email_domain(auth_info.email),
+                        email_domain=email_domain(auth_info.email),
                     )
                     return EmailAlreadyExistsError()
 
@@ -1573,15 +1882,73 @@ def override_emailpassword_functions(
 
         return result
 
+    async def consume_password_reset_token(
+        token: str,
+        tenant_id: str,
+        user_context: Dict[str, Any],
+    ):
+        """Refuse a reset link for an address that must use SSO, also a link made
+        before its domain was listed."""
+        result = await original_consume_password_reset_token(
+            token=token,
+            tenant_id=tenant_id,
+            user_context=user_context,
+        )
+        if isinstance(
+            result, ConsumePasswordResetTokenOkResult
+        ) and _is_refused_for_sso_required_domain(
+            result.email, method="email:password", user_context=user_context
+        ):
+            return PasswordResetTokenInvalidError()
+        return result
+
     original_implementation.sign_in = sign_in
     original_implementation.sign_up = sign_up
+    original_implementation.consume_password_reset_token = consume_password_reset_token
     return original_implementation
+
+
+# Each session check also asks the core whether the session exists (check_database).
+# A token the core confirmed is trusted for _SESSION_CHECK_TTL_SECONDS without a second
+# call, so a revoked session keeps working for at most that long in a process that
+# already confirmed it.
+_SESSION_CHECK_TTL_SECONDS = 10
+_SESSION_CHECK_MAX_ENTRIES = 50_000
+_confirmed_access_tokens: Dict[str, float] = {}
+
+
+def _access_token_key(access_token: str) -> str:
+    return hashlib.sha256(access_token.encode()).hexdigest()
+
+
+def _is_confirmed_access_token(access_token: str) -> bool:
+    key = _access_token_key(access_token)
+    expires_at = _confirmed_access_tokens.get(key)
+    if expires_at is None:
+        return False
+    if expires_at <= time.monotonic():
+        _confirmed_access_tokens.pop(key, None)
+        return False
+    return True
+
+
+def _remember_confirmed_access_token(access_token: str) -> None:
+    now = time.monotonic()
+    if len(_confirmed_access_tokens) >= _SESSION_CHECK_MAX_ENTRIES:
+        for key in [k for k, v in _confirmed_access_tokens.items() if v <= now]:
+            _confirmed_access_tokens.pop(key, None)
+        if len(_confirmed_access_tokens) >= _SESSION_CHECK_MAX_ENTRIES:
+            _confirmed_access_tokens.clear()
+    _confirmed_access_tokens[_access_token_key(access_token)] = (
+        now + _SESSION_CHECK_TTL_SECONDS
+    )
 
 
 def override_session_functions(
     original_implementation: SessionRecipeInterface,
 ) -> SessionRecipeInterface:
-    """Override session functions to include identities in payload."""
+    """Override session functions to include identities in payload and to confirm
+    with the core that the session of each access token exists."""
 
     original_create_new_session = original_implementation.create_new_session
 
@@ -1623,5 +1990,41 @@ def override_session_functions(
 
         return result
 
+    original_get_session = original_implementation.get_session
+
+    async def get_session(
+        access_token: Optional[str],
+        anti_csrf_token: Optional[str] = None,
+        anti_csrf_check: Optional[bool] = None,
+        session_required: Optional[bool] = None,
+        check_database: Optional[bool] = None,
+        override_global_claim_validators: Optional[Callable[..., Any]] = None,
+        user_context: Optional[Dict[str, Any]] = None,
+    ) -> Optional[SessionContainer]:
+        """Every session check, ours and the SDK's own routes, comes through here.
+
+        Fail closed: when the core cannot be reached the SDK call raises, and the
+        callers turn that into a refusal.
+        """
+        confirmed = access_token is not None and _is_confirmed_access_token(
+            access_token
+        )
+
+        result = await original_get_session(
+            access_token=access_token,
+            anti_csrf_token=anti_csrf_token,
+            anti_csrf_check=anti_csrf_check,
+            session_required=session_required,
+            check_database=check_database is True or not confirmed,
+            override_global_claim_validators=override_global_claim_validators,
+            user_context=user_context,
+        )
+
+        if result is not None and access_token is not None and not confirmed:
+            _remember_confirmed_access_token(access_token)
+
+        return result
+
     original_implementation.create_new_session = create_new_session
+    original_implementation.get_session = get_session
     return original_implementation

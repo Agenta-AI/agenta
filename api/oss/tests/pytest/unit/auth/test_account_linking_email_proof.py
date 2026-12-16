@@ -67,6 +67,7 @@ def _ep_api_impl():
     impl = SimpleNamespace(
         sign_up_post=og_sign_up_post,
         sign_in_post=og_sign_in_post,
+        generate_password_reset_token_post=AsyncMock(),
     )
     overrides.override_emailpassword_apis(impl)
     return impl, og_sign_up_post, og_sign_in_post
@@ -88,7 +89,11 @@ def _ep_recipe_impl(*, st_uid: str = "st-new-uid", email: str = "user@example.co
     )
     og_sign_up = AsyncMock(return_value=ok_signup)
     og_sign_in = AsyncMock(return_value=ok_signin)
-    impl = SimpleNamespace(sign_up=og_sign_up, sign_in=og_sign_in)
+    impl = SimpleNamespace(
+        sign_up=og_sign_up,
+        sign_in=og_sign_in,
+        consume_password_reset_token=AsyncMock(),
+    )
     overrides.override_emailpassword_functions(impl)
     return impl, og_sign_up, og_sign_in
 
@@ -418,6 +423,7 @@ async def test_recipe_signup_allows_new_email_and_skips_auto_join(monkeypatch):
         {"uid": "st-new-uid", "email": email},
         allow_existing=False,
         email_verified=False,
+        create_personal_organization=True,
     )
     create_identity.assert_awaited_once()
     enforce_policies.assert_not_awaited()
@@ -926,6 +932,7 @@ async def test_thirdparty_unverified_new_user_skips_domain_auto_join(monkeypatch
         {"uid": "st-tp-uid", "email": email},
         allow_existing=False,
         email_verified=False,
+        create_personal_organization=True,
     )
     enforce_policies.assert_not_awaited()
 

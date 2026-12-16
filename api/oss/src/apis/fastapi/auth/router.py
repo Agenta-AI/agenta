@@ -36,7 +36,7 @@ async def discover(request: DiscoverRequest):
 
     This endpoint does NOT reveal:
     - Organization names
-    - User existence (optionally - currently does for UX)
+    - Whether the email has an account
     - Detailed policy information
 
     Returns minimal information needed for authentication flow.

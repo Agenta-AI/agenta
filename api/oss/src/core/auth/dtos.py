@@ -14,5 +14,4 @@ class SSOProviders(BaseModel):
 
 
 class DiscoverResponse(BaseModel):
-    exists: bool
     methods: Dict[str, bool | SSOProviders]

@@ -1906,10 +1906,22 @@ async def _check_organization_policy(request: Request):
         payload = session.get_access_token_payload() if session else {}  # type: ignore
         session_identities = payload.get("session_identities") or []
         user_identities = payload.get("user_identities", [])
-    except Exception:
-        session_identities = []
-        user_identities = []
-        return  # Skip policy check on session errors
+    except Exception as exc:
+        # A request that signed in with a session must pass the policy, so a session
+        # error refuses it. Other credentials carry no session to check.
+        if (
+            getattr(request.state, "credential_kind", None)
+            == RequestCredentialKind.BEARER_SESSION
+        ):
+            log.warning(
+                "[AUTH] Organization policy refused the request, the session could not be read",
+                cause=type(exc).__name__,
+                user_id=user_id,
+                organization_id=organization_id,
+                path=request.url.path,
+            )
+            raise UnauthorizedException() from exc
+        return
 
     auth_service = AuthService()
     policy_error = await auth_service.check_organization_access(

@@ -197,6 +197,16 @@ class AccessConfig(BaseModel):
     trust_cloudflare_ip: bool = _parse_bool_env(
         "AGENTA_ACCESS_TRUST_CLOUDFLARE_IP", False
     )
+    # E-mail domains whose addresses must sign in with their organization's single
+    # sign-on. Google, GitHub, e-mail and password, and e-mail code sign-in refuse such
+    # an address. A request for a sign-in code or a password reset e-mail to such an
+    # address gets the normal answer, but no e-mail is sent, so the answer does not tell
+    # whether the account exists.
+    sso_required_domains: set = _comma_set("AGENTA_ACCESS_SSO_REQUIRED_DOMAINS")
+    # Refuse new accounts. Existing users still sign in with every method. A new user
+    # still gets in when invited or through their organization's SSO, without a
+    # personal organization.
+    signups_paused: bool = _parse_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED", False)
 
     default_plan: str | None = (
         os.getenv("AGENTA_ACCESS_DEFAULT_PLAN")
@@ -899,6 +909,34 @@ class AuthCodeRateLimitConfig(BaseModel):
     window_seconds: int = (
         _parse_optional_positive_int_env("AGENTA_AUTH_CODE_WINDOW_SECONDS") or 600
     )
+    # Per client IP, codes entered, in a counter apart from the requests above.
+    consume_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_CONSUME_REQUESTS_PER_WINDOW")
+        or 30
+    )
+    # Per target e-mail, whatever the client IP. Requests count code creations; resends
+    # count code e-mails re-sent, apart from the requests. The device limits count the
+    # codes entered on, and the code e-mails re-sent for, one sign-in code device.
+    # When Redis does not answer, these limits refuse the request.
+    email_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_WINDOW")
+        or 5
+    )
+    email_requests_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_DAY")
+        or 20
+    )
+    device_guesses_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_GUESSES_PER_WINDOW")
+        or 5
+    )
+    device_resends_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_RESENDS_PER_WINDOW")
+        or 3
+    )
+    email_resends_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_RESENDS_PER_DAY") or 10
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1126,6 +1164,8 @@ class CloudflareTurnstileConfig(BaseModel):
     allowed_hostnames_raw: str = (
         os.getenv("CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES") or ""
     )
+    # Turnstile `action` values the API accepts. Empty accepts any action.
+    allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
 
     model_config = ConfigDict(extra="ignore")
 

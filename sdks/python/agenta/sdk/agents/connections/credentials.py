@@ -33,6 +33,7 @@ CREDENTIAL_EXTRAS_KEYS: FrozenSet[str] = frozenset(
         "aws_session_token",
         "aws_bearer_token_bedrock",
         "vertex_ai_credentials",
+        "vertex_credentials",
         # Raw env-style keys: API keys / auth tokens.
         "OPENAI_API_KEY",
         "ANTHROPIC_API_KEY",
@@ -66,6 +67,8 @@ CONFIG_EXTRAS_KEYS: FrozenSet[str] = frozenset(
         "aws_region_name",
         "vertex_ai_project",
         "vertex_ai_location",
+        "vertex_project",
+        "vertex_location",
         "AWS_PROFILE",
         "AWS_REGION",
         "AWS_DEFAULT_REGION",
