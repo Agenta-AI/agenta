@@ -43,7 +43,9 @@ class ReleaseKeyCheckTest(unittest.TestCase):
 
     def test_token_is_for_agenta_cloud_contents_only(self):
         token = step(self.job, "Token of the release App for agenta_cloud")
-        self.assertRegex(token["uses"], r"^actions/create-github-app-token@[0-9a-f]{40}$")
+        self.assertRegex(
+            token["uses"], r"^actions/create-github-app-token@[0-9a-f]{40}$"
+        )
         self.assertEqual(
             token["with"],
             {
@@ -60,7 +62,9 @@ class ReleaseKeyCheckTest(unittest.TestCase):
             self.assertNotIn("${{", s.get("run", ""))
         send = step(self.job, "Send the two events")
         self.assertIn("client_payload[packages]=none", send["run"])
-        self.assertNotIn("client_payload[api]", send["run"])
+        for image in ["api", "web", "services", "runner", "web-mobile"]:
+            with self.subTest(image=image):
+                self.assertIn(f"client_payload[{image}]=skip", send["run"])
 
 
 class TokenRightsTest(unittest.TestCase):
@@ -103,6 +107,87 @@ class TokenRightsTest(unittest.TestCase):
         self.assertNotIn("env", build)
 
 
+def run_script(script, env, cwd=None):
+    return subprocess.run(
+        ["bash", "-e", "-c", script],
+        env={"PATH": os.environ["PATH"], **env},
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+    )
+
+
+class ManualInputTest(unittest.TestCase):
+    """The shell checks of manual inputs refuse values that are not plain."""
+
+    BAD = ["1; id", "$(id)", "1\nx", "`id`", "a b"]
+
+    def test_demo_trace_count(self):
+        run = step(
+            load("32-generate-demo-traces.yml")["jobs"]["generate-traces"],
+            "Generate traces",
+        )["run"]
+        # Stop before uv runs: only the check is under test.
+        check = run.split("\nuv run", 1)[0]
+        self.assertIn('--count "$COUNT"', run)
+        self.assertEqual(run_script(check, {"COUNT": "12"}).returncode, 0)
+        for bad in [*self.BAD, "0", "1000", ""]:
+            with self.subTest(count=bad):
+                self.assertNotEqual(run_script(check, {"COUNT": bad}).returncode, 0)
+
+    def run_meta(self, pr, tag):
+        meta = step(
+            load("42-railway-build.yml")["jobs"]["prepare"], "Determine build metadata"
+        )
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        subprocess.run(["git", "init", "-q", str(tmp)], check=True)
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(tmp),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "t",
+            ],
+            check=True,
+        )
+        output = tmp / "output"
+        result = run_script(
+            meta["run"],
+            {
+                "PR": pr,
+                "INPUT_TAG": tag,
+                "SOURCE_SHA": "",
+                "GITHUB_OUTPUT": str(output),
+                "GITHUB_RUN_ID": "1",
+                "GITHUB_RUN_ATTEMPT": "1",
+            },
+            cwd=tmp,
+        )
+        return result, output.read_text() if output.exists() else ""
+
+    def test_railway_build_inputs(self):
+        result, output = self.run_meta("12", "pr-12-abc1234")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("image_tag=pr-12-abc1234\n", output)
+        for pr, tag in [
+            *((bad, "") for bad in self.BAD),
+            *(("12", bad) for bad in self.BAD),
+        ]:
+            with self.subTest(pr=pr, tag=tag):
+                result, output = self.run_meta(pr, tag)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(output, "")
+
+
 class DownloadChecksumTest(unittest.TestCase):
     def test_uv_version_and_checksum_change_together(self):
         workflow = load("32-generate-demo-traces.yml")
@@ -126,7 +211,7 @@ class DownloadChecksumTest(unittest.TestCase):
         # A fake curl that writes the payload to the -o path.
         curl = tmp / "bin" / "curl"
         curl.write_text(
-            '#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do\n'
+            "#!/usr/bin/env bash\nwhile [ $# -gt 0 ]; do\n"
             '  if [ "$1" = -o ]; then cp "$PAYLOAD" "$2"; shift; fi; shift\ndone\n'
         )
         curl.chmod(0o755)

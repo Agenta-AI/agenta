@@ -5,13 +5,14 @@ name: "03 - check release key"
 # workflow 02, and then sends the repository_dispatch events build-images and
 # deploy-preview to Agenta-AI/agenta_cloud with a token of that App.
 #
-# Workflows 19 and 29 of agenta_cloud accept these events only from the
-# "Agenta Agents" bot. Each run that this job starts there must stop at its
-# first step. Read the result in those runs. This run only shows that GitHub
-# accepted the two events. The payloads ask for no image build (packages none)
-# and for no image change on the testing stage (every image skip).
+# Workflows 19 and 29 of agenta_cloud must refuse these events from this App.
+# Each run that this job starts there must stop at its first step. Read the
+# result in those runs. This run only shows that GitHub accepted the two
+# events. The payloads ask for no image build (packages none) and for no image
+# change on the testing stage (every image skip).
 #
-# Remove this workflow after the check.
+# Start it only after the agenta_cloud change that adds the sender check to
+# workflows 19 and 29 is merged. Remove this workflow after the check.
 
 on:
   workflow_dispatch:
@@ -48,5 +49,8 @@ jobs:
             -f 'client_payload[packages]=none'
           gh api repos/Agenta-AI/agenta_cloud/dispatches -f event_type=deploy-preview \
             -f 'client_payload[stage]=testing' -f 'client_payload[chart]=main' \
+            -f 'client_payload[api]=skip' -f 'client_payload[web]=skip' \
+            -f 'client_payload[services]=skip' -f 'client_payload[runner]=skip' \
+            -f 'client_payload[web-mobile]=skip' \
             -f "client_payload[request]=release-key-check-$GITHUB_RUN_ID"
           echo "- Sent build-images and deploy-preview to Agenta-AI/agenta_cloud with the release App token (run $GITHUB_RUN_ID). Both runs there must stop at their first step." >> "$GITHUB_STEP_SUMMARY"
