@@ -54,6 +54,9 @@ on:
 
 permissions: {}
 
+# No job of this workflow restores or saves a GitHub Actions cache.
+cache-mode: none
+
 concurrency:
   group: publish-release
   cancel-in-progress: false

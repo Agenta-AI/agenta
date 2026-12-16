@@ -39,6 +39,9 @@ jobs:
         uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
         with:
           version: ${{ env.UV_VERSION }}
+          # sha256 of uv-x86_64-unknown-linux-gnu.tar.gz for this version, from
+          # the uv release. Change it together with UV_VERSION.
+          checksum: f3b623eb0e6141a7053d571d59a0bdc341e0f238ea8f5f0b4815ddbec9a2a296
 
       - name: Install dependencies
         run: uv sync

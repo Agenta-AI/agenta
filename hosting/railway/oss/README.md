@@ -176,9 +176,12 @@ do not survive Railway environment cloning.
   `linux/amd64`.
 - Tags are content-addressed, never `latest`: `images/compute-tag.sh <dir>`
   prints `content-<12 hex>` from a deterministic hash of the directory
-  content. Unchanged content maps to a tag that already exists in GHCR, so CI
-  skips the rebuild. Each run also aliases the content manifest with the run's
-  image tag (`pr-<number>-<sha>` or `manual-<sha>`). Railway's
+  content. A job with a read-only token runs the repository scripts and
+  passes on only the tags; the job that pushes checks each tag against a
+  fixed pattern and runs no repository script. Only a run of workflow 42
+  started by hand on `main` pushes the content tag. Every other run pushes
+  the wrapper images only under the run's image tag (`pr-<number>-<sha>` or
+  `manual-<sha>`). Each run prints the digest it pushed. Railway's
   `environmentPatchCommit` no-ops when a patched tag equals the template's,
   which is why unique, disjoint tags matter.
 - The template pins one content tag per wrapper service
