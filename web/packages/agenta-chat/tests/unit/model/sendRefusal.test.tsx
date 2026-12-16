@@ -8,7 +8,6 @@
  */
 import {describe, expect, it} from "vitest"
 
-import {PENDING_SEND_FAILED_NOTE} from "../../../src/assets/pendingSendEchoes"
 import {
     describeRefusedSend,
     refusedSendMessage,
@@ -112,11 +111,6 @@ describe("describeRefusedSend", () => {
         expect(chipFor("")).toBe(REFUSED_SEND_REASON)
         // A rejection with no refusal behind it at all (an aborted upload, say) reads the same.
         expect(describeRefusedSend(new Error("boom"))).toBe(REFUSED_SEND_REASON)
-    })
-
-    it("keeps the failed-row note word for word in step with it", () => {
-        expect(PENDING_SEND_FAILED_NOTE).toBe("Message wasn't sent — try again.")
-        expect(PENDING_SEND_FAILED_NOTE).toBe(`Message ${REFUSED_SEND_REASON}`)
     })
 })
 

@@ -1,123 +1,79 @@
 /**
- * The transcript row of a `request_connection` call for an app. While the call is parked it only
- * marks it (the connection dock above the composer acts); once settled it shows the result, with
- * a Retry that runs the sign-in again so the agent's next ask finds the connection.
+ * The timeline row of a `request_connection` call for an app. While the call waits, the connection
+ * dock above the composer acts; once settled, a failed one can run the sign-in again, so the
+ * agent's next ask finds the connection.
  */
 import {useT} from "@agenta/i18n"
 import clientToolsCatalog from "@agenta/i18n/catalogs/entityUi.clientTools"
-import type {ClientToolWidgetProps as ClientToolHandlerProps} from "@agenta/shared/clientTools"
-import {Button, Spinner} from "@agenta/ui/ui"
-import {ArrowClockwise, Hourglass} from "@phosphor-icons/react"
+import type {ClientToolWidgetProps} from "@agenta/shared/clientTools"
 
-import {ChipRow} from "./ChipRow"
 import {useConnectFocus} from "./connectFocus"
 import {DEFERRED_SENTINEL, isDeferredByRunner} from "./deferred"
-import {IntegrationTile} from "./IntegrationTile"
+import {RequestRow} from "./RequestRow"
 import {GENERIC_CONNECT_ERROR, useConnectFlow, type ConnectOutput} from "./useConnectFlow"
 
-/** Reasons that are outcomes, not failure messages. */
-const KNOWN_CONNECT_REASONS = new Set(["declined", "cancelled", "timeout"])
+/** Reasons that are outcomes, not failures. */
+const DECLINED = new Set(["declined", "cancelled"])
 
-/** A failure detail worth showing: not empty and not the generic fallback. */
-const realFailureDetail = (text: unknown): string | undefined =>
-    typeof text === "string" && text && text !== GENERIC_CONNECT_ERROR ? text : undefined
-
-const ConnectToolWidget = ({meta, bare = false}: ClientToolHandlerProps) => {
+const ConnectToolWidget = ({meta}: ClientToolWidgetProps) => {
     const t = useT(clientToolsCatalog)
-    const {label, logo, phase, problem, modeResolving, runConnect, cancel} = useConnectFlow(meta)
-    const jumpToDock = useConnectFocus(meta.toolCallId)
-    const tile = bare ? null : <IntegrationTile label={label} logo={logo} size={16} />
+    const {label, phase, problem, modeResolving, runConnect, cancel} = useConnectFlow(meta)
+    const showDock = useConnectFocus(meta.toolCallId)
+    const part = meta.part as {state?: unknown; errorText?: unknown}
 
-    const partErrorText = (meta.part as {errorText?: unknown}).errorText
-    const deferredByRunner = isDeferredByRunner(meta.part as {state?: unknown; errorText?: unknown})
-
-    if (phase === "connecting") {
+    if (phase === "connecting")
         return (
-            <ChipRow icon={bare ? null : <Spinner aria-hidden className="size-3.5 text-primary" />}>
-                <span className="text-meta text-foreground">
-                    {t("entityUi.clientTools.connectingLabel", {label})}
-                </span>
-                <Button variant="ghost" size="sm" onClick={cancel} className="px-2">
-                    {t("entityUi.clientTools.cancel")}
-                </Button>
-            </ChipRow>
+            <RequestRow
+                words={t("entityUi.clientTools.connectingLabel", {label})}
+                action={{label: t("entityUi.clientTools.cancel"), onClick: cancel}}
+            />
         )
-    }
-
-    if (meta.settled) {
-        const output = (meta.output ?? {}) as ConnectOutput
-        if (phase === "connected" || output.connected === true) {
-            return (
-                <ChipRow icon={tile}>
-                    <span className="truncate text-meta text-foreground">
-                        {t("entityUi.clientTools.labelConnected", {label})}
-                    </span>
-                </ChipRow>
-            )
-        }
-        // Deferred by the runner: the agent asks again next turn, so a Retry here would race it.
-        if (deferredByRunner) {
-            return (
-                <ChipRow
-                    icon={bare ? null : <Hourglass size={13} className="text-muted-foreground" />}
-                >
-                    <span className="text-meta text-muted-foreground">
-                        {t("entityUi.clientTools.connectingLabelNext", {label})}
-                    </span>
-                </ChipRow>
-            )
-        }
-        const reason =
-            output.reason ??
-            (typeof partErrorText === "string" && !partErrorText.startsWith(DEFERRED_SENTINEL)
-                ? partErrorText
-                : undefined)
-        const retryDetail = problem?.kind === "failed" ? problem.detail : null
-        const failureDetail =
-            retryDetail ??
-            (typeof reason === "string" && KNOWN_CONNECT_REASONS.has(reason)
-                ? undefined
-                : realFailureDetail(reason))
+    if (!meta.settled)
         return (
-            <ChipRow icon={tile}>
-                <span className="shrink-0 text-meta text-foreground">{label}</span>
-                <span className="truncate text-meta text-foreground" title={failureDetail}>
-                    {failureDetail ??
-                        (reason === "declined" && !problem
-                            ? t("entityUi.clientTools.notConnected")
-                            : t("entityUi.clientTools.connectionFailedLower"))}
-                </span>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void runConnect()}
-                    disabled={modeResolving}
-                    className="px-2"
-                >
-                    <ArrowClockwise size={13} />
-                    {t("entityUi.clientTools.retry")}
-                </Button>
-            </ChipRow>
+            <RequestRow
+                words={t("entityUi.clientTools.waitingToConnect", {label})}
+                action={
+                    showDock
+                        ? {label: t("entityUi.clientTools.show"), onClick: showDock}
+                        : undefined
+                }
+            />
         )
-    }
 
-    // Parked: a passive marker; the link brings this call's dock to the front.
+    const output = (meta.output ?? {}) as ConnectOutput
+    if (phase === "connected" || output.connected === true)
+        return <RequestRow words={t("entityUi.clientTools.labelConnected", {label})} />
+    // The agent asks again next turn: a retry here would race it.
+    if (isDeferredByRunner(part))
+        return (
+            <RequestRow
+                tone="muted"
+                words={t("entityUi.clientTools.connectingLabelNext", {label})}
+            />
+        )
+
+    const ended = typeof part.errorText === "string" ? part.errorText : undefined
+    const reason = output.reason ?? (ended?.startsWith(DEFERRED_SENTINEL) ? undefined : ended)
+    const declined = !problem && reason !== undefined && DECLINED.has(reason)
+    const detail =
+        (problem?.kind === "failed" ? problem.detail : undefined) ??
+        (reason && reason !== GENERIC_CONNECT_ERROR && reason !== "timeout" ? reason : undefined)
     return (
-        <ChipRow icon={tile}>
-            {jumpToDock ? (
-                <button
-                    type="button"
-                    onClick={jumpToDock}
-                    className="m-0 min-w-0 cursor-pointer truncate border-none bg-transparent p-0 text-left font-[inherit] text-meta leading-[inherit] text-foreground"
-                >
-                    {t("entityUi.clientTools.connectToLabelBelow", {label})}
-                </button>
-            ) : (
-                <span className="truncate text-meta text-foreground">
-                    {t("entityUi.clientTools.connectToLabelBelow", {label})}
-                </span>
-            )}
-        </ChipRow>
+        <RequestRow
+            tone={declined ? "default" : "danger"}
+            words={
+                declined
+                    ? t("entityUi.clientTools.notConnected", {label})
+                    : detail && !DECLINED.has(detail)
+                      ? t("entityUi.clientTools.couldNotConnectReason", {label, reason: detail})
+                      : t("entityUi.clientTools.couldNotConnect", {label})
+            }
+            action={{
+                label: t("entityUi.clientTools.retry"),
+                onClick: () => void runConnect(),
+                disabled: modeResolving,
+            }}
+        />
     )
 }
 

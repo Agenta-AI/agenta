@@ -2,13 +2,15 @@
     "badAnswer": "Mala respuesta",
     "copied": "Copiado",
     "copy": "Copiar",
-    "editAndRerun": "Editar y volver a ejecutar",
+    "editAndRerun": "Editar y ejecutar de nuevo",
     "goodAnswer": "Buena respuesta",
-    "rerunTurn": "Volver a ejecutar este turno",
-    "saveFailed": "No se pudieron guardar tus comentarios. Inténtalo de nuevo.",
+    "rerunTurn": "Ejecutar de nuevo desde aquí",
+    "saveFailed": "No guardado",
     "send": "Enviar",
     "skip": "Omitir",
-    "tryAgain": "Intentar de nuevo",
+    "tryAgain": "Ejecutar de nuevo",
     "viewTrace": "Ver traza",
-    "whyPrompt": "¿Quieres decir por qué? (opcional)"
+    "whyPrompt": "¿Quieres decir por qué? (opcional)",
+    "whatWorked": "¿Qué funcionó bien?",
+    "whatBetter": "¿Qué debería mejorar?"
 }

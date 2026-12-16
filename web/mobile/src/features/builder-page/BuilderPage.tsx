@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {ChildSessionsContext} from "@agenta/chat/transcript"
 import {useDriveDirtyGuard} from "@agenta/entities/drive"
 import {
     agentWorkflowsListQueryStateAtom,
@@ -26,12 +27,11 @@ import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSide
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
 import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
-import {ChildSessionCardsContext} from "../chat/childSessionCards"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import type {ChildSession} from "../chat/useChildSessions"
-import {usePageChildSessionCards} from "../chat/usePageChildSessionCards"
+import type {StartedSession} from "../chat/useChildSessions"
+import {useChildSessionsView} from "../chat/useChildSessionsView"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
@@ -135,7 +135,7 @@ export const BuilderPage = ({
     const activeTab =
         tabs.state.tabs.find((held) => builderTabKey(held) === tabs.state.active) ?? null
     // The sessions this chat's builder started (design D8); "View" opens one in the pane.
-    const onViewChild = useCallback((child: ChildSession) => {
+    const onViewChild = useCallback((child: StartedSession) => {
         if (!child.agent) return
         void showSessionRef.current(child.agent, {
             session: child.session,
@@ -143,7 +143,7 @@ export const BuilderPage = ({
             follow: false,
         })
     }, [])
-    const childSessions = usePageChildSessionCards({
+    const childSessions = useChildSessionsView({
         projectId,
         workspaceId,
         chatId: sessionId,
@@ -465,11 +465,11 @@ export const BuilderPage = ({
                 )}
             </header>
             <div className="min-h-0 flex-1">
-                <ChildSessionCardsContext.Provider value={childSessions.cards}>
+                <ChildSessionsContext.Provider value={childSessions.view}>
                     <NextStepsContext.Provider value={nextStepsActions}>
                         {chat}
                     </NextStepsContext.Provider>
-                </ChildSessionCardsContext.Provider>
+                </ChildSessionsContext.Provider>
             </div>
         </section>
     )

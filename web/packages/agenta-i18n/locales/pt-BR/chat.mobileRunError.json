@@ -12,7 +12,6 @@
     "higherPlanRaises": "Um plano superior aumenta este limite.",
     "keyHeadline": "O provedor do modelo rejeitou {{key}}.",
     "keyRemedy": "Confira a chave nas configurações do agente e tente de novo.",
-    "messageNotSent": "Mensagem não enviada",
     "modelKey": "a chave do modelo",
     "openAiProviders": "Abrir provedores de IA",
     "openProvider": "Abrir {{provider}}",
@@ -35,5 +34,6 @@
     "updateKey": "Atualizar chave",
     "upgradeAndKey": "Faça upgrade do seu plano ou adicione sua própria chave de provedor para continuar.",
     "upgradeToContinue": "Faça upgrade do seu plano para continuar.",
-    "useOwnKey": "Use sua própria chave de provedor"
+    "useOwnKey": "Use sua própria chave de provedor",
+    "askOwner": "Peça a um proprietário deste projeto para verificar a chave."
 }

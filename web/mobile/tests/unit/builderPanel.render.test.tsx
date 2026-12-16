@@ -30,7 +30,6 @@ interface SeenProps {
 }
 const seen = vi.hoisted(() => ({
     props: null as null | SeenProps,
-    childSessionCards: null as null | {onView: (test: never) => void},
     role: null as string | null,
     renders: 0,
     mounts: 0,
@@ -39,11 +38,9 @@ const seen = vi.hoisted(() => ({
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useEffect} = await import("react")
     const {ConversationRoleContext} = await import("@/features/chat/conversationRole")
-    const {ChildSessionCardsContext} = await import("@/features/chat/childSessionCards")
     return {
         LiveConversation: (props: SeenProps) => {
             seen.props = props
-            seen.childSessionCards = useContext(ChildSessionCardsContext)
             seen.role = useContext(ConversationRoleContext)
             seen.renders += 1
             useEffect(() => {
@@ -82,9 +79,10 @@ vi.mock("@/features/agent-layout/useAgentRow", () => ({
     useAgentRow: () => ({row: {id: "agent-1", name: "Support triage"}}),
 }))
 const panel = vi.hoisted(() => ({phone: false, closed: 0}))
-vi.mock("@agenta/entities/workflow", async () => {
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         builderAgentRevisionIdQueryAtom: atom({
             data: "builder-rev",
             isPending: false,
@@ -96,7 +94,9 @@ vi.mock("@agenta/entities/workflow", async () => {
         // No workflow names an agent here: the agent list does.
         workflowMolecule: (() => {
             const none = atom(null)
-            return {selectors: {artifactName: () => none, artifactSlug: () => none}}
+            return {
+                selectors: {artifactName: () => none, artifactSlug: () => none},
+            }
         })(),
     }
 })
@@ -110,7 +110,8 @@ const list = vi.hoisted(() => ({
     failed: false,
     asked: [] as {sessionIds?: string[]; search?: string; enabled?: boolean}[],
 }))
-vi.mock("@agenta/sessions/state", () => ({
+vi.mock("@agenta/sessions/state", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useSessionList: (options: {sessionIds?: string[]; search?: string; enabled?: boolean}) => {
         list.asked.push(options)
         const ids = options.sessionIds ?? []
@@ -689,22 +690,5 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(seen.props?.sessionId).toBe(sessionId)
         // The history's back arrow returns to the chat; it does not close the builder.
         expect(panel.closed).toBe(0)
-    })
-})
-
-describe("BuilderPanel: test session cards", () => {
-    it("opens the test session on the agent's session page, as the page's session", async () => {
-        await render()
-        nav.push.mockClear()
-        act(() =>
-            seen.childSessionCards!.onView({
-                toolCallId: "call-1",
-                agentRef: "email-summary",
-                agent: {id: "agent-email", name: "Email Summary"},
-                status: "completed",
-                session: {project_id: "p1", session_id: "s-test"},
-            } as never),
-        )
-        expect(nav.push).toHaveBeenCalledWith("/w/w1/p/p1/sessions/s-test?agent=agent-email")
     })
 })

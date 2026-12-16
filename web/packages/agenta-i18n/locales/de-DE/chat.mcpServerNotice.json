@@ -3,6 +3,5 @@
     "needsSignIn": "{{name}} erfordert eine neue Anmeldung.",
     "needsSignInDetail": "Die Werkzeuge schlagen fehl, bis jemand im Projekt die Verbindung erneuert.",
     "notSetUp": "{{name}} ist noch nicht eingerichtet, daher wurden dessen Werkzeuge übersprungen.",
-    "reconnect": "Erneut verbinden",
-    "reconnectNamed": "{{name}} erneut verbinden"
+    "reconnect": "Erneut verbinden"
 }

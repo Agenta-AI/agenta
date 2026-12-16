@@ -1,0 +1,49 @@
+import {createContext} from "react"
+
+import type {OutgoingMessage, TranscriptHost} from "@agenta/chat/transcript"
+
+export const ChildSessionsContext = createContext(null)
+
+/** Stands in for `@agenta/chat/transcript`: what the host hands the transcript, as buttons to press. */
+export const Transcript = ({
+    host,
+    outgoing,
+}: {
+    host: Partial<TranscriptHost>
+    outgoing?: OutgoingMessage | null
+}) => {
+    const {onRewind, onClientToolOutput, messageAccessory} = host
+    const failure = outgoing?.failure
+    return (
+        <div data-testid="transcript" data-rewind={onRewind ? "true" : "false"}>
+            {onRewind ? (
+                <button data-testid="rewind" onClick={() => onRewind({message: {}} as never)} />
+            ) : null}
+            {onClientToolOutput ? (
+                <button
+                    data-testid="tool-answer"
+                    onClick={() => void onClientToolOutput({} as never)}
+                />
+            ) : null}
+            {failure ? (
+                <button
+                    data-testid="task-retry"
+                    data-disabled={failure.onRetry ? "false" : "true"}
+                    onClick={failure.onRetry}
+                >
+                    {failure.reason}
+                </button>
+            ) : null}
+            <div data-testid="accessory">
+                {messageAccessory ? messageAccessory("m1", null) : "none"}
+            </div>
+        </div>
+    )
+}
+export const FloatingRunBar = () => null
+export const useTranscriptAutoScroll = () => ({
+    ref: {current: null},
+    onScroll: () => undefined,
+    edgeMask: "",
+})
+export const useTranscriptFeatures = () => ({quoteReply: true})

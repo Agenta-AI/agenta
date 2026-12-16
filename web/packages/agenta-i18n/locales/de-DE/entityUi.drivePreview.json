@@ -24,8 +24,6 @@
     "positionOfCount": "{{position}} von {{total}}",
     "close": "Schließen",
     "download": "Herunterladen",
-    "noPreview": "Keine Vorschau",
-    "noPreviewSize": "Keine Vorschau · {{size}}",
     "copyPath": "Pfad kopieren",
     "copyFilePath": "Dateipfad kopieren",
     "fileDetails": "Dateidetails",
@@ -60,5 +58,8 @@
     "pageOf": "Seite {{page}} von {{total}}",
     "layout": "Layout",
     "reflow": "Umbrechen",
-    "pages": "Seiten"
+    "pages": "Seiten",
+    "couldNotLoadPreview": "Vorschau konnte nicht geladen werden",
+    "open": "Öffnen",
+    "tryAgain": "Erneut versuchen"
 }

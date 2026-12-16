@@ -1,6 +1,6 @@
 import {useCallback} from "react"
 
-import {BUY_CREDITS_CODES, STARTER_CREDIT_CODES} from "@agenta/chat/components"
+import {BUY_CREDITS_CODES, STARTER_CREDIT_CODES} from "@agenta/chat/transcript"
 import {useTopUpOffer} from "@agenta/settings-ui"
 import {isBillingEnabled} from "@agenta/shared/api"
 import {useRouter} from "next/router"
@@ -9,7 +9,8 @@ import {billingUrl, llmProvidersUrl} from "@/lib/context"
 
 import {useProjectPermission} from "../context/useProjectPermission"
 
-const useProjectRoute = () => {
+/** The open project; null ids outside one. */
+export const useProjectRoute = () => {
     const router = useRouter()
     const {workspace_id: workspaceId, project_id: projectId} = router.query
     return typeof workspaceId === "string" && typeof projectId === "string"

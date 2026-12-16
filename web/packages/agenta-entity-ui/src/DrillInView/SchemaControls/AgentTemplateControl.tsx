@@ -302,14 +302,6 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         [onChange],
     )
 
-    // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
-    const [openSectionRequest, setOpenSectionRequest] = useAtom(openAgentConfigSectionAtom)
-    useEffect(() => {
-        if (!openSectionRequest) return
-        // Always clears the request: it opens the view once and is never queued.
-        openSection(openSectionRequest)
-        setOpenSectionRequest(null)
-    }, [openSectionRequest, openSection, setOpenSectionRequest])
     // `config` IS the agent template (`parameters.agent`); `schema` is the `agent-template` type and
     // decides which sections exist. Portable fields (instructions / llm / tools / mcps / skills) are
     // FLAT; execution parts (harness / runner / sandbox) are nested sub-objects (see useModelHarness).
@@ -522,6 +514,15 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     )
     useAutoExpandOnPopulate(sectionCounts, setSectionOpenByKey)
 
+    // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
+    const [openSectionRequest, setOpenSectionRequest] = useAtom(openAgentConfigSectionAtom)
+    useEffect(() => {
+        if (!openSectionRequest) return
+        // Always clears the request: it opens the view once and is never queued.
+        if (openSectionRequest === "mcp") setSectionOpenByKey("mcp", true)
+        else openSection(openSectionRequest)
+        setOpenSectionRequest(null)
+    }, [openSectionRequest, openSection, setSectionOpenByKey, setOpenSectionRequest])
     // ``instructions.agents_md`` is the one instruction document (flat on the template).
     const instructions =
         config.instructions && typeof config.instructions === "object"

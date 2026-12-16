@@ -29,7 +29,8 @@
         "./tests/goldenSessions": "./tests/unit/assets/__fixtures__/goldenSessions.ts",
         "./clientTools": "./src/clientTools/index.ts",
         "./value-view": "./src/value-view/index.ts",
-        "./dock": "./src/dock/index.ts"
+        "./dock": "./src/dock/index.ts",
+        "./transcript": "./src/transcript/index.ts"
     },
     "dependencies": {
         "@agenta/editor": "workspace:../agenta-editor",
@@ -58,6 +59,7 @@
         "@ai-sdk/react": "3.0.0-beta.153",
         "@testing-library/react": "^16.3.0",
         "@types/node": "^20.19.20",
+        "@types/react-dom": "^19.0.4",
         "@types/react": "^19.0.10",
         "@vitejs/plugin-react-swc": "^4.3.2",
         "@vitest/coverage-v8": "^4.1.11",

@@ -1,0 +1,90 @@
+import {useMemo, useRef, useState} from "react"
+
+import {useT} from "@agenta/i18n"
+import chatSuggestedRepliesCatalog from "@agenta/i18n/catalogs/chat.suggestedReplies"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button, cn, MENU_ITEM, MenuGlide} from "@agenta/ui/ui"
+import {ArrowBendDownRight, X} from "@phosphor-icons/react"
+import {AnimatePresence, motion, MotionConfig} from "motion/react"
+
+import {SESSION_EXIT_FADE, SESSION_SPRING} from "../assets/motion"
+import {findSuggestedReplies, type RenderItem} from "../model"
+
+import {useTranscriptFeatures} from "./features"
+import {useTranscriptHost} from "./host"
+
+const REVEAL = {
+    initial: {opacity: 0, y: 4},
+    animate: {opacity: 1, y: 0},
+    exit: {opacity: 0, y: 4, transition: SESSION_EXIT_FADE},
+}
+
+/** The replies the agent offers under its last answer: a tap sends one, ✕ takes them away. */
+export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
+    const t = useT(chatSuggestedRepliesCatalog)
+    const {suggestions} = useTranscriptFeatures()
+    const {onReply} = useTranscriptHost()
+    const offer = useMemo(() => findSuggestedReplies(items), [items])
+    // The call the person answered or closed: a new call shows its replies again.
+    const [closedCallId, setClosedCallId] = useState<string | null>(null)
+    // Read at tap time: the fading list keeps the props it had when it was closed.
+    const handled = useRef<string | null>(null)
+    const open = suggestions && onReply && offer && offer.toolCallId !== closedCallId
+    const close = (callId: string) => {
+        handled.current = callId
+        setClosedCallId(callId)
+    }
+    return (
+        <MotionConfig reducedMotion="user" transition={SESSION_SPRING}>
+            <AnimatePresence initial={false}>
+                {open ? (
+                    <motion.div
+                        key={offer.toolCallId}
+                        role="group"
+                        aria-label={t("chat.suggestedReplies.label")}
+                        initial="initial"
+                        animate="animate"
+                        exit="exit"
+                        variants={REVEAL}
+                        // The fill hangs outside the answer's line by the row's padding (ALIGN-01).
+                        className="relative -mx-2 flex flex-col pr-8"
+                    >
+                        <MenuGlide rest={false} />
+                        {offer.replies.map((reply, at) => (
+                            // The model may repeat a reply; the position is the stable key.
+                            <button
+                                key={at}
+                                type="button"
+                                className={cn(
+                                    MENU_ITEM,
+                                    "ag-menu-row focus-ring w-fit max-w-full text-left",
+                                )}
+                                onClick={() => {
+                                    // A tap on the fading list sends nothing.
+                                    if (handled.current === offer.toolCallId) return
+                                    close(offer.toolCallId)
+                                    onReply(reply)
+                                }}
+                            >
+                                <ArrowBendDownRight />
+                                <span className="min-w-0 break-words">{reply}</span>
+                            </button>
+                        ))}
+                        {/* Last in the DOM so Tab reaches the replies first. */}
+                        <SimpleTooltip title={t("chat.suggestedReplies.dismiss")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-xs"
+                                className="absolute right-1 top-1"
+                                onClick={() => close(offer.toolCallId)}
+                                aria-label={t("chat.suggestedReplies.dismiss")}
+                            >
+                                <X />
+                            </Button>
+                        </SimpleTooltip>
+                    </motion.div>
+                ) : null}
+            </AnimatePresence>
+        </MotionConfig>
+    )
+}

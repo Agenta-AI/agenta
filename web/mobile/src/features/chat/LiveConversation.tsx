@@ -9,16 +9,12 @@ import {
 } from "react"
 
 import {
-    latestTurnId,
-    type ChildUpdate,
-    resolveStopExecution,
     shouldShowStopControl,
     restoreRefusedSend as restoreRefusedSendInto,
     scrollEdgeMask,
 } from "@agenta/chat/assets"
 import {
     ConnectionFocusProvider,
-    ConnectionWarningStrip,
     ModelSetupBanner,
     QueuedMessagesDock,
     type ComposerAgent,
@@ -56,22 +52,29 @@ import {
     useComposerAttachments,
 } from "@agenta/chat/hooks"
 import {
+    deriveRemoteTurnPresentation,
     getInteractionAvailability,
     getLivePendingApprovals,
-    isSessionTurnStopping,
+    mergeAssistantRuns,
     refusedSendMessage,
     refusedSendReason,
     SendRefusedError,
     type TurnViewModel,
 } from "@agenta/chat/model"
 import {resolveToolDisplay} from "@agenta/chat/skin"
-import {getSessionTurnId} from "@agenta/chat/state"
+import {
+    FloatingRunBar,
+    Transcript,
+    useTranscriptAutoScroll,
+    useTranscriptFeatures,
+    type TranscriptHost,
+} from "@agenta/chat/transcript"
 import type {PaletteSection} from "@agenta/editor/palette"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {canViewSpansAtom} from "@agenta/entities/access"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {
-    cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
     isSessionFresh,
     markLocalSessionAcceptedAtom,
@@ -91,9 +94,9 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
+import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
-import {message, modal} from "@agenta/ui/app-message"
-import {ChatBubble} from "@agenta/ui/components/presentational"
+import {modal} from "@agenta/ui/app-message"
 import {IconTile} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
@@ -116,6 +119,7 @@ import {
     keepFailedSendAtom,
     pendingTasksAtom,
     sendPendingTaskAtom,
+    takePendingTaskAtom,
 } from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
 import {livenessQueryKey, useLivenessUpdatedAt} from "../sessions/useLivenessPoll"
@@ -124,7 +128,6 @@ import {useWalletSummary, walletSummaryKey} from "../wallet/useWalletSummary"
 
 import {useIsBuilderChat} from "./builderChat"
 import {waitForBuildKit} from "./buildKitWait"
-import {ChangeResultHostContext} from "./changeResultHost"
 import {ChildApprovalDock} from "./ChildApprovalDock"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {createCommitFollower} from "./commitFollower"
@@ -134,25 +137,23 @@ import {ConnectModelStrip} from "./ConnectModelStrip"
 import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
+import {conversationRun} from "./conversationRun"
 import {dockAccessFor} from "./dockAccess"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
+import {outgoingTask} from "./outgoingTask"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
 import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
 import {ChatLoading} from "./states/ChatStates"
-import {PendingTaskError} from "./states/PendingTaskError"
-import {cancelledStopAction} from "./stopHereState"
-import {TranscriptTurns} from "./TranscriptTurns"
-import {mobileTurnRowClass} from "./turnRowClass"
-import {mergeAssistantRuns} from "./turnRuns"
-import {deriveMobileRemoteTurnPresentation, showTrailingWorkingPulse} from "./turnStatus"
+import {TRANSCRIPT_PARTS} from "./transcriptParts"
 import {useChildApprovals} from "./useChildApprovals"
 import {useManageModelProviders} from "./useManageModelProviders"
+import {useOpenMcpServers} from "./useOpenMcpServers"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
-import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+import {useStopRun} from "./useStopRun"
 
 const tNow = createT(chatMobileLiveCatalog)
 
@@ -289,7 +290,11 @@ export const LiveConversation = ({
      * Shown with each sent user message, from the message as stored (with its full text), given
      * the shown messages before it (none for the first shown turn). Its chat drops the top fade.
      */
-    userMessageAccessory?: (message: UIMessage, earlier: UIMessage[]) => ReactNode
+    userMessageAccessory?: (
+        message: UIMessage,
+        earlier: UIMessage[],
+        startedAt: string | null,
+    ) => ReactNode
     /** Called after the messages change (the builder page reads its tool results). */
     onMessagesChanged?: (messages: UIMessage[]) => void
 }) => {
@@ -298,6 +303,7 @@ export const LiveConversation = ({
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const isTouch = useIsTouch()
+    const {quoteReply} = useTranscriptFeatures()
     // The composer reads "Message <agent>" in the agent's own chat.
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(entityId))
     // Subscribed HERE, not in ChatScreen: this timestamp moves on every poll tick even when the
@@ -306,17 +312,6 @@ export const LiveConversation = ({
     const startBlankSession = useStartBlankSession(`/w/${workspaceId}/p/${projectId}`)
     // The approvals that the sessions this chat's agent created wait on.
     const childApprovals = useChildApprovals({sessionId, projectId})
-    // A child update, in the queue or the transcript, names its child session and links it.
-    const renderChildSession = useCallback(
-        (update: ChildUpdate) => (
-            <ChildSessionLink
-                sessionId={update.sessionId}
-                projectId={projectId}
-                base={`/w/${workspaceId}/p/${projectId}`}
-            />
-        ),
-        [projectId, workspaceId],
-    )
     // The composer's input handle. Declared here because the released task puts its text back in
     // the composer, rewind (far below) refills it the same way, and a refused send comes back
     // through it too.
@@ -462,13 +457,17 @@ export const LiveConversation = ({
     const readUserMessageAccessory = useMemo(
         () =>
             hasAccessory
-                ? (messageId: string) => {
+                ? (messageId: string, startedAt: string | null) => {
                       const messages = messagesRef.current
                       const index = messages.findIndex((m) => m.id === messageId)
                       if (index < 0) return null
                       // The whole history, not the rendered window: a group goes on above it.
                       return (
-                          accessoryRef.current?.(messages[index], messages.slice(0, index)) ?? null
+                          accessoryRef.current?.(
+                              messages[index],
+                              messages.slice(0, index),
+                              startedAt,
+                          ) ?? null
                       )
                   }
                 : null,
@@ -575,16 +574,16 @@ export const LiveConversation = ({
     // Keep Home tasks session-scoped until admission; failures require an explicit retry.
     const pendingTasks = useAtomValue(pendingTasksAtom)
     const pendingTask = pendingTasks[sessionId]
-    const heldTaskText = pendingTask?.delivery === "sending" ? null : pendingTask?.text
     const sendPendingTask = useSetAtom(sendPendingTaskAtom)
     const failPendingTask = useSetAtom(failPendingTaskAtom)
-    const pendingTaskError = pendingTask?.delivery === "failed"
+    const takePendingTask = useSetAtom(takePendingTaskAtom)
     const {
         isHydrating,
         revalidate,
         send: sendToConversation,
         stop,
         voidPendingResume,
+        sendToolOutput,
     } = conversation
     // Subscribed here so the build-kit overlay loads while the user types the first message.
     const buildKitReadyAtom = workflowBuildKitOverlayReadyAtomFamily(entityId)
@@ -632,23 +631,14 @@ export const LiveConversation = ({
             store,
         ],
     )
-    // A result row's "Try again" sends a fixed message as the person, as the composer does.
-    const changeResultHost = useMemo(
-        () => ({
-            readOnly: locked,
-            // The composer's own gates: the row sends only when the composer could (and a run
-            // read with no composer sends nothing).
-            send:
-                disabled || setupBlocked || hideComposer
-                    ? undefined
-                    : (text: string) => {
-                          if (lockedRef.current) return
-                          void send({text, executionText: beforeSend?.(text)}).catch(
-                              () => undefined,
-                          )
-                      },
-        }),
-        [locked, disabled, setupBlocked, hideComposer, send, beforeSend],
+    // Sends fixed words as the person, through the composer's own gates.
+    const canSendWords = !disabled && !setupBlocked && !hideComposer
+    const sendWords = useCallback(
+        (text: string) => {
+            if (lockedRef.current) return
+            void send({text, executionText: beforeSend?.(text)}).catch(() => undefined)
+        },
+        [send, beforeSend],
     )
     useEffect(() => {
         if (!pendingTask || locked) return
@@ -710,7 +700,7 @@ export const LiveConversation = ({
             void queryClient.invalidateQueries({queryKey: walletSummaryKey(projectId)})
         turnWasRunningRef.current = turnRunning
     }, [turnRunning, projectId, queryClient])
-    const remoteTurn = deriveMobileRemoteTurnPresentation({
+    const remoteTurn = deriveRemoteTurnPresentation({
         livenessRunning: running,
         livenessUpdatedAt,
         sharedSettledAt: conversation.sharedSettledAt,
@@ -728,40 +718,19 @@ export const LiveConversation = ({
         conversation.sendInFlight ||
         conversation.inputBusy ||
         remoteTurn.showActivity
-    const streamingHereRef = useRef(streamingHere)
-    streamingHereRef.current = streamingHere
-    const hitlPendingRef = useRef(conversation.hitlPending)
-    hitlPendingRef.current = conversation.hitlPending
-    const [stoppingHere, setStoppingHere] = useState(false)
-    const stopWatchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const awaitingServerStopRef = useRef(false)
-    const expectedStopExecutionIdRef = useRef<string | undefined>(undefined)
-    const retryStopRef = useRef(false)
-    const stopSessionIdRef = useRef(sessionId)
-    stopSessionIdRef.current = sessionId
-    const serverStopping = isSessionTurnStopping({
-        currentTurnId: sessionTurnId ?? latestTurnId(conversation.messages),
+    const {stopping, stopFailure, stopHere, clearStop} = useStopRun({
+        sessionId,
+        projectId,
+        messages: conversation.messages,
+        sessionTurnId,
         stoppingTurnId,
+        stopStateLoading,
+        hitlPending: conversation.hitlPending,
+        streamingHere,
+        working: showingTurnActivity || conversation.hitlPending,
+        stop,
+        voidPendingResume,
     })
-    const stopping =
-        stoppingHere || serverStopping || (stopStateLoading && conversation.hitlPending)
-    const settleParkedStop = useCallback(() => {
-        if (stopWatchdogTimerRef.current) clearTimeout(stopWatchdogTimerRef.current)
-        stopWatchdogTimerRef.current = null
-        retryStopRef.current = false
-        expectedStopExecutionIdRef.current = undefined
-        // Server acceptance makes the local stop a render-only latch.
-        stop()
-        setStoppingHere(false)
-    }, [stop])
-
-    useEffect(() => {
-        if (stopWatchdogTimerRef.current) clearTimeout(stopWatchdogTimerRef.current)
-        stopWatchdogTimerRef.current = null
-        retryStopRef.current = false
-        expectedStopExecutionIdRef.current = undefined
-        setStoppingHere(false)
-    }, [sessionId])
 
     // Push invalidation folds cross-device changes into the guarded transcript.
     const {interactionChanged} = conversation
@@ -778,155 +747,6 @@ export const LiveConversation = ({
         const timer = setInterval(() => revalidate(), 7_500)
         return () => clearInterval(timer)
     }, [watch.connected, running, revalidate])
-    useEffect(() => {
-        if (streamingHere || !stopWatchdogTimerRef.current) return
-        // A stop of a run not streamed here holds until the server marks it or the run ends.
-        if (awaitingServerStopRef.current && !serverStopping && showingTurnActivity) return
-        awaitingServerStopRef.current = false
-        clearTimeout(stopWatchdogTimerRef.current)
-        stopWatchdogTimerRef.current = null
-        retryStopRef.current = false
-        expectedStopExecutionIdRef.current = undefined
-        setStoppingHere(false)
-    }, [streamingHere, serverStopping, showingTurnActivity])
-    useEffect(
-        () => () => {
-            if (stopWatchdogTimerRef.current) clearTimeout(stopWatchdogTimerRef.current)
-        },
-        [],
-    )
-    const stopResolutionRef = useRef<AbortController | null>(null)
-    useEffect(
-        () => () => {
-            stopResolutionRef.current?.abort()
-        },
-        [sessionId],
-    )
-
-    // Composer Stop cancels on the server before changing local presentation.
-    const stopHere = useCallback(() => {
-        if (stopping) return
-        // Fence a delayed approval release even when cancellation cannot be requested yet.
-        voidPendingResume()
-        if (!projectId || !sessionId) return
-        setStoppingHere(true)
-        const wasParked = !streamingHereRef.current && conversation.hitlPending
-        const isRetry = retryStopRef.current
-        const expectedExecutionId = isRetry
-            ? expectedStopExecutionIdRef.current
-            : getSessionTurnId(sessionId)
-        retryStopRef.current = false
-        let resolutionController: AbortController | null = null
-        const cancel = async () => {
-            let resolvedExecutionId = expectedExecutionId
-            if (!isRetry && !resolvedExecutionId && streamingHereRef.current) {
-                const controller = new AbortController()
-                resolutionController = controller
-                stopResolutionRef.current?.abort()
-                stopResolutionRef.current = controller
-                const resolution = await resolveStopExecution({
-                    readExecutionId: () => getSessionTurnId(sessionId),
-                    isRunActive: () => streamingHereRef.current,
-                    signal: controller.signal,
-                })
-                if (stopResolutionRef.current === controller) stopResolutionRef.current = null
-                if (resolution.status !== "resolved") return {resolution} as const
-                resolvedExecutionId = resolution.executionId
-            }
-            expectedStopExecutionIdRef.current = resolvedExecutionId
-            const outcome = await cancelSessionExecution({
-                sessionId,
-                projectId,
-                expectedExecutionId: resolvedExecutionId,
-            })
-            return {outcome} as const
-        }
-        void cancel()
-            .then((result) => {
-                if ("resolution" in result && result.resolution) {
-                    if (result.resolution.status === "settled") {
-                        setStoppingHere(false)
-                    } else if (result.resolution.status === "timed_out") {
-                        setStoppingHere(false)
-                        message.warning(tNow("chat.mobileLive.couldNotIdentifyRun"))
-                    }
-                    return
-                }
-                const {outcome} = result
-                if (stopSessionIdRef.current !== sessionId) return
-                if (outcome?.accepted) {
-                    const action = cancelledStopAction({
-                        parkedAtRequest: wasParked,
-                        parkedAtResponse: !streamingHereRef.current && hitlPendingRef.current,
-                        streaming: streamingHereRef.current,
-                        retry: isRetry,
-                        executionState: outcome.execution.state,
-                    })
-                    if (action === "settle-parked") {
-                        settleParkedStop()
-                        return
-                    }
-                    if (action === "settle-idle") {
-                        setStoppingHere(false)
-                        expectedStopExecutionIdRef.current = undefined
-                        return
-                    }
-                    if (action === "abort-settled" || action === "abort-retry") {
-                        stop()
-                        setStoppingHere(false)
-                        expectedStopExecutionIdRef.current = undefined
-                        return
-                    }
-                    awaitingServerStopRef.current = action === "await-server"
-                    stopWatchdogTimerRef.current = setTimeout(() => {
-                        retryStopRef.current = true
-                        stopWatchdogTimerRef.current = null
-                        awaitingServerStopRef.current = false
-                        setStoppingHere(false)
-                    }, 30_000)
-                    return
-                }
-                setStoppingHere(false)
-                if (outcome && !outcome.conflict && outcome.execution.state === "idle") {
-                    retryStopRef.current = false
-                    expectedStopExecutionIdRef.current = undefined
-                    return
-                }
-                if (outcome?.conflict) {
-                    retryStopRef.current = false
-                    expectedStopExecutionIdRef.current = undefined
-                } else if (isRetry) {
-                    retryStopRef.current = true
-                }
-                message.warning(
-                    outcome?.conflict
-                        ? tNow("chat.mobileLive.runAlreadyFinished")
-                        : tNow("chat.mobileLive.couldNotStopRun"),
-                )
-            })
-            .catch((error: unknown) => {
-                if (stopResolutionRef.current === resolutionController) {
-                    stopResolutionRef.current = null
-                }
-                if (stopSessionIdRef.current !== sessionId) return
-                if (isRetry) retryStopRef.current = true
-                setStoppingHere(false)
-                message.warning(
-                    error instanceof Error
-                        ? error.message
-                        : tNow("chat.mobileLive.couldNotStopRun"),
-                )
-            })
-    }, [
-        projectId,
-        sessionId,
-        stop,
-        stopping,
-        conversation.hitlPending,
-        settleParkedStop,
-        voidPendingResume,
-    ])
-
     const interactionAvailability = getInteractionAvailability({
         stopped: conversation.stopped,
         stopping,
@@ -1078,6 +898,109 @@ export const LiveConversation = ({
         [rewind, composerRef],
     )
 
+    const run = conversationRun({
+        heldBy:
+            pendingTask && pendingTask.delivery !== "sending"
+                ? modelBlocked || setupBlocked
+                    ? "model_setup"
+                    : modelKeyLoading
+                      ? "model_check"
+                      : null
+                : null,
+        leaving: Boolean(pendingTask && !pendingTask.delivery),
+        stopping,
+        stopFailure,
+        onRetryStop: stopHere,
+        connectionLost: Boolean(conversation.connectionWarning),
+        waiting: parkedOnUser,
+        working: resumingAfterAnswer || showingTurnActivity,
+        here: streamingHere || conversation.sendInFlight || resumingAfterAnswer,
+    })
+    const retryPendingTask = useCallback(() => {
+        if (lockedRef.current) return
+        void sendPendingTask({
+            sessionId,
+            retry: true,
+            send: (task) =>
+                send({text: task.text, executionText: task.executionText, parts: task.parts}),
+        })
+    }, [send, sendPendingTask, sessionId])
+    const editPendingTask = useCallback(() => {
+        const task = takePendingTask(sessionId)
+        if (!task) return
+        void restoreRefusedSendInto(
+            composerRef.current,
+            {text: task.text, stagedFiles: [], fileParts: task.parts ?? []},
+            restoreAttachments,
+        )
+        requestAnimationFrame(() => composerRef.current?.focus())
+    }, [composerRef, restoreAttachments, sessionId, takePendingTask])
+    const canSendTask =
+        !locked &&
+        !isHydrating &&
+        !modelBlocked &&
+        !setupBlocked &&
+        !(modelKeyLoading && modelKeyWaitedMs < MODEL_KEY_WAIT_LIMIT_MS)
+    // A Home task stays in the chat until the server has it.
+    const outgoing = useMemo(
+        () =>
+            pendingTask && pendingTask.delivery !== "sending"
+                ? outgoingTask({
+                      sessionId,
+                      task: pendingTask,
+                      onEdit: locked || hideComposer ? undefined : editPendingTask,
+                      onRetry: canSendTask ? retryPendingTask : undefined,
+                  })
+                : null,
+        [
+            pendingTask,
+            sessionId,
+            locked,
+            hideComposer,
+            canSendTask,
+            editPendingTask,
+            retryPendingTask,
+        ],
+    )
+
+    const openTrace = useSetAtom(openTraceDrawerAtom)
+    const canViewSpans = useAtomValue(canViewSpansAtom)
+    const fixMcpServers = useOpenMcpServers()
+    // Stable, so a streamed token renders no finished turn.
+    const transcriptHost = useMemo<TranscriptHost>(
+        () => ({
+            sessionId,
+            readsTurns: true,
+            parts: TRANSCRIPT_PARTS,
+            // A tool answer and a rewind both write: a reader who cannot send can do neither.
+            onClientToolOutput: locked ? undefined : sendToolOutput,
+            // Rewind puts the message back in the composer: none without one.
+            onRewind: locked || hideComposer ? undefined : handleRewind,
+            onViewTrace: canViewSpans ? (traceId) => openTrace({traceId}) : undefined,
+            onFixMcpServers: fixMcpServers,
+            onReload: revalidate,
+            onReply: canSendWords ? sendWords : undefined,
+            messageAccessory: readUserMessageAccessory,
+        }),
+        [
+            sessionId,
+            locked,
+            sendToolOutput,
+            hideComposer,
+            handleRewind,
+            canViewSpans,
+            openTrace,
+            fixMcpServers,
+            revalidate,
+            canSendWords,
+            sendWords,
+            readUserMessageAccessory,
+        ],
+    )
+    // The last turn failed because the agent needs setup: the banner reads the server again.
+    const lastErrorCode = visibleTurns.at(-1)?.status.errorCode
+    useEffect(() => refreshOnSetupFailure(lastErrorCode), [lastErrorCode])
+
     // The desktop's run-level shortcuts, with its guards — what makes Stop's `Escape` true here.
     const scrollerRef = autoScroll.ref
     // Read through a ref: `pendingApprovals` is rebuilt every streamed commit, so depending on it
@@ -1119,31 +1042,12 @@ export const LiveConversation = ({
             <div className="flex grow flex-col px-4">
                 <ContentRail
                     ref={quoteRootRef}
-                    className="relative flex grow flex-col gap-3 pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                    className="relative flex grow flex-col pt-6 pb-[env(safe-area-inset-bottom)]"
                 >
                     {/* A quote reply is sent by the composer: none without one. */}
-                    {hideComposer ? null : (
+                    {hideComposer || !quoteReply ? null : (
                         <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={sessionId} touch />
                     )}
-                    {/* A held or failed Home task stays visible until accepted. */}
-                    {heldTaskText ? (
-                        <div className={`${mobileTurnRowClass} justify-end`}>
-                            <ChatBubble
-                                placement="end"
-                                variant="filled"
-                                className="min-w-0 max-w-[85%]"
-                                classNames={{
-                                    content: "min-w-0 max-w-full overflow-hidden text-body",
-                                    body: "min-w-0 max-w-full overflow-hidden",
-                                }}
-                                content={
-                                    <span className="whitespace-pre-wrap break-words">
-                                        {heldTaskText}
-                                    </span>
-                                }
-                            />
-                        </div>
-                    ) : null}
                     {conversation.isEmpty ? (
                         // The SAME card the desktop shows a conversation with no messages: who you are
                         // about to talk to. A blank session is not an error state.
@@ -1167,24 +1071,13 @@ export const LiveConversation = ({
                             ) : null}
                         </div>
                     ) : null}
-                    <ChangeResultHostContext.Provider value={changeResultHost}>
-                        <TranscriptTurns
-                            turns={visibleTurns}
-                            readUserMessageAccessory={readUserMessageAccessory}
-                            scrollerRef={autoScroll.ref}
-                            sessionId={sessionId}
-                            remoteRunning={showingTurnActivity && !streamingHere}
-                            waitingOnUser={parkedOnUser}
-                            resuming={resumingAfterAnswer}
-                            pending={showTrailingWorkingPulse(showingTurnActivity, visibleTurns)}
-                            // A tool answer and a rewind both write: someone who cannot send here cannot
-                            // answer a tool or re-run a turn (retry rides rewind) either.
-                            onClientToolOutput={locked ? undefined : conversation.sendToolOutput}
-                            // Rewind puts the message back in the composer: none without one.
-                            onRewind={locked || hideComposer ? undefined : handleRewind}
-                            renderChildSession={renderChildSession}
-                        />
-                    </ChangeResultHostContext.Provider>
+                    <Transcript
+                        turns={visibleTurns}
+                        run={run}
+                        host={transcriptHost}
+                        outgoing={outgoing}
+                        scrollerRef={autoScroll.ref}
+                    />
                 </ContentRail>
             </div>
         )
@@ -1344,7 +1237,7 @@ export const LiveConversation = ({
                                   onEdit={hideComposer ? undefined : editQueued}
                                   onCancelEdit={cancelQueuedEdit}
                                   editingId={conversation.editingId}
-                                  renderChildSession={renderChildSession}
+                                  SessionLink={ChildSessionLink}
                                   // Edit and Remove show on hover; touch has no hover.
                                   touch={isTouch}
                               />
@@ -1373,16 +1266,13 @@ export const LiveConversation = ({
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
                     <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
-                        {conversation.connectionWarning ? (
-                            // The same 16px frame as the docks, so the edges line up (ALIGN-01).
-                            <div className="shrink-0 px-4 pt-3">
-                                <ContentRail>
-                                    <ConnectionWarningStrip
-                                        message={conversation.connectionWarning}
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
+                        <FloatingRunBar
+                            turns={visibleTurns}
+                            run={run}
+                            sessionId={sessionId}
+                            show={autoScroll.showJump}
+                            onJump={autoScroll.jumpToLatest}
+                        />
                         {/* One dock in front, every other waiting dock as an edge above it. */}
                         {/* Always mounted, so the last dock can fold out after its entry has left. */}
                         <div className="shrink-0 px-4 has-[[data-dock-stack]]:pt-3">
@@ -1436,35 +1326,6 @@ export const LiveConversation = ({
                                 </ContentRail>
                             </div>
                         )}
-                        {/* Failed Home tasks retain their original text and files for retry. */}
-                        {pendingTaskError ? (
-                            <PendingTaskError
-                                failureReason={pendingTask?.failureReason}
-                                filenames={pendingTask?.parts?.map(
-                                    (part) => part.filename || t("chat.mobileComposer.attachment"),
-                                )}
-                                retryDisabled={
-                                    locked ||
-                                    isHydrating ||
-                                    modelBlocked ||
-                                    setupBlocked ||
-                                    (modelKeyLoading && modelKeyWaitedMs < MODEL_KEY_WAIT_LIMIT_MS)
-                                }
-                                onRetry={() => {
-                                    if (locked) return
-                                    void sendPendingTask({
-                                        sessionId,
-                                        retry: true,
-                                        send: (task) =>
-                                            send({
-                                                text: task.text,
-                                                executionText: task.executionText,
-                                                parts: task.parts,
-                                            }),
-                                    })
-                                }}
-                            />
-                        ) : null}
                         {hideComposer ? null : readOnly ? (
                             <ReadOnlyComposerSlot
                                 readOnly={readOnly}
@@ -1501,7 +1362,7 @@ export const LiveConversation = ({
                                 }
                                 onSend={async ({text, parts, stagedFiles}) => {
                                     if (locked) return
-                                    setStoppingHere(false)
+                                    clearStop()
                                     // An open edit rewrites its held message instead of sending. The
                                     // input clears on submit, so the displaced draft goes back after.
                                     if (!conversation.editingId) {

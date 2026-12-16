@@ -1,11 +1,10 @@
 {
     "cancel": "取消",
-    "couldNotIdentifyRun": "无法识别要停止的运行。请重试。",
     "couldNotLoadEarlier": "无法加载此会话较早的消息。",
-    "couldNotStopRun": "无法停止运行。它可能仍在运行。",
     "rewindAnyway": "仍然回退",
     "rewindBody": "回退会删除此处之后的消息，但不会撤销智能体已执行的操作：{{tools}}。",
     "rewindTitle": "要回退此对话吗？",
-    "runAlreadyFinished": "那次运行已经结束。会话现在正在运行其他内容。",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "stopUnanswered": "服务器没有响应。请重试。",
+    "stopNewerRun": "该运行已经结束。这是较新的一次运行。"
 }

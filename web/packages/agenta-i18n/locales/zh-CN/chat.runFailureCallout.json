@@ -1,11 +1,8 @@
 {
-    "addYourKey": "添加你的密钥",
     "buyCredits": "购买额度",
-    "messageNotSent": "消息未发送",
     "modelUnavailable": "你的组织无法使用此模型",
     "openAiProviders": "打开 AI 供应商",
     "outOfCredits": "你的额度已用完",
-    "plansAndBilling": "套餐与账单",
     "runFailed": "Agent 运行失败",
     "showLess": "收起",
     "showMore": "展开更多",

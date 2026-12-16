@@ -18,6 +18,10 @@ import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/chat/model", () => ({
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
+    deriveRemoteTurnPresentation: () => ({showActivity: false}),
     buildTurnViewModels: () => [],
     createExecutedToolIdentityCache: () => ({}),
     createTurnViewModelCache: () => ({}),
@@ -58,6 +62,12 @@ vi.mock("@/features/sessions/useLivenessPoll", () => ({
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
 )
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/useChildSessionsView", () => ({
+    useChildSessionsView: () => ({view: null, onMessagesChanged: () => undefined}),
+}))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/ReadOnlyComposerNotice", () => ({ReadOnlyComposerNotice: () => null}))
 vi.mock("@/features/chat/SessionWorkspace", () => ({
     SessionWorkspace: ({chat}: {chat: ReactNode}) => chat,
@@ -66,12 +76,9 @@ vi.mock("@/features/chat/states/ChatNoAccess", () => ({
     ChatNoAccess: () => <div data-testid="no-access" />,
 }))
 vi.mock("@/features/chat/states/ChatStates", () => ({
-    ChatEmpty: () => null,
     ChatLoading: () => <div data-testid="loading" />,
 }))
 vi.mock("@/features/chat/states/ChatUnreachable", () => ({ChatUnreachable: () => null}))
-vi.mock("@/features/chat/TranscriptTurns", () => ({TranscriptTurns: () => null}))
-vi.mock("@/features/chat/turnRuns", () => ({mergeAssistantRuns: (turns: unknown[]) => turns}))
 // A session the server does not list resolves only through the agent it is handed.
 vi.mock("@/features/chat/useAgentEntity", () => ({
     useAgentEntity: (_sessionId: string, _projectId: string, fallback?: string | null) => ({
@@ -108,9 +115,6 @@ vi.mock("@/features/chat/useSessionTranscript", () => ({
     useSessionTranscript: () => ({messages: [], state: "empty"}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: false})}))
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}}),
-}))
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useAtomValue} = await import("jotai")
     const {pendingTasksAtom} = await import("@/features/home/pendingTask")

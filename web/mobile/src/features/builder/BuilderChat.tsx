@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import type {ComposerFeatures} from "@agenta/chat/components"
+import {ChildSessionsContext} from "@agenta/chat/transcript"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entities/workflow"
 import {DriveSessionProvider, SessionFilesDrawer} from "@agenta/entity-ui/drive"
@@ -15,13 +16,12 @@ import Router from "next/router"
 import {useAgentRow} from "../agent-layout/useAgentRow"
 import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
 import {BuilderChatContext} from "../chat/builderChat"
-import {ChildSessionCardsContext} from "../chat/childSessionCards"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {usePageChildSessionCards} from "../chat/usePageChildSessionCards"
+import {useChildSessionsView} from "../chat/useChildSessionsView"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -189,13 +189,11 @@ export const BuilderChat = ({
     )
 
     // The builder's test sessions; "View" opens one as the page's session, the panel stays open.
-    const {cards: childSessionCards, onMessagesChanged: onChildMessages} = usePageChildSessionCards(
-        {
-            projectId,
-            workspaceId,
-            chatId: builderSessionId ?? "",
-        },
-    )
+    const {view: childSessions, onMessagesChanged: onChildMessages} = useChildSessionsView({
+        projectId,
+        workspaceId,
+        chatId: builderSessionId ?? "",
+    })
 
     // Next steps in the panel (design D7): every row goes to the agent's own pages, with this
     // panel open on this chat; the block never opens the builder page.
@@ -351,13 +349,13 @@ export const BuilderChat = ({
                 history, so its composer text and scroll position are there on the way back. */}
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
-                    <ChildSessionCardsContext.Provider value={childSessionCards}>
+                    <ChildSessionsContext.Provider value={childSessions}>
                         <NextStepsContext.Provider value={nextSteps}>
                             <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
                                 {body}
                             </div>
                         </NextStepsContext.Provider>
-                    </ChildSessionCardsContext.Provider>
+                    </ChildSessionsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>
         </div>

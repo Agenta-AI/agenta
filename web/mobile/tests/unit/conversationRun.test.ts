@@ -1,0 +1,51 @@
+import {describe, expect, it, vi} from "vitest"
+
+import {conversationRun, type ConversationFacts} from "@/features/chat/conversationRun"
+
+const onRetryStop = vi.fn()
+const run = (facts: Partial<ConversationFacts>) =>
+    conversationRun({
+        heldBy: null,
+        leaving: false,
+        stopping: false,
+        stopFailure: null,
+        onRetryStop,
+        connectionLost: false,
+        waiting: false,
+        working: false,
+        here: true,
+        ...facts,
+    })
+
+describe("conversationRun: the facts that apply, in order", () => {
+    it.each<[string, Partial<ConversationFacts>, object]>([
+        ["run-done", {}, {kind: "idle"}],
+        [
+            "sm-waits",
+            {heldBy: "model_setup", working: true},
+            {kind: "held", wait: {on: "model_setup"}},
+        ],
+        ["sm-sending", {leaving: true}, {kind: "running", elsewhere: false}],
+        ["run-tail", {working: true}, {kind: "running", elsewhere: false}],
+        ["run-elsewhere", {working: true, here: false}, {kind: "running", elsewhere: true}],
+        ["run-waiting", {working: true, waiting: true}, {kind: "waiting"}],
+        ["run-stopping", {working: true, waiting: true, stopping: true}, {kind: "stopping"}],
+        [
+            "ro-reconnecting",
+            {connectionLost: true, waiting: true},
+            {kind: "reconnecting", running: true},
+        ],
+        ["a stop that failed on a run that is over", {stopFailure: "unanswered"}, {kind: "idle"}],
+    ])("%s", (_id, facts, expected) => {
+        expect(run(facts)).toEqual(expected)
+    })
+
+    it("err-stop-failed can be tried again, unless a newer run took its place", () => {
+        expect(run({working: true, stopFailure: "unanswered"})).toMatchObject({
+            kind: "stop_failed",
+            failure: {what: "stop", onRetry: onRetryStop},
+        })
+        const newer = run({working: true, stopFailure: "newer_run"})
+        expect(newer.kind === "stop_failed" && newer.failure.onRetry).toBeUndefined()
+    })
+})

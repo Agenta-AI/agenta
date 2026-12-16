@@ -37,7 +37,9 @@ describe("splitTurnActivity", () => {
         const items = [reasoning(0, "plan"), tools(1, [tool({})]), text(2, "done")]
         const split = splitTurnActivity(items)
         expect(split.steps.map((s) => s.kind)).toEqual(["thought", "tool"])
-        expect(split.messages).toEqual([{index: 2, part: expect.objectContaining({text: "done"})}])
+        expect(split.messages).toEqual([
+            {index: 2, part: expect.objectContaining({text: "done"}), role: "answer"},
+        ])
     })
 
     it("never folds a message the agent wrote between calls", () => {
@@ -45,6 +47,17 @@ describe("splitTurnActivity", () => {
         const split = splitTurnActivity(items)
         expect(split.steps.map((s) => s.kind)).toEqual(["tool"])
         expect(messageTexts(items)).toEqual(["first I will look", "the answer"])
+    })
+
+    it("calls a message a thought once work follows it, and only keeps it without an answer", () => {
+        const roles = (items: RenderItem[], options = {}) =>
+            splitTurnActivity(items, options).messages.map((m) => `${m.part.text}:${m.role}`)
+        const interim = [text(0, "look first"), tools(1, [tool({})])]
+        const answered = [...interim, text(2, "the answer")]
+        expect(roles(answered)).toEqual(["look first:thought", "the answer:answer"])
+        expect(roles(answered, {settled: true})).toEqual(["the answer:answer"])
+        expect(roles(interim, {settled: true, cutShort: true})).toEqual(["look first:thought"])
+        expect(roles(answered, {settled: true, cutShort: true})).toEqual(["the answer:answer"])
     })
 
     it("shows a message even while a call or a card follows it", () => {

@@ -24,8 +24,6 @@
     "positionOfCount": "{{position}} / {{total}}",
     "close": "閉じる",
     "download": "ダウンロード",
-    "noPreview": "プレビューなし",
-    "noPreviewSize": "プレビューなし · {{size}}",
     "copyPath": "パスをコピー",
     "copyFilePath": "ファイルパスをコピー",
     "fileDetails": "ファイルの詳細",
@@ -60,5 +58,8 @@
     "pageOf": "{{page}} / {{total}} ページ",
     "layout": "レイアウト",
     "reflow": "リフロー",
-    "pages": "ページ"
+    "pages": "ページ",
+    "couldNotLoadPreview": "プレビューを読み込めませんでした",
+    "open": "開く",
+    "tryAgain": "再試行"
 }

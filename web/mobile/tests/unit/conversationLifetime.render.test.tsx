@@ -24,10 +24,13 @@ vi.mock("@agenta/chat/hooks", async () => ({
     useComposerDraft: (await import("../../../packages/agenta-chat/src/hooks/useComposerDraft"))
         .useComposerDraft,
 }))
-vi.mock("@agenta/entities/session", () => ({isSessionFresh: () => false}))
+vi.mock("@agenta/entities/session", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    isSessionFresh: () => false,
+}))
 
-import {useTranscriptAutoScroll} from "@/features/chat/useTranscriptAutoScroll"
-import {useTranscriptWindow} from "@/features/chat/useTranscriptWindow"
+import {useTranscriptAutoScroll} from "@agenta/chat/transcript"
+import {useTranscriptWindow} from "../../../packages/agenta-chat/src/transcript/scroll/useTranscriptWindow"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 

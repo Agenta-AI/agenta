@@ -1,21 +1,19 @@
 import {useId, useMemo, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
-import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import {readValueMessage, type ValueMessage} from "@agenta/shared/utils"
 import {AttachmentGrid, FileAttachment, ImageAttachment} from "@agenta/ui/components/presentational"
 import {Button, CollapseCaret} from "@agenta/ui/ui"
 import type {ToolUIPart} from "ai"
 
-import {ActivityTimeline} from "../components/activity/ActivityTimeline"
 import ChatMarkdown from "../components/ChatMarkdown"
 import {CollapsibleMessageBody} from "../components/CollapsibleMessageBody"
-import ToolIOBlock from "../components/ToolIOBlock"
-import {formatElapsed} from "../hooks/useTurnClock"
 import type {ActivityStep} from "../model/activitySteps"
+import {StepPayload} from "../transcript/timeline"
 
 import {formatTextSize} from "./FieldFold"
+import {RecordedRun} from "./RecordedRun"
 import {useValueViewOptions} from "./ValueViewProvider"
 
 /** Over this many messages, the middle ones fold into "N more messages". */
@@ -60,7 +58,7 @@ type Entry =
     | {kind: "message"; item: MessageItem; activity?: ItemActivity; storedTools: boolean}
     | {kind: "activity"; activity: ItemActivity}
 
-/** Stored tool calls as the settled steps `ActivityTimeline` draws. */
+/** Stored tool calls as the settled steps `RecordedRun` draws. */
 const toolSteps = (item: MessageItem): ActivityStep[] =>
     item.message.toolCalls.map((call, position) => {
         const id = call.id ?? `${item.index}-${position}`
@@ -276,7 +274,7 @@ const MessageItemView = ({
     if (message.role === "tool") {
         return (
             <div className="flex min-w-0 flex-col gap-2">
-                <ToolIOBlock
+                <StepPayload
                     label={t("chat.valueView.resultOf", {
                         name: message.toolName ?? t("chat.valueView.toolResult"),
                     })}
@@ -293,17 +291,19 @@ const MessageItemView = ({
             ) : null}
             {storedTools && message.toolCalls.length > 0 ? (
                 // A turn whose trace had no step: its time and label join the stored calls' line.
-                <ActivityTimeline
-                    messageId={key}
+                <RecordedRun
+                    runKey={key}
                     steps={toolSteps(item)}
-                    streaming={false}
-                    answerStarted
-                    sessionTurnDurationMs={activity?.activity.durationMs}
-                    leading={activity?.leading}
-                    trailing={t("chat.valueView.toolCalls", {count: message.toolCalls.length})}
+                    durationMs={activity?.activity.durationMs}
+                    label={activity?.leading}
                 />
             ) : activity ? (
-                <TraceActivity activity={activity} />
+                <RecordedRun
+                    runKey={activity.key}
+                    steps={activity.activity.steps}
+                    durationMs={activity.activity.durationMs}
+                    label={activity.leading}
+                />
             ) : null}
             {storedTools
                 ? [...item.results.values()].map((result, index) => (
@@ -324,52 +324,6 @@ const MessageItemView = ({
     )
 }
 
-/** A turn with a time and no step: the settled "Worked for X" line, with nothing to open. */
-const WorkedForLine = ({durationMs, leading}: {durationMs: number; leading?: string}) => {
-    const t = useT(chatActivityCatalog)
-    return (
-        <div className="flex min-w-0 items-center gap-1.5 py-1.5 text-label text-muted-foreground">
-            {leading ? (
-                <>
-                    <span className="shrink-0">{leading}</span>
-                    <span aria-hidden className="shrink-0">
-                        ·
-                    </span>
-                </>
-            ) : null}
-            <span className="min-w-0 truncate">
-                {t("chat.activity.workedFor", {time: formatElapsed(durationMs, {live: false})})}
-            </span>
-        </div>
-    )
-}
-
-/**
- * A turn's tool steps from the trace, with its "Worked for" time and its tool call count. With no
- * step, only the "Worked for" line; with no step and no time, nothing.
- */
-export const TraceActivity = ({activity: {key, activity, leading}}: {activity: ItemActivity}) => {
-    const t = useT(valueViewCatalog)
-    // Server and client tools both count; a thought is not a call.
-    const calls = activity.steps.filter((step) => step.kind !== "thought").length
-    if (activity.steps.length === 0) {
-        return activity.durationMs === undefined ? null : (
-            <WorkedForLine durationMs={activity.durationMs} leading={leading} />
-        )
-    }
-    return (
-        <ActivityTimeline
-            messageId={key}
-            steps={activity.steps}
-            streaming={false}
-            answerStarted
-            sessionTurnDurationMs={activity.durationMs}
-            leading={leading}
-            trailing={calls ? t("chat.valueView.toolCalls", {count: calls}) : undefined}
-        />
-    )
-}
-
 const EntryView = ({
     entry,
     stateKey,
@@ -380,7 +334,12 @@ const EntryView = ({
     unfolded: boolean
 }) =>
     entry.kind === "activity" ? (
-        <TraceActivity activity={entry.activity} />
+        <RecordedRun
+            runKey={entry.activity.key}
+            steps={entry.activity.activity.steps}
+            durationMs={entry.activity.activity.durationMs}
+            label={entry.activity.leading}
+        />
     ) : (
         <MessageItemView
             item={entry.item}

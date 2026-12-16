@@ -1,0 +1,57 @@
+import {IDLE_RUN, type ConversationRun} from "@agenta/chat/model"
+import {createT} from "@agenta/i18n"
+import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
+
+import type {StopFailure} from "./useStopRun"
+
+const tNow = createT(chatMobileLiveCatalog)
+
+export interface ConversationFacts {
+    /** What a message from Home waits for before it can leave. */
+    heldBy: "model_setup" | "model_check" | null
+    /** A message from Home is about to leave; no run knows of it yet. */
+    leaving: boolean
+    stopping: boolean
+    stopFailure: StopFailure | null
+    onRetryStop: () => void
+    connectionLost: boolean
+    /** The run is parked on the reader. */
+    waiting: boolean
+    /** A run works, here or elsewhere. */
+    working: boolean
+    /** This client started it or streams it. */
+    here: boolean
+}
+
+/** The one reading of what the conversation's last run does; the first that applies wins. */
+export const conversationRun = ({
+    heldBy,
+    leaving,
+    stopping,
+    stopFailure,
+    onRetryStop,
+    connectionLost,
+    waiting,
+    working,
+    here,
+}: ConversationFacts): ConversationRun => {
+    if (heldBy) return {kind: "held", wait: {on: heldBy}}
+    if (leaving) return {kind: "running", elsewhere: false}
+    if (stopping) return {kind: "stopping"}
+    if (connectionLost) return {kind: "reconnecting", running: working || waiting}
+    if (waiting) return {kind: "waiting"}
+    if (!working) return IDLE_RUN
+    if (stopFailure)
+        return {
+            kind: "stop_failed",
+            failure:
+                stopFailure === "newer_run"
+                    ? {what: "stop", reason: tNow("chat.mobileLive.stopNewerRun")}
+                    : {
+                          what: "stop",
+                          reason: tNow("chat.mobileLive.stopUnanswered"),
+                          onRetry: onRetryStop,
+                      },
+        }
+    return {kind: "running", elsewhere: !here}
+}

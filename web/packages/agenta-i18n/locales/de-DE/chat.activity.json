@@ -9,10 +9,10 @@
     "labelNote": "Hinweis",
     "labelResult": "Ergebnis",
     "loadingDetails": "Details werden geladen",
-    "needsAnswerBelow": "Benötigt Ihre Antwort unten",
-    "needsAnswersTo_one": "Benötigt Ihre Antworten auf <count>{{count}} Frage</count> unten",
-    "needsAnswersTo_other": "Benötigt Ihre Antworten auf <count>{{count}} Fragen</count> unten",
-    "needsApprovalFor": "Benötigt Ihre Genehmigung für: <action>{{action}}</action>",
+    "needsAnswerBelow": "Wartet auf deine Antwort",
+    "needsAnswersTo_one": "Wartet auf deine Antwort auf <count>{{count}} Frage</count>",
+    "needsAnswersTo_other": "Wartet auf deine Antworten auf <count>{{count}} Fragen</count>",
+    "needsApprovalFor": "Braucht Genehmigung für <action>{{action}}</action>",
     "openingSession": "Agent-Sitzung wird geöffnet",
     "preparingWorkspace": "Arbeitsbereich wird vorbereitet",
     "questionNotShown": "Die Frage konnte nicht angezeigt werden",
@@ -24,7 +24,6 @@
     "stillStarting": "Startet noch",
     "stillWorking": "Arbeitet noch",
     "thinking": "Denkt nach",
-    "waitingForYou": "Wartet auf Sie",
     "worked": "Gearbeitet",
     "workedFor": "{{time}} gearbeitet",
     "working": "Arbeitet",
@@ -36,5 +35,9 @@
     "youDeclined": "Sie haben die Antwort abgelehnt",
     "youDenied": "Sie haben abgelehnt: <action>{{action}}</action>",
     "fileCount_one": "{{count}} Datei",
-    "fileCount_other": "{{count}} Dateien"
+    "fileCount_other": "{{count}} Dateien",
+    "queued": "{{action}} ist in der Warteschlange",
+    "runsAfterApproval": "{{action}} läuft nach deiner Genehmigung",
+    "cannotShow": "Diese App kann {{tool}} nicht anzeigen",
+    "openFile": "{{name}} öffnen"
 }

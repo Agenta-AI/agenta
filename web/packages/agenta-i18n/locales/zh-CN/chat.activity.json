@@ -8,9 +8,9 @@
     "labelNote": "备注",
     "labelResult": "结果",
     "loadingDetails": "正在加载详情",
-    "needsAnswerBelow": "需要你回答下方的问题",
-    "needsAnswersTo_other": "需要你回答下方的 <count>{{count}} 个问题</count>",
-    "needsApprovalFor": "需要你审批：<action>{{action}}</action>",
+    "needsAnswerBelow": "正在等待你的回答",
+    "needsAnswersTo_other": "正在等待你回答 <count>{{count}} 个问题</count>",
+    "needsApprovalFor": "需要批准<action>{{action}}</action>",
     "openingSession": "正在打开 Agent 会话",
     "preparingWorkspace": "正在准备工作区",
     "questionNotShown": "无法显示这个问题",
@@ -22,7 +22,6 @@
     "stillStarting": "仍在启动",
     "stillWorking": "仍在工作",
     "thinking": "思考中",
-    "waitingForYou": "等待你",
     "worked": "已工作",
     "workedFor": "已工作 {{time}}",
     "working": "工作中",
@@ -32,5 +31,9 @@
     "youApproved": "你已审批：<action>{{action}}</action>",
     "youDeclined": "你拒绝了回答",
     "youDenied": "你已拒绝：<action>{{action}}</action>",
-    "fileCount_other": "{{count}} 个文件"
+    "fileCount_other": "{{count}} 个文件",
+    "queued": "{{action}} 已排队",
+    "runsAfterApproval": "{{action}} 将在你批准后运行",
+    "cannotShow": "此应用无法显示 {{tool}}",
+    "openFile": "打开 {{name}}"
 }

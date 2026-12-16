@@ -18,6 +18,9 @@ const server = vi.hoisted(() => ({
     asked: [] as unknown[],
     reloadList: vi.fn(async () => undefined),
 }))
+const push = vi.hoisted(() => vi.fn())
+vi.mock("next/router", () => ({default: {push}}))
+vi.mock("@agenta/sessions/state", () => ({useActionableInteractions: () => ({data: []})}))
 vi.mock("@agenta/entities/session", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     querySessionsFlatPage: async (params: unknown) => {
@@ -35,13 +38,15 @@ vi.mock("@agenta/entities/workflow", async () => {
     }
 })
 
-import {hasChildSessionCard} from "@/features/chat/childSessionCards"
 import {
     matchChildSessions,
     childSessionFacts,
+    childSessionState,
     childSessionStatus,
+    STALE_AFTER_MS,
 } from "@/features/chat/childSessions"
 import {useChildSessions} from "@/features/chat/useChildSessions"
+import {useChildSessionsView} from "@/features/chat/useChildSessionsView"
 
 const startCall = (toolCallId: string, state = "output-available") => ({
     type: "tool-start_session",
@@ -192,29 +197,78 @@ describe("child turns reported in a session tool's result", () => {
     })
 })
 
-describe("hasChildSessionCard", () => {
-    it("is true only for a session that has a card", () => {
-        const facts = childSessionFacts([assistant("m1", [startCall("call-1")])])
-        const byCallId = new Map(
-            [...matchChildSessions(facts, [session("s-1", "call-1")])].map(([id, test]) => [
-                id,
-                {...test, agent: null},
+describe("childSessionState: what a row says", () => {
+    const now = Date.parse("2026-12-17T10:00:00Z")
+    const row = (
+        child: Partial<Parameters<typeof childSessionState>[0]["child"]>,
+        kinds: string[] = [],
+        silentMs = 0,
+    ) =>
+        childSessionState({
+            child: {
+                status: "running",
+                hidden: false,
+                session: {
+                    ...session("s-1", "c", !child.pending),
+                    updated_at: new Date(now - silentMs).toISOString(),
+                },
+                ...child,
+            },
+            interactions: kinds.map((kind) => ({session_id: "s-1", kind})) as never,
+            now,
+        })
+
+    it.each([
+        ["ch-running", row({}), {kind: "running"}],
+        ["ch-starting", row({pending: true}), {kind: "starting"}],
+        ["ch-stale", row({}, [], STALE_AFTER_MS + 120_000), {kind: "stale", minutes: 12}],
+        ["ch-needs", row({status: "paused"}, ["user_approval"]), {kind: "needs_approval"}],
+        ["ch-needs, list not read", row({status: "paused"}), {kind: "needs_approval"}],
+        ["ch-asked", row({status: "paused"}, ["user_input"]), {kind: "asked"}],
+        ["ch-done", row({status: "completed"}), {kind: "done"}],
+        ["ch-failed", row({status: "failed"}), {kind: "failed"}],
+        ["ch-lost", row({status: "lost"}), {kind: "lost"}],
+        ["ch-cancelled", row({status: "cancelled"}), {kind: "cancelled"}],
+        ["ch-private", row({status: "completed", hidden: true}), {kind: "private"}],
+    ])("%s", (_id, state, expected) => {
+        expect(state).toEqual(expected)
+    })
+})
+
+const wrapper = ({children}: {children: ReactNode}) => (
+    <QueryClientProvider client={new QueryClient()}>
+        <Provider store={createStore()}>{children}</Provider>
+    </QueryClientProvider>
+)
+
+describe("useChildSessionsView", () => {
+    it("ch-done: a row opens the session on its agent's own page", async () => {
+        server.sessions = [session("s-1", "call-1")]
+        const {result} = renderHook(
+            () => useChildSessionsView({projectId: "p1", workspaceId: "w1", chatId: "chat-v"}),
+            {wrapper},
+        )
+        const parts = [{...startCall("call-1")}]
+        act(() =>
+            result.current.onMessagesChanged([
+                assistant("m1", parts),
+                childUpdate("u1", "s-1", "completed"),
             ]),
         )
-        const cards = {byCallId, loadState: "ready" as const, onView: () => undefined}
-        expect(hasChildSessionCard(cards, "s-1")).toBe(true)
-        expect(hasChildSessionCard(cards, "s-other")).toBe(false)
-        expect(hasChildSessionCard(null, "s-1")).toBe(false)
+        await waitFor(() => expect(result.current.view.hasRow("s-1")).toBe(true))
+        const [row] = result.current.view.startedBy(parts)
+        expect(row).toMatchObject({
+            kind: "session",
+            title: "Summary of unread email",
+            agent: "Email Summary",
+            state: {kind: "done"},
+        })
+        if (row.kind === "session") row.onOpen?.()
+        expect(push).toHaveBeenCalledWith("/w/w1/p/p1/sessions/s-1?agent=agent-email")
     })
 })
 
 describe("useChildSessions", () => {
-    const wrapper = ({children}: {children: ReactNode}) => (
-        <QueryClientProvider client={new QueryClient()}>
-            <Provider store={createStore()}>{children}</Provider>
-        </QueryClientProvider>
-    )
-
     it("asks for the chat's sessions, names the agent, and keeps the first calls as history", async () => {
         server.sessions = [session("s-1", "call-1"), session("s-2", "call-2", true)]
         server.asked = []
@@ -345,9 +399,10 @@ describe("useChildSessions", () => {
             ]),
         )
         await waitFor(() => expect(result.current.byCallId.size).toBe(1))
-        expect(result.current.byCallId.get("call-9")?.agent).toEqual({id: "agent-new", name: ""})
-        // The list does not name the new agent yet: it loads again, once.
-        await waitFor(() => expect(server.reloadList).toHaveBeenCalledTimes(1))
+        // The list does not name the new agent yet: it loads again, once. Still absent, it is private.
+        await waitFor(() => expect(result.current.byCallId.get("call-9")?.hidden).toBe(true))
+        expect(server.reloadList).toHaveBeenCalledTimes(1)
+        expect(result.current.byCallId.get("call-9")?.agent).toBeNull()
     })
 
     it("sends no request while the chat has no start_session call", () => {

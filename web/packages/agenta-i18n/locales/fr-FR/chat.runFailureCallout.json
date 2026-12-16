@@ -1,11 +1,8 @@
 {
-    "addYourKey": "Ajoutez votre clé",
     "buyCredits": "Acheter des crédits",
-    "messageNotSent": "Message non envoyé",
     "modelUnavailable": "Ce modèle n’est pas disponible pour votre organisation",
     "openAiProviders": "Ouvrir les fournisseurs d’IA",
     "outOfCredits": "Vous n’avez plus de crédits",
-    "plansAndBilling": "Offres et facturation",
     "runFailed": "L’exécution de l’agent a échoué",
     "showLess": "Afficher moins",
     "showMore": "Afficher plus",

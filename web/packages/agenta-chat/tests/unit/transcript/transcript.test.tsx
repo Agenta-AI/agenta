@@ -1,0 +1,466 @@
+// @vitest-environment jsdom
+/** The one transcript, state by state. The ids are the design board's. */
+import {useRef, type ReactNode} from "react"
+
+import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react"
+import type {UIMessage} from "ai"
+import {createStore, Provider} from "jotai"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+
+import {
+    buildTurnViewModels,
+    createExecutedToolIdentityCache,
+    createTurnViewModelCache,
+    IDLE_RUN,
+    mergeAssistantRuns,
+    type ConversationRun,
+} from "../../../src/model"
+import {startTurnClockAtom} from "../../../src/state/turnClock"
+import {
+    ChildSessionsContext,
+    FloatingRunBar,
+    RETRYABLE_CODES,
+    Transcript,
+    TranscriptFeaturesProvider,
+    type ChildSessionsView,
+    type OutgoingMessage,
+    type TranscriptFeatures,
+    type TranscriptHost,
+} from "../../../src/transcript"
+
+vi.mock("@agenta/entities/gatewayTool", () => ({
+    useToolIntegrationDetail: () => ({integration: null}),
+}))
+
+type Part = UIMessage["parts"][number]
+const [RETRYABLE] = [...RETRYABLE_CODES]
+const ASK = "Write the release notes."
+const ANSWER = "The notes are in the changelog."
+const RUNNING: ConversationRun = {kind: "running", elsewhere: false}
+
+const text = (words: string, streaming = false): Part => ({
+    type: "text",
+    text: words,
+    state: streaming ? "streaming" : "done",
+})
+const tool = (name: string, state: string, more: object = {}): Part =>
+    ({
+        type: `tool-${name}`,
+        toolCallId: `${name}-${state}`,
+        state,
+        input: {file_path: "CHANGELOG.md"},
+        ...(state === "output-available" ? {output: "ok"} : {}),
+        ...more,
+    }) as unknown as Part
+const read = tool("Read", "output-available")
+const reading = tool("Read", "input-available")
+const user = (words: string, id = "u1", metadata: object = {}): UIMessage => ({
+    id,
+    role: "user",
+    parts: words ? [text(words)] : [],
+    metadata,
+})
+const agent = (parts: Part[], metadata: object = {}, id = "a1"): UIMessage => ({
+    id,
+    role: "assistant",
+    parts,
+    metadata,
+})
+
+const answers = vi.fn()
+const PARTS: TranscriptHost["parts"] = {
+    Answer: ({text: words}) => {
+        answers(words)
+        return <p>{words}</p>
+    },
+    UserText: ({text: words}) => <p>{words}</p>,
+    RunFailure: ({failure}) => <p>{failure.text}</p>,
+    AgentChanges: () => null,
+    SessionLink: ({sessionId}) => <a href={`/s/${sessionId}`}>Email writer</a>,
+}
+const onRewind = vi.fn()
+const onReply = vi.fn()
+const HOST: TranscriptHost = {
+    sessionId: "s1",
+    readsTurns: false,
+    parts: PARTS,
+    onRewind,
+    onReply,
+}
+
+interface Shown {
+    messages: UIMessage[]
+    run?: ConversationRun
+    outgoing?: OutgoingMessage
+    features?: Partial<TranscriptFeatures>
+    children?: ChildSessionsView
+    bar?: boolean
+    onViewTrace?: TranscriptHost["onViewTrace"]
+}
+
+const NO_SWITCHES: Partial<TranscriptFeatures> = {}
+const caches = () => ({
+    executedFor: createExecutedToolIdentityCache(),
+    cache: createTurnViewModelCache(),
+})
+
+const Chat = ({
+    messages,
+    run = IDLE_RUN,
+    outgoing,
+    features = NO_SWITCHES,
+    children,
+    bar = false,
+    onViewTrace,
+}: Shown) => {
+    const scroller = useRef<HTMLDivElement>(null)
+    const kept = useRef(caches())
+    const turns = mergeAssistantRuns(
+        buildTurnViewModels(messages, {busy: run.kind === "running", ...kept.current}),
+    )
+    return (
+        <TranscriptFeaturesProvider features={features}>
+            <ChildSessionsContext.Provider value={children ?? null}>
+                <div ref={scroller}>
+                    <Transcript
+                        turns={turns}
+                        run={run}
+                        host={onViewTrace ? {...HOST, onViewTrace} : HOST}
+                        outgoing={outgoing}
+                        scrollerRef={scroller}
+                    />
+                </div>
+                <div data-testid="bar">
+                    <FloatingRunBar
+                        turns={turns}
+                        run={run}
+                        sessionId="s1"
+                        show={bar}
+                        onJump={vi.fn()}
+                    />
+                </div>
+            </ChildSessionsContext.Provider>
+        </TranscriptFeaturesProvider>
+    )
+}
+
+let store = createStore()
+const wrapper = ({children}: {children: ReactNode}) => <Provider store={store}>{children}</Provider>
+const show = (shown: Shown) => render(<Chat {...shown} />, {wrapper})
+/** The last turn's slot: the live line, the meta line or an error. */
+const slot = () => document.querySelectorAll<HTMLElement>("[data-slot=turn-slot]")
+const lastSlot = () => {
+    const all = slot()
+    return all[all.length - 1]
+}
+/** The run line, not a step and not the slot. */
+const line = () =>
+    [...document.querySelectorAll<HTMLElement>(".ag-turn [aria-live=polite]")]
+        .filter((words) => !words.closest("[data-slot=turn-slot]"))
+        .at(-1)?.parentElement ?? null
+
+beforeEach(() => {
+    store = createStore()
+    answers.mockClear()
+    onRewind.mockClear()
+    onReply.mockClear()
+    // jsdom draws no canvas; the dots need none to be there.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    )
+})
+afterEach(cleanup)
+
+describe("a run's one signal", () => {
+    it.each<[string, Shown, {line: string | null; slot: string}]>([
+        ["sm-thinking", {messages: [user(ASK)], run: RUNNING}, {line: null, slot: "Working"}],
+        [
+            "act-live",
+            {messages: [user(ASK), agent([reading])], run: RUNNING},
+            {line: "Reading a file", slot: ""},
+        ],
+        [
+            "run-thoughts",
+            {messages: [user(ASK), agent([text("First I read."), reading])], run: RUNNING},
+            {line: "Working", slot: "Reading a file"},
+        ],
+        [
+            "run-waiting",
+            {
+                messages: [
+                    user(ASK),
+                    agent([tool("Bash", "approval-requested", {approval: {id: "1"}})]),
+                ],
+                run: {kind: "waiting"},
+            },
+            {line: "approval", slot: ""},
+        ],
+        [
+            "run-stopping",
+            {messages: [user(ASK), agent([reading])], run: {kind: "stopping"}},
+            {line: "Stopping", slot: ""},
+        ],
+        [
+            "run-elsewhere",
+            {
+                messages: [user(ASK), agent([reading])],
+                run: {kind: "running", elsewhere: true},
+            },
+            {line: "another", slot: ""},
+        ],
+        [
+            "ro-reconnecting",
+            {
+                messages: [user(ASK), agent([reading])],
+                run: {kind: "reconnecting", running: true},
+            },
+            {line: "Reconnecting", slot: ""},
+        ],
+        [
+            "err-stop-failed",
+            {
+                messages: [user(ASK), agent([reading])],
+                run: {
+                    kind: "stop_failed",
+                    failure: {what: "stop", reason: "The server did not answer."},
+                },
+            },
+            {line: "Reading a file", slot: "The server did not answer."},
+        ],
+        [
+            "err-stopped",
+            {messages: [user(ASK), agent([read], {runStopped: true})]},
+            {line: "Stopped", slot: ""},
+        ],
+    ])("%s", (_id, shown, expected) => {
+        show(shown)
+        const words = line()?.textContent ?? ""
+        if (expected.line === null) expect(line()).toBeNull()
+        else expect(words.toLowerCase()).toContain(expected.line.toLowerCase())
+        expect(lastSlot().textContent).toContain(expected.slot)
+    })
+
+    it("sm-starting says what a cold start does", () => {
+        store.set(startTurnClockAtom, "s1", "opening_session")
+        show({messages: [user(ASK)], run: RUNNING})
+        expect(lastSlot().textContent).toContain("Almost there")
+    })
+
+    it("keeps the turn's element when its first part arrives, so nothing jumps", () => {
+        const {rerender} = show({messages: [user(ASK)], run: RUNNING})
+        const turn = lastSlot().closest(".ag-turn")
+        rerender(<Chat messages={[user(ASK), agent([reading])]} run={RUNNING} />)
+        expect(lastSlot().closest(".ag-turn")).toBe(turn)
+    })
+
+    it("run-scrolled, run-waiting-scrolled, run-failed-scrolled: the bar reads the same turn", () => {
+        const bar = () => screen.getByTestId("bar").textContent ?? ""
+        const chat = (shown: Shown) => <Chat bar {...shown} />
+        const live = [user(ASK), agent([reading])]
+        const {rerender} = render(chat({messages: live, run: RUNNING}), {wrapper})
+        expect(bar()).toContain("Reading a file")
+        rerender(chat({messages: live, run: {kind: "waiting"}}))
+        expect(bar()).toBe("")
+        rerender(chat({messages: [user(ASK), agent([read], {runError: {message: "No."}})]}))
+        expect(bar()).toContain("Run stopped")
+    })
+})
+
+describe("the timeline", () => {
+    it("act-closed opens, and a run the reader watched folds it away at the end", () => {
+        const live = [user(ASK), agent([reading])]
+        const {rerender} = show({messages: live, run: RUNNING})
+        fireEvent.click(line()!)
+        expect(line()!.getAttribute("aria-expanded")).toBe("true")
+        rerender(<Chat messages={[user(ASK), agent([read, text(ANSWER)])]} />)
+        expect(line()!.getAttribute("aria-expanded")).toBe("false")
+    })
+
+    it("act-thoughts: the thought leaves the chat for the timeline when the answer is in", async () => {
+        const thought = "First I read the changelog."
+        show({messages: [user(ASK), agent([text(thought), read, text(ANSWER)])]})
+        expect(answers.mock.calls.flat()).not.toContain(thought)
+        expect(screen.getByText(ANSWER)).toBeTruthy()
+        expect(document.querySelector("ol")?.textContent).toContain(thought)
+    })
+
+    it("err-stopped-partial keeps the thoughts of a run that was cut short", () => {
+        const thought = "First I read the changelog."
+        show({messages: [user(ASK), agent([text(thought), read], {runStopped: true})]})
+        expect(answers.mock.calls.flat()).toContain(thought)
+    })
+})
+
+describe("how a turn ends", () => {
+    it("msg-no-reply says so", () => {
+        const thought: Part = {type: "reasoning", text: "Let me see.", state: "done"}
+        show({messages: [user(ASK), agent([thought])]})
+        expect(screen.getByText(/without a reply/)).toBeTruthy()
+    })
+
+    it("err-older: only the last failed turn can run again", () => {
+        const failed = {runError: {message: "Rate limited.", code: RETRYABLE}}
+        show({
+            messages: [user(ASK), agent([], failed), user("Again", "u2"), agent([], failed, "a2")],
+        })
+        const retry = (at: number) => within(slot()[at]).queryByRole("button", {name: "Run again"})
+        expect(retry(1)).toBeNull()
+        fireEvent.click(retry(3)!)
+        expect(onRewind).toHaveBeenCalledOnce()
+    })
+
+    it("sm-not-sent offers both ways out; sm-refused only the one that can help", () => {
+        const onEdit = vi.fn()
+        const failure = {what: "send" as const, reason: "This agent was deleted.", onEdit}
+        const outgoing = {id: "o", text: ASK, files: [], failure}
+        const {rerender} = show({messages: [], outgoing})
+        expect(lastSlot().textContent).toContain("This agent was deleted.")
+        expect(within(lastSlot()).queryByRole("button", {name: "Try again"})).toBeNull()
+        fireEvent.click(within(lastSlot()).getByRole("button", {name: /Edit/}))
+        expect(onEdit).toHaveBeenCalled()
+        const both = {...outgoing, failure: {...failure, onRetry: vi.fn()}}
+        rerender(<Chat messages={[]} outgoing={both} />)
+        expect(within(lastSlot()).getByRole("button", {name: "Try again"})).toBeTruthy()
+    })
+
+    it("sm-refused: a refused message that carried only a file still says so", () => {
+        const file: Part = {
+            type: "file",
+            url: "https://files.test/brief.pdf",
+            mediaType: "application/pdf",
+            filename: "brief.pdf",
+        }
+        const sent = {
+            ...user("", "u1", {pendingSend: true, pendingSendFailed: true}),
+            parts: [file],
+        }
+        show({messages: [sent]})
+        expect(document.body.textContent).toContain("brief.pdf")
+        expect(lastSlot().textContent).toContain("Failed to send")
+    })
+
+    it("offers a trace only where the host can open one", () => {
+        const messages = [user(ASK), agent([text(ANSWER)], {traceId: "trace-1"})]
+        const {rerender} = show({messages})
+        expect(screen.queryByRole("button", {name: "View trace"})).toBeNull()
+        rerender(<Chat messages={messages} onViewTrace={vi.fn()} />)
+        expect(screen.getByRole("button", {name: "View trace"})).toBeTruthy()
+    })
+
+    it("msg-suggested sends a reply once, under the last answer only", () => {
+        const offer = tool("suggest_replies", "output-available", {
+            output: {replies: ["Post it", "Make it shorter"]},
+        })
+        show({messages: [user(ASK), agent([text(ANSWER), offer])]})
+        const reply = screen.getByRole("button", {name: "Post it"})
+        fireEvent.click(reply)
+        fireEvent.click(reply)
+        expect(onReply).toHaveBeenCalledExactlyOnceWith("Post it")
+    })
+})
+
+describe("the sessions a chat started", () => {
+    const update = user("[Update from child session c2]", "u2", {
+        childUpdate: {sessionId: "c2", turnId: "t1", status: "completed"},
+    })
+    const children: ChildSessionsView = {
+        hasRow: (id) => id === "c2",
+        startedBy: (parts) =>
+            parts.length
+                ? [
+                      {
+                          kind: "session",
+                          key: "k",
+                          sessionId: "c2",
+                          title: "Check the links",
+                          agent: "Docs",
+                          state: {kind: "done"},
+                          onOpen: vi.fn(),
+                      },
+                  ]
+                : [],
+    }
+
+    it("ch-update names the session, and never shows the model's text", () => {
+        show({messages: [user(ASK), agent([text(ANSWER)]), update]})
+        expect(screen.getByRole("link", {name: "Email writer"}).getAttribute("href")).toBe("/s/c2")
+        expect(screen.queryByText(/Update from child session/)).toBeNull()
+    })
+
+    it("ch-done: a session with a row needs no line for its update", () => {
+        show({messages: [user(ASK), agent([text(ANSWER)]), update], children})
+        expect(screen.getByRole("button", {name: /Check the links/})).toBeTruthy()
+        expect(screen.queryByRole("link", {name: "Email writer"})).toBeNull()
+    })
+})
+
+describe("feature switches remove the feature", () => {
+    const chat: UIMessage[] = [user(ASK), agent([text("A thought."), read, text(ANSWER)])]
+
+    it("timeline: the run line is plain text", () => {
+        show({messages: chat, features: {timeline: false}})
+        expect(line()?.tagName).toBe("DIV")
+        expect(document.querySelector("ol")).toBeNull()
+        expect(screen.getByText(/^Worked/)).toBeTruthy()
+    })
+
+    it("thoughts: neither in the chat nor in the timeline", () => {
+        show({messages: chat, features: {thoughts: false}})
+        expect(document.body.textContent).not.toContain("A thought.")
+    })
+
+    it("metaLine: the slot stays, empty", () => {
+        show({messages: chat, features: {metaLine: false}})
+        expect(slot()).toHaveLength(2)
+        expect(lastSlot().textContent).toBe("")
+        expect(within(lastSlot()).queryAllByRole("button")).toEqual([])
+    })
+
+    it("quoteReply: an answer cannot be quoted", () => {
+        const {rerender} = show({messages: chat})
+        expect(document.querySelector("[data-quotable]")).not.toBeNull()
+        rerender(<Chat messages={chat} features={{quoteReply: false}} />)
+        expect(document.querySelector("[data-quotable]")).toBeNull()
+    })
+
+    it("floatingBar: no bar", () => {
+        show({messages: chat, features: {floatingBar: false}, bar: true})
+        expect(screen.getByTestId("bar").childElementCount).toBe(0)
+    })
+})
+
+describe("streaming and history", () => {
+    it("a new token draws no finished turn again", () => {
+        const history = [user(ASK), agent([read, text(ANSWER)])]
+        const next = (words: string) => [
+            ...history,
+            user("More", "u2"),
+            agent([text(words, true)], {}, "a2"),
+        ]
+        const first = next("One")
+        const {rerender} = show({messages: first, run: RUNNING})
+        answers.mockClear()
+        rerender(
+            <Chat
+                messages={[...first.slice(0, 3), agent([text("One two", true)], {}, "a2")]}
+                run={RUNNING}
+            />,
+        )
+        expect(answers.mock.calls.flat()).not.toContain(ANSWER)
+        expect(answers.mock.calls.flat()).toContain("One two")
+    })
+
+    it("history does not move; a turn that joins it does", () => {
+        const history = [user(ASK), agent([text(ANSWER)])]
+        const {rerender} = show({messages: history})
+        expect(document.querySelector(".ag-enter")).toBeNull()
+        act(() => rerender(<Chat messages={[...history, user("More", "u2")]} run={RUNNING} />))
+        expect(document.querySelector(".ag-enter")?.textContent).toContain("More")
+    })
+})

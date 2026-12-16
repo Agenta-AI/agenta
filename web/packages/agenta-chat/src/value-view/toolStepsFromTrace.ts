@@ -42,7 +42,7 @@ const durationOf = (span: TraceSpan): number | undefined => {
     return start !== null && end !== null ? end - start : undefined
 }
 
-/** One tool span as the settled step `ActivityTimeline` draws: input, result or error, duration. */
+/** One tool span as the settled step `Timeline` draws: input, result or error, duration. */
 const toolStep = (span: TraceSpan): ActivityStep => {
     const failed = span.status_code === "STATUS_CODE_ERROR"
     const data = at(span.attributes, ["ag", "data"])

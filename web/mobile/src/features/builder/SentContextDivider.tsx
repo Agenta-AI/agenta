@@ -9,8 +9,6 @@ import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
 
-import {UserMessageStartedAtContext} from "../chat/userMessageAccessory"
-
 import {BuilderChatNameContext} from "./builderChatName"
 import {useContextText} from "./chipText"
 import {ContextDivider} from "./ContextDivider"
@@ -59,9 +57,9 @@ const groupKey = (context: SentContext | null) => {
  * When the person sent the message: the stored time, else the start of the turn it opened, else
  * when this browser first saw it (a message just sent). The last alone moves on each reload.
  */
-const useSentAt = (message: UIMessage): number | undefined => {
+const useSentAt = (message: UIMessage, startedAt: string | null): number | undefined => {
     const seen = useAtomValue(messageCreatedAtAtomFamily(message.id))
-    const turnStart = parseTraceTime(useContext(UserMessageStartedAtContext))
+    const turnStart = parseTraceTime(startedAt)
     const stored = (message.metadata as {createdAt?: unknown} | undefined)?.createdAt
     return typeof stored === "number" ? stored : (turnStart ?? seen)
 }
@@ -73,14 +71,17 @@ const useSentAt = (message: UIMessage): number | undefined => {
 export const SentContextDivider = ({
     context,
     message,
+    startedAt,
 }: {
     context: SentContext | null
     message: UIMessage
+    /** When the turn the message opened started (a span time). */
+    startedAt: string | null
 }) => {
     const text = useContextText()
     const t = useT(builderContextCatalog)
     const chatName = useContext(BuilderChatNameContext)
-    const sentAt = useSentAt(message)
+    const sentAt = useSentAt(message, startedAt)
     const agentId = context?.subject.kind === "agent" ? context.subject.id : ""
     // A message sent before the agent had a name: its workflow names it now.
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
@@ -104,12 +105,19 @@ export const SentContextDivider = ({
  * has a subject. `earlier` is the whole history, so a group that starts above the rendered
  * turns draws no second divider.
  */
-export const sentContextDivider = (message: UIMessage, earlier: UIMessage[]): ReactNode => {
+export const sentContextDivider = (
+    message: UIMessage,
+    earlier: UIMessage[],
+    startedAt: string | null,
+): ReactNode => {
     if (!isSent(message)) return null
     const context = sentContextOfMessage(message)
     const before = earlier.findLast(isSent)
-    if (!before) return context ? <SentContextDivider context={context} message={message} /> : null
+    if (!before)
+        return context ? (
+            <SentContextDivider context={context} message={message} startedAt={startedAt} />
+        ) : null
     return groupKey(sentContextOfMessage(before)) === groupKey(context) ? null : (
-        <SentContextDivider context={context} message={message} />
+        <SentContextDivider context={context} message={message} startedAt={startedAt} />
     )
 }

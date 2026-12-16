@@ -4,11 +4,13 @@
     "copy": "Kopieren",
     "editAndRerun": "Bearbeiten und erneut ausführen",
     "goodAnswer": "Gute Antwort",
-    "rerunTurn": "Diesen Durchgang erneut ausführen",
-    "saveFailed": "Ihr Feedback konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "rerunTurn": "Ab hier erneut ausführen",
+    "saveFailed": "Nicht gespeichert",
     "send": "Senden",
     "skip": "Überspringen",
-    "tryAgain": "Erneut versuchen",
+    "tryAgain": "Erneut ausführen",
     "viewTrace": "Trace ansehen",
-    "whyPrompt": "Möchten Sie sagen, warum? (optional)"
+    "whyPrompt": "Möchten Sie sagen, warum? (optional)",
+    "whatWorked": "Was war gut?",
+    "whatBetter": "Was sollte besser sein?"
 }
