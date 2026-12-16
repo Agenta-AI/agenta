@@ -42,8 +42,19 @@ export const hasFailed = (part: ToolUIPart): boolean =>
     (part.state as string) === "output-error" &&
     !isNonFinalRunnerError((part as {errorText?: string}).errorText)
 
-/** Housekeeping the reader sees elsewhere (the tab title, the agent name), not work worth a step. */
-const HOUSEKEEPING = new Set(["rename_session", "rename_agent"])
+export const SUGGEST_REPLIES_TOOL_NAME = "suggest_replies"
+
+/** Not work worth a step; mirrors `HOUSEKEEPING_TOOLS` in the SDK's `tools/models.py`. */
+const HOUSEKEEPING_TOOLS = new Set(["rename_session", "rename_agent", SUGGEST_REPLIES_TOOL_NAME])
+
+const toolNameOf = (part: ToolUIPart): string =>
+    canonicalClientToolName(partToolName(part)).toLowerCase()
+
+export const isHousekeeping = (part: ToolUIPart): boolean =>
+    HOUSEKEEPING_TOOLS.has(toolNameOf(part))
+
+export const isSuggestReplies = (part: ToolUIPart): boolean =>
+    toolNameOf(part) === SUGGEST_REPLIES_TOOL_NAME
 
 /**
  * An MCP call whose failure nothing else on this turn accounts for.
@@ -77,7 +88,7 @@ export const hiddenFromFold = (
     notices: readonly McpServerNotice[] = [],
 ): boolean =>
     (hasFailed(part) && !unexplainedMcpFailure(part, notices) && !wordsItsFailure(part)) ||
-    HOUSEKEEPING.has(canonicalClientToolName(partToolName(part)).toLowerCase())
+    isHousekeeping(part)
 
 /** A question that errored (bad schema, runner refusal, a stop): hidden like a failed call. */
 const hiddenQuestion = (part: ToolUIPart): boolean =>
@@ -127,6 +138,9 @@ export const splitTurnActivity = (
     let work = 0
     // Keyed by ordinal, not raw part position: the stream shuffles positions as it folds messages.
     let thoughts = 0
+    // The call should come before the answer; for a model that answers first, thinking after
+    // the call is not new work, so the answer before it stays the answer.
+    let afterSuggestion = false
     items.forEach((item, position) => {
         if (isMessage(item)) {
             written.push({index: position, part: item.part, at: steps.length, work})
@@ -137,7 +151,7 @@ export const splitTurnActivity = (
             const part = item.part as ReasoningUIPart
             const text = part.text ?? ""
             if (!text.trim()) return
-            work++
+            if (!afterSuggestion) work++
             steps.push({
                 kind: "thought",
                 key: `thought-${thoughts++}`,
@@ -148,6 +162,7 @@ export const splitTurnActivity = (
         }
         if (item.kind === "clientTool") {
             if (hiddenQuestion(item.part)) return
+            afterSuggestion = false
             work++
             steps.push({
                 kind: "client",
@@ -158,7 +173,9 @@ export const splitTurnActivity = (
         }
         if (item.kind !== "tools") return
         item.parts.forEach((part, n) => {
+            if (isSuggestReplies(part)) afterSuggestion = true
             if (hiddenFromFold(part, notices)) return
+            afterSuggestion = false
             work++
             const file = fileWritten(part)
             const last = steps[steps.length - 1]
