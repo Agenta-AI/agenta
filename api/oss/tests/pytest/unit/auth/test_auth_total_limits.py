@@ -30,7 +30,7 @@ from oss.src.core.accounts.dtos import (
     AdminUserIdentityCreate,
     EntityRef,
 )
-from oss.src.core.auth import rate_limit
+from oss.src.core.auth import passwordless_guard, rate_limit
 from oss.src.core.auth.supertokens import overrides
 from oss.src.utils.env import env
 from oss.src.utils.exceptions import (
@@ -394,8 +394,13 @@ def code_routes(monkeypatch):
         "_prepare_code_email",
     ):
         monkeypatch.setattr(overrides, name, AsyncMock(return_value=None))
-    for name in ("guard_create_code", "guard_resend_code", "guard_consume_code"):
-        monkeypatch.setattr(overrides, name, AsyncMock(return_value=None))
+    # The real guards run; their per-address and per-device counters are mocked.
+    for name in (
+        "enforce_auth_code_email_request_limit",
+        "enforce_auth_code_resend_limit",
+        "enforce_auth_code_guess_limit",
+    ):
+        monkeypatch.setattr(passwordless_guard, name, AsyncMock(return_value=None))
     impl = SimpleNamespace(
         create_code_post=AsyncMock(return_value="created"),
         resend_code_post=AsyncMock(return_value="resent"),
@@ -409,7 +414,12 @@ def _api_options(n: int):
     return SimpleNamespace(
         request=_st_request(n),
         recipe_implementation=SimpleNamespace(
-            list_codes_by_device_id=AsyncMock(return_value=None)
+            list_codes_by_device_id=AsyncMock(
+                return_value=SimpleNamespace(email=_email(n))
+            ),
+            list_codes_by_pre_auth_session_id=AsyncMock(
+                return_value=SimpleNamespace(email=_email(n))
+            ),
         ),
     )
 
@@ -470,6 +480,56 @@ async def test_code_entries_meet_their_own_limit(redis, code_routes):
             _api_options(LIMIT),
             {},
         )
+
+
+async def test_refused_code_entry_does_not_use_a_device_guess(
+    redis, code_routes, monkeypatch, limits
+):
+    monkeypatch.setattr(limits, "code_entries_per_window", 0)
+    guess = passwordless_guard.enforce_auth_code_guess_limit
+
+    with pytest.raises(TooManyRequestsException):
+        await code_routes.consume_code_post(
+            "pre-0",
+            "123456",
+            "device-0",
+            None,
+            None,
+            None,
+            "public",
+            _api_options(0),
+            {},
+        )
+    assert guess.await_count == 0
+
+
+async def test_refused_resend_does_not_use_a_device_resend(
+    redis, code_routes, monkeypatch, limits
+):
+    monkeypatch.setattr(limits, "code_requests_per_window", 0)
+    resend = passwordless_guard.enforce_auth_code_resend_limit
+
+    with pytest.raises(TooManyRequestsException):
+        await code_routes.resend_code_post(
+            "device-0", "pre-0", None, None, "public", _api_options(0), {}
+        )
+    assert resend.await_count == 0
+
+
+async def test_address_refusal_does_not_use_the_shared_limit(
+    redis, code_routes, monkeypatch
+):
+    monkeypatch.setattr(
+        passwordless_guard,
+        "enforce_auth_code_email_request_limit",
+        AsyncMock(side_effect=TooManyRequestsException(message="limit")),
+    )
+    for n in range(LIMIT + 1):
+        with pytest.raises(TooManyRequestsException):
+            await code_routes.create_code_post(
+                _email(0), None, None, None, "public", _api_options(n), {}
+            )
+    assert not any(key.endswith("route:code_request") for key in redis.counts)
 
 
 # ---------------------------------------------------------------------------
@@ -682,6 +742,17 @@ async def test_email_code_sign_in_of_existing_user_does_not_count(redis, known_u
 
     for n in range(LIMIT + 2):
         result = await _consume(_consume_impl(_email(0), False), n)
+        assert isinstance(result, ConsumeCodeOkResult)
+
+    assert redis.counts == {}
+
+
+async def test_first_sign_in_with_an_admin_made_login_does_not_count(
+    redis, known_users
+):
+    # An admin made the login, and the admin path counted it then.
+    for n in range(LIMIT + 2):
+        result = await _consume(_consume_impl(_email(n), False), n)
         assert isinstance(result, ConsumeCodeOkResult)
 
     assert redis.counts == {}

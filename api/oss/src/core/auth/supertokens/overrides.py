@@ -100,7 +100,6 @@ from oss.src.core.gateways.egress import _pin_to_resolved_address
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
 from oss.src.core.auth.rate_limit import (
-    ROUTE_CODE_ENTRY,
     ROUTE_CODE_REQUEST,
     SIGNUP_LIMIT_MESSAGE,
     SIGNUP_UNAVAILABLE_MESSAGE,
@@ -1237,17 +1236,18 @@ def override_passwordless_apis(
             user_context=user_context,
             auth_flow="passwordless_create_code",
         )
-        await enforce_auth_route_total_limit(
-            route=ROUTE_CODE_REQUEST,
-            api_name="create_code_post",
-            request=api_options.request,
-        )
-
+        # The per-address limit runs first, so a request it refuses does not use the
+        # shared limit.
         guarded = await guard_create_code(
             email=email, api_options=api_options, user_context=user_context
         )
         if guarded is not None:
             return guarded
+        await enforce_auth_route_total_limit(
+            route=ROUTE_CODE_REQUEST,
+            api_name="create_code_post",
+            request=api_options.request,
+        )
 
         # Decide before a code is made, so a refused new user gets no e-mail.
         _prepare_code_email(
@@ -1303,13 +1303,6 @@ def override_passwordless_apis(
         )
         if guarded is not None:
             return guarded
-        # Counted after the guard, so a resend for a code that does not exist does
-        # not use the shared limit.
-        await enforce_auth_route_total_limit(
-            route=ROUTE_CODE_REQUEST,
-            api_name="resend_code_post",
-            request=api_options.request,
-        )
 
         _prepare_code_email(
             refused=await _is_stored_code_refused(
@@ -1370,13 +1363,6 @@ def override_passwordless_apis(
         )
         if guarded is not None:
             return guarded
-        # Counted after the guard, so a code entered for a code that does not exist
-        # does not use the shared limit.
-        await enforce_auth_route_total_limit(
-            route=ROUTE_CODE_ENTRY,
-            api_name="consume_code_post",
-            request=api_options.request,
-        )
 
         # No pause check before the code check: a wrong code gets the same answer for
         # every address. The account step refuses a new user only after a correct code,
@@ -1833,6 +1819,9 @@ def override_passwordless_functions(
         if (
             env.agenta.auth_total_limit.enabled
             and not user_context.get("admin_managed")
+            # A login that existed before this code (an admin made it) was counted
+            # when it was made.
+            and result.created_new_recipe_user
             and await get_user_with_email(email=auth_info.email) is None
         ):
             try:
@@ -1842,8 +1831,7 @@ def override_passwordless_functions(
                     request=_request_from_user_context(user_context),
                 )
             except (TooManyRequestsException, ServiceUnavailableException):
-                if result.created_new_recipe_user:
-                    await _remove_refused_login(result.recipe_user_id, user_id_str)
+                await _remove_refused_login(result.recipe_user_id, user_id_str)
                 raise
 
         # When invoked by an admin-managed path (e.g. /admin/simple/accounts/),
