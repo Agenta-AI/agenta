@@ -58,3 +58,13 @@ export const conversationRun = ({
         }
     return {kind: "running", elsewhere: !here}
 }
+
+interface RunningRead {
+    running: boolean
+    /** When the read answered; 0 before its first answer. */
+    readAt: number
+}
+
+/** The session list can miss a run the session's own row already knows: the newer read decides. */
+export const runningByNewerRead = ({list, row}: {list: RunningRead; row: RunningRead}): boolean =>
+    row.readAt > list.readAt ? row.running : list.running

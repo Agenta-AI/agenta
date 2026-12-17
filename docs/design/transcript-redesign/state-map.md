@@ -42,6 +42,8 @@ One transcript, in `@agenta/chat/transcript`. A host passes data and callbacks; 
 - `chg-one` to `chg-failed` show file diffs. The app had no diff data in a turn: the counts and the lines come from the write and edit calls of the turn.
 - Child session rows and entity chips come from #9003, suggested replies from #8844. Both are open; this branch carries their transcript parts.
 
+- `ro-history-gap` shows when a session the server knows has no record log and the reader writes in it: the older messages cannot be read. Until then the chat is empty, so it shows its intro.
+
 ## Redesigned and refined states
 
 Columns: state id → board → component → props → trigger → coverage ids.

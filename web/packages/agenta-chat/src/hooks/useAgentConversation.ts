@@ -226,7 +226,7 @@ export interface AgentConversation {
     /** Server hydration for a known session FAILED (network, timeout, 5xx): its history may well
      * exist, so skins say it could not load rather than that it is gone. */
     historyReadFailed: boolean
-    /** Read the history again after `historyReadFailed`. */
+    /** Read the history again; `historyReadFailed` holds until the read answers. */
     retryHistory: () => void
     /** The last assistant turn was user-stopped (cleared on the next send/regenerate). */
     stopped: boolean
@@ -622,7 +622,6 @@ export const useAgentConversation = ({
     // Bumped by `retryHistory` to run the hydration below again.
     const [hydrateAttempt, setHydrateAttempt] = useState(0)
     const retryHistory = useCallback(() => {
-        setHistoryReadFailed(false)
         setIsHydrating(true)
         setHydrateAttempt((n) => n + 1)
     }, [])
@@ -726,10 +725,11 @@ export const useAgentConversation = ({
                     // not blank out.
                     if (adopted) return
                     // The read failed: the history may exist, so do not claim it is gone.
-                    if (readFailed) setHistoryReadFailed(true)
+                    setHistoryReadFailed(readFailed)
+                    if (readFailed) return
                     // Known session, but the server has no records for it → history was pruned
                     // or never persisted. Flag it so the skin shows the "unavailable" notice.
-                    else setHistoryUnavailable(true)
+                    setHistoryUnavailable(true)
                     return
                 }
                 adoptServerTranscript(transcript, generation)
