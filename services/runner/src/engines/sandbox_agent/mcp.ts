@@ -186,6 +186,9 @@ function mcpHostAllowlist(): Set<string> {
   );
 }
 
+/** The path of Agenta's own MCP gateway routes, under the API base path. */
+const GATEWAY_MCP_ROUTE = "/gateways/mcps/";
+
 export async function validateUserMcpUrl(
   rawUrl: string,
 ): Promise<string | undefined> {
@@ -200,7 +203,7 @@ export async function validateUserMcpUrl(
     // URL normalizes encoded dot segments, so check the original path before query and fragment.
     !/%2f|%5c|%2e%2e/i.test(rawUrl.split(/[?#]/, 1)[0]) &&
     ownApiBasePaths(parsed.origin).some((path) =>
-      parsed.pathname.startsWith(`${path}/gateways/mcps/`),
+      parsed.pathname.startsWith(path + GATEWAY_MCP_ROUTE),
     )
   ) {
     return undefined;
