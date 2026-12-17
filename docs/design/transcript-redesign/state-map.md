@@ -56,7 +56,7 @@ Columns: state id → board → component → props → trigger → coverage ids
 | `sm-home-held` Started from Home | 1 | UserTurn + TurnSlot | signal `starting`, stage `sending` | heldTaskText (pendingTask.delivery !== "sending") | T-002 |
 | `sm-home-failed` Home task · the check is slow | 1 | UserTurn + TurnSlot | signal `starting`, waits; no red, no retry | pendingTask.waitedOut | T-002 S-039 |
 | `sm-upload` Sending with a file | 1 | UserTurn + AttachmentChips, live line "Sending" | `files` | files.length; align. The composer holds the send until every file is uploaded, so the percent shows on the composer's card and never in the message | T-032 |
-| `sm-upload-failed` A file did not upload | 1 | AttachmentChip | `error` reason | state === "failed" or !file.src | T-035 |
+| `sm-upload-failed` A file did not upload | 1 | AttachmentChip | `error` reason | !file.src (a saved message whose file is gone). The composer refuses a file that does not upload, so no new message carries one | T-035 |
 | `sm-not-sent` Message not sent | 1, Phone, Pane, Dark | SlotError | `kind="send"`, reason, Edit, Try again | `failedSends` of the conversation, or a held Home task | T-025 S-039 |
 | `sm-refused` Send refused | 1 | SlotError | `kind="send"`, the reason only: the chat is read-only, so no Edit and no Try again | SendRefusedError | S-036 S-037 U-019 |
 | `sm-busy` Chat already running a turn | 1 | SlotError | `kind="send"`, code `session_turn_in_use` | session_turn_in_use | S-038 |

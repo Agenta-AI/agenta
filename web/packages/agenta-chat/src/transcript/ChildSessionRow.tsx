@@ -109,8 +109,9 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
             <span title={title} className="min-w-0 truncate text-foreground">
                 {title}
             </span>
+            {/* A narrow column keeps its width for the title. */}
             {child.agent ? (
-                <span className="ag-child-agent ml-0.5 shrink-0 text-meta text-muted-foreground">
+                <span className="ml-0.5 hidden shrink-0 @lg:inline text-meta text-muted-foreground">
                     {child.agent}
                 </span>
             ) : null}

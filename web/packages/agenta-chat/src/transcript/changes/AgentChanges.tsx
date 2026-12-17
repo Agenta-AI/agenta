@@ -247,24 +247,25 @@ export const AgentChanges = ({
     finished: boolean
 }) => {
     const calls = useMemo(() => answeredChangeCalls(parts, {finished}), [parts, finished])
-    // A later call that saved the same agent already made the change on the new version.
-    const recovered = (at: number) =>
-        calls
+    // A later call saved the same change, so this one is not news. A call that names no agent was
+    // malformed: the next save of the same tool is its repeat.
+    const repeated = (at: number) => {
+        const {input, toolName} = calls[at]
+        const target = agentCallTarget(input)
+        return calls
             .slice(at + 1)
             .some(
                 (later) =>
                     later.state.kind === "saved" &&
-                    agentCallTarget(later.input) === agentCallTarget(calls[at].input),
+                    (agentCallTarget(later.input) === target ||
+                        (target === undefined && later.toolName === toolName)),
             )
+    }
     return calls.map((call, at) => {
         const key = call.toolCallId || at
         if (call.state.kind !== "saved")
-            return (
-                <OpenCall
-                    key={key}
-                    call={call}
-                    onTryAgain={recovered(at) ? undefined : actions.onTryAgain}
-                />
+            return repeated(at) ? null : (
+                <OpenCall key={key} call={call} onTryAgain={actions.onTryAgain} />
             )
         return isAgentWriteTool(call.toolName) ? (
             <WrittenCall key={key} call={call} />

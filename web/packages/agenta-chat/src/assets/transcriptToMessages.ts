@@ -713,6 +713,8 @@ function applyEvent(
             // it created — an executed result supersedes the approval-responded state.
             const duplicate = index.tools.get(toolCallId)
             index.tools.set(toolCallId, part)
+            // The server knows the run by this id (a started session names it), as the live stream does.
+            part.toolCallId = toolCallId
             if (!duplicate || duplicate === part) return
             const at = draft.parts.indexOf(duplicate)
             if (at >= 0) draft.parts.splice(at, 1)
