@@ -211,6 +211,39 @@ def test_existing_secret_with_the_key_or_not_found_renders() -> None:
     assert result.returncode == 0, result.stderr
 
 
+LOOKUP_CALLED = "the chart called lookup for the Secret"
+LOOKUP_OFF_ARGS = ["--set", "secrets.lookupEnabled=false"]
+
+
+def test_the_secret_lookup_is_on_unless_the_switch_is_false() -> None:
+    # The stub stands for a cluster that forbids the read: Helm stops the render
+    # there, and a template cannot catch it.
+    forbidden = f'fail "{LOOKUP_CALLED}"'
+    for args in ([], ["--set", "secrets.lookupEnabled=true"]):
+        result = render_with_secret(forbidden, args)
+        assert result.returncode != 0, args
+        assert LOOKUP_CALLED in result.stderr, result.stderr
+
+    result = render_with_secret(forbidden, LOOKUP_OFF_ARGS)
+    assert result.returncode == 0, result.stderr
+    # With the switch off, the chart does not check the key in the Secret.
+    result = render_with_secret(NO_KEY, LOOKUP_OFF_ARGS)
+    assert result.returncode == 0, result.stderr
+
+
+def test_the_switch_must_be_a_boolean() -> None:
+    for flag, value in (
+        ("--set-string", "no"),
+        ("--set-string", "false"),
+        ("--set-json", "null"),
+    ):
+        result = helm_template(
+            EXISTING_SECRET_ARGS + [flag, f"secrets.lookupEnabled={value}"]
+        )
+        assert result.returncode != 0, value
+        assert "lookupEnabled" in result.stderr, result.stderr
+
+
 def test_notes_list_the_key_as_required_with_an_existing_secret() -> None:
     assert NOTES_REQUIRED in render_notes(EXISTING_SECRET_ARGS)
     assert NOTES_REQUIRED not in render_notes(EXISTING_SECRET_ARGS + EXTERNAL_CORE_ARGS)
@@ -327,6 +360,14 @@ def test_core_does_not_start_with_an_empty_key() -> None:
         assert result.stdout.strip() == "core started: supertokens start"
 
 
+def test_core_start_check_stays_with_the_secret_lookup_off() -> None:
+    # With secrets.lookupEnabled=false nothing reads the Secret at deploy time, so the
+    # check in the core container is the one that stops an empty key. The container is
+    # the same one that test_core_does_not_start_with_an_empty_key runs.
+    container = core_container(render(EXISTING_SECRET_ARGS + LOOKUP_OFF_ARGS))
+    assert container == core_container(render(EXISTING_SECRET_ARGS))
+
+
 def test_invalid_key_fails_the_render() -> None:
     for key in ["short-key", "has_underscore_and_is_long_enough"]:
         result = helm_template(["--set", f"supertokens.apiKey={key}"])
@@ -352,4 +393,7 @@ if __name__ == "__main__":
     test_existing_secret_core_requires_the_key()
     test_existing_secret_without_the_key_fails_the_render()
     test_existing_secret_with_the_key_or_not_found_renders()
+    test_the_secret_lookup_is_on_unless_the_switch_is_false()
+    test_the_switch_must_be_a_boolean()
+    test_core_start_check_stays_with_the_secret_lookup_off()
     print("OK: the SuperTokens core gets API_KEYS from the shared Secret key.")

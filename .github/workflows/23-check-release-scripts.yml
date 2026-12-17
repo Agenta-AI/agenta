@@ -1,9 +1,10 @@
 name: "23 - check release scripts"
 
-# Runs the tests of workflow 02 and of the script it uses, and checks the
-# action pins of workflows 17, 23, 42 and 50. The tests read the
-# workflow file and use a fake gh with fixture responses; they call no GitHub
-# API and need no secret.
+# Runs the tests in .github/scripts/release: workflow 02 and the script it
+# uses (test_find_release.py, which also checks the action pins of the
+# workflows below), and the contracts of the other workflows below
+# (test_workflow_contracts.py). The tests read the workflow files and use a
+# fake gh with fixture responses; they call no GitHub API and need no secret.
 
 on:
   pull_request:
@@ -11,8 +12,12 @@ on:
       - ".github/scripts/release/**"
       - ".github/workflows/02-publish-release.yml"
       - ".github/workflows/23-check-release-scripts.yml"
+      - ".github/workflows/03-check-release-key.yml"
+      - ".github/workflows/12-check-unit-tests.yml"
       - ".github/workflows/17-check-mobile.yml"
+      - ".github/workflows/32-generate-demo-traces.yml"
       - ".github/workflows/42-railway-build.yml"
+      - ".github/workflows/48-railway-clone-preview-test.yml"
       - ".github/workflows/50-railway-lifecycle-checks.yml"
   workflow_dispatch:
 

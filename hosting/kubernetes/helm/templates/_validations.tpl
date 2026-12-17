@@ -579,6 +579,11 @@ Put the PEM in your own Secret under the key REDIS_DURABLE_CA_CERT, then set:
    skipped there and only enforced when the Secret is found. The core
    container itself stops at start when the key it gets is empty
    (supertokens-deployment.yaml).
+
+   lookup needs "get" on Secrets. When the identity that runs helm has no such
+   permission, lookup does not return empty: Helm stops the whole upgrade with
+   a "forbidden" error that a template cannot catch. With
+   secrets.lookupEnabled: false the chart does not call lookup for the Secret.
    ================================================================ */}}
 {{- define "agenta.validateSupertokensApiKey" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
@@ -600,7 +605,7 @@ the API sends. Remove API_KEYS from supertokens.env and supertokens.extraEnv, an
 set supertokens.apiKey, or SUPERTOKENS_API_KEY in secrets.existingSecret, instead.
 ` -}}
 {{- end -}}
-{{- if and $secrets.existingSecret (eq (include "agenta.supertokens.enabled" .) "true") -}}
+{{- if and $secrets.existingSecret (ne $secrets.lookupEnabled false) (eq (include "agenta.supertokens.enabled" .) "true") -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secrets.existingSecret -}}
 {{- if $existing -}}
 {{- $key := index (default dict $existing.data) "SUPERTOKENS_API_KEY" | default "" | b64dec -}}
