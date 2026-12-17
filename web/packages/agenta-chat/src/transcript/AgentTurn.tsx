@@ -2,15 +2,12 @@ import {useCallback, useEffect, useId, useMemo, useRef} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
-import {buildRenderMap} from "@agenta/playground/agent-chat"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
-import {hasPriorElicitationDegradation} from "@agenta/shared/utils"
 import {HeightCollapse} from "@agenta/ui/layout"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {getMessageTraceId} from "../assets"
-import {ClientToolPart} from "../clientTools"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import {fileChanges, getAnswerTurnId, type ConversationRun, type TurnViewModel} from "../model"
 import {activityFoldKey, expandedValueAtomFamily, setExpandedAtom} from "../state"
@@ -22,7 +19,6 @@ import {ChildSessionList} from "./ChildSessionList"
 import {describeRunFailure} from "./failure"
 import {useTranscriptFeatures} from "./features"
 import {useTranscriptHost} from "./host"
-import {McpNoticeCard} from "./McpNoticeCard"
 import {messageFiles} from "./messageFiles"
 import {RunLine} from "./RunLine"
 import {SuggestedReplies} from "./SuggestedReplies"
@@ -54,13 +50,13 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const t = useT(chatTranscriptCatalog)
     const features = useTranscriptFeatures()
     const host = useTranscriptHost()
-    const {sessionId, onClientToolOutput, onRewind, onViewTrace} = host
-    const {RunFailure, AgentChanges, Files = AttachmentChips} = host.parts
+    const {sessionId, onClientToolOutput, onRewind, traces} = host
+    const {RunFailure, AgentChanges, ClientTool, McpNotice, Files = AttachmentChips} = host.parts
     const {activity, signal, open, failure, silent, stopped, watched} = useTurnState({
         turn,
         run,
         sessionId,
-        readTrace: Boolean(onViewTrace),
+        readTrace: traces?.read,
     })
     const {steps, messages} = activity
     const parts = turn?.message.parts ?? NO_PARTS
@@ -93,21 +89,12 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const failed = useMemo(() => (failure ? {...failure, onRetry} : null), [failure, onRetry])
     const failedView = failed ? describeRunFailure({...failed, can: NO_WAYS}) : null
 
-    const renderMap = useMemo(() => buildRenderMap([...parts]), [parts])
-    const degraded = hasPriorElicitationDegradation(
-        parts.flatMap((part) => ("state" in part ? [part] : [])),
-    )
     const renderClientTool = useCallback(
         (part: ToolUIPart) =>
-            onClientToolOutput ? (
-                <ClientToolPart
-                    part={part}
-                    onOutput={onClientToolOutput}
-                    renderMap={renderMap}
-                    degradedEarlierInTurn={degraded}
-                />
+            ClientTool && onClientToolOutput ? (
+                <ClientTool part={part} parts={parts} onOutput={onClientToolOutput} />
             ) : null,
-        [onClientToolOutput, renderMap, degraded],
+        [ClientTool, onClientToolOutput, parts],
     )
 
     const items = turn?.items
@@ -187,7 +174,9 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                             quotable={features.quoteReply && !open}
                         />
                     ) : null}
-                    <TurnEnd>{notices.length ? <McpNoticeCard notices={notices} /> : null}</TurnEnd>
+                    <TurnEnd>
+                        {McpNotice && notices.length ? <McpNotice notices={notices} /> : null}
+                    </TurnEnd>
                     {features.changeCards ? (
                         <TurnEnd>
                             <ChangedFiles messageId={runId} changes={changes} answers={answers} />
@@ -218,7 +207,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
                     // Rewinding the last turn runs the current one again: nothing to go back to.
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
-                    onViewTrace: traceId && onViewTrace ? () => onViewTrace(traceId) : undefined,
+                    onViewTrace: traceId && traces ? () => traces.open(traceId) : undefined,
                     feedback:
                         turnId && !(stopped && !messages.length && !steps.length)
                             ? {sessionId, turnId}
