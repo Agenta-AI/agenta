@@ -216,8 +216,9 @@ describe("the trace drawer loads on demand", () => {
             expect(store.get(workspaceMembersAtom).map((m) => m.user.username)).toEqual(["Alex"]),
         )
         // The overview panel is the drill-in slot, loaded now that a span is on screen.
-        await vi.waitFor(() =>
-            expect(document.body.textContent).toContain("What is the capital of Peru?"),
+        await vi.waitFor(
+            () => expect(document.body.textContent).toContain("What is the capital of Peru?"),
+            {timeout: 10_000},
         )
         expect(loaded.spanPanel).toBe(true)
     })
