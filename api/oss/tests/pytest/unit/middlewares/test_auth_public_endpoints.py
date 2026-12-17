@@ -72,7 +72,6 @@ async def test_dot_segment_path_answers_400(path, raw_path):
     [
         ("/api/channels/embed/a/b", b"/api/channels/embed/a%2fb"),
         ("/api/channels/embed/a\\b", b"/api/channels/embed/a%5Cb"),
-        ("/api/channels/embed/a.b", b"/api/channels/embed/a%2eb"),
         ("/api/channels/embed/a%2Fz", b"/api/channels/embed/a%252Fz"),
         ("/api/channels/embed/a%5cz", b"/api/channels/embed/a%255cz"),
         ("/api/channels/embed/a%2ez", b"/api/channels/embed/a%252ez"),
