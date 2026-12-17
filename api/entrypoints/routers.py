@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -48,7 +48,7 @@ from oss.databases.postgres.migrations.tracing.utils import (
     check_for_new_migrations as check_for_new_tracing_migrations,
 )
 
-from oss.src.middlewares.auth import auth_middleware
+from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
 from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
@@ -632,11 +632,6 @@ _OPENAPI_TAGS = [
     # --
     # Billing inserted here by EE (extend_app_schema)
     # --
-    # --
-    {
-        "name": "Admin",
-        "description": "Internal administration endpoints — restricted to platform operators.",
-    },
     # --
     {
         "name": "Legacy",
@@ -2272,6 +2267,7 @@ app.include_router(
 app.include_router(
     router=triggers.admin_router,
     prefix="/admin/triggers",
+    dependencies=[Depends(require_admin)],
     tags=["Triggers", "Admin"],
     include_in_schema=False,
 )
@@ -2309,6 +2305,7 @@ app.include_router(
 app.include_router(
     router=mcp_gateway_router.admin_router,
     prefix="/admin/gateways",
+    dependencies=[Depends(require_admin)],
     tags=["Gateway: MCP", "Admin"],
     include_in_schema=False,
 )
@@ -2323,6 +2320,7 @@ app.include_router(
 app.include_router(
     router=evaluations.admin_router,
     prefix="/admin/evaluations",
+    dependencies=[Depends(require_admin)],
     tags=["Evaluations", "Admin"],
     include_in_schema=False,
 )
@@ -2338,6 +2336,7 @@ app.include_router(
 app.include_router(
     router=telemetry.admin_router,
     prefix="/admin/telemetry",
+    dependencies=[Depends(require_admin)],
     tags=["Instance", "Admin"],
     include_in_schema=False,
 )
@@ -2420,7 +2419,9 @@ app.include_router(
 app.include_router(
     router=platform_admin_accounts.router,
     prefix="/admin",
+    dependencies=[Depends(require_admin)],
     tags=["Admin"],
+    include_in_schema=False,
 )
 
 licenses = LicensesRouter()

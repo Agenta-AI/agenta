@@ -517,7 +517,11 @@ async def auth_middleware(request: Request, call_next):
                     reason=_unauthorized_reason(exc),
                     detail=exc.detail,
                 )
-            else:
+            elif not (
+                exc.status_code == 404
+                and _ADMIN_ENDPOINT_IDENTIFIER in request.url.path
+            ):
+                # An admin refusal is logged where it is raised (`_refuse_admin`).
                 log.warn("%s: %s", exc.status_code, exc.detail)
 
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
@@ -782,20 +786,25 @@ async def _check_authentication_token(request: Request):
             return
 
         if _ADMIN_ENDPOINT_IDENTIFIER in request.url.path:
-            auth_header = _credentials_header(request)
+            # An admin authentication failure answers the standard 404 of a path no
+            # route claims.
+            try:
+                auth_header = _credentials_header(request)
 
-            if not auth_header:
-                raise UnauthorizedException()
+                if not auth_header:
+                    raise UnauthorizedException()
 
-            if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
-                raise UnauthorizedException()
+                if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
+                    raise UnauthorizedException()
 
-            access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
+                access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
 
-            return await verify_access_token(
-                request=request,
-                access_token=access_token,
-            )
+                return await verify_access_token(
+                    request=request,
+                    access_token=access_token,
+                )
+            except Exception as exc:
+                raise _refuse_admin(request, "admin_credential_invalid") from exc
 
         auth_header = _credentials_header(request)
         supertokens_access_token = request.cookies.get("sAccessToken")
@@ -891,6 +900,32 @@ async def verify_access_token(
 
     except Exception as exc:  # pylint: disable=bare-except
         raise UnauthorizedException() from exc
+
+
+def _refuse_admin(request: Request, reason: str) -> HTTPException:
+    """Log a refused admin call and return the standard 404 of a path no route claims.
+    `reason` is a fixed literal; the event never carries the credential."""
+
+    # The path comes from the request: write control characters as escapes and cap
+    # its length.
+    log.info(
+        "[auth] admin call refused",
+        path=request.url.path.encode("unicode_escape").decode("ascii")[:256],
+        method=request.method,
+        reason=reason,
+    )
+    return HTTPException(status_code=404, detail="Not Found")
+
+
+async def require_admin(request: Request) -> None:
+    """Route dependency of every admin router: the request must carry the admin key.
+
+    `auth_middleware` already checks the key for `/admin/` paths. This check stays with
+    the routes, so an admin handler refuses even when its path and the middleware's path
+    test disagree. It answers the same 404 as the middleware.
+    """
+    if getattr(request.state, "admin", False) is not True:
+        raise _refuse_admin(request, "admin_state_missing")
 
 
 async def resolve_session_user_id(request: Request) -> Optional[UUID]:
