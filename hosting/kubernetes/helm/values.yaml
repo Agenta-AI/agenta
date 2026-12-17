@@ -90,23 +90,15 @@ agenta:
 # Docs: https://docs.agenta.ai/self-host/deploy/deploy-to-kubernetes#secrets
 #
 # With `existingSecret` and the bundled SuperTokens core, `helm install` and
-# `helm upgrade` read that Secret from the cluster and stop when it has no
-# valid SUPERTOKENS_API_KEY. To read it, the identity that runs helm needs
-# "get" on Secrets in the release namespace. Without that permission helm
-# stops with `error calling lookup: secrets "<name>" is forbidden`.
-#
-# Set `validateExistingSecret: false` when that identity cannot read Secrets.
-# The chart then does not read the Secret. A missing key is found later, when
-# the SuperTokens core pod starts: the pod stops and the rollout does not
-# finish, so `helm upgrade --wait` (or `--atomic`) fails.
-#
-# The switch covers this chart only. The bundled PostgreSQL chart also reads
-# the Secret in `global.postgresql.auth.existingSecret`; use an external
-# PostgreSQL (`postgresql.enabled: false`) when helm cannot read Secrets.
+# `helm upgrade` read that Secret from the cluster to check its
+# SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
+# that. Set `lookupEnabled: false` when it cannot read Secrets: the chart then
+# does not read the Secret, and the SuperTokens core pod checks the key when
+# it starts. The docs page above has the details.
 # ================================================================== #
 # secrets:
 #   existingSecret: ""
-#   validateExistingSecret: true
+#   lookupEnabled: true
 
 # ================================================================== #
 # Agenta — Gateways

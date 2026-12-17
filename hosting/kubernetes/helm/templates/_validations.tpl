@@ -583,19 +583,14 @@ Put the PEM in your own Secret under the key REDIS_DURABLE_CA_CERT, then set:
    lookup needs "get" on Secrets. When the identity that runs helm has no such
    permission, lookup does not return empty: Helm stops the whole upgrade with
    a "forbidden" error that a template cannot catch. With
-   secrets.validateExistingSecret: false the chart does not call lookup for the
-   Secret. Compare the value as a string, so an explicit false is not replaced
-   by the default.
+   secrets.lookupEnabled: false the chart does not call lookup for the Secret.
    ================================================================ */}}
 {{- define "agenta.validateSupertokensApiKey" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $supertokens := default dict $values.supertokens -}}
 {{- $secrets := default dict $values.secrets -}}
-{{- if and $secrets.existingSecret (eq (include "agenta.supertokens.enabled" .) "true") -}}
-{{- $existing := dict -}}
-{{- if ne (toString $secrets.validateExistingSecret) "false" -}}
-{{- $existing = lookup "v1" "Secret" .Release.Namespace $secrets.existingSecret -}}
-{{- end -}}
+{{- if and $secrets.existingSecret (ne $secrets.lookupEnabled false) (eq (include "agenta.supertokens.enabled" .) "true") -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $secrets.existingSecret -}}
 {{- if $existing -}}
 {{- $key := index (default dict $existing.data) "SUPERTOKENS_API_KEY" | default "" | b64dec -}}
 {{- if not (regexMatch "^[A-Za-z0-9=-]{20,}$" $key) -}}
