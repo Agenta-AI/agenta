@@ -161,3 +161,52 @@ def test_installed_stdlib_handlers_escape_records(name):
     assert streams
     for handler in streams:
         assert handler.format(record) == "a\n    b\\x1b"
+
+
+def test_server_access_record_does_not_hold_a_key_of_the_private_port(monkeypatch):
+    admin_key = "unit-test-admin-key-0123456789abcdef"  # gitleaks:allow
+    maintenance_key = "unit test/maintenance key 0123456789"  # gitleaks:allow
+    monkeypatch.setattr(api_logging.env.agenta, "admin_key", admin_key)
+    monkeypatch.setattr(api_logging.env.agenta, "maintenance_key", maintenance_key)
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        (
+            "192.0.2.1:1234",
+            "GET",
+            f"/admin/{admin_key}?key=unit%20test/maintenance%20key%200123456789",
+            "1.1",
+            404,
+        ),
+        None,
+    )
+
+    assert api_logging._PrivatePortKeyFilter().filter(record) is True
+
+    assert record.getMessage() == (
+        '192.0.2.1:1234 - "GET /admin/[key]?key=[key] HTTP/1.1" 404'
+    )
+
+
+def test_an_unset_key_of_the_private_port_changes_no_text(monkeypatch):
+    monkeypatch.setattr(api_logging.env.agenta, "admin_key", "")
+    monkeypatch.setattr(api_logging.env.agenta, "maintenance_key", "replace-me")
+
+    assert api_logging.without_private_port_keys("/a/replace-me") == "/a/replace-me"
+
+
+@pytest.mark.parametrize("name", ["uvicorn.access", "uvicorn.error", "gunicorn.error"])
+def test_server_loggers_carry_the_key_filter(name):
+    filters = logging.getLogger(name).filters
+
+    assert any(isinstance(f, api_logging._PrivatePortKeyFilter) for f in filters)
+
+
+def test_a_key_with_every_byte_percent_encoded_is_replaced(monkeypatch):
+    monkeypatch.setattr(api_logging.env.agenta, "admin_key", "a" * 32)
+    monkeypatch.setattr(api_logging.env.agenta, "maintenance_key", "")
+
+    assert api_logging.without_private_port_keys("x" + "%61" * 32) == "x[key]"

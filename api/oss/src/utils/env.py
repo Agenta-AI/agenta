@@ -420,6 +420,17 @@ class ApiConfig(BaseModel):
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()
     tracing: ApiTracingConfig = ApiTracingConfig()
 
+    # The private port: the second listener of the API process. It serves the admin
+    # and maintenance routes, and the load balancer never routes to it. The gunicorn
+    # command binds it; this value tells the API which local port is the private one.
+    private_port: int = int(os.getenv("AGENTA_API_PRIVATE_PORT") or "8001")
+    # For test stacks only (CI, previews, local development): also serve the private
+    # routes on the public port, with the same keys. The API refuses to start with
+    # this on next to a live Stripe key.
+    private_routes_on_public_port_enabled: bool = (
+        os.getenv("AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED") or "false"
+    ).lower() in _TRUTHY
+
     model_config = ConfigDict(extra="ignore")
 
 
@@ -993,6 +1004,11 @@ class AgentaConfig(BaseModel):
 
     auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
     crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
+    # The two keys of the private port. The admin key opens the admin routes (accounts,
+    # billing). The maintenance key opens the routes that the scheduled jobs call.
+    # Neither opens the other class. Only the API holds them today.
+    admin_key: str = os.getenv("AGENTA_ADMIN_KEY") or ""
+    maintenance_key: str = os.getenv("AGENTA_MAINTENANCE_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.

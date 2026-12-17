@@ -210,6 +210,79 @@ def validate_platform_runtime_key():
     )
 
 
+PRIVATE_PORT_KEY_MIN_LENGTH = 32
+_LIVE_STRIPE_KEY_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def validate_private_port_keys():
+    """Stop the API when a key of the private port is missing, weak or reused.
+
+    Each key needs a value of its own, distinct from the other key and from the listed
+    platform keys. The messages name variables, never values.
+    """
+    keys = {
+        "AGENTA_ADMIN_KEY": env.agenta.admin_key,
+        "AGENTA_MAINTENANCE_KEY": env.agenta.maintenance_key,
+    }
+    problems = []
+
+    for name, value in keys.items():
+        if is_unconfigured_key(value):
+            problems.append(
+                f"{name} is required and must not use the placeholder "
+                f"(`{PLACEHOLDER_KEY}`)."
+            )
+        elif value != value.strip():
+            # A request header never carries the surrounding space, so the key could
+            # not be used.
+            problems.append(f"{name} must not start or end with white space.")
+        elif len(value) < PRIVATE_PORT_KEY_MIN_LENGTH:
+            problems.append(
+                f"{name} must have at least {PRIVATE_PORT_KEY_MIN_LENGTH} characters."
+            )
+
+    others = {
+        "AGENTA_AUTH_KEY": env.agenta.auth_key,
+        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
+        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
+        "AGENTA_RUNNER_TOKEN": env.runner.token,
+    }
+    configured = {
+        name: value for name, value in keys.items() if not is_unconfigured_key(value)
+    }
+    if len(configured) == 2 and env.agenta.admin_key == env.agenta.maintenance_key:
+        problems.append(
+            "AGENTA_ADMIN_KEY and AGENTA_MAINTENANCE_KEY must be different values."
+        )
+    for name, value in configured.items():
+        for other_name, other_value in others.items():
+            if value == other_value:
+                problems.append(f"{name} must not have the value of {other_name}.")
+
+    if env.agenta.api.private_routes_on_public_port_enabled:
+        if (env.stripe.api_key or "").startswith(_LIVE_STRIPE_KEY_PREFIXES):
+            problems.append(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
+                "only and must be off when STRIPE_API_KEY is a live key."
+            )
+        else:
+            log.warning(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is on: the public "
+                "port also serves the admin and maintenance routes. Use this on test "
+                "stacks only."
+            )
+
+    if problems:
+        raise RuntimeError(
+            "The API cannot start. "
+            + " ".join(problems)
+            + " AGENTA_ADMIN_KEY opens the admin routes and AGENTA_MAINTENANCE_KEY "
+            "opens the routes of the scheduled jobs, both on the private port. Create "
+            "a new value for each with `openssl rand -hex 32`; do not reuse the value "
+            "of another key."
+        )
+
+
 def validate_required_env_vars():
     """
     Ensure required configuration values are present.
