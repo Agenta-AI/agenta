@@ -36,6 +36,8 @@ BASE_ARGS = [
     "agenta.runnerToken=test-runner-token",
     "--set",
     "postgres.password=test-postgres-password",
+    "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
 ]
 
 

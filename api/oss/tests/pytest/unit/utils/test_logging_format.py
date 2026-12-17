@@ -128,22 +128,35 @@ def test_text_format_escapes_stdlib_records(monkeypatch):
     assert text == "value a\n    b\\x1b"
 
 
+_STDLIB_LOGGER_NAMES = [
+    "agenta",
+    "agenta.sdk",
+    "uvicorn.access",
+    "uvicorn.error",
+    "gunicorn.error",
+]
+
+# Read when this module loads, right after the import of the logging module installed
+# them. A later test that starts a server can replace the handlers of these loggers.
+# pytest adds its own handlers next to the installed stream handler.
+_INSTALLED_STREAM_HANDLERS = {
+    name: [
+        h for h in logging.getLogger(name).handlers if type(h) is logging.StreamHandler
+    ]
+    for name in _STDLIB_LOGGER_NAMES
+}
+
+
 @pytest.mark.skipif(
     not api_logging.AGENTA_LOG_CONSOLE_ENABLED
     or api_logging.AGENTA_LOG_FORMAT != "text",
     reason="the handlers are installed at import time for the text console only",
 )
-@pytest.mark.parametrize(
-    "name",
-    ["agenta", "agenta.sdk", "uvicorn.access", "uvicorn.error", "gunicorn.error"],
-)
+@pytest.mark.parametrize("name", _STDLIB_LOGGER_NAMES)
 def test_installed_stdlib_handlers_escape_records(name):
     record = logging.LogRecord(name, logging.INFO, __file__, 1, "a\nb\x1b", (), None)
 
-    # pytest adds its own handlers next to the installed stream handler.
-    streams = [
-        h for h in logging.getLogger(name).handlers if type(h) is logging.StreamHandler
-    ]
+    streams = _INSTALLED_STREAM_HANDLERS[name]
 
     assert streams
     for handler in streams:

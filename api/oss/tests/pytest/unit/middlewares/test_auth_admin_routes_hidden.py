@@ -14,6 +14,9 @@ import oss.src.middlewares.auth as auth_module
 from oss.src.utils.logging import colored_console_renderer
 from entrypoints.routers import app
 
+# These tests send requests through the real app.
+pytestmark = pytest.mark.usefixtures("supertokens_initialized")
+
 _ADMIN_KEY = "test-admin-key-for-unit-tests"
 
 # Real admin routes, written the ways a client can spell them: with and without the

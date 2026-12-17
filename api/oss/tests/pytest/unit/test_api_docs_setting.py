@@ -7,9 +7,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from entrypoints.routers import app
+
+# These tests send requests through the real app.
+pytestmark = pytest.mark.usefixtures("supertokens_initialized")
 
 API_DIR = Path(__file__).resolve().parents[4]
 

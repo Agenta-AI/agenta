@@ -10,6 +10,9 @@ from fastapi.testclient import TestClient
 from entrypoints.routers import app
 from oss.src.apis.fastapi.auth import router as auth_router
 
+# These tests send requests through the real app.
+pytestmark = pytest.mark.usefixtures("supertokens_initialized")
+
 _SECRET_TEXT = "connection to db-internal-host:5432 refused"
 
 
