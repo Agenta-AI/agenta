@@ -5,6 +5,7 @@
  */
 export * from "./BlockedChatLink"
 export * from "./ChatInlineImage"
+export {isInlineImage} from "./chatFileLookup"
 export * from "./ContextRail"
 export * from "./DriveBreadcrumb"
 export * from "./DriveExplorer"

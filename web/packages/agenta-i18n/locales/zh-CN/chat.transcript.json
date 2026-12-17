@@ -50,7 +50,7 @@
     "childAsked": "提出了问题。打开以回答",
     "childFailed": "失败",
     "childCancelled": "已取消",
-    "childLost": "已丢失",
+    "childLost": "已停止响应",
     "childStale": "{{count}} 分钟没有更新",
     "childPrivate": "你无法打开此智能体",
     "childUnavailable": "无法加载此会话",

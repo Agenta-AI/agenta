@@ -35,18 +35,20 @@ describe("the sent turn's mention chips", () => {
         expect(parseMentionHref("https://example.com")).toBeNull()
     })
 
-    it("draws chips in a user turn through the real markdown pipeline", () => {
+    it("names files, folders and skills in a user turn through the real markdown pipeline", () => {
         const html = renderToStaticMarkup(
             createElement(ChatMarkdown, {
-                content: "Read @`docs/guide.md` with /pdf, not `x`",
+                content: "Read @`docs/guide.md` and @`notes/` with /pdf, not `x`",
                 baseClassName: "",
                 asTyped: true,
             }),
         )
-        expect(html.match(/data-slot="mention-chip"/g)).toHaveLength(2)
-        expect(html).toContain('data-chip="file"')
-        expect(html).toContain(">guide.md<")
-        expect(html).toContain(">/pdf<")
+        expect(html.match(/data-mention=/g)).toHaveLength(3)
+        expect(html).toContain('data-mention="file"')
+        expect(html).toContain(">docs/guide.md<")
+        // A folder's name ends in "/"; a skill is its name.
+        expect(html).toContain(">notes/<")
+        expect(html).toContain(">pdf<")
         expect(html).toContain("<code")
     })
 

@@ -1,6 +1,6 @@
 import {useMemo, type ReactNode} from "react"
 
-import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
+import {AgentGlyph} from "@agenta/entity-ui/agent"
 import {formatList, useT} from "@agenta/i18n"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
@@ -86,7 +86,6 @@ const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActio
     const {onView, onOpenAgent} = actions
     const saved = call.state.kind === "saved" ? call.state : null
     const workflowId = saved?.workflowId
-    const chrome = useAgentIconChrome(workflowId, {size: 12, fallbackGlyph: null})
 
     const title = agentName ?? t("chat.transcript.changeSavedPlain")
     const detail = created
@@ -127,19 +126,9 @@ const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActio
                     icon={
                         <AgentGlyph
                             workflowId={workflowId}
-                            size={12}
-                            fallback={<Robot size={12} />}
+                            size={14}
+                            fallback={<Robot size={14} />}
                         />
-                    }
-                    // The agent's tint at 60 % in light; the dark tint is already translucent.
-                    tint={
-                        chrome.customised
-                            ? {
-                                  className:
-                                      "bg-[var(--agent-icon-bg)]/60 dark:bg-[var(--agent-icon-bg-dark)]",
-                                  style: chrome.style,
-                              }
-                            : undefined
                     }
                     onOpen={open}
                     text={words}
@@ -227,7 +216,7 @@ const WrittenCall = ({call}: {call: ChangeCall}) => {
             title={title}
             detail={detail}
             chip={(words) => (
-                <ResultPill icon={<Glyph size={12} aria-hidden />} text={words} label={title}>
+                <ResultPill icon={<Glyph size={14} aria-hidden />} text={words} label={title}>
                     <Receipt mark={mark} title={name || title} detail={detail} />
                 </ResultPill>
             )}

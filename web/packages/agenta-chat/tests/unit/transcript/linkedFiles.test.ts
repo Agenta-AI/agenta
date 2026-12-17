@@ -24,6 +24,8 @@ describe("linkedFiles: the files an answer links to that have no change card", (
         ["a shared name only", "[r](report.md)", [`${MOUNT}/m/notes/report.md`], ["report.md"]],
         ["one file linked twice", `[z](foo.zip) [same](${MOUNT}/m/foo.zip)`, [], ["foo.zip"]],
         ["a path outside the drive", "[hosts](/etc/hosts.txt)", [], []],
+        // The answer shows a linked picture itself; a file card would show it twice.
+        ["a picture the answer shows", "[chart](out/chart.png) [svg](logo.svg)", [], []],
     ])("%s", (_name, answer, changed, expected) => {
         expect(linkedFiles({answers: [answer], changed, homeSlug: "quote-files"})).toEqual(expected)
     })

@@ -2,17 +2,13 @@ import {
     useEffect,
     useRef,
     useState,
-    type CSSProperties,
     type MouseEvent,
     type PointerEvent,
     type ReactNode,
 } from "react"
 
+import {INLINE_REF, InlineRefLabel} from "@agenta/ui/composed"
 import {Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-
-/** A thing named in the answer as a chip: hover previews it; a tap or Enter opens the preview. */
-export const MENTION_CHIP =
-    "relative -top-px mx-0.5 inline-flex h-5 max-w-full cursor-pointer items-center gap-1 rounded-sm border-0 px-1.5 align-middle text-label focus-ring after:pointer-events-none after:absolute after:inset-0 after:rounded-sm after:content-[''] hover:after:bg-accent aria-expanded:after:bg-accent"
 
 const HOVER_OPEN_MS = 300
 const HOVER_CLOSE_MS = 150
@@ -21,7 +17,6 @@ export const ResultPill = ({
     icon,
     text,
     label,
-    tint,
     onOpen,
     children,
 }: {
@@ -29,8 +24,6 @@ export const ResultPill = ({
     text: ReactNode
     /** The receipt's name for assistive tech ("Created Design Audit Greeter"). */
     label: string
-    /** The agent's own colours: the chip takes its fill in place of the neutral one. */
-    tint?: {className: string; style?: CSSProperties}
     /** The primary action a mouse click runs (open the agent, the session). */
     onOpen?: () => void
     children: ReactNode
@@ -92,8 +85,7 @@ export const ResultPill = ({
                 <button
                     type="button"
                     data-testid="change-result-pill"
-                    className={`${MENTION_CHIP} ${tint ? tint.className : "bg-secondary"}`}
-                    style={tint?.style}
+                    className={INLINE_REF}
                     onPointerDown={(event) => {
                         pointer.current = event.pointerType
                     }}
@@ -101,8 +93,7 @@ export const ResultPill = ({
                     onPointerLeave={hoverOut}
                     onClick={onClick}
                 >
-                    <span className="flex shrink-0 text-muted-foreground">{icon}</span>
-                    <span className="min-w-0 truncate text-foreground">{text}</span>
+                    <InlineRefLabel icon={icon}>{text}</InlineRefLabel>
                 </button>
             </PopoverTrigger>
             <PopoverContent
@@ -111,7 +102,7 @@ export const ResultPill = ({
                 align="start"
                 sideOffset={4}
                 collisionPadding={12}
-                className="w-[304px] max-w-(--radix-popover-content-available-width) overflow-hidden rounded-lg p-0"
+                className="w-[304px] max-w-(--radix-popover-content-available-width) overflow-hidden rounded-lg p-0 font-normal no-underline"
                 onPointerEnter={hoverIn}
                 onPointerLeave={hoverOut}
                 onOpenAutoFocus={(event) => {

@@ -51,7 +51,8 @@ const PAPER = "#fbfaf8" // warm near-white: tinted panel surfaces one hair off t
 const BRAND_YELLOW = "#f2f25c"
 const BRAND_YELLOW_DEEP = "#e7e712"
 const FOCUS_LIME = "#d9d92c" // focus ring / composer send (retires #c2d54a)
-const OLIVE = "#5e5e08" // links; the only text-safe yellow-family step
+const OLIVE = "#5e5e08" // the only text-safe yellow-family step
+const LINK = {light: "#1c2c3d", dark: "#f2f25c"} // the same pair as `link` in theme.config.ts
 
 // ============================================================================
 // CORE — antd-semantic roles (names map 1:1 to antd tokens). Light is the seed;
@@ -118,12 +119,12 @@ export const accent = {
     primary: {light: INK, dark: "#f2f25c"}, // [override] warm ink light → brand yellow dark
     primaryHover: {light: INK_HOVER, dark: "#e8e47e"}, // antd colorPrimaryHover (checked-control hover fill)
     primaryText: {light: INK, dark: "#d1d151"}, // derived from the yellow primary
-    link: {light: OLIVE, dark: "#8ccfff"}, // [override] [absorbs] the 6× #58a6ff literal
-    linkHover: {light: INK, dark: "#b0deff"}, // [override]
-    linkActive: {light: INK_DEEP, dark: "#54b5fa"}, // [override]
+    link: LINK, // [override] [absorbs] the 6× #58a6ff literal
+    linkHover: {light: INK, dark: "#e8e47e"}, // [override]
+    linkActive: {light: INK_DEEP, dark: "#d1d151"}, // [override]
     // A link drawn ON an ink surface (the tooltip overlay), which is dark in BOTH themes — so it
-    // takes the dark link step in both. `link` itself is olive in light and unreadable there.
-    linkOnInk: {light: "#8ccfff", dark: "#8ccfff"},
+    // takes the dark link step in both. `link` itself is dark ink in light and unreadable there.
+    linkOnInk: {light: LINK.dark, dark: LINK.dark},
 } satisfies Record<string, Pair>
 
 /**
@@ -218,8 +219,7 @@ export const componentsLight = {
 }
 
 // `colorLink` is one of antd's SEED tokens, so a global override is stripped and the
-// darkAlgorithm's own derivation is painted instead (#8ccfff seeds to #7ab3dc, the same
-// transform that turns #f2f25c into #d1d151). Component tokens are NOT seed-filtered, so
+// darkAlgorithm's own derivation is painted instead (#f2f25c seeds to #d1d151). Component tokens are NOT seed-filtered, so
 // pinning it on the four components that draw links is what actually lands the value.
 const DARK_LINK = accent.link.dark as string
 
@@ -772,9 +772,9 @@ export const button = {
     defaultActiveBg: {light: "#ffffff", dark: "rgba(255, 255, 255, 0.08)"},
     textHoverBg: {light: "rgba(36, 36, 36, 0.06)", dark: "rgba(255, 255, 255, 0.08)"}, // antd colorBgTextHover
     textActiveBg: {light: "rgba(36, 36, 36, 0.15)", dark: "rgba(255, 255, 255, 0.18)"}, // antd colorBgTextActive (text/ghost btn pressed)
-    link: {light: OLIVE, dark: "#8ccfff"},
-    linkHover: {light: INK, dark: "#b0deff"},
-    linkActive: {light: INK_DEEP, dark: "#54b5fa"}, // antd colorLinkActive (link btn pressed)
+    link: LINK,
+    linkHover: {light: INK, dark: "#e8e47e"},
+    linkActive: {light: INK_DEEP, dark: "#d1d151"}, // antd colorLinkActive (link btn pressed)
     // antd's disabled Input border (a lighter gray than colorBorder in light).
     disabledInputBorder: {light: HAIRLINE, dark: "#424242"},
 } satisfies Record<string, Pair>

@@ -56,7 +56,7 @@
     "childAsked": "Hat eine Frage gestellt. Zum Antworten öffnen",
     "childFailed": "Fehlgeschlagen",
     "childCancelled": "Abgebrochen",
-    "childLost": "Verloren",
+    "childLost": "Reagiert nicht mehr",
     "childStale": "Seit {{count}} Min. keine Meldung",
     "childPrivate": "Du kannst diesen Agenten nicht öffnen",
     "childUnavailable": "Diese Sitzung konnte nicht geladen werden",
