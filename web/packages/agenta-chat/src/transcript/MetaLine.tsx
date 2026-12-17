@@ -136,7 +136,7 @@ export const MetaLine = ({
         <div
             data-always={always || undefined}
             // Three figures and five buttons fit the 320px pane only closer together.
-            className="ag-meta-line flex h-6 min-w-0 items-center gap-3 @max-[340px]:gap-2 text-meta text-muted-foreground"
+            className="ag-meta-line flex h-6 min-w-0 items-center gap-3 @max-[340px]:gap-1.5 text-meta text-muted-foreground"
         >
             <TurnTime messageId={messageId} startedAt={startedAt} />
             {figures?.totalTokens !== undefined ? (
@@ -146,7 +146,7 @@ export const MetaLine = ({
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
             ) : null}
             {actions.length ? (
-                <span className="-ml-[5px] flex shrink-0 items-center gap-0.5 @max-[340px]:gap-0 @max-[340px]:-space-x-0.5">
+                <span className="-ml-[5px] flex shrink-0 items-center gap-0.5 @max-[340px]:gap-0 @max-[340px]:-space-x-1">
                     {actions}
                 </span>
             ) : null}
