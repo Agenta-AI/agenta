@@ -1,4 +1,4 @@
-import {useRef, type ReactNode} from "react"
+import {useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
@@ -30,10 +30,11 @@ export const EntityMentionCard = ({
 }) => {
     const t = useT(chatMobileTurnCatalog, chatTranscriptCatalog)
     // A read that failed starts over as a first read: the row stays, so its button keeps the focus.
-    const failed = useRef<FailedDetails | null>(null)
-    if (read.state !== "loading") failed.current = read.state === "error" ? read : null
+    const [failed, setFailed] = useState<FailedDetails | null>(null)
+    if (read.state === "error" && !failed) setFailed(read)
+    if (read.state === "ready" && failed) setFailed(null)
     const details: EntityMentionDetails =
-        read.state === "loading" && failed.current ? {...failed.current, retrying: true} : read
+        read.state === "loading" && failed ? {...failed, retrying: true} : read
     if (details.state === "error")
         return (
             <CardRow
