@@ -10,6 +10,7 @@ from uuid import uuid4
 import pytest
 from starlette.requests import Request as StarletteRequest
 from supertokens_python.recipe.emailpassword.interfaces import (
+    SignInOkResult as EmailPasswordSignInOkResult,
     SignUpOkResult as EmailPasswordSignUpOkResult,
 )
 from supertokens_python.recipe.passwordless.interfaces import ConsumeCodeOkResult
@@ -812,6 +813,40 @@ async def test_password_sign_up_meets_the_limit_from_many_addresses(
     # Refused before SuperTokens makes a login.
     assert original.await_count == LIMIT
     assert "source=email:password" in logs.warnings[-1]
+
+
+async def test_password_sign_in_without_an_account_counts(redis, known_users):
+    # A login without an Agenta user makes the user at sign-in.
+    async def sign_in(**kwargs):
+        st_user = SimpleNamespace(
+            id=f"st-{kwargs['email']}", emails=[kwargs["email"]], login_methods=[]
+        )
+        return EmailPasswordSignInOkResult(
+            user=st_user, recipe_user_id=RecipeUserId(st_user.id)
+        )
+
+    impl = SimpleNamespace(
+        sign_up=AsyncMock(),
+        sign_in=AsyncMock(side_effect=sign_in),
+        consume_password_reset_token=AsyncMock(),
+    )
+    overrides.override_emailpassword_functions(impl)
+
+    async def call(n):
+        return await impl.sign_in(
+            email=_email(n),
+            password="Pass12345!",
+            tenant_id="public",
+            session=None,
+            should_try_linking_with_session_user=None,
+            user_context=_user_context(n),
+        )
+
+    for n in range(LIMIT):
+        await call(n)
+    with pytest.raises(TooManyRequestsException):
+        await call(LIMIT)
+    assert known_users.create_account.await_count == LIMIT
 
 
 @pytest.fixture

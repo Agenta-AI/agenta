@@ -1953,6 +1953,13 @@ def override_emailpassword_functions(
 
         # If no internal user, create one (this can happen when ST user exists but internal doesn't)
         if not existing_user:
+            # This sign-in makes a new Agenta user, so it counts on its sign-up path.
+            if not user_context.get("admin_managed"):
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
             # A refusal keeps this login: it existed before this sign-in. The API
             # override answers the not-allowed message.
             is_new_user = await _create_account(
