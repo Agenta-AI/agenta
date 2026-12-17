@@ -12,7 +12,6 @@
     "reasonFailed": "The change could not be saved.",
     "reasonInvalidConfiguration": "The new configuration cannot run.",
     "reasonNoChange": "The agent already has these values.",
-    "tryAgain": "Try again",
     "valueFromTo": "{{old}} to {{new}}",
     "createdSchedule": "Created the schedule {{name}}",
     "createdTrigger": "Created the trigger {{name}}",

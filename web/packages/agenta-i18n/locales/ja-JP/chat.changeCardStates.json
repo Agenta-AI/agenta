@@ -9,7 +9,6 @@
     "reasonFailed": "変更を保存できませんでした。",
     "reasonInvalidConfiguration": "新しい設定では実行できません。",
     "reasonNoChange": "エージェントにはすでにこの値が設定されています。",
-    "tryAgain": "再試行",
     "valueFromTo": "{{old}} から {{new}}",
     "createdSchedule": "スケジュール {{name}} を作成しました",
     "createdTrigger": "トリガー {{name}} を作成しました",

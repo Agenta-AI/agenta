@@ -1,12 +1,6 @@
 {
-    "buyCredits": "Acheter des crédits",
     "modelUnavailable": "Ce modèle n’est pas disponible pour votre organisation",
-    "openAiProviders": "Ouvrir les fournisseurs d’IA",
     "outOfCredits": "Vous n’avez plus de crédits",
-    "runFailed": "L’exécution de l’agent a échoué",
-    "showLess": "Afficher moins",
-    "showMore": "Afficher plus",
     "taskTookTooLong": "Cette tâche a pris trop de temps",
-    "tooManyTasks": "Trop de tâches s’exécutent en même temps",
-    "tryAgain": "Réessayer"
+    "tooManyTasks": "Trop de tâches s’exécutent en même temps"
 }

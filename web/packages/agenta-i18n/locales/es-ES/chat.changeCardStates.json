@@ -15,7 +15,6 @@
     "reasonFailed": "No se pudo guardar el cambio.",
     "reasonInvalidConfiguration": "La nueva configuración no puede ejecutarse.",
     "reasonNoChange": "El agente ya tiene estos valores.",
-    "tryAgain": "Reintentar",
     "valueFromTo": "{{old}} a {{new}}",
     "createdSchedule": "Se creó la programación {{name}}",
     "createdTrigger": "Se creó el disparador {{name}}",

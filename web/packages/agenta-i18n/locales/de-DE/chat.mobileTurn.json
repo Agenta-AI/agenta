@@ -1,9 +1,6 @@
 {
     "agentReply": "Antwort des Agent",
-    "attachment": "Anhang",
-    "noResponse": "Keine Antwort: Der Agent hat seinen Durchgang ohne Antwort beendet.",
     "somethingWentWrong": "Etwas ist schiefgelaufen.",
-    "stopped": "Beendet",
     "entityOpenAgent": "Agent öffnen",
     "entityOpenSkill": "Skill öffnen",
     "entityOpenAutomation": "Automatisierung öffnen",

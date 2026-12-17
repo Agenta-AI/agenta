@@ -9,7 +9,6 @@
     "reasonFailed": "无法保存此更改。",
     "reasonInvalidConfiguration": "新配置无法运行。",
     "reasonNoChange": "Agent 已经是这些值。",
-    "tryAgain": "重试",
     "valueFromTo": "{{old}} 改为 {{new}}",
     "createdSchedule": "已创建定时任务 {{name}}",
     "createdTrigger": "已创建触发器 {{name}}",

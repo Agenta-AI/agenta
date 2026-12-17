@@ -234,10 +234,6 @@ export const splitTurnActivity = (
     return {steps, messages}
 }
 
-/** Files the whole fold wrote, for the collapsed line's outcome. */
-export const activityFiles = (steps: readonly ActivityStep[]): FileActivity[] =>
-    dedupeByPath(steps.flatMap((step) => (step.kind === "tool" ? step.files : [])))
-
 /** The step still in flight, if any; a client step is the reader's move and never counts. */
 export const currentStep = (steps: readonly ActivityStep[]): ActivityStep | null => {
     for (let i = steps.length - 1; i >= 0; i--) {
@@ -248,14 +244,3 @@ export const currentStep = (steps: readonly ActivityStep[]): ActivityStep | null
     }
     return null
 }
-
-/** Whether any step is still in flight. A gate awaiting the user counts: the run is not done.
- * An answered gate does not: the resumed run streams, and its result can land on a sibling call. */
-export const hasLiveStep = (steps: readonly ActivityStep[]): boolean =>
-    steps.some((step) =>
-        step.kind === "client"
-            ? false
-            : step.kind === "thought"
-              ? step.streaming
-              : !isSettled(step.part.state as string) && step.part.state !== "approval-responded",
-    )

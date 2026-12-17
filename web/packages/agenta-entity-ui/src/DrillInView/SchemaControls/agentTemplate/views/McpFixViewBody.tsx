@@ -11,6 +11,7 @@ import {
 } from "@agenta/entities/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
+import needsSetupCatalog from "@agenta/i18n/catalogs/entityUi.needsSetup"
 import {projectIdAtom} from "@agenta/shared/state"
 import {LoadingButton} from "@agenta/ui/composed"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
@@ -22,7 +23,7 @@ import type {McpFixViewParams, McpServerToFix} from "./mcpFixView"
 type Check = "none" | "running" | "failed" | "passed"
 
 const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"]}) => {
-    const t = useT(mcpViewsCatalog)
+    const t = useT(mcpViewsCatalog, needsSetupCatalog)
     const projectId = useAtomValue(projectIdAtom)
     const endpoints = useAtomValue(mcpEndpointsQueryAtom)
     const refresh = useSetAtom(refreshMcpEndpointsAtom)
@@ -56,15 +57,15 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
           ? {
                 reason: t("entityUi.mcpViews.fixNotSetUp"),
                 action: {
-                    label: t("entityUi.mcpViews.fixSetUp"),
+                    label: t("entityUi.needsSetup.actionSetUp"),
                     run: () => void push?.(mcpConnectView, {onConnected}, {kind: "project"}),
                 },
             }
           : signedOut
             ? {
-                  reason: t("entityUi.mcpViews.fixSignInExpired"),
+                  reason: t("entityUi.needsSetup.reasonSignInExpired"),
                   action: {
-                      label: t("entityUi.mcpViews.fixReconnect"),
+                      label: t("entityUi.needsSetup.actionReconnect"),
                       run: () =>
                           void push?.(
                               mcpConnectView,

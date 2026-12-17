@@ -1,9 +1,6 @@
 {
     "agentReply": "エージェントの返信",
-    "attachment": "添付ファイル",
-    "noResponse": "応答なし：エージェントは回答せずにターンを終了しました。",
     "somethingWentWrong": "問題が発生しました。",
-    "stopped": "停止しました",
     "entityOpenAgent": "エージェントを開く",
     "entityOpenSkill": "スキルを開く",
     "entityOpenAutomation": "オートメーションを開く",

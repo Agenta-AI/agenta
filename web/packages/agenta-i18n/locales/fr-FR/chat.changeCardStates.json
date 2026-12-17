@@ -15,7 +15,6 @@
     "reasonFailed": "La modification n’a pas pu être enregistrée.",
     "reasonInvalidConfiguration": "La nouvelle configuration ne peut pas s’exécuter.",
     "reasonNoChange": "L’agent a déjà ces valeurs.",
-    "tryAgain": "Réessayer",
     "valueFromTo": "{{old}} vers {{new}}",
     "createdSchedule": "Planification {{name}} créée",
     "createdTrigger": "Déclencheur {{name}} créé",

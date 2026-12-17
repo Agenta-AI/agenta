@@ -12,7 +12,6 @@
     "reasonFailed": "Die Änderung konnte nicht gespeichert werden.",
     "reasonInvalidConfiguration": "Die neue Konfiguration kann nicht laufen.",
     "reasonNoChange": "Der Agent hat diese Werte bereits.",
-    "tryAgain": "Erneut versuchen",
     "valueFromTo": "{{old}} zu {{new}}",
     "createdSchedule": "Zeitplan {{name}} erstellt",
     "createdTrigger": "Auslöser {{name}} erstellt",
