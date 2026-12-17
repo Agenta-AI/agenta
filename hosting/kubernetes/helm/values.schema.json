@@ -456,6 +456,11 @@
           "type": "string",
           "description": "Name of a pre-created Secret to use instead of the chart-managed one. If using bundled PostgreSQL, also set global.postgresql.auth.existingSecret to the same name."
         },
+        "validateExistingSecret": {
+          "type": "boolean",
+          "default": true,
+          "description": "Read secrets.existingSecret from the cluster during helm install and helm upgrade, and stop when it has no valid SUPERTOKENS_API_KEY. Set to false when the identity that runs helm cannot read Secrets. The SuperTokens core then finds a missing key when its pod starts."
+        },
         "oauth": {
           "type": "object",
           "additionalProperties": {
