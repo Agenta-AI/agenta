@@ -19,6 +19,7 @@ from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
 from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.middlewares.access_log import client_text
+from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -781,8 +782,23 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+def _path_is_ambiguous(request: Request) -> bool:
+    path = request.scope.get("path") or ""
+    if "\\" in path or any(segment in (".", "..") for segment in path.split("/")):
+        return True
+    return AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b"") is not None
+
+
 async def _check_authentication_token(request: Request):
     try:
+        if _path_is_ambiguous(request):
+            log.warning(
+                "[auth] ambiguous path refused",
+                path=client_text(request.url.path, 256),
+                method=request.method,
+            )
+            raise HTTPException(status_code=400, detail="This address is not valid.")
+
         if request.url.path.startswith(_PUBLIC_ENDPOINTS):
             return
 

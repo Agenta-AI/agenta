@@ -1046,6 +1046,18 @@ class PlatformAdminAccountsService:
         target = dto.target
         user_ids: List[UUID] = []
 
+        # A preview names users by id only and resolves no e-mail selector.
+        if dry_run and target.user_emails:
+            log.warning(
+                "[admin] account delete preview refused",
+                reason="email_selectors",
+                email_selectors=len(target.user_emails),
+            )
+            raise AdminValidationError(
+                "A dry run takes user ids, not e-mail addresses.",
+                details={"path": "target.user_emails"},
+            )
+
         # Resolve user IDs from user_ids or user_emails
         for uid in target.user_ids or []:
             try:
