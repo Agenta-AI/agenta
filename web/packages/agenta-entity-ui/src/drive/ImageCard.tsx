@@ -63,7 +63,7 @@ export const ImageCard = ({
                 disabled={!onExpand}
                 aria-label={t("entityUi.drivePreview.expandName", {name})}
                 onClick={onExpand}
-                className="focus-ring-inset relative block aspect-[8/5] max-h-[360px] w-full cursor-zoom-in border-0 bg-muted p-0 disabled:cursor-default"
+                className="focus-ring-inset relative block aspect-[8/5] max-h-90 w-full cursor-zoom-in border-0 bg-muted p-0 disabled:cursor-default"
             >
                 {src && shown === src ? null : (
                     <SkeletonBlock active className="absolute inset-0 rounded-none" />

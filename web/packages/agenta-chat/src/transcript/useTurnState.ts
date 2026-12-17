@@ -1,4 +1,4 @@
-import {useMemo} from "react"
+import {useMemo, useRef} from "react"
 
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
 import {useAtomValue} from "jotai"
@@ -6,6 +6,7 @@ import {useAtomValue} from "jotai"
 import {getMessageTraceId, isMessageRunErrorTransport} from "../assets"
 import {useHeldFor} from "../hooks/useHeldFor"
 import {
+    type RenderItem,
     currentStep,
     isRunOpen,
     readableTraceError,
@@ -37,11 +38,34 @@ export interface TurnState {
     activity: ActivitySplit
     signal: TurnSignal
     /** The run works, waits or stops; false once it is over. */
+    /** The reader saw it run, so what it brings at its end arrives with a motion. */
+    watched: boolean
     open: boolean
     failure: Pick<RunFailureInput, "text" | "code" | "transport"> | null
     /** The run ended with no word and no failure. */
     silent: boolean
     stopped: boolean
+}
+
+/** Something to read, or a request that still waits for the reader. Steps alone are no reply. */
+const isReply = (item: RenderItem): boolean => {
+    switch (item.kind) {
+        case "files":
+        case "mcpNotice":
+            return true
+        case "part":
+            return item.part.type === "text"
+                ? Boolean(item.part.text.trim())
+                : item.part.type === "source-url"
+        case "tools":
+            return item.parts.some((part) => part.state === "approval-requested")
+        case "clientTool":
+            return !item.part.state.startsWith("output-")
+        default: {
+            const unreachable: never = item
+            return unreachable
+        }
+    }
 }
 
 /**
@@ -64,8 +88,18 @@ export const useTurnState = ({
     const open = isRunOpen(run)
     const stage = useTurnStage(open ? sessionId : "")
 
+    const watchedRef = useRef(open)
+    if (open) watchedRef.current = true
+    const watched = watchedRef.current
+
     // A model call that died with no answer leaves its failure on the trace only.
-    const answerless = Boolean(turn && !open && turn.status.noResponse && !turn.status.showError)
+    const answerless = Boolean(
+        turn &&
+        !open &&
+        !turn.status.stopped &&
+        !turn.status.showError &&
+        !turn.items.some(isReply),
+    )
     const traceId = turn ? getMessageTraceId(turn.message) : undefined
     const asked = answerless && readTrace && traceId ? traceId : ""
     const trace = useAtomValue(traceDataSummaryAtomFamily(asked))
@@ -105,9 +139,9 @@ export const useTurnState = ({
                     {run, stage, steps, hasText, writing, outcome},
                     heldTooLong || writing ? null : lastAgentStep(steps),
                 ),
-                {hasSteps: steps.length > 0, hasText},
+                {hasSteps: steps.length > 0, hasText, watched},
             ),
-        [run, stage, steps, hasText, writing, outcome, heldTooLong],
+        [run, stage, steps, hasText, writing, outcome, heldTooLong, watched],
     )
 
     const failureText = failed ? (turn?.status.errorText ?? traceError ?? "") : null
@@ -121,6 +155,7 @@ export const useTurnState = ({
         activity,
         signal,
         open,
+        watched,
         failure,
         silent: outcome === "no_reply" && !(asked && trace.isPending),
         stopped: outcome === "stopped",

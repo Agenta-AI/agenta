@@ -110,6 +110,7 @@ export const ResultPill = ({
                 aria-label={label}
                 align="start"
                 sideOffset={4}
+                collisionPadding={12}
                 className="w-[304px] max-w-(--radix-popover-content-available-width) overflow-hidden rounded-lg p-0"
                 onPointerEnter={hoverIn}
                 onPointerLeave={hoverOut}

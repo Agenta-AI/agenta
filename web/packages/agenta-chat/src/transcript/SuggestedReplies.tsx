@@ -7,16 +7,18 @@ import {Button, cn, MENU_ITEM, MenuGlide} from "@agenta/ui/ui"
 import {ArrowBendDownRight, X} from "@phosphor-icons/react"
 import {AnimatePresence, motion, MotionConfig} from "motion/react"
 
-import {SESSION_EXIT_FADE, SESSION_SPRING} from "../assets/motion"
 import {findSuggestedReplies, type RenderItem} from "../model"
 
 import {useTranscriptFeatures} from "./features"
 import {useTranscriptHost} from "./host"
 
-const REVEAL = {
-    initial: {opacity: 0, y: 4},
-    animate: {opacity: 1, y: 0},
-    exit: {opacity: 0, y: 4, transition: SESSION_EXIT_FADE},
+// Its height and the 8px gap over it close, so the meta line slides up.
+const LEAVE = {
+    opacity: 0,
+    height: 0,
+    marginTop: -8,
+    overflow: "hidden",
+    transition: {duration: 0.2, ease: [0.2, 0.8, 0.2, 1] as const},
 }
 
 /** The replies the agent offers under its last answer: a tap sends one, ✕ takes them away. */
@@ -35,19 +37,16 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
         setClosedCallId(callId)
     }
     return (
-        <MotionConfig reducedMotion="user" transition={SESSION_SPRING}>
+        <MotionConfig reducedMotion="user">
             <AnimatePresence initial={false}>
                 {open ? (
                     <motion.div
                         key={offer.toolCallId}
                         role="group"
                         aria-label={t("chat.suggestedReplies.label")}
-                        initial="initial"
-                        animate="animate"
-                        exit="exit"
-                        variants={REVEAL}
+                        exit={LEAVE}
                         // The fill hangs outside the answer's line by the row's padding (ALIGN-01).
-                        className="relative -mx-2 flex flex-col pr-8"
+                        className="ag-turn-end relative -mx-2 flex flex-col pr-8"
                     >
                         <MenuGlide rest={false} />
                         {offer.replies.map((reply, at) => (

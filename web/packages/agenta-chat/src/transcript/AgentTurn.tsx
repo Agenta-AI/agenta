@@ -27,6 +27,7 @@ import {messageFiles} from "./messageFiles"
 import {RunLine} from "./RunLine"
 import {SuggestedReplies} from "./SuggestedReplies"
 import {Timeline} from "./timeline"
+import {TurnEnd} from "./TurnEnd"
 import {TurnFrame} from "./TurnFrame"
 import {TurnSlot} from "./TurnSlot"
 import {TurnTexts} from "./TurnTexts"
@@ -55,7 +56,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const host = useTranscriptHost()
     const {sessionId, onClientToolOutput, onRewind, onViewTrace} = host
     const {RunFailure, AgentChanges, Files = AttachmentChips} = host.parts
-    const {activity, signal, open, failure, silent, stopped} = useTurnState({
+    const {activity, signal, open, failure, silent, stopped, watched} = useTurnState({
         turn,
         run,
         sessionId,
@@ -123,9 +124,6 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     )
     const answer = messages.map((message) => message.part.text).join("\n")
 
-    // An answer present at mount is history; a later one arrived while the reader watched.
-    const answerKey = turn && messages.length && !open ? turn.message.id : null
-    const mountedWith = useRef(answerKey).current
     const turnId = turn ? getAnswerTurnId(turn) : null
 
     const regionId = useId()
@@ -135,13 +133,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const fromHeader = line !== null && line.mark.kind !== "none"
 
     return (
-        <TurnFrame
-            from="agent"
-            last={last}
-            arrives={arrives}
-            live={last}
-            arrivedAnswer={last && answerKey !== mountedWith ? answerKey : null}
-        >
+        <TurnFrame from="agent" arrives={arrives} live={last} watched={watched}>
             {line ? (
                 <div className="-mb-0.5 min-w-0">
                     <RunLine
@@ -168,7 +160,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     />
                     {hasTimeline ? (
                         <div id={regionId}>
-                            <HeightCollapse open={showTimeline}>
+                            <HeightCollapse open={showTimeline} dock>
                                 <div className="pb-2.5 pt-3">
                                     <Timeline
                                         steps={steps}
@@ -194,20 +186,22 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                             quotable={features.quoteReply && !open}
                         />
                     ) : null}
-                    {notices.length ? <McpNoticeCard notices={notices} /> : null}
+                    <TurnEnd>{notices.length ? <McpNoticeCard notices={notices} /> : null}</TurnEnd>
                     {features.changeCards ? (
-                        <>
+                        <TurnEnd>
                             <ChangedFiles messageId={runId} changes={changes} answers={answers} />
                             <AgentChanges parts={parts} finished={!open} latest={last} />
-                        </>
+                        </TurnEnd>
                     ) : null}
                     {features.childSessions ? <ChildSessionList parts={parts} /> : null}
-                    {failed ? <RunFailure failure={failed} /> : null}
-                    {silent ? (
-                        <p className="m-0 text-body text-muted-foreground">
-                            {t("chat.transcript.noReply")}
-                        </p>
-                    ) : null}
+                    <TurnEnd>
+                        {failed ? <RunFailure failure={failed} /> : null}
+                        {silent ? (
+                            <p className="m-0 text-body text-muted-foreground">
+                                {t("chat.transcript.noReply")}
+                            </p>
+                        ) : null}
+                    </TurnEnd>
                     {last && !open && !failed ? <SuggestedReplies items={turn.items} /> : null}
                 </ResultMentionsProvider>
             ) : null}
@@ -224,7 +218,10 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     // Rewinding the last turn runs the current one again: nothing to go back to.
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
                     onViewTrace: traceId && onViewTrace ? () => onViewTrace(traceId) : undefined,
-                    feedback: turnId ? {sessionId, turnId} : null,
+                    feedback:
+                        turnId && !(stopped && !messages.length && !steps.length)
+                            ? {sessionId, turnId}
+                            : null,
                     always: last || inspecting,
                 }}
             />

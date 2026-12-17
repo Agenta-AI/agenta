@@ -226,9 +226,17 @@ const beforeRun = (live: LiveSignal, floating: FloatingSignal): TurnSignal => ({
     floating,
 })
 
+/** What the turn holds, beside its phase. */
+export interface TurnShape {
+    hasSteps: boolean
+    hasText: boolean
+    /** The reader saw it run: its line stays, so the answer under it does not move. */
+    watched: boolean
+}
+
 const settledLine = (
     outcome: TurnOutcome,
-    {hasSteps, hasText}: {hasSteps: boolean; hasText: boolean},
+    {hasSteps, hasText, watched}: TurnShape,
 ): LineSignal | null => {
     const base = {mark: NO_MARK, clock: false, toggles: hasSteps}
     switch (outcome) {
@@ -243,7 +251,7 @@ const settledLine = (
         case "no_reply":
             return {...base, words: {kind: "worked"}, result: null}
         case "done":
-            return hasSteps ? {...base, words: {kind: "worked"}, result: null} : null
+            return hasSteps || watched ? {...base, words: {kind: "worked"}, result: null} : null
         default: {
             const unreachable: never = outcome
             return unreachable
@@ -254,7 +262,7 @@ const settledLine = (
 /** The only place that decides what a turn says, and where. */
 export const turnSignal = (
     phase: TurnPhase,
-    {hasSteps, hasText}: {hasSteps: boolean; hasText: boolean},
+    {hasSteps, hasText, watched}: TurnShape,
 ): TurnSignal => {
     switch (phase.kind) {
         case "held":
@@ -312,7 +320,7 @@ export const turnSignal = (
         case "settled": {
             const live: LiveSignal = {mark: SPINNER, words: {kind: "reconnecting"}, clock: false}
             return {
-                line: settledLine(phase.outcome, {hasSteps, hasText}),
+                line: settledLine(phase.outcome, {hasSteps, hasText, watched}),
                 slot: phase.reconnecting ? {kind: "live", live} : META,
                 floating: phase.outcome === "failed" ? {kind: "failed"} : {kind: "arrow"},
             }

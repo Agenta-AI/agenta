@@ -3,7 +3,7 @@ import {useId, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
-import {cn, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
+import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {ArrowClockwise, PencilSimple, WarningCircle} from "@phosphor-icons/react"
 
 import type {TurnFailure} from "../model/turnSignal"
@@ -13,31 +13,28 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
     const t = useT(chatTranscriptCatalog)
     const reasonId = useId()
     const [open, setOpen] = useState(false)
-    const actions = (
-        <span
-            className={cn(
-                "ag-slot-reveal flex items-center gap-2",
-                align === "end" ? "order-first" : "",
-            )}
-        >
-            {failure.onEdit ? (
-                <ChatActionIconButton
-                    label={t("chat.transcript.editMessage")}
-                    icon={<PencilSimple size={14} />}
-                    onClick={failure.onEdit}
-                />
-            ) : null}
-            {failure.onRetry ? (
-                <ChatActionIconButton
-                    label={t("chat.transcript.tryAgain")}
-                    icon={<ArrowClockwise size={14} />}
-                    onClick={failure.onRetry}
-                />
-            ) : null}
-        </span>
-    )
+    const actions =
+        failure.onEdit || failure.onRetry ? (
+            <span className="ag-slot-reveal flex items-center gap-2">
+                {failure.onEdit ? (
+                    <ChatActionIconButton
+                        label={t("chat.transcript.editMessage")}
+                        icon={<PencilSimple size={14} />}
+                        onClick={failure.onEdit}
+                    />
+                ) : null}
+                {failure.onRetry ? (
+                    <ChatActionIconButton
+                        label={t("chat.transcript.tryAgain")}
+                        icon={<ArrowClockwise size={14} />}
+                        onClick={failure.onRetry}
+                    />
+                ) : null}
+            </span>
+        ) : null
     return (
         <div className="group/slot flex h-6 items-center gap-2">
+            {align === "end" ? actions : null}
             <TooltipProvider>
                 <Tooltip open={open} onOpenChange={setOpen}>
                     <TooltipTrigger asChild>
@@ -61,12 +58,7 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
                             </span>
                         </button>
                     </TooltipTrigger>
-                    <TooltipContent
-                        side="bottom"
-                        align={align}
-                        sideOffset={4}
-                        className="max-w-[272px]"
-                    >
+                    <TooltipContent side="bottom" align={align} sideOffset={4} className="max-w-68">
                         {failure.reason}
                     </TooltipContent>
                 </Tooltip>
@@ -74,7 +66,7 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
             <span id={reasonId} className="sr-only">
                 {failure.reason}
             </span>
-            {failure.onEdit || failure.onRetry ? actions : null}
+            {align === "start" ? actions : null}
         </div>
     )
 }

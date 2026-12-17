@@ -3,6 +3,7 @@ import {useId} from "react"
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {AnimatePresence, motion, useReducedMotion} from "motion/react"
 
 import {formatElapsed} from "../hooks/useTurnClock"
 import type {LineSignal} from "../model/turnSignal"
@@ -12,6 +13,14 @@ import {SignalMark} from "./SignalMark"
 import {SwapWords} from "./SwapWords"
 import {useRunClock, type RunClockInput} from "./useRunClock"
 import {useSignalText} from "./useSignalText"
+
+// The mark gives back its 20px and the 8px gap, on `duration-fast` and `ease-in-out`.
+const LEAVE = {
+    opacity: 0,
+    width: 0,
+    marginRight: -8,
+    transition: {duration: 0.12, ease: [0.4, 0, 0.2, 1] as const},
+}
 
 const RESULT_KEYS = {
     stopped: "chat.transcript.stopped",
@@ -37,6 +46,7 @@ export const RunLine = ({
     controls: string
 }) => {
     const t = useT(chatTranscriptCatalog, chatActivityCatalog)
+    const reduced = useReducedMotion()
     const wordsId = useId()
     const elapsed = useRunClock(clock)
     const {text, format} = useSignalText(signal.words)
@@ -47,7 +57,13 @@ export const RunLine = ({
             : text
     const row = (
         <>
-            <SignalMark mark={signal.mark} format={format} />
+            <AnimatePresence initial={false}>
+                {signal.mark.kind === "none" ? null : (
+                    <motion.span className="flex shrink-0" exit={reduced ? undefined : LEAVE}>
+                        <SignalMark mark={signal.mark} format={format} />
+                    </motion.span>
+                )}
+            </AnimatePresence>
             <span id={wordsId} aria-live="polite" className="flex min-w-0">
                 <SwapWords text={words} />
             </span>

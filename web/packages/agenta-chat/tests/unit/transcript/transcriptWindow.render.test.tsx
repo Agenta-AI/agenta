@@ -9,6 +9,10 @@ import {useTranscriptAutoScroll} from "../../../src/transcript/scroll/useTranscr
 import {useTranscriptWindow} from "../../../src/transcript/scroll/useTranscriptWindow"
 
 const ROW_PX = 100
+/** What a card the reader opened adds. */
+let extra = 0
+/** Runs the auto-scroll's own observer, the last one made. */
+let resize = () => {}
 const VIEWPORT_PX = 700
 
 // A new session per test: the window is kept per session id.
@@ -47,10 +51,14 @@ describe("transcript window with auto-scroll", () => {
 
     beforeEach(() => {
         sessionId = crypto.randomUUID()
+        extra = 0
         ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
         vi.stubGlobal(
             "ResizeObserver",
             class {
+                constructor(onResize: () => void) {
+                    resize = onResize
+                }
                 observe = vi.fn()
                 disconnect = vi.fn()
             },
@@ -63,7 +71,7 @@ describe("transcript window with auto-scroll", () => {
         vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
             this: HTMLElement,
         ) {
-            return this.querySelectorAll("[data-row]").length * ROW_PX
+            return this.querySelectorAll("[data-row]").length * ROW_PX + extra
         })
         vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(VIEWPORT_PX)
         HTMLElement.prototype.scrollTo = function (this: HTMLElement, options) {
@@ -96,7 +104,7 @@ describe("transcript window with auto-scroll", () => {
 
     it("does not add turns inside the follow band", () => {
         render(40)
-        scrollTo(450)
+        scrollTo(480)
         expect(rows()).toHaveLength(12)
     })
 
@@ -145,5 +153,30 @@ describe("transcript window with auto-scroll", () => {
         expect(scroller().scrollTop).toBe(500)
         act(() => void scroller().dispatchEvent(new Event("scrollend")))
         expect(scroller().scrollTop).toBe(600)
+    })
+
+    it("leaves the reader who moved up a little where they are", () => {
+        render(10)
+        scrollTo(230)
+        render(11)
+        expect(scroller().scrollTop).toBe(230)
+    })
+
+    it("does not read a layout that grows as the reader leaving", () => {
+        render(10)
+        extra = 120
+        act(() => void scroller().dispatchEvent(new Event("scroll")))
+        act(() => resize())
+        expect(scroller().scrollTop).toBe(420)
+    })
+
+    it("keeps a row in place when a press opens it, and follows again with new words", () => {
+        render(10)
+        act(() => void scroller().dispatchEvent(new MouseEvent("click")))
+        extra = 20
+        act(() => resize())
+        expect(scroller().scrollTop).toBe(300)
+        render(11)
+        expect(scroller().scrollTop).toBe(420)
     })
 })

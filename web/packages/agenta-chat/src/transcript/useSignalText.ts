@@ -10,7 +10,7 @@ import {useAgentDisplayName} from "../hooks/useAgentDisplayName"
 import {useStageWord} from "../hooks/useStageWord"
 import {partToolName, type ActivityStep} from "../model"
 import type {SignalWords, TurnWait} from "../model/turnSignal"
-import {resolveToolDisplay, type ResolvedToolDisplay} from "../skin"
+import {activityPhrase, resolveToolDisplay, type ResolvedToolDisplay} from "../skin"
 import type {ActivityIcon} from "../skin/types"
 
 /** The English words `stageWords` hands out, by the catalog key that says them in any language. */
@@ -115,7 +115,10 @@ export const useSignalText = (words: SignalWords, since: number | null = null): 
         if (step.kind === "thought")
             return {text: tActivity("chat.activity.thinking"), format: "thinking"}
         const display = displayOf(step.part, {app, agent})
-        return {text: display.activity.running, format: ICON_FORMAT[display.icon] ?? "tool"}
+        return {
+            text: activityPhrase(display, "running"),
+            format: ICON_FORMAT[display.icon] ?? "tool",
+        }
     }
 
     switch (words.kind) {
