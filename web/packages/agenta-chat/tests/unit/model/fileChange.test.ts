@@ -49,6 +49,19 @@ describe("fileChanges", () => {
         expect(fileChanges([part])[0].diff.kind).toBe(kind)
     })
 
+    it("a renamed file is one file, with what the run did under its old name", () => {
+        const rename = call("rename_file", {old_path: "a.md", new_path: "b.md"})
+        const edit = (file_path: string) =>
+            call("Edit", {file_path, old_string: "a", new_string: "b"})
+        expect(
+            fileChanges([call("Write", {file_path: "a.md", content: "one"}), rename]),
+        ).toMatchObject([{path: "b.md", op: "write", added: 1}])
+        const changes = fileChanges([edit("a.md"), rename, edit("b.md")])
+        expect(changes).toMatchObject([
+            {path: "b.md", from: "a.md", op: "rename", added: 2, removed: 2},
+        ])
+    })
+
     it("ignores a call that did not finish", () => {
         expect(fileChanges([call("write", {path: "a", content: "x"}, "output-error")])).toEqual([])
     })

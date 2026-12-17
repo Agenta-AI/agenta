@@ -138,7 +138,11 @@ const readChange = (
 }
 
 const mergeDiffs = (first: FileChange, next: FileChange): FileChange => {
-    if (next.op === "delete" || next.op === "rename") return {...next, from: next.from}
+    if (next.op === "delete") return next
+    if (next.op === "rename")
+        return first.op === "write"
+            ? {...first, path: next.path}
+            : {...first, path: next.path, op: "rename", from: first.from ?? next.from}
     const diff: FileDiff =
         first.diff.kind === "lines" && next.diff.kind === "lines"
             ? next.op === "write"
@@ -148,8 +152,9 @@ const mergeDiffs = (first: FileChange, next: FileChange): FileChange => {
     const replaced = next.op === "write"
     return {
         path: next.path,
-        // A file created in this turn stays new, whatever was edited after.
-        op: first.op === "write" ? "write" : next.op,
+        // A file created or renamed in this turn stays so, whatever was edited after.
+        op: first.op === "write" || first.op === "rename" ? first.op : next.op,
+        from: first.from,
         added: (replaced ? 0 : first.added) + next.added,
         removed: (replaced ? 0 : first.removed) + next.removed,
         diff,
@@ -185,7 +190,10 @@ export const fileChanges = (parts: readonly unknown[]): FileChange[] => {
         if (!isSettledTool(part)) continue
         const change = fileChangeOf(part)
         if (!change) continue
-        const seen = byPath.get(change.path)
+        // A renamed file is the same file: it takes over what the run did under the old name.
+        const was = change.from ?? change.path
+        const seen = byPath.get(was)
+        byPath.delete(was)
         byPath.set(change.path, seen ? mergeDiffs(seen, change) : change)
     }
     return [...byPath.values()]

@@ -23,6 +23,9 @@ export interface TurnFailure {
     onRetry?: () => void
 }
 
+export type SendFailure = TurnFailure & {what: "send"}
+export type StopFailure = TurnFailure & {what: "stop"}
+
 /** What the conversation knows about its last run. The host derives one value; no flags beside it. */
 export type ConversationRun =
     | {kind: "idle"}
@@ -33,7 +36,7 @@ export type ConversationRun =
     | {kind: "running"; elsewhere: boolean}
     | {kind: "waiting"}
     | {kind: "stopping"}
-    | {kind: "stop_failed"; failure: TurnFailure}
+    | {kind: "stop_failed"; failure: StopFailure}
     /** The live updates dropped; `running` says whether a run was going. */
     | {kind: "reconnecting"; running: boolean}
 
@@ -51,7 +54,7 @@ export type TurnPhase =
     | {kind: "running"; step: ActivityStep | null; writing: boolean; elsewhere: boolean}
     | {kind: "waiting"; wait: TurnWait}
     | {kind: "stopping"; started: boolean}
-    | {kind: "stop_failed"; step: ActivityStep | null; failure: TurnFailure}
+    | {kind: "stop_failed"; step: ActivityStep | null; failure: StopFailure}
     | {kind: "reconnecting"}
     | {kind: "settled"; outcome: TurnOutcome; reconnecting: boolean}
 

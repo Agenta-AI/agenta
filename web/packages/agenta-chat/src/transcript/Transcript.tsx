@@ -1,4 +1,4 @@
-import {memo, useEffect, useMemo, useRef, type RefObject} from "react"
+import {memo, useEffect, useMemo, useRef, type ReactNode, type RefObject} from "react"
 
 import {ChatFileCardsContext} from "@agenta/entity-ui/drive"
 
@@ -28,6 +28,8 @@ export interface TranscriptProps {
     /** What the conversation's last run does. */
     run: ConversationRun
     host: TranscriptHost
+    /** Stands above the conversation's first turn, once that turn is rendered. */
+    opening?: ReactNode
     /** Messages that are not in the turns: held, on their way, or not sent. */
     outgoing?: readonly OutgoingMessage[]
     /** The element the turns scroll in; scrolling it up renders older turns. */
@@ -35,7 +37,14 @@ export interface TranscriptProps {
 }
 
 /** The one transcript: every host draws its turns here. */
-export const Transcript = ({turns, run, host, outgoing = NONE, scrollerRef}: TranscriptProps) => {
+export const Transcript = ({
+    turns,
+    run,
+    host,
+    opening,
+    outgoing = NONE,
+    scrollerRef,
+}: TranscriptProps) => {
     const features = useTranscriptFeatures()
     const start = useTranscriptWindow(turns.length, scrollerRef, host.sessionId)
     // Opening a chat moves nothing: only a turn that joins one already on screen arrives.
@@ -57,7 +66,8 @@ export const Transcript = ({turns, run, host, outgoing = NONE, scrollerRef}: Tra
     const lastTurn = turns.at(-1)
     // The run has no part yet: its turn is drawn empty and fills in under the same key.
     const unborn = isRunOpen(run) && (!lastTurn || lastTurn.isUser || leaving.length > 0)
-    const nextRunId = runIdFor(turns, turns.length)
+    // A message that still leaves has no run: the last turn's run is not its own.
+    const nextRunId = leaving.length ? undefined : runIdFor(turns, turns.length)
     // One list: React keeps a run's turn only while it stays in the same one.
     const rows = turns.slice(start).map((turn, offset) => {
         const at = start + offset
@@ -92,7 +102,7 @@ export const Transcript = ({turns, run, host, outgoing = NONE, scrollerRef}: Tra
                 turn={null}
                 run={run}
                 runId={nextRunId ?? `pending:${host.sessionId}`}
-                runStartedAt={runStartedAtFor(turns, turns.length)}
+                runStartedAt={nextRunId ? runStartedAtFor(turns, turns.length) : undefined}
                 last
                 arrives={arrives(turns.length)}
             />,
@@ -101,7 +111,10 @@ export const Transcript = ({turns, run, host, outgoing = NONE, scrollerRef}: Tra
     return (
         <TranscriptHostContext.Provider value={host}>
             <ChatFileCardsContext.Provider value={cards}>
-                <div className="@container flex min-w-0 flex-col">{rows}</div>
+                <div className="@container flex min-w-0 flex-col">
+                    {start === 0 && turns.length ? opening : null}
+                    {rows}
+                </div>
             </ChatFileCardsContext.Provider>
         </TranscriptHostContext.Provider>
     )

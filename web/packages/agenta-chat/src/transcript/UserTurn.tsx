@@ -6,7 +6,7 @@ import {useAtomValue} from "jotai"
 import {getMessageChildUpdate} from "../assets"
 import {CollapsibleMessageBody} from "../components/CollapsibleMessageBody"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
-import type {SlotSignal, TurnFailure, TurnViewModel} from "../model"
+import type {SendFailure, SlotSignal, TurnViewModel} from "../model"
 import {messageBodyKey} from "../state"
 
 import {AttachmentChips, type MessageFile} from "./AttachmentChips"
@@ -71,7 +71,7 @@ export interface OutgoingMessage {
     id: string
     text: string
     files: readonly MessageFile[]
-    failure: TurnFailure | null
+    failure: SendFailure | null
 }
 
 export const OutgoingTurn = ({message, arrives}: {message: OutgoingMessage; arrives: boolean}) => (

@@ -53,6 +53,7 @@ const tool = (name: string, state: string, more: object = {}): Part =>
         ...more,
     }) as unknown as Part
 const read = tool("Read", "output-available")
+const WRITTEN = {input: {file_path: "notes.md", content: "One"}}
 const reading = tool("Read", "input-available")
 const user = (words: string, id = "u1", metadata: object = {}): UIMessage => ({
     id,
@@ -134,7 +135,7 @@ const Chat = ({
                     <FloatingRunBar
                         turns={turns}
                         run={run}
-                        sessionId="s1"
+                        host={traces ? {...HOST, traces} : HOST}
                         show={bar}
                         onJump={vi.fn()}
                     />
@@ -315,7 +316,10 @@ describe("the timeline", () => {
         show({messages: [user(ASK), agent([text(thought), read, text(ANSWER)])]})
         expect(answers.mock.calls.flat()).not.toContain(thought)
         expect(screen.getByText(ANSWER)).toBeTruthy()
-        expect(document.querySelector("ol")?.textContent).toContain(thought)
+        fireEvent.click(line()!)
+        const steps = [...document.querySelectorAll("ol > li")]
+        expect(steps[0].textContent).toContain(thought)
+        expect(steps.map((step) => step.querySelectorAll(".ag-tl-dot").length)).toEqual([1, 1])
     })
 
     it("err-stopped-partial keeps the thoughts of a run that was cut short", () => {
@@ -474,6 +478,15 @@ describe("feature switches remove the feature", () => {
         expect(document.querySelector("[data-quotable]")).toBeNull()
     })
 
+    it("changeCards: no card, and no count of files on the run line", () => {
+        const wrote = [user(ASK), agent([tool("Write", "output-available", WRITTEN), text(ANSWER)])]
+        const {rerender} = show({messages: wrote})
+        expect(line()?.textContent).toContain("1 file")
+        rerender(<Chat messages={wrote} features={{changeCards: false}} />)
+        expect(line()?.textContent).not.toContain("1 file")
+        expect(screen.queryByText("New file")).toBeNull()
+    })
+
     it("floatingBar: no bar", () => {
         show({messages: chat, features: {floatingBar: false}, bar: true})
         expect(screen.getByTestId("bar").childElementCount).toBe(0)
@@ -482,7 +495,8 @@ describe("feature switches remove the feature", () => {
 
 describe("streaming and history", () => {
     it("a new token draws no finished turn again", () => {
-        const history = [user(ASK), agent([read, text(ANSWER)])]
+        // The run's last message opened after its tool result: two messages, one turn.
+        const history = [user(ASK), agent([read]), agent([text(ANSWER)], {}, "a1b")]
         const next = (words: string) => [
             ...history,
             user("More", "u2"),
@@ -493,7 +507,7 @@ describe("streaming and history", () => {
         answers.mockClear()
         rerender(
             <Chat
-                messages={[...first.slice(0, 3), agent([text("One two", true)], {}, "a2")]}
+                messages={[...first.slice(0, -1), agent([text("One two", true)], {}, "a2")]}
                 run={RUNNING}
             />,
         )

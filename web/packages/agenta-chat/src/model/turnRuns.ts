@@ -48,8 +48,22 @@ const freshTools = (item: RenderItem, fresh: (id: string) => boolean): RenderIte
         ? {...item, parts: item.parts.filter((part) => fresh(`tool:${part.toolCallId}`))}
         : item
 
+const sameTurns = (a: readonly TurnViewModel[], b: readonly TurnViewModel[]): boolean =>
+    a.length === b.length && a.every((turn, at) => turn === b[at])
+
+// A run whose messages did not change is the same turn, so a new token draws no finished run again.
+const mergedRuns = new WeakMap<TurnViewModel, {run: TurnViewModel[]; turn: TurnViewModel}>()
+
 const mergeRun = (run: TurnViewModel[]): TurnViewModel => {
     if (run.length === 1) return run[0]
+    const known = mergedRuns.get(run[0])
+    if (known && sameTurns(known.run, run)) return known.turn
+    const turn = foldRun(run)
+    mergedRuns.set(run[0], {run, turn})
+    return turn
+}
+
+const foldRun = (run: TurnViewModel[]): TurnViewModel => {
     const first = run[0]
     const last = run[run.length - 1]
     // Each message's items continue the numbering where the previous message's parts end, so a

@@ -136,7 +136,6 @@ import {conversationRun} from "./conversationRun"
 import {dockAccessFor} from "./dockAccess"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {outgoingMessage} from "./outgoingMessage"
-import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
 import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
 import type {SessionReadOnly} from "./sessionReadOnly"
@@ -158,6 +157,9 @@ const ProvidersDrawer = dynamic(
     () => import("./RunErrorProviderDrawer").then((m) => m.RunErrorProviderDrawer),
     {ssr: false},
 )
+
+/** After this, a message that was not sent can be tried again with the model still unknown. */
+const MODEL_KEY_WAIT_LIMIT_MS = 10_000
 
 /** A scroll edge mask without its top fade. */
 const withoutTopFade = (mask: string): string =>
@@ -446,26 +448,19 @@ export const LiveConversation = ({
         builderAgentModelPendingAtomFamily(builderChat ? entityId : ""),
     )
     // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
-    // parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
+    // parked task must NOT go out on that same unknown.
     const modelKeyLoading =
         modelKey.loading || walletPending || modelSetup.loading || builderModelPending
 
-    // The wait for the vault, the wallet and the needs-setup check is bounded (`pendingTaskPolicy`).
-    // This stays 0 while the wait is on and becomes the elapsed time when the deadline fires, which
-    // is the render that releases the task.
-    const modelKeyWaitStartRef = useRef<number | null>(null)
-    const [modelKeyWaitedMs, setModelKeyWaitedMs] = useState(0)
+    // A vault that never answers must not keep a failed message from its Try again.
+    const [modelKeyOverdue, setModelKeyOverdue] = useState(false)
     useEffect(() => {
-        if (!modelKeyLoading) {
-            modelKeyWaitStartRef.current = null
-            setModelKeyWaitedMs(0)
-            return
+        if (!modelKeyLoading) return
+        const timer = setTimeout(() => setModelKeyOverdue(true), MODEL_KEY_WAIT_LIMIT_MS)
+        return () => {
+            clearTimeout(timer)
+            setModelKeyOverdue(false)
         }
-        const startedAt = modelKeyWaitStartRef.current ?? Date.now()
-        modelKeyWaitStartRef.current = startedAt
-        const remaining = Math.max(0, MODEL_KEY_WAIT_LIMIT_MS - (Date.now() - startedAt))
-        const timer = setTimeout(() => setModelKeyWaitedMs(Date.now() - startedAt), remaining)
-        return () => clearTimeout(timer)
     }, [modelKeyLoading])
 
     // Editing borrows the composer: the row's text goes in, the draft it displaces is stashed.
@@ -573,47 +568,28 @@ export const LiveConversation = ({
         },
         [send, beforeSend],
     )
+    // Sent too early, the first message would be refused: it waits for the transcript and the model.
+    const taskHeld = isHydrating || modelKeyLoading || modelBlocked || setupBlocked
+    const {sendInFlight} = conversation
     useEffect(() => {
-        if (!pendingTask || locked) return
-        // A task abandoned on the wait bound still goes out by itself once the checks answer.
-        const waitedOut = pendingTask.delivery === "failed" && Boolean(pendingTask.waitedOut)
-        if (pendingTask.delivery && !waitedOut) return
-        // Once the person sent a message, a late send would land after it: the retry stays theirs.
-        if (waitedOut && (!firstTurn || conversation.sendInFlight)) return
-        const decision = pendingTaskDecision({
-            sessionId,
-            sentFor: null,
-            hydrating: isHydrating,
-            modelKeyLoading,
-            modelKeyWaitedMs,
-            modelBlocked: modelBlocked || setupBlocked,
-            waitedOut,
-        })
-        if (decision === "hold") return
-        if (decision === "abandon") {
-            failPendingTask(sessionId)
-            return
-        }
-        void sendPendingTask({
-            sessionId,
-            retry: waitedOut,
-            send: (task) =>
-                send({text: task.text, executionText: task.executionText, parts: task.parts}),
-        })
+        if (!pendingTask || pendingTask.delivery || locked) return
+        if (!taskHeld)
+            void sendPendingTask({
+                sessionId,
+                send: (task) =>
+                    send({text: task.text, executionText: task.executionText, parts: task.parts}),
+            })
+        // The person sent a message first: this one would land after it.
+        else if (sendInFlight) failPendingTask(sessionId)
     }, [
         pendingTask,
-        isHydrating,
-        modelKeyLoading,
-        modelKeyWaitedMs,
-        modelBlocked,
-        setupBlocked,
+        taskHeld,
+        sendInFlight,
         send,
         sessionId,
         sendPendingTask,
         failPendingTask,
         locked,
-        firstTurn,
-        conversation.sendInFlight,
     ])
 
     const queryClient = useQueryClient()
@@ -826,7 +802,7 @@ export const LiveConversation = ({
 
     const run = conversationRun({
         heldBy:
-            pendingTask && pendingTask.delivery !== "sending"
+            pendingTask && !pendingTask.delivery
                 ? modelBlocked || setupBlocked
                     ? "model_setup"
                     : modelKeyLoading
@@ -876,7 +852,7 @@ export const LiveConversation = ({
         !isHydrating &&
         !modelBlocked &&
         !setupBlocked &&
-        !(modelKeyLoading && modelKeyWaitedMs < MODEL_KEY_WAIT_LIMIT_MS)
+        !(modelKeyLoading && !modelKeyOverdue)
     // Messages with no turn of their own: a Home task that waits, and every message not sent.
     const outgoing = useMemo(() => {
         const canEdit = !locked && !hideComposer
@@ -919,9 +895,8 @@ export const LiveConversation = ({
             id: `outgoing:${sessionId}`,
             text: pendingTask.text,
             parts: pendingTask.parts,
-            // A wait that ran out is not a failure: it goes out once the checks answer.
             failure:
-                pendingTask.delivery === "failed" && !pendingTask.waitedOut
+                pendingTask.delivery === "failed"
                     ? {
                           what: "send",
                           reason: sendFailureReason(null),
@@ -1008,6 +983,7 @@ export const LiveConversation = ({
 
     // Loaded and empty: a chat that still loads its messages is not new yet.
     const empty = conversation.isEmpty && outgoing.length === 0
+    const unread = empty && conversation.historyReadFailed
     const newChat = empty && !conversation.isHydrating && !conversation.historyReadFailed
     // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
     const groupLayout = newChat ? newChatLayout : undefined
@@ -1043,7 +1019,7 @@ export const LiveConversation = ({
                             NoteBox={QuoteReplyBox}
                         />
                     )}
-                    {empty && conversation.historyReadFailed ? (
+                    {unread ? (
                         // The messages may exist, so nothing here may look like a new chat.
                         <div className="m-auto flex flex-col items-center gap-2">
                             <p className="text-muted-foreground m-0 text-center text-meta">
@@ -1067,8 +1043,10 @@ export const LiveConversation = ({
                             {emptyState ?? <AgentIntroCard entityId={entityId} />}
                         </div>
                     ) : null}
-                    {conversation.historyUnavailable && visibleTurns.length ? <HistoryGap /> : null}
                     <Transcript
+                        // Messages that land after a failed load were always there: none arrives.
+                        key={unread ? "unread" : "read"}
+                        opening={conversation.historyUnavailable ? <HistoryGap /> : null}
                         turns={visibleTurns}
                         run={run}
                         host={transcriptHost}
@@ -1266,7 +1244,7 @@ export const LiveConversation = ({
                         <FloatingRunBar
                             turns={visibleTurns}
                             run={run}
-                            sessionId={sessionId}
+                            host={transcriptHost}
                             show={autoScroll.showJump}
                             onJump={autoScroll.jumpToLatest}
                         />

@@ -15,6 +15,8 @@ const engine = vi.hoisted(() => ({
     send: vi.fn(() => Promise.resolve()),
     dropLocalSession: vi.fn(),
     setMarkdown: vi.fn(),
+    sendInFlight: false,
+    checksLoading: false,
 }))
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
 
@@ -48,7 +50,7 @@ vi.mock("@agenta/chat/hooks", () => ({
             hitlPending: false,
             stopped: false,
             status: "ready",
-            sendInFlight: false,
+            sendInFlight: engine.sendInFlight,
             approvals: {
                 approvals: [],
                 settledIds: new Set(),
@@ -78,7 +80,7 @@ vi.mock("@agenta/chat/hooks", () => ({
             retryHistory: vi.fn(),
         }
     },
-    useAgentModelKeyStatus: () => ({gateActive: false, loading: false}),
+    useAgentModelKeyStatus: () => ({gateActive: false, loading: engine.checksLoading}),
     useAgentModelSetup: () => ({blocked: false, loading: false, canFix: false}),
     useElicitationDock: () => ({
         open: false,
@@ -182,11 +184,6 @@ vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    ChatBubble: () => null,
-    ChatJumpToLatest: () => null,
-}))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -268,6 +265,7 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
 
 import {LiveConversation} from "@/features/chat/LiveConversation"
+import {stashPendingTaskAtom} from "@/features/home/pendingTask"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
@@ -279,6 +277,8 @@ beforeEach(() => {
     vi.clearAllMocks()
     const failed = {id: "m1", text: "hello", executionText: "context, hello", reason: "No credits."}
     engine.failedSends = [failed]
+    engine.sendInFlight = false
+    engine.checksLoading = false
     engine.take.mockReturnValue(failed)
     store = createStore()
     host = document.createElement("div")
@@ -345,5 +345,38 @@ describe("a message that was not sent", () => {
         expect(
             host.querySelector('[data-testid="task-retry"]')?.getAttribute("data-disabled"),
         ).toBe("true")
+    })
+})
+
+describe("a message from Home while the model checks load", () => {
+    const task = {agentId: "agent-1", text: "from Home"}
+    const waiting = async () => {
+        engine.failedSends = []
+        engine.checksLoading = true
+        store.set(stashPendingTaskAtom, {sessionId: "session-1", task})
+        await render()
+    }
+
+    it("waits, and goes out by itself when they answer", async () => {
+        await waiting()
+        expect(engine.send).not.toHaveBeenCalled()
+        expect(host.querySelector('[data-testid="not-sent"]')).toBeNull()
+        engine.checksLoading = false
+        await render()
+        expect(engine.send).toHaveBeenCalledTimes(1)
+        expect(engine.send).toHaveBeenCalledWith(expect.objectContaining({text: "from Home"}))
+    })
+
+    it("is the person's to send again once a message of theirs went first", async () => {
+        await waiting()
+        engine.sendInFlight = true
+        await render()
+        engine.sendInFlight = false
+        engine.checksLoading = false
+        await render()
+        expect(engine.send).not.toHaveBeenCalled()
+        expect(host.querySelector('[data-testid="not-sent"]')?.textContent).toContain("from Home")
+        await press("task-retry")
+        expect(engine.send).toHaveBeenCalledWith(expect.objectContaining({text: "from Home"}))
     })
 })
