@@ -36,6 +36,7 @@ One transcript, in `@agenta/chat/transcript`. A host passes data and callbacks; 
 
 ## Notes on the boards
 
+- A message that was not sent has one home: `failedSends` of the conversation. It stays under the last run until the person sends it again or edits it. It never goes back into the composer on its own, and it waits when the person leaves the chat.
 - The Spec says 82 redesigned states, "Good as it is" says 81. The id list of Spec 2 and 3 has 102 ids: it counts variants of one state (for example `msg-attachments-more`) apart.
 - `TestSessionMention` and the child session card are one component here, `ChildSessionRow` (`chg-test`).
 - `chg-one` to `chg-failed` show file diffs. The app had no diff data in a turn: the counts and the lines come from the write and edit calls of the turn.
@@ -56,8 +57,8 @@ Columns: state id → board → component → props → trigger → coverage ids
 | `sm-home-failed` Home task · the check is slow | 1 | UserTurn + TurnSlot | signal `starting`, waits; no red, no retry | pendingTask.waitedOut | T-002 S-039 |
 | `sm-upload` Sending with a file | 1 | UserTurn + AttachmentChips, live line "Sending" | `files` | files.length; align. The composer holds the send until every file is uploaded, so the percent shows on the composer's card and never in the message | T-032 |
 | `sm-upload-failed` A file did not upload | 1 | AttachmentChip | `error` reason | state === "failed" or !file.src | T-035 |
-| `sm-not-sent` Message not sent | 1, Phone, Pane, Dark | SlotError | `kind="send"`, reason, Edit, Try again | isPendingSendFailed(message) | T-025 S-039 |
-| `sm-refused` Send refused | 1 | SlotError | `kind="send"`, Edit only when a retry cannot help | SendRefusedError | S-036 S-037 U-019 |
+| `sm-not-sent` Message not sent | 1, Phone, Pane, Dark | SlotError | `kind="send"`, reason, Edit, Try again | `failedSends` of the conversation, or a held Home task | T-025 S-039 |
+| `sm-refused` Send refused | 1 | SlotError | `kind="send"`, the reason only: the chat is read-only, so no Edit and no Try again | SendRefusedError | S-036 S-037 U-019 |
 | `sm-busy` Chat already running a turn | 1 | SlotError | `kind="send"`, code `session_turn_in_use` | session_turn_in_use | S-038 |
 | `sm-network` Could not reach Agenta | 1 | SlotError | `kind="send"`, transport reason | fetch failed before acceptance | S-033 U-021 |
 

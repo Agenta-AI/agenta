@@ -18,8 +18,6 @@
     "copyDraft": "下書きをコピー",
     "ownerFallback": "オーナー",
     "privateAgent": "非公開のエージェント",
-    "refusedNoAgentAccess": "実行されませんでした。このチャットのエージェントにアクセスできなくなりました。",
-    "refusedSubject": "このメッセージは",
     "rowMenuNotOwner": "このチャットの名前変更、共有、アーカイブ、削除ができるのは {{owner}} だけです。",
     "tryAgain": "再試行"
 }

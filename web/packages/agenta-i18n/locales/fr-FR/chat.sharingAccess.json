@@ -18,8 +18,6 @@
     "copyDraft": "Copier le brouillon",
     "ownerFallback": "la personne propriétaire",
     "privateAgent": "Agent privé",
-    "refusedNoAgentAccess": "n’a pas été exécuté. Vous n’avez plus accès à l’agent de ce chat.",
-    "refusedSubject": "Ce message",
     "rowMenuNotOwner": "{{owner}} est la seule personne à pouvoir renommer, partager, archiver ou supprimer ce chat.",
     "tryAgain": "Réessayer"
 }

@@ -15,7 +15,6 @@ import QueuedMessagesDock from "../../../src/components/QueuedMessagesDock"
 import {useAgentChatQueue} from "../../../src/hooks/useAgentChatQueue"
 import type {useComposerAttachments} from "../../../src/hooks/useComposerAttachments"
 import {useServerSessionInputs} from "../../../src/hooks/useServerSessionInputs"
-import {describeRefusedSend} from "../../../src/model/error"
 import {sessionStatusAtomFamily, setSessionStatusAtom} from "../../../src/state/sessionMessages"
 
 const {buildAgentRequest, fetchSnapshot, removeInput, sendInputNow, updateInput} = vi.hoisted(
@@ -177,13 +176,6 @@ const RunningElsewhereAdmissionHarness = ({
         try {
             if (policy === "steer") await queue.steer({text})
             else await queue.submit({text})
-        } catch (error) {
-            inputRef.current?.setMarkdown(text)
-            // The same reader both apps put on this line (AgentConversation, mobile Composer):
-            // the refusal's own sentence when it stated one, the standing wording when it did
-            // not. Hardcoding the standing wording here would hide whether the send path read
-            // the refusal body at all.
-            setRejections([{name: "Message", reason: describeRefusedSend(error)}])
         } finally {
             sending.current = false
         }
@@ -208,6 +200,9 @@ const RunningElsewhereAdmissionHarness = ({
             "Start fresh run",
         ),
         freshAdmissionReleased ? createElement("span", null, "Fresh admission released") : null,
+        queue.failedSends.map(({id, text, reason}) =>
+            createElement("p", {key: id}, `${text}: ${reason}`),
+        ),
         createElement(QueuedMessagesDock, {
             queued: queue.queued,
             onRemove: vi.fn(),
@@ -909,15 +904,14 @@ describe("useServerSessionInputs", () => {
         },
     )
 
-    it("keeps the draft and shows the failure card when admission is refused elsewhere", async () => {
+    it("keeps the message with its failure when admission is refused elsewhere", async () => {
         const {closeFreshResponse, inputRef} = await setupRunningElsewhereAdmission({refuse: true})
         await act(async () => {
             await inputRef.current?.setMarkdown("keep this draft")
         })
         fireEvent.click(await screen.findByRole("button", {name: "Queue"}))
 
-        await screen.findByText("wasn't sent — try again.")
-        expect(inputRef.current?.getMarkdown()).toBe("keep this draft")
+        await screen.findByText("keep this draft: The message did not reach the agent. Try again.")
         expect(screen.queryByText("1 queued message")).toBeNull()
         closeFreshResponse()
     })
@@ -930,7 +924,7 @@ describe("useServerSessionInputs", () => {
      * assertion fails if that path ever goes back to cancelling the 422 body and throwing the
      * status number — the defect QA-D6 named, which the reader alone cannot catch.
      */
-    it("puts the refusal's own sentence on the composer, not just a status", async () => {
+    it("keeps the refusal's own sentence, not just a status", async () => {
         const {closeFreshResponse, inputRef} = await setupRunningElsewhereAdmission({
             refusal: {
                 status: 422,
@@ -950,10 +944,9 @@ describe("useServerSessionInputs", () => {
         })
         fireEvent.click(await screen.findByRole("button", {name: "Queue"}))
 
-        await screen.findByText("wasn't sent — No model provider is configured.")
+        await screen.findByText("keep this draft: No model provider is configured.")
         // The traceback beside the sentence is for an operator's log, never for this chip.
         expect(screen.queryByText(/Traceback/)).toBeNull()
-        expect(inputRef.current?.getMarkdown()).toBe("keep this draft")
         closeFreshResponse()
     })
 })

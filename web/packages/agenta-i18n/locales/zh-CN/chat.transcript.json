@@ -68,5 +68,6 @@
     "changeConflict": "有人先编辑了它。",
     "changeReview": "查看",
     "addedTo": "已添加到 {{agent}}",
-    "sendFailedReason": "消息未送达智能体。请重试。"
+    "sendFailedReason": "消息未送达智能体。请重试。",
+    "sendFailedNoAccess": "你已无法访问此对话的 Agent。"
 }

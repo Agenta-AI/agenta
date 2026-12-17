@@ -319,30 +319,26 @@ describe("how a turn ends", () => {
         const onEdit = vi.fn()
         const failure = {what: "send" as const, reason: "This agent was deleted.", onEdit}
         const outgoing = {id: "o", text: ASK, files: [], failure}
-        const {rerender} = show({messages: [], outgoing})
+        const {rerender} = show({messages: [], outgoing: [outgoing]})
         expect(lastSlot().textContent).toContain("This agent was deleted.")
         expect(within(lastSlot()).queryByRole("button", {name: "Try again"})).toBeNull()
         fireEvent.click(within(lastSlot()).getByRole("button", {name: /Edit/}))
         expect(onEdit).toHaveBeenCalled()
         const both = {...outgoing, failure: {...failure, onRetry: vi.fn()}}
-        rerender(<Chat messages={[]} outgoing={both} />)
+        rerender(<Chat messages={[]} outgoing={[both]} />)
         expect(within(lastSlot()).getByRole("button", {name: "Try again"})).toBeTruthy()
     })
 
-    it("sm-refused: a refused message that carried only a file still says so", () => {
-        const file: Part = {
-            type: "file",
-            url: "https://files.test/brief.pdf",
-            mediaType: "application/pdf",
-            filename: "brief.pdf",
-        }
-        const sent = {
-            ...user("", "u1", {pendingSend: true, pendingSendFailed: true}),
-            parts: [file],
-        }
-        show({messages: [sent]})
-        expect(document.body.textContent).toContain("brief.pdf")
+    it("sm-busy: a message not sent stays under the run that blocked it", () => {
+        const failure = {what: "send" as const, reason: "The chat is busy."}
+        show({
+            messages: [user("Their question"), agent([read])],
+            run: {kind: "running", elsewhere: true},
+            outgoing: [{id: "o", text: ASK, files: [], failure}],
+        })
         expect(lastSlot().textContent).toContain("Failed to send")
+        const words = document.body.textContent ?? ""
+        expect(words.indexOf("Running in another tab")).toBeLessThan(words.indexOf(ASK))
     })
 
     it("offers a trace only where the host can open one", () => {

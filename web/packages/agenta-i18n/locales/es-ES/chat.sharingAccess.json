@@ -18,8 +18,6 @@
     "copyDraft": "Copiar borrador",
     "ownerFallback": "la persona propietaria",
     "privateAgent": "Agente privado",
-    "refusedNoAgentAccess": "no se ejecutó. Ya no tienes acceso al agente de este chat.",
-    "refusedSubject": "Este mensaje",
     "rowMenuNotOwner": "Solo {{owner}} puede cambiar el nombre, compartir, archivar o eliminar este chat.",
     "tryAgain": "Reintentar"
 }

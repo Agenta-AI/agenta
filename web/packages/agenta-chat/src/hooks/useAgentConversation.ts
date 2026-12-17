@@ -63,7 +63,7 @@ import {
     reloadSessionMessages,
     type SessionTranscript,
 } from "../assets/loadSession"
-import {mergePendingSendEchoRows} from "../assets/pendingSendEchoes"
+import {type FailedSend, mergePendingSendEchoRows} from "../assets/pendingSendEchoes"
 import {sideEffectingToolsInRange} from "../assets/rewind"
 import {submitServerOwnedApproval} from "../assets/serverOwnedApproval"
 import {startupPhaseFromDataPart} from "../assets/startupPhases"
@@ -117,7 +117,6 @@ import {clearTurnClockAtom, startTurnClockAtom} from "../state/turnClock"
 
 import {useAgentChatQueue, type QueuedMessage} from "./useAgentChatQueue"
 import {useApprovalDock, type ApprovalDock} from "./useApprovalDock"
-import type {ComposerAttachment} from "./useComposerAttachments"
 import {useMountGeneration} from "./useMountGeneration"
 import {useServerSessionInputs} from "./useServerSessionInputs"
 import {useSessionChat} from "./useSessionChat"
@@ -135,11 +134,6 @@ export interface SendInput {
     files?: File[]
     /** Prebuilt file parts (server-uploaded attachment references) — appended after `files`. */
     parts?: FileUIPart[]
-    /**
-     * The composer entries behind `parts`. Carried with the send so a refusal can put them back
-     * in the tray; without them a refused send with files can only keep its transcript row.
-     */
-    stagedFiles?: ComposerAttachment[]
     /**
      * The text the model reads, when it differs from `text` (the builder chat puts its context
      * line first). `text` stays the person's words and goes out as `display_content`.
@@ -177,9 +171,6 @@ export interface UseAgentConversationArgs {
     sharedReaderRunning?: boolean
     /** Timestamp of the liveness snapshot behind `sharedReaderRunning`. */
     sharedReaderLivenessUpdatedAt?: number
-    /** Hand a late-refused send back to the composer; return whether it took the text (and the
-     * staged files it carried). See `restoreRefusedSend` in `@agenta/chat/assets`. */
-    restoreRefusedSend?: (message: QueuedMessage) => boolean | Promise<boolean>
     /** A durable send was admitted: the turn it started, or `null` for a parked input. */
     onSendAccepted?: (message: {text: string}, executionId: string | null) => void
     /** A durable send was rejected (with the error that rejected it) or refused; no turn will
@@ -262,8 +253,10 @@ export interface AgentConversation {
     /** Rewrite the edited message with the composer's content (or queue it anew if it drained).
      *  Returns the draft the session displaced, for the host to put back. */
     commitEdit: (item: {text: string; fileParts?: FileUIPart[]}) => string | Promise<string>
-    /** Keep a refused send as a flagged row when the composer already holds a newer draft. */
-    keepRefusedSend: (item: {text: string; fileParts?: FileUIPart[]}) => void
+    /** Messages that were not sent. They are not in `messages`. */
+    failedSends: FailedSend[]
+    /** Take a failed send off the screen, to send it again or to edit it. */
+    takeFailedSend: (id: string) => FailedSend | null
     /** Headless approval-dock state wired to the live-gate-aware response path. */
     approvals: ApprovalDock
     /** Settle a parked client tool part (widgets call this; the resume predicate auto-resends). */
@@ -298,7 +291,6 @@ export const useAgentConversation = ({
     sharedReaderAdvertised = false,
     sharedReaderRunning = false,
     sharedReaderLivenessUpdatedAt = 0,
-    restoreRefusedSend,
     onSendAccepted,
     onSendFailed,
     isClientToolPart,
@@ -823,7 +815,8 @@ export const useAgentConversation = ({
         beginEdit,
         cancelEdit,
         commitEdit,
-        keepRefusedSend,
+        failedSends,
+        takeFailedSend,
         pendingSendRows,
         sendInFlight,
     } = useAgentChatQueue({
@@ -833,7 +826,6 @@ export const useAgentConversation = ({
         continuationExecutionId,
         // Not wired on this host yet: the composer lives below this hook and has no handle here,
         // so a late refusal keeps its flagged row instead of restoring the draft.
-        restoreRefusedSend,
         onSendAccepted,
         onSendFailed,
         server: serverInputs,
@@ -1254,7 +1246,7 @@ export const useAgentConversation = ({
     }, [sessionId])
 
     const send = useCallback(
-        async ({text, files, parts, stagedFiles, executionText}: SendInput) => {
+        async ({text, files, parts, executionText}: SendInput) => {
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1278,7 +1270,6 @@ export const useAgentConversation = ({
                 executionText:
                     editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
                 fileParts,
-                stagedFiles,
             })
             editedSourceRef.current = null
             saveDisplayEdit(sessionId, null)
@@ -1290,7 +1281,7 @@ export const useAgentConversation = ({
 
     const steerInput = useCallback(
         async (
-            {text, files, parts, stagedFiles, executionText}: SendInput,
+            {text, files, parts, executionText}: SendInput,
             options?: {after?: Promise<unknown>},
         ) => {
             const trimmed = text.trim()
@@ -1304,7 +1295,6 @@ export const useAgentConversation = ({
                     text: trimmed,
                     executionText,
                     fileParts: merged.length ? merged : undefined,
-                    stagedFiles,
                 },
                 options,
             )
@@ -1421,7 +1411,8 @@ export const useAgentConversation = ({
         beginEdit,
         cancelEdit,
         commitEdit,
-        keepRefusedSend,
+        failedSends,
+        takeFailedSend,
         approvals,
         sendToolOutput,
         adoptRevision,

@@ -80,5 +80,6 @@
     "changeConflict": "Quelqu’un l’a modifié avant.",
     "changeReview": "Vérifier",
     "addedTo": "Ajouté à {{agent}}",
-    "sendFailedReason": "Le message n’est pas arrivé à l’agent. Réessaie."
+    "sendFailedReason": "Le message n’est pas arrivé à l’agent. Réessaie.",
+    "sendFailedNoAccess": "Vous n’avez plus accès à l’agent de ce chat."
 }

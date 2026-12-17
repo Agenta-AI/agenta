@@ -5,7 +5,6 @@ import {
     compactPendingSendCoverage,
     countUserMessages,
     durableUserTurnIds,
-    isPendingSendFailed,
     mergePendingSendEchoRows,
     nextPendingSendCoverage,
     pendingSendEchoMessages,
@@ -136,14 +135,9 @@ describe("retirePendingSendEchoes and the dock", () => {
     it("KEEPS an echo marked failed, so the text is not silently lost", () => {
         // The composer has already cleared by then. Dropping the row would delete what the user
         // wrote and show nothing in its place, which is worse than the gap this PR fixes.
-        const pending = [echo("m1", "refused", 3, {failed: true})]
+        const pending = [echo("m1", "refused", 3, {failure: "refused"})]
         expect(retire(pending, 2)).toEqual(pending)
         expect(retire(pending, 99, ["any-turn"], ["any-input"])).toEqual(pending)
-    })
-
-    it("flags a failed row so a host can render it as failed", () => {
-        const rows = pendingSendEchoMessages([echo("m1", "refused", 3, {failed: true})])
-        expect(rows[0].metadata).toEqual({pendingSend: true, pendingSendFailed: true})
     })
 })
 
@@ -277,23 +271,13 @@ describe("retirePendingSendEchoes precedence", () => {
     it("lets a late saved row retire an echo already flagged as failed", () => {
         // The terminal-frame guess fires when the turn ends and the row has not been adopted.
         // Adoption can still land after that, and the row outranks the guess.
-        const pending = [echo("m1", "mine", 2, {executionId: "turn-1", failed: true})]
+        const pending = [echo("m1", "mine", 2, {executionId: "turn-1", failure: "refused"})]
         expect(retire(pending, 1, [])).toEqual(pending)
         expect(retire(pending, 1, ["turn-1"])).toEqual([])
     })
 
     it("keeps a flagged echo whose row never arrives", () => {
-        const pending = [echo("m1", "mine", 2, {executionId: "turn-1", failed: true})]
+        const pending = [echo("m1", "mine", 2, {executionId: "turn-1", failure: "refused"})]
         expect(retire(pending, 99, ["turn-other"])).toEqual(pending)
-    })
-})
-
-describe("isPendingSendFailed", () => {
-    it("is true only for an echo row whose send failed", () => {
-        const [failed] = pendingSendEchoMessages([echo("m1", "hi", 3, {failed: true})])
-        const [pending] = pendingSendEchoMessages([echo("m2", "hi", 3)])
-        expect(isPendingSendFailed(failed)).toBe(true)
-        expect(isPendingSendFailed(pending)).toBe(false)
-        expect(isPendingSendFailed(user("u1", "saved"))).toBe(false)
     })
 })

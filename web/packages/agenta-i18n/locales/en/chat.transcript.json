@@ -74,5 +74,6 @@
     "changeConflict": "Someone edited it first.",
     "changeReview": "Review",
     "addedTo": "Added to {{agent}}",
-    "sendFailedReason": "The message did not reach the agent. Try again."
+    "sendFailedReason": "The message did not reach the agent. Try again.",
+    "sendFailedNoAccess": "You no longer have access to the agent of this chat."
 }

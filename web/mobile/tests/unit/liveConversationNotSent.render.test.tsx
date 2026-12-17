@@ -1,12 +1,7 @@
 // @vitest-environment jsdom
 /**
- * A send outlives the chat screen that started it. When it fails after the user opened another
- * session, nothing on screen can take the message back: the session must stay listed, and the
- * message must wait as a failed task the screen offers again when the user returns. While the
- * screen is open, a failed first send still drops the session row, as before.
- *
- * The engine is a stub that hands back the callbacks the screen gives it; the screen under test is
- * the real `LiveConversation`, with the real pending-task atoms.
+ * A message that was not sent stays in the chat with its reason, and the person sends it again or
+ * takes it back to the composer. The engine is a stub; the screen is the real `LiveConversation`.
  */
 import {act, type ReactNode} from "react"
 
@@ -14,19 +9,14 @@ import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const calls = vi.hoisted(() => ({
+const engine = vi.hoisted(() => ({
+    failedSends: [] as {id: string; text: string; executionText?: string; reason: string}[],
+    take: vi.fn(),
+    send: vi.fn(() => Promise.resolve()),
     dropLocalSession: vi.fn(),
-    onSendFailed: null as null | ((message: unknown, error?: unknown) => void),
+    setMarkdown: vi.fn(),
 }))
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
-// The refusal type the screen reads a reason from, kept apart from the rest of `@agenta/chat/model`.
-const refusals = vi.hoisted(() => ({
-    SendRefusedError: class extends Error {
-        constructor(readonly statedReason: string) {
-            super(statedReason)
-        }
-    },
-}))
 
 vi.mock("@agenta/entities/secret", async (importOriginal) => {
     const {atom} = await import("jotai")
@@ -47,10 +37,7 @@ vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
 )
 vi.mock("@agenta/chat/hooks", () => ({
-    useAgentConversation: (options: {
-        onSendFailed?: (message: unknown, error?: unknown) => void
-    }) => {
-        calls.onSendFailed = options.onSendFailed ?? null
+    useAgentConversation: () => {
         return {
             messages: [],
             turns: [],
@@ -78,13 +65,14 @@ vi.mock("@agenta/chat/hooks", () => ({
             beginEdit: vi.fn(),
             cancelEdit: vi.fn(() => ""),
             revalidate: vi.fn(),
-            send: vi.fn(),
+            send: engine.send,
             stop: vi.fn(),
             voidPendingResume: vi.fn(),
             interactionChanged: vi.fn(),
             rewind: vi.fn(),
             steer: vi.fn(),
-            keepRefusedSend: vi.fn(),
+            failedSends: engine.failedSends,
+            takeFailedSend: engine.take,
             commitEdit: vi.fn(),
             inputBusy: false,
             retryHistory: vi.fn(),
@@ -113,6 +101,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         settle: vi.fn(),
         dismiss: vi.fn(),
     }),
+    partsToStagedFiles: () => [],
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 
@@ -138,9 +127,6 @@ vi.mock("@agenta/chat/model", async (importOriginal) => ({
     IDLE_RUN: {kind: "idle"},
     isRunOpen: () => false,
     mergeAssistantRuns: (turns: unknown[]) => turns,
-    SendRefusedError: refusals.SendRefusedError,
-    refusedSendReason: (error: unknown) =>
-        error instanceof refusals.SendRefusedError ? error.statedReason : null,
     getInteractionAvailability: () => ({approvals: true, parkedDocks: true}),
     getLivePendingApprovals: () => [],
     isSessionTurnStopping: () => false,
@@ -152,7 +138,6 @@ vi.mock("@agenta/chat/assets", async (importOriginal) => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
     shouldShowStopControl: () => false,
-    restoreRefusedSend: vi.fn(),
 }))
 vi.mock("@agenta/chat/state", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -165,7 +150,7 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
         ...(await importOriginal<object>()),
         cancelSessionExecution: vi.fn(),
         dropUnacceptedLocalSessionAtom: atom(null, (_get, _set, sessionId: string) =>
-            calls.dropLocalSession(sessionId),
+            engine.dropLocalSession(sessionId),
         ),
         markLocalSessionAcceptedAtom: atom(null, () => undefined),
         registerLocalSessionAtom: atom(null, () => undefined),
@@ -259,9 +244,14 @@ vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => nu
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
 vi.mock("@/features/chat/setupFailureRefresh", () => ({refreshOnSetupFailure: () => undefined}))
 vi.mock("@/features/chat/Composer", () => ({
-    Composer: ({disabled}: {disabled: boolean}) => (
-        <div data-testid="composer" data-disabled={disabled ? "true" : "false"} />
-    ),
+    Composer: ({inputRef}: {inputRef: {current: unknown}}) => {
+        inputRef.current = {
+            getMarkdown: () => "a draft",
+            setMarkdown: engine.setMarkdown,
+            focus: () => undefined,
+        }
+        return null
+    },
 }))
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: vi.fn()}),
@@ -277,7 +267,6 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
 
 import {LiveConversation} from "@/features/chat/LiveConversation"
-import {pendingTasksAtom} from "@/features/home/pendingTask"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
@@ -286,8 +275,10 @@ let root: Root
 let store: ReturnType<typeof createStore>
 
 beforeEach(() => {
-    calls.dropLocalSession.mockReset()
-    calls.onSendFailed = null
+    vi.clearAllMocks()
+    const failed = {id: "m1", text: "hello", executionText: "context, hello", reason: "No credits."}
+    engine.failedSends = [failed]
+    engine.take.mockReturnValue(failed)
     store = createStore()
     host = document.createElement("div")
     document.body.append(host)
@@ -299,7 +290,7 @@ afterEach(async () => {
     host.remove()
 })
 
-const render = async () => {
+const render = async (props: {canSend?: boolean} = {}) => {
     await act(async () =>
         root.render(
             <Provider store={store}>
@@ -313,71 +304,45 @@ const render = async () => {
                     stopStateLoading={false}
                     sharedReader={false}
                     agentId="agent-1"
+                    {...props}
                 />
             </Provider>,
         ),
     )
 }
 
-const leave = async () => {
-    await act(async () => root.unmount())
-    root = createRoot(host)
-}
+const press = (id: string) =>
+    act(async () => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)?.click())
 
-const brief = {
-    type: "file" as const,
-    url: "https://files.test/brief.pdf",
-    mediaType: "application/pdf",
-    filename: "brief.pdf",
-}
-const refusal = new refusals.SendRefusedError("No credits remaining.")
-
-describe("a send that fails after the user left the session", () => {
-    it("keeps the session and offers the message again on return", async () => {
+describe("a message that was not sent", () => {
+    it("stays in the chat with its reason", async () => {
         await render()
-        const onSendFailed = calls.onSendFailed!
-        await leave()
+        expect(host.querySelector('[data-testid="not-sent"]')?.textContent).toBe("helloNo credits.")
+    })
 
-        await act(async () =>
-            onSendFailed({id: "m1", text: "hello", source: "local", fileParts: [brief]}, refusal),
-        )
-
-        expect(calls.dropLocalSession).not.toHaveBeenCalled()
-        expect(store.get(pendingTasksAtom)["session-1"]).toEqual({
-            agentId: "agent-1",
+    it("sends again the text the model read the first time", async () => {
+        await render()
+        await press("task-retry")
+        expect(engine.take).toHaveBeenCalledWith("m1")
+        expect(engine.send).toHaveBeenCalledWith({
             text: "hello",
-            parts: [brief],
-            delivery: "failed",
-            failureReason: "No credits remaining.",
+            executionText: "context, hello",
+            parts: undefined,
         })
-
-        await render()
-        expect(host.querySelector('[data-testid="task-retry"]')?.textContent).toBe(
-            "No credits remaining.",
-        )
     })
 
-    it("leaves a Home task to its own send", async () => {
-        const task = {agentId: "agent-1", text: "home task", delivery: "sending" as const}
-        store.set(pendingTasksAtom, {"session-1": task})
+    it("goes back over the draft in the composer, and a session of nothing else leaves the list", async () => {
         await render()
-        const onSendFailed = calls.onSendFailed!
-        await leave()
-
-        await act(async () => onSendFailed({id: "m1", text: "home task", source: "local"}))
-
-        expect(calls.dropLocalSession).not.toHaveBeenCalled()
-        expect(store.get(pendingTasksAtom)["session-1"]).toBe(task)
+        await press("task-edit")
+        expect(engine.setMarkdown).toHaveBeenCalledWith("hello\n\na draft")
+        expect(engine.dropLocalSession).toHaveBeenCalledWith("session-1")
     })
-})
 
-describe("a send that fails while the session is open", () => {
-    it("drops the fresh session row and keeps no task, as before", async () => {
-        await render()
-
-        await act(async () => calls.onSendFailed!({id: "m1", text: "hello", source: "local"}))
-
-        expect(calls.dropLocalSession).toHaveBeenCalledWith("session-1")
-        expect(store.get(pendingTasksAtom)["session-1"]).toBeUndefined()
+    it("offers nothing to a person who can no longer send", async () => {
+        await render({canSend: false})
+        expect(host.querySelector('[data-testid="task-edit"]')).toBeNull()
+        expect(
+            host.querySelector('[data-testid="task-retry"]')?.getAttribute("data-disabled"),
+        ).toBe("true")
     })
 })

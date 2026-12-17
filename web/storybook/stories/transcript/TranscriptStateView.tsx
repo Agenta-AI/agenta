@@ -71,7 +71,7 @@ export const TranscriptStateView = ({
                     turns={turns}
                     run={runOf(state)}
                     host={HOST}
-                    outgoing={state.outgoing ?? null}
+                    outgoing={state.outgoing}
                     scrollerRef={scrollerRef}
                 />
             </div>

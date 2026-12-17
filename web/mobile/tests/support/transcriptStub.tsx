@@ -7,13 +7,12 @@ export const ChildSessionsContext = createContext(null)
 /** Stands in for `@agenta/chat/transcript`: what the host hands the transcript, as buttons to press. */
 export const Transcript = ({
     host,
-    outgoing,
+    outgoing = [],
 }: {
     host: Partial<TranscriptHost>
-    outgoing?: OutgoingMessage | null
+    outgoing?: readonly OutgoingMessage[]
 }) => {
     const {onRewind, onClientToolOutput, messageAccessory} = host
-    const failure = outgoing?.failure
     return (
         <div data-testid="transcript" data-rewind={onRewind ? "true" : "false"}>
             {onRewind ? (
@@ -25,15 +24,23 @@ export const Transcript = ({
                     onClick={() => void onClientToolOutput({} as never)}
                 />
             ) : null}
-            {failure ? (
-                <button
-                    data-testid="task-retry"
-                    data-disabled={failure.onRetry ? "false" : "true"}
-                    onClick={failure.onRetry}
-                >
-                    {failure.reason}
-                </button>
-            ) : null}
+            {outgoing.map(({id, text, failure}) =>
+                failure ? (
+                    <div key={id} data-testid="not-sent">
+                        {text}
+                        <button
+                            data-testid="task-retry"
+                            data-disabled={failure.onRetry ? "false" : "true"}
+                            onClick={failure.onRetry}
+                        >
+                            {failure.reason}
+                        </button>
+                        {failure.onEdit ? (
+                            <button data-testid="task-edit" onClick={failure.onEdit} />
+                        ) : null}
+                    </div>
+                ) : null,
+            )}
             <div data-testid="accessory">
                 {messageAccessory ? messageAccessory("m1", null) : "none"}
             </div>

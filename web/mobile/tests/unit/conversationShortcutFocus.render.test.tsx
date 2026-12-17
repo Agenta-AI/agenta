@@ -71,7 +71,8 @@ vi.mock("@agenta/chat/hooks", () => ({
         interactionChanged: vi.fn(),
         rewind: vi.fn(),
         steer: vi.fn(),
-        keepRefusedSend: vi.fn(),
+        failedSends: [],
+        takeFailedSend: vi.fn(),
         commitEdit: vi.fn(),
         inputBusy: false,
         retryHistory: vi.fn(),
@@ -86,6 +87,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         dismiss: vi.fn(),
     }),
     useSecretDock: () => ({open: false, requests: [], settlingIds: new Set(), dismiss: vi.fn()}),
+    partsToStagedFiles: () => [],
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 vi.mock("@agenta/chat/components", () => ({
@@ -110,7 +112,6 @@ vi.mock("@agenta/chat/assets", async (importOriginal) => ({
     // Never settles: the stop under test is the call that starts it.
     resolveStopExecution: () => new Promise(() => undefined),
     shouldShowStopControl: () => true,
-    restoreRefusedSend: vi.fn(),
 }))
 vi.mock("@agenta/chat/state", async (importOriginal) => ({
     ...(await importOriginal<object>()),

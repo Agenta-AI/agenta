@@ -9,13 +9,13 @@
 import {describe, expect, it} from "vitest"
 
 import {
-    describeRefusedSend,
-    refusedSendMessage,
     readSendRefusal,
-    REFUSED_SEND_REASON,
-    refusedSendReason,
+    sendFailureReason,
     SendRefusedError,
+    TRANSPORT_ERROR_MESSAGE,
 } from "../../../src/model/error"
+
+const reasonOf = (refusal: SendRefusedError) => refusal.statedReason
 
 /** The envelope the SDK normalizer answers with, stacktrace and all. */
 const sdkEnvelope = (message: string, failureCode?: string) =>
@@ -31,8 +31,6 @@ const sdkEnvelope = (message: string, failureCode?: string) =>
         },
     })
 
-const chipFor = (body: string, status = 422) => describeRefusedSend(readSendRefusal(status, body))
-
 describe("readSendRefusal", () => {
     it("states the message from a 422 the SDK normalizer refused with", () => {
         const refusal = readSendRefusal(
@@ -46,7 +44,7 @@ describe("readSendRefusal", () => {
     })
 
     it("never passes the stacktrace on as the reason", () => {
-        expect(refusedSendReason(readSendRefusal(422, sdkEnvelope("Refused.")))).toBe("Refused.")
+        expect(reasonOf(readSendRefusal(422, sdkEnvelope("Refused.")))).toBe("Refused.")
     })
 
     it("appends the next step when the refusal named one", () => {
@@ -57,19 +55,17 @@ describe("readSendRefusal", () => {
                 next_step: "Add a model provider on the AI providers page.",
             },
         })
-        expect(refusedSendReason(readSendRefusal(422, body))).toBe(
+        expect(reasonOf(readSendRefusal(422, body))).toBe(
             "No project secret for provider:openai. Add a model provider on the AI providers page.",
         )
     })
 
     it("reads a plain-string detail and a JSON-RPC refusal the same way", () => {
         expect(
-            refusedSendReason(
-                readSendRefusal(422, JSON.stringify({detail: "Endpoint is inactive."})),
-            ),
+            reasonOf(readSendRefusal(422, JSON.stringify({detail: "Endpoint is inactive."}))),
         ).toBe("Endpoint is inactive.")
         expect(
-            refusedSendReason(
+            reasonOf(
                 readSendRefusal(
                     422,
                     JSON.stringify({error: {code: -32001, message: "Tool refused."}}),
@@ -94,36 +90,21 @@ describe("readSendRefusal", () => {
             "{}",
             JSON.stringify({status: {code: 422}}),
         ]) {
-            expect(refusedSendReason(readSendRefusal(422, body))).toBeNull()
+            expect(reasonOf(readSendRefusal(422, body))).toBeNull()
         }
     })
 })
 
-describe("describeRefusedSend", () => {
-    it("puts the stated reason in the composer's chip", () => {
-        expect(chipFor(sdkEnvelope("LLM endpoint not found: custom/absent-gw"))).toBe(
-            "wasn't sent — LLM endpoint not found: custom/absent-gw",
-        )
-    })
-
-    it("keeps the standing wording when the refusal stated nothing", () => {
-        expect(chipFor("{}")).toBe(REFUSED_SEND_REASON)
-        expect(chipFor("")).toBe(REFUSED_SEND_REASON)
-        // A rejection with no refusal behind it at all (an aborted upload, say) reads the same.
-        expect(describeRefusedSend(new Error("boom"))).toBe(REFUSED_SEND_REASON)
-    })
-})
-
-describe("refusedSendMessage", () => {
-    it("carries the refusal's own reason into the banner", () => {
-        expect(
-            refusedSendMessage(
-                readSendRefusal(422, sdkEnvelope("No model provider is configured.")),
-            ),
-        ).toBe("Not sent. No model provider is configured.")
-    })
-
-    it("keeps the standing wording when the refusal stated nothing", () => {
-        expect(refusedSendMessage(new Error("boom"))).toBe("Not sent. Try again.")
+describe("sendFailureReason", () => {
+    const lostAgent = "You no longer have access to the agent of this chat."
+    const unknown = "The message did not reach the agent. Try again."
+    it.each<[string, unknown, string]>([
+        ["a stated reason", readSendRefusal(422, sdkEnvelope("Refused.")), "Refused."],
+        ["no stated reason", readSendRefusal(422, "{}"), unknown],
+        ["no refusal at all", new Error("boom"), unknown],
+        ["a lost connection", new TypeError("Failed to fetch"), TRANSPORT_ERROR_MESSAGE],
+        ["a lost agent, whatever the body says", readSendRefusal(403, "Forbidden"), lostAgent],
+    ])("says %s", (_, error, reason) => {
+        expect(sendFailureReason(error)).toBe(reason)
     })
 })

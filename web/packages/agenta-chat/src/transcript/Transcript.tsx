@@ -21,25 +21,27 @@ import {OutgoingTurn, UserTurn, type OutgoingMessage} from "./UserTurn"
 const MemoAgentTurn = memo(AgentTurn)
 const MemoUserTurn = memo(UserTurn)
 
+const NONE: readonly OutgoingMessage[] = []
+
 export interface TranscriptProps {
     turns: readonly TurnViewModel[]
     /** What the conversation's last run does. */
     run: ConversationRun
     host: TranscriptHost
-    /** A message that is not in the turns yet. */
-    outgoing?: OutgoingMessage | null
+    /** Messages that are not in the turns: held, on their way, or not sent. */
+    outgoing?: readonly OutgoingMessage[]
     /** The element the turns scroll in; scrolling it up renders older turns. */
     scrollerRef: RefObject<HTMLDivElement | null>
 }
 
 /** The one transcript: every host draws its turns here. */
-export const Transcript = ({turns, run, host, outgoing = null, scrollerRef}: TranscriptProps) => {
+export const Transcript = ({turns, run, host, outgoing = NONE, scrollerRef}: TranscriptProps) => {
     const features = useTranscriptFeatures()
     const start = useTranscriptWindow(turns.length, scrollerRef, host.sessionId)
     // Opening a chat moves nothing: only a turn that joins one already on screen arrives.
     // Counted, because a saved turn may come back under a new id in the same place.
     const seen = useRef<number | null>(null)
-    const count = turns.length + (outgoing ? 1 : 0)
+    const count = turns.length + outgoing.length
     const arrives = (at: number) => seen.current !== null && at >= seen.current
     useEffect(() => {
         seen.current = count
@@ -49,14 +51,17 @@ export const Transcript = ({turns, run, host, outgoing = null, scrollerRef}: Tra
         [features.fileHoverCard, features.imageCards],
     )
 
+    // A message on its way opens the run; one that was not sent stays under whatever ran.
+    const leaving = outgoing.filter((message) => !message.failure)
+    const unsent = outgoing.filter((message) => message.failure)
     const lastTurn = turns.at(-1)
     // The run has no part yet: its turn is drawn empty and fills in under the same key.
-    const unborn = isRunOpen(run) && (!lastTurn || lastTurn.isUser || Boolean(outgoing))
+    const unborn = isRunOpen(run) && (!lastTurn || lastTurn.isUser || leaving.length > 0)
     const nextRunId = runIdFor(turns, turns.length)
     // One list: React keeps a run's turn only while it stays in the same one.
     const rows = turns.slice(start).map((turn, offset) => {
         const at = start + offset
-        const last = at === turns.length - 1 && !unborn && !outgoing
+        const last = at === turns.length - 1 && !unborn && leaving.length === 0
         const runId = runIdFor(turns, turn.isUser ? at + 1 : at) ?? turn.message.id
         return turn.isUser ? (
             <MemoUserTurn key={`user:${runId}`} turn={turn} last={last} arrives={arrives(at)} />
@@ -72,10 +77,14 @@ export const Transcript = ({turns, run, host, outgoing = null, scrollerRef}: Tra
             />
         )
     })
-    if (outgoing)
-        rows.push(
-            <OutgoingTurn key="outgoing" message={outgoing} arrives={arrives(turns.length)} />,
-        )
+    const outgoingRow = (message: OutgoingMessage) => (
+        <OutgoingTurn
+            key={`outgoing:${message.id}`}
+            message={message}
+            arrives={arrives(turns.length)}
+        />
+    )
+    rows.push(...leaving.map(outgoingRow))
     if (unborn)
         rows.push(
             <MemoAgentTurn
@@ -88,6 +97,7 @@ export const Transcript = ({turns, run, host, outgoing = null, scrollerRef}: Tra
                 arrives={arrives(turns.length)}
             />,
         )
+    rows.push(...unsent.map(outgoingRow))
     return (
         <TranscriptHostContext.Provider value={host}>
             <ChatFileCardsContext.Provider value={cards}>
