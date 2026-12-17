@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react"
 
-import {hasOpenRequest} from "@agenta/chat/clientTools"
+import {hasOpenRequest, isClientToolPart} from "@agenta/chat/clientTools"
 import {
     ApprovalDock,
     DockStack,
@@ -66,6 +66,7 @@ import {useChatAccess} from "./useChatAccess"
 import {useChildSessionsView} from "./useChildSessionsView"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
+import {useRunResuming} from "./useRunResuming"
 import {useSessionHeader} from "./useSessionHeader"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
@@ -366,7 +367,8 @@ const ReplayScreen = ({
         [pendingCount, messages],
     )
     const approvals = useApprovalActions({sessionId, projectId})
-    const basePollMs = waiting || running ? 7_500 : 0
+    const resuming = useRunResuming(waiting, messages)
+    const basePollMs = waiting || resuming || running ? 7_500 : 0
     const nextPollMs = watchAwarePollMs(basePollMs, watch.connected)
     if (nextPollMs !== pollMs) setPollMs(nextPollMs)
     // One identity cache per session: the screen is mounted per session (`key` in `ChatScreen`).
@@ -374,7 +376,13 @@ const ReplayScreen = ({
     // Without this every view model is a fresh object per poll, so TurnRow's memo never hits.
     const [turnCache] = useState(createTurnViewModelCache)
     const turns = useMemo(
-        () => buildTurnViewModels(messages, {busy: false, executedFor, cache: turnCache}),
+        () =>
+            buildTurnViewModels(messages, {
+                busy: false,
+                isClientToolPart,
+                executedFor,
+                cache: turnCache,
+            }),
         [messages, executedFor, turnCache],
     )
     const visibleTurns = useMemo(
@@ -388,10 +396,10 @@ const ReplayScreen = ({
                 ? {kind: "waiting"}
                 : running
                   ? {kind: "running", elsewhere: true}
-                  : checking
+                  : checking || resuming
                     ? {kind: "checking"}
                     : IDLE_RUN,
-        [checking, waiting, running],
+        [checking, resuming, waiting, running],
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})
