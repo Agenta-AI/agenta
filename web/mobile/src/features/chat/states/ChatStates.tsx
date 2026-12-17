@@ -5,10 +5,7 @@ import {SkeletonBlock} from "@agenta/ui/ui"
 import {ContentRail} from "@/components/ContentRail"
 import {cn} from "@/lib/utils"
 
-/**
- * The transcript's placeholder, drawn on the real turns' geometry so the conversation lands on
- * top of it without a shift. Pinned to the bottom, where the newest turn is what the load reveals.
- */
+/** The transcript's placeholder, on the real turns' geometry and from the top, as a chat starts. */
 
 /** A text-body line: a 12px bar in a 22px box, so N lines stack at the real line pitch. */
 const Line = ({className}: {className: string}) => (
@@ -57,7 +54,7 @@ export const ChatLoading = () => {
     return (
         <div className="flex grow flex-col px-4">
             <ContentRail
-                className="@container flex grow flex-col justify-end pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                className="@container flex grow flex-col pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
                 aria-busy
                 aria-label={t("chat.mobileScreen.loadingConversation")}
             >
