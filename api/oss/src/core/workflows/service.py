@@ -5118,6 +5118,35 @@ class WorkflowsService:
         revision_data = self._get_revision_data(request=request)
         service_url = self._get_service_url(revision_data=revision_data)
 
+        if not env.agenta.unsandboxed_code_allowed and revision_data is not None:
+            refusal = None
+            if parse_uri(revision_data.uri)[2] == "agent":
+                parameters = revision_data.parameters or {}
+                agent = parameters.get("agent")
+                template = agent if isinstance(agent, dict) else parameters
+                sandbox = template.get("sandbox")
+                kind = sandbox.get("kind") if isinstance(sandbox, dict) else None
+                provider = str(kind or env.runner.default_sandbox_provider).lower()
+                if provider not in ("daytona", "inprocess"):
+                    refusal = (
+                        f"agent sandbox.kind={provider!r} "
+                        f"(AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER={env.runner.default_sandbox_provider!r})"
+                    )
+            elif is_code_execution_uri(revision_data.uri):
+                runner = env.agenta.services.code.sandbox_runner
+                if runner != "daytona":
+                    refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
+
+            if refusal:
+                log.warning(
+                    "Invoke refused with AGENTA_UNSANDBOXED_CODE_ALLOWED=false: %s",
+                    refusal,
+                )
+                raise WorkflowDetachedStartNeverSent(
+                    "This cannot run on this deployment. "
+                    "Ask your deployment operator to check the sandbox settings."
+                )
+
         # The grant lets the run's vault reads receive write-only secret values in
         # plaintext. It normally rides the credential `/access/permissions/check` re-mints,
         # but a service running with auth middleware disabled uses this token directly.

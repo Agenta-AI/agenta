@@ -23,6 +23,7 @@ from fastapi import HTTPException
 
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.tools.dtos import ToolCall, ToolCallData, ToolCallFunction
+from oss.src.core.workflows.types import WorkflowDetachedStartNeverSent
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
 
@@ -195,6 +196,19 @@ async def test_workflow_error_status_maps_to_error_result():
     )
     assert response.call.status.code == "STATUS_CODE_ERROR"
     assert response.call.status.message == "no runnable service URL"
+
+
+async def test_invoke_refusal_surfaces_as_403():
+    workflows = FakeWorkflowsService(
+        raises=WorkflowDetachedStartNeverSent("Run refused.")
+    )
+    with pytest.raises(HTTPException) as caught:
+        await _router(workflows)._call_workflow_tool(
+            request=_request(),
+            body=_call("workflow.variant.wf", {}),
+        )
+    assert caught.value.status_code == 403
+    assert caught.value.detail == "Run refused."
 
 
 async def test_invoke_exception_surfaces_as_502():

@@ -319,3 +319,74 @@ async def test_prepare_invoke_without_a_session_names_none(prelude):
         envelope=envelope,
     )
     assert "run_session_id" not in _claims(credentials)
+
+
+@pytest.mark.parametrize(
+    "allowed,uri,parameters,default_provider,code_runner,refused",
+    [
+        (
+            False,
+            "agent",
+            {"agent": {"sandbox": {"kind": "local"}}},
+            "daytona",
+            "local",
+            True,
+        ),
+        (
+            False,
+            "agent",
+            {"agent": {"sandbox": {"kind": "daytona"}}},
+            "local",
+            "local",
+            False,
+        ),
+        (False, "agent", {"sandbox": {"kind": "inprocess"}}, "local", "local", False),
+        (False, "agent", {}, "local", "daytona", True),
+        (False, "agent", {}, "daytona", "local", False),
+        (False, "agenta:builtin:auto_custom_code_run:v0", {}, "daytona", "local", True),
+        (False, "agenta:custom:code:v0", {}, "local", "daytona", False),
+        (True, "agent", {}, "local", "local", False),
+        (True, "agenta:custom:code:v0", {}, "local", "local", False),
+    ],
+)
+async def test_prepare_invoke_sandbox_policy(
+    prelude,
+    monkeypatch,
+    allowed,
+    uri,
+    parameters,
+    default_provider,
+    code_runner,
+    refused,
+):
+    env = workflows_service_module.env
+    monkeypatch.setattr(env.agenta, "unsandboxed_code_allowed", allowed)
+    monkeypatch.setattr(env.runner, "default_sandbox_provider", default_provider)
+    monkeypatch.setattr(env.agenta.services.code, "sandbox_runner", code_runner)
+    sign = AsyncMock(return_value="token")
+    monkeypatch.setattr(workflows_service_module, "sign_secret_token", sign)
+    prelude.service._get_revision_data = lambda request: SimpleNamespace(
+        uri=uri, parameters=parameters, url="http://services/run"
+    )
+    envelope = make_envelope(
+        project_id=prelude.project_id, organization_id=prelude.organization_id
+    )
+    invoke = prelude.service._prepare_invoke(
+        project_id=prelude.project_id,
+        user_id=envelope.authority.principal.id,
+        request=SimpleNamespace(session_id=None, meta={}),
+        envelope=envelope,
+    )
+    if refused:
+        with pytest.raises(
+            workflows_service_module.WorkflowDetachedStartNeverSent
+        ) as error:
+            await invoke
+        assert str(error.value) == (
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
+        sign.assert_not_awaited()
+    else:
+        credentials, _ = await invoke
+        assert credentials == "Secret token"
