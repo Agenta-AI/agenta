@@ -22,6 +22,7 @@ from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracin
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
     validate_required_env_vars,
+    validate_unsandboxed_code_setting,
     warn_deprecated_env_vars,
 )
 
@@ -401,6 +402,7 @@ async def lifespan(*args, **kwargs):
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
+    validate_unsandboxed_code_setting()
 
     await log_telemetry_status()
     schedule_install_ping()

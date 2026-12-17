@@ -58,6 +58,7 @@ from oss.src.core.shared.idempotency import resource_identity
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.types import (
     WorkflowDetachedStartRejected,
+    WorkflowSandboxRefused,
     invoke_never_dispatched,
 )
 from oss.src.utils.env import env
@@ -491,6 +492,8 @@ class SessionStartsService:
                         input_id=claimed.id,
                         execution_id=execution_id,
                     )
+                if isinstance(error, WorkflowSandboxRefused):
+                    raise error
                 if isinstance(error, WorkflowDetachedStartRejected):
                     # The service said why the turn did not start: the caller can tell
                     # the person (for example that the agent's model needs setup).

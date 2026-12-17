@@ -66,6 +66,27 @@ agenta:
   access:
     personalAccountsEnabled: true
 
+  # User code (code evaluators, agent commands, an agent's setup.sh) may run
+  # inside the services and runner containers: the `local` or `restricted` code
+  # runner (agenta.services.code.sandboxRunner) and the `local` runner provider
+  # (agentRunner.providers). That code can read those containers' environment
+  # and reach the cluster network. This is allowed by default, which suits an
+  # install where everyone who can create evaluators or agents is trusted.
+  #
+  # unsandboxedCodeAllowed: false makes the services container refuse to start
+  # with such a code runner, and the runner with such a provider, so user code
+  # runs only in Daytona. Rendered as AGENTA_UNSANDBOXED_CODE_ALLOWED when set;
+  # read by the API, services and runner containers.
+  # unsandboxedCodeAllowed: false
+  #
+  # sandboxRequired: true is the strict form for an install that must never run
+  # user code outside a sandbox (Agenta Cloud sets it). The chart then renders
+  # AGENTA_UNSANDBOXED_CODE_ALLOWED=false into every container and refuses
+  # unsandboxedCodeAllowed: true. It reaches only the containers this chart
+  # renders: a runner behind agentRunner.externalUrl needs the same variable
+  # set to false in its own environment.
+  sandboxRequired: false
+
   # ================================================================ #
   # Agenta — Core endpoints
   # ================================================================ #

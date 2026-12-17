@@ -169,9 +169,12 @@ export const EmbedSettingsForm = ({
                 ) : (
                     <span className={HINT}>{t("publish.loading")}</span>
                 )}
-                <span className={HINT} data-testid="agent-embed-snippet-hint">
-                    {t("publish.pasteRestricted")}
-                </span>
+                {/* The line names allowed domains: show it only when one is saved. */}
+                {saved.origins.trim() ? (
+                    <span className={HINT} data-testid="agent-embed-snippet-hint">
+                        {t("publish.pasteRestricted")}
+                    </span>
+                ) : null}
             </EmbedSection>
 
             <EmbedSection

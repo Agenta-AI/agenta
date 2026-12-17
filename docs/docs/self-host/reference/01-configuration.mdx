@@ -306,6 +306,68 @@ handler. The playground calls this route from a browser. Leave this off on any d
 people can reach.
 :::
 
+## User code outside a sandbox {#unsandboxed-code}
+
+| Env var | env.py path | values.yaml path |
+|---|---|---|
+| `AGENTA_UNSANDBOXED_CODE_ALLOWED` | `agenta.unsandboxed_code_allowed` | `agenta.unsandboxedCodeAllowed` |
+
+Agenta runs user code in three places: custom-code evaluators, the commands and file tools of an
+agent, and an agent's own `setup.sh`. Some settings run that code inside a platform container,
+with no sandbox:
+
+- the code runner `local` or `restricted` (`AGENTA_SERVICES_CODE_SANDBOX_RUNNER`) runs evaluator
+  code inside the services container;
+- the runner provider `local` (`AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`) runs agent commands and
+  `setup.sh` inside the runner container.
+
+That code can read the container's environment and reach its network.
+`AGENTA_UNSANDBOXED_CODE_ALLOWED` decides whether Agenta accepts these settings.
+
+**Default.** The setting is allowed when it is unset or exactly empty. A self-hosted install without a
+sandbox vendor works with the `local` defaults and needs no extra line. The values `true`, `1`,
+`yes` and `on` also allow it, in any letter case. Every other value turns it off, also a value
+with a space before or after it.
+
+**When to turn it off.** Set `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` when people you do not fully
+trust can create evaluators or agents, for example on an install that several teams or customers
+share. Then:
+
+- the services container does not start when the code runner is `local` or `restricted`;
+- the runner does not start when `local` is in its enabled providers, and it refuses a run that
+  asks for such a provider.
+
+Only `daytona` (code runner) and `daytona` or `inprocess` (runner providers) count as
+sandboxed: the code runs in a Daytona sandbox. So configure Daytona before you turn the setting
+off: set `AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona`,
+`AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona` and
+`AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona`. See
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
+
+Set the same value for the API, the services container and the runner. In Docker Compose, put
+the line in your env file and give that file to every `docker compose` command with
+`--env-file`: the API reads the file, and the Compose files pass the value from it to the
+services container and to the runner. Without `--env-file`, the services container and the
+runner do not get the value. The Helm chart renders the value into every container and refuses
+an `env` or `extraEnv` entry of this name on any component. A runner that you run outside the
+chart (`agentRunner.externalUrl`) needs the line in its own environment. On Railway, set the
+variable on the `api`, `services` and `runner` services.
+
+**Helm.** `agenta.unsandboxedCodeAllowed: false` turns the setting off. `agenta.sandboxRequired:
+true` is the strict form: the chart sets the variable to `false` in every container and refuses
+`agenta.unsandboxedCodeAllowed: true`.
+
+**Agenta Cloud always refuses it.** Agenta Cloud runs user code only in Daytona. With a cloud
+license key, the API does not start unless the setting is `false`.
+
+The errors when the setting is off:
+
+| Process | Error |
+|---|---|
+| services | `AGENTA_SERVICES_CODE_SANDBOX_RUNNER is '<runner>', which does not run evaluator code in a sandbox. Set AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona (with DAYTONA_API_KEY) to run it in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create evaluators is trusted.` |
+| runner, at start | `Sandbox provider 'local' runs agent commands inside the runner container with no sandbox, and AGENTA_UNSANDBOXED_CODE_ALLOWED is off. Set AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona (with AGENTA_RUNNER_DAYTONA_API_KEY) to run them in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create or run agents is trusted.` |
+| runner, when a run asks for such a provider | `This agent cannot run on this deployment. Ask your deployment operator to check the runner settings.` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
+
 ## Agenta services
 
 | Env var | env.py path | values.yaml path |
@@ -339,10 +401,10 @@ configurable.
 `AGENTA_SERVICES_CODE_SANDBOX_RUNNER` selects how [custom-code evaluators](/1.0/evaluation/configure-evaluators/custom-evaluator) execute:
 
 - `daytona`: runs each evaluation in its own isolated Daytona sandbox. Use it when people you do not fully trust can write evaluator code. It requires the [daytona](#daytona-code-evaluator) credentials below.
-- `local` (default): runs the code in the services process with no sandbox restrictions. The code can do anything the services process can do. The deployment logs a warning while it is active.
-- `restricted`: runs the code in the services process (RestrictedPython) and limits which builtins and imports it can use. It is not an isolation boundary.
+- `local` (default): runs the code in the services process with no sandbox restrictions. The code can do anything the services process can do. The deployment logs a warning while it is active. Refused with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false`.
+- `restricted`: runs the code in the services process (RestrictedPython) and limits which builtins and imports it can use. It is not an isolation boundary. Refused with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false`.
 
-Use `local` or `restricted` only when everyone who can create evaluators is trusted. Agenta Cloud uses `daytona`.
+Use `local` or `restricted` only when everyone who can create evaluators is trusted. Agenta Cloud uses `daytona`. See [User code outside a sandbox](#unsandboxed-code).
 
 The legacy `AGENTA_SERVICES_SANDBOX_RUNNER` is still accepted as a fallback.
 
@@ -833,6 +895,7 @@ The runner fails to start when configuration is invalid, before it listens. The 
 
 | Cause | Error |
 |---|---|
+| `local` enabled with `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` | See [User code outside a sandbox](#unsandboxed-code). |
 | Token not set | `AGENTA_RUNNER_TOKEN is required. Generate a secret (e.g. \`openssl rand -hex 32\`) and set the SAME value on the runner and on the service that calls it.` |
 | Enabled list is set but empty | `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS is set but empty; unset it for the default 'local', or list at least one provider.` |
 | Empty entry in the enabled list | `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS has an empty entry in '<list>'.` |
@@ -1203,8 +1266,8 @@ it calls the server. In 0.119.0 only, that save-time check read
 | `AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64` | `llm_gateway.vertex_sa_json_b64` (api) | not rendered by the chart |
 | `AGENTA_LLM_GATEWAY_VERTEX_PROJECT` | `llm_gateway.vertex_project` (api) | not rendered by the chart |
 
-One of these ships a value in the Docker Compose env templates and in the Helm example values
-files that differs from the default the code applies when the variable is absent.
+One of these ships a value in the `.dev` Docker Compose env templates that differs from the
+default the code applies when the variable is absent.
 
 | Env var | Code default | `env.oss.dev.example` / `env.ee.dev.example` | `env.oss.gh.example` / `env.ee.gh.example` | Helm `values.yaml` |
 |---|---|---|---|---|

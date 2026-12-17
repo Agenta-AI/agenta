@@ -1000,6 +1000,19 @@ class AgentaConfig(BaseModel):
     # by configuring the same dedicated value on the API and platform services. NEVER
     # sent to the runner or into a sandbox.
     services_internal_key: str | None = _services_internal_key_from_environment()
+    # Lets the services container run evaluator code with the `local` or `restricted` runner
+    # and the runner enable the `local` provider: user code then runs inside a platform
+    # container with no sandbox. Allowed when unset, so an install without a sandbox vendor
+    # keeps working. Any value that is not a true value turns it off: those processes then
+    # refuse to start with such a runner or provider. Agenta cloud must turn it off: the API
+    # refuses to start there while it is allowed (`validate_unsandboxed_code_setting`).
+    # The same parsing as the services container and the runner: only a missing or exactly
+    # empty value takes the default, and the value is compared as it is, with no trimming
+    # (Python and JavaScript trim different characters). So spaces or any other typo turn
+    # it off in every reader.
+    unsandboxed_code_allowed: bool = (
+        os.getenv("AGENTA_UNSANDBOXED_CODE_ALLOWED") or "true"
+    ).lower() in {"true", "1", "yes", "on"}
 
     access: AccessConfig = AccessConfig()
     accounts: AccountsConfig = AccountsConfig()

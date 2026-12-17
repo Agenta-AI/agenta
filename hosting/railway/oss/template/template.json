@@ -192,7 +192,8 @@
       },
       "optionalVariables": [
         "COMPOSIO_API_KEY",
-        "AGENTA_STORE_NAMESPACE"
+        "AGENTA_STORE_NAMESPACE",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED"
       ]
     },
     "services": {
@@ -220,7 +221,9 @@
         "AGENTA_INSECURE_EGRESS_ALLOWED": "false"
       },
       "optionalVariables": [
-        "DAYTONA_API_KEY"
+        "DAYTONA_API_KEY",
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED"
       ]
     },
     "runner": {
@@ -259,7 +262,8 @@
         "AGENTA_RUNNER_DAYTONA_TARGET",
         "AGENTA_RUNNER_DAYTONA_SNAPSHOT",
         "AGENTA_RUNNER_DAYTONA_IMAGE",
-        "AGENTA_RUNNER_LIVE_FRAMES"
+        "AGENTA_RUNNER_LIVE_FRAMES",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED"
       ]
     },
     "worker-streams": {
