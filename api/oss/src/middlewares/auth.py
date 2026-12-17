@@ -781,8 +781,25 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+_ENCODED_SEPARATORS = (b"%2f", b"%5c")
+
+
+def _path_is_ambiguous(request: Request) -> bool:
+    """True when the path has a "." or ".." segment, or an encoded slash or
+    backslash. The server decodes these before routing, so such a path can match a
+    public prefix while it names another route."""
+    path = request.scope.get("path") or ""
+    if any(segment in (".", "..") for segment in path.split("/")):
+        return True
+    raw_path = (request.scope.get("raw_path") or b"").lower()
+    return any(separator in raw_path for separator in _ENCODED_SEPARATORS)
+
+
 async def _check_authentication_token(request: Request):
     try:
+        if _path_is_ambiguous(request):
+            raise HTTPException(status_code=400, detail="This address is not valid.")
+
         if request.url.path.startswith(_PUBLIC_ENDPOINTS):
             return
 
