@@ -251,6 +251,7 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
     detached_start_never_sent,
@@ -5121,7 +5122,11 @@ class WorkflowsService:
         if not env.agenta.unsandboxed_code_allowed and revision_data is not None:
             refusal = None
             if parse_uri(revision_data.uri)[2] == "agent":
-                parameters = revision_data.parameters or {}
+                parameters = (
+                    (request.data and request.data.parameters)
+                    or revision_data.parameters
+                    or {}
+                )
                 agent = parameters.get("agent")
                 template = agent if isinstance(agent, dict) else parameters
                 sandbox = template.get("sandbox")
@@ -5134,7 +5139,7 @@ class WorkflowsService:
                     )
             elif is_code_execution_uri(revision_data.uri):
                 runner = env.agenta.services.code.sandbox_runner
-                if runner != "daytona":
+                if runner.lower() != "daytona":
                     refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
 
             if refusal:
@@ -5142,10 +5147,7 @@ class WorkflowsService:
                     "Invoke refused with AGENTA_UNSANDBOXED_CODE_ALLOWED=false: %s",
                     refusal,
                 )
-                raise WorkflowDetachedStartNeverSent(
-                    "This cannot run on this deployment. "
-                    "Ask your deployment operator to check the sandbox settings."
-                )
+                raise WorkflowSandboxRefused()
 
         # The grant lets the run's vault reads receive write-only secret values in
         # plaintext. It normally rides the credential `/access/permissions/check` re-mints,

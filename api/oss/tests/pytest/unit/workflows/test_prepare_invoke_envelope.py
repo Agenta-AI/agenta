@@ -322,12 +322,13 @@ async def test_prepare_invoke_without_a_session_names_none(prelude):
 
 
 @pytest.mark.parametrize(
-    "allowed,uri,parameters,default_provider,code_runner,refused",
+    "allowed,uri,parameters,inline,default_provider,code_runner,refused",
     [
         (
             False,
             "agent",
             {"agent": {"sandbox": {"kind": "local"}}},
+            None,
             "daytona",
             "local",
             True,
@@ -336,17 +337,53 @@ async def test_prepare_invoke_without_a_session_names_none(prelude):
             False,
             "agent",
             {"agent": {"sandbox": {"kind": "daytona"}}},
+            None,
             "local",
             "local",
             False,
         ),
-        (False, "agent", {"sandbox": {"kind": "inprocess"}}, "local", "local", False),
-        (False, "agent", {}, "local", "daytona", True),
-        (False, "agent", {}, "daytona", "local", False),
-        (False, "agenta:builtin:auto_custom_code_run:v0", {}, "daytona", "local", True),
-        (False, "agenta:custom:code:v0", {}, "local", "daytona", False),
-        (True, "agent", {}, "local", "local", False),
-        (True, "agenta:custom:code:v0", {}, "local", "local", False),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "inprocess"}},
+            None,
+            "local",
+            "local",
+            False,
+        ),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "daytona"}},
+            {"agent": {"sandbox": {"kind": "local"}}},
+            "daytona",
+            "local",
+            True,
+        ),
+        (
+            False,
+            "agent",
+            {"sandbox": {"kind": "local"}},
+            {"sandbox": {"kind": "daytona"}},
+            "local",
+            "local",
+            False,
+        ),
+        (False, "agent", {"sandbox": {"kind": "local"}}, {}, "daytona", "local", True),
+        (False, "agent", {}, None, "local", "daytona", True),
+        (False, "agent", {}, None, "daytona", "local", False),
+        (
+            False,
+            "agenta:builtin:auto_custom_code_run:v0",
+            {},
+            None,
+            "daytona",
+            "local",
+            True,
+        ),
+        (False, "agenta:custom:code:v0", {}, None, "local", "Daytona", False),
+        (True, "agent", {}, None, "local", "local", False),
+        (True, "agenta:custom:code:v0", {}, None, "local", "local", False),
     ],
 )
 async def test_prepare_invoke_sandbox_policy(
@@ -358,6 +395,7 @@ async def test_prepare_invoke_sandbox_policy(
     default_provider,
     code_runner,
     refused,
+    inline,
 ):
     env = workflows_service_module.env
     monkeypatch.setattr(env.agenta, "unsandboxed_code_allowed", allowed)
@@ -374,13 +412,13 @@ async def test_prepare_invoke_sandbox_policy(
     invoke = prelude.service._prepare_invoke(
         project_id=prelude.project_id,
         user_id=envelope.authority.principal.id,
-        request=SimpleNamespace(session_id=None, meta={}),
+        request=SimpleNamespace(
+            session_id=None, meta={}, data=SimpleNamespace(parameters=inline)
+        ),
         envelope=envelope,
     )
     if refused:
-        with pytest.raises(
-            workflows_service_module.WorkflowDetachedStartNeverSent
-        ) as error:
+        with pytest.raises(workflows_service_module.WorkflowSandboxRefused) as error:
             await invoke
         assert str(error.value) == (
             "This cannot run on this deployment. "

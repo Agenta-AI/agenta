@@ -89,7 +89,10 @@ from oss.src.core.gateway.connections.exceptions import (
     AdapterError as ConnectionAdapterError,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state
-from oss.src.core.workflows.types import WorkflowDetachedStartNeverSent
+from oss.src.core.workflows.types import (
+    WorkflowDetachedStartNeverSent,
+    WorkflowSandboxRefused,
+)
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sessions.service import SessionsService
@@ -1766,6 +1769,8 @@ class ToolsRouter:
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)
+        except WorkflowSandboxRefused as e:
+            raise HTTPException(status_code=403, detail=e.message) from e
         except PlatformToolHandlerError as e:
             raise HTTPException(status_code=e.status_code, detail=e.message) from e
         finally:
