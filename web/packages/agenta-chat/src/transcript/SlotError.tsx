@@ -29,12 +29,13 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
                         label={t("chat.transcript.tryAgain")}
                         icon={<ArrowClockwise size={14} />}
                         onClick={() => {
-                            // The line goes away under the focus: its turn takes it.
-                            const turn = lineRef.current?.closest<HTMLElement>(".ag-turn")
-                            if (turn) {
-                                turn.tabIndex = -1
-                                turn.style.outline = "none"
-                                turn.focus({preventScroll: true})
+                            // The message is sent again as a new turn: the list takes the focus.
+                            const list =
+                                lineRef.current?.closest<HTMLElement>(".ag-turn")?.parentElement
+                            if (list) {
+                                list.tabIndex = -1
+                                list.style.outline = "none"
+                                list.focus({preventScroll: true})
                             }
                             failure.onRetry?.()
                         }}
