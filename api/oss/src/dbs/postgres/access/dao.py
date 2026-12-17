@@ -56,9 +56,11 @@ SELECT u.id FROM users u WHERE u.id = :id
 
 # A key with no service account is active only when its creator is a user: a key
 # whose creator has no `users` row fails every request, and the Agenta channel refuses
-# it. A service key is active while its account is not deleted.
+# it. A service key is active while its account is not deleted. A key marked deleted
+# is never active.
 _FETCH_API_KEY_SQL = """
 SELECT k.id, k.project_id, k.created_by_id, k.expiration_date,
+       k.deleted_at IS NULL AS key_live,
        u.id IS NOT NULL AS creator_exists,
        k.service_account_id,
        s.role AS account_role,
