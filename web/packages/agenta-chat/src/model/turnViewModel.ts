@@ -1,8 +1,6 @@
-// Assembled from web/oss/src/components/AgentChatSlice/components/AgentMessage.tsx and
-// AgentConversation.tsx (2026-07-25): the per-turn derivations the desktop computes inline —
-// the tool-parts signature memo key, the executed-identity dedup set, the render-item folding,
-// the status derivation, the empty-turn collapse gate, and the borrowed turn trace for user
-// rows. Pure so the conversation hook can memoize the whole list per commit.
+// The per-turn derivations of one conversation commit: the tool-parts signature, the executed
+// call set, the render items, the status, the empty-turn collapse and the borrowed turn trace.
+// Pure, so the conversation can memoize the whole list per commit.
 import type {ToolUIPart, UIMessage} from "ai"
 
 import {getMessageTurnId} from "../assets/agentTurn"
@@ -15,13 +13,12 @@ import {
 } from "../assets/trace"
 
 import {toolHadApproval} from "./approvals"
-import {getTurnGrouping} from "./grouping"
 import {isEmptyAssistantTurn, isToolPart} from "./parts"
 import {buildTurnRenderItems, executedToolIdentities, type RenderItem} from "./renderModel"
 import {deriveTurnStatus, type TurnStatus} from "./turnStatus"
 
 /**
- * The cheap signature the desktop memoizes `executedToolIdentities` on: tool-call id + state
+ * The cheap signature `executedToolIdentities` is memoized on: tool-call id + state
  * per tool part. It stays STABLE while text streams, so the tool-input JSON.stringify behind
  * the identity set doesn't re-run on every streamed token of a tool-heavy turn.
  */
@@ -111,8 +108,6 @@ export interface TurnViewModel {
     index: number
     isUser: boolean
     isLast: boolean
-    /** Part of the active turn group (the last user message + its response). */
-    isActive: boolean
     /** This is the turn currently being generated. */
     isStreamingTurn: boolean
     /** Stream-side status (answer/reasoning presence, no-response, run-error surfacing). The
@@ -162,7 +157,6 @@ export const buildTurnViewModels = (
     messages: UIMessage[],
     {busy, executedFor, isClientToolPart, cache}: BuildTurnViewModelsContext,
 ): TurnViewModel[] => {
-    const {activeStart} = getTurnGrouping(messages)
     cache?.prune(new Set(messages.map((m) => m.id)))
     return messages.map((message, index) => {
         const isUser = message.role === "user"
@@ -170,7 +164,6 @@ export const buildTurnViewModels = (
         const isStreamingTurn = busy && isLast
         const executed = executedFor(message)
         const precededByEmptyAssistant = index > 0 && isEmptyAssistantTurn(messages[index - 1])
-        const isActive = index >= activeStart
         const turnTraceId =
             isUser && messages[index + 1] ? getMessageTraceId(messages[index + 1]) : undefined
         const previous = index > 0 ? messages[index - 1] : undefined
@@ -179,14 +172,13 @@ export const buildTurnViewModels = (
                 ? (getMessageTurnId(previous) ?? undefined)
                 : undefined
         // Everything the view model derives from beyond the message object itself.
-        const key = `${index}|${isLast}|${isStreamingTurn}|${isActive}|${precededByEmptyAssistant}|${turnTraceId ?? ""}|${openingTurnId ?? ""}`
+        const key = `${index}|${isLast}|${isStreamingTurn}|${precededByEmptyAssistant}|${turnTraceId ?? ""}|${openingTurnId ?? ""}`
         const build = () =>
             buildOneTurn(message, {
                 index,
                 isUser,
                 isLast,
                 isStreamingTurn,
-                isActive,
                 precededByEmptyAssistant,
                 turnTraceId,
                 openingTurnId,
@@ -202,7 +194,6 @@ interface OneTurnContext {
     isUser: boolean
     isLast: boolean
     isStreamingTurn: boolean
-    isActive: boolean
     precededByEmptyAssistant: boolean
     turnTraceId?: string
     openingTurnId?: string
@@ -217,7 +208,6 @@ const buildOneTurn = (source: UIMessage, ctx: OneTurnContext): TurnViewModel => 
         isUser,
         isLast,
         isStreamingTurn,
-        isActive,
         precededByEmptyAssistant,
         turnTraceId,
         openingTurnId,
@@ -251,7 +241,6 @@ const buildOneTurn = (source: UIMessage, ctx: OneTurnContext): TurnViewModel => 
         index,
         isUser,
         isLast,
-        isActive,
         isStreamingTurn,
         status,
         items,
