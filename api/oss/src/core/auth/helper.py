@@ -175,12 +175,12 @@ def matches_exact_or_subdomain(
     )
 
 
-async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+async def _blocking_rule(auth_info: AuthInfo) -> Optional[str]:
     # Folded on both sides: one blocked Gmail inbox also blocks its dot and `+tag`
     # variants, which Gmail delivers to the same mailbox. Other domains match exactly.
     blocked_emails = {fold_gmail_variant(email) for email in await get_blocked_emails()}
     if fold_gmail_variant(auth_info.email) in blocked_emails:
-        return True
+        return "blocked_email"
 
     domain = auth_info.domain or ""
 
@@ -189,16 +189,31 @@ async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
         domain, allowed_domains
     )
     if allowed_domains:
-        return not is_domain_allowed
+        return None if is_domain_allowed else "domain_not_allowed"
 
     blocked_domains = await get_blocked_domains()
     is_domain_blocked = bool(domain and blocked_domains) and matches_exact_or_subdomain(
         domain, blocked_domains
     )
     if blocked_domains:
-        return is_domain_blocked
+        return "blocked_domain" if is_domain_blocked else None
 
-    return False
+    return None
+
+
+async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+    """True when the access lists refuse the address. Logs each refusal with the rule,
+    the domain and the keyed hash of the address, never the address."""
+    rule = await _blocking_rule(auth_info)
+    if rule is None:
+        return False
+    log.warning(
+        "[AUTH] Access refused by the access lists",
+        rule=rule,
+        email_domain=auth_info.domain,
+        email_ref=email_log_ref(auth_info.email),
+    )
+    return True
 
 
 async def ensure_auth_info_not_blocked(

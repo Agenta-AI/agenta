@@ -114,6 +114,39 @@ async def test_sso_sign_in_refused_outside_verified_domains(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_sso_refusal_logs_a_hashed_address(monkeypatch):
+    implementation, _ = _thirdparty_implementation()
+    monkeypatch.setattr(overrides.env.agenta, "crypt_key", "test-crypt-key")
+    monkeypatch.setattr(
+        overrides, "is_auth_info_blocked", AsyncMock(return_value=False)
+    )
+    monkeypatch.setattr(
+        overrides.auth_service,
+        "is_sso_email_allowed",
+        AsyncMock(return_value=False),
+    )
+    lines = []
+
+    class _Log:
+        def info(self, _message, **fields):
+            lines.append(fields)
+
+        def __getattr__(self, _level):
+            return lambda *_args, **_kwargs: None
+
+    monkeypatch.setattr(overrides, "log", _Log())
+
+    await _sign_in(
+        implementation, third_party_id="sso:acme:okta", email="user@other.com"
+    )
+
+    [fields] = lines
+    assert fields["email_domain"] == "other.com"
+    assert fields["email_ref"] == overrides.email_log_ref("user@other.com")
+    assert "user@other.com" not in repr(fields)
+
+
+@pytest.mark.asyncio
 async def test_social_sign_in_skips_sso_domain_check(monkeypatch):
     implementation, original_sign_in_up = _thirdparty_implementation()
     monkeypatch.setattr(

@@ -419,3 +419,65 @@ async def test_is_auth_info_blocked_matches_exactly_outside_gmail(monkeypatch):
         assert not await auth_helper.is_auth_info_blocked(
             auth_helper.parse_auth_info(other_mailbox)
         )
+
+
+def _record_warnings(monkeypatch):
+    warnings = []
+
+    class _Log:
+        def warning(self, message, **fields):
+            warnings.append((message, fields))
+
+        def __getattr__(self, _level):
+            return lambda *_args, **_kwargs: None
+
+    monkeypatch.setattr(auth_helper, "log", _Log())
+    return warnings
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "blocked_emails, allowed_domains, blocked_domains, email, rule",
+    [
+        ({"blocked@example.com"}, set(), set(), "Blocked@example.com", "blocked_email"),
+        (set(), {"allowed.test"}, set(), "user@other.test", "domain_not_allowed"),
+        (set(), set(), {"blocked.test"}, "user@sub.blocked.test", "blocked_domain"),
+    ],
+)
+async def test_a_refused_address_logs_the_rule_and_a_hashed_address(
+    monkeypatch, blocked_emails, allowed_domains, blocked_domains, email, rule
+):
+    monkeypatch.setattr(auth_helper.env.agenta, "crypt_key", "test-crypt-key")
+    monkeypatch.setattr(
+        auth_helper, "get_blocked_emails", AsyncMock(return_value=blocked_emails)
+    )
+    monkeypatch.setattr(
+        auth_helper, "get_allowed_domains", AsyncMock(return_value=allowed_domains)
+    )
+    monkeypatch.setattr(
+        auth_helper, "get_blocked_domains", AsyncMock(return_value=blocked_domains)
+    )
+    warnings = _record_warnings(monkeypatch)
+
+    with pytest.raises(UnauthorizedException, match="Access Denied."):
+        await auth_helper.ensure_auth_info_not_blocked(
+            auth_helper.parse_auth_info(email)
+        )
+
+    [(_, fields)] = warnings
+    assert fields["rule"] == rule
+    assert fields["email_domain"] == email.lower().rpartition("@")[2]
+    assert fields["email_ref"] == auth_helper.email_log_ref(email)
+    # The line names the address only by its keyed hash.
+    assert email.lower() not in repr(fields).lower()
+
+
+@pytest.mark.asyncio
+async def test_an_allowed_address_logs_nothing(monkeypatch):
+    _block_only_emails(monkeypatch, {"blocked@example.com"})
+    warnings = _record_warnings(monkeypatch)
+
+    assert not await auth_helper.is_auth_info_blocked(
+        auth_helper.parse_auth_info("person@example.com")
+    )
+    assert warnings == []
