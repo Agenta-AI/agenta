@@ -103,8 +103,12 @@ jobs:
             "$RUNNER_TEMP/zizmor" --offline --format plain --min-severity medium -- "${files[@]}" \
               >> "$RUNNER_TEMP/zizmor.txt" 2>&1
           }
-          zizmor "$RUNNER_TEMP/added.txt"; ADDED=$?
-          zizmor "$RUNNER_TEMP/edited.txt"; EDITED=$?
+          # GitHub runs the step with bash -e. "|| X=$?" keeps the exit code, so the step
+          # can write the summary before it decides.
+          ADDED=0
+          EDITED=0
+          zizmor "$RUNNER_TEMP/added.txt" || ADDED=$?
+          zizmor "$RUNNER_TEMP/edited.txt" || EDITED=$?
           cat "$RUNNER_TEMP/zizmor.txt" 2>/dev/null || true
           {
             echo "## zizmor"
