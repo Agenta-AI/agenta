@@ -25,7 +25,6 @@
     "moreAttachments_other": "另外 {{count}} 个文件",
     "viewAll": "查看全部",
     "loading": "正在加载",
-    "uploading": "正在上传",
     "couldNotLoad": "无法加载",
     "couldNotLoadImage": "无法加载此图片",
     "filesChanged_other": "已更改 {{count}} 个文件",

@@ -28,7 +28,6 @@
     "moreAttachments_other": "{{count}} more files",
     "viewAll": "View all",
     "loading": "Loading",
-    "uploading": "Uploading",
     "couldNotLoad": "Could not load",
     "couldNotLoadImage": "Could not load this image",
     "filesChanged_one": "{{count}} file changed",

@@ -6,7 +6,7 @@ import {useT} from "@agenta/i18n"
 import chatAttachmentStripCatalog from "@agenta/i18n/catalogs/chat.attachmentStrip"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {FileName, IconTile} from "@agenta/ui/composed"
-import {cn, Spinner} from "@agenta/ui/ui"
+import {cn} from "@agenta/ui/ui"
 import {WarningCircle} from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
@@ -16,8 +16,6 @@ export interface MessageFile {
     mediaType: string
     src?: string
     size?: number
-    /** The send carries it right now. */
-    uploading?: boolean
     /** Why it did not arrive. */
     error?: string
 }
@@ -62,25 +60,22 @@ const AttachmentChip = ({file, onOpen}: {file: MessageFile; onOpen?: () => void}
     const [loaded, setLoaded] = useState<{src: string; preview: Preview} | null>(null)
     const preview: Preview =
         image && file.src ? (loaded?.src === file.src ? loaded.preview : "loading") : "ready"
-    const failed = Boolean(file.error) || preview === "failed" || (!file.src && !file.uploading)
-    const facts = [image ? fileTypeChip(file.name) : fileTypeLabel(file.name), file.size === undefined ? "" : humanSize(file.size)]
-    const detail = file.uploading
-        ? t("chat.transcript.uploading")
-        : failed
-          ? (file.error ?? t("chat.transcript.couldNotLoad"))
-          : preview === "loading"
-            ? t("chat.transcript.loading")
-            : facts.filter(Boolean).map((fact) => (
-                  <span key={fact} className="mr-2">
-                      {fact}
-                  </span>
-              ))
+    const failed = Boolean(file.error) || preview === "failed" || !file.src
+    const facts = [
+        image ? fileTypeChip(file.name) : fileTypeLabel(file.name),
+        file.size === undefined ? "" : humanSize(file.size),
+    ]
+    const detail = failed
+        ? (file.error ?? t("chat.transcript.couldNotLoad"))
+        : preview === "loading"
+          ? t("chat.transcript.loading")
+          : facts.filter(Boolean).map((fact) => (
+                <span key={fact} className="mr-2">
+                    {fact}
+                </span>
+            ))
     const settle = (next: Preview) => setLoaded({src: file.src ?? "", preview: next})
-    const tile = file.uploading ? (
-        <IconTile size={32}>
-            <Spinner />
-        </IconTile>
-    ) : failed ? (
+    const tile = failed ? (
         <IconTile size={32} className="text-destructive">
             <WarningCircle />
         </IconTile>
