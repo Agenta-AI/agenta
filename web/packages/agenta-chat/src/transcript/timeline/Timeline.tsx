@@ -56,11 +56,13 @@ const timeOf = (calls: readonly ToolUIPart[], times: ToolTimes | undefined): num
 const StepBody = ({
     step,
     times,
+    debug,
     live,
     last,
     renderClientTool,
 }: {
     step: ActivityStep
+    debug: boolean
     times?: ToolTimes
     live: boolean
     last: boolean
@@ -72,7 +74,7 @@ const StepBody = ({
                 <ThoughtStep texts={step.texts} streaming={step.streaming && live} urgent={!last} />
             )
         case "client":
-            return <ClientStep part={step.part} render={renderClientTool} />
+            return <ClientStep part={step.part} debug={debug} render={renderClientTool} />
         case "tool":
             return (
                 <ToolStep
@@ -81,6 +83,7 @@ const StepBody = ({
                     files={step.files}
                     durationMs={step.durationMs ?? timeOf([step.part, ...step.later], times)}
                     times={step.later.length ? times : undefined}
+                    debug={debug}
                     live={live}
                 />
             )
@@ -95,6 +98,8 @@ export interface TimelineProps {
     steps: readonly ActivityStep[]
     /** The time of each call, from the run's traces. */
     times?: ToolTimes
+    /** Debug mode: a step opens to its data as JSON. */
+    debug?: boolean
     /** The run goes on: a new step arrives with its motion. */
     live: boolean
     open: boolean
@@ -109,6 +114,7 @@ export interface TimelineProps {
 export const Timeline = ({
     steps,
     times,
+    debug = false,
     live,
     open,
     fromHeader,
@@ -148,6 +154,7 @@ export const Timeline = ({
             <StepBody
                 step={step}
                 times={times}
+                debug={debug}
                 live={live}
                 last={step === steps.at(-1)}
                 renderClientTool={renderClientTool}

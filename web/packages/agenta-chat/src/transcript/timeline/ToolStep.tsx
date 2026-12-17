@@ -8,7 +8,6 @@ import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {unwrapToolUseError} from "../../assets/toolFormat"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
 import {
     approvalVerdictText,
@@ -29,10 +28,9 @@ import {
 import {expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../../state"
 import type {ToolTimes} from "../host"
 
-import {CheckResults} from "./CheckResults"
 import {FileChips} from "./FileChips"
+import {hasDetails, StepData, StepDetails} from "./StepDetails"
 import {StepIcon, type StepApp, type StepVerdict} from "./stepIcons"
-import {StepPayload} from "./StepPayload"
 import {TimelineStep, type DotState} from "./TimelineStep"
 import {useFigureText} from "./useFigureText"
 
@@ -90,6 +88,10 @@ const plain = {action: (words: string) => words}
 const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     const t = useT(chatActivityCatalog)
     const running = display.activity.running
+    const failedWords =
+        display.kind === "shell"
+            ? t("chat.activity.commandFailed")
+            : t("chat.activity.actionFailed", {action: display.tool ?? running})
     // Without a sentence of its own the call shows its name, which keeps its capital.
     const action = running === display.label ? running : inSentence(running)
     switch (status.kind) {
@@ -108,7 +110,7 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         case "not_shown":
             return t("chat.activity.cannotShow")
         case "failed":
-            return status.words ?? t("chat.activity.actionFailed", {action: running})
+            return status.words ?? failedWords
         case "done":
         case "running":
             return stepPhrase(display, status.kind)
@@ -165,19 +167,6 @@ const severalCalls = (
     }
 }
 
-const commandOf = ({input}: ToolUIPart): string | null =>
-    typeof input === "object" && input !== null && "command" in input
-        ? typeof input.command === "string"
-            ? input.command
-            : null
-        : null
-
-/** What every call of the row was given, or returned: text one after the other, else a list. */
-const together = (values: readonly unknown[], between: string): unknown => {
-    if (values.length === 1) return values[0]
-    return values.every((value) => typeof value === "string") ? values.join(between) : values
-}
-
 interface ToolStepProps {
     part: ToolUIPart
     /** The calls that read as this same step. */
@@ -188,6 +177,8 @@ interface ToolStepProps {
     durationMs?: number
     /** The time of each call, for a row that tells them apart. */
     times?: ToolTimes
+    /** Debug mode: the row opens to the data as JSON. */
+    debug?: boolean
     /** The run goes on, so a call with no result yet is at work. */
     live: boolean
 }
@@ -199,6 +190,7 @@ const ToolStepView = memo(
         files,
         durationMs,
         times,
+        debug = false,
         live,
         display,
         app,
@@ -226,20 +218,10 @@ const ToolStepView = memo(
         const open = useAtomValue(expandedValueAtomFamily(rowKey)) ?? false
         const setExpanded = useSetAtom(setExpandedAtom)
 
-        const hasInput = part.input !== undefined
-        const input = together(
-            calls.map((call) =>
-                display.kind === "shell" ? (commandOf(call) ?? call.input) : call.input,
-            ),
-            "\n",
-        )
-        const results = calls.flatMap((call) =>
-            call.state === "output-available" ? [call.output] : [],
-        )
-        const failure = status.kind === "failed" ? errorTextOf(part) : undefined
-        // A call that still has to wait has nothing to show yet.
-        const hasDetails =
-            status.kind !== "deferred" && (hasInput || results.length > 0 || failure !== undefined)
+        const opens = debug
+            ? part.input !== undefined || status.kind === "failed"
+            : // A call that still has to wait has nothing to show yet.
+              status.kind !== "deferred" && hasDetails(calls, display)
         const settled =
             status.kind === "done" || status.kind === "approved" || status.kind === "failed"
         const figure =
@@ -252,34 +234,20 @@ const ToolStepView = memo(
                 icon={<StepIcon icon={shown.icon} verdict={verdictOf(status)} app={app} />}
                 words={words}
                 dot={dotOf(status, live)}
-                tone={status.kind === "failed" ? "danger" : "default"}
+                // Only a tool with words for its failure shows it in red: the others are tried again.
+                tone={status.kind === "failed" && status.words ? "danger" : "default"}
                 end={figure ? figureText(figure) : null}
                 toggle={
-                    hasDetails
+                    opens
                         ? {open, onToggle: () => setExpanded({key: rowKey, value: !open})}
                         : undefined
                 }
                 chips={many ? <FileChips files={files} onOpen={openFile} /> : null}
             >
-                {checks ? (
-                    <CheckResults calls={calls} checks={checks} times={times} />
+                {debug ? (
+                    <StepData call={part} />
                 ) : (
-                    <>
-                        {hasInput ? (
-                            <StepPayload label={t("chat.activity.labelInput")} value={input} />
-                        ) : null}
-                        {failure !== undefined ? (
-                            <StepPayload
-                                label={t("chat.activity.labelNote")}
-                                value={unwrapToolUseError(failure)}
-                            />
-                        ) : results.length ? (
-                            <StepPayload
-                                label={t("chat.activity.labelResult")}
-                                value={together(results, "\n\n")}
-                            />
-                        ) : null}
-                    </>
+                    <StepDetails calls={calls} display={display} checks={checks} times={times} />
                 )}
             </TimelineStep>
         )

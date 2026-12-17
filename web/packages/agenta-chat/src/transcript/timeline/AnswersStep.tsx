@@ -14,6 +14,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../../state"
 
+import {StepData} from "./StepDetails"
 import {StepIcon, type StepVerdict} from "./stepIcons"
 import {TimelineStep} from "./TimelineStep"
 
@@ -58,7 +59,7 @@ const answersState = (part: ToolUIPart): AnswersState => {
 }
 
 /** A question to the reader: what the dock waits for, then what they said. */
-export const AnswersStep = ({part}: {part: ToolUIPart}) => {
+export const AnswersStep = ({part, debug = false}: {part: ToolUIPart; debug?: boolean}) => {
     const t = useT(chatActivityCatalog)
     const key = toolRowKey(part.toolCallId)
     const open = useAtomValue(expandedValueAtomFamily(key)) ?? false
@@ -114,21 +115,25 @@ export const AnswersStep = ({part}: {part: ToolUIPart}) => {
             words={words()}
             dot={state === "pending" ? "waiting" : "done"}
             toggle={
-                state === "answered" && answers.length
+                (debug && state !== "pending") || (state === "answered" && answers.length)
                     ? {open, onToggle: () => setExpanded({key, value: !open})}
                     : undefined
             }
         >
-            <dl className="m-0 flex min-w-0 flex-col gap-2 rounded-md bg-muted px-3 py-2">
-                {answers.map((answer) => (
-                    <div key={answer.key} className="flex min-w-0 flex-col gap-0.5">
-                        <dt className="text-meta text-muted-foreground">{answer.label}</dt>
-                        <dd className="m-0 break-words text-label text-foreground">
-                            {answer.value}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
+            {debug ? (
+                <StepData call={part} />
+            ) : (
+                <dl className="m-0 flex min-w-0 flex-col gap-2 rounded-md bg-muted px-3 py-2">
+                    {answers.map((answer) => (
+                        <div key={answer.key} className="flex min-w-0 flex-col gap-0.5">
+                            <dt className="text-meta text-muted-foreground">{answer.label}</dt>
+                            <dd className="m-0 break-words text-label text-foreground">
+                                {answer.value}
+                            </dd>
+                        </div>
+                    ))}
+                </dl>
+            )}
         </TimelineStep>
     )
 }

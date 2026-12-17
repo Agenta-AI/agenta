@@ -35,5 +35,11 @@
     "runsAfterApproval": "{{action}} 将在你批准后运行",
     "cannotShow": "无法显示此步骤",
     "resultCount_other": "{{count}} 个结果",
-    "thought": "思考"
+    "thought": "思考",
+    "showJson": "显示 JSON",
+    "connected": "已连接",
+    "needsReconnecting": "需要重新连接",
+    "moreWords": "另外 {{count}} 项",
+    "showMore": "再显示 {{count}} 项",
+    "commandFailed": "运行命令失败"
 }

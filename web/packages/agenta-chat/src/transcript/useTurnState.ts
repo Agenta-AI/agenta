@@ -1,5 +1,6 @@
 import {useMemo, useRef} from "react"
 
+import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {atom, useAtomValue, type Atom} from "jotai"
 
 import {getMessageTraceId, isMessageRunErrorTransport} from "../assets"
@@ -83,6 +84,7 @@ export const useTurnState = ({
     readTrace?: TranscriptTraces["read"]
 }): TurnState => {
     const features = useTranscriptFeatures()
+    const debug = useAtomValue(playgroundInspectorEnabledAtom)
     const open = isRunOpen(run)
     const stage = useTurnStage(open ? sessionId : "")
 
@@ -114,8 +116,9 @@ export const useTurnState = ({
             settled: !open,
             cutShort: failed || stopped,
             thoughts: features.thoughts,
+            every: debug,
         })
-    }, [items, open, failed, stopped, features.thoughts])
+    }, [items, open, failed, stopped, features.thoughts, debug])
     const {steps, messages, worked, latest} = activity
 
     const working = run.kind === "running" && worked && !latest?.running

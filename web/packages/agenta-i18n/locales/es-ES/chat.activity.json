@@ -43,5 +43,11 @@
     "resultCount_one": "{{count}} resultado",
     "resultCount_many": "{{count}} resultados",
     "resultCount_other": "{{count}} resultados",
-    "thought": "Pensamiento"
+    "thought": "Pensamiento",
+    "showJson": "Mostrar JSON",
+    "connected": "Conectado",
+    "needsReconnecting": "Hay que volver a conectarlo",
+    "moreWords": "{{count}} más",
+    "showMore": "Mostrar {{count}} más",
+    "commandFailed": "Ejecutar el comando falló"
 }
