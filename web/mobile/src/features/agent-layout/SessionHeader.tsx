@@ -172,6 +172,7 @@ export const SessionHeader = ({
         const moreLabel = tControls("ui.controls.moreActions")
         const moreButton = (
             <Button
+                id="agent-panel-more"
                 variant="ghost"
                 size="icon-sm"
                 aria-label={moreLabel}

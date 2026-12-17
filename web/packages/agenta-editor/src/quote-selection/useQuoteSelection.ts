@@ -190,11 +190,12 @@ export const useQuoteSelection = ({
         const onPointerDown = (e: PointerEvent) => {
             if (e.button !== 0 || isOwnUi(e.target as Node)) return
             dragging = true
-            dismissedRef.current = null
-            if (candidateRef.current) {
+            // Pressed on selected words, the browser starts no new selection.
+            if (candidateRef.current || dismissedRef.current) {
                 setCandidate(null)
                 window.getSelection()?.removeAllRanges()
             }
+            dismissedRef.current = null
         }
 
         const onPointerUp = () => {

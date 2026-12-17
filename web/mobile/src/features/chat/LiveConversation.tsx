@@ -505,13 +505,14 @@ export const LiveConversation = ({
     // and on a phone a focus there opens the keyboard over the page.
     const sideConversation = builderChat || role === "embedded"
     useEffect(() => {
-        if (disabled || sideConversation) return
+        // Messages that could not load keep the focus on their Try again.
+        if (disabled || sideConversation || conversation.historyReadFailed) return
         const frame = requestAnimationFrame(() => {
             if (isTypingElsewhere(document.activeElement)) return
             composerRef.current?.focus()
         })
         return () => cancelAnimationFrame(frame)
-    }, [disabled, sideConversation, sessionId, composerRef])
+    }, [disabled, sideConversation, conversation.historyReadFailed, sessionId, composerRef])
 
     // Keep Home tasks session-scoped until admission; failures require an explicit retry.
     const pendingTasks = useAtomValue(pendingTasksAtom)

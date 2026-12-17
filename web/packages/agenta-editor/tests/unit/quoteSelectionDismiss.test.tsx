@@ -43,4 +43,20 @@ describe("a selection whose quote bar was closed", () => {
             expect(result.current.candidate?.text).toBe("two")
         },
     )
+
+    it("gives the same words up on the next press, so a new drag can select them", async () => {
+        const root = document.getElementById("root")!
+        const words = root.querySelector("p")!.firstChild!
+        const {result} = renderHook(() =>
+            useQuoteSelection({rootRef: {current: root}, enabled: true, onReply: vi.fn()}),
+        )
+        await select(words, 0, 3)
+        act(() => result.current.dismiss())
+
+        fireEvent(root, new MouseEvent("pointerdown", {bubbles: true, button: 0}))
+        expect(window.getSelection()!.isCollapsed).toBe(true)
+        fireEvent(root, new MouseEvent("pointerup", {bubbles: true, button: 0}))
+        await select(words, 0, 3)
+        expect(result.current.candidate?.text).toBe("One")
+    })
 })

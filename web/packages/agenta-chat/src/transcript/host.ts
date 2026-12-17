@@ -44,9 +44,10 @@ export interface TraceRead {
     error?: string
 }
 
-/** The traces this reader may see. */
+/** The traces of a chat's runs. */
 export interface TranscriptTraces {
-    open: (traceId: string) => void
+    /** Absent while the reader's role is unknown, and for a role that sees no traces. */
+    open?: (traceId: string) => void
     /** A run that died with no answer keeps its failure here only. */
     read: (traceId: string) => Atom<TraceRead>
 }
@@ -61,7 +62,7 @@ export interface TranscriptHost {
     onClientToolOutput?: ClientToolOutputHandler
     /** Runs the chat again from a turn. */
     onRewind?: (turn: TurnViewModel) => void
-    /** Absent for a reader whose role sees no traces: then no trace is read either. */
+    /** Absent for a public visitor: then no trace is read. */
     traces?: TranscriptTraces
     /** The reader may connect the project's MCP servers. */
     fixesMcpServers?: boolean
