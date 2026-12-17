@@ -2,7 +2,7 @@
     "connectingLabel": "正在连接 {{label}}",
     "cancel": "取消",
     "labelConnected": "已连接 {{label}}",
-    "connectingLabelNext": "下一轮将连接 {{label}}",
+    "connectingLabelNext": "{{label}} 将在下一条回复中连接",
     "notConnected": "{{label}} 未连接",
     "retry": "重试",
     "requestEnded": "请求已结束",
@@ -19,8 +19,9 @@
     "youSkippedSecret": "已跳过 {{name}}",
     "theService": "该服务",
     "couldNotConnect": "无法连接 {{label}}",
-    "labelRequestEnded": "{{label}} 请求已结束",
     "waitingToConnect": "等待你连接 {{label}}",
     "waitingToAddSecret": "等待你添加 {{name}}",
-    "show": "显示"
+    "show": "显示",
+    "youDidNotConnect": "你未连接 {{label}}",
+    "youDidNotAdd": "你未添加 {{name}}"
 }

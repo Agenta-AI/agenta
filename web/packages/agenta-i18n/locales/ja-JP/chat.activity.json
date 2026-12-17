@@ -33,6 +33,7 @@
     "fileCount_other": "{{count}} 個のファイル",
     "queued": "{{action}} は待機中です",
     "runsAfterApproval": "{{action}} は承認後に実行されます",
-    "cannotShow": "このアプリでは {{tool}} を表示できません",
-    "resultCount_other": "{{count}} 件の結果"
+    "cannotShow": "このステップを表示できませんでした",
+    "resultCount_other": "{{count}} 件の結果",
+    "thought": "思考"
 }

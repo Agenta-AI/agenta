@@ -2,7 +2,7 @@
     "connectingLabel": "Conectando {{label}}",
     "cancel": "Cancelar",
     "labelConnected": "{{label}} conectado",
-    "connectingLabelNext": "{{label}} será conectado no próximo turno",
+    "connectingLabelNext": "{{label}} será conectado na próxima resposta",
     "notConnected": "{{label}} não conectado",
     "retry": "Tentar novamente",
     "requestEnded": "Solicitação encerrada",
@@ -21,8 +21,9 @@
     "youSkippedSecret": "{{name}} ignorado",
     "theService": "o serviço",
     "couldNotConnect": "Não foi possível conectar {{label}}",
-    "labelRequestEnded": "A solicitação de {{label}} foi encerrada",
     "waitingToConnect": "Aguardando você conectar {{label}}",
     "waitingToAddSecret": "Aguardando você adicionar {{name}}",
-    "show": "Mostrar"
+    "show": "Mostrar",
+    "youDidNotConnect": "Você não conectou {{label}}",
+    "youDidNotAdd": "Você não adicionou {{name}}"
 }

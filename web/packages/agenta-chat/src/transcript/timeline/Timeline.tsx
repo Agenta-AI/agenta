@@ -69,7 +69,7 @@ const StepBody = ({
     switch (step.kind) {
         case "thought":
             return (
-                <ThoughtStep text={step.text} streaming={step.streaming && live} urgent={!last} />
+                <ThoughtStep texts={step.texts} streaming={step.streaming && live} urgent={!last} />
             )
         case "client":
             return <ClientStep part={step.part} render={renderClientTool} />
@@ -80,6 +80,7 @@ const StepBody = ({
                     later={step.later}
                     files={step.files}
                     durationMs={step.durationMs ?? timeOf([step.part, ...step.later], times)}
+                    times={step.later.length ? times : undefined}
                     live={live}
                 />
             )

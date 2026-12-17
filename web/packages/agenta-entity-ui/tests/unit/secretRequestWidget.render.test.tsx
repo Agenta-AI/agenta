@@ -35,9 +35,9 @@ const show = (output: unknown) => {
 }
 
 describe("SecretRequestWidget", () => {
-    it("says the request ended, not that the person skipped it, when the runtime ended it", () => {
+    it("does not say the person skipped a request that the run ended", () => {
         const text = show(CLIENT_TOOL_INTERACTION_ENDED_OUTPUT)
-        expect(text).toBe("LINEAR_API_KEY request ended")
+        expect(text).toBe("You did not add LINEAR_API_KEY")
     })
 
     it("says the person skipped a secret they declined", () => {

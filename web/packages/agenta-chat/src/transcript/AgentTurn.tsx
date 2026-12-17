@@ -147,7 +147,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                             clockId: runId,
                             open: open && run.kind !== "held",
                             parked: run.kind === "waiting",
-                            hasSteps: steps.length > 0 || messages.length > 0,
+                            hasSteps: activity.worked || messages.length > 0,
                             hadGate: turn?.hadGate ?? false,
                             streamedHere: streamedHere.current,
                             runStartedAt,
@@ -235,7 +235,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
                     onViewTrace: traceId && openTrace ? () => openTrace(traceId) : undefined,
                     feedback:
-                        turnId && !(stopped && !messages.length && !steps.length)
+                        turnId && !(stopped && !messages.length && !activity.worked)
                             ? {sessionId, turnId}
                             : null,
                     always: last || inspecting,

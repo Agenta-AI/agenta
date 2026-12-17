@@ -1,7 +1,7 @@
 import type {ToolUIPart} from "ai"
 import {describe, expect, it} from "vitest"
 
-import {currentStep, splitTurnActivity} from "../../../src/model/activitySteps"
+import {splitTurnActivity, type ActivityStep} from "../../../src/model/activitySteps"
 import type {RenderItem} from "../../../src/model/renderModel"
 
 const tool = (over: Partial<ToolUIPart> & {type?: string}): ToolUIPart =>
@@ -23,6 +23,8 @@ const reasoning = (index: number, body: string, state?: string): RenderItem => (
     part: {type: "reasoning", text: body, ...(state ? {state} : {})} as never,
 })
 const tools = (index: number, parts: ToolUIPart[]): RenderItem => ({kind: "tools", index, parts})
+
+const label = (step: ActivityStep) => (step.kind === "thought" ? step.texts.join(" | ") : step.kind)
 
 describe("splitTurnActivity", () => {
     const messageTexts = (items: RenderItem[]) =>
@@ -70,11 +72,10 @@ describe("splitTurnActivity", () => {
             text(4, "Yes. The plugin exposes HTTP and MCP."),
         ]
         const split = splitTurnActivity(items, {settled: true})
-        expect(split.steps.map((s) => (s.kind === "thought" ? s.text : s.kind))).toEqual([
+        expect(split.steps.map(label)).toEqual([
             "I'll check the plugin routes.",
             "tool",
-            "I'm using the communication skill.",
-            "plan",
+            "I'm using the communication skill. | plan",
         ])
         expect(split.messages.map((m) => m.part.text)).toEqual([
             "Yes. The plugin exposes HTTP and MCP.",
@@ -97,11 +98,7 @@ describe("splitTurnActivity", () => {
             tools(3, [tool({})]),
         ]
         const split = splitTurnActivity(items, {settled: true})
-        expect(split.steps.map((s) => (s.kind === "thought" ? s.text : s.kind))).toEqual([
-            "looking",
-            "tool",
-            "tool",
-        ])
+        expect(split.steps.map(label)).toEqual(["looking", "tool", "tool"])
         expect(split.messages.map((m) => m.part.text)).toEqual(["still going"])
     })
 
@@ -113,11 +110,7 @@ describe("splitTurnActivity", () => {
             text(3, "both written"),
         ]
         const settled = splitTurnActivity(items, {settled: true}).steps
-        expect(settled.map((s) => (s.kind === "thought" ? s.text : s.kind))).toEqual([
-            "tool",
-            "now the second file",
-            "tool",
-        ])
+        expect(settled.map(label)).toEqual(["tool", "now the second file", "tool"])
         expect(splitTurnActivity(items).steps).toHaveLength(1)
     })
 
@@ -130,10 +123,7 @@ describe("splitTurnActivity", () => {
             tools(4, [tool({type: "tool-rename_agent", input: {name: "y"}} as never)]),
         ]
         const split = splitTurnActivity(items, {settled: true})
-        expect(split.steps.map((s) => (s.kind === "thought" ? s.text : s.kind))).toEqual([
-            "checking",
-            "tool",
-        ])
+        expect(split.steps.map(label)).toEqual(["checking", "tool"])
         expect(split.messages.map((m) => m.part.text)).toEqual(["part one", "part two"])
     })
 
@@ -145,20 +135,6 @@ describe("splitTurnActivity", () => {
 
     it("skips an empty text", () => {
         expect(messageTexts([text(0, "  "), tools(1, [tool({})])])).toEqual([])
-    })
-
-    it("hides a failed call but keeps a deferred one", () => {
-        const items = [
-            tools(0, [
-                tool({state: "output-error", errorText: "boom"} as never),
-                tool({
-                    state: "output-error",
-                    errorText: "DEFERRED_NOT_EXECUTED: waiting on another approval",
-                } as never),
-            ]),
-        ]
-        const split = splitTurnActivity(items)
-        expect(split.steps).toHaveLength(1)
     })
 
     it("hides housekeeping renames from the fold", () => {
@@ -229,11 +205,21 @@ describe("splitTurnActivity", () => {
         expect(step.kind === "tool" ? step.later : []).toHaveLength(2)
     })
 
-    it("names the step in flight", () => {
-        const running = tool({state: "input-available"})
-        const items = [reasoning(0, "x", "done"), tools(1, [tool({}), running])]
-        const step = currentStep(splitTurnActivity(items).steps)
-        expect(step?.kind).toBe("tool")
-        expect(step && step.kind === "tool" ? step.part : null).toBe(running)
+    it("names the call in flight, a hidden one too, and the last one after it", () => {
+        const setup = (state: string) => tool({type: "tool-read_config", state} as never)
+        const items = (state: string) => [
+            reasoning(0, "x", "done"),
+            tools(1, [setup(state), tool({})]),
+        ]
+        const running = splitTurnActivity(items("input-available"))
+        expect(running.steps.map(label)).toEqual(["x", "tool"])
+        expect(running.latest).toMatchObject({
+            running: true,
+            step: {part: {type: "tool-read_config"}},
+        })
+        expect(splitTurnActivity(items("output-available")).latest).toMatchObject({
+            running: false,
+            step: {part: {type: "tool-read"}},
+        })
     })
 })

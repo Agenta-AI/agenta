@@ -2,7 +2,7 @@
     "connectingLabel": "{{label}} に接続しています",
     "cancel": "キャンセル",
     "labelConnected": "{{label}} に接続しました",
-    "connectingLabelNext": "次のターンで {{label}} に接続します",
+    "connectingLabelNext": "{{label}} は次の返信で接続されます",
     "notConnected": "{{label}} は接続されていません",
     "retry": "再試行",
     "requestEnded": "リクエストは終了しました",
@@ -19,8 +19,9 @@
     "youSkippedSecret": "{{name}} をスキップしました",
     "theService": "サービス",
     "couldNotConnect": "{{label}} に接続できませんでした",
-    "labelRequestEnded": "{{label}} のリクエストは終了しました",
     "waitingToConnect": "{{label}} への接続を待っています",
     "waitingToAddSecret": "{{name}} の追加を待っています",
-    "show": "表示"
+    "show": "表示",
+    "youDidNotConnect": "{{label}} を接続しませんでした",
+    "youDidNotAdd": "{{name}} を追加しませんでした"
 }

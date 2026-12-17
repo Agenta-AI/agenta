@@ -39,8 +39,9 @@
     "fileCount_other": "{{count}} fichiers",
     "queued": "{{action}} est en file d’attente",
     "runsAfterApproval": "{{action}} s’exécute après ton approbation",
-    "cannotShow": "Cette application ne peut pas afficher {{tool}}",
+    "cannotShow": "Impossible d’afficher cette étape",
     "resultCount_one": "{{count}} résultat",
     "resultCount_many": "{{count}} résultats",
-    "resultCount_other": "{{count}} résultats"
+    "resultCount_other": "{{count}} résultats",
+    "thought": "Réflexion"
 }

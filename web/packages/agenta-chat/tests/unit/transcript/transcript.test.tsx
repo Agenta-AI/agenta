@@ -319,8 +319,8 @@ describe("the timeline", () => {
         expect(screen.getByText(ANSWER)).toBeTruthy()
         fireEvent.click(line()!)
         const steps = [...document.querySelectorAll("ol > li")]
-        expect(steps[0].textContent).toBe("Thoughts")
-        fireEvent.click(within(steps[0] as HTMLElement).getByRole("button", {name: "Thoughts"}))
+        expect(steps[0].textContent).toBe("Thought")
+        fireEvent.click(within(steps[0] as HTMLElement).getByRole("button", {name: "Thought"}))
         expect(steps[0].textContent).toContain(thought)
         expect(steps.map((step) => step.querySelectorAll(".ag-tl-dot").length)).toEqual([1, 1])
     })

@@ -16,28 +16,45 @@ const LiveText = ({text, urgent}: {text: string; urgent: boolean}) => {
 
 /** The agent's own words between the steps: a row like any other, which opens the words. */
 export const ThoughtStep = ({
-    text,
+    texts,
     streaming,
     urgent,
 }: {
-    text: string
+    /** Thoughts with no step between them, in order. */
+    texts: readonly string[]
     streaming: boolean
     /** Reveal faster: a later part is already arriving. */
     urgent: boolean
 }) => {
     const t = useT(chatActivityCatalog)
-    const [open, setOpen] = useState(false)
-    const words = text.trim()
+    // Open while it streams and closed once it is done, until the reader decides.
+    const [chosen, setChosen] = useState<boolean | null>(null)
+    const open = chosen ?? streaming
     return (
         <TimelineStep
             icon={<StepIcon icon="brain" />}
-            words={t(streaming ? "chat.activity.thinking" : "chat.activity.thoughts")}
+            words={t(
+                streaming
+                    ? "chat.activity.thinking"
+                    : texts.length > 1
+                      ? "chat.activity.thoughts"
+                      : "chat.activity.thought",
+            )}
             dot={streaming ? "running" : "done"}
-            toggle={words ? {open, onToggle: () => setOpen(!open)} : undefined}
+            toggle={{open, onToggle: () => setChosen(!open)}}
         >
-            <div className="min-w-0 whitespace-pre-wrap break-words text-body text-muted-foreground">
-                {streaming ? <LiveText text={words} urgent={urgent} /> : words}
-            </div>
+            {texts.map((text, at) => (
+                <p
+                    key={at}
+                    className="m-0 min-w-0 whitespace-pre-wrap break-words text-body text-muted-foreground"
+                >
+                    {streaming && at === texts.length - 1 ? (
+                        <LiveText text={text.trim()} urgent={urgent} />
+                    ) : (
+                        text.trim()
+                    )}
+                </p>
+            ))}
         </TimelineStep>
     )
 }
