@@ -12,6 +12,7 @@ from oss.src.middlewares.auth import (
     SERVICE_CALLBACK_TOKEN_AUDIENCE,
     request_audience,
     request_run_envelope,
+    run_deadline_at_of_request,
     sign_secret_token,
 )
 from oss.src.utils.env import env, is_unconfigured_key
@@ -400,5 +401,8 @@ class AccessRouter:
             run_session_id=await self._run_session_id_of_exchange(
                 request, envelope=envelope, session_id=session_id
             ),
+            # A renewal keeps the deadline of the run credential it renews. Only a
+            # caller that is not a run credential starts a new deadline.
+            run_deadline_at=run_deadline_at_of_request(request),
         )
         return Allow(f"Secret {secret_token}")

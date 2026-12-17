@@ -43,6 +43,7 @@ def _envelope():
 async def test_the_claim_survives_sign_and_verify():
     agent_id = uuid4()
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -56,7 +57,11 @@ async def test_the_claim_survives_sign_and_verify():
 
 async def test_a_credential_without_the_claim_names_no_agent():
     token = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=_envelope()
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=_envelope(),
     )
     payload = decode(
         token, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}
@@ -70,7 +75,11 @@ async def test_a_credential_without_the_claim_names_no_agent():
 
 async def test_a_malformed_claim_refuses_the_credential():
     token = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=_envelope()
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=_envelope(),
     )
     payload = decode(
         token, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}

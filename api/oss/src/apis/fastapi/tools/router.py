@@ -27,8 +27,11 @@ from oss.src.core.access.dtos import RunEnvelope
 from oss.src.core.access.principals import child_envelope
 from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY, RunAdmission
 from oss.src.core.sharing.types import AdmissionDenied
-from oss.src.middlewares.auth import request_run_envelope
-from oss.src.utils.exceptions import intercept_exceptions
+from oss.src.middlewares.auth import (
+    request_run_envelope,
+    run_deadline_at_of_request,
+)
+from oss.src.utils.exceptions import UnauthorizedException, intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 
@@ -1742,6 +1745,7 @@ class ToolsRouter:
                 tracing_service=self.tracing_service,
                 mounts_service=self.mounts_service,
                 envelope=envelope,
+                run_deadline_at=run_deadline_at_of_request(request),
                 run_admission=self.run_admission,
                 agent_owner_user_id=(
                     agent_owner_for_request(request)
@@ -2153,6 +2157,9 @@ class ToolsRouter:
                     envelope=child,
                     timeout=limit_s,
                     admitted_agent_id=agent_artifact_id,
+                    # The child run ends with the run that called this tool, at the
+                    # latest.
+                    run_deadline_at=run_deadline_at_of_request(request),
                 )
         except (httpx.TimeoutException, TimeoutError):
             # A tool result, not an HTTP error: the runner shows the model only the status code
@@ -2171,6 +2178,10 @@ class ToolsRouter:
                     retryable=False,
                 ),
             )
+        except UnauthorizedException:
+            # The calling run reached its run credential deadline: the child gets no
+            # credential, and the caller gets the same 401 as on any other route.
+            raise
         except Exception as e:
             log.error("Workflow tool invocation failed", exc_info=True)
             raise HTTPException(

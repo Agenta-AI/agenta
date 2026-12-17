@@ -680,6 +680,24 @@ def run_agent_id_of_request(request: Request) -> Optional[UUID]:
     return value if isinstance(value, UUID) else None
 
 
+def _run_deadline_at_from_claim(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("run_deadline_at must be a positive integer")
+    return value
+
+
+def run_deadline_at_of_request(request: Request) -> Optional[int]:
+    """The run credential deadline of the presenting run credential (its
+    `run_deadline_at` claim, Unix seconds). None for a caller that is not a run
+    credential, and for a credential minted before the claim existed. Every route that
+    signs a token from the caller's run credential passes this value on unchanged."""
+
+    value = getattr(request.state, "run_deadline_at", None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _run_session_id_from_claim(value: Any) -> Optional[str]:
     if value is None:
         return None
@@ -1432,6 +1450,8 @@ async def verify_bearer_token(
                 organization_id=organization_id,
                 project_id=project_id,
             ),
+            # A first mint: the caller is a browser session, not a run credential.
+            run_deadline_at=None,
         )
 
         state = {
@@ -1753,6 +1773,28 @@ async def verify_secret_token(
             )
         except ValueError as exc:
             raise DecodeError("Secret token carries an invalid run session.") from exc
+        try:
+            request.state.run_deadline_at = _run_deadline_at_from_claim(
+                auth_context.get("run_deadline_at")
+            )
+        except ValueError as exc:
+            raise DecodeError(
+                "Secret token carries an invalid run credential deadline."
+            ) from exc
+        # The expiry check above allows `_SECRET_LEEWAY` for clock drift. The run
+        # credential deadline allows none: at the deadline the run's next call is refused.
+        if (
+            request.state.run_deadline_at is not None
+            and datetime.now(timezone.utc).timestamp() >= request.state.run_deadline_at
+        ):
+            log.warn(
+                "[auth] secret token unauthorized",
+                path=request.url.path,
+                method=request.method,
+                reason="run_credential_deadline_reached",
+                **_verified_holder_fields(auth_context),
+            )
+            raise UnauthorizedException(reason="expired_signature")
         request.state.gateway_platform_run = (
             audience == GATEWAY_TOKEN_AUDIENCE
             and auth_context.get("gateway_platform_run") is True
@@ -1767,12 +1809,21 @@ async def verify_secret_token(
     except ExpiredSignatureError as exc:
         # The signature verified, so this is our own token presented past `_SECRET_EXP` — a
         # caller that never re-acquired, which is a live client bug, hence warning over debug.
+        # The line names the holder, read from the claims after their signature verified
+        # again without the expiry check. Past the run credential deadline, the reason
+        # says so: renewing cannot help that caller.
+        claims = _signature_verified_claims(secret_token)
         log.warn(
             "[auth] secret token unauthorized",
             path=request.url.path,
             method=request.method,
-            reason="expired_signature",
+            reason=(
+                "run_credential_deadline_reached"
+                if _run_deadline_passed(claims)
+                else "expired_signature"
+            ),
             expired_seconds_ago=_expired_seconds_ago(secret_token),
+            **_verified_holder_fields(claims),
         )
 
         raise UnauthorizedException(reason="expired_signature") from exc
@@ -1806,6 +1857,58 @@ async def verify_secret_token(
 
     except Exception as exc:  # pylint: disable=bare-except
         raise InternalServerErrorException() from exc
+
+
+def _signature_verified_claims(secret_token: str) -> dict:
+    """The claims of an expired token whose signature verifies, for a refusal log line.
+
+    Empty when the signature does not verify. Never feeds a decision.
+    """
+    try:
+        key = _configured_secret_key()
+        if not key:
+            return {}
+        return decode(
+            jwt=secret_token,
+            key=key,
+            algorithms=["HS256"],
+            options={"verify_exp": False, "verify_iat": False, "verify_aud": False},
+        )
+    except Exception:  # pylint: disable=broad-exception-caught
+        return {}
+
+
+def _run_deadline_passed(claims: dict) -> bool:
+    try:
+        run_deadline_at = _run_deadline_at_from_claim(claims.get("run_deadline_at"))
+    except ValueError:
+        return False
+    return (
+        run_deadline_at is not None
+        and datetime.now(timezone.utc).timestamp() >= run_deadline_at
+    )
+
+
+def _verified_holder_fields(claims: dict) -> dict:
+    """Who holds a refused token, for its log line. Pass only claims whose signature
+    verified. Never the token, and no claim that is not an identifier."""
+    if not claims:
+        return {}
+    fields: dict = {
+        "organization_id": str(claims.get("organization_id")),
+        "project_id": str(claims.get("project_id")),
+        "user_id": str(claims.get("user_id")),
+    }
+    try:
+        envelope = _envelope_from_secret_claims(claims)
+    except DecodeError:
+        envelope = None
+    if envelope is not None:
+        fields["principal_kind"] = envelope.authority.principal.kind.value
+        fields["principal_id"] = str(envelope.authority.principal.id)
+    if isinstance(claims.get("run_deadline_at"), int):
+        fields["run_deadline_at"] = claims["run_deadline_at"]
+    return fields
 
 
 def _expired_seconds_ago(secret_token: str) -> Optional[int]:
@@ -1848,11 +1951,20 @@ async def sign_secret_token(
     expires_in: Optional[int] = None,
     *,
     envelope: RunEnvelope,
+    run_deadline_at: Optional[int],
     run_accounts: Optional[List[dict]] = None,
     run_agent_id: Optional[UUID] = None,
     run_session_id: Optional[str] = None,
 ):
     """Mint a secret token. `expires_in` overrides the default lifetime, in seconds.
+
+    `run_deadline_at` is the run credential deadline (Unix seconds), and every caller
+    must state it. `None` is a first mint: the token starts a run, and its deadline is now
+    plus `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS`. A caller that signs from a run
+    credential (a renewal, a gateway credential, a child run) passes
+    `run_deadline_at_of_request(request)`, so the deadline never moves. The token never
+    expires after its deadline, and a token whose deadline has passed is not signed: the
+    caller gets 401 `expired_signature`.
 
     `run_accounts` is the run's `run_accounts` claim (the ready accounts of its "user"
     items, by id), written only when set. It is not an envelope claim.
@@ -1869,10 +1981,11 @@ async def sign_secret_token(
     run context as claims (`principal`, `restrictions`, `authority`, `run`, `sender`,
     `approved_by`). Its authority must name the token's organization and project.
 
-    Only the gateway credentials route passes it. Every other caller mints a token for a
-    browser or a short server-to-server hop, where 15 minutes is the point; the gateway
-    credential is held inside a sandbox for the length of a turn, and nothing re-mints it
-    there, so its lifetime is a ceiling on how long that turn may reach a gateway.
+    Only the gateway credentials routes pass `expires_in`. Every other caller mints a
+    token for a browser or a short server-to-server hop, where 15 minutes is the point;
+    the gateway credential is held inside a sandbox for the length of a turn, and nothing
+    re-mints it there, so its lifetime is a ceiling on how long that turn may reach a
+    gateway. The run credential deadline caps that lifetime too.
     """
     validated_grants = _validate_secret_token_grants(grants)
     validated_audience = _validate_secret_token_audience(audience)
@@ -1894,16 +2007,38 @@ async def sign_secret_token(
         # The verifier refuses such a token (invalid_token); refuse to mint it.
         raise ValueError("The run envelope names another organization or project.")
 
+    _run_deadline_at_from_claim(run_deadline_at)
+
+    _issued_at = int(datetime.now(timezone.utc).timestamp())
+    _run_deadline_at = (
+        _issued_at + env.run_credential.deadline_seconds
+        if run_deadline_at is None
+        else run_deadline_at
+    )
+    if _run_deadline_at <= _issued_at:
+        # The verifier already refuses a run credential at its deadline. The signer does
+        # not rely on it: whoever reaches it with a deadline that has passed gets no token.
+        log.warn(
+            "[auth] secret token not signed",
+            reason="run_credential_deadline_reached",
+            organization_id=str(organization_id),
+            project_id=str(project_id),
+            user_id=str(user_id),
+            principal_kind=envelope.authority.principal.kind.value,
+            principal_id=str(envelope.authority.principal.id),
+            run_deadline_at=_run_deadline_at,
+        )
+        raise UnauthorizedException(reason="expired_signature")
+
     try:
         secret_key = _configured_secret_key()
         if not secret_key:
             raise InternalServerErrorException()
 
-        _issued_at = int(datetime.now(timezone.utc).timestamp())
         # A non-positive override is not a shorter life, it is an already-dead token; fall
         # back rather than mint one nothing can use.
         _lifetime = expires_in if expires_in and expires_in > 0 else _SECRET_EXP
-        _exp = _issued_at + _lifetime
+        _exp = min(_issued_at + _lifetime, _run_deadline_at)
 
         auth_context = {
             "user_id": user_id,
@@ -1917,6 +2052,7 @@ async def sign_secret_token(
             "gateway_tools": gateway_tools,
             "iat": _issued_at,
             "exp": _exp,
+            "run_deadline_at": _run_deadline_at,
         }
 
         # Labels only, never authorization: they name the session and agent a gateway

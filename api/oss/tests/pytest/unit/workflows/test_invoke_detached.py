@@ -865,3 +865,39 @@ async def test_a_read_failure_part_way_through_the_stream_is_not_never_sent():
             )
 
     assert not isinstance(raised.value, WorkflowDetachedStartNeverSent)
+
+
+async def test_invoke_workflow_passes_the_parent_run_credential_deadline():
+    """A child run keeps the deadline of the run that starts it."""
+    svc = _service()
+    svc._prepare_invoke = AsyncMock(return_value=("Secret tok", None))
+
+    from agenta.sdk.decorators.running import WorkflowServiceRequest
+
+    await svc.invoke_workflow(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        request=WorkflowServiceRequest(),
+        envelope=make_envelope(),
+        run_deadline_at=1_800_043_200,
+    )
+
+    assert svc._prepare_invoke.await_args.kwargs["run_deadline_at"] == 1_800_043_200
+
+
+async def test_invoke_workflow_detached_starts_its_own_run_credential_deadline():
+    """A detached turn is a run the API starts."""
+    svc = _service()
+    svc._prepare_invoke = AsyncMock(return_value=("Secret tok", None))
+
+    from agenta.sdk.decorators.running import WorkflowServiceRequest
+
+    with pytest.raises(Exception):
+        await svc.invoke_workflow_detached(
+            project_id=uuid4(),
+            user_id=uuid4(),
+            request=WorkflowServiceRequest(),
+            envelope=make_envelope(),
+        )
+
+    assert svc._prepare_invoke.await_args.kwargs["run_deadline_at"] is None
