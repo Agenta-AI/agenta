@@ -72,6 +72,32 @@ const renderComposer = async ({
 }
 
 describe("ChatComposer running controls", () => {
+    it("stops only the run of the composer that owns Escape when two are on screen", async () => {
+        const stops = [vi.fn(), vi.fn()]
+        // The host's rule: the composer that holds the focus owns the key.
+        const owns = (root: Element) => root.contains(document.activeElement)
+        render(
+            <>
+                {stops.map((onStop, at) => (
+                    <div key={at} data-testid={`chat-${at}`}>
+                        <ChatComposer
+                            onSubmit={vi.fn()}
+                            attachments={attachments}
+                            streaming
+                            onStop={onStop}
+                            ownsStopShortcut={owns}
+                        />
+                    </div>
+                ))}
+            </>,
+        )
+        const stopButtons = await screen.findAllByRole("button", {name: "Stop"}, {timeout: 5_000})
+        stopButtons[1].focus()
+        fireEvent.keyDown(document, {key: "Escape"})
+        expect(stops[0]).not.toHaveBeenCalled()
+        expect(stops[1]).toHaveBeenCalledOnce()
+    })
+
     it("keeps Stop and Escape on a fresh session's first running turn", async () => {
         const onStop = await renderComposer({localStreaming: true})
 

@@ -92,7 +92,6 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
-import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
@@ -409,6 +408,8 @@ export const LiveConversation = ({
         () =>
             hasAccessory
                 ? (messageId: string, startedAt: string | null) => {
+                      // Only the person's messages carry an accessory.
+                      if (!userMessageIds) return null
                       const messages = messagesRef.current
                       const index = messages.findIndex((m) => m.id === messageId)
                       if (index < 0) return null
@@ -422,7 +423,6 @@ export const LiveConversation = ({
                       )
                   }
                 : null,
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids are the cue to read again
         [hasAccessory, userMessageIds],
     )
 
@@ -984,32 +984,6 @@ export const LiveConversation = ({
     // The last turn failed because the agent needs setup: the banner reads the server again.
     const lastErrorCode = visibleTurns.at(-1)?.status.errorCode
     useEffect(() => refreshOnSetupFailure(lastErrorCode), [lastErrorCode])
-
-    // The desktop's run-level shortcuts, with its guards — what makes Stop's `Escape` true here.
-    const scrollerRef = autoScroll.ref
-    // Read through a ref: `pendingApprovals` is rebuilt every streamed commit, so depending on it
-    // would re-register the listener on the hot path.
-    const shortcutRef = useRef({streamingHere, stopHere})
-    shortcutRef.current = {streamingHere, stopHere}
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            const stopKey = e.key === "Escape" && !e.isComposing
-            if (!stopKey) return
-            // Radix lets a cancelled Escape through; the pane can hide us.
-            if (e.defaultPrevented || isOverlayOpen()) return
-            if (!isOnScreen(scrollerRef.current)) return
-            // Two conversations can be on screen; a shortcut acts on the focused one only.
-            if (!ownsShortcutAt(scrollerRef.current)) return
-            const current = shortcutRef.current
-            if (current.streamingHere) {
-                e.preventDefault()
-                // `stopHere`, not the local abort: Escape must cancel the run on the server too.
-                current.stopHere()
-            }
-        }
-        document.addEventListener("keydown", onKey)
-        return () => document.removeEventListener("keydown", onKey)
-    }, [scrollerRef])
 
     // Loaded and empty: a chat that still loads its messages is not new yet.
     const empty = conversation.isEmpty && outgoing.length === 0
