@@ -63,7 +63,14 @@ const toolStep = (span: TraceSpan): ActivityStep => {
               }
             : {state: "output-available", output}),
     } as unknown as ToolUIPart
-    return {kind: "tool", key: span.span_id, part, files: [], durationMs: durationOf(span)}
+    return {
+        kind: "tool",
+        key: span.span_id,
+        part,
+        later: [],
+        files: [],
+        durationMs: durationOf(span),
+    }
 }
 
 /**

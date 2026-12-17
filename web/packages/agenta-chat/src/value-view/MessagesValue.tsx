@@ -66,6 +66,7 @@ const toolSteps = (item: MessageItem): ActivityStep[] =>
         return {
             kind: "tool",
             key: id,
+            later: [],
             files: [],
             part: {
                 type: `tool-${call.name || "tool"}`,

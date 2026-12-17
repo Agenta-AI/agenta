@@ -226,6 +226,7 @@ describe("splitTurnActivity", () => {
             "a.md",
             "notes/b.md",
         ])
+        expect(step.kind === "tool" ? step.later : []).toHaveLength(2)
     })
 
     it("names the step in flight", () => {

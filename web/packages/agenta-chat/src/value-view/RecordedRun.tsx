@@ -61,7 +61,7 @@ export const RecordedRun = ({
                 <div id={regionId}>
                     <HeightCollapse open={open}>
                         <div className="pb-2.5 pt-3">
-                            <Timeline steps={steps} live={false} fromHeader={false} />
+                            <Timeline steps={steps} live={false} open fromHeader={false} />
                         </div>
                     </HeightCollapse>
                 </div>

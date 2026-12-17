@@ -68,6 +68,7 @@ const StepBody = ({
             return (
                 <ToolStep
                     part={step.part}
+                    later={step.later}
                     files={step.files}
                     durationMs={step.durationMs}
                     live={live}
@@ -84,6 +85,7 @@ export interface TimelineProps {
     steps: readonly ActivityStep[]
     /** The run goes on: a new step arrives with its motion. */
     live: boolean
+    open: boolean
     /** The run line has a mark, so the line starts under it. */
     fromHeader: boolean
     /** The server's own words for a failed run, as the last step. */
@@ -95,12 +97,20 @@ export interface TimelineProps {
 export const Timeline = ({
     steps,
     live,
+    open,
     fromHeader,
     failureDetail,
     renderClientTool,
 }: TimelineProps) => {
     const t = useT(chatTranscriptCatalog, chatActivityCatalog)
-    const [all, setAll] = useState(false)
+    // What the run showed stays whole while the timeline closes; the next opening folds it.
+    const [all, setAll] = useState(live)
+    const [wasOpen, setWasOpen] = useState(open)
+    if (live && !all) setAll(true)
+    if (open !== wasOpen) {
+        setWasOpen(open)
+        if (open && !live) setAll(false)
+    }
     const listRef = useRef<HTMLOListElement>(null)
     // Only a step that lands on a timeline already on screen arrives; history is just there.
     const mounted = useRef(false)
@@ -138,6 +148,7 @@ export const Timeline = ({
                 <StepDot />
                 <button
                     type="button"
+                    aria-expanded={false}
                     onClick={() => {
                         flushSync(() => setAll(true))
                         // The row goes away under the focus: the first step it showed takes it.

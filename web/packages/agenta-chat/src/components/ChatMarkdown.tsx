@@ -28,6 +28,7 @@ import type {MathPlugin} from "@streamdown/math"
 import {useAtomValue} from "jotai"
 import {
     defaultRehypePlugins,
+    defaultRemarkPlugins,
     Streamdown,
     type Components,
     type IconMap,
@@ -56,6 +57,7 @@ import {
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
 import {DIFF_RENDERERS} from "./DiffFence"
+import {remarkAsTyped} from "./remarkAsTyped"
 
 export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 
@@ -527,6 +529,9 @@ const mathPlugin = lazyMarkdownPlugin(async (): Promise<MathPlugin> => {
     return {...math, rehypePlugin: [plugin, {...options, output: "mathml"}]}
 })
 
+const REMARK_PLUGINS = Object.values(defaultRemarkPlugins)
+const AS_TYPED_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkAsTyped]
+
 /** Copy button on fences; tables draw their own chrome (`ChatTable`), mermaid none. */
 const MD_CONTROLS = {code: {copy: true, download: false}, mermaid: false, table: false} as const
 
@@ -544,8 +549,8 @@ export interface ChatMarkdownProps {
     icons?: Partial<IconMap>
     /** For remote content: a link or image that is not an absolute https URL renders blocked. */
     httpsOnly?: boolean
-    /** A user turn: `@`-marked paths and `/skill` words draw as the composer's chips. */
-    mentionChips?: boolean
+    /** A user turn: tags and line breaks stay as typed, and mentions draw as the composer's chips. */
+    asTyped?: boolean
 }
 
 /**
@@ -566,10 +571,13 @@ const ChatMarkdown = ({
     useLinkResolver,
     icons,
     httpsOnly = false,
-    mentionChips = false,
+    asTyped = false,
 }: ChatMarkdownProps) => {
     const [claims] = useState(() => new FollowUpClaims())
     const needs = detectMarkdownPlugins(content)
+    // A text that streamed here keeps its blocks: one tree at the end would drop a selection in it.
+    const [streamed, setStreamed] = useState(streaming)
+    if (streaming && !streamed) setStreamed(true)
     const math = useLazyMarkdownPlugin(mathPlugin, needs.math)
     const code = useLazyMarkdownPlugin(codePlugin, needs.code)
     // The blocked-link words are read when the tree is built: a new language builds it again.
@@ -594,19 +602,20 @@ const ChatMarkdown = ({
                         .join(" ")}
                     components={chatMarkdownComponents}
                     rehypePlugins={rehypePlugins}
+                    remarkPlugins={asTyped ? AS_TYPED_REMARK_PLUGINS : REMARK_PLUGINS}
                     plugins={plugins}
-                    // Finished blocks are memoized on their text, so a plugin or mention that lands
-                    // after them only takes effect on a new tree.
-                    key={`${Boolean(math)}:${Boolean(code)}:${mentionKey}`}
+                    // Finished blocks are memoized on their text, so maths or a mention that lands
+                    // after them only takes effect on a new tree. A fence reads its colours itself.
+                    key={`${Boolean(math)}:${mentionKey}`}
                     controls={MD_CONTROLS}
                     icons={icons}
                     shikiTheme={SHIKI_THEMES}
                     lineNumbers={false}
-                    mode={streaming ? "streaming" : "static"}
+                    mode={streamed ? "streaming" : "static"}
                     parseIncompleteMarkdown={streaming}
                     animated={false}
                 >
-                    {mentionChips ? toMentionLinks(content) : content}
+                    {asTyped ? toMentionLinks(content) : content}
                 </Streamdown>
             </FollowUpClaimsContext.Provider>
         </LinkResolverContext.Provider>

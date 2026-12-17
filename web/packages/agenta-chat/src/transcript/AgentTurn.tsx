@@ -74,15 +74,23 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const streamedHere = useRef(false)
     if (turn?.isStreamingTurn) streamedHere.current = true
 
+    const regionId = useId()
     const foldKey = activityFoldKey(runId)
     const expanded = useAtomValue(expandedValueAtomFamily(foldKey)) ?? false
     const setExpanded = useSetAtom(setExpandedAtom)
     // A run the reader watched folds its steps away when it ends; a later click opens them again.
     const wasOpen = useRef(open)
     useEffect(() => {
-        if (wasOpen.current && !open) setExpanded({key: foldKey, value: false})
+        if (wasOpen.current && !open) {
+            // The steps close under the focus: the run line that opens them takes it.
+            if (document.getElementById(regionId)?.contains(document.activeElement))
+                document
+                    .querySelector<HTMLElement>(`[aria-controls="${CSS.escape(regionId)}"]`)
+                    ?.focus({preventScroll: true})
+            setExpanded({key: foldKey, value: false})
+        }
         wasOpen.current = open
-    }, [open, foldKey, setExpanded])
+    }, [open, foldKey, setExpanded, regionId])
 
     const onRetry = useMemo(
         () => (turn && last && onRewind ? () => onRewind(turn) : undefined),
@@ -118,7 +126,6 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
 
     const turnId = turn ? getAnswerTurnId(turn) : null
 
-    const regionId = useId()
     const {line, slot} = signal
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
     const showTimeline = hasTimeline && expanded
@@ -162,6 +169,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                         <Timeline
                                             steps={steps}
                                             live={open}
+                                            open={showTimeline}
                                             fromHeader={fromHeader}
                                             failureDetail={failedView?.detail}
                                             renderClientTool={renderClientTool}

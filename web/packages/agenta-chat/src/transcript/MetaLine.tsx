@@ -54,7 +54,7 @@ const TurnTime = ({messageId, startedAt}: {messageId: string; startedAt?: string
     useAtomValue(nowTickAtom)
     const seenAt = useAtomValue(messageCreatedAtAtomFamily(messageId))
     const at = parseTraceTime(startedAt) ?? seenAt
-    if (at) return <span className="whitespace-nowrap">{timeAgo(at)}</span>
+    if (at) return <span className="min-w-0 truncate">{timeAgo(at)}</span>
     return null
 }
 

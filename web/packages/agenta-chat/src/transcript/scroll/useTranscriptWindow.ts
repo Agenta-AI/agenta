@@ -22,6 +22,15 @@ const keptWindow = (sessionId: string, total: number): TranscriptWindow | null =
     return {start: Math.min(kept.windowStart, openWindow(total).start), total}
 }
 
+const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"])
+
+/** A reader at the top who still moves up. A finger that moves there can only pull older turns. */
+const asksForOlder = (event: Event): boolean => {
+    if (event instanceof WheelEvent) return event.deltaY < 0
+    if (event instanceof KeyboardEvent) return UP_KEYS.has(event.key)
+    return event.type === "touchmove"
+}
+
 /**
  * The index of the first turn to render: the tail at first, older turns as the reader scrolls up.
  * Added rows never move what is on screen. `useTranscriptAutoScroll` keys on content, which a
@@ -57,8 +66,11 @@ export const useTranscriptWindow = (
         }
         // The auto-scroll also moves up, to open at an answer; only the reader's scrolling counts.
         let readerScrolled = false
-        const onReaderInput = () => {
+        const onReaderInput = (event: Event) => {
             readerScrolled = true
+            // At the very top, moving up sends no scroll event.
+            if (el.scrollTop <= 0 && asksForOlder(event) && wantsOlderTurns(el, true, AT_END_PX))
+                flushSync(widen)
         }
         let lastTop = el.scrollTop
         const onScroll = () => {

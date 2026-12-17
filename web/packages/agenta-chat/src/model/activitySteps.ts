@@ -24,6 +24,8 @@ export type ActivityStep =
           kind: "tool"
           key: string
           part: ToolUIPart
+          /** The writes right after it that read as this same step. */
+          later: ToolUIPart[]
           /** Files this step wrote — several consecutive writes fold into one step. */
           files: FileActivity[]
           /** How long the call took, when a trace recorded it. */
@@ -194,6 +196,7 @@ export const splitTurnActivity = (
             const messageBetween = settled && written.at(-1)?.at === steps.length
             // A run of writes reads as one step: "Wrote a.md and 3 others".
             if (file && last?.kind === "tool" && last.files.length && !messageBetween) {
+                last.later.push(part)
                 last.files = dedupeByPath([...last.files, file])
                 return
             }
@@ -201,6 +204,7 @@ export const splitTurnActivity = (
                 kind: "tool",
                 key: part.toolCallId ?? `tool-${item.index}-${n}`,
                 part,
+                later: [],
                 files: file ? [file] : [],
             })
         })

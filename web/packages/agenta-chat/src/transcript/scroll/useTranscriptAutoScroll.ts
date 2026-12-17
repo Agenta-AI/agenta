@@ -26,6 +26,25 @@ const savedScrollTop = (sessionId: string | undefined): number | null =>
 /** Content with nothing in it yet: the transcript is still loading. */
 const isEmptyContent = (content: unknown) => Array.isArray(content) && content.length === 0
 
+/** The longest motion of something that opens or closes, and a frame more. */
+const PRESS_SETTLES_MS = 400
+
+/** A press that opens or closes something in the transcript. */
+interface Press {
+    kind: "opens" | "closes"
+    /** The reader was at the end when they pressed. */
+    wasFollowing: boolean
+    timer: ReturnType<typeof setTimeout>
+}
+
+/** What a press does to the height; null for a press that only opens a popover or does neither. */
+const pressKind = (target: EventTarget | null): Press["kind"] | null => {
+    const toggle =
+        target instanceof Element ? target.closest("[aria-expanded]:not([aria-haspopup])") : null
+    if (!toggle) return null
+    return toggle.getAttribute("aria-expanded") === "true" ? "closes" : "opens"
+}
+
 /** Keys that scroll the transcript; one is the reader taking over. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "])
 
@@ -54,8 +73,8 @@ export const useTranscriptAutoScroll = ({
     const followingRef = useRef(true)
     /** Held at the top of the last answer until the reader scrolls. */
     const atAnswerRef = useRef(openAt === "answer")
-    /** The reader pressed something in the transcript: what opens must not move it. */
-    const pressedRef = useRef(false)
+    /** Held while what the reader pressed still moves: what opens must not move the transcript. */
+    const pressRef = useRef<Press | null>(null)
     /** The last geometry and position, to tell the reader's move from a layout's. */
     const lastRef = useRef({top: 0, scrollHeight: 0, width: 0, height: 0})
     const [showJump, setShowJump] = useState(false)
@@ -147,6 +166,11 @@ export const useTranscriptAutoScroll = ({
         [scrollTo],
     )
 
+    const dropPress = useCallback(() => {
+        if (pressRef.current) clearTimeout(pressRef.current.timer)
+        pressRef.current = null
+    }, [])
+
     const release = useCallback(() => {
         atAnswerRef.current = false
         glidingRef.current = false
@@ -161,7 +185,8 @@ export const useTranscriptAutoScroll = ({
         // Only the reader moves up while the content does not shrink; at the very end it is a bounce.
         const movedUp = el.scrollTop < last.top && el.scrollHeight >= last.scrollHeight
         if (movedUp && gap > 1) followingRef.current = false
-        else if (gap <= AT_END_PX && !movedUp) followingRef.current = true
+        else if (gap <= AT_END_PX && !movedUp && pressRef.current?.kind !== "opens")
+            followingRef.current = true
         measure(el)
     }, [measure])
 
@@ -169,15 +194,15 @@ export const useTranscriptAutoScroll = ({
         const el = ref.current
         if (!el) return
         release()
+        dropPress()
         followingRef.current = true
-        pressedRef.current = false
         setShowJump(false)
         scrollTo(el, endOf(el), true)
         // The button goes away under the focus: the transcript takes it, so the keys scroll it.
         el.tabIndex = -1
         el.style.outline = "none"
         el.focus({preventScroll: true})
-    }, [release, scrollTo])
+    }, [release, dropPress, scrollTo])
 
     // A screen kept mounted across a session switch must not carry the last session's position; it
     // takes the position kept for the session it now shows.
@@ -186,12 +211,12 @@ export const useTranscriptAutoScroll = ({
         sessionRef.current = sessionId
         followingRef.current = true
         atAnswerRef.current = openAt === "answer"
-        pressedRef.current = false
+        dropPress()
         pinnedRef.current = false
         seenLiveRef.current = false
         glidingRef.current = false
         restoreRef.current = savedScrollTop(sessionId)
-    }, [sessionId, openAt])
+    }, [sessionId, openAt, dropPress])
 
     useLayoutEffect(() => {
         if (!live) return
@@ -203,7 +228,6 @@ export const useTranscriptAutoScroll = ({
     useLayoutEffect(() => {
         const el = ref.current
         if (!el) return
-        pressedRef.current = false
         follow(el)
         measure(el)
     }, [content, follow, measure])
@@ -215,13 +239,12 @@ export const useTranscriptAutoScroll = ({
         if (!el) return
         const observer = new ResizeObserver(() => {
             if (el.clientHeight === 0) return
-            const {width, height} = lastRef.current
-            const resized = el.clientWidth !== width || el.clientHeight !== height
             // A new width reflows everything: land at once, the next resize would cut a glide.
-            if (el.clientWidth !== width) pinnedRef.current = false
-            if (pressedRef.current && !resized)
-                followingRef.current &&= endOf(el) - el.scrollTop <= AT_END_PX
-            else follow(el)
+            if (el.clientWidth !== lastRef.current.width) pinnedRef.current = false
+            // Closing can put the reader back at the end, and the browser sends no scroll for it.
+            if (pressRef.current?.kind === "closes" && endOf(el) - el.scrollTop <= AT_END_PX)
+                followingRef.current = true
+            follow(el)
             measure(el)
         })
         observer.observe(el)
@@ -238,9 +261,25 @@ export const useTranscriptAutoScroll = ({
             if (SCROLL_KEYS.has(event.key)) release()
         }
         // A click fires for Enter and Space too, before what it opens is laid out.
-        const onPress = () => {
+        const onPress = (event: MouseEvent) => {
             release()
-            pressedRef.current = true
+            const kind = pressKind(event.target)
+            if (!kind) return
+            const wasFollowing = followingRef.current || Boolean(pressRef.current?.wasFollowing)
+            dropPress()
+            if (kind === "opens") {
+                followingRef.current = false
+                // Ends a glide to the end that still runs.
+                el.scrollTo({top: el.scrollTop})
+            }
+            const timer = setTimeout(() => {
+                pressRef.current = null
+                const atEnd = endOf(el) - el.scrollTop <= AT_END_PX
+                if (atEnd && (wasFollowing || kind === "closes")) followingRef.current = true
+                follow(el)
+                measure(el)
+            }, PRESS_SETTLES_MS)
+            pressRef.current = {kind, wasFollowing, timer}
         }
         // A glide the reader did not end but that stopped short (cut by a layout) lands at once.
         const onScrollEnd = () => {
@@ -264,7 +303,9 @@ export const useTranscriptAutoScroll = ({
             el.removeEventListener("click", onPress, {capture: true})
             el.removeEventListener("scrollend", onScrollEnd)
         }
-    }, [content, follow, measure, release])
+    }, [content, follow, measure, release, dropPress])
+
+    useEffect(() => dropPress, [dropPress])
 
     return {ref, onScroll, jumpToLatest, showJump, edgeMask}
 }

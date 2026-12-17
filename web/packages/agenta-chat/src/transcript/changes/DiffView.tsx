@@ -41,6 +41,7 @@ export const DiffView = ({lines, label}: {lines: readonly FileDiffLine[]; label:
                     <button
                         key={at}
                         type="button"
+                        aria-expanded={false}
                         onClick={() => {
                             setOpened((held) => new Set([...held, row.key]))
                             // The button goes away: the diff takes the focus, and its arrows scroll.
