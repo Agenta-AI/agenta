@@ -1268,6 +1268,7 @@ class SessionCaller:
     run_session_id: str
     # The calling agent (the `run_agent_id` claim; None when the run names no agent).
     run_agent_id: Optional[UUID]
+    run_deadline_at: Optional[int] = None
 
 
 def _run_credential_required(message: str) -> _Refusal:
@@ -1276,7 +1277,9 @@ def _run_credential_required(message: str) -> _Refusal:
     )
 
 
-async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
+async def session_caller_of(
+    access: Optional[RequestAccess], *, run_deadline_at: Optional[int] = None
+) -> SessionCaller:
     """The one check every session op, drive op and `resolve_gate` passes before its
     handler runs. Refuses with `run_credential_required` unless the request carries a
     run credential with a `run_session_id` claim and the run authority may run that
@@ -1302,6 +1305,7 @@ async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
         envelope=access.envelope,
         run_session_id=access.run_session_id,
         run_agent_id=access.run_agent_id,
+        run_deadline_at=run_deadline_at,
     )
 
 
@@ -5064,7 +5068,9 @@ async def dispatch_platform_tool_handler(
         extra["agent_read_scope"] = agent_read_scope
     if registration.needs_session_caller:
         try:
-            extra["session_caller"] = await session_caller_of(access)
+            extra["session_caller"] = await session_caller_of(
+                access, run_deadline_at=run_deadline_at
+            )
         except _Refusal as e:
             return PlatformHandlerResult.failure(e.error)
     if registration.needs_sessions:

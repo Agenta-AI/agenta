@@ -5462,8 +5462,7 @@ class WorkflowsService:
             user_id=user_id,
             request=request,
             envelope=envelope,
-            # A detached turn is a run the API starts: its own deadline.
-            run_deadline_at=None,
+            run_deadline_at=envelope.context.parent_run_deadline_at,
             admitted_agent_id=admitted_agent_id,
         )
 
