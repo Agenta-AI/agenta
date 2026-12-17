@@ -54,7 +54,7 @@ Columns: state id → board → component → props → trigger → coverage ids
 | `sm-intro` Empty chat | 1, Phone, Pane | AgentIntroCard | instructions line keeps 22px | conversation.isEmpty; groupLayout | T-003 S-013 |
 | `sm-home-held` Started from Home | 1 | UserTurn + TurnSlot | signal `starting`, stage `sending` | heldTaskText (pendingTask.delivery !== "sending") | T-002 |
 | `sm-home-failed` Home task · the check is slow | 1 | UserTurn + TurnSlot | signal `starting`, waits; no red, no retry | pendingTask.waitedOut | T-002 S-039 |
-| `sm-upload` Sending with a file | 1 | UserTurn + AttachmentChips | files with `pending` | files.length; align | T-032 |
+| `sm-upload` Sending with a file | 1 | UserTurn + AttachmentChips, live line "Sending" | `files` | files.length; align. The composer holds the send until every file is uploaded, so the percent shows on the composer's card and never in the message | T-032 |
 | `sm-upload-failed` A file did not upload | 1 | AttachmentChip | `error` reason | state === "failed" or !file.src | T-035 |
 | `sm-not-sent` Message not sent | 1, Phone, Pane, Dark | SlotError | `kind="send"`, reason, Edit, Try again | isPendingSendFailed(message) | T-025 S-039 |
 | `sm-refused` Send refused | 1 | SlotError | `kind="send"`, Edit only when a retry cannot help | SendRefusedError | S-036 S-037 U-019 |

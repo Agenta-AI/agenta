@@ -31,7 +31,6 @@
     "moreAttachments_other": "Mais {{count}} arquivos",
     "viewAll": "Ver tudo",
     "loading": "Carregando",
-    "uploading": "Enviando",
     "couldNotLoad": "Não foi possível carregar",
     "couldNotLoadImage": "Não foi possível carregar esta imagem",
     "filesChanged_one": "{{count}} arquivo alterado",

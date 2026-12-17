@@ -28,7 +28,6 @@
     "moreAttachments_other": "{{count}} weitere Dateien",
     "viewAll": "Alle ansehen",
     "loading": "Wird geladen",
-    "uploading": "Wird hochgeladen",
     "couldNotLoad": "Konnte nicht geladen werden",
     "couldNotLoadImage": "Dieses Bild konnte nicht geladen werden",
     "filesChanged_one": "{{count}} Datei geändert",
