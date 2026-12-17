@@ -103,6 +103,7 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
 // The context chip's agent tile reads workflow data this test does not seed; an empty tile is enough.
 vi.mock("@agenta/entity-ui/agent", () => ({
     AgentChip: () => <span data-testid="agent-mark" />,
+    useAgentIconChrome: () => ({className: "", style: undefined, glyph: null}),
 }))
 // The chat list: the stored ids it was asked for, answered from `list.rows`.
 const list = vi.hoisted(() => ({
@@ -549,13 +550,15 @@ describe("BuilderPanel: page context", () => {
             return [...container.querySelectorAll("[data-testid=builder-context-divider]")]
         }
 
+        const nameOf = (divider: Element) => divider.querySelector("[data-part=name]")?.textContent
+
         it("shows one on the first message, as a labelled separator", async () => {
             const dividers = await renderDividers([message(onPage(configuration))])
             expect(dividers).toHaveLength(1)
             expect(dividers[0].getAttribute("role")).toBe("separator")
             // An agent is named alone: its page part changes under one divider.
             expect(dividers[0].getAttribute("aria-label")).toContain("Support triage")
-            expect(dividers[0].textContent).toBe("Support triage")
+            expect(nameOf(dividers[0])).toBe("About Support triage")
         })
 
         it("shows none for the same agent on another page part, and one for another agent", async () => {
@@ -565,10 +568,7 @@ describe("BuilderPanel: page context", () => {
                 message(onPage(session("s1"))),
                 message(onPage(configuration, {id: "agent-2", name: "Billing"})),
             ])
-            expect(dividers.map((divider) => divider.textContent)).toEqual([
-                "Support triage",
-                "Billing",
-            ])
+            expect(dividers.map(nameOf)).toEqual(["About Support triage", "About Billing"])
         })
 
         it("keys on ids: two agents of one name get one each, a late name none", async () => {
@@ -588,7 +588,7 @@ describe("BuilderPanel: page context", () => {
                 message(onPage(configuration)),
             ])
             expect(dividers).toHaveLength(3)
-            expect(dividers[1].textContent).toBe("No agent")
+            expect(nameOf(dividers[1])).toBe("No agent")
         })
 
         it("shows one on the first shown message whatever came before it", async () => {

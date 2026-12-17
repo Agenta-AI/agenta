@@ -200,7 +200,7 @@ const useFilePreview = (path: string): Preview => {
 
 /**
  * A file's card over its name: a 144px preview, then a 40px line on muted with the name and Open.
- * With no preview it is one 48px row with the file tile.
+ * With no preview it is one 48px row with the 24px file mark, as on every hover card.
  */
 export function DriveFileHoverCard({path, onOpen}: {path: string; onOpen: () => void}) {
     const t = useT(drivePreviewCatalog)
@@ -213,12 +213,12 @@ export function DriveFileHoverCard({path, onOpen}: {path: string; onOpen: () => 
             {bed ? <div className="h-36 overflow-hidden">{bed}</div> : null}
             <div
                 className={cn(
-                    "flex min-w-0 items-center gap-3 pr-2",
-                    bed ? "h-10 bg-muted pl-3" : "h-12 pl-2",
+                    "flex min-w-0 items-center gap-2 pr-2 pl-3",
+                    bed ? "h-10 bg-muted" : "h-12",
                 )}
             >
                 {bed ? null : (
-                    <IconTile size={32}>{driveFileIcon(path, 16, "text-current")}</IconTile>
+                    <IconTile size={24}>{driveFileIcon(path, 14, "text-current")}</IconTile>
                 )}
                 <span className="flex min-w-0 flex-1 flex-col">
                     <FileName name={name} className="text-label text-popover-foreground" />
