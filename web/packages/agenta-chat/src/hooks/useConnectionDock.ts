@@ -20,6 +20,9 @@ import {
 
 import {useSettlingIds} from "./useSettlingIds"
 
+/** One empty list, so a dock that is off gives the same value at each update. */
+const NONE: never[] = []
+
 export interface UseConnectionDockArgs {
     messages: UIMessage[]
     /** False when nothing is really parked (still streaming, or the run was stopped). */
@@ -51,7 +54,7 @@ export const useConnectionDock = ({
     onOutput,
 }: UseConnectionDockArgs): ConnectionDockState => {
     const pending = useMemo(
-        () => (enabled ? getPendingConnectInteractions(messages) : []),
+        () => (enabled ? getPendingConnectInteractions(messages) : NONE),
         [messages, enabled],
     )
 

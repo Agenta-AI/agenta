@@ -14,6 +14,9 @@ import type {ClientToolMeta} from "../skin"
 
 import {useSettlingIds} from "./useSettlingIds"
 
+/** One empty list, so a dock that is off gives the same value at each update. */
+const NONE: never[] = []
+
 const tNow = createT(chatMessagesCatalog)
 
 export interface UseSecretDockArgs {
@@ -46,7 +49,7 @@ export const useSecretDock = ({
     onOutput,
 }: UseSecretDockArgs): SecretDockState => {
     const pending = useMemo(
-        () => (enabled ? getPendingSecretInteractions(messages) : []),
+        () => (enabled ? getPendingSecretInteractions(messages) : NONE),
         [messages, enabled],
     )
     const {
