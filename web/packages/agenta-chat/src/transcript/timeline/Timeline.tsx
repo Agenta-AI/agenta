@@ -13,7 +13,7 @@ import type {ActivityStep} from "../../model"
 import {ClientStep} from "./ClientStep"
 import {StepPayload} from "./StepPayload"
 import {ThoughtStep} from "./ThoughtStep"
-import {TimelineStep} from "./TimelineStep"
+import {StepDot, TimelineStep} from "./TimelineStep"
 import {ToolStep} from "./ToolStep"
 
 /** A finished run with more steps than this shows its first and last, and a row for the rest. */
@@ -79,10 +79,6 @@ const StepBody = ({
     }
 }
 
-/** Finished prose sits beside the line; everything else is a step on it. */
-const hasDot = (step: ActivityStep, live: boolean): boolean =>
-    step.kind !== "thought" || (step.streaming && live)
-
 export interface TimelineProps {
     steps: readonly ActivityStep[]
     /** The run goes on: a new step arrives with its motion. */
@@ -114,21 +110,16 @@ export const Timeline = ({
 
     const folded = !live && !all && steps.length > MAX_SETTLED_STEPS
     const hidden = folded ? steps.length - 2 : 0
-    const dotted = steps.filter((step) => hasDot(step, live))
-    const ends = dotted.length > 1 ? dotted : steps
-    const visible = folded ? [ends[0], ends[ends.length - 1]] : steps
-    // One line from the first dot (or the run line's mark) to the last; a thought has no dot.
-    const firstDot = fromHeader ? 0 : visible.findIndex((step) => hasDot(step, live))
-    const lastDot = failureDetail
-        ? visible.length
-        : visible.findLastIndex((step) => hasDot(step, live))
+    const visible = folded ? [steps[0], steps[steps.length - 1]] : steps
+    // One line from the first dot (or the run line's mark) to the last.
+    const lastDot = failureDetail ? visible.length : visible.length - 1
 
     const items = visible.map((step, at) => (
         <StepItem
             key={step.key}
             arrives={arrives}
             fromHeader={fromHeader && at === 0}
-            onLine={firstDot >= 0 && at >= firstDot && at < lastDot}
+            onLine={at < lastDot}
         >
             <StepBody
                 step={step}
@@ -143,7 +134,7 @@ export const Timeline = ({
             1,
             0,
             <StepItem key="more" arrives={false} onLine>
-                <span aria-hidden className="ag-tl-dot" />
+                <StepDot />
                 <button
                     type="button"
                     onClick={() => {
