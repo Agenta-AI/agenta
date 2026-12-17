@@ -23,10 +23,12 @@ const step = (name: string, part: object, key = name): ActivityStep => ({
     kind: "tool",
     key,
     part: {type: `tool-${name}`, toolCallId: key, ...part} as unknown as ToolUIPart,
+    later: [],
     files: [],
 })
 const words = (steps: ActivityStep[], live = false) =>
-    render(<Timeline steps={steps} live={live} fromHeader={false} />).container.textContent ?? ""
+    render(<Timeline steps={steps} live={live} open fromHeader={false} />).container.textContent ??
+    ""
 
 const start = (agent: string, part: object) =>
     step("start_session", {input: {agent, text: "Write a welcome email"}, ...part})
@@ -86,7 +88,7 @@ describe("a step's words", () => {
     it("follows a catalog that loads after the row is on screen", async () => {
         store.set(activeLanguageAtom, "ja-JP")
         const call = step("read_config", {state: "output-available", input: {}, output: "ok"})
-        const {container} = render(<Timeline steps={[call]} live={false} fromHeader={false} />)
+        const {container} = render(<Timeline steps={[call]} live={false} open fromHeader={false} />)
         expect(container.textContent).toContain("Read the agent's setup")
         store.set(languageAtom, "ja-JP")
         const sync = renderHook(() => useLanguageSync())
@@ -98,6 +100,22 @@ describe("a step's words", () => {
 })
 
 describe("the line", () => {
+    it("stays whole while a watched run's timeline closes, and folds on the next opening", () => {
+        const steps = Array.from({length: 12}, (_, at) =>
+            step("read_config", {state: "output-available", input: {}, output: "ok"}, `s${at}`),
+        )
+        const show = (live: boolean, open: boolean) => (
+            <Timeline steps={steps} live={live} open={open} fromHeader={false} />
+        )
+        const {container, rerender} = render(show(true, true))
+        const rows = () => container.querySelectorAll("li").length
+        rerender(show(false, true))
+        rerender(show(false, false))
+        expect(rows()).toBe(12)
+        rerender(show(false, true))
+        expect(rows()).toBe(3)
+    })
+
     const many = Array.from({length: 12}, (_, at) =>
         step("read_config", {state: "output-available", input: {}, output: "ok"}, `c${at}`),
     )

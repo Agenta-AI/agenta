@@ -113,6 +113,49 @@ describe("transcript window with auto-scroll", () => {
         expect(scroller().scrollTop).toBe(end - 9)
     })
 
+    /** A toggle in the transcript, pressed. */
+    const press = (expanded: boolean) => {
+        const toggle = document.createElement("button")
+        toggle.setAttribute("aria-expanded", String(expanded))
+        scroller().append(toggle)
+        act(() => toggle.click())
+        toggle.remove()
+    }
+
+    it("stays put while something opens, and follows again once it is closed", () => {
+        vi.useFakeTimers()
+        render(5, true)
+        extra = 1000
+        act(() => resize())
+        const end = scroller().scrollTop
+        press(false)
+        // New words land before the opening has grown.
+        extra += 10
+        render(5, true)
+        extra += 300
+        act(() => resize())
+        act(() => vi.advanceTimersByTime(1000))
+        expect(scroller().scrollTop).toBe(end)
+
+        press(true)
+        extra -= 310
+        act(() => resize())
+        act(() => vi.advanceTimersByTime(1000))
+        extra += 80
+        act(() => resize())
+        expect(scroller().scrollTop).toBe(end + 80)
+        vi.useRealTimers()
+    })
+
+    it("gives a reader stuck at the very top the older turns", () => {
+        render(40)
+        scrollTo(0)
+        const before = rows().length
+        scroller().scrollTop = 0
+        act(() => scroller().dispatchEvent(new WheelEvent("wheel", {deltaY: -10})) as never)
+        expect(rows().length).toBeGreaterThan(before)
+    })
+
     it("does not add turns inside the follow band", () => {
         render(40)
         scrollTo(480)
@@ -182,12 +225,15 @@ describe("transcript window with auto-scroll", () => {
     })
 
     it("keeps a row in place when a press opens it, and follows again with new words", () => {
+        vi.useFakeTimers()
         render(10)
-        act(() => void scroller().dispatchEvent(new MouseEvent("click")))
+        press(false)
         extra = 20
         act(() => resize())
         expect(scroller().scrollTop).toBe(300)
+        act(() => vi.advanceTimersByTime(1000))
         render(11)
         expect(scroller().scrollTop).toBe(420)
+        vi.useRealTimers()
     })
 })

@@ -40,7 +40,7 @@ describe("the sent turn's mention chips", () => {
             createElement(ChatMarkdown, {
                 content: "Read @`docs/guide.md` with /pdf, not `x`",
                 baseClassName: "",
-                mentionChips: true,
+                asTyped: true,
             }),
         )
         expect(html.match(/data-slot="mention-chip"/g)).toHaveLength(2)
@@ -48,6 +48,19 @@ describe("the sent turn's mention chips", () => {
         expect(html).toContain(">guide.md<")
         expect(html).toContain(">/pdf<")
         expect(html).toContain("<code")
+    })
+
+    it("keeps the tags and the line breaks a person typed", () => {
+        const html = renderToStaticMarkup(
+            createElement(ChatMarkdown, {
+                content: 'Why is <Button> not in <div class="x">?\nUse List<String>\n\n<b>bold</b>',
+                baseClassName: "",
+                asTyped: true,
+            }),
+        )
+        expect(html).toContain("&lt;Button&gt; not in &lt;div class=&quot;x&quot;&gt;?")
+        expect(html).toMatch(/<br\/>\s*Use List&lt;String&gt;/)
+        expect(html).toContain("&lt;b&gt;bold&lt;/b&gt;")
     })
 
     it("leaves a reply's text alone when the host does not ask for chips", () => {

@@ -1,4 +1,4 @@
-import {useId, useState} from "react"
+import {useId, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
@@ -13,6 +13,7 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
     const t = useT(chatTranscriptCatalog)
     const reasonId = useId()
     const [open, setOpen] = useState(false)
+    const lineRef = useRef<HTMLDivElement>(null)
     const actions =
         failure.onEdit || failure.onRetry ? (
             <span className="ag-slot-reveal flex items-center gap-0.5">
@@ -27,14 +28,23 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
                     <ChatActionIconButton
                         label={t("chat.transcript.tryAgain")}
                         icon={<ArrowClockwise size={14} />}
-                        onClick={failure.onRetry}
+                        onClick={() => {
+                            // The line goes away under the focus: its turn takes it.
+                            const turn = lineRef.current?.closest<HTMLElement>(".ag-turn")
+                            if (turn) {
+                                turn.tabIndex = -1
+                                turn.style.outline = "none"
+                                turn.focus({preventScroll: true})
+                            }
+                            failure.onRetry?.()
+                        }}
                     />
                 ) : null}
             </span>
         ) : null
     return (
         // The alert is the line, not the words: inside a button it takes the button's name away.
-        <div role="alert" className="group/slot flex h-6 items-center gap-2">
+        <div ref={lineRef} role="alert" className="group/slot flex h-6 items-center gap-2">
             {align === "end" ? actions : null}
             <TooltipProvider>
                 <Tooltip open={open} onOpenChange={setOpen}>

@@ -59,6 +59,7 @@ export const FileChips = ({
             {hidden ? (
                 <button
                     type="button"
+                    aria-expanded={false}
                     style={{"--chip": SHOWN} as React.CSSProperties}
                     onClick={() => {
                         flushSync(() => setAll(true))

@@ -13,7 +13,7 @@ import {unwrapToolUseError} from "../../assets/toolFormat"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
 import {
     approvalVerdictText,
-    fileChangeOf,
+    fileChanges,
     isNonFinalRunnerError,
     isNotHandledOutput,
     partToolName,
@@ -120,6 +120,8 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
 
 interface ToolStepProps {
     part: ToolUIPart
+    /** The writes that read as this same step. */
+    later: readonly ToolUIPart[]
     /** Files this step wrote; several writes in a row are one step. */
     files: readonly FileActivity[]
     /** How long the call took, when a trace recorded it. */
@@ -131,6 +133,7 @@ interface ToolStepProps {
 const ToolStepView = memo(
     ({
         part,
+        later,
         files,
         durationMs,
         live,
@@ -157,9 +160,16 @@ const ToolStepView = memo(
 
         const note = status.kind === "deferred" ? errorTextOf(part) : undefined
         const output = part.state === "output-available" ? part.output : undefined
+        // One box lists what every folded call was given, the other what each one returned.
+        const input = later.length ? [part, ...later].map((call) => call.input) : part.input
+        const result = later.length
+            ? [part, ...later].map((call) =>
+                  call.state === "output-available" ? call.output : null,
+              )
+            : output
         // Presence, not truthiness: a `null` result is a result.
         const hasDetails = part.input !== undefined || output !== undefined || note !== undefined
-        const change = files.length === 1 ? fileChangeOf(part) : null
+        const change = files.length === 1 ? fileChanges([part, ...later])[0] : null
         const counts =
             change && change.added + change.removed > 0
                 ? [change.added && `+${change.added}`, change.removed && `−${change.removed}`]
@@ -183,7 +193,7 @@ const ToolStepView = memo(
                 chips={many ? <FileChips files={files} onOpen={openFile} /> : null}
             >
                 {part.input !== undefined ? (
-                    <StepPayload label={t("chat.activity.labelInput")} value={part.input} />
+                    <StepPayload label={t("chat.activity.labelInput")} value={input} />
                 ) : null}
                 {note !== undefined ? (
                     <StepPayload
@@ -191,7 +201,7 @@ const ToolStepView = memo(
                         value={unwrapToolUseError(note)}
                     />
                 ) : output !== undefined ? (
-                    <StepPayload label={t("chat.activity.labelResult")} value={output} />
+                    <StepPayload label={t("chat.activity.labelResult")} value={result} />
                 ) : null}
             </TimelineStep>
         )

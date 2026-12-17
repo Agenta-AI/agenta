@@ -468,6 +468,22 @@
     animation-delay: calc(120ms + var(--chip, 0) * 160ms);
 }
 
+/* Forced colours drop author fills, so the line and the dots take the system's text colour. */
+@media (forced-colors: active) {
+    .ag-tl-step[data-line]::before,
+    .ag-tl-from-header::before,
+    .ag-tl-mark-line,
+    .ag-tl-dot,
+    .ag-pulse-dots > i {
+        background: CanvasText;
+    }
+
+    .ag-tl-dot[data-state="waiting"] {
+        background: Canvas;
+        border: 1.5px solid CanvasText;
+    }
+}
+
 /* A changed file's "open in full": beside the counts on hover, in their place in a small space, and
    on a phone in their place once the card is open. */
 .ag-open-full {
