@@ -51,6 +51,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The embed page fetches its config from the server side, where AGENTA_API_URL
             # (often http://localhost/api) points at this container, not at the API.
@@ -128,6 +130,12 @@ services:
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            # The keys of the admin and maintenance routes; each key opens one class of
+            # routes. The dev server listens on one port only, so this stack serves those
+            # routes on the public port instead of a private port. For test stacks only.
+            AGENTA_ADMIN_KEY: ${AGENTA_ADMIN_KEY:?AGENTA_ADMIN_KEY is required}
+            AGENTA_MAINTENANCE_KEY: ${AGENTA_MAINTENANCE_KEY:?AGENTA_MAINTENANCE_KEY is required}
+            AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED: "true"
             # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
             AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
@@ -205,6 +213,8 @@ services:
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             # empty ⇒ all stream loops; see docs/designs/workers-sprawl/specs.md
@@ -265,6 +275,8 @@ services:
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             # empty ⇒ all queue loops; see docs/designs/workers-sprawl/specs.md
@@ -315,6 +327,8 @@ services:
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
         # === NETWORK ============================================== #
@@ -345,6 +359,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
         # === NETWORK ============================================== #
@@ -643,6 +659,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             POSTGRES_USER: ${POSTGRES_USER:-username}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
@@ -745,6 +763,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The entrypoint bakes these into s3.json/iam.json via raw shell expansion, so unlike
             # the API (which reads code defaults from env.py) they must be present in this service's
@@ -915,6 +935,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The core reads its key from API_KEYS. The API reads the same value
             # as SUPERTOKENS_API_KEY. Compose stops when it is unset or empty.
@@ -1081,6 +1103,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            AGENTA_ADMIN_KEY: ""
+            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             AGENTA_INGRESS_URL: http://api:8000/triggers/composio/events/
             PYTHONUNBUFFERED: "1"

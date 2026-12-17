@@ -35,6 +35,16 @@ This is separate from regular user authentication and API keys. Only requests wi
 
 A request to an `/admin/` path without a valid admin key gets `404 Not Found`, the same answer as a path that does not exist. The admin endpoints are not part of the public API reference.
 
+### The private port
+
+In Docker Compose installs that run released images and in Helm installs, the API also serves the admin endpoints on a second port, the private port (`8001`), which no proxy and no Ingress routes to. There the key is `AGENTA_ADMIN_KEY`, not `AGENTA_AUTH_KEY`:
+
+```http
+Authorization: Access <AGENTA_ADMIN_KEY>
+```
+
+Use the private port for new scripts. A later release removes the admin endpoints from the public port and retires `AGENTA_AUTH_KEY`. See [the private port](/self-host/reference/configuration#the-private-port) for how to reach it in Docker Compose and in Kubernetes.
+
 ## Quick start
 
 ### Create a user account

@@ -116,6 +116,8 @@ POSTGRES_USER=agenta
 POSTGRES_PASSWORD=<a password you generate>
 
 AGENTA_AUTH_KEY=<a random string>
+AGENTA_ADMIN_KEY=<a random string>
+AGENTA_MAINTENANCE_KEY=<a random string>
 AGENTA_CRYPT_KEY=<a random string>
 AGENTA_SERVICES_INTERNAL_KEY=<a random string>
 SUPERTOKENS_API_KEY=<a random string>
@@ -128,6 +130,7 @@ openssl rand -hex 32
 ```
 
 - `AGENTA_AUTH_KEY` authenticates the admin API and signs the internal `Secret` tokens Agenta issues. A caller who knows it is an admin on your deployment. The API and workers refuse to start while this is unset or still `replace-me`.
+- `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's [private port](/self-host/reference/configuration#the-private-port), which serves the admin routes and the routes of the scheduled jobs. Each needs at least 32 characters and a value that no other key uses. The API refuses to start without them.
 - `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Agenta refuses to start while this is unset or still `replace-me`. Changing it later makes already-stored secrets undecryptable.
 - `AGENTA_SERVICES_INTERNAL_KEY` proves to the API that a caller is the platform runtime (the Services container), so a run can be issued a credential that reads write-only secret values. Set the same value on the API and the Services container; there is no fallback to `AGENTA_AUTH_KEY`. The API refuses to start while this is unset or still `replace-me`.
 

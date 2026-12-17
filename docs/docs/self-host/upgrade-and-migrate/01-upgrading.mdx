@@ -15,6 +15,46 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.7: the private port and its two keys {#upgrading-private-port-keys}
+
+From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:
+
+- `AGENTA_ADMIN_KEY` opens the admin routes (accounts and billing) on the private port.
+- `AGENTA_MAINTENANCE_KEY` opens the routes that the scheduled jobs call, on the private port.
+
+Nothing that works today stops. The public port keeps its behavior in this release: the scheduled jobs and your scripts still call `/admin/` there with `AGENTA_AUTH_KEY`. A later release moves the scheduled jobs to the private port, and the release after that removes the admin routes from the public port and retires `AGENTA_AUTH_KEY`. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
+
+Before you upgrade, create one new value for each key:
+
+```bash
+openssl rand -hex 32  # AGENTA_ADMIN_KEY
+openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
+```
+
+Each value needs at least 32 characters. Do not reuse a value: the API refuses to start when one of the two keys equals the other, or equals `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`. In particular, do not copy `AGENTA_AUTH_KEY` into a new key. The start message names the variable to fix, never a value.
+
+### Docker Compose {#upgrading-private-port-keys-docker-compose}
+
+1. Add both keys to your env file (`.env.oss.gh` or `.env.ee.gh`).
+2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, gives both keys to the `api` container only, and blanks them in every other container. If you keep your own copy of the Compose file, copy these changes from the new file.
+3. Recreate the containers as in [Standard Upgrade Process](#standard-upgrade-process) below.
+
+The private port is not published on the host, and no proxy routes to it.
+
+If your own setup already serves the public API on port `8001`, set `AGENTA_API_PRIVATE_PORT` to another port. The API answers every request on the private port as a private-port request.
+
+### Helm {#upgrading-private-port-keys-helm}
+
+1. Set `agenta.adminKey` and `agenta.maintenanceKey` in your values.
+2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it.
+3. Upgrade the release. The chart adds the Service `<release>-api-private`, which the Ingress never names.
+
+See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for the NetworkPolicy and for how to reach the private port.
+
+### Railway {#upgrading-private-port-keys-railway}
+
+`configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. Railway installs start the API with one port in this release, so the admin routes stay where they are.
+
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
 From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.

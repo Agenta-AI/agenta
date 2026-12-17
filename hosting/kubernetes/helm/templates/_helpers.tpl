@@ -149,6 +149,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Ports (defaults).
    ================================================================ */}}
 {{- define "agenta.api.port" -}}{{ default 8000 (default dict .Values.api).port }}{{- end }}
+{{- /* The private port: the api's second listener, for the admin and maintenance routes.
+       The Ingress never names it. One value feeds the gunicorn bind, the container port,
+       the api-private Service, the NetworkPolicy and AGENTA_API_PRIVATE_PORT. */ -}}
+{{- define "agenta.api.privatePort" -}}{{ default 8001 (default dict .Values.api).privatePort }}{{- end }}
 {{- define "agenta.webMobile.port" -}}{{ default 3000 (default dict .Values.webMobile).port }}{{- end }}
 {{- define "agenta.services.port" -}}{{ default 80 (default dict .Values.services).port }}{{- end }}
 {{- define "agenta.agentRunner.port" -}}{{ default 8765 (default dict .Values.agentRunner).port }}{{- end }}
@@ -1144,6 +1148,44 @@ failureThreshold: 3
 {{- if $kept -}}
 {{ toYaml $kept }}
 {{- end }}
+{{- end }}
+
+{{/* ================================================================
+   The Secret that holds AGENTA_ADMIN_KEY. It is a Secret of its own, so a
+   workload or a person that can read the shared Secret does not get the
+   admin key. Only the api Deployment references it.
+   ================================================================ */}}
+{{- define "agenta.adminKeySecretName" -}}
+{{- $secrets := default dict .Values.secrets -}}
+{{- if $secrets.existingSecret -}}
+{{- $secrets.existingAdminKeySecret -}}
+{{- else -}}
+{{- include "agenta.fullname" . }}-admin-key
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   The private port settings of the api container: the port number and
+   the two keys. Rendered into the api Deployment ONLY.
+   ================================================================ */}}
+{{- define "agenta.privatePortEnv" -}}
+- name: AGENTA_API_PRIVATE_PORT
+  value: {{ include "agenta.api.privatePort" . | quote }}
+{{- /* Set here, so that a ConfigMap or Secret loaded with api.envFrom cannot turn it
+       on: an explicit env entry wins over envFrom. agenta.validatePrivatePort refuses
+       the same name in api.env and api.extraEnv. */}}
+- name: AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED
+  value: "false"
+- name: AGENTA_ADMIN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.adminKeySecretName" . }}
+      key: AGENTA_ADMIN_KEY
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
 {{- end }}
 
 {{/* ================================================================

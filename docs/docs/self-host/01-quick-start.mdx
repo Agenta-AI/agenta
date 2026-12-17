@@ -35,9 +35,11 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first three to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. It leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first five to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example file leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY
+openssl rand -hex 32  # AGENTA_ADMIN_KEY
+openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
 openssl rand -hex 32  # AGENTA_CRYPT_KEY
 openssl rand -hex 32  # AGENTA_SERVICES_INTERNAL_KEY
 openssl rand -hex 32  # SUPERTOKENS_API_KEY

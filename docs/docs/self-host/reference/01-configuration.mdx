@@ -23,10 +23,12 @@ The Helm chart accepts a single Helm-only key, `secrets.existingSecret`, that
 points at a pre-created Kubernetes Secret. When set, the chart will not create
 or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
-(`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
+(`AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
 etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
-This key has no env-var or `env.py` equivalent.
+This key has no env-var or `env.py` equivalent. `AGENTA_ADMIN_KEY` does not go into that Secret:
+`secrets.existingAdminKeySecret` names a second Secret that holds only that key, so that only the
+API reads it.
 :::
 
 ## Agenta core
@@ -39,6 +41,8 @@ This key has no env-var or `env.py` equivalent.
 | `AGENTA_API_URL` | `agenta.api_url` | `agenta.apiUrl` |
 | `AGENTA_API_INTERNAL_URL` | `agenta.api_internal_url` | `agenta.apiInternalUrl` |
 | `AGENTA_AUTH_KEY` | `agenta.auth_key` | `agenta.authKey` |
+| `AGENTA_ADMIN_KEY` | `agenta.admin_key` | `agenta.adminKey` |
+| `AGENTA_MAINTENANCE_KEY` | `agenta.maintenance_key` | `agenta.maintenanceKey` |
 | `AGENTA_CRYPT_KEY` | `agenta.crypt_key` | `agenta.cryptKey` |
 | `AGENTA_SERVICES_INTERNAL_KEY` | `agenta.services_internal_key` | `agenta.servicesInternalKey` |
 | `AGENTA_RUNNER_TOKEN` | n/a (read by the runner and its caller) | `agenta.runnerToken` |
@@ -68,6 +72,9 @@ are required secrets: the examples ship them as `replace-me` and you must set a 
 for each (for example with `openssl rand -hex 32`). The API and workers refuse to start while
 `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. See
 [Agent runner](#routing-and-authentication) for the runner token.
+
+`AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` are the two keys of the API's private port. They are
+required too. See [the private port](#the-private-port).
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
@@ -172,6 +179,8 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 | `AGENTA_API_THROTTLING_BOOKKEEPING_RATE` | `agenta.api.throttling.bookkeeping_rate` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_MAX_LIMIT` | `agenta.api.tracing.query_max_limit` | Not mapped; set it in the API's environment |
+| `AGENTA_API_PRIVATE_PORT` | `agenta.api.private_port` | `api.privatePort` |
+| `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` | `agenta.api.private_routes_on_public_port_enabled` | Refused by the chart |
 
 `AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
 `/api/docs` and `/api/redoc`. The default is `true`. Set it to `false` to turn the pages off.
@@ -187,6 +196,53 @@ minute per organization, and the default for both is `60000`. When an organizati
 more for these requests, the plan's larger budget applies. The routes that count as these calls are listed in `api/ee/src/middlewares/throttling.py`
 (`_BOOKKEEPING_ROUTES`). Every other request, including tool calls the model makes, spends the
 plan's budget.
+
+### The private port {#the-private-port}
+
+The API listens on two ports. The public port (`8000`) serves the product. The private port
+(`AGENTA_API_PRIVATE_PORT`, default `8001`) serves two classes of routes under `/admin/`:
+
+- **Admin routes**, which a platform operator calls: the
+  [Platform Administration API](/administration/access-control/platform-administration-api) and
+  the billing admin routes. `AGENTA_ADMIN_KEY` opens them.
+- **Maintenance routes**, which only the scheduled jobs call. `AGENTA_MAINTENANCE_KEY` opens them.
+
+A key opens only its own class. A request to the private port without a valid key gets
+`404 Not Found`, whatever the path, the method or the body. Send the key as
+`Authorization: Access <key>`.
+
+No proxy and no Ingress routes to the private port. In Kubernetes, use `kubectl port-forward` to
+the Service `<release>-api-private`; see
+[Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port). In Docker Compose
+the port is not published on the host. Call it from inside the `api` container, which has `curl`
+and holds both keys:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh \
+  exec api sh -c 'curl -s -X POST -H "Authorization: Access $AGENTA_MAINTENANCE_KEY" http://localhost:8001/admin/telemetry/heartbeat'
+```
+
+The private port exists where the API starts with two `--bind` arguments: the Compose files that
+run released images, and the Helm chart. The development Compose files and Railway start the API
+with one port. The private port is only as safe as the places that hold its keys: keep
+`AGENTA_ADMIN_KEY` in the API and in your password manager, and nowhere else. In Docker Compose,
+and in a Kubernetes cluster without an enforced NetworkPolicy, every container on the internal
+network can connect to the private port, so there the keys are the only gate.
+
+The API refuses to start while `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY` is unset, blank,
+`replace-me` or shorter than 32 characters, and when one of them has the value of the other or of
+`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`.
+Create each value with `openssl rand -hex 32`.
+
+In this release the public port still serves the `/admin/` routes for a caller that sends
+`AGENTA_AUTH_KEY`, as before. The scheduled jobs use that path. A later release removes it.
+
+`AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` is for test stacks only (CI, preview stacks and
+local development). When it is `true`, the public port also serves the private routes for a
+request that carries one of the two keys. The development Compose files set it, because the
+development server listens on one port. The API refuses to start with this setting on next to a
+live Stripe key, and the Helm chart refuses to render with it. Never set it on an install that
+the internet can reach.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no

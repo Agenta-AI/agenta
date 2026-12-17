@@ -235,6 +235,11 @@ export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 ```
 
+`configure.sh` also sets `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, the keys of
+the API's admin and maintenance routes, on the `api` service only. It keeps the values
+the environment has and creates new ones for a fresh environment. Export them only
+when you want to choose the values yourself.
+
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide
 `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`,

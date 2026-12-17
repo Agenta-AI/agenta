@@ -106,6 +106,8 @@ spec:
             - entrypoints.routers:app
             - --bind
             - 0.0.0.0:{{ include "agenta.api.port" . }}
+            - --bind
+            - 0.0.0.0:{{ include "agenta.api.privatePort" . }}
             - --worker-class
             - entrypoints.uvicorn_worker.DrainingUvicornWorker
             - --workers
@@ -130,9 +132,13 @@ spec:
             - name: http
               containerPort: {{ include "agenta.api.port" . }}
               protocol: TCP
+            - name: private
+              containerPort: {{ include "agenta.api.privatePort" . }}
+              protocol: TCP
           env:
             {{- include "agenta.commonEnv" . | nindent 12 }}
             {{- include "agenta.servicesInternalEnv" . | nindent 12 }}
+            {{- include "agenta.privatePortEnv" . | nindent 12 }}
             - name: SCRIPT_NAME
               value: "/api"
             {{- include "agenta.agentRunner.servicesEnv" . | nindent 12 }}
