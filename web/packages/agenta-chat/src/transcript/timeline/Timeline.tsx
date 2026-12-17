@@ -23,16 +23,22 @@ const MAX_SETTLED_STEPS = 8
 const StepItem = ({
     arrives,
     fromHeader = false,
+    onLine,
     children,
 }: {
     arrives: boolean
+    /** The line goes on from here to the next dot. */
+    onLine: boolean
     /** The line comes down from the run line's mark. */
     fromHeader?: boolean
     children: ReactNode
 }) => {
     const [arrived] = useState(arrives)
     return (
-        <li className={cn("ag-tl-step min-w-0", arrived && "ag-tl-arrive")}>
+        <li
+            data-line={onLine || undefined}
+            className={cn("ag-tl-step min-w-0", arrived && "ag-tl-arrive")}
+        >
             {fromHeader ? <span aria-hidden className="ag-tl-from-header" /> : null}
             {children}
         </li>
@@ -73,6 +79,10 @@ const StepBody = ({
     }
 }
 
+/** Finished prose sits beside the line; everything else is a step on it. */
+const hasDot = (step: ActivityStep, live: boolean): boolean =>
+    step.kind !== "thought" || (step.streaming && live)
+
 export interface TimelineProps {
     steps: readonly ActivityStep[]
     /** The run goes on: a new step arrives with its motion. */
@@ -94,6 +104,7 @@ export const Timeline = ({
 }: TimelineProps) => {
     const t = useT(chatTranscriptCatalog, chatActivityCatalog)
     const [all, setAll] = useState(false)
+    const listRef = useRef<HTMLOListElement>(null)
     // Only a step that lands on a timeline already on screen arrives; history is just there.
     const mounted = useRef(false)
     useEffect(() => {
@@ -103,10 +114,22 @@ export const Timeline = ({
 
     const folded = !live && !all && steps.length > MAX_SETTLED_STEPS
     const hidden = folded ? steps.length - 2 : 0
-    const visible = folded ? [steps[0], steps[steps.length - 1]] : steps
+    const dotted = steps.filter((step) => hasDot(step, live))
+    const ends = dotted.length > 1 ? dotted : steps
+    const visible = folded ? [ends[0], ends[ends.length - 1]] : steps
+    // One line from the first dot (or the run line's mark) to the last; a thought has no dot.
+    const firstDot = fromHeader ? 0 : visible.findIndex((step) => hasDot(step, live))
+    const lastDot = failureDetail
+        ? visible.length
+        : visible.findLastIndex((step) => hasDot(step, live))
 
     const items = visible.map((step, at) => (
-        <StepItem key={step.key} arrives={arrives} fromHeader={fromHeader && at === 0}>
+        <StepItem
+            key={step.key}
+            arrives={arrives}
+            fromHeader={fromHeader && at === 0}
+            onLine={firstDot >= 0 && at >= firstDot && at < lastDot}
+        >
             <StepBody
                 step={step}
                 live={live}
@@ -119,11 +142,15 @@ export const Timeline = ({
         items.splice(
             1,
             0,
-            <StepItem key="more" arrives={false}>
+            <StepItem key="more" arrives={false} onLine>
                 <span aria-hidden className="ag-tl-dot" />
                 <button
                     type="button"
-                    onClick={() => setAll(true)}
+                    onClick={() => {
+                        setAll(true)
+                        // The row goes away under the focus: the list takes it, so Tab goes on there.
+                        listRef.current?.focus({preventScroll: true})
+                    }}
                     className="focus-ring-inset -ml-1.5 flex h-6 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-label text-muted-foreground transition-colors hover:text-foreground"
                 >
                     <DotsIcon aria-hidden className="size-4" />
@@ -133,10 +160,14 @@ export const Timeline = ({
         )
 
     return (
-        <ol className="m-0 flex min-w-0 list-none flex-col gap-3 p-0">
+        <ol
+            ref={listRef}
+            tabIndex={-1}
+            className="m-0 outline-none flex min-w-0 list-none flex-col gap-3 p-0"
+        >
             {items}
             {failureDetail ? (
-                <StepItem arrives={false} fromHeader={fromHeader && !items.length}>
+                <StepItem arrives={false} fromHeader={fromHeader && !items.length} onLine={false}>
                     <TimelineStep
                         icon={<WarningCircle />}
                         words={t("chat.transcript.runStopped")}

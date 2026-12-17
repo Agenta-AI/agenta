@@ -28,9 +28,9 @@ const PulseDots = () => (
 const GLYPHS = {
     done: CheckCircle,
     needs_approval: Hourglass,
-    asked: Question,
+    asked: Hourglass,
     failed: WarningCircle,
-    lost: WarningCircle,
+    lost: Question,
     cancelled: StopCircle,
     private: LockSimple,
 } as const satisfies Partial<Record<ChildSessionState["kind"], ComponentType<IconProps>>>
@@ -106,7 +106,13 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
             >
                 <Mark state={child.state} />
             </span>
-            <span title={title} className="min-w-0 truncate text-foreground">
+            <span
+                title={title}
+                className={cn(
+                    "min-w-0 truncate",
+                    child.state.kind === "cancelled" ? "text-muted-foreground" : "text-foreground",
+                )}
+            >
                 {title}
             </span>
             {/* A narrow column keeps its width for the title. */}

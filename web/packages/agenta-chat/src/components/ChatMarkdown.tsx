@@ -24,6 +24,7 @@ import chatChatMarkdownCatalog from "@agenta/i18n/catalogs/chat.chatMarkdown"
 import {useSettledValue} from "@agenta/shared/hooks"
 import {cn} from "@agenta/ui/ui"
 import type {CodeHighlighterPlugin} from "@streamdown/code"
+import type {MathPlugin} from "@streamdown/math"
 import {useAtomValue} from "jotai"
 import {
     defaultRehypePlugins,
@@ -518,8 +519,13 @@ const codePlugin = lazyMarkdownPlugin(async (): Promise<CodeHighlighterPlugin> =
     }
 })
 
-/** KaTeX math ($$…$$), loaded like Shiki on the first message that needs it. */
-const mathPlugin = lazyMarkdownPlugin(() => import("@streamdown/math").then((m) => m.math))
+/** KaTeX math ($$…$$), loaded like Shiki. MathML only: the browser draws it with no stylesheet. */
+const mathPlugin = lazyMarkdownPlugin(async (): Promise<MathPlugin> => {
+    const {math} = await import("@streamdown/math")
+    if (!Array.isArray(math.rehypePlugin)) return math
+    const [plugin, options] = math.rehypePlugin
+    return {...math, rehypePlugin: [plugin, {...options, output: "mathml"}]}
+})
 
 /** Copy button on fences; tables draw their own chrome (`ChatTable`), mermaid none. */
 const MD_CONTROLS = {code: {copy: true, download: false}, mermaid: false, table: false} as const

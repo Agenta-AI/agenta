@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
 import {AutosizeTextarea} from "@agenta/ui/composed"
-import {useDockPhoneWindow} from "@agenta/ui/dock"
+import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
 import {Button, cn, MenuSheet, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 import {ThumbsDown, ThumbsUp} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -40,16 +40,29 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
     const rate = useSetAtom(rateTurnAtom)
     const saveComment = useSetAtom(commentTurnAtom)
     const reload = useSetAtom(refetchSessionChatFeedbackAtom)
-    const sheet = useDockPhoneWindow()
+    const compact = useIsCompactWindow()
+    const touch = useIsTouch()
+    const sheet = compact && touch
     const fieldRef = useRef<HTMLTextAreaElement>(null)
     /** The thumb whose note is open. */
     const [noteFor, setNoteFor] = useState<ChatFeedbackRating | null>(null)
+    /** The thumb that opened the note: the focus goes back to it. */
+    const lineRef = useRef<HTMLSpanElement>(null)
+    const openedBy = useRef<ChatFeedbackRating>("good")
+    const onCloseAutoFocus = (event: Event) => {
+        event.preventDefault()
+        const at = RATINGS.indexOf(openedBy.current)
+        lineRef.current?.querySelectorAll("button").item(at)?.focus()
+    }
     const [draft, setDraft] = useState("")
     const [failed, setFailed] = useState(false)
 
     const onRate = async (rating: ChatFeedbackRating) => {
+        // Not `disabled`: a button that turns off under the focus drops it.
+        if (saving) return
         // After a failed read a click reads again instead of saving over it.
         if (loadFailed) return reload(sessionId)
+        openedBy.current = rating
         const removing = feedback?.rating === rating
         setFailed(false)
         setDraft(removing ? "" : (feedback?.comment ?? ""))
@@ -105,7 +118,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                 }
                 onClick={() => void onRate(rating)}
                 pressed={on}
-                disabled={(!ready && !loadFailed) || saving}
+                disabled={!ready && !loadFailed}
                 tooltipText={on ? feedback?.comment : undefined}
             />
         )
@@ -115,6 +128,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
         <>
             {/* The note sits in a portal, so the line must stay while it is open. */}
             <span
+                ref={lineRef}
                 className="flex items-center gap-0.5"
                 data-turn-toolbar-hold={noteFor || saving ? "" : undefined}
             >
@@ -138,6 +152,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                                 collisionPadding={12}
                                 className="w-80 max-w-[calc(100vw-24px)] p-3"
                                 aria-label={t("chat.turnFooter.whyPrompt")}
+                                onCloseAutoFocus={onCloseAutoFocus}
                                 onOpenAutoFocus={(event) => {
                                     event.preventDefault()
                                     fieldRef.current?.focus()
@@ -154,6 +169,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                     open={noteFor !== null}
                     onOpenChange={(open) => (open ? undefined : setNoteFor(null))}
                     title={t("chat.turnFooter.whyPrompt")}
+                    onCloseAutoFocus={onCloseAutoFocus}
                     className="px-4"
                 >
                     {note}

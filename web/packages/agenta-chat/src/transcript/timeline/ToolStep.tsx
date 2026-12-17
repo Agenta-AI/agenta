@@ -19,6 +19,7 @@ import {
     partToolName,
 } from "../../model"
 import {
+    activityPhrase,
     getChatSkinVersion,
     inSentence,
     resolveToolDisplay,
@@ -83,10 +84,12 @@ const verdictOf = (status: StepStatus): StepVerdict | null =>
 
 const plain = {action: (words: string) => words}
 
-/** The step as a sentence; a detail (a command, a file name) takes the object's place. */
+/** The step as a sentence. */
 const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     const t = useT(chatActivityCatalog)
-    const action = inSentence(display.activity.running)
+    // A sentence that starts with an app's name keeps its capital.
+    const running = display.activity.running
+    const action = display.verb ? inSentence(running) : running
     switch (status.kind) {
         case "needs_approval":
             return richText(t("chat.activity.needsApprovalFor", {action}), plain)
@@ -105,14 +108,8 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         case "failed":
             return status.words
         case "done":
-        case "running": {
-            const tense = status.kind
-            if (!display.detail) return display.activity[tense]
-            const frame = display.frame?.[tense]
-            return frame?.includes("{{object}}")
-                ? frame.replace("{{object}}", display.detail)
-                : `${display.activity[tense]} ${display.detail}`
-        }
+        case "running":
+            return activityPhrase(display, status.kind)
         default: {
             const unreachable: never = status
             return unreachable

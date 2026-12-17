@@ -23,9 +23,13 @@ const CHILD_SESSIONS_LIMIT = 50
 /** The read cadence while a child runs or a start call waits on it, so the card turns soon after it stops. */
 export const CHILD_SESSION_POLL_MS = 2_000
 
-type AgentRows = ExtractAtomValue<typeof agentWorkflowsListQueryStateAtom>["data"]
-const agentsAtom = atom<AgentRows | undefined>((get) => get(agentWorkflowsListQueryStateAtom).data)
-const noAgentsAtom = atom<AgentRows | undefined>(() => undefined)
+type AgentList = Pick<
+    ExtractAtomValue<typeof agentWorkflowsListQueryStateAtom>,
+    "data" | "isPending" | "isFetching"
+>
+const agentsAtom = atom<AgentList>((get) => get(agentWorkflowsListQueryStateAtom))
+const NO_AGENTS: AgentList = {data: [], isPending: false, isFetching: false}
+const noAgentsAtom = atom<AgentList>(NO_AGENTS)
 
 export type ChildSessionsLoadState = "loading" | "error" | "ready"
 
@@ -99,16 +103,17 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
     const [lookedUp, setLookedUp] = useState<ReadonlySet<string>>(new Set())
     const byCallId = useMemo(() => {
         const matched = new Map<string, StartedSession>()
-        if (!current || !sessions) return matched
+        // Without the agents a row has no name and cannot say who may open it: it stays a skeleton.
+        if (!current || !sessions || agents.isPending) return matched
         for (const [callId, child] of matchChildSessions(current.facts, sessions)) {
             // The session's own agent once it ran a turn, else the agent the call names.
             const ran = child.session.references?.find((ref) => ref.key === "workflow")?.id
             const ref = ran ?? child.agentRef
             const row = ref
-                ? agents?.find((agent) => agent.id === ref || agent.slug === ref)
+                ? agents.data.find((agent) => agent.id === ref || agent.slug === ref)
                 : undefined
             const id = row?.id ?? ran
-            const hidden = Boolean(ref && !row && lookedUp.has(ref))
+            const hidden = Boolean(ref && !row && !agents.isFetching && lookedUp.has(ref))
             matched.set(callId, {
                 ...child,
                 agent: id && !hidden ? {id, name: row?.name || row?.slug || ""} : null,
@@ -122,7 +127,8 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
     // per agent it does not name, so the card shows the agent's name and can open it.
     const reloadedFor = useRef(new Set<string>())
     useEffect(() => {
-        if (!agents) return
+        // A list on its way says nothing about who is missing.
+        if (agents.isPending || agents.isFetching) return
         for (const child of byCallId.values()) {
             const ref = child.agent?.id ?? child.agentRef
             if (!ref || child.hidden || child.agent?.name || reloadedFor.current.has(ref)) continue
@@ -150,7 +156,11 @@ export const useChildSessions = ({projectId, chatId}: {projectId: string; chatId
     )
     // The first read is what the cards wait on; a later failed read keeps the last sessions.
     const loadState: ChildSessionsLoadState =
-        !callCount || query.data ? "ready" : query.isError ? "error" : "loading"
+        !callCount || (query.data && !agents.isPending)
+            ? "ready"
+            : query.isError
+              ? "error"
+              : "loading"
     // To the minute: the rows tell minutes, and a read every two seconds must not redraw them.
     const readAt = Math.floor(query.dataUpdatedAt / 60_000) * 60_000
     return {onMessagesChanged, byCallId, claimNew, loadState, readAt}

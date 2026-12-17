@@ -53,7 +53,7 @@ export const TurnTexts = ({
                     >
                         <div
                             className={cn(
-                                at > 0 && "pt-3",
+                                at < messages.length - 1 && "pb-3",
                                 message.role === "thought" &&
                                     "text-muted-foreground [&_p]:!text-muted-foreground",
                             )}

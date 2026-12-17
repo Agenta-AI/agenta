@@ -35,7 +35,7 @@ export const RequestRow = ({
                         aria-expanded={open}
                         aria-controls={panelId}
                         onClick={() => setOpen(!open)}
-                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 text-left text-label text-foreground"
+                        className="focus-ring flex h-6 min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent p-0 text-left text-label text-foreground"
                     >
                         {text}
                         <CollapseCaret open={open} />

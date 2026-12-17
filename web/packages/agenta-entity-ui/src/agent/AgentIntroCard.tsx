@@ -55,7 +55,7 @@ export const AgentIntroCard = ({entityId, className}: {entityId: string; classNa
                     {name || t("entityUi.agentIntro.agent")}
                 </span>
                 {/* The line keeps its height while the agent loads. */}
-                <span className="min-h-[22px] max-w-[28rem] text-body text-muted-foreground">
+                <span className="min-h-5.5 max-w-[28rem] text-body text-muted-foreground">
                     {config
                         ? (agentSummary(config, name) ?? t("entityUi.agentIntro.sendToStart"))
                         : null}

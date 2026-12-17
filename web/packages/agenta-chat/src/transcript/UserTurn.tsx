@@ -44,7 +44,7 @@ const UserMessage = ({
     // Read in order: each quote, its note, then the message.
     const parts = useMemo(() => quotedMessageParts(text), [text])
     return (
-        <TurnFrame from="user" last={last} arrives={arrives} live={last}>
+        <TurnFrame from="user" arrives={arrives} live={last}>
             {files.length ? <Files files={files} align="end" /> : null}
             {parts.length ? (
                 <div className="min-w-0 max-w-[88%] rounded-lg bg-secondary px-3 py-2 text-body text-foreground wrap-anywhere @lg:max-w-[80%]">
@@ -120,7 +120,7 @@ export const UserTurn = ({
     if (update) {
         if (!features.childSessions || children?.hasRow(update.sessionId)) return null
         return (
-            <TurnFrame from="agent" last={last} arrives={arrives}>
+            <TurnFrame from="agent" arrives={arrives}>
                 <ChildUpdateLine update={update} SessionLink={parts.SessionLink} />
             </TurnFrame>
         )

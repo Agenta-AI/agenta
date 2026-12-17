@@ -26,7 +26,7 @@ export interface CardRowProps {
     role?: "status" | "alert"
 }
 
-/** The one 48px row of every card in a chat: a 32px tile, a title, a muted line, one action. */
+/** The one row of every card in a chat, 48px until its words wrap: a tile, a title, a muted line, one action. */
 export function CardRow({
     icon,
     mark,
@@ -52,7 +52,7 @@ export function CardRow({
         >
             <div
                 className={cn(
-                    "group/card-row relative flex h-[46px] min-w-0 items-center gap-2 px-[7px] transition-colors duration-[var(--duration-fast)] sm:gap-3",
+                    "group/card-row relative flex min-h-11.5 min-w-0 flex-wrap items-center gap-2 px-[7px] py-[5px] transition-colors duration-[var(--duration-fast)] sm:gap-3",
                     onOpen && "hover:bg-accent",
                     current && "bg-accent",
                 )}
@@ -68,15 +68,19 @@ export function CardRow({
                     />
                 ) : null}
                 {mark ?? (icon ? <IconTile size={32}>{icon}</IconTile> : null)}
-                <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="min-w-0 truncate text-label text-foreground">{title}</span>
+                <span className="flex min-w-0 grow basis-28 flex-col">
+                    <span className="line-clamp-2 min-w-0 text-label wrap-anywhere text-foreground">
+                        {title}
+                    </span>
                     {detail ? (
-                        <span className="min-w-0 truncate text-meta text-muted-foreground">
+                        <span className="line-clamp-2 min-w-0 text-meta wrap-anywhere text-muted-foreground">
                             {detail}
                         </span>
                     ) : null}
                 </span>
-                {end ? <span className="flex shrink-0 items-center gap-2">{end}</span> : null}
+                {end ? (
+                    <span className="ml-auto flex shrink-0 items-center gap-2">{end}</span>
+                ) : null}
             </div>
             {children}
         </div>

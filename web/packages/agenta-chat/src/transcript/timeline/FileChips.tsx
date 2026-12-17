@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useRef, useState} from "react"
 
 import type {FileActivity} from "@agenta/entities/session"
 import {driveFileIcon} from "@agenta/entity-ui/drive"
@@ -22,10 +22,11 @@ export const FileChips = ({
 }) => {
     const t = useT(chatTranscriptCatalog)
     const [all, setAll] = useState(false)
+    const listRef = useRef<HTMLDivElement>(null)
     const shown = all ? files : files.slice(0, SHOWN)
     const hidden = files.length - shown.length
     return (
-        <div className="ml-6 flex flex-wrap gap-1.5 pt-1">
+        <div ref={listRef} tabIndex={-1} className="ml-6 flex flex-wrap gap-1.5 pt-1 outline-none">
             {shown.map((file, at) => {
                 const name = file.path.split("/").filter(Boolean).at(-1) ?? file.path
                 const body = (
@@ -58,7 +59,11 @@ export const FileChips = ({
                 <button
                     type="button"
                     style={{"--chip": SHOWN} as React.CSSProperties}
-                    onClick={() => setAll(true)}
+                    onClick={() => {
+                        setAll(true)
+                        // The chip goes away under the focus.
+                        listRef.current?.focus({preventScroll: true})
+                    }}
                     className={cn(CHIP, CHIP_BUTTON, "text-muted-foreground")}
                 >
                     {t("chat.transcript.moreFiles", {count: hidden})}

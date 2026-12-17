@@ -1100,6 +1100,18 @@ export const resolveToolDisplay = (
     }
 }
 
+/** A call as one sentence; a detail (a command, a file name) takes the object's place. */
+export const activityPhrase = (
+    {activity, detail, frame}: Pick<ResolvedToolDisplay, "activity" | "detail" | "frame">,
+    tense: "running" | "done",
+): string => {
+    if (!detail) return activity[tense]
+    const sentence = frame?.[tense]
+    return sentence?.includes("{{object}}")
+        ? sentence.replace("{{object}}", detail)
+        : `${activity[tense]} ${detail}`
+}
+
 /** A tool sentence dropped into prose ("…before running a command"): a gerund, so decapitalise.
  * Only a leading verb loses its capital. German keeps it, as its rows can open with a noun ("Datei
  * gelesen"), and so does a language that puts the object first: its row can open with an app's

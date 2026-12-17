@@ -24,9 +24,10 @@ export const ThoughtStep = ({
     urgent: boolean
 }) => {
     const t = useT(chatActivityCatalog)
+    const words = text.trim()
     const prose = (
         <div className="whitespace-pre-wrap break-words pl-6 text-body text-muted-foreground">
-            {streaming ? <LiveText text={text} urgent={urgent} /> : text}
+            {streaming ? <LiveText text={words} urgent={urgent} /> : words}
         </div>
     )
     if (!streaming) return prose
@@ -37,7 +38,7 @@ export const ThoughtStep = ({
                 words={t("chat.activity.thinking")}
                 dot="running"
             />
-            {text.trim() ? <div className="pt-1">{prose}</div> : null}
+            {words ? <div className="pt-1">{prose}</div> : null}
         </>
     )
 }

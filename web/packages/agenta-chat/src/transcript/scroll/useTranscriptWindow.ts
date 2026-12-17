@@ -10,7 +10,7 @@ import {
     wantsOlderTurns,
     widenWindow,
 } from "./transcriptWindow"
-import {NEAR_BOTTOM_PX} from "./useTranscriptAutoScroll"
+import {AT_END_PX} from "./useTranscriptAutoScroll"
 
 /**
  * The window a remount opens: the tail, or, for a reader who had scrolled away from the latest
@@ -55,7 +55,7 @@ export const useTranscriptWindow = (
             distanceFromBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight
             setHeld(widenWindow)
         }
-        // The auto-scroll also moves up, to anchor an answer; only the reader's scrolling counts.
+        // The auto-scroll also moves up, to open at an answer; only the reader's scrolling counts.
         let readerScrolled = false
         const onReaderInput = () => {
             readerScrolled = true
@@ -65,11 +65,11 @@ export const useTranscriptWindow = (
             const movedUp = readerScrolled && el.scrollTop < lastTop
             lastTop = el.scrollTop
             // Synchronous: a streamed commit landing after the measure would skew the restore.
-            if (wantsOlderTurns(el, movedUp, NEAR_BOTTOM_PX)) flushSync(widen)
+            if (wantsOlderTurns(el, movedUp, AT_END_PX)) flushSync(widen)
         }
         // Content too short to scroll gives the reader no scroll event to ask with.
         const observer = new ResizeObserver(() => {
-            if (wantsOlderTurns(el, false, NEAR_BOTTOM_PX)) flushSync(widen)
+            if (wantsOlderTurns(el, false, AT_END_PX)) flushSync(widen)
         })
         observer.observe(el)
         for (const child of Array.from(el.children)) observer.observe(child)

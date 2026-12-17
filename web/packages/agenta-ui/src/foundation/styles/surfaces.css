@@ -388,7 +388,7 @@
 }
 
 /* The line from this step's dot to the next one's, across the 12px between two rows. */
-.ag-tl-step:not(:last-child)::before,
+.ag-tl-step[data-line]::before,
 .ag-tl-from-header::before {
     content: "";
     position: absolute;
@@ -397,7 +397,7 @@
     background: var(--border-strong);
 }
 
-.ag-tl-step:not(:last-child)::before {
+.ag-tl-step[data-line]::before {
     top: 12px;
     bottom: -24px;
 }
@@ -509,6 +509,30 @@
 /* What a turn's slot holds fades in when it changes; a history turn mounts with no change. */
 .ag-turn-live .ag-slot-in {
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* Cards, a failure, suggested replies: what a watched run brings at its end opens from zero height,
+   with the 8px gap over it, so the meta line slides down (MOTION-01). */
+@keyframes ag-turn-end {
+    from {
+        height: 0;
+        margin-top: -8px;
+        opacity: 0;
+        overflow: hidden;
+    }
+    to {
+        height: auto;
+        overflow: hidden;
+    }
+}
+
+@supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+        .ag-turn-watched .ag-turn-end {
+            interpolate-size: allow-keywords;
+            animation: ag-turn-end var(--duration-base) var(--ease-out);
+        }
+    }
 }
 
 /* An older turn's meta line, and the ways out of a failure: on hover and focus, always on touch. */

@@ -134,6 +134,7 @@ export const MetaLine = ({
         actions.push(
             <TurnFeedback key="feedback" sessionId={feedback.sessionId} turnId={feedback.turnId} />,
         )
+    const crowded = actions.length > 3
     return (
         <div
             data-always={always || undefined}
@@ -144,10 +145,13 @@ export const MetaLine = ({
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["tokens"]} />
             ) : null}
             {figures?.totalCost !== undefined ? (
-                <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
+                // Five buttons and three figures are wider than the 320px pane: the cost goes.
+                <span className={cn("flex", crowded && "@max-[340px]:hidden")}>
+                    <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
+                </span>
             ) : null}
             {actions.length ? (
-                <span className="-ml-[7px] flex items-center gap-0.5">{actions}</span>
+                <span className="-ml-[7px] flex shrink-0 items-center gap-0.5">{actions}</span>
             ) : null}
         </div>
     )

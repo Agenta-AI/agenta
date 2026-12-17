@@ -183,12 +183,12 @@ describe("a run's one signal", () => {
         [
             "act-live",
             {messages: [user(ASK), agent([reading])], run: RUNNING},
-            {line: "Reading a file", slot: ""},
+            {line: "Reading CHANGELOG.md", slot: ""},
         ],
         [
             "run-thoughts",
             {messages: [user(ASK), agent([text("First I read."), reading])], run: RUNNING},
-            {line: "Working", slot: "Reading a file"},
+            {line: "Working", slot: "Reading CHANGELOG.md"},
         ],
         [
             "run-waiting",
@@ -231,7 +231,7 @@ describe("a run's one signal", () => {
                     failure: {what: "stop", reason: "The server did not answer."},
                 },
             },
-            {line: "Reading a file", slot: "The server did not answer."},
+            {line: "Reading CHANGELOG.md", slot: "The server did not answer."},
         ],
         [
             "err-stopped",
@@ -264,11 +264,39 @@ describe("a run's one signal", () => {
         const chat = (shown: Shown) => <Chat bar {...shown} />
         const live = [user(ASK), agent([reading])]
         const {rerender} = render(chat({messages: live, run: RUNNING}), {wrapper})
-        expect(bar()).toContain("Reading a file")
+        expect(bar()).toContain("Reading CHANGELOG.md")
         rerender(chat({messages: live, run: {kind: "waiting"}}))
         expect(bar()).toBe("")
         rerender(chat({messages: [user(ASK), agent([read], {runError: {message: "No."}})]}))
         expect(bar()).toContain("Run stopped")
+    })
+})
+
+describe("a run that ends", () => {
+    it("run-settled keeps the line of a text-only run the reader watched; history has none", () => {
+        const {rerender, unmount} = show({
+            messages: [user(ASK), agent([text("Yes.")])],
+            run: RUNNING,
+        })
+        rerender(<Chat messages={[user(ASK), agent([text("Yes.")])]} />)
+        expect(line()?.textContent).toContain("Worked")
+        unmount()
+        show({messages: [user(ASK), agent([text("Yes.")])]})
+        expect(line()).toBeNull()
+    })
+
+    it("msg-no-reply: steps alone are no reply; an open approval still waits", () => {
+        const said = () => screen.queryByText(/without a reply/)
+        const {unmount} = show({messages: [user(ASK), agent([read])]})
+        expect(said()).not.toBeNull()
+        unmount()
+        show({
+            messages: [
+                user(ASK),
+                agent([tool("Bash", "approval-requested", {approval: {id: "1"}})]),
+            ],
+        })
+        expect(said()).toBeNull()
     })
 })
 

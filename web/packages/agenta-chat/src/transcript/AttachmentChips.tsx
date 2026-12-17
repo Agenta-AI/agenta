@@ -25,6 +25,26 @@ const MAX_CHIPS = 6
 const CHIP =
     "box-border flex h-12 w-[220px] max-w-full min-w-0 items-center gap-3 rounded-lg border border-solid border-border bg-background py-0 pl-[7px] pr-3 text-left"
 
+const ChipButton = ({
+    label,
+    onClick,
+    children,
+}: {
+    label?: string
+    onClick?: () => void
+    children: ReactNode
+}) => (
+    <button
+        type="button"
+        aria-label={label}
+        disabled={!onClick}
+        onClick={onClick}
+        className={cn(CHIP, "focus-ring cursor-pointer transition-colors hover:bg-accent")}
+    >
+        {children}
+    </button>
+)
+
 type Preview = "loading" | "ready" | "failed"
 
 const ChipBody = ({
@@ -108,14 +128,9 @@ const AttachmentChip = ({file, onOpen}: {file: MessageFile; onOpen?: () => void}
         />
     )
     return onOpen ? (
-        <button
-            type="button"
-            aria-label={t("chat.attachmentStrip.view", {name: file.name})}
-            onClick={onOpen}
-            className={cn(CHIP, "focus-ring cursor-pointer transition-colors hover:bg-accent")}
-        >
+        <ChipButton label={t("chat.attachmentStrip.view", {name: file.name})} onClick={onOpen}>
             {body}
-        </button>
+        </ChipButton>
     ) : (
         <div className={CHIP}>{body}</div>
     )
@@ -161,7 +176,7 @@ export const AttachmentChips = ({
     return (
         <div
             className={cn(
-                "flex max-w-[464px] flex-wrap gap-2",
+                "flex max-w-116 flex-wrap gap-2",
                 align === "end" ? "justify-end self-end" : "justify-start",
             )}
         >
@@ -173,21 +188,13 @@ export const AttachmentChips = ({
                 />
             ))}
             {hidden ? (
-                <button
-                    type="button"
-                    disabled={!openAt(shown.length)}
-                    onClick={openAt(shown.length)}
-                    className={cn(
-                        CHIP,
-                        "focus-ring cursor-pointer transition-colors hover:bg-accent",
-                    )}
-                >
+                <ChipButton onClick={openAt(shown.length)}>
                     <ChipBody
                         tile={<IconTile size={32}>+{hidden}</IconTile>}
                         name={t("chat.transcript.moreAttachments", {count: hidden})}
                         detail={t("chat.transcript.viewAll")}
                     />
-                </button>
+                </ChipButton>
             ) : null}
         </div>
     )
