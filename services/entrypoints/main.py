@@ -1,4 +1,3 @@
-import logging
 from os import getenv
 
 from fastapi import FastAPI, Request
@@ -10,8 +9,8 @@ import agenta as ag
 from agenta.sdk.utils.logging import (
     AGENTA_LOG_FORMAT,
     GOOGLE_CLOUD_PROJECT,
-    JsonFormatter,
     capture_warnings_as_json,
+    format_server_logs,
     get_module_logger,
 )
 from agenta.sdk.decorators.routing import (
@@ -75,16 +74,8 @@ ag.init()
 
 log = get_module_logger(__name__)
 
-# gunicorn and uvicorn log through their own stdlib handlers, outside structlog
+format_server_logs()
 if AGENTA_LOG_FORMAT == "json":
-    for name in (
-        "gunicorn.error",
-        "gunicorn.access",
-        "uvicorn.error",
-        "uvicorn.access",
-    ):
-        for handler in logging.getLogger(name).handlers:
-            handler.setFormatter(JsonFormatter(GOOGLE_CLOUD_PROJECT))
     capture_warnings_as_json(GOOGLE_CLOUD_PROJECT)
 
 # A call that carries no provider key of its own must not pick one up from this process's
