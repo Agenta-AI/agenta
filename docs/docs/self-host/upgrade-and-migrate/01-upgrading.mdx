@@ -15,6 +15,27 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.7: the outbound address guard is on by default {#upgrading-outbound-address-guard}
+
+From this release, an unset `AGENTA_INSECURE_EGRESS_ALLOWED` means `false` in the API and in the runner. With the guard on, Agenta refuses plain HTTP and refuses private, loopback, link-local, shared (`100.64.0.0/10`) and cloud metadata addresses, also in their IPv4-mapped IPv6 form such as `::ffff:10.0.0.1`. The guard applies to webhooks, workflow hooks, the custom provider check in **Settings**, and the MCP servers that an agent calls through the runner.
+
+If you set `AGENTA_INSECURE_EGRESS_ALLOWED` already, the API keeps its behavior. The runner now follows the same value. Before, the runner did not get the value and its guard was off. So with `false`, an agent can no longer call an MCP server on a private address or over plain HTTP. The Docker Compose `.gh` templates and the Helm example values files set it to `false`. The Docker Compose `.dev` templates set it to `true`.
+
+If your deployment must reach a private address, such as a webhook receiver or an MCP server on your network, set the value on purpose:
+
+- **Docker Compose:** set `AGENTA_INSECURE_EGRESS_ALLOWED=true` in your env file and recreate the containers. The Compose files pass only `AGENTA_INSECURE_EGRESS_ALLOWED` to the runner, so a deprecated name in the env file does not turn the runner guard off.
+- **Helm:** set `agenta.insecureEgressAllowed: true` in your values file. The chart renders this value into the runner too. An `agentRunner.env` or `agentRunner.extraEnv` entry named `AGENTA_INSECURE_EGRESS_ALLOWED` still wins for the runner.
+
+Set it to `true` only on a deployment where you trust every user who can configure webhooks, workflow hooks or MCP servers.
+
+This setting does not control the calls that the Agenta gateway makes to a custom model provider or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
+
+## Upgrading past 0.133.7: only the listed domains can show an embedded chat {#upgrading-embed-allowed-domains}
+
+From this release, a website can show an embedded agent chat in a frame only when the owner of the embed lists its domain in **Publish > Embed > Specific domains**. The preview inside Agenta still works. An embed with no listed domain shows on no outside website. The list limits framing only: the embed link itself stays public.
+
+Open each embed and add the domains of the websites that show it, such as `https://example.com` or `https://*.example.com`.
+
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
 From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
@@ -85,7 +106,7 @@ Check each item that applies to your deployment:
 - **Daytona:** set `AGENTA_API_URL` to an address that a Daytona sandbox can reach, such as `https://agenta.example.com/api`. A `localhost` address stops every Daytona run before the sandbox starts. See [Make the Agenta API reachable from the sandbox](/self-host/agents/daytona#5-make-the-agenta-api-reachable-from-the-sandbox).
 - **Plain HTTP installs:** delete `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` from your env file; it is removed. Plain HTTP to the deployment's own `AGENTA_API_URL` needs no setting. Deploy the new runner image together with the new services image: an older runner refuses a plain HTTP gateway address on a LAN host.
 - **Helm:** delete `gatewayEgress.insecureHttpAllowed` from your values file. The schema refuses the key, so `helm upgrade` fails while it is there.
-- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses. The example values files set it to `true`. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` already.
+- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses.
 - **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/deploy/deploy-to-kubernetes#long-model-calls-through-an-ingress).
 - **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
 - **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.

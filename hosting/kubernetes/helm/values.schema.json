@@ -58,7 +58,7 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 default true (permissive, zero-config self-host); set false to harden a shared/multi-tenant deployment."
+          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 unset by default, so the code default applies: the outbound address guard is on and refuses http and private, loopback, link-local and metadata addresses for webhooks, workflow hooks, custom provider checks and user MCP servers in the runner. Set true only on a trusted single-team deployment that must reach private addresses. Rendered into the API, services, workers, cron, alembic and runner containers."
         },
         "access": {
           "type": "object",

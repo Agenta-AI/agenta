@@ -234,6 +234,24 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "agenta.deprecated" . -}}
 {{- end }}
 
+{{/* The value of AGENTA_INSECURE_EGRESS_ALLOWED, or empty when no key sets it (the code
+   default then applies: the outbound address guard is on). The canonical
+   agenta.insecureEgressAllowed wins; the deprecated agenta.webhooks.allowInsecure and
+   agenta.services.hook.allowInsecure keys still work, so values files that predate the rename
+   keep working. One definition for the common env and the runner, so both read the same. */}}
+{{- define "agenta.insecureEgressAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $webhooksCfg := default dict $agenta.webhooks -}}
+{{- $svcHook := default dict (default dict $agenta.services).hook -}}
+{{- if hasKey $agenta "insecureEgressAllowed" -}}
+{{- $agenta.insecureEgressAllowed | toString -}}
+{{- else if hasKey $webhooksCfg "allowInsecure" -}}
+{{- $webhooksCfg.allowInsecure | toString -}}
+{{- else if hasKey $svcHook "allowInsecure" -}}
+{{- $svcHook.allowInsecure | toString -}}
+{{- end -}}
+{{- end }}
+
 {{/* ================================================================
    Secret name — either user-provided or chart-managed
    ================================================================ */}}
@@ -1160,10 +1178,8 @@ failureThreshold: 3
 {{- $logging := default dict $agenta.logging -}}
 {{- $otlp := default dict $agenta.otlp -}}
 {{- $agentaServices := default dict $agenta.services -}}
-{{- $svcHook := default dict $agentaServices.hook -}}
 {{- $svcCode := default dict $agentaServices.code -}}
 {{- $svcMiddleware := default dict $agentaServices.middleware -}}
-{{- $webhooksCfg := default dict $agenta.webhooks -}}
 {{- $rv := default dict .Values.redisVolatile -}}
 {{- $rd := default dict .Values.redisDurable -}}
 {{- $posthog := default dict $values.posthog -}}
@@ -1474,18 +1490,12 @@ failureThreshold: 3
 - name: AGENTA_OTLP_MAX_BATCH_BYTES
   value: {{ $otlp.maxBatchBytes | quote }}
 {{- end }}
-{{- /* agenta.insecureEgressAllowed — SSRF guard override for webhooks/hooks/custom-provider egress.
-     Canonical key wins; falls back to the deprecated agenta.webhooks.allowInsecure /
-     agenta.services.hook.allowInsecure keys so values.yaml files predating the rename keep working. */}}
-{{- if hasKey $agenta "insecureEgressAllowed" }}
+{{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
+     the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
+{{- $insecureEgress := include "agenta.insecureEgressAllowed" . }}
+{{- if $insecureEgress }}
 - name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $agenta.insecureEgressAllowed | quote }}
-{{- else if hasKey $webhooksCfg "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $webhooksCfg.allowInsecure | quote }}
-{{- else if hasKey $svcHook "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $svcHook.allowInsecure | quote }}
+  value: {{ $insecureEgress | quote }}
 {{- end }}
 {{- /* Agenta gateways — the four switches api/oss/src/utils/env.py resolves. They belong in
      commonEnv because that is this chart's equivalent of the one env file compose hands to

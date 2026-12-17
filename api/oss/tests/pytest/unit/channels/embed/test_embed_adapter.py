@@ -289,11 +289,25 @@ def test_the_create_pattern_allows_none_or_origins_with_a_wildcard(value, ok):
     assert bool(re.fullmatch(ALLOWED_ORIGINS_PATTERN, value)) is ok
 
 
-def test_no_origins_means_any_site():
+def test_no_origins_means_no_site():
+    """An embed whose owner listed no site may be framed by no site. Only the
+    preview inside Agenta, which the widget page adds itself, shows it."""
     connection = _connection()
     for raw in (None, "", "  \n ", []):
         connection.data["allowed_origins"] = raw
-        assert allowed_origins(connection) == ["*"]
+        assert allowed_origins(connection) == []
+
+
+def test_a_star_is_never_an_allowed_origin():
+    connection = _connection()
+    for raw, expected in (
+        ("*", []),
+        (["*"], []),
+        ("* https://example.com", ["https://example.com"]),
+        ("https://*", []),
+    ):
+        connection.data["allowed_origins"] = raw
+        assert allowed_origins(connection) == expected
 
 
 def test_origins_that_are_all_unusable_stay_restricted():

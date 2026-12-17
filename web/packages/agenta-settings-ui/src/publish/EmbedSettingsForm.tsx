@@ -170,7 +170,7 @@ export const EmbedSettingsForm = ({
                     <span className={HINT}>{t("publish.loading")}</span>
                 )}
                 <span className={HINT} data-testid="agent-embed-snippet-hint">
-                    {draft.restricted ? t("publish.pasteRestricted") : t("publish.pasteAny")}
+                    {t("publish.pasteRestricted")}
                 </span>
             </EmbedSection>
 
@@ -183,11 +183,11 @@ export const EmbedSettingsForm = ({
             >
                 <EmbedDomainsField
                     id={ids.origins}
-                    value={draft}
+                    value={draft.origins}
                     error={domainsError}
-                    onChange={(patch) => {
+                    onChange={(origins) => {
                         // An edit makes the last refusal stale.
-                        set(patch)
+                        set({origins})
                         setDomainsError(null)
                     }}
                 />
