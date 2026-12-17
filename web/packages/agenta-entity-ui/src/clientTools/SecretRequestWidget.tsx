@@ -22,7 +22,7 @@ export const SecretRequestWidget = ({meta}: ClientToolWidgetProps) => {
         return <RequestRow words={t("entityUi.clientTools.waitingToAddSecret", {name})} />
     // The run ended the request (a parallel call it dropped): the person skipped nothing.
     if (isInteractionEndedOutput(meta.output))
-        return <RequestRow words={t("entityUi.clientTools.labelRequestEnded", {label: name})} />
+        return <RequestRow words={t("entityUi.clientTools.youDidNotAdd", {name})} />
     return (
         <RequestRow
             words={t(

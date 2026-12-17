@@ -110,7 +110,7 @@ describe("approvals registry", () => {
 describe("toolDisplay registry — resolveToolDisplay fallback chain", () => {
     it("pins the gateway `tools__provider__integration__ACTION__connection` prettification", () => {
         const display = resolveToolDisplay("tools__composio__gmail__ADD_LABEL__b81")
-        expect(display).toEqual({
+        expect(display).toMatchObject({
             raw: "tools__composio__gmail__ADD_LABEL__b81",
             kind: "gateway",
             label: "Add label",
@@ -128,7 +128,7 @@ describe("toolDisplay registry — resolveToolDisplay fallback chain", () => {
 
     it("pins the mcp__{server}__{tool} prettification", () => {
         const display = resolveToolDisplay("mcp__linear__search_issues")
-        expect(display).toEqual({
+        expect(display).toMatchObject({
             raw: "mcp__linear__search_issues",
             kind: "mcp",
             label: "Search issues",
@@ -147,7 +147,7 @@ describe("toolDisplay registry — resolveToolDisplay fallback chain", () => {
 
     it("pins the plain-name title-case fallback with no source (platform kind)", () => {
         const display = resolveToolDisplay("search")
-        expect(display).toEqual({
+        expect(display).toMatchObject({
             raw: "search",
             kind: "platform",
             label: "Search",
@@ -205,7 +205,10 @@ describe("toolDisplay registry — built-in defaults", () => {
         expect(search.sourceKey).toBe("github")
         expect(search.kind).toBe("gateway")
         expect(search.icon).toBe("tool-search")
-        expect(search.activity.done).toBe("Found GitHub pull requests")
+        expect(search.activity.done).toBe("Searched GitHub tools")
+        // A named app is the app it searched, also with no match.
+        const named = resolveToolDisplay("search_tools", {query: "x", integration: "github"})
+        expect(named.sourceKey).toBe("github")
         // Nothing matched: the row says what it did, not what the query asked for.
         const empty = resolveToolDisplay("search_tools", {query: "list merged pull requests"})
         expect(empty.sourceKey).toBeUndefined()

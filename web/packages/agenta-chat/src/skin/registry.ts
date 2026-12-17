@@ -14,12 +14,13 @@
  */
 import {PATH_KEYS} from "@agenta/entities/session"
 import {parseGatewayToolName} from "@agenta/entities/workflow/commitDiff"
-import {createT, getActiveLanguage} from "@agenta/i18n"
+import {formatList, createT, getActiveLanguage} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import toolActivityCatalog from "@agenta/i18n/catalogs/chat.toolActivity"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 
+import {readableCommand} from "../assets/shellCommand"
 import {agentCallTarget, summarizeAgentCall} from "../model/approvalDescribers/describeAgentChanges"
 import {toolOutputRecord} from "../model/changeCallState"
 
@@ -137,35 +138,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const stringAt = (value: unknown): string | undefined =>
     typeof value === "string" && value ? value : undefined
 
-/** The first capability `discover_tools` resolved to a tool. */
-const firstCapability = (output: unknown): Record<string, unknown> | undefined => {
-    const capabilities = toolOutputRecord(output)?.capabilities
-    if (!Array.isArray(capabilities)) return undefined
-    return capabilities.find(
-        (capability) =>
-            isRecord(capability) &&
-            (stringAt(capability.integration) ||
-                (isRecord(capability.tool) && stringAt(capability.tool.integration))),
-    ) as Record<string, unknown> | undefined
-}
-
-/** The first hit of a `search_tools` call: `{results: [{integration, tool}]}`, best match first. */
-const firstResult = (output: unknown): {slug?: string; action?: string} => {
-    const results = toolOutputRecord(output)?.results
-    const hit = Array.isArray(results) ? results.find(isRecord) : undefined
-    return hit ? {slug: stringAt(hit.integration), action: stringAt(hit.tool)} : {}
-}
-
-/** The matched app and its tool's ACTION token — the same token a gateway wire name carries, so
- * both rows word it alike. One read: the result is large and both halves share a capability. */
-const matchedTool = (output: unknown): {slug?: string; action?: string} => {
-    const capability = firstCapability(output)
-    if (!capability) return {}
-    const tool = isRecord(capability.tool) ? capability.tool : undefined
-    return {
-        slug: stringAt(capability.integration) ?? (tool && stringAt(tool.integration)),
-        action: tool && stringAt(tool.action),
-    }
+/** What a tool search is about: the app it named, else the one app its matches belong to. Null when
+ * it named no app and found nothing. */
+export const searchedApp = (input: unknown, output: unknown): {slug?: string} | null => {
+    const named = isRecord(input) ? stringAt(input.integration) : undefined
+    if (named) return {slug: named}
+    const result = toolOutputRecord(output)
+    const hits = [result?.results, result?.capabilities].flatMap((list) =>
+        Array.isArray(list) ? list.filter(isRecord) : [],
+    )
+    const slugs = hits.flatMap(
+        ({integration, tool}) =>
+            stringAt(integration) ?? stringAt(isRecord(tool) ? tool.integration : undefined) ?? [],
+    )
+    if (!slugs.length) return null
+    return slugs.every((slug) => slug === slugs[0]) ? {slug: slugs[0]} : {}
 }
 
 /** The platform tool name behind a harness wrapper. Re-exported from @agenta/shared so
@@ -282,6 +269,7 @@ type SentenceId =
     | "editAgent"
     | "testAgent"
     | "searchTools"
+    | "searchAppTools"
     | "connectApp"
     | "askAnswers"
     | "askSecret"
@@ -314,10 +302,7 @@ const sessionAgentName = (output: unknown): string | undefined =>
 
 /** The other session as the row names it: by its agent once the result names one. */
 const sessionLabel = (output: unknown): string => {
-    const agent = sessionAgentName(output)
-    return agent
-        ? tNow("chat.toolActivity.sessionOfAgent", {agent})
-        : tNow("chat.toolActivity.aSession")
+    return sessionAgentName(output) ?? tNow("chat.toolActivity.aSession")
 }
 
 /** The session tools act on ANOTHER session, which the glossary's "this chat" would misname. A
@@ -344,7 +329,7 @@ const describeStartSession = (
     return {
         running: tNow("chat.toolActivity.startSessionRunning", {agent}),
         done: tNow("chat.toolActivity.startSessionDone", {agent}),
-        failed: tNow("chat.toolActivity.startSessionFailed"),
+        failed: tNow("chat.toolActivity.startSessionFailed", {agent}),
     }
 }
 
@@ -361,10 +346,11 @@ const describeSkill = (input: unknown): ToolActivity | undefined => {
 
 const describeSendSessionMessage = (_input: unknown, output: unknown): ToolActivity => {
     const session = sessionLabel(output)
-    return withFailure({
+    return {
         running: tNow("chat.toolActivity.sendSessionRunning", {session}),
         done: tNow("chat.toolActivity.sendSessionDone", {session}),
-    })
+        failed: tNow("chat.toolActivity.sendSessionFailed", {session}),
+    }
 }
 
 /** The local time a wake-up runs, with the date when it is not today. */
@@ -412,20 +398,22 @@ const describeWaitForSessions = (input: unknown): ToolActivity => {
 const describeCancelSession = (_input: unknown, output: unknown): ToolActivity => {
     const session = sessionLabel(output)
     const nothing = toolOutputRecord(output)?.cancel_requested === false
-    return withFailure({
+    return {
         running: tNow("chat.toolActivity.cancelSessionRunning", {session}),
         done: nothing
-            ? tNow("chat.toolActivity.cancelSessionNothingDone", {session})
+            ? capitalized(tNow("chat.toolActivity.cancelSessionNothingDone", {session}))
             : tNow("chat.toolActivity.cancelSessionDone", {session}),
-    })
+        failed: tNow("chat.toolActivity.cancelSessionFailed", {session}),
+    }
 }
 
 const describeReadSession = (_input: unknown, output: unknown): ToolActivity => {
     const session = sessionLabel(output)
-    return withFailure({
+    return {
         running: tNow("chat.toolActivity.readSessionRunning", {session}),
         done: tNow("chat.toolActivity.readSessionDone", {session}),
-    })
+        failed: tNow("chat.toolActivity.readSessionFailed", {session}),
+    }
 }
 
 /** A built-in entry names its sentence and verb; the text is looked up when a row resolves, so it
@@ -446,6 +434,13 @@ const inLanguage = ({sentence: id, verbId, ...entry}: DefaultEntry): LookedUpEnt
 
 /** One shell entry for every harness's name for it. */
 const SHELL: DefaultEntry = {kind: "shell", icon: "terminal", sentence: "runCommand", verbId: "run"}
+
+/** A search says which app it looked in, never a tool it found: that tool did not run. */
+const TOOL_SEARCH: DefaultEntry = {
+    icon: "tool-search",
+    app: (input, output) => searchedApp(input, output) ?? {},
+    activity: (app) => (app ? sentence("searchAppTools", {app}) : sentence("searchTools")),
+}
 
 /** Special cases, keyed by lowercased canonical wire name. Platform ops are `verb_noun`, so the
  * verb table and glossary derive them — only the few whose derived text would be wrong are here. */
@@ -499,20 +494,14 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     read_session: {icon: "session-read", describe: describeReadSession},
     // "Tested a run" misses the point — the run IS the agent under test.
     test_run: {sentence: "testAgent", verbId: "test"},
-    // A tool search reports which tool it landed on. That name is worth far more than the keywords
-    // it searched with, which are model-written and shapeless.
-    discover_tools: {app: (_input, output) => matchedTool(output)},
+    discover_tools: TOOL_SEARCH,
     // The runtime pair every connected agent gets (SDK `platform/gateway.py`).
-    search_tools: {
-        icon: "tool-search",
-        app: (_input, output) => firstResult(output),
-        activity: (app) => (app ? undefined : sentence("searchTools")),
-    },
+    search_tools: TOOL_SEARCH,
     run_tool: {
         kind: "gateway",
         app: (input) =>
             isRecord(input)
-                ? {slug: stringAt(input.integration), action: stringAt(input.tool), ran: true}
+                ? {slug: stringAt(input.integration), action: stringAt(input.tool)}
                 : {},
     },
     // These two prompt the user, so they are written from the reader's side, not the agent's. The
@@ -592,6 +581,7 @@ export const resolveActivityIcon = (kind: ToolKind, canonical: string): Activity
  * so `agent` is "the agent", never "an agent". */
 const PLATFORM_TERMS = {
     agent: "chat.toolActivity.termAgent",
+    agents: "chat.toolActivity.termWorkflows",
     // Drives were renamed volumes; the ops keep their wire names (`create_drive`, `list_agent_drives`).
     "agent drives": "chat.toolActivity.termAgentDrives",
     "channel destinations": "chat.toolActivity.termChannelDestinations",
@@ -607,6 +597,7 @@ const PLATFORM_TERMS = {
     schedules: "chat.toolActivity.termSchedules",
     skill: "chat.toolActivity.termSkill",
     session: "chat.toolActivity.termSession",
+    sessions: "chat.toolActivity.termSessions",
     span: "chat.toolActivity.termSpan",
     spans: "chat.toolActivity.termSpans",
     subscription: "chat.toolActivity.termSubscription",
@@ -657,6 +648,8 @@ interface BuiltActivity {
     verb?: ToolActivity
     /** The sentence around its object, with `{{object}}` left in; set with a built-in verb. */
     frame?: ToolActivity
+    /** One thing the verb acts on, with no article, so a count can take its place. */
+    single?: {verb: VerbId; noun: string}
 }
 
 const ARTICLES = new Set(["a", "an", "the"])
@@ -801,10 +794,25 @@ const conjugate = (
     const single = carried || (words.length === 1 && !noun.endsWith("s"))
     return {
         activity: say(single ? withArticle(app ?? noun, phrase) : phrase),
+        ...(single ? {single: {verb: split.verb, noun: phrase}} : {}),
         namedApp: Boolean(app),
         ...parts,
     }
 }
+
+/** The object is an English word from a tool's name in every language. */
+const plural = (noun: string): string => {
+    if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`
+    return /(?:s|x|z|ch|sh)$/i.test(noun) ? `${noun}es` : `${noun}s`
+}
+
+/** Our own lookups: "list_sessions", "query_spans". */
+const CHECK = /^(?:list|query)_(.+)$/
+
+const eachTense = (
+    {running, done}: ToolActivity,
+    say: (action: string) => string,
+): ToolActivity => ({running: say(running), done: say(done)})
 
 /** The integration slug the catalog keys on ("github"). `parseGatewayToolName` title-cases the
  * same token and loses it. */
@@ -924,33 +932,6 @@ const parseShape = (raw: string, input: unknown, ours: boolean, appName?: string
     return {label, kind: "platform", activity: conjugate(label, ours, appName, query) ?? undefined}
 }
 
-/** The sandbox root every path in a session sits under. Machine-generated and identical on every
- * row, so it is pure noise; id-looking segments (8+ chars with a digit) go with it.
- *
- * Three parents, because the runner builds three roots: `/var/lib` is the local durable one,
- * `/home/sandbox` the Daytona one, and `/tmp` both the local ephemeral cwd and the durable root
- * used before the 2026-09 move — sessions recorded then keep those paths forever, so dropping it
- * would un-shorten every historical row. */
-const SANDBOX_ROOT =
-    /(?:\/var\/lib|\/home\/sandbox|\/tmp)\/agenta[\w-]*\/(?:mounts\/)?(?:(?=[\w-]*\d)[\w-]{8,}\/)*/g
-
-/** Drop the `/bin/bash -lc "…"` wrapper Codex adds, and only then its quotes: an unwrapped
- * command may legitimately end in one (`-name '*.md'`). */
-const unwrapShell = (command: string): string => {
-    const body = command.replace(/^\/bin\/[a-z]*sh\s+-\w+\s+/, "")
-    if (body === command) return body
-    const quote = body[0]
-    if (quote !== '"' && quote !== "'") return body
-    return body.slice(1, body.endsWith(quote) ? -1 : undefined)
-}
-
-/** A shell command as the agent ran it, minus the login-shell wrapper and the sandbox root. */
-/** A leading `cd <somewhere> &&` only positions the real command; the row names the real one. */
-const LEADING_CD = /^cd\s+\S+\s*&&\s*/
-
-const shortCommand = (command: string): string =>
-    clamp(unwrapShell(command).replace(LEADING_CD, "").replace(SANDBOX_ROOT, ""), 48)
-
 const basename = (path: string): string => path.split("/").filter(Boolean).pop() ?? path
 
 /** An id-shaped path segment, which names nothing a reader can recognise. */
@@ -1003,7 +984,7 @@ const queryText = (value: unknown): string => {
 const toolDetail = (raw: string, input?: unknown, output?: unknown): string | undefined => {
     if (isRecord(input)) {
         const command = input.command
-        if (typeof command === "string" && command) return shortCommand(command)
+        if (typeof command === "string" && command) return clamp(readableCommand(command), 48)
         for (const key of PATH_KEYS) {
             const value = input[key]
             if (typeof value === "string" && value) return clamp(fileLabel(value, output), 48)
@@ -1034,11 +1015,9 @@ const overrideActivity = (
 }
 
 /** How a reported tool reads: read-only verbs unless the call actually ran it. */
-const reportedActivity = (action: string, appName: string, ran: boolean): BuiltActivity | null => {
+const reportedActivity = (action: string, appName: string): BuiltActivity | null => {
     const label = parseGatewayToolName(action).label
-    const split = splitVerb(label, appName)
-    if (!split || (!ran && !QUERY_VERBS.has(split.verb))) return null
-    return conjugate(label, false, appName)
+    return splitVerb(label, appName) ? conjugate(label, false, appName) : null
 }
 
 /** A registration merges ONTO the built-in default field-wise, so a skin that overrides only the
@@ -1085,7 +1064,7 @@ export const resolveToolDisplay = (
     // Until the catalog answers, the slug title-cased reads as a gateway name does ("Googlecalendar").
     const bare = !ours && isTokenName(raw) && !raw.includes("__") && !/^mcp(__|\.)/.test(raw)
     const hinted = bare ? hintedApp(canonical) : undefined
-    const own: {slug?: string; action?: string; ran?: boolean} | undefined =
+    const own: {slug?: string; action?: string} | undefined =
         override?.app?.(input, output) ?? (hinted ? {slug: hinted} : undefined)
     const ownApp = own?.slug ? (appName ?? parseGatewayToolName(own.slug).label) : undefined
     // A bare name that already carries its app shows it as the logo, not spliced into the sentence.
@@ -1099,10 +1078,37 @@ export const resolveToolDisplay = (
     const built =
         (described ? {activity: described, namedApp: false} : null) ??
         overrideActivity(override, ownApp) ??
-        (own?.action && ownApp ? reportedActivity(own.action, ownApp, !!own.ran) : null) ??
+        (own?.action && ownApp ? reportedActivity(own.action, ownApp) : null) ??
         parsed.activity
     const kind =
         override?.kind ?? (own?.slug && parsed.kind === "platform" ? "gateway" : parsed.kind)
+    const icon = override?.icon ?? resolveActivityIcon(kind, canonical)
+    // What each call looked for differs, so the count reads the name without its arguments.
+    const counted = (count: number): ToolActivity => {
+        if (kind === "shell")
+            return {
+                running: tNow("chat.toolActivity.runCommandsRunning", {count}),
+                done: tNow("chat.toolActivity.runCommandsDone", {count}),
+            }
+        if (icon === "web-fetch")
+            return {
+                running: tNow("chat.toolActivity.fetchPagesRunning", {count}),
+                done: tNow("chat.toolActivity.fetchPagesDone", {count}),
+            }
+        const one =
+            overrideActivity(override, ownApp) ??
+            (own?.action && ownApp ? reportedActivity(own.action, ownApp) : null) ??
+            parseShape(raw, undefined, ours, bare && own ? undefined : appName).activity
+        return one?.single
+            ? withObject(one.single.verb, `${count} ${plural(one.single.noun)}`)
+            : eachTense(one?.activity ?? {running: label, done: label}, (action) =>
+                  tNow("chat.toolActivity.times", {action, count}),
+              )
+    }
+    const looked = ours ? CHECK.exec(canonical.toLowerCase())?.[1].replace(/_/g, " ") : undefined
+    const check = looked && (platformTerm(looked, false) ?? looked)
+    const description =
+        kind === "shell" && isRecord(input) ? stringAt(input.description)?.trim() : undefined
     return {
         raw,
         kind,
@@ -1116,7 +1122,10 @@ export const resolveToolDisplay = (
         summary: override?.summary,
         verb: built?.verb,
         frame: built?.frame ?? (built?.verb ? registeredFrame(built.verb) : undefined),
-        icon: override?.icon ?? resolveActivityIcon(kind, canonical),
+        icon,
+        counted,
+        ...(check ? {check} : {}),
+        ...(description ? {description} : {}),
         ...(agentRef ? {agentRef} : {}),
     }
 }
@@ -1132,6 +1141,26 @@ export const activityPhrase = (
         ? sentence.replace("{{object}}", detail)
         : `${activity[tense]} ${detail}`
 }
+
+/** How many kinds a row of checks names before it counts the rest. */
+const NAMED_CHECKS = 3
+
+/** Several checks as one sentence: "Checked sessions, schedules, triggers and 2 more". */
+export const checksPhrase = (checks: readonly string[]): ToolActivity => {
+    const more = checks.length - NAMED_CHECKS
+    const named = checks.slice(0, NAMED_CHECKS)
+    const object = formatList(
+        more > 0 ? [...named, tNow("chat.toolActivity.moreChecks", {count: more})] : named,
+        {type: "conjunction", style: "long"},
+    )
+    const {running, done} = withObject("list", object)
+    return {running: capitalized(running), done: capitalized(done)}
+}
+
+/** A call as its row says it. The agent's own description of a command stands in for the command;
+ * an approval never reads it. */
+export const stepPhrase = (display: ResolvedToolDisplay, tense: "running" | "done"): string =>
+    display.description ?? activityPhrase(display, tense)
 
 /** A tool sentence dropped into prose ("…before running a command"): a gerund, so decapitalise.
  * Only a leading verb loses its capital. German keeps it, as its rows can open with a noun ("Datei

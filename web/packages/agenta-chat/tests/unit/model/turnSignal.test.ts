@@ -1,7 +1,7 @@
 import type {ToolUIPart} from "ai"
 import {describe, expect, it} from "vitest"
 
-import type {ActivityStep} from "../../../src/model/activitySteps"
+import type {ActivityStep, AgentStep} from "../../../src/model/activitySteps"
 import {
     IDLE_RUN,
     isRunOpen,
@@ -16,10 +16,11 @@ import {
 
 const part = (name: string, state: string): ToolUIPart =>
     ({type: `tool-${name}`, toolCallId: name, state, input: {}}) as unknown as ToolUIPart
-const tool = (state: string, name = "Read"): ActivityStep => ({
+const tool = (state: string, name = "Read"): AgentStep => ({
     kind: "tool",
     key: name,
     part: part(name, state),
+    later: [],
     files: [],
 })
 const client = (name: string, state = "input-available"): ActivityStep => ({
@@ -30,17 +31,31 @@ const client = (name: string, state = "input-available"): ActivityStep => ({
 const RUNNING: ConversationRun = {kind: "running", elsewhere: false}
 const FAILURE = {what: "stop", reason: "The server did not answer. Try again."} as const
 
-const signalFor = (input: Partial<TurnPhaseInput>): TurnSignal => {
+type Case = Partial<Omit<TurnPhaseInput, "activity">> & {
+    steps?: AgentStep[]
+    /** The agent worked, and every step of it is hidden. */
+    hiddenWork?: boolean
+}
+
+const signalFor = ({steps = [], hiddenWork = false, ...input}: Case): TurnSignal => {
+    const step = steps.at(-1)
+    const worked = steps.length > 0 || hiddenWork
+    const running = step?.kind === "tool" && !step.part.state.startsWith("output-")
     const full: TurnPhaseInput = {
         run: IDLE_RUN,
         stage: null,
-        steps: [],
+        activity: {steps, worked, latest: step ? {step, running} : null},
         hasText: false,
         writing: false,
         outcome: "done",
         ...input,
     }
-    return turnSignal(turnPhase(full), {hasSteps: full.steps.length > 0, hasText: full.hasText})
+    return turnSignal(turnPhase(full), {
+        hasSteps: steps.length > 0,
+        worked,
+        hasText: full.hasText,
+        watched: false,
+    })
 }
 
 /** One line per field: `mark words [clock] [>]`, as a reader sees it. */
@@ -58,7 +73,7 @@ const reading = tool("input-available")
 const read1 = tool("output-available")
 
 describe("turnSignal, by state id", () => {
-    const cases: [string, Partial<TurnPhaseInput>, ReturnType<typeof read>][] = [
+    const cases: [string, Case, ReturnType<typeof read>][] = [
         [
             "sm-sending",
             {run: RUNNING, stage: "sending"},
@@ -148,6 +163,11 @@ describe("turnSignal, by state id", () => {
             "err-generic",
             {outcome: "failed"},
             {line: "none run_stopped", slot: "meta", floating: "failed"},
+        ],
+        [
+            "act-closed, with every step hidden",
+            {hiddenWork: true, hasText: true},
+            {line: "none worked", slot: "meta", floating: "arrow"},
         ],
         [
             "err-after-steps",

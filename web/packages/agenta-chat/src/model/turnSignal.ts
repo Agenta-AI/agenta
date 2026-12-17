@@ -3,7 +3,7 @@ import type {ToolUIPart} from "ai"
 
 import type {TurnStage} from "../assets/startupPhases"
 
-import {currentStep, type ActivityStep} from "./activitySteps"
+import type {ActivitySplit, ActivityStep} from "./activitySteps"
 import {partToolName} from "./parts"
 
 /** What a paused run waits for; the part names the app or the key. */
@@ -149,23 +149,20 @@ export const turnWait = (steps: readonly ActivityStep[]): TurnWait => {
 export interface TurnPhaseInput {
     run: ConversationRun
     stage: TurnStage | null
-    steps: readonly ActivityStep[]
+    activity: Pick<ActivitySplit, "steps" | "worked" | "latest">
     hasText: boolean
     /** The agent is writing a message right now. */
     writing: boolean
     outcome: TurnOutcome
 }
 
-/** The step whose words the line says: the one in flight, else the agent's own last one. */
-const spokenStep = (steps: readonly ActivityStep[], held: ActivityStep | null) =>
-    currentStep(steps) ?? held
-
-/** `held` is the last settled step while its words still stand, before the line says "Working". */
+/** `holds`: the words of the last settled step still stand, before the line says "Working". */
 export const turnPhase = (
-    {run, stage, steps, hasText, writing, outcome}: TurnPhaseInput,
-    held: ActivityStep | null = null,
+    {run, stage, activity: {steps, worked, latest}, hasText, writing, outcome}: TurnPhaseInput,
+    holds = false,
 ): TurnPhase => {
-    const started = steps.length > 0 || hasText
+    const started = worked || hasText
+    const step = latest && (latest.running || holds) ? latest.step : null
     switch (run.kind) {
         case "idle":
         case "checking":
@@ -177,7 +174,7 @@ export const turnPhase = (
         case "stopping":
             return {kind: "stopping", started}
         case "stop_failed":
-            return {kind: "stop_failed", step: spokenStep(steps, held), failure: run.failure}
+            return {kind: "stop_failed", step, failure: run.failure}
         case "reconnecting":
             return run.running
                 ? {kind: "reconnecting"}
@@ -186,7 +183,7 @@ export const turnPhase = (
             if (!started && !run.elsewhere) return {kind: "starting", stage}
             return {
                 kind: "running",
-                step: spokenStep(steps, held),
+                step,
                 writing,
                 elsewhere: run.elsewhere,
             }
@@ -239,6 +236,8 @@ const beforeRun = (live: LiveSignal, floating: FloatingSignal): TurnSignal => ({
 /** What the turn holds, beside its phase. */
 export interface TurnShape {
     hasSteps: boolean
+    /** The agent did something; with every step hidden, the line tells the time and stays shut. */
+    worked: boolean
     hasText: boolean
     /** The reader saw it run: its line stays, so the answer under it does not move. */
     watched: boolean
@@ -246,22 +245,22 @@ export interface TurnShape {
 
 const settledLine = (
     outcome: TurnOutcome,
-    {hasSteps, hasText, watched}: TurnShape,
+    {hasSteps, worked, hasText, watched}: TurnShape,
 ): LineSignal | null => {
     const base = {mark: NO_MARK, clock: false, toggles: hasSteps}
     switch (outcome) {
         case "stopped":
-            return hasSteps || hasText
+            return worked || hasText
                 ? {...base, words: {kind: "worked"}, result: "stopped"}
                 : {...base, words: {kind: "stopped_before_start"}, result: null}
         case "failed":
-            return hasSteps
+            return worked
                 ? {...base, words: {kind: "worked"}, result: "failed"}
                 : {...base, words: {kind: "run_stopped"}, result: null}
         case "no_reply":
             return {...base, words: {kind: "worked"}, result: null}
         case "done":
-            return hasSteps || watched ? {...base, words: {kind: "worked"}, result: null} : null
+            return worked || watched ? {...base, words: {kind: "worked"}, result: null} : null
         default: {
             const unreachable: never = outcome
             return unreachable
@@ -270,10 +269,8 @@ const settledLine = (
 }
 
 /** The only place that decides what a turn says, and where. */
-export const turnSignal = (
-    phase: TurnPhase,
-    {hasSteps, hasText, watched}: TurnShape,
-): TurnSignal => {
+export const turnSignal = (phase: TurnPhase, shape: TurnShape): TurnSignal => {
+    const {hasText} = shape
     switch (phase.kind) {
         case "held":
             return beforeRun(
@@ -330,7 +327,7 @@ export const turnSignal = (
         case "settled": {
             const live: LiveSignal = {mark: SPINNER, words: {kind: "reconnecting"}, clock: false}
             return {
-                line: settledLine(phase.outcome, {hasSteps, hasText, watched}),
+                line: settledLine(phase.outcome, shape),
                 slot: phase.reconnecting ? {kind: "live", live} : META,
                 floating: phase.outcome === "failed" ? {kind: "failed"} : {kind: "arrow"},
             }

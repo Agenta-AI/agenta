@@ -14,7 +14,9 @@ export type StepFigure =
 /** A call that lists or searches: only there is the length of the result what it found. */
 const LISTS = /(^|_)(list|search|find|query|grep|glob)(_|$)/
 
-const FOUND = /^Found (\d+) /
+/** A search says it in words, the list of sessions right above its items. With a cursor between
+ * them, the count is one page only. */
+const COUNTED = [/^Found (\d+) /, /^\[List of sessions\.[^\n]*\]\ncount: (\d+)\n<sessions>/]
 
 /** How many things a list or a search returned; null when the result does not say. */
 const resultCount = (part: ToolUIPart): number | null => {
@@ -24,7 +26,8 @@ const resultCount = (part: ToolUIPart): number | null => {
     if (Array.isArray(part.output)) return part.output.length
     const record = toolOutputRecord(part.output)
     if (!record) {
-        const found = typeof part.output === "string" ? FOUND.exec(part.output) : null
+        const text = typeof part.output === "string" ? part.output : ""
+        const found = COUNTED.map((pattern) => pattern.exec(text)).find(Boolean)
         return found ? Number(found[1]) : null
     }
     // One page of a longer list is not the count.

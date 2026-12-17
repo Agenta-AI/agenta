@@ -2,7 +2,7 @@
     "connectingLabel": "Connecting {{label}}",
     "cancel": "Cancel",
     "labelConnected": "Connected {{label}}",
-    "connectingLabelNext": "Connecting {{label}} next turn",
+    "connectingLabelNext": "{{label}} connects in the next reply",
     "notConnected": "{{label}} not connected",
     "retry": "Try again",
     "requestEnded": "Request ended",
@@ -20,8 +20,9 @@
     "youSkippedSecret": "Skipped {{name}}",
     "theService": "the service",
     "couldNotConnect": "Could not connect {{label}}",
-    "labelRequestEnded": "{{label}} request ended",
     "waitingToConnect": "Waiting for you to connect {{label}}",
     "waitingToAddSecret": "Waiting for you to add {{name}}",
-    "show": "Show"
+    "show": "Show",
+    "youDidNotConnect": "You did not connect {{label}}",
+    "youDidNotAdd": "You did not add {{name}}"
 }

@@ -33,6 +33,7 @@
     "fileCount_other": "{{count}} 个文件",
     "queued": "{{action}} 已排队",
     "runsAfterApproval": "{{action}} 将在你批准后运行",
-    "cannotShow": "此应用无法显示 {{tool}}",
-    "resultCount_other": "{{count}} 个结果"
+    "cannotShow": "无法显示此步骤",
+    "resultCount_other": "{{count}} 个结果",
+    "thought": "思考"
 }

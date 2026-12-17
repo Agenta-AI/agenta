@@ -10,34 +10,37 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {unwrapToolUseError} from "../../assets/toolFormat"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
-import {formatStepTime} from "../../hooks/useTurnClock"
 import {
     approvalVerdictText,
     isNonFinalRunnerError,
     isNotHandledOutput,
     partToolName,
     stepFigure,
-    type StepFigure,
 } from "../../model"
 import {
-    activityPhrase,
     getChatSkinVersion,
+    checksPhrase,
     inSentence,
     resolveToolDisplay,
+    stepPhrase,
     subscribeChatSkin,
     type ResolvedToolDisplay,
 } from "../../skin"
 import {expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../../state"
+import type {ToolTimes} from "../host"
 
+import {CheckResults} from "./CheckResults"
 import {FileChips} from "./FileChips"
 import {StepIcon, type StepApp, type StepVerdict} from "./stepIcons"
 import {StepPayload} from "./StepPayload"
 import {TimelineStep, type DotState} from "./TimelineStep"
+import {useFigureText} from "./useFigureText"
 
 type StepStatus =
     | {kind: "done"}
     | {kind: "running"}
-    | {kind: "failed"; words: string}
+    /** No words of its own: the row says which action failed. */
+    | {kind: "failed"; words?: string}
     | {kind: StepVerdict}
 
 const errorTextOf = (part: ToolUIPart): string | undefined =>
@@ -56,10 +59,7 @@ const stepStatus = (part: ToolUIPart, display: ResolvedToolDisplay): StepStatus 
         }
         case "output-error":
             if (isNonFinalRunnerError(errorTextOf(part))) return {kind: "deferred"}
-            // A tool that words its failure shows it; any other keeps its plain row.
-            return display.activity.failed
-                ? {kind: "failed", words: display.activity.failed}
-                : {kind: "done"}
+            return {kind: "failed", words: display.activity.failed}
         case "output-available":
             if (isNotHandledOutput(part.output)) return {kind: "not_shown"}
             return part.approval ? {kind: "approved"} : {kind: "done"}
@@ -106,12 +106,12 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         case "deferred":
             return t("chat.activity.runsAfterApproval", {action: display.label})
         case "not_shown":
-            return t("chat.activity.cannotShow", {tool: display.label})
+            return t("chat.activity.cannotShow")
         case "failed":
-            return status.words
+            return status.words ?? t("chat.activity.actionFailed", {action: running})
         case "done":
         case "running":
-            return activityPhrase(display, status.kind)
+            return stepPhrase(display, status.kind)
         default: {
             const unreachable: never = status
             return unreachable
@@ -119,117 +119,8 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     }
 }
 
-const useFigureText = () => {
-    const t = useT(chatActivityCatalog)
-    return (figure: StepFigure): string => {
-        switch (figure.kind) {
-            case "lines":
-                return [figure.added && `+${figure.added}`, figure.removed && `−${figure.removed}`]
-                    .filter(Boolean)
-                    .join(" ")
-            case "results":
-                return t("chat.activity.resultCount", {count: figure.count})
-            case "time":
-                return formatStepTime(figure.ms)
-            default: {
-                const unreachable: never = figure
-                return unreachable
-            }
-        }
-    }
-}
-
 /** These calls wait for the reader, so their time says nothing about the agent's work. */
 const ASKS_READER: ReadonlySet<ResolvedToolDisplay["icon"]> = new Set(["ask", "connect", "secret"])
-
-interface ToolStepProps {
-    part: ToolUIPart
-    /** The writes that read as this same step. */
-    later: readonly ToolUIPart[]
-    /** Files this step wrote; several writes in a row are one step. */
-    files: readonly FileActivity[]
-    /** How long the call took, when a trace recorded it. */
-    durationMs?: number
-    /** The run goes on, so a call with no result yet is at work. */
-    live: boolean
-}
-
-const ToolStepView = memo(
-    ({
-        part,
-        later,
-        files,
-        durationMs,
-        live,
-        display,
-        app,
-    }: ToolStepProps & {display: ResolvedToolDisplay; app: StepApp | null}) => {
-        const t = useT(chatActivityCatalog)
-        const figureText = useFigureText()
-        const status = stepStatus(part, display)
-        const many = files.length > 1
-        const words = useStepWords(
-            status,
-            many
-                ? {...display, detail: t("chat.activity.fileCount", {count: files.length})}
-                : display,
-        )
-
-        const sessionId = useDriveSessionId()
-        const openQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId ?? ""))
-        const openFile = sessionId ? (path: string) => openQuickLook({path}) : null
-
-        const rowKey = toolRowKey(part.toolCallId ?? display.raw)
-        const open = useAtomValue(expandedValueAtomFamily(rowKey)) ?? false
-        const setExpanded = useSetAtom(setExpandedAtom)
-
-        const note = status.kind === "deferred" ? errorTextOf(part) : undefined
-        const output = part.state === "output-available" ? part.output : undefined
-        // One box lists what every folded call was given, the other what each one returned.
-        const input = later.length ? [part, ...later].map((call) => call.input) : part.input
-        const result = later.length
-            ? [part, ...later].map((call) =>
-                  call.state === "output-available" ? call.output : null,
-              )
-            : output
-        // Presence, not truthiness: a `null` result is a result.
-        const hasDetails = part.input !== undefined || output !== undefined || note !== undefined
-        const settled =
-            status.kind === "done" || status.kind === "approved" || status.kind === "failed"
-        const figure = settled
-            ? stepFigure([part, ...later], ASKS_READER.has(display.icon) ? undefined : durationMs)
-            : null
-
-        return (
-            <TimelineStep
-                icon={<StepIcon icon={display.icon} verdict={verdictOf(status)} app={app} />}
-                words={words}
-                dot={dotOf(status, live)}
-                tone={status.kind === "failed" ? "danger" : "default"}
-                end={figure ? figureText(figure) : null}
-                toggle={
-                    hasDetails
-                        ? {open, onToggle: () => setExpanded({key: rowKey, value: !open})}
-                        : undefined
-                }
-                chips={many ? <FileChips files={files} onOpen={openFile} /> : null}
-            >
-                {part.input !== undefined ? (
-                    <StepPayload label={t("chat.activity.labelInput")} value={input} />
-                ) : null}
-                {note !== undefined ? (
-                    <StepPayload
-                        label={t("chat.activity.labelNote")}
-                        value={unwrapToolUseError(note)}
-                    />
-                ) : output !== undefined ? (
-                    <StepPayload label={t("chat.activity.labelResult")} value={result} />
-                ) : null}
-            </TimelineStep>
-        )
-    },
-)
-ToolStepView.displayName = "ToolStepView"
 
 const displayFor = (
     part: ToolUIPart,
@@ -242,6 +133,159 @@ const displayFor = (
         part.state === "output-available" ? part.output : undefined,
         names.agent,
     )
+
+/** What each check of a row looked at; null when the row is not several checks. */
+const checksOf = (calls: readonly ToolUIPart[]): string[] | null => {
+    if (calls.length < 2) return null
+    const checks = calls.flatMap((call) => displayFor(call).check ?? [])
+    return checks.length === calls.length ? checks : null
+}
+
+/** One row for several calls names their files, names what they checked, or counts them. */
+const severalCalls = (
+    display: ResolvedToolDisplay,
+    calls: readonly ToolUIPart[],
+    files: readonly FileActivity[],
+    checks: readonly string[] | null,
+    fileCount: (count: number) => string,
+): ResolvedToolDisplay => {
+    if (checks) {
+        const kinds = [...new Set(checks)]
+        // Checks of one kind keep their own words and icon.
+        if (kinds.length === 1) return display
+        return {...display, activity: checksPhrase(kinds), detail: undefined, icon: "file-search"}
+    }
+    if (files.length > 1) return {...display, detail: fileCount(files.length)}
+    if (files.length || calls.length === 1) return display
+    return {
+        ...display,
+        activity: display.counted(calls.length),
+        detail: undefined,
+        description: undefined,
+    }
+}
+
+const commandOf = ({input}: ToolUIPart): string | null =>
+    typeof input === "object" && input !== null && "command" in input
+        ? typeof input.command === "string"
+            ? input.command
+            : null
+        : null
+
+/** What every call of the row was given, or returned: text one after the other, else a list. */
+const together = (values: readonly unknown[], between: string): unknown => {
+    if (values.length === 1) return values[0]
+    return values.every((value) => typeof value === "string") ? values.join(between) : values
+}
+
+interface ToolStepProps {
+    part: ToolUIPart
+    /** The calls that read as this same step. */
+    later: readonly ToolUIPart[]
+    /** Files this step wrote; several writes in a row are one step. */
+    files: readonly FileActivity[]
+    /** How long the call took, when a trace recorded it. */
+    durationMs?: number
+    /** The time of each call, for a row that tells them apart. */
+    times?: ToolTimes
+    /** The run goes on, so a call with no result yet is at work. */
+    live: boolean
+}
+
+const ToolStepView = memo(
+    ({
+        part,
+        later,
+        files,
+        durationMs,
+        times,
+        live,
+        display,
+        app,
+    }: ToolStepProps & {display: ResolvedToolDisplay; app: StepApp | null}) => {
+        const t = useT(chatActivityCatalog)
+        const figureText = useFigureText()
+        const calls = useMemo(() => [part, ...later], [part, later])
+        // Several calls are at work while one of them is.
+        const status = stepStatus(
+            calls.find((call) => call.state.startsWith("input-")) ?? part,
+            display,
+        )
+        const many = files.length > 1
+        const checks = useMemo(() => checksOf(calls), [calls])
+        const shown = severalCalls(display, calls, files, checks, (count) =>
+            t("chat.activity.fileCount", {count}),
+        )
+        const words = useStepWords(status, shown)
+
+        const sessionId = useDriveSessionId()
+        const openQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId ?? ""))
+        const openFile = sessionId ? (path: string) => openQuickLook({path}) : null
+
+        const rowKey = toolRowKey(part.toolCallId ?? display.raw)
+        const open = useAtomValue(expandedValueAtomFamily(rowKey)) ?? false
+        const setExpanded = useSetAtom(setExpandedAtom)
+
+        const hasInput = part.input !== undefined
+        const input = together(
+            calls.map((call) =>
+                display.kind === "shell" ? (commandOf(call) ?? call.input) : call.input,
+            ),
+            "\n",
+        )
+        const results = calls.flatMap((call) =>
+            call.state === "output-available" ? [call.output] : [],
+        )
+        const failure = status.kind === "failed" ? errorTextOf(part) : undefined
+        // A call that still has to wait has nothing to show yet.
+        const hasDetails =
+            status.kind !== "deferred" && (hasInput || results.length > 0 || failure !== undefined)
+        const settled =
+            status.kind === "done" || status.kind === "approved" || status.kind === "failed"
+        const figure =
+            settled && !checks
+                ? stepFigure(calls, ASKS_READER.has(display.icon) ? undefined : durationMs)
+                : null
+
+        return (
+            <TimelineStep
+                icon={<StepIcon icon={shown.icon} verdict={verdictOf(status)} app={app} />}
+                words={words}
+                dot={dotOf(status, live)}
+                tone={status.kind === "failed" ? "danger" : "default"}
+                end={figure ? figureText(figure) : null}
+                toggle={
+                    hasDetails
+                        ? {open, onToggle: () => setExpanded({key: rowKey, value: !open})}
+                        : undefined
+                }
+                chips={many ? <FileChips files={files} onOpen={openFile} /> : null}
+            >
+                {checks ? (
+                    <CheckResults calls={calls} checks={checks} times={times} />
+                ) : (
+                    <>
+                        {hasInput ? (
+                            <StepPayload label={t("chat.activity.labelInput")} value={input} />
+                        ) : null}
+                        {failure !== undefined ? (
+                            <StepPayload
+                                label={t("chat.activity.labelNote")}
+                                value={unwrapToolUseError(failure)}
+                            />
+                        ) : results.length ? (
+                            <StepPayload
+                                label={t("chat.activity.labelResult")}
+                                value={together(results, "\n\n")}
+                            />
+                        ) : null}
+                    </>
+                )}
+            </TimelineStep>
+        )
+    },
+)
+ToolStepView.displayName = "ToolStepView"
 
 /** Only a step that names an app reads the catalog for its name and logo. */
 const AppToolStep = ({sourceKey, ...step}: ToolStepProps & {sourceKey: string}) => {

@@ -1,8 +1,8 @@
 import type {ToolUIPart} from "ai"
 
-import {isHousekeeping, isSuggestReplies} from "./activitySteps"
 import {toolOutputRecord} from "./changeCallState"
 import type {RenderItem} from "./renderModel"
+import {isHousekeeping, isSuggestReplies} from "./timelineRules"
 
 /** The replies one `suggest_replies` call offers, bound to that call. */
 export interface SuggestedRepliesOffer {

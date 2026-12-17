@@ -6,14 +6,12 @@ import {getMessageTraceId, isMessageRunErrorTransport} from "../assets"
 import {useHeldFor} from "../hooks/useHeldFor"
 import {
     type RenderItem,
-    currentStep,
     isRunOpen,
     readableTraceError,
     splitTurnActivity,
     turnPhase,
     turnSignal,
     type ActivitySplit,
-    type ActivityStep,
     type ConversationRun,
     type TurnOutcome,
     type TurnSignal,
@@ -28,11 +26,7 @@ import type {TraceRead, TranscriptTraces} from "./host"
 /** How long a settled step's words bridge the gap before the line reads "Working". */
 const VERB_HOLD_MS = 2500
 
-const EMPTY_SPLIT: ActivitySplit = {steps: [], messages: []}
-
-/** The last step of the agent's own: a settled ask's words must not hold the line. */
-const lastAgentStep = (steps: readonly ActivityStep[]): ActivityStep | null =>
-    steps.findLast((step) => step.kind !== "client") ?? null
+const EMPTY_SPLIT: ActivitySplit = {steps: [], messages: [], worked: false, latest: null}
 
 export interface TurnState {
     activity: ActivitySplit
@@ -116,17 +110,15 @@ export const useTurnState = ({
     const items = turn?.items
     const activity = useMemo(() => {
         if (!items) return EMPTY_SPLIT
-        const split = splitTurnActivity(items, {settled: !open, cutShort: failed || stopped})
-        return features.thoughts
-            ? split
-            : {
-                  steps: split.steps.filter((step) => step.kind !== "thought"),
-                  messages: split.messages.filter((message) => message.role === "answer"),
-              }
+        return splitTurnActivity(items, {
+            settled: !open,
+            cutShort: failed || stopped,
+            thoughts: features.thoughts,
+        })
     }, [items, open, failed, stopped, features.thoughts])
-    const {steps, messages} = activity
+    const {steps, messages, worked, latest} = activity
 
-    const working = run.kind === "running" && steps.length > 0 && !currentStep(steps)
+    const working = run.kind === "running" && worked && !latest?.running
     const heldTooLong = useHeldFor(working, VERB_HOLD_MS)
     const outcome: TurnOutcome = failed
         ? "failed"
@@ -141,12 +133,12 @@ export const useTurnState = ({
         () =>
             turnSignal(
                 turnPhase(
-                    {run, stage, steps, hasText, writing, outcome},
-                    heldTooLong || writing ? null : lastAgentStep(steps),
+                    {run, stage, activity, hasText, writing, outcome},
+                    !heldTooLong && !writing,
                 ),
-                {hasSteps: steps.length > 0, hasText, watched},
+                {hasSteps: steps.length > 0, worked, hasText, watched},
             ),
-        [run, stage, steps, hasText, writing, outcome, heldTooLong, watched],
+        [run, stage, activity, steps, worked, hasText, writing, outcome, heldTooLong, watched],
     )
 
     const failureText = failed ? (turn?.status.errorText ?? traceError ?? "") : null

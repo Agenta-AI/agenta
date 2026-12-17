@@ -39,8 +39,9 @@
     "fileCount_other": "{{count}} archivos",
     "queued": "{{action}} está en cola",
     "runsAfterApproval": "{{action}} se ejecuta tras tu aprobación",
-    "cannotShow": "Esta aplicación no puede mostrar {{tool}}",
+    "cannotShow": "No se pudo mostrar este paso",
     "resultCount_one": "{{count}} resultado",
     "resultCount_many": "{{count}} resultados",
-    "resultCount_other": "{{count}} resultados"
+    "resultCount_other": "{{count}} resultados",
+    "thought": "Pensamiento"
 }
