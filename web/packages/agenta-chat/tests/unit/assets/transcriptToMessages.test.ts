@@ -805,6 +805,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},
@@ -822,6 +823,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},

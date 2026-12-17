@@ -75,14 +75,17 @@ const committed = (name?: string) =>
     )
 
 describe("chg-conflict: two edits on one base", () => {
-    it.each([
+    const malformed = {...refused, input: {" agent": "Support triage"}}
+    it.each<[string, unknown[], boolean]>([
         ["nothing came after it", [refused], true],
         ["the next edit was denied", [refused, edit("c2", {state: "output-denied"})], true],
         ["the next save was another agent's", [refused, committed("Refund checker")], true],
-        ["a later save recovered it", [refused, committed()], false],
-    ])("%s", (_, parts, offered) => {
+        ["a later save made the same change", [refused, committed()], false],
+        ["a later save repeated a call that named no agent", [malformed, committed()], false],
+    ])("%s: the card shows with Try again, or not at all", (_, parts, shown) => {
         render(<AgentChanges parts={parts} actions={{onTryAgain: () => undefined}} finished />)
-        expect(Boolean(screen.queryByRole("button", {name: "Try again"}))).toBe(offered)
+        expect(Boolean(screen.queryByText("Changes not saved"))).toBe(shown)
+        expect(Boolean(screen.queryByRole("button", {name: "Try again"}))).toBe(shown)
     })
 })
 
