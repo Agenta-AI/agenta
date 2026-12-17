@@ -217,6 +217,10 @@ describe("toAcpMcpServers SSRF guard (http url scheme/host)", () => {
 
     it.each([
       "http://localhost/api/direct",
+      "http://localhost/api/gateways/mcps/..%2Fx",
+      "http://localhost/api/gateways/mcps/..%5cx",
+      "http://localhost/api/gateways/mcps/%2e%2e/x",
+      "http://localhost/api/gateways/mcps/demo/%2E%2e/x",
       "http://localhost/api/other/gateways/mcps/demo",
       "http://localhost/gateways/mcps/demo",
       "http://api:8000/api/gateways/mcps/demo",
