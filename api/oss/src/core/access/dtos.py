@@ -173,6 +173,24 @@ class RequestCredentialKind(str, Enum):
     RUN_CREDENTIAL = "run_credential"
 
 
+class RefusalReason(str, Enum):
+    """Why the auth middleware refused a request: a fixed code for the access log,
+    never exception text."""
+
+    INVALID_CREDENTIAL = "invalid_credential"
+    SESSION_EXPIRED = "session_expired"
+    SESSION_UNREADABLE = "session_unreadable"
+    UNKNOWN_USER = "unknown_user"
+    UNKNOWN_PROJECT = "unknown_project"
+    NO_MEMBERSHIP = "no_membership"
+    NO_ACCESS = "no_access"
+    POLICY_DENIED = "policy_denied"
+    FORBIDDEN = "forbidden"
+    BAD_REQUEST = "bad_request"
+    AUTH_UNAVAILABLE = "auth_unavailable"
+    INTERNAL_ERROR = "internal_error"
+
+
 class ResourceKind(str, Enum):
     AGENT = "agent"
     SESSION = "session"

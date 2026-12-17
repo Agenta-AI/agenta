@@ -28,6 +28,7 @@ def _service(*, revision_artifact_id=None):
     dao.fetch_schedule = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
     dao.edit_schedule = AsyncMock(side_effect=lambda **kw: kw)
     workflows = MagicMock()
+    workflows.resolve_request_target = AsyncMock(return_value=None)
     workflows.retrieve_workflow_revision = AsyncMock(
         return_value=(
             SimpleNamespace(workflow_id=revision_artifact_id, artifact_id=None),
@@ -222,7 +223,9 @@ def _dispatch_setup(
     claims.claim_trigger_delivery = AsyncMock(side_effect=_claim)
     workflows = MagicMock()
     resolved = (
-        ResolvedTarget(artifact_id=uuid4(), revision_id=uuid4())
+        ResolvedTarget(
+            artifact_id=uuid4(), revision_id=uuid4(), author=schedule.principal.id
+        )
         if target is _DEFAULT_TARGET
         else target
     )
@@ -455,12 +458,14 @@ def _resume_service(schedule):
     dao = MagicMock()
     dao.fetch_schedule = AsyncMock(return_value=schedule)
     dao.edit_schedule = AsyncMock(side_effect=lambda **kw: kw["schedule"])
+    workflows = MagicMock()
+    workflows.resolve_request_target = AsyncMock(return_value=None)
     service = TriggersService(
         adapter_registry=MagicMock(),
         catalog_service=MagicMock(),
         triggers_dao=dao,
         connections_service=MagicMock(),
-        workflows_service=MagicMock(),
+        workflows_service=workflows,
     )
     return service, dao
 

@@ -4,6 +4,7 @@ from uuid import UUID
 from datetime import datetime, timezone
 import asyncio
 import hmac
+import re
 import traceback
 
 from pydantic import ValidationError
@@ -50,6 +51,7 @@ from oss.src.core.access.dtos import (
     PrincipalKind,
     PrincipalRecord,
     PrincipalRef,
+    RefusalReason,
     RequestAccess,
     RequestCredentialKind,
     RunAuthority,
@@ -231,11 +233,12 @@ _ORGANIZATIONLESS_READ_PATHS = frozenset(
         "/api/instance/telemetry",
     }
 )
-_INVITE_ACCEPT_ENDPOINT_IDENTIFIER = "/invite/accept"
-_INVITATION_POLICY_ENDPOINT_IDENTIFIERS = (
-    _INVITE_ACCEPT_ENDPOINT_IDENTIFIER,
-    "/invite/resend",
-    "/invite",
+# The invitation routes of organization_router, matched as whole paths, so a path
+# parameter that only contains the text does not get their treatment.
+_INVITE_ROUTE_PREFIX = r"^(?:/api)?/organizations/[^/]+/workspaces/[^/]+/invite"
+_INVITE_ACCEPT_ROUTE_RE = re.compile(_INVITE_ROUTE_PREFIX + r"/accept/?$")
+_INVITATION_POLICY_ROUTE_RE = re.compile(
+    _INVITE_ROUTE_PREFIX + r"(?:/accept|/resend)?/?$"
 )
 
 _SECRET_KEY = env.agenta.auth_key
@@ -403,6 +406,29 @@ def _log_bearer_auth_denied(
     )
 
 
+def _refuse(request: Request, reason: RefusalReason) -> None:
+    """Names why the request is refused, for the access log. The first reason stays.
+    Once every auth check passed, a later route error is not an auth refusal."""
+
+    if getattr(request.state, "auth_passed", False):
+        return
+    if getattr(request.state, "refusal_reason", None) is None:
+        request.state.refusal_reason = reason
+
+
+# verify_bearer_token's deny stages, as refusal reasons.
+_BEARER_DENY_REASONS = {
+    "session": RefusalReason.SESSION_UNREADABLE,
+    "user_cache": RefusalReason.UNKNOWN_USER,
+    "supertokens": RefusalReason.UNKNOWN_USER,
+    "db_user": RefusalReason.UNKNOWN_USER,
+    "state_cache": RefusalReason.NO_ACCESS,
+    "resolve": RefusalReason.UNKNOWN_PROJECT,
+    "membership": RefusalReason.NO_MEMBERSHIP,
+    "catch_unauthorized": RefusalReason.INVALID_CREDENTIAL,
+}
+
+
 async def auth_middleware(request: Request, call_next):
     """
     Middleware function for authentication.
@@ -429,6 +455,12 @@ async def auth_middleware(request: Request, call_next):
         await _check_authentication_token(request)
 
         await _check_organization_policy(request)
+        request.state.auth_passed = True
+        # The access log may name the organization and project, unless this route
+        # skipped the membership check for them.
+        request.state.access_granted = not getattr(
+            request.state, "membership_unverified", False
+        )
 
         auth_ctx = _build_auth_context_from_state(request)
         if auth_ctx is not None:
@@ -446,21 +478,32 @@ async def auth_middleware(request: Request, call_next):
         return response
 
     except TryRefreshTokenError:
+        _refuse(request, RefusalReason.SESSION_EXPIRED)
         log.warn("Unauthorized: Refresh Token")
 
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     except RequestValidationError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Unprocessable Content: %s", exc)
 
         return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
     except ValidationError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Bad Request: %s", exc)
 
         return JSONResponse(status_code=400, content={"detail": exc.errors()})
 
     except HTTPException as exc:
+        if exc.status_code == 401:
+            _refuse(request, RefusalReason.INVALID_CREDENTIAL)
+        elif exc.status_code == 403:
+            _refuse(request, RefusalReason.FORBIDDEN)
+        elif exc.status_code >= 500:
+            _refuse(request, RefusalReason.AUTH_UNAVAILABLE)
+        else:
+            _refuse(request, RefusalReason.BAD_REQUEST)
         # Only log server errors (5xx), not client errors like 401/403
         if exc.status_code >= 500:
             log.error("%s: %s", exc.status_code, exc.detail)
@@ -480,11 +523,13 @@ async def auth_middleware(request: Request, call_next):
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     except ValueError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Bad Request: %s", exc)
 
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     except Exception as e:  # pylint: disable=bare-except
+        _refuse(request, RefusalReason.INTERNAL_ERROR)
         log.error("Internal Server Error: %s", traceback.format_exc())
         status_code = e.status_code if hasattr(e, "status_code") else 500
 
@@ -935,9 +980,23 @@ async def verify_bearer_token(
     organization_name = None
     cache_key = {}
     session_user_id = None
-    is_invite_accept_route = _INVITE_ACCEPT_ENDPOINT_IDENTIFIER in request.url.path
+    is_invite_accept_route = bool(_INVITE_ACCEPT_ROUTE_RE.match(request.url.path))
+    if is_invite_accept_route and (query_project_id or query_workspace_id):
+        # This route skips the membership check for the requested project or workspace
+        # (cached or not), so the access log must not name it as granted.
+        request.state.membership_unverified = True
 
     def _deny(stage: str, reason: str, exc: Optional[Exception] = None):
+        if stage == "catch_all":
+            # An exception before the session was read, or a failure after it.
+            _refuse(
+                request,
+                RefusalReason.SESSION_UNREADABLE
+                if session_user_id is None
+                else RefusalReason.INTERNAL_ERROR,
+            )
+        elif stage in _BEARER_DENY_REASONS:
+            _refuse(request, _BEARER_DENY_REASONS[stage])
         _log_bearer_auth_denied(
             request=request,
             query_project_id=query_project_id,
@@ -955,6 +1014,8 @@ async def verify_bearer_token(
         session = await get_session(request)  # type: ignore
 
         session_user_id = session.get_user_id()  # type: ignore
+        # An identifier, not a credential: the access log names the session with it.
+        request.state.session_handle = session.get_handle()  # type: ignore
 
         cache_key = {}
 
@@ -1045,6 +1106,10 @@ async def verify_bearer_token(
                     "user_email": user_email,
                 },
             )
+
+        # The verified user, for the access log when a later check refuses the request.
+        # Not an access grant: request.state.user_id is set only when access is granted.
+        request.state.verified_user_id = user_id
 
         project_id = None
         cache_scope = "invite_accept" if is_invite_accept_route else "default"
@@ -1871,9 +1936,7 @@ async def _check_organization_policy(request: Request):
 
     # Skip policy check for invitation routes
     # Users must be able to accept invitations regardless of org auth policies
-    if any(
-        path in request.url.path for path in _INVITATION_POLICY_ENDPOINT_IDENTIFIERS
-    ):
+    if _INVITATION_POLICY_ROUTE_RE.match(request.url.path):
         return
 
     # Skip policy checks for org-agnostic endpoints (no explicit org context).
@@ -1920,6 +1983,7 @@ async def _check_organization_policy(request: Request):
                 organization_id=organization_id,
                 path=request.url.path,
             )
+            _refuse(request, RefusalReason.SESSION_UNREADABLE)
             raise UnauthorizedException() from exc
         return
 
@@ -1949,5 +2013,6 @@ async def _check_organization_policy(request: Request):
                 "current_domain": policy_error.get("current_domain"),
                 "allowed_domains": policy_error.get("allowed_domains", []),
             }
+            _refuse(request, RefusalReason.POLICY_DENIED)
             raise HTTPException(status_code=403, detail=detail)
         # If NOT_A_MEMBER, skip - let route handlers deal with it

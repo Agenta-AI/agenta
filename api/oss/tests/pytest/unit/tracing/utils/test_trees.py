@@ -1328,10 +1328,10 @@ def test_calculate_costs_prices_each_token_bucket_at_its_rate(
 
 
 def test_calculate_costs_above_the_long_context_tier_uses_litellm_tier_rates():
-    # 250k prompt > claude-sonnet-4-5's 200k tier: 250000 * 6e-6 and 100 * 2.25e-5.
+    # 250k prompt > the Bedrock Sonnet 4.5 200k tier: 250000 * 6e-6 and 100 * 2.25e-5.
     span = _llm_span(
         tokens={"prompt": 250_000, "completion": 100},
-        meta={"response": {"model": "claude-sonnet-4-5"}},
+        meta={"response": {"model": "anthropic.claude-sonnet-4-5-20250929-v1:0"}},
     )
 
     calculate_costs({span.span_id: span})

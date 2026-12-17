@@ -43,6 +43,7 @@ from supertokens_python.recipe.passwordless.interfaces import (
     APIInterface as PasswordlessAPIInterface,
     APIOptions as PasswordlessAPIOptions,
     ConsumeCodeOkResult,
+    SignInUpPostNotAllowedResponse,
 )
 from supertokens_python.recipe.emailpassword.interfaces import (
     ConsumePasswordResetTokenOkResult,
@@ -64,6 +65,7 @@ from supertokens_python.recipe.session.interfaces import (
 )
 from supertokens_python.recipe.session import SessionContainer
 from supertokens_python.recipe.session.asyncio import get_session
+from supertokens_python.framework import BaseRequest
 from supertokens_python.types import RecipeUserId, AccountInfo
 
 
@@ -102,8 +104,8 @@ from oss.src.core.auth.passwordless_guard import (
     guard_create_code,
     guard_resend_code,
 )
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.core.auth.turnstile import (
-    get_client_ip,
     has_turnstile_token,
     verify_turnstile_or_raise,
 )
@@ -181,17 +183,115 @@ SIGNUPS_PAUSED_MESSAGE = (
 )
 
 
-async def _is_signup_refused(email: Optional[str]) -> bool:
-    """True when sign-ups are paused and the email may not create an account:
-    it has no Agenta user and no pending invitation."""
-    if not env.agenta.access.signups_paused:
+def _signups_paused() -> bool:
+    """True when new sign-ups are paused. Only Agenta cloud reads the setting; every
+    other install ignores it."""
+    return is_cloud() and env.agenta.access.signups_paused
+
+
+class SignupsPausedError(UnauthorizedException):
+    """The account step refused a new user because sign-ups are paused."""
+
+    def __init__(self) -> None:
+        super().__init__(message=SIGNUPS_PAUSED_MESSAGE)
+
+
+async def _is_signup_refused(
+    email: Optional[str],
+    *,
+    method: str,
+    request: Optional[BaseRequest] = None,
+    via_org_sso: bool = False,
+) -> bool:
+    """The one sign-up pause rule. True when sign-ups are paused and the email may
+    not create an account: it has no Agenta user, no pending invitation, and does not
+    come through its organization's SSO. An address without one valid domain part is
+    refused, and so is an address whose check fails. Each refusal writes one log
+    line."""
+    if not _signups_paused():
         return False
     auth_info = parse_auth_info(email)
-    if auth_info is None or auth_info.domain is None:
+    if auth_info is not None and auth_info.domain:
+        try:
+            if await get_user_with_email(email=auth_info.email) is not None:
+                return False
+            if via_org_sso:
+                return False
+            if await db_manager.has_pending_invitation(auth_info.email):
+                return False
+        except Exception:
+            _log_signup_refused(
+                method=method,
+                email_domain=auth_info.domain,
+                request=request,
+                check_failed=True,
+            )
+            return True
+    _log_signup_refused(
+        method=method,
+        email_domain=auth_info.domain if auth_info is not None else None,
+        request=request,
+    )
+    return True
+
+
+def _log_signup_refused(
+    *,
+    method: str,
+    email_domain: Optional[str],
+    request: Optional[BaseRequest],
+    check_failed: bool = False,
+) -> None:
+    log.warning(
+        "[AUTH] Sign-up refused rule=signups_paused method=%s email_domain=%s client_ip=%s check_failed=%s",
+        method,
+        email_domain,
+        get_client_ip(request) if request is not None else None,
+        check_failed,
+    )
+
+
+async def _is_stored_code_refused(
+    *,
+    api_options: PasswordlessAPIOptions,
+    tenant_id: str,
+    pre_auth_session_id: str,
+    device_id: str,
+    user_context: Dict[str, Any],
+) -> bool:
+    """True when the pause refuses the address of the stored e-mail code of a resend:
+    a code sent before the pause started, or to an invitation that ended since, gets
+    no new e-mail.
+
+    The resend finds its code by `device_id`, as SuperTokens does, and the code must
+    belong to the request's `pre_auth_session_id`. No matching code, or a failed
+    lookup, refuses."""
+    if not _signups_paused():
         return False
-    if await get_user_with_email(email=auth_info.email) is not None:
-        return False
-    return not await db_manager.has_pending_invitation(auth_info.email)
+    try:
+        device = await api_options.recipe_implementation.list_codes_by_device_id(
+            device_id=device_id,
+            tenant_id=tenant_id,
+            user_context=user_context,
+        )
+        if device is not None and device.pre_auth_session_id != pre_auth_session_id:
+            device = None
+    except Exception:
+        _log_signup_refused(
+            method="email:otp",
+            email_domain=None,
+            request=api_options.request,
+            check_failed=True,
+        )
+        return True
+    if device is None:
+        _log_signup_refused(
+            method="email:otp", email_domain=None, request=api_options.request
+        )
+        return True
+    return await _is_signup_refused(
+        device.email, method="email:otp", request=api_options.request
+    )
 
 
 # The refusal text for an address whose domain must use single sign-on.
@@ -310,28 +410,27 @@ def override_passwordless_email_delivery(original_implementation):
     return original_implementation
 
 
-async def _prepare_code_email(
+def _prepare_code_email(
     *,
-    email: Optional[str],
+    refused: bool,
     api_name: str,
     tenant_id: str,
     api_options: PasswordlessAPIOptions,
     user_context: Dict[str, Any],
 ) -> None:
-    """Keep the request fields for the delivery log lines. While sign-ups are paused, an
-    address that may not sign up gets the normal answer to a code request, and no e-mail.
-    The answer is the same for every address."""
+    """Keep the request fields for the delivery log lines. A code request or resend
+    that the sign-up pause refuses gets the normal answer, and no e-mail. The answer is
+    the same for every address."""
     request_fields = {
         "api_name": api_name,
         "client_ip": get_client_ip(api_options.request),
         "tenant_id": tenant_id,
     }
     user_context[_CODE_REQUEST_KEY] = request_fields
-    if await _is_signup_refused(email):
+    if refused:
         user_context[_SKIP_CODE_EMAIL_KEY] = True
         log.info(
             "[AUTH] Passwordless code e-mail skipped: sign-ups paused",
-            email_domain=email_domain(email),
             **request_fields,
         )
 
@@ -494,6 +593,8 @@ async def _create_account(
     allow_existing: bool = True,
     email_verified: bool = False,
     via_org_sso: bool = False,
+    method: str,
+    request: Optional[BaseRequest] = None,
 ) -> bool:
     """
     Create the internal user and related entities if missing.
@@ -503,11 +604,19 @@ async def _create_account(
     AccountAlreadyExistsError (from create_accounts, under its lock) instead of
     attaching the new login to it.
 
+    While sign-ups are paused, a refused new user raises SignupsPausedError.
+
     Returns:
         True if a new user was created, False if user already existed.
     """
     auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
     assert auth_info is not None
+
+    # The pause rule runs before any row is created. A failed check refuses too.
+    if await _is_signup_refused(
+        auth_info.email, method=method, request=request, via_org_sso=via_org_sso
+    ):
+        raise SignupsPausedError()
 
     log.info("[AUTH] _create_account start", email=auth_info.email, uid=uid)
     existing_user = await get_user_with_email(email=auth_info.email)
@@ -519,15 +628,9 @@ async def _create_account(
         )
         return False
 
-    # While sign-ups are paused, a new user gets in only when invited or through
-    # their organization's SSO, and gets no personal organization.
-    create_personal_organization = True
-    if env.agenta.access.signups_paused and existing_user is None:
-        if not via_org_sso and not await db_manager.has_pending_invitation(
-            auth_info.email
-        ):
-            raise UnauthorizedException(message=SIGNUPS_PAUSED_MESSAGE)
-        create_personal_organization = False
+    # While sign-ups are paused, a new user the rule above admits (invited, or
+    # through their organization's SSO) gets no personal organization.
+    create_personal_organization = not _signups_paused()
 
     payload = {
         "uid": uid,
@@ -943,14 +1046,17 @@ def override_emailpassword_apis(
                     if login_method is not None:
                         assert login_method.email is not None
 
-        return await og_sign_in_post(
-            form_fields,
-            tenant_id,
-            session,
-            should_try_linking_with_session_user,
-            api_options,
-            user_context,
-        )
+        try:
+            return await og_sign_in_post(
+                form_fields,
+                tenant_id,
+                session,
+                should_try_linking_with_session_user,
+                api_options,
+                user_context,
+            )
+        except SignupsPausedError:
+            return SignInPostNotAllowedResponse(SIGNUPS_PAUSED_MESSAGE)
 
     async def sign_up_post(
         form_fields: List[FormField],
@@ -986,20 +1092,23 @@ def override_emailpassword_apis(
         ):
             return SignUpPostNotAllowedResponse(_ACCESS_DENIED_MESSAGE)
 
-        if await _is_signup_refused(email):
+        if await _is_signup_refused(
+            email, method="email:password", request=api_options.request
+        ):
             return SignUpPostNotAllowedResponse(SIGNUPS_PAUSED_MESSAGE)
 
         # The recipe `sign_up` override refuses an email that already has a user.
-        response = await og_sign_up_post(
-            form_fields,
-            tenant_id,
-            session,
-            should_try_linking_with_session_user,
-            api_options,
-            user_context,
-        )
-
-        return response
+        try:
+            return await og_sign_up_post(
+                form_fields,
+                tenant_id,
+                session,
+                should_try_linking_with_session_user,
+                api_options,
+                user_context,
+            )
+        except SignupsPausedError:
+            return SignUpPostNotAllowedResponse(SIGNUPS_PAUSED_MESSAGE)
 
     async def generate_password_reset_token_post(
         form_fields: List[FormField],
@@ -1088,8 +1197,11 @@ def override_passwordless_apis(
         if guarded is not None:
             return guarded
 
-        await _prepare_code_email(
-            email=email,
+        # Decide before a code is made, so a refused new user gets no e-mail.
+        _prepare_code_email(
+            refused=await _is_signup_refused(
+                email, method="email:otp", request=api_options.request
+            ),
             api_name="create_code_post",
             tenant_id=tenant_id,
             api_options=api_options,
@@ -1140,16 +1252,14 @@ def override_passwordless_apis(
         if guarded is not None:
             return guarded
 
-        device_email = None
-        if env.agenta.access.signups_paused:
-            device = await api_options.recipe_implementation.list_codes_by_device_id(
-                device_id=device_id,
+        _prepare_code_email(
+            refused=await _is_stored_code_refused(
+                api_options=api_options,
                 tenant_id=tenant_id,
+                pre_auth_session_id=pre_auth_session_id,
+                device_id=device_id,
                 user_context=user_context,
-            )
-            device_email = device.email if device is not None else None
-        await _prepare_code_email(
-            email=device_email,
+            ),
             api_name="resend_code_post",
             tenant_id=tenant_id,
             api_options=api_options,
@@ -1202,19 +1312,23 @@ def override_passwordless_apis(
         if guarded is not None:
             return guarded
 
-        response = await original_consume_code_post(
-            pre_auth_session_id,
-            user_input_code,
-            device_id,
-            link_code,
-            session,
-            should_try_linking_with_session_user,
-            tenant_id,
-            api_options,
-            user_context,
-        )
-
-        return response
+        # No pause check before the code check: a wrong code gets the same answer for
+        # every address. The account step refuses a new user only after a correct code,
+        # and the recipe override then removes the new login.
+        try:
+            return await original_consume_code_post(
+                pre_auth_session_id,
+                user_input_code,
+                device_id,
+                link_code,
+                session,
+                should_try_linking_with_session_user,
+                tenant_id,
+                api_options,
+                user_context,
+            )
+        except SignupsPausedError:
+            return SignInUpPostNotAllowedResponse(SIGNUPS_PAUSED_MESSAGE)
 
     original_implementation.create_code_post = create_code_post  # type: ignore
     original_implementation.resend_code_post = resend_code_post  # type: ignore
@@ -1319,18 +1433,20 @@ def override_thirdparty_functions(
         if await is_auth_info_blocked(auth_info):
             return SignInUpNotAllowed("Access Denied.")
 
+        is_org_sso = third_party_id.startswith("sso:")
+        request = _request_from_user_context(user_context)
+
         # Google, GitHub and every other provider that is not organization SSO.
-        if not third_party_id.startswith(
-            "sso:"
-        ) and _is_refused_for_sso_required_domain(
+        if not is_org_sso and _is_refused_for_sso_required_domain(
             auth_info.email,
             method=_thirdparty_method_name(third_party_id),
             user_context=user_context,
+            request=request,
         ):
             return SignInUpNotAllowed(_ACCESS_DENIED_MESSAGE)
 
         # An org SSO provider may sign in only emails in that org's verified domains.
-        if third_party_id.startswith("sso:") and not (
+        if is_org_sso and not (
             await auth_service.is_sso_email_allowed(third_party_id, auth_info.email)
         ):
             log.info(
@@ -1340,16 +1456,17 @@ def override_thirdparty_functions(
             )
             return SignInUpNotAllowed("Access Denied.")
 
-        is_org_sso = third_party_id.startswith("sso:")
-        if not is_org_sso and await _is_signup_refused(auth_info.email):
-            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
-
         method = _thirdparty_method_name(third_party_id)
+
+        if await _is_signup_refused(
+            auth_info.email, method=method, request=request, via_org_sso=is_org_sso
+        ):
+            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
 
         # An org SSO email passed the verified-domain check above, so the org
         # vouches for it even when its identity provider sends no
         # `email_verified` claim (Microsoft Entra ID, for example).
-        email_proven = bool(is_verified) or third_party_id.startswith("sso:")
+        email_proven = bool(is_verified) or is_org_sso
 
         existing_agenta_user = await get_user_with_email(email=auth_info.email)
         existing_st_users = await list_users_by_account_info(
@@ -1450,6 +1567,8 @@ def override_thirdparty_functions(
                 allow_existing=approved_user is not None,
                 email_verified=email_proven,
                 via_org_sso=is_org_sso,
+                method=method,
+                request=request,
             )
             # The account must still be the one the checks approved.
             if approved_user is not None:
@@ -1462,6 +1581,10 @@ def override_thirdparty_functions(
             if getattr(result, "created_new_recipe_user", False):
                 await _remove_refused_login(result.recipe_user_id, result.user.id)
             return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
+        except SignupsPausedError:
+            if getattr(result, "created_new_recipe_user", False):
+                await _remove_refused_login(result.recipe_user_id, result.user.id)
+            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
         user_context["is_new_user"] = is_new_user
 
         # Create or update user_identity
@@ -1616,9 +1739,19 @@ def override_passwordless_functions(
         if user_context.get("admin_managed"):
             is_new_user = False
         else:
-            is_new_user = await _create_account(
-                auth_info.email, user_id_str, email_verified=True
-            )
+            try:
+                is_new_user = await _create_account(
+                    auth_info.email,
+                    user_id_str,
+                    email_verified=True,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
+            except SignupsPausedError:
+                # The API override answers the not-allowed message.
+                if result.created_new_recipe_user:
+                    await _remove_refused_login(result.recipe_user_id, user_id_str)
+                raise
         user_context["is_new_user"] = is_new_user
 
         # Create or update user_identity
@@ -1720,8 +1853,14 @@ def override_emailpassword_functions(
 
         # If no internal user, create one (this can happen when ST user exists but internal doesn't)
         if not existing_user:
+            # A refusal keeps this login: it existed before this sign-in. The API
+            # override answers the not-allowed message.
             is_new_user = await _create_account(
-                auth_info.email, result.user.id, email_verified=email_verified
+                auth_info.email,
+                result.user.id,
+                email_verified=email_verified,
+                method=method,
+                request=_request_from_user_context(user_context),
             )
             user_context["is_new_user"] = is_new_user
         else:
@@ -1845,10 +1984,16 @@ def override_emailpassword_functions(
                     result.user.id,
                     allow_existing=linking_existing_user,
                     email_verified=False,
+                    method=method,
+                    request=_request_from_user_context(user_context),
                 )
         except AccountAlreadyExistsError:
             await _remove_refused_login(result.recipe_user_id, result.user.id)
             return EmailAlreadyExistsError()
+        except SignupsPausedError:
+            # The API override answers the not-allowed message.
+            await _remove_refused_login(result.recipe_user_id, result.user.id)
+            raise
 
         user_context["is_new_user"] = is_new_user
 

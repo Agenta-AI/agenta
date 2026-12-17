@@ -7,7 +7,7 @@ from supertokens_python.framework.request import BaseRequest
 
 from oss.src.core.auth.emails import normalize_email
 from oss.src.core.auth.helper import email_log_ref
-from oss.src.core.auth.turnstile import get_client_ip
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.dbs.redis.shared.engine import get_cache_engine
 from oss.src.utils.env import env
 from oss.src.utils.exceptions import (

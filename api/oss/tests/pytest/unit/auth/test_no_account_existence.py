@@ -285,6 +285,27 @@ async def test_invited_email_to_restricted_sso_org_gets_the_uninvited_answer(wor
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("paused", [True, False], ids=["paused", "open"])
+async def test_discover_answer_is_the_same_for_every_address_with_signups_paused_or_not(
+    world, monkeypatch, paused
+):
+    monkeypatch.setattr(
+        auth_service_module.env,
+        "agenta",
+        SimpleNamespace(access=SimpleNamespace(signups_paused=paused)),
+        raising=False,
+    )
+    monkeypatch.setattr(overrides.env.agenta.access, "signups_paused", paused)
+    monkeypatch.setattr(overrides, "is_cloud", lambda: True)
+
+    known = await _discover(world, KNOWN_EMAIL)
+    unknown = await _discover(world, UNKNOWN_EMAIL)
+
+    assert known == unknown
+    assert unknown["methods"]["email:otp"] is True
+
+
+@pytest.mark.asyncio
 async def test_discover_reads_no_user_membership_or_invitation(world, monkeypatch):
     lookups = AsyncMock(side_effect=AssertionError("discover must not read it"))
     db = auth_service_module.db_manager

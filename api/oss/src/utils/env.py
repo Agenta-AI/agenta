@@ -138,6 +138,28 @@ def _parse_bool_env(name: str, default: bool) -> bool:
     return value.lower() in _TRUTHY
 
 
+_FALSY = {"false", "0", "f", "n", "no", "off", "disable", "disabled"}
+
+
+def _parse_on_unless_false_env(name: str) -> bool:
+    """On unless the value is a false word: unset, empty or unknown keeps it on."""
+    return (os.getenv(name) or "").strip().lower() not in _FALSY
+
+
+def _parse_fail_closed_bool_env(name: str) -> bool:
+    """Off when unset, empty or a false word; on for a true word. Any other value
+    turns the setting on and warns once, naming the setting but not the value."""
+    value = (os.getenv(name) or "").strip().lower()
+    if not value or value in _FALSY:
+        return False
+    if value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
 # ---------------------------------------------------------------------------
 # agenta.access — access controls.
 # ---------------------------------------------------------------------------
@@ -188,8 +210,8 @@ class AccessConfig(BaseModel):
 
     # How many proxies in front of the API append to X-Forwarded-For. Set to N, the client IP
     # is the Nth entry from the right, so entries a client sends itself are ignored. Unset
-    # keeps the first entry, which a client can set. Read by the sign-in rate limit,
-    # Turnstile and the auth log.
+    # keeps the first entry, which a client can set. Read through oss/src/utils/client_ip.py
+    # by the sign-in limits, Turnstile, the auth logs and the access log.
     trusted_proxy_hops: int | None = _parse_optional_positive_int_env(
         "AGENTA_ACCESS_TRUSTED_PROXY_HOPS"
     )
@@ -203,10 +225,11 @@ class AccessConfig(BaseModel):
     # address gets the normal answer, but no e-mail is sent, so the answer does not tell
     # whether the account exists.
     sso_required_domains: set = _comma_set("AGENTA_ACCESS_SSO_REQUIRED_DOMAINS")
-    # Refuse new accounts. Existing users still sign in with every method. A new user
-    # still gets in when invited or through their organization's SSO, without a
-    # personal organization.
-    signups_paused: bool = _parse_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED", False)
+    # Refuse new accounts. Read only on Agenta cloud (`is_cloud()`); other installs
+    # ignore it. Existing users still sign in with every method. A new user still gets
+    # in when invited or through their organization's SSO, without a personal
+    # organization. A value that is not a true or false word turns it on.
+    signups_paused: bool = _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED")
 
     default_plan: str | None = (
         os.getenv("AGENTA_ACCESS_DEFAULT_PLAN")
@@ -441,6 +464,9 @@ class LoggingConfig(BaseModel):
         or os.getenv("AGENTA_LOG_OTLP_LEVEL")
         or "INFO"
     ).upper()
+
+    # One access line per API request: who called which route, with what credential.
+    access_enabled: bool = _parse_on_unless_false_env("AGENTA_LOGGING_ACCESS_ENABLED")
 
     # "text" (colored, the default) or "json" (one object per line)
     format: str = (os.getenv("AGENTA_LOG_FORMAT") or "text").strip().lower()

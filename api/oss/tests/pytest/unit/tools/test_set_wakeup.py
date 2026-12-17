@@ -474,3 +474,44 @@ async def test_a_retry_at_the_limit_still_answers_the_first_schedule(wake, monke
     retry = await _set(wake, caller, run_in="1h")
 
     assert retry.ok and retry.content == first.content
+
+
+# -- the revision the wake-up may run ------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_wakeup_confirms_the_revision_of_the_turn_that_sets_it(wake):
+    """The owner's turn runs R1 and a member committed R2 since: the wake-up confirms
+    R1, the revision the calling turn names, never what resolves as latest."""
+    research = wake.workflows.add("market-research")
+    r1 = uuid4()
+    caller, _ = wake.calling(agent=research, revision_id=r1)
+    seen = {}
+
+    async def _create_wakeup(**kwargs):
+        seen.update(kwargs)
+        return await wake.wakeups.service.create_wakeup(**kwargs)
+
+    wake.wakeups.create_wakeup = _create_wakeup
+    result = await _set(wake, caller, run_in="1h")
+
+    assert result.ok, result.content
+    assert seen["references"]["workflow_revision"] == {"id": str(r1)}
+
+
+@pytest.mark.asyncio
+async def test_a_wakeup_into_another_session_confirms_no_revision(wake):
+    email = wake.workflows.add("email-writer")
+    caller, _ = wake.calling(agent=None)
+    _started_by_another_session(wake, agent_id=email.id)
+    seen = {}
+
+    async def _create_wakeup(**kwargs):
+        seen.update(kwargs)
+        return await wake.wakeups.service.create_wakeup(**kwargs)
+
+    wake.wakeups.create_wakeup = _create_wakeup
+    result = await _set(wake, caller, run_in="1h", session_id="s-earlier")
+
+    assert result.ok, result.content
+    assert seen["references"] is None
