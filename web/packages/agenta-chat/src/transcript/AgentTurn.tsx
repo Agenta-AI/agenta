@@ -189,7 +189,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     <TurnEnd>
                         {failed ? <RunFailure failure={failed} /> : null}
                         {silent && tracing ? (
-                            <div aria-hidden className="flex h-5 items-center">
+                            <div aria-hidden className="flex h-5.5 items-center">
                                 <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
                             </div>
                         ) : silent ? (
