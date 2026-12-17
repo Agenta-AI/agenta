@@ -93,6 +93,9 @@ export const useTranscriptAutoScroll = ({
     const restoreRef = useRef(savedScrollTop(sessionId))
     const contentRef = useRef(content)
     contentRef.current = content
+    // The scroller mounts with the first turn; the observers and listeners are set once for it,
+    // not again at each streamed word.
+    const hasContent = !isEmptyContent(content)
     const sessionRef = useRef(sessionId)
 
     const scrollTo = useCallback((el: HTMLDivElement, top: number, smooth: boolean) => {
@@ -249,8 +252,18 @@ export const useTranscriptAutoScroll = ({
         })
         observer.observe(el)
         for (const child of Array.from(el.children)) observer.observe(child)
-        return () => observer.disconnect()
-    }, [content, follow, measure])
+        // A new turn is a new child: it is observed when it comes.
+        const children = new MutationObserver((records) => {
+            for (const record of records)
+                for (const node of Array.from(record.addedNodes))
+                    if (node instanceof Element) observer.observe(node)
+        })
+        children.observe(el, {childList: true})
+        return () => {
+            observer.disconnect()
+            children.disconnect()
+        }
+    }, [hasContent, sessionId, follow, measure])
 
     // The reader's own input. Listened on the scroller, so a tap in the composer or a key typed
     // there never counts.
@@ -303,7 +316,7 @@ export const useTranscriptAutoScroll = ({
             el.removeEventListener("click", onPress, {capture: true})
             el.removeEventListener("scrollend", onScrollEnd)
         }
-    }, [content, follow, measure, release, dropPress])
+    }, [hasContent, sessionId, follow, measure, release, dropPress])
 
     useEffect(() => dropPress, [dropPress])
 

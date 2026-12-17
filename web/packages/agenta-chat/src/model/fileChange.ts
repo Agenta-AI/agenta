@@ -172,8 +172,20 @@ const renameOf = (name: string, input: unknown): FileChange | null => {
 const isSettledTool = (part: unknown): part is ToolUIPart =>
     isRecord(part) && part.state === "output-available" && typeof part.type === "string"
 
+/** A finished call never changes, so its diff is read once per part. */
+const SETTLED = new WeakMap<ToolUIPart, FileChange | null>()
+
 /** What one finished call did to one file; null for any other call. */
 export const fileChangeOf = (part: ToolUIPart): FileChange | null => {
+    if (part.state !== "output-available") return readFileChange(part)
+    const known = SETTLED.get(part)
+    if (known !== undefined) return known
+    const change = readFileChange(part)
+    SETTLED.set(part, change)
+    return change
+}
+
+const readFileChange = (part: ToolUIPart): FileChange | null => {
     const name = partToolName(part)
     const renamed = renameOf(name, part.input)
     if (renamed) return renamed

@@ -1,3 +1,5 @@
+import {useState} from "react"
+
 import {cn} from "@agenta/ui/ui"
 import {AnimatePresence, motion, useReducedMotion} from "motion/react"
 
@@ -38,34 +40,43 @@ export const TurnTexts = ({
               "data-quote-message-id": turn.message.id,
           }
         : {}
+    // A turn that mounts finished never animates: plain blocks, no animation tracking. A turn
+    // that mounts live keeps its motion blocks, so the answer is not built again when it ends.
+    const [animated] = useState(open)
+    const blocks = messages.map((message, at) => {
+        const inner = (
+            <div
+                className={cn(
+                    at < messages.length - 1 && "pb-3",
+                    message.role === "thought" &&
+                        "text-muted-foreground [&_p]:!text-muted-foreground",
+                )}
+            >
+                <Answer text={message.part.text} streaming={isLiveTextItem(turn, message.index)} />
+            </div>
+        )
+        const answer = at === messages.length - 1 ? {[ANSWER_ATTR]: ""} : {}
+        return animated ? (
+            <motion.div
+                key={message.index}
+                initial={open && !reduced ? {opacity: 0} : false}
+                animate={{opacity: 1}}
+                exit={reduced ? undefined : LEAVE}
+                transition={{duration: 0.2, ease: EASE_OUT}}
+                className="min-w-0 overflow-hidden"
+                {...answer}
+            >
+                {inner}
+            </motion.div>
+        ) : (
+            <div key={message.index} className="min-w-0 overflow-hidden" {...answer}>
+                {inner}
+            </div>
+        )
+    })
     return (
         <div {...quote} className="flex min-w-0 flex-col">
-            <AnimatePresence initial={false}>
-                {messages.map((message, at) => (
-                    <motion.div
-                        key={message.index}
-                        initial={open && !reduced ? {opacity: 0} : false}
-                        animate={{opacity: 1}}
-                        exit={reduced ? undefined : LEAVE}
-                        transition={{duration: 0.2, ease: EASE_OUT}}
-                        className="min-w-0 overflow-hidden"
-                        {...(at === messages.length - 1 ? {[ANSWER_ATTR]: ""} : {})}
-                    >
-                        <div
-                            className={cn(
-                                at < messages.length - 1 && "pb-3",
-                                message.role === "thought" &&
-                                    "text-muted-foreground [&_p]:!text-muted-foreground",
-                            )}
-                        >
-                            <Answer
-                                text={message.part.text}
-                                streaming={isLiveTextItem(turn, message.index)}
-                            />
-                        </div>
-                    </motion.div>
-                ))}
-            </AnimatePresence>
+            {animated ? <AnimatePresence initial={false}>{blocks}</AnimatePresence> : blocks}
         </div>
     )
 }

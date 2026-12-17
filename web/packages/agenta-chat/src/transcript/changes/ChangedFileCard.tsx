@@ -150,7 +150,7 @@ export const ChangedFileCard = ({change, stateKey}: {change: FileChange; stateKe
                 : {onOpen: diff.kind === "unreadable" ? undefined : openFile})}
         >
             {lines ? (
-                <HeightCollapse open={expanded} dock>
+                <HeightCollapse open={expanded} dock lazy>
                     <DiffView lines={lines} label={name} />
                 </HeightCollapse>
             ) : null}

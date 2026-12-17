@@ -176,10 +176,9 @@ const isTypingElsewhere = (active: Element | null): boolean =>
     (active.isContentEditable || active.tagName === "INPUT" || active.tagName === "TEXTAREA")
 
 /**
- * The LIVE conversation screen — the same engine the desktop chat runs on
- * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
- * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
- * dock, and the pinned composer. Mount with `key={sessionId}`.
+ * The LIVE conversation screen: the conversation engine (`useAgentConversation`: transport,
+ * streaming, hydration from records, localStorage cache, queue, approvals, persistence) with the
+ * transcript, the docks and the pinned composer. Mount with `key={sessionId}`.
  *
  * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
  * for live and restored gates alike). Steer (deny + redirect note) keeps mobile's detached
@@ -398,6 +397,14 @@ export const LiveConversation = ({
     const accessoryRef = useRef(userMessageAccessory)
     accessoryRef.current = userMessageAccessory
     const hasAccessory = Boolean(userMessageAccessory)
+    // An accessory reads the person's messages before its own: a new reader whenever they change
+    // (a send, an edit, a rewind, older history), not at each streamed word.
+    const userMessageIds = hasAccessory
+        ? conversation.messages
+              .filter((message) => message.role === "user")
+              .map((message) => message.id)
+              .join(" ")
+        : ""
     const readUserMessageAccessory = useMemo(
         () =>
             hasAccessory
@@ -415,7 +422,8 @@ export const LiveConversation = ({
                       )
                   }
                 : null,
-        [hasAccessory],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids are the cue to read again
+        [hasAccessory, userMessageIds],
     )
 
     // The connect-model gate — desktop parity. The engine deliberately leaves this to the skin
@@ -800,25 +808,47 @@ export const LiveConversation = ({
         [rewind, composerRef],
     )
 
-    const run = conversationRun({
-        heldBy:
-            pendingTask && !pendingTask.delivery
-                ? modelBlocked || setupBlocked
-                    ? "model_setup"
-                    : modelKeyLoading
-                      ? "model_check"
-                      : null
-                : null,
-        leaving: Boolean(pendingTask && !pendingTask.delivery),
-        stopping,
-        stopFailure,
-        onRetryStop: stopHere,
-        connectionLost: Boolean(conversation.connectionWarning),
-        waiting: parkedOnUser,
-        working: resumingAfterAnswer || showingTurnActivity,
-        checking: stopStateLoading || conversation.runStateLoading,
-        here: streamingHere || conversation.sendInFlight || resumingAfterAnswer,
-    })
+    const heldBy =
+        pendingTask && !pendingTask.delivery
+            ? modelBlocked || setupBlocked
+                ? "model_setup"
+                : modelKeyLoading
+                  ? "model_check"
+                  : null
+            : null
+    const leaving = Boolean(pendingTask && !pendingTask.delivery)
+    const connectionLost = Boolean(conversation.connectionWarning)
+    const working = resumingAfterAnswer || showingTurnActivity
+    const checking = stopStateLoading || conversation.runStateLoading
+    const here = streamingHere || conversation.sendInFlight || resumingAfterAnswer
+    // One object while the facts hold, so the last turn does not render again for nothing.
+    const run = useMemo(
+        () =>
+            conversationRun({
+                heldBy,
+                leaving,
+                stopping,
+                stopFailure,
+                onRetryStop: stopHere,
+                connectionLost,
+                waiting: parkedOnUser,
+                working,
+                checking,
+                here,
+            }),
+        [
+            heldBy,
+            leaving,
+            stopping,
+            stopFailure,
+            stopHere,
+            connectionLost,
+            parkedOnUser,
+            working,
+            checking,
+            here,
+        ],
+    )
     // Keyed by session: a remount (a move to an agent page and back) puts the position back.
     // A run read without a composer opens at its answer, not at the end of it.
     const autoScroll = useTranscriptAutoScroll({

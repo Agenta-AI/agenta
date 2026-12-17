@@ -106,7 +106,6 @@ export const StepRows = ({
 /** A nested value: its name or its count. Nothing inside is built until it opens. */
 export const StepLevel = ({label, children}: {label: string; children: () => ReactNode}) => {
     const [open, setOpen] = useState(false)
-    const [everOpen, setEverOpen] = useState(false)
     const regionId = useId()
     return (
         <>
@@ -114,20 +113,17 @@ export const StepLevel = ({label, children}: {label: string; children: () => Rea
                 variant="ghost"
                 aria-expanded={open}
                 aria-controls={regionId}
-                onClick={() => {
-                    setEverOpen(true)
-                    setOpen(!open)
-                }}
+                onClick={() => setOpen(!open)}
                 className={cn(LINE_BUTTON, "flex h-5 max-w-full min-w-0 text-body-sm")}
             >
                 <span className="min-w-0 truncate">{label}</span>
                 <CollapseCaret open={open} />
             </Button>
-            <HeightCollapse open={open} dock>
-                <div id={regionId} className="-mb-1 pt-1">
-                    {everOpen ? children() : null}
-                </div>
-            </HeightCollapse>
+            <div id={regionId}>
+                <HeightCollapse open={open} dock lazy>
+                    {() => <div className="-mb-1 pt-1">{children()}</div>}
+                </HeightCollapse>
+            </div>
         </>
     )
 }

@@ -4,8 +4,6 @@ import {ChatDivider} from "../chat/ChatDivider"
 
 import {useStickyUntilNext} from "./useStickyUntilNext"
 
-const DIVIDER_SELECTOR = "[data-testid=builder-context-divider]"
-
 /**
  * The divider over a group of builder messages: what they were sent about. It sticks to the top
  * while its messages scroll, and lets go when the next divider comes on screen.
@@ -23,7 +21,7 @@ export const ContextDivider = ({
     fullLabel: string
 }) => {
     const ref = useRef<HTMLDivElement>(null)
-    const {sticky, stuck} = useStickyUntilNext(ref, DIVIDER_SELECTOR)
+    const {sticky, stuck} = useStickyUntilNext(ref)
     return (
         <ChatDivider
             ref={ref}
