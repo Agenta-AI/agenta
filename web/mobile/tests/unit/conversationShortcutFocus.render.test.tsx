@@ -154,11 +154,6 @@ vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
     message: {warning: vi.fn()},
     modal: {},
 }))
-vi.mock("@agenta/ui/components/presentational", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    ChatBubble: () => null,
-    ChatJumpToLatest: () => null,
-}))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/ui", async (importOriginal) => ({
     ...(await importOriginal<object>()),
