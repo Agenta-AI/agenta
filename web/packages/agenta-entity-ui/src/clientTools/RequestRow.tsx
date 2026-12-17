@@ -47,7 +47,7 @@ export const RequestRow = ({
                     <Button
                         variant="ghost"
                         size="xs"
-                        className="ml-auto shrink-0"
+                        className="-mr-1.5 ml-auto shrink-0"
                         disabled={action.disabled}
                         onClick={action.onClick}
                     >

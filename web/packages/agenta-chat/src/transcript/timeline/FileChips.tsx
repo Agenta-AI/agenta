@@ -5,6 +5,7 @@ import {driveFileIcon} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {cn} from "@agenta/ui/ui"
+import {flushSync} from "react-dom"
 
 const SHOWN = 2
 
@@ -60,9 +61,13 @@ export const FileChips = ({
                     type="button"
                     style={{"--chip": SHOWN} as React.CSSProperties}
                     onClick={() => {
-                        setAll(true)
-                        // The chip goes away under the focus.
-                        listRef.current?.focus({preventScroll: true})
+                        flushSync(() => setAll(true))
+                        // The chip goes away under the focus: the first file it showed takes it.
+                        const list = listRef.current
+                        const first = list?.querySelector<HTMLElement>(
+                            `button:nth-child(${SHOWN + 1})`,
+                        )
+                        ;(first ?? list)?.focus({preventScroll: true})
                     }}
                     className={cn(CHIP, CHIP_BUTTON, "text-muted-foreground")}
                 >

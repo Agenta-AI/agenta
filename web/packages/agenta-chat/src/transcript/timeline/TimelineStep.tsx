@@ -61,6 +61,10 @@ export const TimelineStep = ({
                 {icon}
             </span>
             <span
+                // The words are nodes, and a cut sentence is read whole on hover.
+                onPointerEnter={({currentTarget}) => {
+                    currentTarget.title = currentTarget.textContent ?? ""
+                }}
                 className={cn(
                     "min-w-0",
                     wide ? "flex flex-1" : "truncate",

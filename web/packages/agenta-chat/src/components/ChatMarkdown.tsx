@@ -278,7 +278,7 @@ const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
             // A picture card is a block: no paragraph can hold it.
             <div className={rest.className}>{children}</div>
         ) : (
-            <div className={cn("my-2 grid gap-2", images.length > 1 && "@lg:grid-cols-2")}>
+            <div className={cn("my-2 grid gap-2", images.length > 1 && "@[608px]:grid-cols-2")}>
                 {images}
             </div>
         )

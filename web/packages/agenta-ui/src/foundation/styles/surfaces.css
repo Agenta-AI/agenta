@@ -402,7 +402,7 @@
     bottom: -24px;
 }
 
-/* From under the run line to the first dot; `ag-tl-mark-line` draws the part beside the mark. */
+/* From under the run line to the first dot; `ag-tl-mark-line` draws the part under the mark. */
 .ag-tl-from-header::before {
     top: -12px;
     height: 24px;
@@ -411,7 +411,7 @@
 .ag-tl-mark-line {
     position: absolute;
     left: 9px;
-    top: 12px;
+    top: 22px;
     bottom: 0;
     width: 1px;
     background: var(--border-strong);

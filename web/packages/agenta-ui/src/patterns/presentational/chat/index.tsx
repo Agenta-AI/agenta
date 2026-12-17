@@ -48,7 +48,7 @@ export const ChatActionIconButton = ({
             className={cn(
                 // control-xs (24px) on every screen (SIZE-01). `p-0` is load-bearing: the UA sheet
                 // gives a button side padding that squashes the glyph.
-                "flex size-control-xs shrink-0 cursor-pointer items-center justify-center rounded-control-sm border-0 p-0",
+                "focus-ring flex size-control-xs shrink-0 cursor-pointer items-center justify-center rounded-control-sm border-0 p-0",
                 "bg-transparent text-muted-foreground transition-colors",
                 "hover:bg-accent hover:text-foreground",
                 pressed && "text-foreground",

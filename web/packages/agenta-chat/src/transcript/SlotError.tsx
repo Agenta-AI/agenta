@@ -33,7 +33,8 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
             </span>
         ) : null
     return (
-        <div className="group/slot flex h-6 items-center gap-2">
+        // The alert is the line, not the words: inside a button it takes the button's name away.
+        <div role="alert" className="group/slot flex h-6 items-center gap-2">
             {align === "end" ? actions : null}
             <TooltipProvider>
                 <Tooltip open={open} onOpenChange={setOpen}>
@@ -49,13 +50,11 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
                             className="focus-ring flex h-6 cursor-default items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-meta font-medium text-destructive"
                         >
                             <WarningCircle aria-hidden size={14} />
-                            <span role="alert">
-                                {t(
-                                    failure.what === "send"
-                                        ? "chat.transcript.failedToSend"
-                                        : "chat.transcript.failedToStop",
-                                )}
-                            </span>
+                            {t(
+                                failure.what === "send"
+                                    ? "chat.transcript.failedToSend"
+                                    : "chat.transcript.failedToStop",
+                            )}
                         </button>
                     </TooltipTrigger>
                     <TooltipContent side="bottom" align={align} sideOffset={4} className="max-w-68">

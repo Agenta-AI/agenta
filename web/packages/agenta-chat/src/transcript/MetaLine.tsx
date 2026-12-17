@@ -151,7 +151,7 @@ export const MetaLine = ({
                 </span>
             ) : null}
             {actions.length ? (
-                <span className="-ml-[7px] flex shrink-0 items-center gap-0.5">{actions}</span>
+                <span className="-ml-[5px] flex shrink-0 items-center gap-0.5">{actions}</span>
             ) : null}
         </div>
     )

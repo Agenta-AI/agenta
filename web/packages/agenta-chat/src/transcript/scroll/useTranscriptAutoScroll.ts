@@ -175,6 +175,7 @@ export const useTranscriptAutoScroll = ({
         scrollTo(el, endOf(el), true)
         // The button goes away under the focus: the transcript takes it, so the keys scroll it.
         el.tabIndex = -1
+        el.style.outline = "none"
         el.focus({preventScroll: true})
     }, [release, scrollTo])
 

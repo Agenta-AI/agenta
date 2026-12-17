@@ -111,6 +111,7 @@ export const Transcript = ({
     return (
         <TranscriptHostContext.Provider value={host}>
             <ChatFileCardsContext.Provider value={cards}>
+                {/* The turns take the small layout under 608px: a 640px window less its gutters. */}
                 <div className="@container flex min-w-0 flex-col">
                     {start === 0 && turns.length ? opening : null}
                     {rows}

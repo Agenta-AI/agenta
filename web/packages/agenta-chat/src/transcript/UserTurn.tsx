@@ -47,7 +47,7 @@ const UserMessage = ({
         <TurnFrame from="user" arrives={arrives} live={last}>
             {files.length ? <Files files={files} align="end" /> : null}
             {parts.length ? (
-                <div className="min-w-0 max-w-[88%] rounded-lg bg-secondary px-3 py-2 text-body text-foreground wrap-anywhere @lg:max-w-[80%]">
+                <div className="min-w-0 max-w-[88%] rounded-lg bg-secondary px-3 py-2 text-body text-foreground wrap-anywhere @[608px]:max-w-[80%]">
                     <CollapsibleMessageBody stateKey={messageBodyKey(id)}>
                         <div className="flex min-w-0 flex-col gap-2">
                             {parts.map((part, at) =>

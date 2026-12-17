@@ -7,6 +7,7 @@ import {DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/ui"
 import {WarningCircle} from "@phosphor-icons/react"
 import type {ToolUIPart} from "ai"
+import {flushSync} from "react-dom"
 
 import type {ActivityStep} from "../../model"
 
@@ -138,9 +139,11 @@ export const Timeline = ({
                 <button
                     type="button"
                     onClick={() => {
-                        setAll(true)
-                        // The row goes away under the focus: the list takes it, so Tab goes on there.
-                        listRef.current?.focus({preventScroll: true})
+                        flushSync(() => setAll(true))
+                        // The row goes away under the focus: the first step it showed takes it.
+                        const list = listRef.current
+                        const first = list?.querySelector<HTMLElement>("li:nth-child(n+2) button")
+                        ;(first ?? list)?.focus({preventScroll: true})
                     }}
                     className="focus-ring-inset -ml-1.5 flex h-6 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 text-label text-muted-foreground transition-colors hover:text-foreground"
                 >
