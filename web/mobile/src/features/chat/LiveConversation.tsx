@@ -53,6 +53,7 @@ import {
     deriveRemoteTurnPresentation,
     getInteractionAvailability,
     getLivePendingApprovals,
+    isRunOpen,
     mergeAssistantRuns,
     SendRefusedError,
     type TurnViewModel,
@@ -705,13 +706,6 @@ export const LiveConversation = ({
         () => mergeAssistantRuns(conversation.turns.filter((turn) => !turn.hidden)),
         [conversation.turns],
     )
-    // Keyed by session: a remount (a move to an agent page and back) puts the position back.
-    // A run read without a composer opens at its answer, not at the end of it.
-    const autoScroll = useTranscriptAutoScroll(
-        visibleTurns,
-        sessionId,
-        hideComposer ? "answer" : "latest",
-    )
 
     // Every request the run parks on the user gets a dock above the composer.
     const docksEnabled = interactionAvailability.parkedDocks
@@ -847,6 +841,14 @@ export const LiveConversation = ({
         waiting: parkedOnUser,
         working: resumingAfterAnswer || showingTurnActivity,
         here: streamingHere || conversation.sendInFlight || resumingAfterAnswer,
+    })
+    // Keyed by session: a remount (a move to an agent page and back) puts the position back.
+    // A run read without a composer opens at its answer, not at the end of it.
+    const autoScroll = useTranscriptAutoScroll({
+        content: visibleTurns,
+        sessionId,
+        live: isRunOpen(run),
+        openAt: hideComposer ? "answer" : "latest",
     })
     const retryPendingTask = useCallback(() => {
         if (lockedRef.current) return

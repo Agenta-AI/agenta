@@ -14,9 +14,9 @@ const VIEWPORT_PX = 700
 // A new session per test: the window is kept per session id.
 let sessionId = ""
 
-const Transcript = ({count}: {count: number}) => {
+const Transcript = ({count, live = false}: {count: number; live?: boolean}) => {
     const turns = useMemo(() => Array.from({length: count}, (_, i) => i), [count])
-    const autoScroll = useTranscriptAutoScroll(turns)
+    const autoScroll = useTranscriptAutoScroll({content: turns, live})
     const start = useTranscriptWindow(turns.length, autoScroll.ref, sessionId)
     return (
         <div ref={autoScroll.ref} onScroll={autoScroll.onScroll} data-testid="scroller">
@@ -36,7 +36,8 @@ describe("transcript window with auto-scroll", () => {
     const scroller = () => host.querySelector<HTMLDivElement>("[data-testid=scroller]")!
     const rows = () =>
         Array.from(host.querySelectorAll("[data-row]"), (row) => row.getAttribute("data-row"))
-    const render = (count: number) => act(() => root.render(<Transcript count={count} />))
+    const render = (count: number, live?: boolean) =>
+        act(() => root.render(<Transcript count={count} live={live} />))
     const scrollTo = (top: number) =>
         act(() => {
             scroller().dispatchEvent(new Event("wheel"))
@@ -124,5 +125,25 @@ describe("transcript window with auto-scroll", () => {
         scrollTo(1700)
         render(41)
         expect(scroller().scrollTop).toBe(1800)
+    })
+
+    it.each([
+        ["history that loads late lands at once", false, 0],
+        ["a live run glides", true, 1],
+    ])("%s", (_, live, glides) => {
+        const smooth = vi.spyOn(HTMLElement.prototype, "scrollTo")
+        render(12, live)
+        render(13, live)
+        expect(smooth).toHaveBeenCalledTimes(glides)
+        expect(scroller().scrollTop).toBe(600)
+    })
+
+    it("finishes a glide that a layout cut short", () => {
+        render(12, true)
+        HTMLElement.prototype.scrollTo = () => undefined
+        render(13, true)
+        expect(scroller().scrollTop).toBe(500)
+        act(() => void scroller().dispatchEvent(new Event("scrollend")))
+        expect(scroller().scrollTop).toBe(600)
     })
 })

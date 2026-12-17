@@ -5,6 +5,7 @@ import {
     createExecutedToolIdentityCache,
     createTurnViewModelCache,
     IDLE_RUN,
+    isRunOpen,
     mergeAssistantRuns,
     type ConversationRun,
 } from "@agenta/chat/model"
@@ -68,7 +69,11 @@ export const EmbedTranscript = ({
         () => ({sessionId, readsTurns: false, parts: EMBED_PARTS}),
         [sessionId],
     )
-    const autoScroll = useTranscriptAutoScroll(turns, sessionId)
+    const autoScroll = useTranscriptAutoScroll({
+        content: turns,
+        sessionId,
+        live: isRunOpen(run),
+    })
 
     return (
         <TranscriptFeaturesProvider features={EMBED_FEATURES}>

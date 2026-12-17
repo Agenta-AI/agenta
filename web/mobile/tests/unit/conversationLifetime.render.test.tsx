@@ -47,7 +47,7 @@ const Conversation = ({sessionId, count}: {sessionId: string; count: number}) =>
         [],
     )
     initialDraft = useComposerDraft({sessionId, richInputRef: inputRef}).initialDraft
-    const autoScroll = useTranscriptAutoScroll(turns, sessionId)
+    const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: false})
     return (
         <div ref={autoScroll.ref} onScroll={autoScroll.onScroll} data-testid="scroller">
             {/* As in the app: the transcript mounts once the turns are loaded. */}
