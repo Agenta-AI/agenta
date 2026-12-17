@@ -31,7 +31,7 @@ import {expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../../state"
 import {FileChips} from "./FileChips"
 import {StepIcon, type StepApp, type StepVerdict} from "./stepIcons"
 import {StepPayload} from "./StepPayload"
-import {TimelineStep, type StepDot} from "./TimelineStep"
+import {TimelineStep, type DotState} from "./TimelineStep"
 
 type StepStatus =
     | {kind: "done"}
@@ -73,7 +73,7 @@ const stepStatus = (part: ToolUIPart, display: ResolvedToolDisplay): StepStatus 
     }
 }
 
-const dotOf = (status: StepStatus, live: boolean): StepDot => {
+const dotOf = (status: StepStatus, live: boolean): DotState => {
     if (status.kind === "needs_approval") return "waiting"
     return status.kind === "running" && live ? "running" : "done"
 }

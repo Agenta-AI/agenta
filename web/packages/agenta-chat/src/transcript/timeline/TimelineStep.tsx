@@ -3,7 +3,12 @@ import {useId, useState, type ReactNode} from "react"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {CollapseCaret, cn} from "@agenta/ui/ui"
 
-export type StepDot = "done" | "running" | "waiting"
+export type DotState = "done" | "running" | "waiting"
+
+/** A step's dot on the line. */
+export const StepDot = ({state = "done"}: {state?: DotState}) => (
+    <span aria-hidden className="ag-tl-dot" data-state={state} />
+)
 
 export interface TimelineStepProps {
     /** A bare 16px icon, or an app's own logo. */
@@ -11,7 +16,7 @@ export interface TimelineStepProps {
     words: ReactNode
     /** The words bring their own action and take the whole row. */
     wide?: boolean
-    dot?: StepDot
+    dot?: DotState
     tone?: "default" | "danger"
     /** The time or the result, at the right. */
     end?: ReactNode
@@ -70,7 +75,7 @@ export const TimelineStep = ({
     )
     return (
         <>
-            <span aria-hidden className="ag-tl-dot" data-state={dot} />
+            <StepDot state={dot} />
             <div className="flex min-h-6 min-w-0 items-center gap-2">
                 {toggle ? (
                     <button
