@@ -101,6 +101,7 @@ const foldRun = (run: TurnViewModel[]): TurnViewModel => {
         },
         precededByEmptyAssistant: first.precededByEmptyAssistant,
         traceId: last.traceId ?? first.traceId,
+        traceIds: [...new Set(run.flatMap((turn) => turn.traceIds))],
     }
 }
 

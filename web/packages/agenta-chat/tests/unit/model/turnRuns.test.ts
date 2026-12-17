@@ -12,6 +12,7 @@ const turn = (id: string, isUser: boolean, over: Partial<TurnViewModel> = {}): T
         isActive: true,
         isStreamingTurn: false,
         hadGate: false,
+        traceIds: [],
         status: {
             hasAnswer: true,
             hasReasoning: false,

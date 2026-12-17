@@ -5,18 +5,19 @@ import type {FileActivity} from "@agenta/entities/session"
 import {driveQuickLookAtomFamily, useDriveSessionId} from "@agenta/entity-ui/drive"
 import {richText, textVersionAtom, useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
-import {formatLatency} from "@agenta/shared/utils"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {unwrapToolUseError} from "../../assets/toolFormat"
 import {useAgentDisplayName} from "../../hooks/useAgentDisplayName"
+import {formatStepTime} from "../../hooks/useTurnClock"
 import {
     approvalVerdictText,
-    fileChanges,
     isNonFinalRunnerError,
     isNotHandledOutput,
     partToolName,
+    stepFigure,
+    type StepFigure,
 } from "../../model"
 import {
     activityPhrase,
@@ -118,6 +119,29 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     }
 }
 
+const useFigureText = () => {
+    const t = useT(chatActivityCatalog)
+    return (figure: StepFigure): string => {
+        switch (figure.kind) {
+            case "lines":
+                return [figure.added && `+${figure.added}`, figure.removed && `−${figure.removed}`]
+                    .filter(Boolean)
+                    .join(" ")
+            case "results":
+                return t("chat.activity.resultCount", {count: figure.count})
+            case "time":
+                return formatStepTime(figure.ms)
+            default: {
+                const unreachable: never = figure
+                return unreachable
+            }
+        }
+    }
+}
+
+/** These calls wait for the reader, so their time says nothing about the agent's work. */
+const ASKS_READER: ReadonlySet<ResolvedToolDisplay["icon"]> = new Set(["ask", "connect", "secret"])
+
 interface ToolStepProps {
     part: ToolUIPart
     /** The writes that read as this same step. */
@@ -141,6 +165,7 @@ const ToolStepView = memo(
         app,
     }: ToolStepProps & {display: ResolvedToolDisplay; app: StepApp | null}) => {
         const t = useT(chatActivityCatalog)
+        const figureText = useFigureText()
         const status = stepStatus(part, display)
         const many = files.length > 1
         const words = useStepWords(
@@ -169,14 +194,11 @@ const ToolStepView = memo(
             : output
         // Presence, not truthiness: a `null` result is a result.
         const hasDetails = part.input !== undefined || output !== undefined || note !== undefined
-        const change = files.length === 1 ? fileChanges([part, ...later])[0] : null
-        const counts =
-            change && change.added + change.removed > 0
-                ? [change.added && `+${change.added}`, change.removed && `−${change.removed}`]
-                      .filter(Boolean)
-                      .join(" ")
-                : null
-        const end = counts ?? (durationMs === undefined ? null : formatLatency(durationMs / 1000))
+        const settled =
+            status.kind === "done" || status.kind === "approved" || status.kind === "failed"
+        const figure = settled
+            ? stepFigure([part, ...later], ASKS_READER.has(display.icon) ? undefined : durationMs)
+            : null
 
         return (
             <TimelineStep
@@ -184,7 +206,7 @@ const ToolStepView = memo(
                 words={words}
                 dot={dotOf(status, live)}
                 tone={status.kind === "failed" ? "danger" : "default"}
-                end={end}
+                end={figure ? figureText(figure) : null}
                 toggle={
                     hasDetails
                         ? {open, onToggle: () => setExpanded({key: rowKey, value: !open})}

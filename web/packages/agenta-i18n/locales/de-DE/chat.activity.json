@@ -36,5 +36,7 @@
     "fileCount_other": "{{count}} Dateien",
     "queued": "{{action}} ist in der Warteschlange",
     "runsAfterApproval": "{{action}} läuft nach deiner Genehmigung",
-    "cannotShow": "Diese App kann {{tool}} nicht anzeigen"
+    "cannotShow": "Diese App kann {{tool}} nicht anzeigen",
+    "resultCount_one": "{{count}} Ergebnis",
+    "resultCount_other": "{{count}} Ergebnisse"
 }

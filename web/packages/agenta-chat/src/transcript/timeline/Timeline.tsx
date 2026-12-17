@@ -10,6 +10,7 @@ import type {ToolUIPart} from "ai"
 import {flushSync} from "react-dom"
 
 import type {ActivityStep} from "../../model"
+import type {ToolTimes} from "../host"
 
 import {ClientStep} from "./ClientStep"
 import {StepPayload} from "./StepPayload"
@@ -46,13 +47,21 @@ const StepItem = ({
     )
 }
 
+/** What the calls of one step took together; undefined while one of them has no time. */
+const timeOf = (calls: readonly ToolUIPart[], times: ToolTimes | undefined): number | undefined => {
+    const known = calls.flatMap(({toolCallId}) => times?.[toolCallId] ?? [])
+    return known.length === calls.length ? known.reduce((sum, ms) => sum + ms, 0) : undefined
+}
+
 const StepBody = ({
     step,
+    times,
     live,
     last,
     renderClientTool,
 }: {
     step: ActivityStep
+    times?: ToolTimes
     live: boolean
     last: boolean
     renderClientTool?: (part: ToolUIPart) => ReactNode
@@ -70,7 +79,7 @@ const StepBody = ({
                     part={step.part}
                     later={step.later}
                     files={step.files}
-                    durationMs={step.durationMs}
+                    durationMs={step.durationMs ?? timeOf([step.part, ...step.later], times)}
                     live={live}
                 />
             )
@@ -83,6 +92,8 @@ const StepBody = ({
 
 export interface TimelineProps {
     steps: readonly ActivityStep[]
+    /** The time of each call, from the run's traces. */
+    times?: ToolTimes
     /** The run goes on: a new step arrives with its motion. */
     live: boolean
     open: boolean
@@ -96,6 +107,7 @@ export interface TimelineProps {
 /** The run's steps on one unbroken line. */
 export const Timeline = ({
     steps,
+    times,
     live,
     open,
     fromHeader,
@@ -134,6 +146,7 @@ export const Timeline = ({
         >
             <StepBody
                 step={step}
+                times={times}
                 live={live}
                 last={step === steps.at(-1)}
                 renderClientTool={renderClientTool}

@@ -28,11 +28,13 @@ import {TurnEnd} from "./TurnEnd"
 import {TurnFrame} from "./TurnFrame"
 import {TurnSlot} from "./TurnSlot"
 import {TurnTexts} from "./TurnTexts"
+import {useToolTimes} from "./useToolTimes"
 import {useTurnState} from "./useTurnState"
 
 /** The timeline's last step reads the same whichever ways out the page can offer. */
 const NO_WAYS = {providers: false, buyCredits: false, plans: false, editKeys: false}
 
+const NO_TRACES: readonly string[] = []
 const NO_PARTS: TurnViewModel["message"]["parts"] = []
 
 export interface AgentTurnProps {
@@ -132,6 +134,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     // The steps are built on the first open; they stay after it, so closing moves.
     const [everOpen, setEverOpen] = useState(showTimeline)
     if (showTimeline && !everOpen) setEverOpen(true)
+    const times = useToolTimes(turn?.traceIds ?? NO_TRACES, traces, everOpen && !open)
     const fromHeader = line !== null && line.mark.kind !== "none"
 
     return (
@@ -168,6 +171,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                     <div className="pb-2.5 pt-3">
                                         <Timeline
                                             steps={steps}
+                                            times={times}
                                             live={open}
                                             open={showTimeline}
                                             fromHeader={fromHeader}

@@ -44,12 +44,16 @@ export interface TraceRead {
     error?: string
 }
 
+export type ToolTimes = Readonly<Record<string, number>>
+
 /** The traces of a chat's runs. */
 export interface TranscriptTraces {
     /** Absent while the reader's role is unknown, and for a role that sees no traces. */
     open?: (traceId: string) => void
     /** A run that died with no answer keeps its failure here only. */
     read: (traceId: string) => Atom<TraceRead>
+    /** How long each tool call of a finished run took, in ms, by its call id. */
+    toolTimes: (traceId: string) => Atom<ToolTimes>
 }
 
 /** What a conversation gives its turns. Keep it stable: every turn reads it. */

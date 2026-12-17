@@ -36,6 +36,7 @@ import {
     normalizeValueForComparison,
 } from "../../shared/molecule/createEntityDraftState"
 import {instrumentedAtomFamily} from "../../shared/molecule/instrumentedAtomFamily"
+import {isRecord} from "../../shared/utils/revisionUtils"
 import {fetchAllPreviewTraces} from "../api"
 import {isSpansResponse} from "../api/helpers"
 import type {SpanRequest, TraceRequest, TracesApiResponse} from "../core"
@@ -55,6 +56,7 @@ export const invalidateTraceEntityCache = () => {
     const queryClient = store.get(queryClientAtom)
     queryClient.invalidateQueries({queryKey: ["trace-entity"]})
     queryClient.invalidateQueries({queryKey: ["trace-summary"]})
+    queryClient.invalidateQueries({queryKey: ["trace-tool-times"]})
 }
 
 // ============================================================================
@@ -817,6 +819,62 @@ export const traceSummaryQueryAtomFamily = instrumentedAtomFamily(
             }
         }),
     {name: "trace.traceSummaryQueryAtomFamily"},
+)
+
+/** How long each tool call of a trace took, in ms, by its call id. */
+export type ToolCallTimes = Readonly<Record<string, number>>
+
+const toolCallId = (span: TraceSpan): string | null => {
+    const id = ["ag", "meta", "tool", "call", "id"].reduce<unknown>(
+        (value, key) => (isRecord(value) ? value[key] : undefined),
+        span.attributes,
+    )
+    return typeof id === "string" ? id : null
+}
+
+/** The tool spans of one finished trace, read only when someone opens its steps. */
+export const traceToolTimesQueryAtomFamily = instrumentedAtomFamily(
+    (traceId: string | null) =>
+        atomWithQuery<ToolCallTimes>((get) => {
+            const projectId = get(projectIdAtom)
+
+            return {
+                queryKey: ["trace-tool-times", projectId, traceId ?? "none"],
+                enabled: Boolean(get(sessionAtom) && traceId && projectId) && get(canViewSpansAtom),
+                persister: immutablePersister.persisterFn<ToolCallTimes, QueryKey>,
+                staleTime: Infinity,
+                gcTime: 5 * 60_000,
+                refetchOnWindowFocus: false,
+                retryOnMount: false,
+                queryFn: async (): Promise<ToolCallTimes> => {
+                    if (!traceId || !projectId) return {}
+                    const filter = {
+                        operator: "and",
+                        conditions: [
+                            {field: "trace_id", operator: "is", value: canonicalTraceKey(traceId)},
+                            {field: "span_type", operator: "is", value: "tool"},
+                        ],
+                    }
+                    const data = await fetchAllPreviewTraces(
+                        {size: 500, focus: "span", filter: JSON.stringify(filter)},
+                        "",
+                        projectId,
+                    )
+                    const spans = isSpansResponse(data) ? data.spans : []
+                    if (!spans.length) throw new TraceNotFoundError(traceId)
+                    const times: Record<string, number> = {}
+                    for (const span of spans) {
+                        const id = toolCallId(span)
+                        const ms = Date.parse(`${span.end_time}`) - Date.parse(`${span.start_time}`)
+                        if (id && ms >= 0) times[id] = ms
+                    }
+                    return times
+                },
+                retry: traceNotFoundRetry(traceId),
+                retryDelay: (attemptIndex: number) => Math.min(1000 * 2 ** attemptIndex, 10000),
+            }
+        }),
+    {name: "trace.traceToolTimesQueryAtomFamily"},
 )
 
 // ============================================================================
