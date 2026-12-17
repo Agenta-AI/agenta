@@ -72,12 +72,12 @@ export function usePushToTalk({enabled, rootRef, onStart, onStop}: UsePushToTalk
             if (!macPlatform && e.code === "AltRight") return
             if (armTimer !== null || active) return
             // A hidden session hears the chord too, and its recogniser would take the mic.
-            if (!isTalker() || isOverlayOpen()) return
+            if (!isTalker() || isOverlayOpen(rootRef.current)) return
 
             armTimer = setTimeout(() => {
                 armTimer = null
                 // Rechecked: a dialog can open, or the session be switched away, during the delay.
-                if (!isTalker() || isOverlayOpen()) return
+                if (!isTalker() || isOverlayOpen(rootRef.current)) return
                 active = true
                 onStartRef.current()
             }, PUSH_TO_TALK_ARM_MS)

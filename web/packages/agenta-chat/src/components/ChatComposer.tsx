@@ -15,6 +15,7 @@ import {
 
 import type {PaletteSection} from "@agenta/editor/palette"
 import {
+    getQuotes,
     registerQuoteSubmit,
     removeQuote,
     revealQuote,
@@ -226,7 +227,9 @@ export const ChatComposer = ({
         const editor = editorRef.current
         if (!editor || disabled || sendHeld) return false
         const markdown = editor.getMarkdown()
-        if (!markdown.trim() && files.length === 0 && quotes.length === 0) return false
+        // From the store: the note stages its quote in this same event, before a render.
+        const quoted = getQuotes(quoteSessionId).some((quote) => quote.staged)
+        if (!markdown.trim() && files.length === 0 && !quoted) return false
         if (withQuotes(onSubmit)(markdown) === false) return false
         editor.clear()
         return true

@@ -48,6 +48,8 @@ export const useTurnClock = (
 
     useEffect(() => {
         if (!live) return
+        // The turn may have been on screen for a while before its run was found.
+        setNow(Date.now())
         const id = setInterval(() => setNow(Date.now()), 1000)
         return () => clearInterval(id)
     }, [live])

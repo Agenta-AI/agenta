@@ -62,6 +62,8 @@ export interface ServerInputWatcher {
 export interface ServerSessionInputs {
     executionState: SessionPendingInputView["executionState"]
     busy: boolean
+    /** The first read of the session has not answered yet. */
+    loading: boolean
     queued: QueuedMessage[]
     submit: (
         message: QueuedMessage,
@@ -330,6 +332,8 @@ export const useServerSessionInputs = ({
     const [ownedRunsByScope, setOwnedRunsByScope] = useState<Record<string, number>>({})
     const ownedRuns = ownedRunsByScope[scope] ?? 0
     const viewSeq = current ? viewState.seq : 0
+    // The scope whose first read answered, also when it failed.
+    const [readScope, setReadScope] = useState<string | null>(null)
     const messagesRef = useRef(messages)
     const entityIdRef = useRef(entityId)
     const onExecutedRef = useRef(onExecuted)
@@ -402,12 +406,14 @@ export const useServerSessionInputs = ({
     useEffect(() => {
         let cancelled = false
         void load().then((next) => {
-            if (!cancelled) apply(next)
+            if (cancelled) return
+            apply(next)
+            setReadScope(scope)
         })
         return () => {
             cancelled = true
         }
-    }, [apply, load])
+    }, [apply, load, scope])
 
     // A snapshot poll gives every browser the same durable order; tight only while there is work.
     // Only the conversation on screen polls: over HTTP/1.1 each hidden pane's poll queued for the
@@ -637,6 +643,7 @@ export const useServerSessionInputs = ({
         executionState: view.executionState,
         // `remotelyBusy` too: `executionState` learns of another browser's run only on the next poll.
         busy: locallyBusy || remotelyBusy || ownedRuns > 0 || view.executionState !== "idle",
+        loading: readScope !== scope,
         queued: view.queued,
         viewSeq,
         submit,

@@ -109,12 +109,20 @@ export const QuoteSelectionLayer = ({
     const bounds = {width: root?.clientWidth ?? 0, height: root?.clientHeight ?? 0}
     const isTouch = touch ?? hasCoarsePointer()
 
-    const finish = () => {
-        setDraft(null)
+    // A touch screen gets the bottom sheet; `touch` alone also marks large chat controls.
+    const sheet = hasCoarsePointer()
+
+    const returnFocus = () => {
         // A drag over the text leaves the focus on the page: the text itself takes it then.
         const opener = returnFocusRef.current
         const held = opener?.isConnected && opener !== document.body
         ;(held ? opener : rootRef.current)?.focus({preventScroll: true})
+    }
+
+    const finish = () => {
+        setDraft(null)
+        // A sheet holds the focus until it is gone, and gives it back itself.
+        if (!sheet) returnFocus()
         window.getSelection()?.removeAllRanges()
     }
 
@@ -125,8 +133,6 @@ export const QuoteSelectionLayer = ({
         finish()
     }
 
-    // A touch screen gets the bottom sheet; `touch` alone also marks large chat controls.
-    const sheet = hasCoarsePointer()
     const Box = NoteBox ?? QuoteNoteField
     // Staged first, so the composer's send carries it with everything else held.
     const send = (note: string) => {
@@ -171,7 +177,11 @@ export const QuoteSelectionLayer = ({
             </UnfoldPresence>
             {draft && sheet ? (
                 NoteBox ? (
-                    <TouchSheet title={t("ui.quoteSelection.replyToSelection")} onClose={finish}>
+                    <TouchSheet
+                        title={t("ui.quoteSelection.replyToSelection")}
+                        onClose={finish}
+                        returnFocus={returnFocus}
+                    >
                         <NoteBox quote={draft.quote} onStage={stage} onSend={send} />
                     </TouchSheet>
                 ) : (

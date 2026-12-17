@@ -35,6 +35,7 @@ export const AgentMentionDetails = ({
                     : query.isError || !query.isPending
                       ? {
                             state: "error",
+                            retrying: "isFetching" in query && query.isFetching,
                             onRetry: () => void ("refetch" in query && query.refetch()),
                         }
                       : {state: "loading"}

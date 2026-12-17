@@ -1,8 +1,14 @@
-import {useCallback, useRef} from "react"
+import {useCallback, useRef, useState} from "react"
 
 interface FocusHandlers {
     onOpenAutoFocus?: (event: Event) => void
     onCloseAutoFocus?: (event: Event) => void
+}
+
+/** Renders first inside the dialog, before a field in it takes the focus for itself. */
+const OpenerProbe = ({capture}: {capture: () => void}) => {
+    useState(capture)
+    return null
 }
 
 /**
@@ -11,13 +17,17 @@ interface FocusHandlers {
  */
 export function useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus}: FocusHandlers) {
     const opener = useRef<Element | null>(null)
-    return {
+    const capture = useCallback(() => {
+        opener.current = document.activeElement
+    }, [])
+    const handlers = {
+        // Again here: a menu that opened the dialog has given the focus back by now.
         onOpenAutoFocus: useCallback(
             (event: Event) => {
-                opener.current = document.activeElement
+                capture()
                 onOpenAutoFocus?.(event)
             },
-            [onOpenAutoFocus],
+            [capture, onOpenAutoFocus],
         ),
         onCloseAutoFocus: useCallback(
             (event: Event) => {
@@ -33,4 +43,5 @@ export function useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus}: FocusHandler
             [onCloseAutoFocus],
         ),
     }
+    return {handlers, probe: <OpenerProbe capture={capture} />}
 }

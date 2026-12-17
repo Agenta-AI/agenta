@@ -32,12 +32,14 @@ export const useAutomations = (search?: string) => {
     const {
         schedules,
         isLoading: schedulesLoading,
+        isFetching: schedulesFetching,
         error: schedulesError,
         refetch: refetchSchedules,
     } = useTriggerSchedules()
     const {
         subscriptions,
         isLoading: subscriptionsLoading,
+        isFetching: subscriptionsFetching,
         error: subscriptionsError,
         refetch: refetchSubscriptions,
     } = useTriggerSubscriptions()
@@ -89,6 +91,7 @@ export const useAutomations = (search?: string) => {
     return {
         automations,
         isLoading: schedulesLoading || subscriptionsLoading,
+        isFetching: schedulesFetching || subscriptionsFetching,
         error: schedulesError ?? subscriptionsError,
         refetch,
         agentNames,

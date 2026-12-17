@@ -202,6 +202,11 @@ export const useQuoteSelection = ({
             setCandidate(rect ? {...held, rect} : null)
         }
 
+        const onKeyUp = (e: KeyboardEvent) => {
+            // Escape closed the bar over a selection that stays: its release must not offer it again.
+            if (e.key !== "Escape") schedule()
+        }
+
         const onKeyDown = (e: KeyboardEvent) => {
             const held = candidateRef.current
             if (!held) return
@@ -223,7 +228,7 @@ export const useQuoteSelection = ({
         document.addEventListener("pointerdown", onPointerDown, true)
         document.addEventListener("pointerup", onPointerUp, true)
         document.addEventListener("pointercancel", onPointerUp, true)
-        document.addEventListener("keyup", schedule)
+        document.addEventListener("keyup", onKeyUp)
         document.addEventListener("keydown", onKeyDown)
         window.addEventListener("resize", reposition)
         // Capture: scroll does not bubble up from the pane's scroller.
@@ -235,7 +240,7 @@ export const useQuoteSelection = ({
             document.removeEventListener("pointerdown", onPointerDown, true)
             document.removeEventListener("pointerup", onPointerUp, true)
             document.removeEventListener("pointercancel", onPointerUp, true)
-            document.removeEventListener("keyup", schedule)
+            document.removeEventListener("keyup", onKeyUp)
             document.removeEventListener("keydown", onKeyDown)
             window.removeEventListener("resize", reposition)
             document.removeEventListener("scroll", reposition, true)

@@ -3,7 +3,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
-import {CardRow} from "@agenta/ui/composed"
+import {CardRow, LoadingButton} from "@agenta/ui/composed"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
 
@@ -31,14 +31,19 @@ export const EntityMentionCard = ({
         return (
             <CardRow
                 role="alert"
-                className="border-0 bg-transparent"
+                className="min-h-12 border-0 bg-transparent"
                 mark={mark}
                 title={fallbackName}
                 detail={t("chat.mobileTurn.entityDetailsFailed")}
                 end={
-                    <Button variant="ghost" size="sm" onClick={details.onRetry}>
+                    <LoadingButton
+                        variant="ghost"
+                        size="sm"
+                        loading={details.retrying}
+                        onClick={details.onRetry}
+                    >
                         {t("chat.transcript.tryAgain")}
-                    </Button>
+                    </LoadingButton>
                 }
             />
         )

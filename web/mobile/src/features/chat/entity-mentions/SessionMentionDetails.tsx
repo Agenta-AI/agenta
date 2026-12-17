@@ -39,7 +39,11 @@ export const SessionMentionDetails = ({
                       }
                     : header.isPending
                       ? {state: "loading"}
-                      : {state: "error", onRetry: () => void header.refetch()}
+                      : {
+                            state: "error",
+                            retrying: header.isFetching,
+                            onRetry: () => void header.refetch(),
+                        }
             }
         />
     )

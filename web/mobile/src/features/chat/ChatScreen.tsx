@@ -266,6 +266,7 @@ export const ChatScreen = ({
             projectId={projectId}
             workspaceId={workspaceId}
             running={running}
+            checking={liveness.isLoading}
             agentId={heldAgentId}
             readOnly={access.readOnly}
             canSend={access.canSend}
@@ -307,6 +308,7 @@ const ReplayScreen = ({
     projectId,
     workspaceId,
     running,
+    checking,
     agentId,
     readOnly = null,
     canSend = true,
@@ -317,6 +319,8 @@ const ReplayScreen = ({
     projectId: string
     workspaceId: string
     running: boolean
+    /** The server has not said yet whether a run goes on. */
+    checking: boolean
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** Why the reader cannot send, when the reason is sharing (a private agent, a Viewer). */
@@ -371,8 +375,10 @@ const ReplayScreen = ({
                 ? {kind: "waiting"}
                 : running
                   ? {kind: "running", elsewhere: true}
-                  : IDLE_RUN,
-        [pendingCount, running],
+                  : checking
+                    ? {kind: "checking"}
+                    : IDLE_RUN,
+        [checking, pendingCount, running],
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})

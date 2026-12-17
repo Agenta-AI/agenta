@@ -125,7 +125,9 @@ export const MetaLine = ({
         actions.push(
             <TurnFeedback key="feedback" sessionId={feedback.sessionId} turnId={feedback.turnId} />,
         )
-    const crowded = actions.length > 3
+    // The two thumbs are one action here and two buttons on the line.
+    const buttons = actions.length + (feedback && features.feedback ? 1 : 0)
+    const crowded = buttons > 3
     // Until the turn's facts are read, the line is one skeleton: the figures would push the buttons.
     if (timePending)
         return (

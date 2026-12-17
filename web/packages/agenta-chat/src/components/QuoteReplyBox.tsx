@@ -49,20 +49,25 @@ export const QuoteReplyBox = ({quote, onStage, onSend, initialNote}: QuoteNoteBo
     return (
         <div ref={rootRef} onKeyDownCapture={onKeyDown}>
             {/* The box keeps its height while the editor loads. */}
-            <Suspense fallback={<div className="h-32" />}>
+            <Suspense fallback={<div className="h-33.5" />}>
                 <RichChatInput
                     ref={inputRef}
                     autoFocus
                     className="ag-composer-bare"
                     placeholder={t("ui.quoteSelection.askAboutPart")}
+                    ariaLabel={t("ui.quoteSelection.askAboutPart")}
                     initialMarkdown={initialNote}
                     maxHeightClassName="max-h-32"
                     dictating={dictation.recording}
-                    onSubmit={onStage}
+                    // Refused, so the field is not cleared: that would take the focus back.
+                    onSubmit={(text) => {
+                        onStage(text)
+                        return false
+                    }}
                     sendForceEnabled
                     hideSendButton
                     header={
-                        <div className="px-2 pt-2">
+                        <div className={touch ? undefined : "px-2 pt-2"}>
                             <QuoteBlock
                                 quote={quote}
                                 from={t("ui.quoteSelection.agentReply")}

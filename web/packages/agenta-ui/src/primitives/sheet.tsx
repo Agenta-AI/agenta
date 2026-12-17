@@ -119,7 +119,7 @@ function SheetContent({
         /** Portal target; defaults to document.body. */
         container?: HTMLElement | null
     }) {
-    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <SheetPortal container={container}>
             <SheetOverlay />
@@ -128,8 +128,9 @@ function SheetContent({
                 data-side={side}
                 className={cn(sheetVariants({side}), className)}
                 {...props}
-                {...focus}
+                {...focusHandlers}
             >
+                {probe}
                 {children}
             </SheetPrimitive.Content>
         </SheetPortal>

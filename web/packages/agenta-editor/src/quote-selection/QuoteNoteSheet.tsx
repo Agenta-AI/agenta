@@ -7,7 +7,7 @@ import uiQuoteSelectionCatalog from "@agenta/i18n/catalogs/ui.quoteSelection"
 import {readableQuoteText, truncateQuoteText, type Quote} from "@agenta/shared/quotes"
 import {VIEWPORT_HEIGHT_VAR} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
-import {Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
+import {Sheet, SheetContent, SheetHandle, SheetTitle} from "@agenta/ui/ui"
 import {Quotes} from "@phosphor-icons/react"
 
 // iOS lays the keyboard over the page; `useVisualViewportHeight` publishes the visible height.
@@ -17,10 +17,13 @@ const ABOVE_KEYBOARD = {bottom: `calc(100dvh - var(${VIEWPORT_HEIGHT_VAR}, 100dv
 export const TouchSheet = ({
     title,
     onClose,
+    returnFocus,
     children,
 }: {
     title: string
     onClose: () => void
+    /** Where the focus goes when the sheet is gone; without it, back to what opened it. */
+    returnFocus?: () => void
     children: ReactNode
 }) => (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
@@ -29,9 +32,17 @@ export const TouchSheet = ({
             aria-describedby={undefined}
             data-quote-ignore="true"
             style={ABOVE_KEYBOARD}
-            className="max-h-[70vh] gap-3 rounded-t-2xl border-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-drawer-bottom"
+            onCloseAutoFocus={
+                returnFocus &&
+                ((event) => {
+                    event.preventDefault()
+                    returnFocus()
+                })
+            }
+            className="max-h-[70vh] gap-3 rounded-t-2xl border-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 shadow-drawer-bottom"
         >
             <SheetTitle className="sr-only">{title}</SheetTitle>
+            <SheetHandle />
             {children}
         </SheetContent>
     </Sheet>
