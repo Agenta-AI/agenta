@@ -3,10 +3,7 @@
     "removedState": "此 MCP 服务器已不在 Agent 中。",
     "fixTitle": "MCP 服务器",
     "fixNotSetUp": "未在此项目中设置",
-    "fixSignInExpired": "登录已过期",
     "fixDidNotConnect": "未能连接",
     "fixConnected": "已连接",
-    "fixSetUp": "设置",
-    "fixReconnect": "重新连接",
     "fixTryAgain": "重试"
 }

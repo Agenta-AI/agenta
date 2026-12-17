@@ -3,7 +3,6 @@
     "almostThere": "Almost there",
     "andOthers_one": " and {{count}} other",
     "andOthers_other": " and {{count}} others",
-    "answering": "Answering",
     "gettingReady": "Getting things ready",
     "labelInput": "Input",
     "labelNote": "Note",
@@ -38,6 +37,5 @@
     "fileCount_other": "{{count}} files",
     "queued": "{{action}} is queued",
     "runsAfterApproval": "{{action}} runs after your approval",
-    "cannotShow": "This app cannot show {{tool}}",
-    "openFile": "Open {{name}}"
+    "cannotShow": "This app cannot show {{tool}}"
 }

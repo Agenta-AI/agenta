@@ -15,7 +15,6 @@
     "reasonFailed": "Não foi possível salvar a alteração.",
     "reasonInvalidConfiguration": "A nova configuração não pode ser executada.",
     "reasonNoChange": "O agente já tem esses valores.",
-    "tryAgain": "Tentar de novo",
     "valueFromTo": "{{old}} para {{new}}",
     "createdSchedule": "Agendamento {{name}} criado",
     "createdTrigger": "Gatilho {{name}} criado",

@@ -700,8 +700,7 @@
 }
 
 /* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
-   `ag-pop` scales from .9 (`duration-fast`),
-   `ag-unfold` opens a panel from its anchored edge (`duration-base`). */
+   `ag-pop` scales from .9 (`duration-fast`), */
 @keyframes ag-enter {
     from {
         opacity: 0;
@@ -745,12 +744,8 @@
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
 }
 
-.ag-unfold {
-    animation: ag-overlay-in var(--duration-base) var(--ease-out);
-}
-
-/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu
-   (`ag-unfold` from its bottom edge), folds back toward the bottom over duration-fast with
+/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu,
+   from its bottom edge, folds back toward the bottom over duration-fast with
    ease-in when it is answered, swaps its parts with a 4px rise when an edge brings it forward,
    and slides its body 8px between questions. Under reduced motion every move is off. */
 @keyframes ag-dock-fold {
@@ -901,7 +896,6 @@
     .ag-enter,
     .ag-tip-fade[data-state$="open"],
     .ag-pop,
-    .ag-unfold,
     .ag-dock-open,
     .ag-dock-fold,
     .ag-dock-swap,

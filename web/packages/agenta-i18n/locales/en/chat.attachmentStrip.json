@@ -1,5 +1,3 @@
 {
-    "pause": "Pause {{name}}",
-    "play": "Play {{name}}",
     "view": "View {{name}}"
 }

@@ -4,7 +4,6 @@
     "andOthers_one": " e mais {{count}}",
     "andOthers_many": " e mais {{count}}",
     "andOthers_other": " e mais {{count}}",
-    "answering": "Respondendo",
     "gettingReady": "Preparando tudo",
     "labelInput": "Entrada",
     "labelNote": "Nota",
@@ -42,6 +41,5 @@
     "fileCount_other": "{{count}} arquivos",
     "queued": "{{action}} está na fila",
     "runsAfterApproval": "{{action}} será executado após sua aprovação",
-    "cannotShow": "Este aplicativo não pode mostrar {{tool}}",
-    "openFile": "Abrir {{name}}"
+    "cannotShow": "Este aplicativo não pode mostrar {{tool}}"
 }

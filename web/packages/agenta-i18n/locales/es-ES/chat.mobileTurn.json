@@ -1,9 +1,6 @@
 {
     "agentReply": "Respuesta del agente",
-    "attachment": "Archivo adjunto",
-    "noResponse": "Sin respuesta: el agente terminó su turno sin responder.",
     "somethingWentWrong": "Algo salió mal.",
-    "stopped": "Detenido",
     "entityOpenAgent": "Abrir agente",
     "entityOpenSkill": "Abrir habilidad",
     "entityOpenAutomation": "Abrir automatización",

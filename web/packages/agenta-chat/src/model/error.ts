@@ -65,10 +65,6 @@ export const SESSION_TURN_IN_USE_MESSAGE =
  */
 export const SESSION_ADMISSION_REJECTED_CODE = "session_admission_rejected"
 
-/** True when a `useChat` error is the single-turn admission refusal. */
-export const isSessionBusyRefusal = (err: unknown): boolean =>
-    parseAgentRunError(err).message.trim() === SESSION_TURN_IN_USE_MESSAGE
-
 /**
  * The sentence a refused invoke states about itself, or `null` when it states none.
  *

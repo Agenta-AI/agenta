@@ -1,9 +1,6 @@
 {
     "agentReply": "Agent 的回复",
-    "attachment": "附件",
-    "noResponse": "没有回复：Agent 结束了这一轮，但没有作答。",
     "somethingWentWrong": "出了点问题。",
-    "stopped": "已停止",
     "entityOpenAgent": "打开智能体",
     "entityOpenSkill": "打开技能",
     "entityOpenAutomation": "打开自动化",

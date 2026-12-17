@@ -3,10 +3,7 @@
     "removedState": "This MCP server is no longer in the agent.",
     "fixTitle": "MCP servers",
     "fixNotSetUp": "Not set up in this project",
-    "fixSignInExpired": "Sign-in expired",
     "fixDidNotConnect": "Did not connect",
     "fixConnected": "Connected",
-    "fixSetUp": "Set up",
-    "fixReconnect": "Reconnect",
     "fixTryAgain": "Try again"
 }

@@ -1,9 +1,6 @@
 {
     "agentReply": "Réponse de l’agent",
-    "attachment": "Pièce jointe",
-    "noResponse": "Aucune réponse : l’agent a terminé son tour sans répondre.",
     "somethingWentWrong": "Une erreur s’est produite.",
-    "stopped": "Arrêté",
     "entityOpenAgent": "Ouvrir l’agent",
     "entityOpenSkill": "Ouvrir la compétence",
     "entityOpenAutomation": "Ouvrir l’automatisation",

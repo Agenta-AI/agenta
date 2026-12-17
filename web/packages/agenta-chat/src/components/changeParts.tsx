@@ -6,10 +6,10 @@ import {IconTile} from "@agenta/ui/composed"
 import {Robot} from "@phosphor-icons/react"
 
 /** One change row: a 28 px line, an optional mark-sm Mark, the label and a few words. */
-export const CHANGE_ROW = "flex min-h-row-dense min-w-0 items-center gap-2"
+const CHANGE_ROW = "flex min-h-row-dense min-w-0 items-center gap-2"
 
 /** A row's label and its short summary. */
-export const ChangeRowText = ({label, summary}: {label: string; summary?: string}) => (
+const ChangeRowText = ({label, summary}: {label: string; summary?: string}) => (
     <>
         <span className="min-w-0 truncate text-label text-foreground" title={label}>
             {label}
@@ -46,23 +46,6 @@ export const ChangeRow = ({
         {trailing}
     </Tag>
 )
-
-/** The mark-sm Mark that leads a row. */
-export const RowMark = ({
-    tone = "plain",
-    children,
-}: {
-    tone?: "plain" | "danger"
-    children: ReactNode
-}) => (
-    <IconTile size={20} aria-hidden className={tone === "danger" ? "text-destructive" : undefined}>
-        {children}
-    </IconTile>
-)
-
-/** The footer of a card or a receipt: a note on the left, the actions on the right. */
-export const CARD_FOOTER = "flex flex-wrap items-center gap-2 px-3 pb-3 pt-2"
-export const CARD_ACTIONS = "ml-auto flex flex-wrap items-center justify-end gap-1.5"
 
 /** The agent's own Mark: its icon and colours, or the robot for an agent with none. */
 export const AgentMark = ({

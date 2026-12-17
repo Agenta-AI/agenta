@@ -1,9 +1,6 @@
 {
     "agentReply": "Agent reply",
-    "attachment": "Attachment",
-    "noResponse": "No response — the agent ended its turn without answering.",
     "somethingWentWrong": "Something went wrong.",
-    "stopped": "Stopped",
     "entityOpenAgent": "Open agent",
     "entityOpenSkill": "Open skill",
     "entityOpenAutomation": "Open automation",

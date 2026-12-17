@@ -3,10 +3,7 @@
     "removedState": "この MCP サーバーはもうエージェントにありません。",
     "fixTitle": "MCP サーバー",
     "fixNotSetUp": "このプロジェクトでは未設定です",
-    "fixSignInExpired": "サインインの有効期限が切れました",
     "fixDidNotConnect": "接続できませんでした",
     "fixConnected": "接続済み",
-    "fixSetUp": "設定",
-    "fixReconnect": "再接続",
     "fixTryAgain": "再試行"
 }
