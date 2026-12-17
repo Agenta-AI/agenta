@@ -1,0 +1,154 @@
+---
+// S6 "Privacy and hosting": the light landing grid on white, two by two, each cell with
+// one figure from the figure kit (styles/figures.css).
+import Badge from "../../Badge.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+
+const models = [
+  ["key", "Anthropic and OpenAI", "Your own API keys"],
+  ["cloud", "Azure, Bedrock, and Vertex", "Your cloud account"],
+  ["server", "Self-hosted models", "Private endpoint"],
+] as const;
+
+const trust = [
+  ["shield", "SOC 2 Type II", "Independent audit report"],
+  ["instructions", "GDPR and DPA", "Signed DPA and sub-processors"],
+  ["secrets", "Encryption", "AES-256 at rest · TLS in transit"],
+] as const;
+
+const storage = [
+  ["volumes", "Chats and traces", "Your database inside your network"],
+  ["files", "Shared volumes", "Your object storage"],
+  ["secrets", "Secret vault", "Encrypted keys on your host"],
+] as const;
+---
+
+<section class="nsec ps-white" data-screen-label="Privacy and hosting">
+  <header class="nhd">
+    <Badge>Privacy and hosting</Badge>
+    <h2>Protect your data on our cloud or yours.</h2>
+    <p class="pp-sub">
+      SOC 2 Type II compliance, zero model training, regional cloud hosting, and MIT
+      open-source self-hosting.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Your data is never used to train models.</b>
+        <p>
+          Agenta never trains AI models on your prompts, chats, files, or traces. Bring your own
+          API keys or self-hosted models under your own provider terms.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Model connections</b><span class="fg-pill ink fg-end">No training</span></div>
+          <div class="fg-rows">
+            {
+              models.map(([ic, title, sub]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div><b>{title}</b><span>{sub}</span></div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>SOC 2 Type II certified and GDPR ready.</b>
+        <p>
+          Agenta holds SOC 2 Type II certification and ships a signed GDPR DPA with a public
+          sub-processor list. All data uses AES-256 at rest and TLS in transit.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Trust Center</b><span class="fg-pill ink fg-end">Live status</span></div>
+          <div class="fg-rows">
+            {
+              trust.map(([ic, title, sub]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div><b>{title}</b><span>{sub}</span></div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Choose where your data lives.</b>
+        <p>
+          Run on Agenta Cloud in the EU (Frankfurt) or US (Ohio) so secrets and traces stay in
+          region, or request a dedicated Enterprise instance.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Cloud data regions</h3>
+            <span class="fg-lbl">Chosen at signup</span>
+          </div>
+          <div class="ps-regions">
+            <div class="fg-card lift">
+              <span class="fg-ic sq" set:html={icon("globe", 14)} />
+              <b>European Union</b>
+              <span class="fg-lbl">Frankfurt · Data stays in EU</span>
+            </div>
+            <div class="fg-card">
+              <span class="fg-ic sq" set:html={icon("globe", 14)} />
+              <b>United States</b>
+              <span class="fg-lbl">Ohio · Data stays in US</span>
+            </div>
+          </div>
+          <div class="ps-region-foot">
+            <span class="fg-lbl">Custom region and retention</span>
+            <span class="fg-pill">Dedicated Enterprise</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Self-host when data cannot leave your network.</b>
+        <p>
+          Deploy MIT-licensed Agenta on your servers with Docker Compose or Kubernetes. Keep the
+          same approvals, secret vault, and governance tools in-house.
+        </p>
+        <a class="pp-more" href="/product/self-host">
+          Explore Self-host <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h ps-host">
+            <b><code>agenta.yourcompany.internal</code></b>
+            <span class="fg-pill ink fg-end">On your server</span>
+          </div>
+          <div class="fg-rows">
+            {
+              storage.map(([ic, title, sub]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div><b>{title}</b><span>{sub}</span></div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,177 @@
+---
+// S2 "Channels in action": 8 channel pills (every pill with its icon) over shared-cell
+// panels (.pp-panels / .pp-panel) so switching never shifts page height.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { CHANNEL_EXAMPLES, type ChannelMark } from "../../../lib/productChannels";
+import { agentaMark, icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+const isBrandMark = (m: ChannelMark): m is "slack" | "telegram" | "teams" | "whatsapp" | "discord" | "agenta" =>
+  m !== "widget" && m !== "api";
+---
+
+<section class="nsec pc-examples" data-screen-label="Channels in action" data-pc-channels>
+  <header class="nhd">
+    <Badge>Channels in action</Badge>
+    <h2>What teams build on every channel</h2>
+    <p class="pp-sub">
+      One agent can run across all eight channels. Pick a channel to see a real example.
+    </p>
+  </header>
+
+  <div class="pp-pills pc-pills-wrap">
+    <div class="pc-pills" role="tablist" aria-label="Channel examples">
+      {
+        CHANNEL_EXAMPLES.map((ch, i) => (
+          <button
+            type="button"
+            role="tab"
+            class="pc-pill"
+            id={`pc-ch-tab-${ch.id}`}
+            aria-controls={`pc-ch-panel-${ch.id}`}
+            aria-selected={i === 0 ? "true" : "false"}
+            tabindex={i === 0 ? 0 : -1}
+            data-ch-tab={ch.id}
+          >
+            {isBrandMark(ch.mark) ? (
+              <Mark name={ch.mark} size={15} />
+            ) : (
+              <Fragment set:html={icon(ch.mark, 15)} />
+            )}
+            <span>{ch.tab}</span>
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="pp-panels pc-ch-panels">
+    {
+      CHANNEL_EXAMPLES.map((ch, i) => (
+        <div
+          class:list={["ncard pp-panel pc-ch-panel", i === 0 && "on"]}
+          role="tabpanel"
+          id={`pc-ch-panel-${ch.id}`}
+          aria-labelledby={`pc-ch-tab-${ch.id}`}
+          data-ch-panel={ch.id}
+        >
+          <div class="pp-panel-tx">
+            <span class="pc-kicker">{ch.kicker}</span>
+            <h3>{ch.title}</h3>
+            <p>{ch.body}</p>
+            <a class="pp-more pc-panel-more" href={ch.docsHref} target="_blank" rel="noopener">
+              {ch.docsLabel} <Fragment set:html={arrow} />
+            </a>
+          </div>
+          <div class="pp-panel-stage">
+            <div class="fg fg-card lift col">
+              <div class="fg-h">
+                {ch.mark === "agenta" ? (
+                  <span class="fg-ic ink" set:html={agentaMark(13, 11)} />
+                ) : isBrandMark(ch.mark) ? (
+                  <span class="fg-ic sq"><Mark name={ch.mark} size={15} /></span>
+                ) : (
+                  <span class="fg-ic sq" set:html={icon(ch.mark, 15)} />
+                )}
+                <b>{ch.cardTitle}</b>
+                {ch.cardPill && <span class="fg-pill fg-end">{ch.cardPill}</span>}
+              </div>
+
+              {ch.kind === "chat" && (
+                <div class="pc-talk">
+                  {ch.say && <p class="fg-say">{ch.say}</p>}
+                  {ch.reply && <p class="fg-reply">{ch.reply}</p>}
+                </div>
+              )}
+
+              {ch.kind === "rows" && ch.rows && (
+                <div class="fg-box fg-rows">
+                  {ch.rows.map((r) => (
+                    <div class="fg-row">
+                      <div><b>{r.title}</b><span>{r.sub}</span></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {ch.kind === "sessions" && ch.rows && (
+                <div class="fg-box fg-rows">
+                  {ch.rows.map((r) => (
+                    <div class="fg-row">
+                      <span class="fg-ic sq">
+                        {r.mark && isBrandMark(r.mark) ? (
+                          <Mark name={r.mark} size={14} />
+                        ) : (
+                          <Fragment set:html={icon(r.mark ?? "widget", 14)} />
+                        )}
+                      </span>
+                      <div><b>{r.title}</b><span>{r.sub}</span></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {ch.kind === "api" && ch.rows && (
+                <>
+                  {ch.code && <code class="fg-code pc-api-code">{ch.code}</code>}
+                  <div class="fg-rows">
+                    {ch.rows.map((r) => (
+                      <div class="fg-row">
+                        <div><b>{r.title}</b><span>{r.sub}</span></div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {ch.approval && (
+                <div class="fg-act pc-act2">
+                  <span class="pc-need">
+                    <span class="fg-lbl">Needs approval</span>
+                    <b>{ch.approval}</b>
+                  </span>
+                  <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-pc-channels]")) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-ch-tab]")];
+    const panels = [...root.querySelectorAll<HTMLElement>("[data-ch-panel]")];
+
+    const select = (index: number, focus = false) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panels.forEach((panel, i) => panel.classList.toggle("on", i === index));
+      if (focus) tabs[index].focus();
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => select(i));
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === "ArrowRight" || event.key === "ArrowDown" ? (i === last ? 0 : i + 1)
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (i === 0 ? last : i - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+  }
+</script>

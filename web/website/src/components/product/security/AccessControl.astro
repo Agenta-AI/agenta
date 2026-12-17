@@ -1,0 +1,205 @@
+---
+// S5 "Access control": grey landing grid. Agent sharing and user-scoped access (VP vs.
+// intern) side by side, then SSO + domain restriction and built-in roles full width.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { agentaMark, icon, ssoMark } from "./icons";
+
+const check = icon("check", 12);
+const minus = icon("minus", 12);
+
+const sharing = [
+  ["secrets", "Private by default", "Only the creator", "Private", false],
+  ["sharing", "Finance team", "Can chat and approve", "Can send", true],
+  ["eye", "Operations", "Inspect outputs only", "Can view", false],
+] as const;
+
+const scope = [
+  ["VP of Finance", "Read & write", true, "Done. Updated in HubSpot."],
+  ["Finance intern", "Read only", false, "You can view this deal, not change it."],
+] as const;
+
+const ssoProviders = [
+  ["okta", "Okta"],
+  ["microsoft", "Microsoft Entra"],
+  ["google", "Google"],
+] as const;
+
+const roleMatrix = [
+  ["Admin", "Manage team & settings", true, true, true, true],
+  ["Developer", "Build, deploy & debug", true, true, true, false],
+  ["Member", "Build & run agents", true, false, true, false],
+  ["Viewer", "Read-only oversight", false, true, false, false],
+] as const;
+---
+
+<section class="nsec ps-access" data-screen-label="Access control">
+  <header class="nhd">
+    <Badge>Access control</Badge>
+    <h2>Keep data and integrations scoped to the user.</h2>
+    <p class="pp-sub">
+      Let teams build and share agents while making sure each person only reaches the data and
+      apps they are allowed to use.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Manage agent sharing across your team.</b>
+        <p>
+          Admins and creators decide how each agent is shared and with whom: keep it personal,
+          share it with named teammates, or open it to a project. New agents and chats start
+          private.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h"><b>Share Invoice agent</b></div>
+          <div class="fg-rows">
+            {
+              sharing.map(([ic, title, sub, pill, on]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div>
+                    <b>{title}</b>
+                    <span>{sub}</span>
+                  </div>
+                  <span class:list={["fg-pill fg-end", on && "ink"]}>{pill}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Scope access to each user.</b>
+        <p>
+          An agent cannot access data or run actions the user is not allowed to reach. Every
+          request runs with the sender's own permissions on the integration.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Same agent, same request</h3>
+            <span class="fg-ic sq"><Mark name="hubspot" size={16} /></span>
+          </div>
+          <div class="ps-scope">
+            {
+              scope.map(([who, pill, on, reply]) => (
+                <div class:list={["fg-card", on && "lift"]}>
+                  <div class="ps-u-row">
+                    <span class="fg-ic sq" set:html={icon("user", 14)} />
+                    <b>{who}</b>
+                  </div>
+                  <span class:list={["fg-pill", on && "ink"]}>{pill}</span>
+                  <p class="fg-say">Mark the Acme deal as won</p>
+                  <p class="fg-reply">{reply}</p>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc ps-wide ps-split">
+      <div class="ntx">
+        <b>Connect your SSO provider and restrict to your domain.</b>
+        <p>
+          Sign teammates in through Okta, Microsoft Entra, Google Workspace, or any OIDC identity
+          provider, and restrict workspace sign-ups to your company domain.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Single sign-on</h3>
+            <span class="fg-pill">acme.com only</span>
+          </div>
+          <div class="fg-flow">
+            <div class="fg-card">
+              <span class="fg-ic sq" set:html={icon("user", 14)} />
+              <b>Teammate</b>
+              <span>Company email</span>
+            </div>
+            <div class="fg-card lift">
+              <span class="fg-ic ink" set:html={agentaMark(13, 11)} />
+              <b>Agenta</b>
+              <span>Checks the domain</span>
+            </div>
+            <div class="fg-card">
+              <span class="ps-idps">
+                {
+                  ssoProviders.map(([key, label]) => (
+                    <span class="fg-ic sq" title={label} set:html={ssoMark(key, 14)} />
+                  ))
+                }
+              </span>
+              <b>Your SSO provider</b>
+              <span>Okta, Entra, Google</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc ps-wide">
+      <div class="ntx">
+        <b>Specify roles across your workspace.</b>
+        <p>
+          Assign built-in workspace roles so every person has only the permissions their job
+          requires, from Admins who manage members and billing to Members who run agents and
+          Viewers who stay read-only.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift ps-roles-wrap">
+          <div
+            class="ps-roles"
+            role="table"
+            aria-label="Agenta workspace roles and permissions"
+          >
+            <div class="ps-roles-row ps-roles-head" role="row">
+              <span role="columnheader">Role</span>
+              <span role="columnheader">Build &amp; run agents</span>
+              <span role="columnheader">Traces &amp; analytics</span>
+              <span role="columnheader">Deploy &amp; API keys</span>
+              <span role="columnheader">Members &amp; billing</span>
+            </div>
+            {
+              roleMatrix.map(([role, note, run, traces, deploy, admin]) => (
+                <div class="ps-roles-row" role="row">
+                  <span class="ps-role-name" role="rowheader">
+                    <b>{role}</b>
+                    <span class="fg-lbl">{note}</span>
+                  </span>
+                  <span class:list={["ps-cap", run && "on"]} role="cell" data-col="Build & run agents">
+                    <span class="ps-cap-ic" set:html={run ? check : minus} />
+                    <span>{run ? "Allowed" : "Read only"}</span>
+                  </span>
+                  <span class:list={["ps-cap", traces && "on"]} role="cell" data-col="Traces & analytics">
+                    <span class="ps-cap-ic" set:html={traces ? check : minus} />
+                    <span>{traces ? "Allowed" : "Restricted"}</span>
+                  </span>
+                  <span class:list={["ps-cap", deploy && "on"]} role="cell" data-col="Deploy & API keys">
+                    <span class="ps-cap-ic" set:html={deploy ? check : minus} />
+                    <span>{deploy ? "Allowed" : "Restricted"}</span>
+                  </span>
+                  <span class:list={["ps-cap", admin && "on"]} role="cell" data-col="Members & billing">
+                    <span class="ps-cap-ic" set:html={admin ? check : minus} />
+                    <span>{admin ? "Allowed" : "Restricted"}</span>
+                  </span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

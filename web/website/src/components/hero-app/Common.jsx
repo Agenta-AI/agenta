@@ -7,6 +7,7 @@ import {
   Receipt,
   Lightning,
   Robot,
+  Plugs,
 } from "./ph.jsx";
 
 export const cx = (...c) => c.filter(Boolean).join(" ");
@@ -56,6 +57,7 @@ export function Bullet({ status }) {
         "bul",
         status === "live" && "live",
         status === "waiting" && "wait",
+        status === "error" && "err",
       )}
     />
   );

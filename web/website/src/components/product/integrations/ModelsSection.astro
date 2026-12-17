@@ -1,0 +1,153 @@
+---
+// S1 "Models and subscriptions": warm paper 2x2 grid with four distinct figure shapes:
+// credit meter (.fg-meter), 3x2 provider logo tray, self-hosted endpoint (.fg-kv),
+// and Optimize an agent comparison table (.fg-table).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const check = icon("check", 14);
+const providers = [
+  ["bedrock", "AWS Bedrock", 24],
+  ["azure", "Azure OpenAI", 24],
+  ["vertex", "Vertex AI", 24],
+  ["chatgpt", "OpenAI", 22],
+  ["anthropic", "Anthropic", 22],
+  ["gemini", "Gemini", 22],
+] as const;
+---
+
+<section id="models" class="nsec pi-grey" data-screen-label="Models and subscriptions">
+  <header class="nhd">
+    <Badge>Models and subscriptions</Badge>
+    <h2>Run on your AI subscriptions, cloud providers, or self-hosted models.</h2>
+    <p class="pp-sub">
+      Bring the Claude or ChatGPT plan you already pay for, connect AWS or Azure, or point at
+      local models. Switch models per agent without rebuilding.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Use your Claude and ChatGPT subscriptions.</b>
+        <p>
+          Connect your Claude or ChatGPT plan to run agents on the AI you already pay for. Model
+          calls cost zero Agenta credits, cutting a typical research run from 16 credits to 3, on
+          every plan including free.
+        </p>
+      </div>
+      <div class="pp-vis pi-mid">
+        <div class="fg fg-card lift">
+          <div class="fg-h">
+            <span class="fg-ic sq"><Mark name="claude" size={16} /></span>
+            <span class="fg-ic sq"><Mark name="chatgpt" size={16} /></span>
+            <b>Research report run</b>
+          </div>
+          <div class="fg-meter">
+            <div>
+              <span class="fg-lbl">Included models</span>
+              <b>16 credits</b>
+              <i style="width:100%;"></i>
+            </div>
+            <div class="on">
+              <span class="fg-lbl">Your plan or API key</span>
+              <b>3 credits</b>
+              <i style="width:19%;"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>AWS Bedrock, Azure OpenAI, Vertex AI, and 15+ providers.</b>
+        <p>
+          Connect AWS Bedrock, Azure OpenAI, Google Vertex AI, OpenAI, Anthropic, Gemini, Mistral,
+          OpenRouter, xAI, and more. Start with Agenta's included models when you want no API key
+          setup.
+        </p>
+      </div>
+      <div class="pp-vis pi-mid">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Model providers</h3>
+            <span class="fg-pill">+ 10 more</span>
+          </div>
+          <div class="pi-prov-grid">
+            {
+              providers.map(([mark, label, size]) => (
+                <div class="pi-prov-tile">
+                  <Mark name={mark} size={size} />
+                  <b>{label}</b>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Run on self-hosted and local models.</b>
+        <p>
+          Point any agent at Ollama or any OpenAI-compatible or Anthropic-compatible endpoint.
+          Keep model inference on your servers or inside your private network.
+        </p>
+      </div>
+      <div class="pp-vis pi-mid">
+        <div class="fg fg-card lift">
+          <div class="fg-h">
+            <span class="fg-ic sq"><Mark name="ollama" size={18} /></span>
+            <b>Custom model endpoint</b>
+            <span class="fg-pill fg-end">Private</span>
+          </div>
+          <div class="fg-kv">
+            <div>
+              <span class="fg-lbl">Base URL</span>
+              <span class="pi-mono">https://llm.acme.internal/v1</span>
+            </div>
+            <div>
+              <span class="fg-lbl">Protocol</span>
+              <span>OpenAI-compatible / Ollama</span>
+            </div>
+            <div>
+              <span class="fg-lbl">Model</span>
+              <span class="pi-mono">llama-3.3-70b-instruct</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Pick the right model per agent and optimize cost.</b>
+        <p>
+          Assign a different model to each agent. Use Optimize an agent to replay past runs on a
+          cheaper model and compare answers and cost side by side before switching.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift col">
+          <div class="fg-h">
+            <b>Optimize Support triage</b>
+            <span class="fg-pill fg-end">12 replayed runs</span>
+          </div>
+          <div class="fg-table pi-table">
+            <div><span>Model</span><span>Quality</span><span>Avg. run</span></div>
+            <div><span>Current frontier model</span><span>12 / 12</span><span>$0.18</span></div>
+            <div>
+              <span class="on ck"><Fragment set:html={check} />Fast model</span>
+              <span class="on">12 / 12</span>
+              <span class="on">$0.04</span>
+            </div>
+          </div>
+          <div class="fg-act"><span class="fg-btn">Switch model</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

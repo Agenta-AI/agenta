@@ -1,0 +1,100 @@
+---
+// S2 "The problem": three cells on warm paper, each with one quiet (dashed) figure that
+// shows the old way with icons, not text.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import Person from "./Person.astro";
+import FileIcon from "./FileIcon.astro";
+import { icon } from "./icons";
+---
+
+<section class="nsec tw-problem" data-screen-label="The problem">
+  <header class="nhd">
+    <Badge>The problem</Badge>
+    <h2>Everyone is working in their own Claude or ChatGPT.</h2>
+    <p class="pp-sub">
+      Private tabs split your team's context, leave security blind, and throw away everything
+      people figure out.
+    </p>
+  </header>
+
+  <div class="ngrid three">
+    <div class="nc">
+      <div class="ntx">
+        <b>Different context, conflicting answers</b>
+        <p>
+          Everyone uploads their own version of the deck or pastes an old price sheet. Two
+          teammates ask the same question and get two different answers.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card quiet tw-conf" role="img" aria-label="Two people ask for the same price from different files and get two different answers.">
+          <span class="fg-lbl">Price for Acme Supply?</span>
+          <div class="tw-conf-r">
+            <Person letter="M" tone={0} size={34} />
+            <FileIcon type="pdf" size={30} />
+            <i class="tw-w"></i>
+            <span class="fg-say">$6,420</span>
+          </div>
+          <div class="tw-conf-r">
+            <Person letter="J" tone={1} size={34} />
+            <FileIcon type="xls" size={30} />
+            <i class="tw-w"></i>
+            <span class="fg-say">$5,900</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Unknown security</b>
+        <p>
+          Contracts, client lists, and financial models get pasted into personal accounts with no
+          access rules, no region controls, and no visibility for IT.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card quiet tw-leak" role="img" aria-label="Company files go into personal AI accounts and nobody knows who can see them.">
+          <div class="tw-leak-r">
+            <span class="tw-fts">
+              <FileIcon type="pdf" size={32} /><FileIcon type="xls" size={32} /><FileIcon type="doc" size={32} />
+            </span>
+            <i class="tw-w"></i>
+            <span class="tw-lts">
+              <span class="fg-ic sq tw-lt"><Mark name="chatgpt" size={17} /></span>
+              <span class="fg-ic sq tw-lt"><Mark name="claude" size={17} /></span>
+              <span class="fg-ic sq tw-lt"><Mark name="grok" size={16} /></span>
+            </span>
+          </div>
+          <div class="tw-leak-q">
+            <span class="fg-ic alert" set:html={icon("alert", 15)} />
+            <b>Who can see these files?</b>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Nothing the company learns</b>
+        <p>
+          When someone fixes a tone mistake or gets a complex workflow right, that lesson stays
+          buried in their chat history. Next week a teammate starts from scratch.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg tw-lost" role="img" aria-label="Maya corrects the discount in her own chat. A week later Jonas gets the old discount in his chat.">
+          <div class="fg-card quiet">
+            <div class="fg-h"><Person letter="M" tone={0} size={26} /><span class="fg-lbl">Maya's chat</span></div>
+            <span class="fg-say">No, it is 15% off.</span>
+          </div>
+          <div class="fg-card quiet">
+            <div class="fg-h"><Person letter="J" tone={1} size={26} /><span class="fg-lbl">Jonas's chat, a week later</span></div>
+            <p class="fg-reply">The quote with 10% off is ready.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

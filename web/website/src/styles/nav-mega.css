@@ -118,7 +118,7 @@
   transition: color 0.15s;
 }
 .ag-mega__head em {
-  font: 500 11px/1 var(--font-mono);
+  font: 500 11px/1 var(--font-sans);
   font-style: normal;
   color: var(--lp-mut);
 }
@@ -216,7 +216,7 @@ a.ag-mega__head:focus-visible svg {
   transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 }
 .ag-art .cap {
-  font: 500 10px / 14px var(--font-mono);
+  font: 500 10px / 14px var(--font-sans);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   opacity: 0.72;
@@ -239,7 +239,7 @@ a.ag-mega__head:focus-visible svg {
   box-sizing: border-box;
 }
 .ag-art .p em {
-  font: 400 11px / 1 var(--font-mono);
+  font: 400 11px / 1 var(--font-sans);
   color: var(--lp-mut);
   margin-left: 4px;
 }
@@ -366,6 +366,45 @@ a.ag-mega__head:focus-visible svg {
 .ag-art .flow .outs div {
   position: absolute;
   left: 0px;
+}
+/* Managed AI agents: the agent core inside the dashed runtime ring. */
+.ag-art .two {
+  position: relative;
+  width: 280px;
+  height: 172px;
+  border: 2px dashed rgba(255, 255, 255, 0.55);
+  border-radius: 22px;
+  box-sizing: border-box;
+}
+.ag-art .two > .p {
+  position: absolute;
+}
+.ag-art .two-top {
+  top: -18px;
+  left: 22px;
+}
+.ag-art .two-bot {
+  bottom: -18px;
+  right: 22px;
+}
+.ag-art .two-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 14px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.ag-art .two-cap {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  margin: 0;
 }
 .ag-art .sheet {
   background: var(--lp-surface);
@@ -718,7 +757,7 @@ a.ag-mega__head:focus-visible svg {
   text-decoration: none;
 }
 .ag-mm-head em {
-  font: 500 11px/1 var(--font-mono);
+  font: 500 11px/1 var(--font-sans);
   font-style: normal;
   color: var(--lp-mut);
 }
@@ -759,4 +798,17 @@ a.ag-mega__head:focus-visible svg {
   .ag-mega__side {
     display: none;
   }
+}
+
+/* Product menu: three balanced groups (Build, Use and share, Platform), preview on the right. */
+.ag-mega--product {
+  width: 900px;
+  grid-template-columns: minmax(0, 1fr) 260px;
+}
+.ag-mega--product .ag-mega__cols {
+  gap: 24px 28px;
+  padding: 24px 28px;
+}
+.ag-mega--product .ag-mega__item {
+  padding: 6px 0;
 }

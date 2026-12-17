@@ -1,0 +1,139 @@
+---
+// S5 "Coworkers": one panel per coworker, picked with the CategoryFilter pills
+// (product.css: .pp-pills, .pp-panels, .pp-panel). Panels share one grid cell, so
+// switching never moves the page. The copy sits on the page and each coworker has a
+// figure of its own shape: a memo page, an account number, an edited sentence, a
+// storyboard, a flagged clause, a process line.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import Mark from "../Mark.astro";
+import FileIcon from "./FileIcon.astro";
+import { icon } from "./icons";
+import { COWORKERS } from "../../../lib/productTeamWorkspace";
+
+const names = COWORKERS.map((c) => c.tab);
+const css = names
+  .map(
+    (n) =>
+      `#tw-cow[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#tw-cow[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+  )
+  .join("\n");
+const arrow = icon("arrow", 12);
+const frames = ["Hook", "Walkthrough", "Closing card"];
+---
+
+<section class="nsec tw-white tw-cow" data-screen-label="Coworkers">
+  <header class="nhd">
+    <Badge>Coworkers</Badge>
+    <h2>Specialized coworkers for every team.</h2>
+    <p class="pp-sub">
+      Set up a workspace for a client or your company. Every coworker reads from the same company
+      brain and follows your rules.
+    </p>
+  </header>
+  <div class="pp-pills">
+    <CategoryFilter categories={names} targetId="tw-cow" label="Coworkers" idPrefix="tw-cow" client:visible />
+  </div>
+  <div id="tw-cow" class="pp-panels" data-filter={names[0]}>
+    {
+      COWORKERS.map((c, i) => (
+        <div
+          class="pp-panel"
+          data-category={c.tab}
+          role="tabpanel"
+          id={`tw-cow-panel-${i}`}
+          aria-labelledby={`tw-cow-tab-${i}`}
+        >
+          <div class="pp-panel-tx">
+            <h3>{c.title}</h3>
+            <p>{c.body}</p>
+            <dl class="tw-meta">
+              <div><dt>Reads</dt><dd>{c.reads}</dd></div>
+              <div><dt>Delivers</dt><dd>{c.delivers}</dd></div>
+            </dl>
+            <a class="pp-more" href={c.link.href}>{c.link.label} <Fragment set:html={arrow} /></a>
+          </div>
+          <div class="pp-panel-stage">
+            {c.fig === "memo" && (
+              <div class="fg tw-memo">
+                <div class="fg-card lift tw-page fg-fade-b">
+                  <code class="tw-fn fg-lbl">q4-board-memo.docx</code>
+                  <h4>Q4 board memo</h4>
+                  <p>ARR is up 14% quarter over quarter.</p>
+                  <p>Two enterprise deals are in legal review.</p>
+                  <p>Hiring plan for the EU team is attached.</p>
+                </div>
+              </div>
+            )}
+            {c.fig === "account" && (
+              <div class="fg fg-card lift fg-stat tw-acct">
+                <span class="fg-lbl">Northwind Logistics</span>
+                <strong>240 seats</strong>
+                <span class="fg-pill ink">Business EU plan</span>
+                <div class="tw-src">
+                  <span class="fg-lbl">From</span>
+                  <span class="fg-ic sq tw-lt"><Mark name="hubspot" size={17} /></span>
+                  <span class="fg-ic sq tw-lt"><Mark name="notion" size={17} /></span>
+                  <FileIcon type="xls" size={26} />
+                </div>
+              </div>
+            )}
+            {c.fig === "copy" && (
+              <div class="fg fg-card lift">
+                <div class="fg-text tw-quote">
+                  <p>We <del>leverage cutting-edge AI</del> <span class="fg-pill ink">help your team ship faster</span> with one shared workspace.</p>
+                </div>
+                <div class="tw-src">
+                  <FileIcon type="md" size={26} />
+                  <span class="fg-lbl">Rewritten in your brand voice</span>
+                </div>
+              </div>
+            )}
+            {c.fig === "video" && (
+              <div class="fg fg-card lift">
+                <div class="tw-board">
+                  {frames.map((f, n) => (
+                    <div>
+                      <span class="tw-frame">{n === 0 && <i set:html={icon("play", 13)} />}</span>
+                      <b>{f}</b>
+                    </div>
+                  ))}
+                </div>
+                <div class="tw-src">
+                  <code class="tw-fn">launch-teaser.mp4</code>
+                  <span class="fg-pill fg-end">0:30</span>
+                </div>
+              </div>
+            )}
+            {c.fig === "legal" && (
+              <div class="fg fg-card lift col">
+                <div class="fg-h">
+                  <span class="fg-ic alert" set:html={icon("alert", 15)} />
+                  <b>Liability cap, Section 8.2</b>
+                </div>
+                <div class="fg-box fg-kv">
+                  <div><span class="fg-lbl">Finding</span><span>Below the floor in your MSA playbook.</span></div>
+                  <div><span class="fg-lbl">Suggested fallback</span><span>Standard 12-month fee cap.</span></div>
+                </div>
+                <div class="fg-act"><span class="fg-btn">Approve redline</span></div>
+              </div>
+            )}
+            {c.fig === "process" && (
+              <div class="fg fg-card lift col">
+                <div class="fg-h"><b>Order to cash</b></div>
+                <ol class="fg-tl">
+                  <li><div><b>Order received</b></div></li>
+                  <li><div><b>Invoice matched to PO #4812</b></div></li>
+                  <li class="on"><div><b>Waiting for your approval</b><span>Over the $5,000 limit</span></div></li>
+                </ol>
+                <div class="fg-act"><span class="fg-btn">Approve invoice</span></div>
+              </div>
+            )}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <style set:html={css}></style>
+</section>

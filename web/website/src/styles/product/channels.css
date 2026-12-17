@@ -1,0 +1,348 @@
+/* Channels page (/product/channels). Reuses the landing grid and cards (control.css),
+   the shared product layout (product.css), and the designer figure kit (figures.css);
+   this file adds only what the Channels page draws on top of them. */
+
+/* ── hero: 3-tab channel preview ────────────────────────────── */
+.pc .pc-hero {
+  width: min(1040px, 100%);
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--lp-text);
+}
+.pc .pc-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pc .pc-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-family: inherit;
+  text-align: left;
+  color: var(--lp-text);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+}
+.pc .pc-tab:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+.pc .pc-tab[aria-selected="true"] {
+  background: var(--lp-surface);
+  box-shadow:
+    inset 0 0 0 1.5px var(--lp-text),
+    0 2px 6px rgba(63, 70, 75, 0.08);
+}
+.pc .pc-tab:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+.pc .pc-tab-n {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 600 13px / 1 var(--font-sans);
+  color: var(--lp-text-2);
+}
+.pc .pc-tab[aria-selected="true"] .pc-tab-n {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pc .pc-tab-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pc .pc-tab-t b {
+  font-size: 14.5px;
+  line-height: 19px;
+  font-weight: 500;
+}
+.pc .pc-tab-t span {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--lp-mut);
+}
+
+.pc .pc-canvas {
+  display: grid;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pc .pc-pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  visibility: hidden;
+}
+.pc .pc-pane.on {
+  visibility: visible;
+}
+
+/* ── shared Channels figure helpers ─────────────────────────── */
+.pc .pc-white,
+.pc .pc-white .nc {
+  background: var(--lp-surface);
+}
+.pc .pc-talk {
+  display: flex;
+  flex-direction: column;
+}
+.pc .pc-act2 {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pc .pc-need {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pc .pc-need b {
+  font-size: 14px;
+  line-height: 19px;
+}
+.pc .pc-doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-ink);
+  text-decoration: underline 1.5px var(--yellow-400);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.pc .pc-doc-link svg {
+  color: var(--fg-sub);
+  flex: none;
+}
+.pc .pc-doc-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.pc .pc-api-code {
+  margin-bottom: 12px;
+}
+.pc .pc-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── S2: 8 channel pills with icons + shared-cell panels ────── */
+.pc .pc-pills-wrap {
+  overflow-x: auto;
+}
+.pc .pc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pc .pc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cf-off-bg);
+  color: var(--cf-off-text);
+  box-shadow: var(--cf-off-ring);
+  font: var(--text-label);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s,
+    color 0.12s;
+}
+.pc .pc-pill:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+  color: var(--lp-text);
+}
+.pc .pc-pill[aria-selected="true"] {
+  background: var(--yellow-400);
+  color: var(--ink-900);
+  box-shadow: var(--shadow-btn-primary);
+}
+.pc .pc-pill:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+.pc .pc-pill svg,
+.pc .pc-pill .pp-mask {
+  flex: none;
+  display: block;
+}
+.pc .pc-ch-panel {
+  visibility: hidden;
+}
+.pc .pc-ch-panel.on {
+  visibility: visible;
+}
+.pc .pc-kicker {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: color-mix(in srgb, var(--lp-text) 50%, transparent);
+}
+.pc .pc-panel-more {
+  margin-top: 22px;
+}
+
+/* ── S4: dark band (.ctlx) ──────────────────────────────────── */
+.pc .pc-stack {
+  flex-direction: column;
+  gap: 14px;
+}
+.pc .pc-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+}
+.pc .pc-tiles > .fg-card {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--fg-ink);
+}
+.pc .pc-q {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.pc .pc-when {
+  flex-direction: column;
+  padding: 28px 16px;
+}
+.pc .pc-when-b {
+  width: 316px;
+  max-width: calc(100% - 24px);
+  margin: 0 0 -46px -28px;
+  padding-bottom: 58px;
+}
+.pc .pc-when-m {
+  width: 328px;
+  max-width: calc(100% - 16px);
+  margin-left: 24px;
+  padding: 6px;
+}
+
+/* ── S5: side-by-side contrast inside tray ──────────────────── */
+.pc .pc-contrast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 10px;
+}
+.pc .pc-contrast > .fg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 172px;
+}
+.pc .pc-logos-row {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  gap: 8px;
+}
+.pc .pc-logo-chip {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--fg-tray);
+  box-shadow: var(--fg-ring);
+  color: var(--fg-ink);
+}
+.pc .fg-card.quiet .pc-logo-chip {
+  background: var(--lp-surface);
+}
+.pc .pc-contrast-foot {
+  margin-top: auto;
+  font-size: 13px;
+  color: var(--fg-sub);
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  .pc .pc-tabs {
+    grid-template-columns: 1fr;
+  }
+  .pc .pc-canvas {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .pc .pc-pane {
+    grid-template-columns: minmax(0, 1fr);
+    display: none;
+  }
+  .pc .pc-pane.on {
+    display: grid;
+  }
+  .pc .pc-pills {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+  .pc .pc-ch-panel {
+    display: none;
+  }
+  .pc .pc-ch-panel.on {
+    display: grid;
+  }
+  .pc .pc-tiles {
+    gap: 6px;
+  }
+  .pc .pc-tiles > .fg-card {
+    width: 38px;
+    height: 38px;
+  }
+  .pc .pc-when-b {
+    margin: 0 0 -36px 0;
+    width: calc(100% - 16px);
+  }
+  .pc .pc-when-m {
+    margin-left: 0;
+    width: calc(100% - 16px);
+  }
+  .pc .pc-contrast {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* stacked, the two cards no longer need one height: no empty space in the short one */
+  .pc .pc-contrast > .fg-card {
+    min-height: 0;
+  }
+}
