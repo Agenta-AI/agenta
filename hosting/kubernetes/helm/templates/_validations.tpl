@@ -640,3 +640,63 @@ characters, with only letters, digits, "=" and "-". To generate one:
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/* ================================================================
+   agenta.sandboxRequired makes an install strict: the chart renders
+   AGENTA_UNSANDBOXED_CODE_ALLOWED=false into every container that
+   reads it, and refuses agenta.unsandboxedCodeAllowed: true next to
+   it. The chart owns the variable in both modes: an env or extraEnv
+   entry of the same name on a component would give that container a
+   value the other containers do not see, so refuse it.
+   ================================================================ */}}
+{{- define "agenta.validateUnsandboxedCode" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $agenta := default dict $values.agenta -}}
+{{- $name := "AGENTA_UNSANDBOXED_CODE_ALLOWED" -}}
+{{- range $key := list "sandboxRequired" "unsandboxedCodeAllowed" -}}
+{{- $value := get $agenta $key -}}
+{{- if and (hasKey $agenta $key) (not (kindIs "invalid" $value)) (not (kindIs "bool" $value)) -}}
+{{- fail (printf `
+
+CONFIGURATION ERROR: agenta.%s must be true or false (a boolean), not %s.
+` $key (toJson $value)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and (include "agenta.sandboxRequired" .) (eq (toString $agenta.unsandboxedCodeAllowed) "true") -}}
+{{- fail `
+
+CONFIGURATION ERROR: agenta.unsandboxedCodeAllowed is true with agenta.sandboxRequired: true.
+
+agenta.sandboxRequired makes user code (code evaluators and agent commands) run only in a
+sandbox. Remove agenta.unsandboxedCodeAllowed and run that code in Daytona:
+
+  agenta.services.code.sandboxRunner: daytona
+  agentRunner.providers.enabled: [daytona]
+  agentRunner.providers.default: daytona
+` -}}
+{{- end -}}
+{{- range $component, $config := $values -}}
+{{- if kindIs "map" $config -}}
+{{- $source := "" -}}
+{{- if and (kindIs "map" $config.env) (hasKey $config.env $name) -}}
+{{- $source = printf "%s.env" $component -}}
+{{- end -}}
+{{- if kindIs "slice" $config.extraEnv -}}
+{{- range $entry := $config.extraEnv -}}
+{{- if and (kindIs "map" $entry) (eq (toString $entry.name) $name) -}}
+{{- $source = printf "%s.extraEnv" $component -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $source -}}
+{{- fail (printf `
+
+CONFIGURATION ERROR: %s sets %s, which the chart owns. Remove it from %s.
+
+Every container must see the same value. Set it once, with
+agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
+` $source $name $source) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}

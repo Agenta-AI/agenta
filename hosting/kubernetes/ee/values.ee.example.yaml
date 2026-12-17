@@ -23,6 +23,18 @@ agenta:
   runnerToken: "replace-me"
   insecureEgressAllowed: false
 
+  # --- User code outside a sandbox ---
+  # This example runs agent commands with the runner's local provider and code
+  # evaluators with the local code runner, inside the runner and services pods.
+  # That code can read those pods' environment and reach the cluster network.
+  # This suits an install where everyone who can create agents or evaluators is
+  # trusted. Otherwise uncomment the line below and run that code in Daytona
+  # (agentRunner.providers.enabled: [daytona],
+  # agentRunner.providers.default: daytona and
+  # agenta.services.code.sandboxRunner: daytona). With false, both pods refuse
+  # to start with a local setting.
+  # unsandboxedCodeAllowed: false
+
 # ================================================================== #
 # Global (Bitnami subchart conventions, image pull secrets)
 # Every default image is public, so no pull secret is needed. To pull a private

@@ -104,6 +104,7 @@ import {
   SUBSCRIPTION_LOGIN_PROVIDER,
 } from "./subscription-login-attempts.ts";
 import {
+  assertProvidersSandboxed,
   assertRunnerToken,
   loadRunnerConfig,
   replaceRunnerConfig,
@@ -2235,6 +2236,14 @@ if (isEntrypoint(import.meta.url)) {
   // (provider defaults) must not depend on an auth secret. So it is asserted here, at the one
   // boundary that exposes the HTTP surface, and nowhere else.
   assertRunnerToken(runnerConfig.server.token);
+  try {
+    assertProvidersSandboxed(runnerConfig.providers);
+  } catch (error) {
+    process.stderr.write(
+      `[sandbox-agent] refusing to start: event=unsandboxed_provider_refused providers=${JSON.stringify(runnerConfig.providers.enabled.join(","))} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED\n`,
+    );
+    throw error;
+  }
   if (runnerConfig.providers.enabled.includes(INPROCESS)) {
     const { assertInProcessEnvironment } = await import("./engines/inprocess/index.ts");
     runnerConfig = replaceRunnerConfig(

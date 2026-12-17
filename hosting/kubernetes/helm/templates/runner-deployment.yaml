@@ -125,6 +125,13 @@ spec:
             - name: AGENTA_INSECURE_EGRESS_ALLOWED
               value: {{ $runnerInsecureEgress | quote }}
             {{- end }}
+            {{- /* With "false" the runner refuses to start with the local provider.
+                   agenta.validateUnsandboxedCode refuses an override in env or extraEnv. */}}
+            {{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+            {{- if $unsandboxedCode }}
+            - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+              value: {{ $unsandboxedCode | quote }}
+            {{- end }}
             {{- /* The replica and strategy checks read agentRunner.providers to keep the local
                    provider on one pod, so agenta.validateRunnerChartOwnedEnv refuses an
                    agentRunner.env or extraEnv override of these two. */}}
