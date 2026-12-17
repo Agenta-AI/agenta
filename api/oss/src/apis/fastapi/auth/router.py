@@ -20,6 +20,9 @@ auth_router = APIRouter()
 auth_service = AuthService()
 log = get_module_logger(__name__)
 
+# The answer to an unexpected failure. The detail goes to the log.
+_FAILURE_MESSAGE = "Something went wrong. Please try again."
+
 
 class SessionIdentitiesUpdate(BaseModel):
     session_identities: list[str]
@@ -43,9 +46,9 @@ async def discover(request: DiscoverRequest):
     """
     try:
         return await auth_service.discover(request.email)
-    except Exception as e:
-        log.error("[DISCOVERY]", exc_info=True)
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.error("[AUTH] discover failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=_FAILURE_MESSAGE)
 
 
 @auth_router.get("/access", operation_id="check_organization_access")
@@ -202,8 +205,9 @@ async def sso_callback_redirect(
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        log.error("[AUTH] sso callback failed", exc_info=True)
+        raise HTTPException(status_code=500, detail=_FAILURE_MESSAGE)
 
 
 # Note: Final SSO callback is handled by SuperTokens at /auth/callback/{thirdPartyId}
