@@ -142,6 +142,12 @@ def _route_template(scope: Mapping[str, Any]) -> Optional[str]:
     route = scope.get("route")
     if route is None:
         return None
+    # A route of an included router holds its path without the router's prefix. FastAPI
+    # keeps the full template in its own scope entry.
+    context = (scope.get("fastapi") or {}).get("effective_route_context")
+    full_path = getattr(context, "path_format", None) or getattr(context, "path", None)
+    if isinstance(full_path, str) and full_path:
+        return full_path
     return getattr(route, "path_format", None) or getattr(route, "path", None)
 
 

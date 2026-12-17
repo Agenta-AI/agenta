@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from oss.src.core.access.dtos import (
@@ -588,3 +588,23 @@ def test_a_run_id_with_a_line_or_field_character_stays_one_field(char):
     assert char not in credential_id[1:-1]
     assert len(text.strip().splitlines()) == 1
     assert re.findall(r"(?:^| )user_id=", text) == []
+
+
+@pytest.mark.asyncio
+async def test_route_of_an_included_router_keeps_the_router_prefix(lines):
+    router = APIRouter()
+
+    @router.get("/items/{item_id}")
+    async def item(item_id: str):
+        return {}
+
+    app = FastAPI()
+    app.include_router(router, prefix="/admin/things")
+    app.add_middleware(AccessLogMiddleware)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        await c.get("/admin/things/items/1")
+
+    [line] = lines
+    assert line["route"] == "/admin/things/items/{item_id}"
+    assert line["path"] is None
