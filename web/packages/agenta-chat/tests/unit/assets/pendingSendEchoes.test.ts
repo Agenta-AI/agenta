@@ -171,6 +171,15 @@ describe("pendingSendEchoMessages", () => {
         expect(rows[0].metadata).toEqual({pendingSend: true})
     })
 
+    it("keeps the text the model reads, and shows the words that were typed", () => {
+        // A builder message carries its context line: the divider reads it while the message
+        // is on its way, so the group does not change when the saved copy lands.
+        const sent = {...echo("m1", "now run it", 3), executionText: "[context]\n\nnow run it"}
+        const [row] = pendingSendEchoMessages([sent])
+        expect(row.parts).toEqual([{type: "text", text: "[context]\n\nnow run it"}])
+        expect(row.metadata).toEqual({pendingSend: true, display_content: "now run it"})
+    })
+
     it("carries the acknowledged turn id, which is what orders it against a preview", () => {
         const rows = pendingSendEchoMessages([echo("m1", "hi", 3, {executionId: "turn-1"})])
         expect(rows[0].metadata).toEqual({pendingSend: true, pendingSendExecutionId: "turn-1"})

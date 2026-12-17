@@ -812,7 +812,8 @@
         "title": "566371cf9415",
         "remove": "f22eff75e1c0",
         "add": "cfa204fbb099",
-        "configuration": "b332c3492d5e"
+        "configuration": "b332c3492d5e",
+        "about": "b358fb03a888"
     },
     "builder.page": {
         "builder": "090940e73258",

@@ -83,10 +83,11 @@ export const EntityMentionChip = ({
             </HoverCardTrigger>
             <HoverCardContent
                 align="start"
+                sideOffset={4}
                 collisionPadding={12}
                 // The chat's own column, which in the Builder pane is narrower than the window.
                 collisionBoundary={chip?.closest(".overflow-y-auto")}
-                className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0 font-normal no-underline"
+                className="w-72 max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0 font-normal no-underline"
             >
                 <EntityMentionDetailsFor
                     entity={entity}

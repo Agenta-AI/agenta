@@ -187,12 +187,16 @@ export const pendingSendEchoMessages = (pending: readonly PendingSendEcho[]): UI
             ({
                 id: `pending-send-${item.id}`,
                 role: "user",
+                // The same shape as the saved copy: the model's text, and the typed words to show.
                 parts: [
-                    ...(item.text ? [{type: "text" as const, text: item.text}] : []),
+                    ...((item.executionText ?? item.text)
+                        ? [{type: "text" as const, text: item.executionText ?? item.text}]
+                        : []),
                     ...(item.fileParts ?? []),
                 ],
                 metadata: {
                     pendingSend: true,
+                    ...(item.executionText !== undefined ? {display_content: item.text} : {}),
                     ...(item.executionId ? {pendingSendExecutionId: item.executionId} : {}),
                 },
             }) as unknown as UIMessage,

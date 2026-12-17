@@ -12,7 +12,10 @@ import {ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
 
 type FailedDetails = Extract<EntityMentionDetails, {state: "error"}>
 
-/** An entity chip's hover card: the Mark and name, the description, and an Open footer. */
+/**
+ * The card of a name in the answer: a 24px Mark and the name, two lines of description in a box
+ * that keeps its height, then one muted row that opens it. A failed read is one 48px row.
+ */
 export const EntityMentionCard = ({
     kind,
     mark,
@@ -21,7 +24,7 @@ export const EntityMentionCard = ({
     onOpen,
 }: {
     kind: EntityKind
-    /** A 32px Mark. */
+    /** A 24px Mark. */
     mark: ReactNode
     /** The words the agent linked, shown when the name does not read. */
     fallbackName: string
@@ -39,7 +42,7 @@ export const EntityMentionCard = ({
         return (
             <CardRow
                 role="alert"
-                className="min-h-12 border-0 bg-transparent"
+                className="min-h-12 gap-2 border-0 bg-transparent pr-2 pl-3"
                 mark={mark}
                 title={fallbackName}
                 detail={t("chat.mobileTurn.entityDetailsFailed")}
@@ -59,7 +62,7 @@ export const EntityMentionCard = ({
     const name = ready?.name || fallbackName
     return (
         <div className="flex min-w-0 flex-col" aria-busy={details.state === "loading"}>
-            <span className="flex min-w-0 items-center gap-3 px-3 pt-3 pb-2">
+            <span className="flex min-w-0 items-center gap-2 px-3 pt-3">
                 {mark}
                 {details.state === "loading" ? (
                     <SkeletonBlock className="h-4 w-32" />
@@ -69,22 +72,26 @@ export const EntityMentionCard = ({
                     </span>
                 )}
             </span>
+            {/* 60px in every state, so the row under it never moves. */}
             {details.state === "loading" ? (
-                <span className="flex flex-col gap-1.5 px-3 pt-1 pb-3" aria-hidden>
+                <span className="flex flex-col gap-2 px-3 pt-3 pb-4" aria-hidden>
                     <SkeletonBlock className="h-3 w-full" />
                     <SkeletonBlock className="h-3 w-2/3" />
                 </span>
             ) : (
-                <span className="mx-3 mb-3 line-clamp-2 text-label leading-5 text-muted-foreground">
-                    {ready?.description || t("chat.mobileTurn.entityNoDescription")}
+                <span className="px-3 pt-2 pb-3 text-label leading-5 text-muted-foreground">
+                    <span className="line-clamp-2 block h-10">
+                        {ready?.description || t("chat.mobileTurn.entityNoDescription")}
+                    </span>
                 </span>
             )}
-            <span className="flex justify-end border-t border-border-muted px-2 py-1">
+            {/* The whole muted row opens it; a hover changes only the words' color. */}
+            <span className="flex h-10 bg-muted">
                 <Button
                     variant="ghost"
-                    size="compact"
                     onClick={onOpen}
                     disabled={details.state === "loading"}
+                    className="h-auto w-full justify-end gap-1.5 rounded-none pr-3.5 pl-3 text-label text-muted-foreground hover:bg-transparent hover:text-foreground focus-visible:ring-inset disabled:text-muted-foreground/50 disabled:opacity-100"
                 >
                     {t(ENTITY_OPEN_KEYS[kind])}
                     <CaretRight size={12} aria-hidden />

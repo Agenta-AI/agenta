@@ -122,8 +122,8 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
         <LayoutContext.Provider value={layouts}>
             <div className="my-3 min-w-0 overflow-hidden rounded-lg border border-border-muted bg-background">
                 <TableScroller>{table}</TableScroller>
-                {/* A quiet footer: the header row stays the table's own. */}
-                <div className="flex items-center justify-between gap-2 border-0 border-t border-solid border-border-muted py-0.5 pl-3.5 pr-1.5">
+                {/* A filled footer, with no line over it. */}
+                <div className="flex items-center justify-between gap-2 border-0 bg-muted py-0.5 pl-3.5 pr-1.5">
                     <span className="min-w-0 truncate text-meta text-muted-foreground">
                         {summary}
                     </span>

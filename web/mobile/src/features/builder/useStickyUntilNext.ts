@@ -12,10 +12,11 @@ const scrollParentOf = (node: HTMLElement): HTMLElement | null => {
 /**
  * Whether a divider may stick to the top: only while the next divider of the same kind is still
  * below the view. While the next one is on screen nothing of this group sticks, and once it has
- * scrolled past above, its own group is over. Scrolling back up lets it stick again.
+ * scrolled past above, its own group is over. Scrolling back up lets it stick again. `stuck` says
+ * it sits at the top now, with messages scrolled under it.
  */
 export const useStickyUntilNext = (ref: RefObject<HTMLElement | null>, selector: string) => {
-    const [sticky, setSticky] = useState(true)
+    const [state, setState] = useState({sticky: true, stuck: false})
     useEffect(() => {
         const node = ref.current
         const scroller = node ? scrollParentOf(node) : null
@@ -25,13 +26,15 @@ export const useStickyUntilNext = (ref: RefObject<HTMLElement | null>, selector:
             frame = 0
             const all = Array.from(scroller.querySelectorAll<HTMLElement>(selector))
             const next = all[all.indexOf(node) + 1]
-            if (!next) {
-                setSticky(true)
-                return
-            }
+            const view = scroller.getBoundingClientRect()
             // Only while the next group is still below the view: once its divider is on screen,
             // or scrolled past above, this group no longer owns the top.
-            setSticky(next.getBoundingClientRect().top >= scroller.getBoundingClientRect().bottom)
+            const sticky = !next || next.getBoundingClientRect().top >= view.bottom
+            const stuck =
+                sticky && scroller.scrollTop > 0 && node.getBoundingClientRect().top <= view.top + 1
+            setState((now) =>
+                now.sticky === sticky && now.stuck === stuck ? now : {sticky, stuck},
+            )
         }
         const schedule = () => {
             if (!frame) frame = requestAnimationFrame(read)
@@ -48,5 +51,5 @@ export const useStickyUntilNext = (ref: RefObject<HTMLElement | null>, selector:
             cancelAnimationFrame(frame)
         }
     }, [ref, selector])
-    return sticky
+    return state
 }

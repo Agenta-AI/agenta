@@ -135,7 +135,7 @@ const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActio
                     label={title}
                 >
                     <Receipt
-                        mark={mark}
+                        mark={<AgentMark workflowId={workflowId} size={24} />}
                         title={title}
                         detail={detail}
                         end={
@@ -155,9 +155,9 @@ const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActio
     )
 }
 
-/** The chip's card: the one row, without a border of its own. */
+/** The chip's card: the one row with a 24px mark, as on every hover card, and no border. */
 const Receipt = (row: {mark: ReactNode; title: string; detail?: string; end?: ReactNode}) => (
-    <CardRow {...row} className="border-0 bg-transparent" />
+    <CardRow {...row} className="gap-2 border-0 bg-transparent pr-2 pl-3" />
 )
 
 interface WrittenThing {
@@ -217,7 +217,15 @@ const WrittenCall = ({call}: {call: ChangeCall}) => {
             detail={detail}
             chip={(words) => (
                 <ResultPill icon={<Glyph size={14} aria-hidden />} text={words} label={title}>
-                    <Receipt mark={mark} title={name || title} detail={detail} />
+                    <Receipt
+                        mark={
+                            <IconTile size={24}>
+                                <Glyph />
+                            </IconTile>
+                        }
+                        title={name || title}
+                        detail={detail}
+                    />
                 </ResultPill>
             )}
         />

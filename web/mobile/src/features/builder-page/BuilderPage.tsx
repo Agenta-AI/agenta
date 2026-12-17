@@ -247,7 +247,6 @@ export const BuilderPage = ({
                 onFirstSend={onFirstSend}
                 onMessagesChanged={onMessagesChanged}
                 dialogContainer={dialogHost}
-                chatName={title}
                 // A project with no agents has no agent for the quick actions to work on.
                 newAgent={newAgent || agents.data?.length === 0}
             />
