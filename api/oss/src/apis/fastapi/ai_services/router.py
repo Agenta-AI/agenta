@@ -63,7 +63,10 @@ class AIServicesRouter:
             project_id=request.state.project_id,
             permission=Permission.EDIT_WORKFLOWS,
         ):
-            raise FORBIDDEN_EXCEPTION
+            raise HTTPException(
+                status_code=FORBIDDEN_EXCEPTION.status_code,
+                detail=FORBIDDEN_EXCEPTION.detail,
+            )
 
         if not self.service.enabled:
             raise HTTPException(status_code=503, detail="AI services are disabled")

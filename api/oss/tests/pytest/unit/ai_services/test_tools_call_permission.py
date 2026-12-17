@@ -5,14 +5,17 @@ each role is decided by its default permissions. The real `AIServicesService` ru
 the route with a recording upstream client, so a test sees whether the upstream was called.
 """
 
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
 import oss.src.core.access.service as access_module
+from oss.src.apis.fastapi.ai_services.models import ToolCallRequestModel
 from oss.src.apis.fastapi.ai_services.router import AIServicesRouter
+from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 from oss.src.core.access.context import reset_request_access, set_request_access
 from oss.src.core.access.service import AccessService, register_access_service
 from oss.src.core.ai_services.dtos import TOOL_REFINE_PROMPT, InvokeResponse
@@ -141,6 +144,31 @@ async def test_role_that_edits_workflows_may_call_a_tool(world, role):
 @pytest.mark.parametrize("role", ["annotator", "viewer"])
 async def test_role_that_cannot_edit_workflows_gets_403(world, role):
     assert await _call(world, role) == (403, 0)
+
+
+async def test_each_denial_raises_a_fresh_exception(monkeypatch):
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.ai_services.router.check_action_access",
+        AsyncMock(return_value=False),
+    )
+    router = AIServicesRouter(
+        ai_services_service=AIServicesService(
+            config=_ENABLED, client=_RecordingClient()
+        )
+    )
+    tool_call = ToolCallRequestModel(name=TOOL_REFINE_PROMPT, arguments={})
+
+    async def deny():
+        request = Request({"type": "http"})
+        request.state.user_id = str(uuid4())
+        request.state.project_id = str(uuid4())
+        with pytest.raises(HTTPException) as exc:
+            await router.call_tool(request, tool_call=tool_call)
+        assert exc.value.status_code == 403
+        assert exc.value.detail == FORBIDDEN_EXCEPTION.detail
+        return exc.value
+
+    assert await deny() is not await deny()
 
 
 async def test_user_who_is_not_a_member_gets_403(world):
