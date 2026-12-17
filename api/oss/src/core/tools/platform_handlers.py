@@ -106,6 +106,11 @@ from oss.src.core.apps.handlers import (
     handle_create_app,
     handle_list_starters,
 )
+from oss.src.core.agent_templates.handlers import (
+    EXPORT_AGENT_PACKAGE_CALL_REF,
+    EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+    handle_export_agent_package,
+)
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.tools.dtos import (
     TestRunExpectations,
@@ -4695,6 +4700,9 @@ class PlatformToolHandlerRegistration:
     # The session writes that wait take the router's check for a caller that closed the
     # request as `is_disconnected`, so a wait stops and consumes nothing.
     needs_disconnect_check: bool = False
+    # `export_agent_package` takes the router's `AgentTemplateExporter` as
+    # `agent_template_exporter`.
+    needs_agent_template_exporter: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -4889,6 +4897,19 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_mounts=True,
         elevated_permission=Permission.VIEW_MOUNTS,
     ),
+    # Reads an agent with the read checks of the export routes and writes a new folder
+    # in the calling session's drive. No elevation here: the handler checks
+    # `EDIT_SESSIONS` and `EDIT_MOUNTS` itself, before any mount row is written, so a
+    # refusal reaches the model as `access_denied` with a next step, not a bare 403.
+    EXPORT_AGENT_PACKAGE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=EXPORT_AGENT_PACKAGE_CALL_REF,
+        timeout_ms=EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
+        handler=handle_export_agent_package,
+        needs_mounts=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+        needs_agent_template_exporter=True,
+    ),
     # Session reads. They demand what the session list and read routes demand,
     # VIEW_SESSIONS, and each target session is checked again for its own right.
     LIST_SESSIONS_CALL_REF: PlatformToolHandlerRegistration(
@@ -5031,6 +5052,7 @@ async def dispatch_platform_tool_handler(
     gate_reader: Optional[GateReader] = None,
     session_writes: Optional[SessionWriteServices] = None,
     is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
+    agent_template_exporter: Any = None,
 ) -> PlatformHandlerResult:
     registration = PLATFORM_TOOL_HANDLERS.get(call_ref)
     if registration is None:
@@ -5068,6 +5090,8 @@ async def dispatch_platform_tool_handler(
         extra["session_writes"] = session_writes
     if registration.needs_disconnect_check:
         extra["is_disconnected"] = is_disconnected
+    if registration.needs_agent_template_exporter:
+        extra["agent_template_exporter"] = agent_template_exporter
     return await registration.handler(
         arguments=arguments,
         headers=headers,
