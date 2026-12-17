@@ -747,17 +747,6 @@ async def test_email_code_sign_in_of_existing_user_does_not_count(redis, known_u
     assert redis.counts == {}
 
 
-async def test_first_sign_in_with_an_admin_made_login_does_not_count(
-    redis, known_users
-):
-    # An admin made the login, and the admin path counted it then.
-    for n in range(LIMIT + 2):
-        result = await _consume(_consume_impl(_email(n), False), n)
-        assert isinstance(result, ConsumeCodeOkResult)
-
-    assert redis.counts == {}
-
-
 async def test_email_code_admin_managed_sign_up_does_not_count(redis, known_users):
     impl = _consume_impl(_email(0))
     for n in range(LIMIT + 2):

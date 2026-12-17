@@ -1819,9 +1819,6 @@ def override_passwordless_functions(
         if (
             env.agenta.auth_total_limit.enabled
             and not user_context.get("admin_managed")
-            # A login that existed before this code (an admin made it) was counted
-            # when it was made.
-            and result.created_new_recipe_user
             and await get_user_with_email(email=auth_info.email) is None
         ):
             try:
@@ -1831,7 +1828,8 @@ def override_passwordless_functions(
                     request=_request_from_user_context(user_context),
                 )
             except (TooManyRequestsException, ServiceUnavailableException):
-                await _remove_refused_login(result.recipe_user_id, user_id_str)
+                if result.created_new_recipe_user:
+                    await _remove_refused_login(result.recipe_user_id, user_id_str)
                 raise
 
         # When invoked by an admin-managed path (e.g. /admin/simple/accounts/),
