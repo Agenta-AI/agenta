@@ -1,4 +1,5 @@
-"""The sign-in routes answer an unexpected failure with a fixed text."""
+"""The sign-in routes answer an unexpected failure with a fixed text, and the SSO
+callback gives one answer for every pair of slugs that cannot sign in."""
 
 from types import SimpleNamespace
 from uuid import uuid4
@@ -72,6 +73,81 @@ def _provider(**flags):
 
 
 _CALLBACK = "/api/auth/sso/callback/acme/okta?code=c1&state=s1"
+
+
+def _refusal_cases():
+    return {
+        "organization_unknown": (None, None),
+        "provider_unknown": (_organization(), None),
+        "provider_inactive": (_organization(), _provider(is_active=False)),
+        "provider_without_flags": (_organization(), _provider()),
+    }
+
+
+def test_sso_callback_gives_one_answer_for_every_pair_that_cannot_sign_in(client, sso):
+    answers = {}
+    for name, (organization, provider) in _refusal_cases().items():
+        sso.organization = organization
+        _Providers.provider = provider
+        response = client.get(_CALLBACK)
+        answers[name] = (
+            response.status_code,
+            response.content,
+            response.headers.get("content-type"),
+            tuple(sorted(response.headers.keys())),
+        )
+
+    assert set(answers.values()) == {answers["organization_unknown"]}
+    status_code, content, _, _ = answers["organization_unknown"]
+    assert status_code == 404
+    assert content == b'{"detail":"This sign-in link is not valid."}'
+    assert b"acme" not in content and b"okta" not in content
+
+
+def test_sso_callback_looks_up_the_provider_for_an_unknown_organization(client, sso):
+    client.get(_CALLBACK)
+
+    assert _Providers.lookups == [("okta", "00000000-0000-0000-0000-000000000000")]
+
+
+def test_sso_callback_looks_up_the_provider_in_the_organization_of_the_slug(
+    client, sso
+):
+    sso.organization = _organization()
+    _Providers.provider = _provider(is_active=True)
+
+    client.get(_CALLBACK)
+
+    assert _Providers.lookups == [("okta", str(sso.organization.id))]
+
+
+def test_sso_callback_log_fields_are_encoded_and_capped(client, sso, events):
+    long_slug = "a" * 500
+
+    client.get(f"/api/auth/sso/callback/{long_slug}/okta%1B%0A%20reason=none")
+
+    [(_, _, fields)] = events
+    assert fields["organization_slug"] == "a" * 128
+    assert fields["provider_slug"] == "okta%1B%0A%20reason%3Dnone"
+
+
+def test_sso_callback_logs_why_it_refused(client, sso, events):
+    reasons = []
+    for organization, provider in _refusal_cases().values():
+        sso.organization = organization
+        _Providers.provider = provider
+        events.clear()
+        client.get(_CALLBACK)
+        [(level, event, fields)] = events
+        assert (level, event) == ("info", "[AUTH] sso callback refused")
+        reasons.append(fields["reason"])
+
+    assert reasons == [
+        "organization_unknown",
+        "provider_unknown",
+        "provider_inactive",
+        "provider_inactive",
+    ]
 
 
 def test_sso_callback_redirects_an_active_provider(client, sso):

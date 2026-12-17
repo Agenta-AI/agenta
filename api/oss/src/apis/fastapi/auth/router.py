@@ -1,3 +1,4 @@
+from urllib.parse import quote
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -22,6 +23,20 @@ log = get_module_logger(__name__)
 
 # The answer to an unexpected failure. The detail goes to the log.
 _FAILURE_MESSAGE = "Something went wrong. Please try again."
+
+# The one answer of the SSO callback for an unknown organization, an unknown provider
+# and a provider that is off.
+_SSO_LINK_NOT_VALID_MESSAGE = "This sign-in link is not valid."
+
+# The id of no organization. An unknown organization slug runs the provider lookup with
+# it, so every refusal of the SSO callback does the same two lookups.
+_NO_ORGANIZATION_ID = str(UUID(int=0))
+
+
+def _loggable(text: str) -> str:
+    """Caller text for a log field: percent-encoded, so it has no space, no `=` and no
+    control character, and capped in length."""
+    return quote(text, safe="-._~")[:128]
 
 
 class SessionIdentitiesUpdate(BaseModel):
@@ -151,7 +166,7 @@ async def sso_callback_redirect(
 
     This endpoint:
     1. Accepts clean URL path: /auth/sso/callback/{organization_slug}/{provider_slug}
-    2. Validates the organization and provider exist
+    2. Checks that the organization has this provider and that it is active
     3. Builds SuperTokens thirdPartyId: sso:{organization_slug}:{provider_slug}
     4. Redirects to SuperTokens callback: /auth/callback/{thirdPartyId}
 
@@ -162,31 +177,31 @@ async def sso_callback_redirect(
     4. Redirect to frontend with session cookie
     """
     try:
-        # Validate organization exists
         organization = await db_manager.get_organization_by_slug(organization_slug)
-        if not organization:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Organization '{organization_slug}' not found",
-            )
-
-        # Validate provider exists and is active
-        providers_dao = OrganizationProvidersDAO()
-        provider = await providers_dao.get_by_slug(
-            slug=provider_slug, organization_id=str(organization.id)
+        provider = await OrganizationProvidersDAO().get_by_slug(
+            slug=provider_slug,
+            organization_id=(
+                str(organization.id) if organization else _NO_ORGANIZATION_ID
+            ),
         )
 
-        if not provider:
-            raise HTTPException(
-                status_code=404,
-                detail=f"SSO provider '{provider_slug}' not found for organization '{organization_slug}'",
-            )
+        if not organization:
+            refusal = "organization_unknown"
+        elif not provider:
+            refusal = "provider_unknown"
+        elif not (provider.flags and provider.flags.get("is_active")):
+            refusal = "provider_inactive"
+        else:
+            refusal = None
 
-        if not (provider.flags and provider.flags.get("is_active")):
-            raise HTTPException(
-                status_code=400,
-                detail=f"SSO provider '{provider_slug}' is not active",
+        if refusal:
+            log.info(
+                "[AUTH] sso callback refused",
+                reason=refusal,
+                organization_slug=_loggable(organization_slug),
+                provider_slug=_loggable(provider_slug),
             )
+            raise HTTPException(status_code=404, detail=_SSO_LINK_NOT_VALID_MESSAGE)
 
         # Build thirdPartyId and redirect to SuperTokens callback
         third_party_id = f"sso:{organization.slug}:{provider.slug}"
