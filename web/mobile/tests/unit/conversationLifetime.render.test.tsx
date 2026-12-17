@@ -12,6 +12,7 @@
 import {act, type RefObject, useMemo} from "react"
 
 import {useComposerDraft} from "@agenta/chat/hooks"
+import {useTranscriptAutoScroll} from "@agenta/chat/transcript"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -28,8 +29,6 @@ vi.mock("@agenta/entities/session", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     isSessionFresh: () => false,
 }))
-
-import {useTranscriptAutoScroll} from "@agenta/chat/transcript"
 
 import {useTranscriptWindow} from "../../../packages/agenta-chat/src/transcript/scroll/useTranscriptWindow"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
