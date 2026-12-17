@@ -54,8 +54,8 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const features = useTranscriptFeatures()
     const host = useTranscriptHost()
     const {sessionId, onClientToolOutput, onRewind, onViewTrace} = host
-    const {RunFailure, AgentChanges, AfterAnswer, Files = AttachmentChips} = host.parts
-    const {activity, signal, open, failure, silent} = useTurnState({
+    const {RunFailure, AgentChanges, Files = AttachmentChips} = host.parts
+    const {activity, signal, open, failure, silent, stopped} = useTurnState({
         turn,
         run,
         sessionId,
@@ -202,7 +202,6 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                         </>
                     ) : null}
                     {features.childSessions ? <ChildSessionList parts={parts} /> : null}
-                    {AfterAnswer && !open ? <AfterAnswer parts={parts} /> : null}
                     {failed ? <RunFailure failure={failed} /> : null}
                     {silent ? (
                         <p className="m-0 text-body text-muted-foreground">
@@ -221,7 +220,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     timePending: sessionTurn.pending,
                     figures: sessionTurn.figures,
                     copyText: answer.trim() || failedView?.paragraphs.join("\n\n"),
-                    onRetry: failedView?.onRetry ?? (silent ? onRetry : undefined),
+                    onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
                     // Rewinding the last turn runs the current one again: nothing to go back to.
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
                     onViewTrace: traceId && onViewTrace ? () => onViewTrace(traceId) : undefined,

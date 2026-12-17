@@ -61,5 +61,7 @@
     "pages": "Seiten",
     "couldNotLoadPreview": "Vorschau konnte nicht geladen werden",
     "open": "Öffnen",
-    "tryAgain": "Erneut versuchen"
+    "tryAgain": "Erneut versuchen",
+    "image": "Bild",
+    "imageNotLoaded": "Dieses Bild konnte nicht geladen werden"
 }

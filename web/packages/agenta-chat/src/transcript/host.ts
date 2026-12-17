@@ -24,8 +24,6 @@ export interface TranscriptParts {
     Files?: ComponentType<{files: readonly MessageFile[]; align: "start" | "end"}>
     /** Names another session and links it. */
     SessionLink?: ComponentType<{sessionId: string}>
-    /** After everything the turn came to (the Builder's next steps). */
-    AfterAnswer?: ComponentType<{parts: readonly unknown[]}>
 }
 
 /** What a conversation gives its turns. Keep it stable: every turn reads it. */

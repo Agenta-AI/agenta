@@ -12,7 +12,7 @@ import {
 } from "@agenta/playground-ui/agent-version-history/store"
 import {useSetAtom} from "jotai"
 
-import {useNextStepsActions} from "../builder-page/nextSteps"
+import {useOpenAgent} from "../builder-page/openAgent"
 
 // Sent and saved as the person's message, and read by the model: never translated.
 const TRY_AGAIN_MESSAGE = "Read the agent again and propose the same change on its latest version."
@@ -34,7 +34,7 @@ export const SavedAgentChanges = ({
     const openHistory = useSetAtom(openAgentVersionHistoryAtom)
     const selectVersion = useSetAtom(selectAgentVersionAtom)
     // A builder chat shows the agent in its side pane; the version history lives in that pane.
-    const pane = useNextStepsActions()
+    const openAgent = useOpenAgent()
     const actions = useMemo<AgentChangeActions>(
         () => ({
             onView: (version: ChangeVersionRef) => {
@@ -43,7 +43,7 @@ export const SavedAgentChanges = ({
                     openHistory(version.workflowId)
                 }
                 // Nothing opens when the pane keeps its tab.
-                const shown = pane?.openAgent({id: version.workflowId, name: version.name ?? ""})
+                const shown = openAgent?.({id: version.workflowId, name: version.name ?? ""})
                 if (shown) void shown.then((ok) => ok && open())
                 else open()
             },
@@ -54,9 +54,9 @@ export const SavedAgentChanges = ({
                           onReply(TRY_AGAIN_MESSAGE)
                       }
                     : undefined,
-            onOpenAgent: pane?.openAgent,
+            onOpenAgent: openAgent ?? undefined,
         }),
-        [onReply, latest, finished, retried, openHistory, selectVersion, pane],
+        [onReply, latest, finished, retried, openHistory, selectVersion, openAgent],
     )
     return <AgentChanges parts={parts} actions={actions} finished={finished} />
 }

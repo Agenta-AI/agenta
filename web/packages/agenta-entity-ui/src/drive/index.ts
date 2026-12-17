@@ -67,3 +67,4 @@ export {
     sessionFilesPaneOpenAtomFamily,
     useSessionFilesPane,
 } from "./SessionFilesPane"
+export * from "./WebImage"

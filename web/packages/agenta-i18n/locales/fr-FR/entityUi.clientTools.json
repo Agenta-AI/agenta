@@ -21,7 +21,6 @@
     "youSkippedSecret": "{{name}} ignoré",
     "theService": "le service",
     "couldNotConnect": "Impossible de connecter {{label}}",
-    "couldNotConnectReason": "Impossible de connecter {{label}} : {{reason}}",
     "labelRequestEnded": "La demande pour {{label}} est terminée",
     "waitingToConnect": "En attente de ta connexion à {{label}}",
     "waitingToAddSecret": "En attente de l’ajout de {{name}}",

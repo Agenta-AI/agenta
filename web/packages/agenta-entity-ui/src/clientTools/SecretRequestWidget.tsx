@@ -15,18 +15,14 @@ export const SecretRequestWidget = ({meta}: ClientToolWidgetProps) => {
     const t = useT(clientToolsCatalog)
     const name =
         textField(meta.output, "env_var") ??
+        textField(meta.input, "env_var") ??
         textField(meta.input, "name") ??
         t("entityUi.clientTools.aSecret")
     if (!meta.settled)
         return <RequestRow words={t("entityUi.clientTools.waitingToAddSecret", {name})} />
     // The run ended the request (a parallel call it dropped): the person skipped nothing.
     if (isInteractionEndedOutput(meta.output))
-        return (
-            <RequestRow
-                tone="muted"
-                words={t("entityUi.clientTools.labelRequestEnded", {label: name})}
-            />
-        )
+        return <RequestRow words={t("entityUi.clientTools.labelRequestEnded", {label: name})} />
     return (
         <RequestRow
             words={t(

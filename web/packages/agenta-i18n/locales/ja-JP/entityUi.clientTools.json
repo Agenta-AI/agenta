@@ -19,7 +19,6 @@
     "youSkippedSecret": "{{name}} をスキップしました",
     "theService": "サービス",
     "couldNotConnect": "{{label}} に接続できませんでした",
-    "couldNotConnectReason": "{{label}} に接続できませんでした: {{reason}}",
     "labelRequestEnded": "{{label}} のリクエストは終了しました",
     "waitingToConnect": "{{label}} への接続を待っています",
     "waitingToAddSecret": "{{name}} の追加を待っています",

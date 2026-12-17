@@ -8,5 +8,7 @@
     "reasonNotFound": "In diesem Projekt nicht gefunden",
     "reasonNotShared": "Nicht mit diesem Projekt geteilt",
     "reasonSignInExpired": "Anmeldung abgelaufen",
-    "reasonTurnedOff": "Ausgeschaltet"
+    "reasonTurnedOff": "Ausgeschaltet",
+    "actionReconnect": "Neu verbinden",
+    "actionSetUp": "Einrichten"
 }

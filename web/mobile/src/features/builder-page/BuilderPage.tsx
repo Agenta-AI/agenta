@@ -61,12 +61,7 @@ import {
     type BuilderTab,
 } from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
-import {
-    NEXT_STEP_PANE_TABS,
-    NextStepsContext,
-    type NextStepsActions,
-    type PaneTabRequest,
-} from "./nextSteps"
+import {OpenAgentContext, type OpenAgent} from "./openAgent"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
 import type {PaneSessionRequest} from "./paneSessionRequest"
@@ -139,7 +134,6 @@ export const BuilderPage = ({
         if (!child.agent) return
         void showSessionRef.current(child.agent, {
             session: child.session,
-            focus: false,
             follow: false,
         })
     }, [])
@@ -326,14 +320,6 @@ export const BuilderPage = ({
     }
     const showSessionRef = useRef(showSession)
     showSessionRef.current = showSession
-    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
-    const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
-    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
-        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
-        setTabRequest({agentId: agent.id, tab: paneTab})
-        if (phone) setPhonePane(true)
-        else setLayout({hidden: false})
-    }
     /** Opens the agent's tab in the pane on the right, with the pane open. */
     const showAgent = async (agent: AgentRef) => {
         if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
@@ -374,23 +360,8 @@ export const BuilderPage = ({
             </Button>
         </SimpleTooltip>
     )
-    // The rows of a next steps block (design D7), one stable value for the chat.
-    const nextSteps: NextStepsActions = {
-        testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
-        // Next to the chat, in the pane: the chat stays where it is.
-        openAgent: (agent) => showAgent(agent),
-        openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
-    }
-    const nextStepsRef = useRef(nextSteps)
-    nextStepsRef.current = nextSteps
-    const nextStepsActions = useMemo<NextStepsActions>(
-        () => ({
-            testIt: (agent) => nextStepsRef.current.testIt(agent),
-            openAgent: (agent) => nextStepsRef.current.openAgent(agent),
-            openStep: (agent, kind) => nextStepsRef.current.openStep(agent, kind),
-        }),
-        [],
-    )
+    // One stable value for the chat.
+    const openAgent = useCallback<OpenAgent>((agent) => showAgentRef.current(agent), [])
     // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
     // the chat's first messages are history; each call is followed once.
     const followTarget = useRef({agentId: null as string | null, shown: false})
@@ -405,7 +376,7 @@ export const BuilderPage = ({
             if (!test.agent || !claimNew(callId)) continue
             const {agentId, shown} = followTarget.current
             if (!shown || test.agent.id !== agentId) continue
-            setSessionRequest({agentId, session: test.session, focus: false, follow: true})
+            setSessionRequest({agentId, session: test.session, follow: true})
         }
     }, [byCallId, claimNew])
     const fileRequest = useAtomValue(driveQuickLookAtomFamily(sessionId))
@@ -466,9 +437,7 @@ export const BuilderPage = ({
             </header>
             <div className="min-h-0 flex-1">
                 <ChildSessionsContext.Provider value={childSessions.view}>
-                    <NextStepsContext.Provider value={nextStepsActions}>
-                        {chat}
-                    </NextStepsContext.Provider>
+                    <OpenAgentContext.Provider value={openAgent}>{chat}</OpenAgentContext.Provider>
                 </ChildSessionsContext.Provider>
             </div>
         </section>
@@ -620,8 +589,6 @@ export const BuilderPage = ({
                         following={layout.following}
                         sessionRequest={sessionRequest}
                         onSessionRequestDone={() => setSessionRequest(null)}
-                        tabRequest={tabRequest}
-                        onTabRequestDone={() => setTabRequest(null)}
                     />
                 </div>
             )}

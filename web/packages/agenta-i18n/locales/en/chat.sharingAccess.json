@@ -12,7 +12,7 @@
     "composerOwnerLeft": "{{owner}} left this project, so no one can send to this chat.",
     "composerPrivateAgent": "The agent of this chat is private.",
     "composerPrivateAgentAsk": "You can read the history, but you cannot send.",
-    "composerRevoked": "Your access changed, so your draft was not sent.",
+    "composerRevoked": "You can no longer send messages here. Your draft is kept below.",
     "composerRoleAsk": "Ask a workspace admin for a role that can send.",
     "composerViewer": "Ask {{owner}} for “Can send” access.",
     "copyDraft": "Copy draft",

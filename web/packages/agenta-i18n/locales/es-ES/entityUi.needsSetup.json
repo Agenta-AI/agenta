@@ -8,5 +8,7 @@
     "reasonNotFound": "No se encuentra en este proyecto",
     "reasonNotShared": "No compartido con este proyecto",
     "reasonSignInExpired": "El inicio de sesión ha caducado",
-    "reasonTurnedOff": "Desactivado"
+    "reasonTurnedOff": "Desactivado",
+    "actionReconnect": "Reconectar",
+    "actionSetUp": "Configurar"
 }

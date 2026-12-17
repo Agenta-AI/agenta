@@ -45,12 +45,7 @@ const ConnectToolWidget = ({meta}: ClientToolWidgetProps) => {
         return <RequestRow words={t("entityUi.clientTools.labelConnected", {label})} />
     // The agent asks again next turn: a retry here would race it.
     if (isDeferredByRunner(part))
-        return (
-            <RequestRow
-                tone="muted"
-                words={t("entityUi.clientTools.connectingLabelNext", {label})}
-            />
-        )
+        return <RequestRow words={t("entityUi.clientTools.connectingLabelNext", {label})} />
 
     const ended = typeof part.errorText === "string" ? part.errorText : undefined
     const reason = output.reason ?? (ended?.startsWith(DEFERRED_SENTINEL) ? undefined : ended)
@@ -61,13 +56,13 @@ const ConnectToolWidget = ({meta}: ClientToolWidgetProps) => {
     return (
         <RequestRow
             tone={declined ? "default" : "danger"}
-            words={
+            words={t(
                 declined
-                    ? t("entityUi.clientTools.notConnected", {label})
-                    : detail && !DECLINED.has(detail)
-                      ? t("entityUi.clientTools.couldNotConnectReason", {label, reason: detail})
-                      : t("entityUi.clientTools.couldNotConnect", {label})
-            }
+                    ? "entityUi.clientTools.notConnected"
+                    : "entityUi.clientTools.couldNotConnect",
+                {label},
+            )}
+            detail={detail && !DECLINED.has(detail) ? detail : undefined}
             action={{
                 label: t("entityUi.clientTools.retry"),
                 onClick: () => void runConnect(),

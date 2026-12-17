@@ -8,5 +8,7 @@
     "reasonNotFound": "Not found in this project",
     "reasonNotShared": "Not shared with this project",
     "reasonSignInExpired": "Sign-in expired",
-    "reasonTurnedOff": "Turned off"
+    "reasonTurnedOff": "Turned off",
+    "actionReconnect": "Reconnect",
+    "actionSetUp": "Set up"
 }

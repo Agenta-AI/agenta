@@ -1,4 +1,4 @@
-import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
+import {useIntegrationIdentity} from "@agenta/entity-ui/clientTools"
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
@@ -41,6 +41,8 @@ const ICON_FORMAT: Partial<Record<ActivityIcon, AgentActivityFormat>> = {
     "tool-search": "searching",
     subtask: "subagents",
     agent: "subagents",
+    "session-start": "subagents",
+    "session-wait": "subagents",
     "task-list": "planning",
     test: "evaluating",
     runs: "evaluating",
@@ -81,8 +83,8 @@ export const useSignalText = (words: SignalWords, since: number | null = null): 
     const part = partOf(words)
     const named = part ? displayOf(part) : null
     const agent = useAgentDisplayName(named?.agentRef)
-    const {integration} = useToolIntegrationDetail(named?.sourceKey ?? "")
-    const app = integration?.name
+    const identity = useIntegrationIdentity(named?.sourceKey ?? "")
+    const app = named?.sourceKey ? identity.label : undefined
 
     const waitText = (wait: TurnWait): string => {
         switch (wait.on) {
@@ -90,12 +92,10 @@ export const useSignalText = (words: SignalWords, since: number | null = null): 
                 return t("chat.transcript.approval")
             case "questions":
                 return t("chat.transcript.questions")
-            case "connection": {
-                const asked = app ?? askedField(wait.part, "integration")
-                return asked
-                    ? t("chat.transcript.connection", {app: asked})
+            case "connection":
+                return app
+                    ? t("chat.transcript.connection", {app})
                     : t("chat.transcript.connectionPlain")
-            }
             case "secret": {
                 const name = askedField(wait.part, "env_var") ?? askedField(wait.part, "name")
                 return name ? t("chat.transcript.secret", {name}) : t("chat.transcript.secretPlain")

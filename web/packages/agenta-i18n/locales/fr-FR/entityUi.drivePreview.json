@@ -61,5 +61,7 @@
     "pages": "Pages",
     "couldNotLoadPreview": "Impossible de charger l’aperçu",
     "open": "Ouvrir",
-    "tryAgain": "Réessayer"
+    "tryAgain": "Réessayer",
+    "image": "Image",
+    "imageNotLoaded": "Impossible de charger cette image"
 }

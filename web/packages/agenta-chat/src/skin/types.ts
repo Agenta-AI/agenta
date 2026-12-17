@@ -238,6 +238,11 @@ export type ActivityIcon =
     | "ask"
     | "connect"
     | "secret"
+    | "session-start"
+    | "session-message"
+    | "session-read"
+    | "session-wait"
+    | "session-cancel"
 
 /**
  * One toolDisplay registry entry. A skin registration is not required to restate `raw` (it IS the

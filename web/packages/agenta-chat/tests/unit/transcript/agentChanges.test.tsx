@@ -43,6 +43,49 @@ const changes = (parts: unknown[], finished = true) => {
 }
 afterEach(cleanup)
 
+const conflict = `tool call tools.agenta.edit_agent_config failed: The workflow head changed.\n${JSON.stringify(
+    {code: "revision_conflict", message: "The workflow head changed.", retryable: false},
+)}`
+const edit = (id: string, fields: Record<string, unknown>, name = "Support triage") => ({
+    type: "tool-edit_agent_config",
+    toolCallId: id,
+    input: {
+        agent: name,
+        base_revision_id: "rev-4",
+        operations: [
+            {operation: "set", target: ["parameters", "agent", "llm", "model"], value: "x"},
+        ],
+    },
+    approval: {id: `perm-${id}`, approved: true},
+    ...fields,
+})
+const refused = edit("c1", {state: "output-error", errorText: conflict})
+const committed = (name?: string) =>
+    edit(
+        "c2",
+        {
+            state: "output-available",
+            output: {
+                status: "committed",
+                agent: {id: "agent-1", name: name ?? "Support triage"},
+                revision: {id: "rev-5", version: "5"},
+            },
+        },
+        name,
+    )
+
+describe("chg-conflict: two edits on one base", () => {
+    it.each([
+        ["nothing came after it", [refused], true],
+        ["the next edit was denied", [refused, edit("c2", {state: "output-denied"})], true],
+        ["the next save was another agent's", [refused, committed("Refund checker")], true],
+        ["a later save recovered it", [refused, committed()], false],
+    ])("%s", (_, parts, offered) => {
+        render(<AgentChanges parts={parts} actions={{onTryAgain: () => undefined}} finished />)
+        expect(Boolean(screen.queryByRole("button", {name: "Try again"}))).toBe(offered)
+    })
+})
+
 describe("chg-agent: what the builder's write tools made", () => {
     it("names each thing and its agent", () => {
         const text = changes([schedule, trigger, file])

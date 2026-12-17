@@ -11,10 +11,9 @@ import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
-import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
-import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
+import {OpenAgentContext, type OpenAgent} from "../builder-page/openAgent"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
@@ -49,7 +48,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
-import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
+import {swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** The builder's agent is the platform's: its `/` commands are not the person's to change. */
@@ -195,22 +194,22 @@ export const BuilderChat = ({
         chatId: builderSessionId ?? "",
     })
 
-    // Next steps in the panel (design D7): every row goes to the agent's own pages, with this
-    // panel open on this chat; the block never opens the builder page.
-    const nextSteps = useMemo<NextStepsActions | null>(() => {
-        if (!builderSessionId) return null
-        const base = `/w/${workspaceId}/p/${projectId}`
-        const chat = {store, userId, projectId, chatId: builderSessionId}
-        const swap = (agentId: string) => void swapToAgent({...chat, workspaceId, agentId})
-        return {
-            testIt: (agent) => swap(agent.id),
-            openAgent: (agent) => swap(agent.id),
-            openStep: (agent, kind) => {
-                keepChatBesideAgent({...chat, agentId: agent.id})
-                void Router.push(nextStepPageHref(base, agent.id, kind))
-            },
-        }
-    }, [builderSessionId, projectId, store, userId, workspaceId])
+    // In the panel an agent opens on its own page, with this panel open on this chat.
+    const openAgent = useMemo<OpenAgent | null>(
+        () =>
+            builderSessionId
+                ? (agent) =>
+                      void swapToAgent({
+                          store,
+                          userId,
+                          projectId,
+                          workspaceId,
+                          chatId: builderSessionId,
+                          agentId: agent.id,
+                      })
+                : null,
+        [builderSessionId, projectId, store, userId, workspaceId],
+    )
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
@@ -350,11 +349,11 @@ export const BuilderChat = ({
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
                     <ChildSessionsContext.Provider value={childSessions}>
-                        <NextStepsContext.Provider value={nextSteps}>
+                        <OpenAgentContext.Provider value={openAgent}>
                             <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
                                 {body}
                             </div>
-                        </NextStepsContext.Provider>
+                        </OpenAgentContext.Provider>
                     </ChildSessionsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>

@@ -65,15 +65,20 @@ describe("the read-only notice", () => {
         )
         await act(async () => {})
         expect(screen.getByRole("button", {name: "Try again"})).toBeTruthy()
-        expect(screen.queryByText("Your access changed, so your draft was not sent.")).toBeNull()
+        expect(
+            screen.queryByText("You can no longer send messages here. Your draft is kept below."),
+        ).toBeNull()
     })
 
     it("says a draft was not sent when access drops while it waits, and copies it", async () => {
         composerDraftBySession.set("s1", "half a thought")
         render(<ReadOnlyComposerSlot readOnly={viewer} sessionId="s1" />)
         expect(
-            await screen.findByText("Your access changed, so your draft was not sent."),
+            await screen.findByText(
+                "You can no longer send messages here. Your draft is kept below.",
+            ),
         ).toBeTruthy()
+        expect(screen.getByText("half a thought")).toBeTruthy()
         await act(async () => fireEvent.click(screen.getByRole("button", {name: "Copy draft"})))
         expect(copied.text).toBe("half a thought")
     })

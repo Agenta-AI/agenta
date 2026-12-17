@@ -12,5 +12,8 @@
     "retry": "再試行",
     "sessions": "セッション",
     "shareConversation": "会話を共有",
-    "untitledSession": "無題のセッション"
+    "untitledSession": "無題のセッション",
+    "backToSession": "{{name}} に戻る",
+    "startedBy": "{{agent}} が開始",
+    "startedByHidden": "一覧にないセッションが開始"
 }

@@ -476,12 +476,16 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     },
     // "Wrote a volume" reads as if the volume were the thing written; the op writes a file into one.
     write_drive: {sentence: "writeVolume"},
-    start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
-    send_session_message: {describe: describeSendSessionMessage},
+    start_session: {
+        icon: "session-start",
+        describe: describeStartSession,
+        agentRef: startSessionAgentRef,
+    },
+    send_session_message: {icon: "session-message", describe: describeSendSessionMessage},
     set_wakeup: {describe: describeSetWakeup},
-    wait_for_sessions: {describe: describeWaitForSessions},
-    cancel_session: {describe: describeCancelSession},
-    read_session: {describe: describeReadSession},
+    wait_for_sessions: {icon: "session-wait", describe: describeWaitForSessions},
+    cancel_session: {icon: "session-cancel", describe: describeCancelSession},
+    read_session: {icon: "session-read", describe: describeReadSession},
     // "Tested a run" misses the point — the run IS the agent under test.
     test_run: {sentence: "testAgent", verbId: "test"},
     // A tool search reports which tool it landed on. That name is worth far more than the keywords

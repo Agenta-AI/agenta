@@ -18,10 +18,10 @@ vi.mock("@agenta/ui/ui", async (importOriginal) => ({
     PopoverContent: ({children}: {children: ReactNode}) => <div>{children}</div>,
 }))
 
-const {ChangeResultRows} = await import("../../../src/components/ChangeResultRow")
+const {AgentChanges} = await import("../../../src/transcript/changes")
 const {ChatMarkdownLinkResolverProvider} = await import("../../../src/components/ChatMarkdown")
 const {MentionElement, ResultMentionsProvider} =
-    await import("../../../src/components/resultMentions")
+    await import("../../../src/transcript/changes/resultMentions")
 
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -70,8 +70,8 @@ const mount = async (authoredHref: string) => {
     await act(async () => {
         root.render(
             <ChatMarkdownLinkResolverProvider value={useHostResolver}>
-                <ResultMentionsProvider>
-                    <ChangeResultRows parts={[savedWithoutId]} finished />
+                <ResultMentionsProvider answer="Support triage">
+                    <AgentChanges parts={[savedWithoutId]} actions={{}} finished />
                     {/* The answer's link, as the mention plugin wraps it after harden. */}
                     <MentionElement
                         data-mention="call-1"
@@ -93,7 +93,6 @@ const mount = async (authoredHref: string) => {
 describe("an owned result pill with no agent id", () => {
     it("blocks the answer's link when the markdown named another host", async () => {
         const html = (await mount(`//other.example${PATH}`)).innerHTML
-        expect(html).toContain('data-testid="change-result-pill"')
         expect(html).toContain("[blocked]")
         expect(html).not.toContain(`href="${PATH}"`)
         expect(html).not.toContain("data-authored-href")

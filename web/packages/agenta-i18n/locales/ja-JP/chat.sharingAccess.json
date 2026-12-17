@@ -12,7 +12,7 @@
     "composerOwnerLeft": "{{owner}} がこのプロジェクトを離れたため、このチャットには誰も送信できません。",
     "composerPrivateAgent": "このチャットのエージェントは非公開です。",
     "composerPrivateAgentAsk": "履歴は読めますが、送信はできません。",
-    "composerRevoked": "アクセス権が変更されたため、下書きは送信されませんでした。",
+    "composerRevoked": "ここではメッセージを送信できなくなりました。下書きは下に残っています。",
     "composerRoleAsk": "送信できるロールをワークスペースの管理者に依頼してください。",
     "composerViewer": "{{owner}} に「送信可能」のアクセス権を依頼してください。",
     "copyDraft": "下書きをコピー",

@@ -8,5 +8,7 @@
     "reasonNotFound": "Não encontrado neste projeto",
     "reasonNotShared": "Não compartilhado com este projeto",
     "reasonSignInExpired": "O login expirou",
-    "reasonTurnedOff": "Desativado"
+    "reasonTurnedOff": "Desativado",
+    "actionReconnect": "Reconectar",
+    "actionSetUp": "Configurar"
 }

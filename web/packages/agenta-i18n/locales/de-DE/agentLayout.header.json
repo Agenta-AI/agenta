@@ -12,5 +12,8 @@
     "retry": "Erneut versuchen",
     "sessions": "Sitzungen",
     "shareConversation": "Unterhaltung teilen",
-    "untitledSession": "Unbenannte Sitzung"
+    "untitledSession": "Unbenannte Sitzung",
+    "backToSession": "Zurück zu {{name}}",
+    "startedBy": "gestartet von {{agent}}",
+    "startedByHidden": "gestartet von einer Sitzung, die nicht in Ihrer Liste ist"
 }

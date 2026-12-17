@@ -1,9 +1,4 @@
 {
-    "toolsCount_one": "{{count}} Werkzeug",
-    "toolsCount_other": "{{count}} Werkzeuge",
-    "skillsCount_one": "{{count}} Skill",
-    "skillsCount_other": "{{count}} Skills",
-    "toolsAndSkills": "{{tools}} · {{skills}}",
     "agent": "Agent",
     "tomorrowAt": "morgen {{time}}",
     "unassignedAgent": "Nicht zugewiesener Agent",
@@ -11,6 +6,5 @@
     "onEvent": "bei Ereignis",
     "firesOn": "Wird bei {{eventKey}} ausgelöst",
     "firesWhenEventArrives": "Wird ausgelöst, wenn das Ereignis eintrifft",
-    "mcpCount_one": "{{count}} MCP-Server",
-    "mcpCount_other": "{{count}} MCP-Server"
+    "sendToStart": "Senden Sie eine Nachricht, um zu beginnen."
 }

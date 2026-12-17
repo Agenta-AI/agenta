@@ -363,6 +363,13 @@ describe("how a turn ends", () => {
         fireEvent.click(reply)
         expect(onReply).toHaveBeenCalledExactlyOnceWith("Post it")
     })
+
+    it("msg-suggested closes without sending", () => {
+        const offer = tool("suggest_replies", "output-available", {output: {replies: ["Post it"]}})
+        show({messages: [user(ASK), agent([text(ANSWER), offer])]})
+        fireEvent.click(screen.getByRole("button", {name: "Dismiss suggested replies"}))
+        expect(onReply).not.toHaveBeenCalled()
+    })
 })
 
 describe("the sessions a chat started", () => {

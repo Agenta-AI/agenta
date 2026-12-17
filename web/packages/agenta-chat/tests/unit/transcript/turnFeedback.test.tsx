@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The comment box after a rating: a failed send keeps the draft, and the row stays shown. */
+/** The comment box after a rating: a failed send keeps the draft. */
 import {cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
@@ -25,7 +25,7 @@ vi.mock("../../../src/state/chatFeedback", async () => {
     }
 })
 
-import {TurnFeedback} from "../../../src/components/TurnFeedback"
+import {TurnFeedback} from "../../../src/transcript/TurnFeedback"
 
 afterEach(() => {
     cleanup()
@@ -65,12 +65,5 @@ describe("TurnFeedback comment box", () => {
         send()
         await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull())
         expect(screen.queryByRole("alert")).toBeNull()
-    })
-
-    it("keeps the action row shown while the box is open", async () => {
-        const {container} = await openCommentBox()
-        expect(container.querySelector("[data-turn-toolbar-hold]")).not.toBeNull()
-        fireEvent.click(screen.getByRole("button", {name: /skip/i}))
-        await waitFor(() => expect(container.querySelector("[data-turn-toolbar-hold]")).toBeNull())
     })
 })

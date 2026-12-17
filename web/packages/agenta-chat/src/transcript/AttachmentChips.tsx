@@ -1,6 +1,6 @@
 import {useMemo, useState, type ReactNode} from "react"
 
-import {fileTypeLabel, humanSize} from "@agenta/entities/drive"
+import {fileTypeChip, fileTypeLabel, humanSize} from "@agenta/entities/drive"
 import {driveFileIcon, mediaViewerAtom, type MediaViewerItem} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import chatAttachmentStripCatalog from "@agenta/i18n/catalogs/chat.attachmentStrip"
@@ -63,7 +63,7 @@ const AttachmentChip = ({file, onOpen}: {file: MessageFile; onOpen?: () => void}
     const preview: Preview =
         image && file.src ? (loaded?.src === file.src ? loaded.preview : "loading") : "ready"
     const failed = Boolean(file.error) || preview === "failed" || (!file.src && !file.uploading)
-    const facts = [fileTypeLabel(file.name), file.size === undefined ? "" : humanSize(file.size)]
+    const facts = [image ? fileTypeChip(file.name) : fileTypeLabel(file.name), file.size === undefined ? "" : humanSize(file.size)]
     const detail = file.uploading
         ? t("chat.transcript.uploading")
         : failed
