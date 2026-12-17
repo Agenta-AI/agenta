@@ -1,11 +1,12 @@
-import {useMemo} from "react"
+import {useMemo, useState} from "react"
 
 import clsx from "clsx"
 import {useReducedMotion} from "motion/react"
 
 export interface HeightCollapseProps {
     open: boolean
-    children: React.ReactNode
+    /** A function is called only once the body has opened (see `lazy`). */
+    children: React.ReactNode | (() => React.ReactNode)
     className?: string
     contentClassName?: string
     durationMs?: number
@@ -29,6 +30,11 @@ export interface HeightCollapseProps {
      * then the height shrinks. Implies `fade`.
      */
     dock?: boolean
+    /**
+     * Build the body on the first open, not before; it stays after, so closing still moves.
+     * Use it for a body that costs work to build (a diff, a JSON view, a list of steps).
+     */
+    lazy?: boolean
     /** @deprecated No-op — a fully-closed body is always `inert` now (it is also `aria-hidden`). */
     inert?: boolean
 }
@@ -54,8 +60,12 @@ export function HeightCollapse({
     fade: fadeProp = false,
     slideY = 0,
     dock = false,
+    lazy = false,
     inert = false,
 }: HeightCollapseProps) {
+    const [everOpen, setEverOpen] = useState(open)
+    if (open && !everOpen) setEverOpen(true)
+    const built = !lazy || everOpen
     const fade = fadeProp || dock
     const collapsedHeightPx = useMemo(() => `${Math.max(0, collapsedHeight)}px`, [collapsedHeight])
 
@@ -108,7 +118,7 @@ export function HeightCollapse({
             inert={isCollapsedShut}
         >
             <div className={contentClassName} style={innerStyle}>
-                {children}
+                {built ? (typeof children === "function" ? children() : children) : null}
             </div>
         </div>
     )

@@ -32,8 +32,6 @@ export const StepCard = ({
 }) => {
     const t = useT(chatActivityCatalog)
     const [raw, setRaw] = useState(false)
-    // The JSON is built on the first look.
-    const [seen, setSeen] = useState(false)
     return (
         <div className="group/card relative min-w-0 rounded-lg bg-muted text-body-sm text-foreground">
             {json ? (
@@ -41,8 +39,9 @@ export const StepCard = ({
                     <HeightCollapse open={!raw} fade>
                         {children}
                     </HeightCollapse>
-                    <HeightCollapse open={raw} fade>
-                        {seen ? <StepCode>{formatToolValue(json())}</StepCode> : null}
+                    {/* The JSON is built on the first look. */}
+                    <HeightCollapse open={raw} fade lazy>
+                        {() => <StepCode>{formatToolValue(json())}</StepCode>}
                     </HeightCollapse>
                 </>
             ) : (
@@ -55,10 +54,7 @@ export const StepCard = ({
                         label={t("chat.activity.showJson")}
                         icon={<Code size={14} />}
                         pressed={raw}
-                        onClick={() => {
-                            setSeen(true)
-                            setRaw(!raw)
-                        }}
+                        onClick={() => setRaw(!raw)}
                     />
                 ) : null}
             </span>

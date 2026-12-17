@@ -275,8 +275,26 @@ const AgentToolStep = ({agentRef, ...step}: ToolStepProps & {agentRef: string}) 
     return <ToolStepView {...step} display={displayFor(step.part, {agent})} app={null} />
 }
 
+/** A finished call never changes: the same id in the same final state is the same call, though
+ * the streamed message hands over a new copy of it at each update. */
+const sameCall = (a: ToolUIPart, b: ToolUIPart): boolean =>
+    a === b ||
+    (a.toolCallId === b.toolCallId &&
+        a.state === b.state &&
+        (a.state === "output-available" || a.state === "output-error"))
+
+const sameStep = (a: ToolStepProps, b: ToolStepProps): boolean =>
+    sameCall(a.part, b.part) &&
+    a.later.length === b.later.length &&
+    a.later.every((call, at) => sameCall(call, b.later[at])) &&
+    a.files.length === b.files.length &&
+    a.durationMs === b.durationMs &&
+    a.times === b.times &&
+    a.debug === b.debug &&
+    a.live === b.live
+
 /** One tool call of the run. */
-export const ToolStep = (step: ToolStepProps) => {
+export const ToolStep = memo((step: ToolStepProps) => {
     // A skin, a language or a catalog that arrives after this row mounted has to reach it.
     const skin = useSyncExternalStore(subscribeChatSkin, getChatSkinVersion, getChatSkinVersion)
     const texts = useAtomValue(textVersionAtom)
@@ -284,4 +302,4 @@ export const ToolStep = (step: ToolStepProps) => {
     if (base.sourceKey) return <AppToolStep {...step} sourceKey={base.sourceKey} />
     if (base.agentRef) return <AgentToolStep {...step} agentRef={base.agentRef} />
     return <ToolStepView {...step} display={base} app={null} />
-}
+}, sameStep)

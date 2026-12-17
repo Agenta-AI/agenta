@@ -1,4 +1,4 @@
-import {useId, useState, type ReactNode} from "react"
+import {useId, type ReactNode} from "react"
 
 import {HeightCollapse} from "@agenta/ui/layout"
 import {CollapseCaret, cn} from "@agenta/ui/ui"
@@ -45,9 +45,6 @@ export const TimelineStep = ({
 }: TimelineStepProps) => {
     const panelId = useId()
     const open = toggle?.open ?? false
-    // A payload is formatted only once opened; it stays mounted after, so closing moves.
-    const [everOpen, setEverOpen] = useState(open)
-    if (open && !everOpen) setEverOpen(true)
     const row = (
         <>
             <span
@@ -102,11 +99,12 @@ export const TimelineStep = ({
             </div>
             {chips}
             {toggle ? (
-                <HeightCollapse open={open} dock>
-                    <div id={panelId} className="ml-6 flex min-w-0 flex-col gap-1 pb-1 pt-1">
-                        {everOpen ? children : null}
-                    </div>
-                </HeightCollapse>
+                <div id={panelId}>
+                    {/* A payload is formatted only once opened. */}
+                    <HeightCollapse open={open} dock lazy>
+                        <div className="ml-6 flex min-w-0 flex-col gap-1 pb-1 pt-1">{children}</div>
+                    </HeightCollapse>
+                </div>
             ) : null}
         </>
     )
