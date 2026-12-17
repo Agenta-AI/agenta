@@ -81,6 +81,15 @@ agenta:
   # Agenta — Secrets (REPLACE in production!)
   # ================================================================ #
   authKey: "replace-me"
+  # The two keys of the API's private port, which serves the admin and maintenance
+  # routes (api.privatePort, default 8001). adminKey opens the admin routes (accounts,
+  # billing). It lives in its own Secret, and only the api Deployment reads it.
+  # maintenanceKey opens the routes of the scheduled jobs. Each needs at least 32
+  # characters and a value that no other key uses: openssl rand -hex 32
+  # With secrets.existingSecret, that Secret holds AGENTA_MAINTENANCE_KEY, and
+  # secrets.existingAdminKeySecret names a second Secret that holds AGENTA_ADMIN_KEY.
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
@@ -237,7 +246,12 @@ postgresql:
     digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
+  readReplicas:
+    extraPodSpec:
+      enableServiceLinks: false
   primary:
+    extraPodSpec:
+      enableServiceLinks: false
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:

@@ -312,14 +312,17 @@ class BillingRouter:
 
         # DOESN'T REQUIRE 'organization_id'
         self.admin_router.add_api_route(
-            "/usage/report",
-            self.report_usage,
+            "/usage/report/unlock",
+            self.unlock_report_usage,
             methods=["POST"],
         )
 
-        self.admin_router.add_api_route(
-            "/usage/report/unlock",
-            self.unlock_report_usage,
+        # MAINTENANCE ROUTER: only the scheduled jobs call it.
+        self.maintenance_router = APIRouter()
+
+        self.maintenance_router.add_api_route(
+            "/usage/report",
+            self.report_usage,
             methods=["POST"],
         )
 

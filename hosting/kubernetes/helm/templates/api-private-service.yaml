@@ -1,0 +1,24 @@
+{{- /* The Service of the api's private port, which serves the admin and maintenance
+       routes. The Ingress must never name it. An operator reaches it with
+       `kubectl port-forward`. The scheduled jobs still call the public port. */}}
+{{- if eq (include "agenta.api.enabled" .) "true" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "agenta.fullname" . }}-api-private
+  labels:
+    {{- include "agenta.labels" . | nindent 4 }}
+    {{- /* Its own component label, so nothing that selects Services by
+           `component: api` (a monitor, a script) picks this one up. */}}
+    app.kubernetes.io/component: api-private
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ include "agenta.api.privatePort" . }}
+      targetPort: private
+      protocol: TCP
+      name: private
+  selector:
+    {{- include "agenta.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+{{- end }}

@@ -166,6 +166,8 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if not $secrets.existingSecret -}}
 {{- $missing := list -}}
 {{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
+{{- if or (not $agenta.adminKey) (eq $agenta.adminKey $placeholder) -}}{{- $missing = append $missing "agenta.adminKey" -}}{{- end -}}
+{{- if or (not $agenta.maintenanceKey) (eq $agenta.maintenanceKey $placeholder) -}}{{- $missing = append $missing "agenta.maintenanceKey" -}}{{- end -}}
 {{- if or (not $agenta.cryptKey) (eq $agenta.cryptKey $placeholder) -}}{{- $missing = append $missing "agenta.cryptKey" -}}{{- end -}}
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
 {{- if not $runnerAuth.tokenSecretRef -}}
@@ -197,6 +199,8 @@ Generate real values and set them in your values file:
 
   agenta:
     authKey:     "<32+ random bytes hex>"
+    adminKey:    "<32+ random bytes hex>"
+    maintenanceKey: "<32+ random bytes hex>"
     cryptKey:    "<32+ random bytes hex>"
     servicesInternalKey: "<32+ random bytes hex>"
     runnerToken: "<32+ random bytes hex>"
@@ -209,6 +213,8 @@ Or pass them on the command line:
 
   helm install agenta hosting/kubernetes/helm \
     --set agenta.authKey=$(openssl rand -hex 32) \
+    --set agenta.adminKey=$(openssl rand -hex 32) \
+    --set agenta.maintenanceKey=$(openssl rand -hex 32) \
     --set agenta.cryptKey=$(openssl rand -hex 32) \
     --set agenta.servicesInternalKey=$(openssl rand -hex 32) \
     --set agenta.runnerToken=$(openssl rand -hex 32) \
@@ -219,8 +225,9 @@ Or provide a pre-created Kubernetes Secret and point the chart at it:
 
   secrets:
     existingSecret: my-agenta-secret
+    existingAdminKeySecret: my-agenta-admin-key   # holds AGENTA_ADMIN_KEY only
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
+The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_MAINTENANCE_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY with the bundled SuperTokens core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 
@@ -640,3 +647,87 @@ characters, with only letters, digits, "=" and "-". To generate one:
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/* ================================================================
+   The api's private port (admin and maintenance routes).
+
+   - The private port must differ from the public port. With equal values
+     the api would treat every request as a private-port request and
+     answer 404 to all public traffic.
+   - With secrets.existingSecret, the admin key comes from a Secret of its
+     own, named by secrets.existingAdminKeySecret.
+   - The ingress values must not name the private Service.
+   - AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks
+     (CI, previews, local development). It serves the admin and maintenance
+     routes on the port that the Ingress exposes, so the chart refuses it.
+   - The two inline keys need 32 characters and values that no other key
+     uses, as the api itself requires at start.
+   ================================================================ */}}
+{{- define "agenta.validatePrivatePort" -}}
+{{- $secrets := default dict .Values.secrets -}}
+{{- $api := default dict .Values.api -}}
+{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" (include "agenta.api.privatePort" .))) (gt (include "agenta.api.privatePort" . | int) 65535) -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must be a port number.\n" (include "agenta.api.privatePort" .)) -}}
+{{- end -}}
+{{- if eq (include "agenta.api.privatePort" . | int) (include "agenta.api.port" . | int) -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must differ from api.port. The private port serves the admin and maintenance routes and must not be the port that the Ingress exposes.\n" (include "agenta.api.privatePort" .)) -}}
+{{- end -}}
+{{- /* No Ingress of the chart may route to the private port. The ingress values take
+       raw backends and annotations, so refuse values that name its Service. */ -}}
+{{- $privateService := printf "%s-api-private" (include "agenta.fullname" .) -}}
+{{- $storeIngress := default dict (default dict (default dict .Values.store).seaweedfs).ingress -}}
+{{- if or (contains $privateService (toYaml (default dict .Values.ingress))) (contains $privateService (toYaml $storeIngress)) -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: the ingress values name the Service %s. That Service is the api's private port (admin and maintenance routes) and must not be reachable through an Ingress. Reach it with kubectl port-forward.\n" $privateService) -}}
+{{- end -}}
+{{- if and $secrets.existingAdminKeySecret (not $secrets.existingSecret) -}}
+{{- fail "\n\nCONFIGURATION ERROR: secrets.existingAdminKeySecret is read only with secrets.existingSecret. Without it the chart creates the admin key Secret from agenta.adminKey. Remove secrets.existingAdminKeySecret, or set secrets.existingSecret too.\n" -}}
+{{- end -}}
+{{- if and $secrets.existingSecret (not $secrets.existingAdminKeySecret) -}}
+{{- fail "\n\nCONFIGURATION ERROR: secrets.existingAdminKeySecret is required with secrets.existingSecret. Create a Secret of its own with the key AGENTA_ADMIN_KEY (openssl rand -hex 32) and name it here. Keep the admin key out of the shared Secret, so that only the api reads it.\n" -}}
+{{- end -}}
+{{- if and $secrets.existingSecret (eq ($secrets.existingAdminKeySecret | toString) ($secrets.existingSecret | toString)) -}}
+{{- fail "\n\nCONFIGURATION ERROR: secrets.existingAdminKeySecret must not be the Secret that secrets.existingSecret names. Every workload reads that Secret; the admin key needs a Secret that only the api reads.\n" -}}
+{{- end -}}
+{{- /* Inline keys: the api refuses to start with a short or reused value, so fail the
+       render first. With secrets.existingSecret the chart cannot see the values. */ -}}
+{{- if not $secrets.existingSecret -}}
+{{- /* agenta.values also maps the deprecated value paths of the older keys. */ -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $others := dict "agenta.authKey" $agenta.authKey "agenta.cryptKey" $agenta.cryptKey "agenta.servicesInternalKey" $agenta.servicesInternalKey "agenta.runnerToken" $agenta.runnerToken -}}
+{{- range $name := list "agenta.adminKey" "agenta.maintenanceKey" -}}
+  {{- $value := get $agenta (trimPrefix "agenta." $name) | toString -}}
+  {{- if ne $value (trim $value) -}}
+  {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not start or end with white space.\n" $name) -}}
+  {{- end -}}
+  {{- if lt (len $value) 32 -}}
+  {{- fail (printf "\n\nCONFIGURATION ERROR: %s must have at least 32 characters. Create it with: openssl rand -hex 32\n" $name) -}}
+  {{- end -}}
+  {{- range $otherName, $otherValue := $others -}}
+    {{- if eq $value ($otherValue | toString) -}}
+    {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not have the value of %s. Create a new value with: openssl rand -hex 32\n" $name $otherName) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if eq ($agenta.adminKey | toString) ($agenta.maintenanceKey | toString) -}}
+{{- fail "\n\nCONFIGURATION ERROR: agenta.adminKey and agenta.maintenanceKey must be different values. Create each with: openssl rand -hex 32\n" -}}
+{{- end -}}
+{{- end -}}
+{{- range $map := list "llmProviders" "oauth" -}}
+  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+    {{- if hasKey (default dict (get $secrets $map)) $name -}}
+      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. Only the api may read this key.\n" $name $map) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* The chart owns these settings of the api container. An entry in api.env or
+       api.extraEnv would override the chart's own. */ -}}
+{{- range $name := list "AGENTA_TEST_STACK_ENABLED" "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED" "AGENTA_API_PRIVATE_PORT" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+  {{- $found := hasKey (default dict $api.env) $name -}}
+  {{- range $api.extraEnv -}}
+    {{- if eq (.name | toString) $name -}}{{- $found = true -}}{{- end -}}
+  {{- end -}}
+  {{- if $found -}}
+  {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in api.env or api.extraEnv. The chart sets the private port and its keys from api.privatePort, agenta.adminKey and agenta.maintenanceKey (or secrets.existingSecret and secrets.existingAdminKeySecret). It keeps AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED off: that setting is for test stacks, because it serves the admin and maintenance routes on the port that the Ingress exposes.\n" $name) -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}

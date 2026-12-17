@@ -1,5 +1,5 @@
 {{- /* ================================================================
-   NetworkPolicy for the bundled data stores.
+   NetworkPolicy for the bundled data stores and the api pods.
 
    Off by default (`networkPolicy.enabled: false`), because a cluster whose
    CNI does not implement NetworkPolicy ignores these objects, and a cluster
@@ -11,7 +11,9 @@
    policy selects that store's pods and allows ingress only from pods of this
    release, in the same namespace, on that store's port. Selecting a pod
    turns off its default allow-everything, so the single allow rule is also
-   the deny for every other source and port.
+   the deny for every other source and port. The same switch also renders
+   a policy for the api pods, at the end of this file: the public port from
+   anywhere, the private port only from the cron pods.
 
    Policies are additive, so that deny holds only while no other policy
    selects the same pods. A namespace-wide allow policy still lets its own
@@ -73,5 +75,40 @@ spec:
         {{- with $networkPolicy.extraIngressFrom }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+{{- end }}
+{{- /* The api. The public port stays open to every source: the load balancer, its
+       health checks and the other workloads reach it. The private port, which serves
+       the admin and maintenance routes, takes connections only from the cron pods of
+       this release. `extraIngressFrom` does not apply to it. `kubectl port-forward`
+       does not pass through the pod network, so this policy does not block an
+       operator; the right to port-forward is the gate there. */}}
+{{- if eq (include "agenta.api.enabled" .) "true" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "agenta.fullname" . }}-api
+  labels:
+    {{- include "agenta.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agenta.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: {{ include "agenta.api.port" . }}
+          protocol: TCP
+    - ports:
+        - port: {{ include "agenta.api.privatePort" . }}
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "agenta.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: cron
 {{- end }}
 {{- end }}

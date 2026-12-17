@@ -35,6 +35,10 @@ BASE_ARGS = [
     "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
     "agenta.runnerToken=test-runner-token",
@@ -64,10 +68,11 @@ def render(extra_args: list[str] | None = None) -> list[dict]:
 
 
 def policies(docs: list[dict]) -> dict[str, dict]:
-    """Chart-owned NetworkPolicies, keyed by component.
+    """The chart's NetworkPolicies for the data stores, keyed by component.
 
     The PostgreSQL subchart renders its own policy; it carries
-    app.kubernetes.io/name: postgresql, so this filter leaves it out.
+    app.kubernetes.io/name: postgresql, so this filter leaves it out. The api has a
+    policy too, for its private port; tests/test_private_port.py covers that one.
     """
     found = {}
     for doc in docs:
@@ -75,6 +80,7 @@ def policies(docs: list[dict]) -> dict[str, dict]:
         if (
             doc.get("kind") == "NetworkPolicy"
             and labels.get("app.kubernetes.io/name") == "agenta"
+            and labels.get("app.kubernetes.io/component") != "api"
         ):
             component = labels["app.kubernetes.io/component"]
             assert component not in found, f"two policies for {component}"

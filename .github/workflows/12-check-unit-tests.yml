@@ -11,6 +11,7 @@ on:
       - 'clients/python/**'
       - 'hosting/kubernetes/helm/**'
       - 'hosting/docker-compose/**'
+      - 'hosting/railway/**'
       - '.github/workflows/12-check-unit-tests.yml'
   workflow_dispatch:
     inputs:
@@ -639,6 +640,8 @@ jobs:
       AGENTA_API_URL: http://localhost:8000
       # Throwaway values for a stack that lives only inside this job.
       AGENTA_AUTH_KEY: ci-integration-auth-key
+      AGENTA_ADMIN_KEY: ci-integration-admin-key-for-this-job-only
+      AGENTA_MAINTENANCE_KEY: ci-integration-maintenance-key-for-this-job
       AGENTA_CRYPT_KEY: ci-integration-crypt-key
       AGENTA_SERVICES_INTERNAL_KEY: ci-integration-services-internal-key
       SUPERTOKENS_API_KEY: ci-integration-supertokens-core-key

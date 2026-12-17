@@ -19,6 +19,11 @@ AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-}"
 AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-}"
 AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-}"
 AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
+# The keys of the API's admin and maintenance routes. Only the api service gets them.
+# resolve_private_port_keys keeps the values the environment has and creates new ones
+# for a fresh environment.
+AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-}"
+AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 AGENTA_STORE_ACCESS_KEY="${AGENTA_STORE_ACCESS_KEY:-}"
 AGENTA_STORE_SECRET_KEY="${AGENTA_STORE_SECRET_KEY:-}"
@@ -105,6 +110,20 @@ resolve_supertokens_api_key() {
 
     SUPERTOKENS_API_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" SUPERTOKENS_API_KEY)"
     SUPERTOKENS_API_KEY="${SUPERTOKENS_API_KEY:-$(openssl rand -hex 32)}"
+}
+
+# An explicit operator value wins; otherwise keep the API service's current value, or
+# create one for a new project.
+resolve_private_port_keys() {
+    if [ -z "$AGENTA_ADMIN_KEY" ]; then
+        AGENTA_ADMIN_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" AGENTA_ADMIN_KEY)"
+    fi
+    if [ -z "$AGENTA_MAINTENANCE_KEY" ]; then
+        AGENTA_MAINTENANCE_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" AGENTA_MAINTENANCE_KEY)"
+    fi
+
+    AGENTA_ADMIN_KEY="${AGENTA_ADMIN_KEY:-$(openssl rand -hex 32)}"
+    AGENTA_MAINTENANCE_KEY="${AGENTA_MAINTENANCE_KEY:-$(openssl rand -hex 32)}"
 }
 
 require_cmd() {
@@ -430,6 +449,7 @@ main() {
     read_api_variables
     resolve_store_configuration
     resolve_supertokens_api_key
+    resolve_private_port_keys
 
     railway_call domain --service gateway --json >/dev/null 2>&1 || true
 
@@ -494,6 +514,9 @@ main() {
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
+        AGENTA_API_PRIVATE_PORT=8001 \
+        AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
+        AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         AGENTA_SERVICES_INTERNAL_KEY="$AGENTA_SERVICES_INTERNAL_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \

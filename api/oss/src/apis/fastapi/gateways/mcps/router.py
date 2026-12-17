@@ -278,8 +278,8 @@ class MCPGatewayRouter:
         # Deliberately NOT gated on AGENTA_MCP_GATEWAY_ENABLED. Expiring abandoned OAuth
         # attempts is table maintenance, not a product surface, and a deployment that turns
         # the plane off still wants the rows it already has swept rather than kept forever.
-        self.admin_router = APIRouter()
-        self.admin_router.add_api_route(
+        self.maintenance_router = APIRouter()
+        self.maintenance_router.add_api_route(
             "/mcps/oauth/attempts/sweep",
             self.sweep_oauth_attempts,
             methods=["POST"],

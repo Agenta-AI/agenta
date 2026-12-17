@@ -67,6 +67,10 @@ spec:
       {{- with include "agenta.supertokensApiKeyChecksum" . }}
       {{- $annotations = merge $annotations (dict "checksum/supertokens-api-key" .) }}
       {{- end }}
+      {{- if not (default dict $values.secrets).existingSecret }}
+      {{- $_ := set $annotations "checksum/admin-key" ($values.agenta.adminKey | toString | sha256sum) }}
+      {{- $_ := set $annotations "checksum/maintenance-key" ($values.agenta.maintenanceKey | toString | sha256sum) }}
+      {{- end }}
       {{- with $annotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
@@ -75,6 +79,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: api
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "agenta.serviceAccountName" . }}
       {{- /* The default covers the preStop delay (10 s), the gunicorn drain and a margin, so
@@ -106,6 +111,8 @@ spec:
             - entrypoints.routers:app
             - --bind
             - 0.0.0.0:{{ include "agenta.api.port" . }}
+            - --bind
+            - 0.0.0.0:{{ include "agenta.api.privatePort" . }}
             - --worker-class
             - entrypoints.uvicorn_worker.DrainingUvicornWorker
             - --workers
@@ -130,9 +137,13 @@ spec:
             - name: http
               containerPort: {{ include "agenta.api.port" . }}
               protocol: TCP
+            - name: private
+              containerPort: {{ include "agenta.api.privatePort" . }}
+              protocol: TCP
           env:
             {{- include "agenta.commonEnv" . | nindent 12 }}
             {{- include "agenta.servicesInternalEnv" . | nindent 12 }}
+            {{- include "agenta.privatePortEnv" . | nindent 12 }}
             - name: SCRIPT_NAME
               value: "/api"
             {{- include "agenta.agentRunner.servicesEnv" . | nindent 12 }}
