@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {presentToolPath} from "@agenta/entities/drive"
 import {drivePathFromToolPath} from "@agenta/entities/session"
 import {
@@ -11,7 +13,7 @@ import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {CardRow, FileName, SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button, CollapseCaret} from "@agenta/ui/ui"
-import {ArrowsLeftRight, ArrowsOutSimple} from "@phosphor-icons/react"
+import {ArrowsLeftRight, ArrowsOutSimple, FileMinus, FilePlus} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
 import type {FileChange} from "../../model"
@@ -20,6 +22,13 @@ import {useTranscriptHost} from "../host"
 
 import {DiffView} from "./DiffView"
 import {LineCounts} from "./LineCounts"
+
+/** What happened to the file, where that is the news; a changed file keeps its type's icon. */
+const OP_ICONS: Partial<Record<FileChange["op"], ReactNode>> = {
+    write: <FilePlus />,
+    delete: <FileMinus />,
+    rename: <ArrowsLeftRight />,
+}
 
 const splitPath = (path: string) => {
     const at = path.lastIndexOf("/")
@@ -107,31 +116,27 @@ export const ChangedFileCard = ({change, stateKey}: {change: FileChange; stateKe
     const end =
         diff.kind === "unreadable" ? (
             onReload ? (
-                <Button variant="ghost" size="sm" className="relative" onClick={onReload}>
+                <Button variant="ghost" size="sm" className="relative -ml-2" onClick={onReload}>
                     {t("chat.transcript.tryAgain")}
                 </Button>
             ) : null
         ) : (
             <>
                 {lines && openFull ? (
-                    <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within/card-row:opacity-100 group-hover/card-row:opacity-100 [@media(hover:none)]:opacity-100">
+                    <span className="ag-open-full" data-open={expanded}>
                         {openFull}
                     </span>
                 ) : null}
-                <LineCounts added={change.added} removed={change.removed} />
+                <span className="ag-line-counts flex">
+                    <LineCounts added={change.added} removed={change.removed} />
+                </span>
                 {lines ? <CollapseCaret open={expanded} /> : openFull}
             </>
         )
 
     return (
         <CardRow
-            icon={
-                change.op === "rename" ? (
-                    <ArrowsLeftRight />
-                ) : (
-                    driveFileIcon(name, 16, "text-current")
-                )
-            }
+            icon={OP_ICONS[change.op] ?? driveFileIcon(name, 16, "text-current")}
             title={<FileName name={name} />}
             detail={detail()}
             end={end}

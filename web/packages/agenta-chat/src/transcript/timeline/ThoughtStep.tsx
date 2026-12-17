@@ -52,7 +52,7 @@ export const ThoughtStep = ({
                 words={t("chat.activity.thinking")}
                 dot="running"
             />
-            {words ? <div className="pl-6 pt-1">{prose}</div> : null}
+            {words ? <div className="pl-6 pt-3">{prose}</div> : null}
         </>
     )
 }

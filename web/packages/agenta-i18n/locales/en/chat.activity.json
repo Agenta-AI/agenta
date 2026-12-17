@@ -1,8 +1,6 @@
 {
     "actionFailed": "{{action}} failed",
     "almostThere": "Almost there",
-    "andOthers_one": " and {{count}} other",
-    "andOthers_other": " and {{count}} others",
     "gettingReady": "Getting things ready",
     "labelInput": "Input",
     "labelNote": "Note",

@@ -348,6 +348,17 @@ const describeStartSession = (
     }
 }
 
+/** A skill is named by its slug. */
+const describeSkill = (input: unknown): ToolActivity | undefined => {
+    const name = isRecord(input) && typeof input.skill === "string" ? input.skill.trim() : ""
+    return name
+        ? {
+              running: tNow("chat.toolActivity.useSkillRunning", {name}),
+              done: tNow("chat.toolActivity.useSkillDone", {name}),
+          }
+        : undefined
+}
+
 const describeSendSessionMessage = (_input: unknown, output: unknown): ToolActivity => {
     const session = sessionLabel(output)
     return withFailure({
@@ -525,6 +536,7 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     grep: {kind: "file", icon: "file-search", sentence: "searchFiles", verbId: "discover"},
     ls: {kind: "file", icon: "file-list", sentence: "listFiles", verbId: "listing"},
     read: {kind: "file", icon: "file-read", sentence: "readFile", verbId: "read"},
+    skill: {describe: describeSkill},
     task: {icon: "subtask", sentence: "runSubtask", verbId: "run"},
     todowrite: {icon: "task-list", sentence: "updateTaskList", verbId: "updateIts"},
     webfetch: {icon: "web-fetch", sentence: "fetchPage", verbId: "fetch"},
@@ -825,6 +837,15 @@ interface ParsedShape {
     activity?: BuiltActivity
 }
 
+/** `WebSearch` and `createIssue` are words run together. */
+const spacedName = (name: string): string => name.replace(/([a-z])([A-Z])/g, "$1_$2")
+
+/** `SLACK_SEND_MESSAGE` on the server `slack` says the server twice. */
+const withoutServer = (tool: string, server?: string): string =>
+    server && tool.toLowerCase().startsWith(`${server.toLowerCase()}_`)
+        ? tool.slice(server.length + 1)
+        : tool
+
 const parseMcpName = (
     raw: string,
     ours: boolean,
@@ -836,7 +857,7 @@ const parseMcpName = (
     const tool = parts[parts.length - 1]
     const server = parts.length >= 3 ? parts[1] : undefined
     const serverLabel = server ? parseGatewayToolName(server).label : undefined
-    const {label} = parseGatewayToolName(tool)
+    const {label} = parseGatewayToolName(spacedName(withoutServer(tool, server)))
     return {
         label,
         source: serverLabel ? `${serverLabel} · MCP` : "MCP",
@@ -899,7 +920,7 @@ const parseShape = (raw: string, input: unknown, ours: boolean, appName?: string
     if (!token) return {label: clamp(raw, 60), kind: "platform"}
     // No source to go on: a gateway action slug (`GITHUB_SEARCH_ISSUES`) and a reference tool's
     // workflow slug are the same shape here, so an unknown verb keeps its plain label either way.
-    const {label} = parseGatewayToolName(raw)
+    const {label} = parseGatewayToolName(spacedName(raw))
     return {label, kind: "platform", activity: conjugate(label, ours, appName, query) ?? undefined}
 }
 

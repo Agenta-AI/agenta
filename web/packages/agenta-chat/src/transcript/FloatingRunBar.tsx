@@ -75,7 +75,7 @@ export const FloatingRunBar = ({
                         </>
                     ) : null}
                     {signal.kind === "arrow" ? null : <span className="sr-only">{label}</span>}
-                    <ArrowDown aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+                    <ArrowDown aria-hidden size={14} className="shrink-0" />
                 </button>
             </SimpleTooltip>
         </div>

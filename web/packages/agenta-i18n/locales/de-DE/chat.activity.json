@@ -1,8 +1,6 @@
 {
     "actionFailed": "{{action}} fehlgeschlagen",
     "almostThere": "Fast geschafft",
-    "andOthers_one": " und {{count}} weitere",
-    "andOthers_other": " und {{count}} weitere",
     "gettingReady": "Alles wird vorbereitet",
     "labelInput": "Eingabe",
     "labelNote": "Hinweis",

@@ -180,5 +180,7 @@
     "termDrives": "ボリューム",
     "termAgentDrives": "エージェントのボリューム",
     "writeVolumeDone": "ボリュームに書き込みました",
-    "writeVolumeRunning": "ボリュームに書き込み中"
+    "writeVolumeRunning": "ボリュームに書き込み中",
+    "useSkillRunning": "スキル {{name}} を使用中",
+    "useSkillDone": "スキル {{name}} を使用しました"
 }

@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef} from "react"
+import {useEffect, useLayoutEffect, useRef} from "react"
 
 /** The row the fill rests on: the highlighted one (Radix, cmdk, a listbox), else the chosen one. */
 const ACTIVE_ROW = ".ag-menu-row:is([data-glide-active],[data-highlighted],[data-selected=true])"
@@ -26,10 +26,35 @@ const boxIn = (row: HTMLElement, list: HTMLElement) => {
 
 /**
  * One hover fill that glides between a list's rows (SURF-05); mount it as the list's first child.
+ * `hover` lets it follow the pointer itself, for rows with no highlight of their own.
  * `rest={false}` fades it out when no row is active (a list with no chosen row, as the queue).
  */
-export function MenuGlide({rest = true}: {rest?: boolean} = {}) {
+export function MenuGlide({rest = true, hover = false}: {rest?: boolean; hover?: boolean} = {}) {
     const ref = useRef<HTMLSpanElement>(null)
+
+    useEffect(() => {
+        const list = ref.current?.parentElement
+        if (!hover || !list) return
+        let row: Element | null = null
+        const mark = (next: Element | null) => {
+            if (next === row) return
+            row?.removeAttribute("data-glide-active")
+            next?.setAttribute("data-glide-active", "true")
+            row = next
+        }
+        const over = (event: PointerEvent) => {
+            if (event.pointerType === "touch" || !(event.target instanceof Element)) return
+            mark(event.target.closest(".ag-menu-row"))
+        }
+        const leave = () => mark(null)
+        list.addEventListener("pointerover", over)
+        list.addEventListener("pointerleave", leave)
+        return () => {
+            leave()
+            list.removeEventListener("pointerover", over)
+            list.removeEventListener("pointerleave", leave)
+        }
+    }, [hover])
 
     useLayoutEffect(() => {
         const glide = ref.current

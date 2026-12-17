@@ -15,7 +15,7 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
     const [open, setOpen] = useState(false)
     const actions =
         failure.onEdit || failure.onRetry ? (
-            <span className="ag-slot-reveal flex items-center gap-2">
+            <span className="ag-slot-reveal flex items-center gap-0.5">
                 {failure.onEdit ? (
                     <ChatActionIconButton
                         label={t("chat.transcript.editMessage")}

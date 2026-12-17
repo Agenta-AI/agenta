@@ -392,3 +392,20 @@ describe("drive ops read as volumes", () => {
         expect(display.activity.running).toBe("Creating a volume")
     })
 })
+
+describe("a name becomes a sentence", () => {
+    it("drops the server an action repeats", () => {
+        expect(resolveToolDisplay("mcp__slack__SLACK_SEND_MESSAGE").activity.running).toBe(
+            "Sending a Slack message",
+        )
+    })
+
+    it("splits words that run together", () => {
+        expect(resolveToolDisplay("WebSearch").label).toBe("Web search")
+    })
+
+    it("says which skill runs", () => {
+        const skill = resolveToolDisplay("Skill", {skill: "build-an-agent"})
+        expect(skill.activity.done).toBe("Used the build-an-agent skill")
+    })
+})

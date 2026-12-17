@@ -1,7 +1,6 @@
 {
     "actionFailed": "{{action}} に失敗しました",
     "almostThere": "もう少しです",
-    "andOthers_other": " 他 {{count}} 件",
     "gettingReady": "準備しています",
     "labelInput": "入力",
     "labelNote": "メモ",

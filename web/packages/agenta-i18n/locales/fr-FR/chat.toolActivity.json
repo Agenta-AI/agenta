@@ -184,5 +184,7 @@
     "termDrives": "des volumes",
     "termAgentDrives": "les volumes d’un agent",
     "writeVolumeDone": "A écrit dans un volume",
-    "writeVolumeRunning": "Écrit dans un volume"
+    "writeVolumeRunning": "Écrit dans un volume",
+    "useSkillRunning": "Utilise le skill {{name}}",
+    "useSkillDone": "A utilisé le skill {{name}}"
 }

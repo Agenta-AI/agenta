@@ -125,9 +125,6 @@ export const MetaLine = ({
         actions.push(
             <TurnFeedback key="feedback" sessionId={feedback.sessionId} turnId={feedback.turnId} />,
         )
-    // The two thumbs are one action here and two buttons on the line.
-    const buttons = actions.length + (feedback && features.feedback ? 1 : 0)
-    const crowded = buttons > 3
     // Until the turn's facts are read, the line is one skeleton: the figures would push the buttons.
     if (timePending)
         return (
@@ -138,20 +135,20 @@ export const MetaLine = ({
     return (
         <div
             data-always={always || undefined}
-            className="ag-meta-line flex h-6 min-w-0 items-center gap-3 text-meta text-muted-foreground"
+            // Three figures and five buttons fit the 320px pane only closer together.
+            className="ag-meta-line flex h-6 min-w-0 items-center gap-3 @max-[340px]:gap-2 text-meta text-muted-foreground"
         >
             <TurnTime messageId={messageId} startedAt={startedAt} />
             {figures?.totalTokens !== undefined ? (
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["tokens"]} />
             ) : null}
             {figures?.totalCost !== undefined ? (
-                // Five buttons and three figures are wider than the 320px pane: the cost goes.
-                <span className={cn("flex", crowded && "@max-[340px]:hidden")}>
-                    <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
-                </span>
+                <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
             ) : null}
             {actions.length ? (
-                <span className="-ml-[5px] flex shrink-0 items-center gap-0.5">{actions}</span>
+                <span className="-ml-[5px] flex shrink-0 items-center gap-0.5 @max-[340px]:gap-0 @max-[340px]:-space-x-0.5">
+                    {actions}
+                </span>
             ) : null}
         </div>
     )

@@ -50,7 +50,12 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                 detail={t(one ? "chat.transcript.mcpOneDetail" : "chat.transcript.mcpManyDetail")}
                 end={
                     fixesMcpServers ? (
-                        <Button variant="ghost" size="sm" onClick={() => setFixing(true)}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="-ml-2"
+                            onClick={() => setFixing(true)}
+                        >
                             {t("chat.transcript.reconnect")}
                         </Button>
                     ) : null
