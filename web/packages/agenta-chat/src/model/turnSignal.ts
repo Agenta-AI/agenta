@@ -120,6 +120,13 @@ const CLIENT_WAITS: Record<string, "questions" | "connection" | "secret" | undef
     request_secret: "secret",
 }
 
+/** What a call the reader fulfils waits for; null for any other call. */
+export const clientWait = (part: ToolUIPart): TurnWait | null => {
+    const on = CLIENT_WAITS[canonicalClientToolName(partToolName(part))]
+    if (!on) return null
+    return on === "questions" ? {on} : {on, part}
+}
+
 /** What the run is parked on: the last step still open. */
 export const turnWait = (steps: readonly ActivityStep[]): TurnWait => {
     for (let i = steps.length - 1; i >= 0; i--) {
@@ -131,10 +138,7 @@ export const turnWait = (steps: readonly ActivityStep[]): TurnWait => {
             if (state === "approval-requested") return {on: "approval"}
             continue
         }
-        const on = CLIENT_WAITS[canonicalClientToolName(partToolName(step.part))]
-        if (on === "questions") return {on}
-        if (on) return {on, part: step.part}
-        return {on: "approval"}
+        return clientWait(step.part) ?? {on: "approval"}
     }
     return {on: "approval"}
 }

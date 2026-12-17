@@ -367,7 +367,7 @@ const ReplayScreen = ({
         [pendingCount, messages],
     )
     const approvals = useApprovalActions({sessionId, projectId})
-    const resuming = useRunResuming(waiting, messages)
+    const resuming = useRunResuming(waiting)
     const basePollMs = waiting || resuming || running ? 7_500 : 0
     const nextPollMs = watchAwarePollMs(basePollMs, watch.connected)
     if (nextPollMs !== pollMs) setPollMs(nextPollMs)
