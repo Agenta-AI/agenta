@@ -246,7 +246,12 @@ postgresql:
     digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
+  readReplicas:
+    extraPodSpec:
+      enableServiceLinks: false
   primary:
+    extraPodSpec:
+      enableServiceLinks: false
     initdb:
       scriptsConfigMap: '{{ printf "%s-postgresql-initdb" .Release.Name }}'
     persistence:

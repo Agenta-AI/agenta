@@ -179,6 +179,7 @@ def _configure_private_port_keys(
     admin_key: str = _ADMIN_KEY,
     maintenance_key: str = _MAINTENANCE_KEY,
     on_public_port: bool = False,
+    test_stack: bool = False,
     stripe_key: str | None = None,
 ):
     monkeypatch.setattr(env.agenta, "admin_key", admin_key)
@@ -188,6 +189,7 @@ def _configure_private_port_keys(
     monkeypatch.setattr(
         env.agenta.api, "private_routes_on_public_port_enabled", on_public_port
     )
+    monkeypatch.setattr(env.agenta.api, "test_stack_enabled", test_stack)
     monkeypatch.setattr(env.stripe, "api_key", stripe_key)
 
 
@@ -268,17 +270,25 @@ def test_private_port_key_must_not_reuse_another_key(monkeypatch, field, other_n
     assert "openssl rand -hex 32" in message
 
 
+def test_public_private_routes_require_test_stack_marker(monkeypatch):
+    _configure_private_port_keys(monkeypatch, on_public_port=True)
+    with pytest.raises(RuntimeError) as error:
+        validate_private_port_keys()
+    assert (
+        "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks only "
+        "and needs AGENTA_TEST_STACK_ENABLED=true."
+    ) in str(error.value)
+
+
 @pytest.mark.parametrize("stripe_key", ["sk_live_abc", "rk_live_abc"])
 def test_private_routes_on_the_public_port_are_refused_with_a_live_stripe_key(
     monkeypatch, stripe_key
 ):
     _configure_private_port_keys(
-        monkeypatch, on_public_port=True, stripe_key=stripe_key
+        monkeypatch, on_public_port=True, test_stack=True, stripe_key=stripe_key
     )
 
-    with pytest.raises(
-        RuntimeError, match="AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED"
-    ):
+    with pytest.raises(RuntimeError, match="STRIPE_API_KEY is a live key"):
         validate_private_port_keys()
 
 
@@ -290,7 +300,10 @@ def test_private_routes_on_the_public_port_are_allowed_otherwise(
     monkeypatch, on_public_port, stripe_key
 ):
     _configure_private_port_keys(
-        monkeypatch, on_public_port=on_public_port, stripe_key=stripe_key
+        monkeypatch,
+        on_public_port=on_public_port,
+        test_stack=on_public_port,
+        stripe_key=stripe_key,
     )
     warnings = []
     monkeypatch.setattr(
@@ -308,7 +321,7 @@ def test_private_port_settings_are_read_from_the_environment():
         "from oss.src.utils.env import env; "
         "print([env.agenta.admin_key, env.agenta.maintenance_key, "
         "env.agenta.api.private_port, "
-        "env.agenta.api.private_routes_on_public_port_enabled])"
+        "env.agenta.api.private_routes_on_public_port_enabled, env.agenta.api.test_stack_enabled])"
     )
 
     def _read(extra):
@@ -326,15 +339,16 @@ def test_private_port_settings_are_read_from_the_environment():
         )
         return result.stdout.strip().splitlines()[-1]
 
-    assert _read({}) == "['', '', 8001, False]"
+    assert _read({}) == "['', '', 8001, False, False]"
     assert (
         _read(
             {
                 "AGENTA_ADMIN_KEY": "a",
                 "AGENTA_MAINTENANCE_KEY": "m",
                 "AGENTA_API_PRIVATE_PORT": "9001",
+                "AGENTA_TEST_STACK_ENABLED": "true",
                 "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED": "true",
             }
         )
-        == "['a', 'm', 9001, True]"
+        == "['a', 'm', 9001, True, True]"
     )

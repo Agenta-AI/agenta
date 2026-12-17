@@ -3,7 +3,7 @@ import re
 import sys
 import logging
 from typing import Any, Optional
-from urllib.parse import quote
+from urllib.parse import unquote
 
 import structlog
 from structlog.typing import EventDict, WrappedLogger, Processor
@@ -214,18 +214,21 @@ def without_private_port_keys(value: str) -> str:
     """`value` with every copy of a key of the private port replaced by `[key]`, also
     in its percent-encoded form."""
 
-    for key in (env.agenta.admin_key, env.agenta.maintenance_key):
-        if not is_unconfigured_key(key):
-            every_byte = "".join(f"%{byte:02X}" for byte in key.encode("utf-8"))
-            for copy in (
-                key,
-                quote(key),
-                quote(key, safe=""),
-                every_byte,
-                every_byte.lower(),
-            ):
-                value = value.replace(copy, _KEY_MARKER)
-    return value
+    keys = (env.agenta.admin_key, env.agenta.maintenance_key)
+    configured = [key for key in keys if not is_unconfigured_key(key)]
+    # A literal key can itself contain a percent escape. Remove it before decoding.
+    for key in configured:
+        value = value.replace(key, _KEY_MARKER)
+    if "%" not in value:
+        return value
+
+    decoded = unquote(value)
+    redacted = decoded
+    for key in configured:
+        redacted = redacted.replace(key, _KEY_MARKER)
+    if redacted == decoded:
+        return value
+    return redacted.replace("\r", "%0D").replace("\n", "%0A")
 
 
 class _PrivatePortKeyFilter(logging.Filter):

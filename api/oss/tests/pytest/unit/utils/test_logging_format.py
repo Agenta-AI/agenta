@@ -205,8 +205,16 @@ def test_server_loggers_carry_the_key_filter(name):
     assert any(isinstance(f, api_logging._PrivatePortKeyFilter) for f in filters)
 
 
-def test_a_key_with_every_byte_percent_encoded_is_replaced(monkeypatch):
+@pytest.mark.parametrize("copy", ["a" * 32, "%61" * 32, "%61" + "a" * 31])
+def test_private_key_redaction_in_access_lines_and_server_records(monkeypatch, copy):
+    from oss.src.middlewares.access_log import client_text
+
     monkeypatch.setattr(api_logging.env.agenta, "admin_key", "a" * 32)
     monkeypatch.setattr(api_logging.env.agenta, "maintenance_key", "")
 
-    assert api_logging.without_private_port_keys("x" + "%61" * 32) == "x[key]"
+    assert client_text("x" + copy, 100) == "x[key]"
+    record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, __file__, 1, "x%s", (copy,), None
+    )
+    api_logging._PrivatePortKeyFilter().filter(record)
+    assert record.getMessage() == "x[key]"

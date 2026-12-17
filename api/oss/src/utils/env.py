@@ -426,7 +426,10 @@ class ApiConfig(BaseModel):
     private_port: int = int(os.getenv("AGENTA_API_PRIVATE_PORT") or "8001")
     # For test stacks only (CI, previews, local development): also serve the private
     # routes on the public port, with the same keys. The API refuses to start with
-    # this on next to a live Stripe key.
+    # this on unless the stack is marked for tests and has no live Stripe key.
+    test_stack_enabled: bool = (
+        os.getenv("AGENTA_TEST_STACK_ENABLED") or "false"
+    ).lower() in _TRUTHY
     private_routes_on_public_port_enabled: bool = (
         os.getenv("AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED") or "false"
     ).lower() in _TRUTHY

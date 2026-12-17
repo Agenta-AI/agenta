@@ -51,6 +51,13 @@ baseline.
 
 ## PR preview environments (CI)
 
+Railway previews use one API port. The preview script leaves the test-stack settings
+off. To test private routes on an isolated preview, set both
+`AGENTA_TEST_STACK_ENABLED=true` and `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true`
+on the `api` service and redeploy it. The API refuses to start with public access
+enabled if the marker is missing or Stripe uses a live key. Keep both settings off
+in production.
+
 A PR preview is one Railway **environment** cloned from a pre-built template
 environment inside a single shared project (~15 API calls, under a minute per
 cycle; design: issue #5650). The template itself is code:

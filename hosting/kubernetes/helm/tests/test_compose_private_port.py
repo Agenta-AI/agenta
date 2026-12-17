@@ -37,6 +37,7 @@ RAILWAY_TEMPLATE = HOSTING_DIR / "railway/oss/template/template.json"
 
 KEYS = ("AGENTA_ADMIN_KEY", "AGENTA_MAINTENANCE_KEY")
 PORT_SETTING = "AGENTA_API_PRIVATE_PORT"
+TEST_STACK_MARKER = "AGENTA_TEST_STACK_ENABLED"
 TEST_STACK_SETTING = "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED"
 PRIVATE_BIND = "--bind 0.0.0.0:${AGENTA_API_PRIVATE_PORT:-8001}"
 PRIVATE_PORT = "8001"
@@ -101,7 +102,7 @@ def test_image_stacks_bind_the_private_port_and_never_publish_it() -> None:
         if is_dev(path):
             # The dev server (uvicorn --reload) listens on one port only.
             assert "--bind" not in command, path
-            assert PORT_SETTING not in env, path
+            assert env[PORT_SETTING] == PRIVATE_PORT, path
         else:
             assert "--bind 0.0.0.0:8000" in command, path
             assert PRIVATE_BIND in command, path
@@ -124,11 +125,15 @@ def test_only_dev_stacks_serve_private_routes_on_the_public_port() -> None:
     for path in COMPOSE_FILES:
         text = path.read_text()
         if is_dev(path):
-            assert environment(services(path)["api"])[TEST_STACK_SETTING] == "true"
+            env = environment(services(path)["api"])
+            assert env[TEST_STACK_MARKER] == "true", path
+            assert env[TEST_STACK_SETTING] == "true", path
             assert text.count(TEST_STACK_SETTING) == 1, path
         else:
+            assert TEST_STACK_MARKER not in text, path
             assert TEST_STACK_SETTING not in text, path
     for path in ENV_EXAMPLES:
+        assert TEST_STACK_MARKER not in path.read_text(), path
         assert TEST_STACK_SETTING not in path.read_text(), path
 
 

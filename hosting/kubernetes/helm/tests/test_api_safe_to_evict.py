@@ -74,8 +74,10 @@ def api_pod_annotations(extra_args: list[str] | None = None) -> dict:
         and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "api"
     )
     annotations = api["spec"]["template"]["metadata"].get("annotations") or {}
-    # The SuperTokens key checksum is tested in test_supertokens_api_key.py.
+    # The SuperTokens and private port tests check key rotation.
     annotations.pop("checksum/supertokens-api-key", None)
+    annotations.pop("checksum/admin-key", None)
+    annotations.pop("checksum/maintenance-key", None)
     return annotations
 
 

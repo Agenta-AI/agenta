@@ -180,6 +180,7 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_MAX_LIMIT` | `agenta.api.tracing.query_max_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_PRIVATE_PORT` | `agenta.api.private_port` | `api.privatePort` |
+| `AGENTA_TEST_STACK_ENABLED` | `agenta.api.test_stack_enabled` | Refused by the chart |
 | `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` | `agenta.api.private_routes_on_public_port_enabled` | Refused by the chart |
 
 `AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
@@ -237,12 +238,15 @@ Create each value with `openssl rand -hex 32`.
 In this release the public port still serves the `/admin/` routes for a caller that sends
 `AGENTA_AUTH_KEY`, as before. The scheduled jobs use that path. A later release removes it.
 
-`AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` is for test stacks only (CI, preview stacks and
-local development). When it is `true`, the public port also serves the private routes for a
-request that carries one of the two keys. The development Compose files set it, because the
-development server listens on one port. The API refuses to start with this setting on next to a
-live Stripe key, and the Helm chart refuses to render with it. Never set it on an install that
-the internet can reach.
+On an isolated test stack, set both `AGENTA_TEST_STACK_ENABLED=true` and
+`AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true` to serve the private routes
+on the public port with the same keys. Both settings default to `false`. The marker
+alone does not change routing. The API refuses to start if you enable public access
+without the marker or with a live Stripe key.
+
+The development Compose files set both variables because the server listens only on
+port `8000`. They pin `AGENTA_API_PRIVATE_PORT` to `8001`. Helm rejects both variables
+in `api.env` and `api.extraEnv`. Keep both settings off on any public installation.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no

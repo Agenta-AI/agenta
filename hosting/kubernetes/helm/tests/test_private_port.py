@@ -21,6 +21,7 @@ Requires the `helm` binary on PATH.
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 from pathlib import Path
 
@@ -33,6 +34,7 @@ FULLNAME = f"{RELEASE}-agenta"
 ADMIN_KEY_SECRET = f"{FULLNAME}-admin-key"
 PRIVATE_SERVICE = f"{FULLNAME}-api-private"
 KEYS = ("AGENTA_ADMIN_KEY", "AGENTA_MAINTENANCE_KEY")
+TEST_STACK_MARKER = "AGENTA_TEST_STACK_ENABLED"
 TEST_STACK_SETTING = "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED"
 
 URL_ARGS = [
@@ -101,6 +103,38 @@ def containers(docs: list[dict]):
 def api_container(docs: list[dict]) -> dict:
     deployment = one(docs, "Deployment", f"{FULLNAME}-api")
     return deployment["spec"]["template"]["spec"]["containers"][0]
+
+
+def test_pods_disable_service_links() -> None:
+    for doc in render("agentRunner.enabled=true", "spareCapacity.enabled=true"):
+        kind = doc["kind"]
+        if kind == "Pod":
+            spec = doc["spec"]
+        elif kind == "CronJob":
+            spec = doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+        elif kind in ("Deployment", "StatefulSet", "Job"):
+            spec = doc["spec"]["template"]["spec"]
+        else:
+            continue
+        assert spec.get("enableServiceLinks") is False, doc["metadata"]["name"]
+
+
+def test_api_rolls_on_each_chart_managed_key_change() -> None:
+    for field, annotation in (
+        ("agenta.adminKey", "checksum/admin-key"),
+        ("agenta.maintenanceKey", "checksum/maintenance-key"),
+    ):
+        for value in (KEY_ARGS[field], KEY_ARGS[field] + "-rotated"):
+            api = one(render(f"{field}={value}"), "Deployment", f"{FULLNAME}-api")
+            annotations = api["spec"]["template"]["metadata"]["annotations"]
+            assert annotations[annotation] == hashlib.sha256(value.encode()).hexdigest()
+
+
+def test_shared_secret_maps_refuse_private_keys() -> None:
+    for group in ("llmProviders", "oauth"):
+        for key in KEYS:
+            error = refusal(f"secrets.{group}.{key}=value")
+            assert f"{key} must not be set in secrets.{group}" in error
 
 
 def test_api_binds_the_private_port_and_a_service_names_it() -> None:
@@ -393,7 +427,7 @@ def test_api_env_sets_the_test_stack_setting_off_itself() -> None:
 
 
 def test_chart_owns_the_private_port_settings_of_the_api() -> None:
-    for name in ("AGENTA_API_PRIVATE_PORT", *KEYS):
+    for name in ("AGENTA_API_PRIVATE_PORT", TEST_STACK_MARKER, *KEYS):
         for sets in (
             (f"api.env.{name}=8000",),
             (f"api.extraEnv[0].name={name}", "api.extraEnv[0].value=8000"),
@@ -401,6 +435,7 @@ def test_chart_owns_the_private_port_settings_of_the_api() -> None:
             assert f"{name} must not be set in api.env" in refusal(*sets)
     # Every name of the private port appears once in the api container.
     names = [entry["name"] for entry in api_container(render())["env"]]
+    assert TEST_STACK_MARKER not in names
     for name in ("AGENTA_API_PRIVATE_PORT", TEST_STACK_SETTING, *KEYS):
         assert names.count(name) == 1, name
 

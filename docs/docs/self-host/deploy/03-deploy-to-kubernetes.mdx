@@ -262,7 +262,7 @@ The chart keeps the private port away from the internet in three ways:
 
 - The Ingress routes only to the Service `<release>-api`. It never names `<release>-api-private`.
 - The chart stores `agenta.adminKey` in a Secret of its own, `<release>-admin-key`, and only the API Deployment reads it. The other workloads do not get the admin key or the maintenance key.
-- The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` in `api.env` or `api.extraEnv`. That setting is for test stacks.
+- The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` or `AGENTA_TEST_STACK_ENABLED` in `api.env` or `api.extraEnv`. These settings are for test stacks.
 
 To call an admin route, forward the private port to your machine and send the admin key:
 

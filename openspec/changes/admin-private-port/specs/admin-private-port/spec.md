@@ -17,7 +17,7 @@ The API process SHALL listen on a private port (`AGENTA_API_PRIVATE_PORT`, defau
 
 #### Scenario: An install that binds one port
 - **WHEN** the API runs with one port (the dev Compose stacks, Railway)
-- **THEN** the private routes are reachable only when the test-stack setting is on, and the dev Compose stacks turn it on
+- **THEN** the private routes are reachable only when both test-stack settings are on, and the dev Compose stacks turn both on
 
 #### Scenario: No description of the private routes
 - **WHEN** a client asks the private port for the API description or the docs pages
@@ -79,23 +79,29 @@ The API SHALL refuse to start when one of the two new keys equals the other, or 
 - **THEN** it stops with `AGENTA_ADMIN_KEY must not have the value of AGENTA_AUTH_KEY.`
 
 ### Requirement: Test-stack setting
-With `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` on, the API SHALL also serve the private routes on the public port, with the same key rules, and SHALL refuse to start when `STRIPE_API_KEY` is a live key.
+With both `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` and `AGENTA_TEST_STACK_ENABLED` on, the API SHALL also serve the private routes on the public port, with the same key rules, and SHALL refuse to start when `STRIPE_API_KEY` is a live key.
+
+The test-stack marker `AGENTA_TEST_STACK_ENABLED` SHALL default to false.
+
+#### Scenario: Missing test-stack marker
+- **WHEN** `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` is on and `AGENTA_TEST_STACK_ENABLED` is off or unset
+- **THEN** the API refuses to start with a message that names both variables
 
 #### Scenario: A new key on the public port of a test stack
-- **WHEN** the setting is on and a request with the admin key calls an admin route on the public port
+- **WHEN** both settings are on and a request with the admin key calls an admin route on the public port
 - **THEN** the route handles the request
 
 #### Scenario: The old key on a test stack
-- **WHEN** the setting is on and a request with `AGENTA_AUTH_KEY` calls an `/admin/` route on the public port
+- **WHEN** both settings are on and a request with `AGENTA_AUTH_KEY` calls an `/admin/` route on the public port
 - **THEN** the public app handles it, as with the setting off
 
 #### Scenario: A live Stripe key
-- **WHEN** the API starts with the setting on and `STRIPE_API_KEY` starts with `sk_live_` or `rk_live_`
+- **WHEN** the API starts with both settings on and `STRIPE_API_KEY` starts with `sk_live_` or `rk_live_`
 - **THEN** it stops with a message that names the setting
 
 #### Scenario: The Helm chart
-- **WHEN** an operator sets the setting in `api.env` or `api.extraEnv`
-- **THEN** the chart refuses to render, and a rendered api container always has the setting as `false`
+- **WHEN** an operator sets either test-stack variable in `api.env` or `api.extraEnv`
+- **THEN** the chart refuses to render, and a rendered api container always has `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=false`
 
 ### Requirement: Only the api holds the keys
 In Compose, Helm and Railway, only the `api` container SHALL receive `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`.

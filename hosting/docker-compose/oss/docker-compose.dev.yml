@@ -135,6 +135,8 @@ services:
             # routes on the public port instead of a private port. For test stacks only.
             AGENTA_ADMIN_KEY: ${AGENTA_ADMIN_KEY:?AGENTA_ADMIN_KEY is required}
             AGENTA_MAINTENANCE_KEY: ${AGENTA_MAINTENANCE_KEY:?AGENTA_MAINTENANCE_KEY is required}
+            AGENTA_API_PRIVATE_PORT: "8001"
+            AGENTA_TEST_STACK_ENABLED: "true"
             AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED: "true"
             # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
             AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}

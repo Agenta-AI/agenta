@@ -42,6 +42,7 @@ spec:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: alembic
     spec:
+      enableServiceLinks: false
       {{- include "agenta.imagePullSecrets" . | nindent 6 }}
       {{- /* On a FRESH INSTALL in the pre phase this Job runs before any release resource is
              applied, so the ServiceAccount the chart creates does not exist yet. A pod that

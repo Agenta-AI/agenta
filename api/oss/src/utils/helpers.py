@@ -260,7 +260,12 @@ def validate_private_port_keys():
                 problems.append(f"{name} must not have the value of {other_name}.")
 
     if env.agenta.api.private_routes_on_public_port_enabled:
-        if (env.stripe.api_key or "").startswith(_LIVE_STRIPE_KEY_PREFIXES):
+        if not env.agenta.api.test_stack_enabled:
+            problems.append(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
+                "only and needs AGENTA_TEST_STACK_ENABLED=true."
+            )
+        elif (env.stripe.api_key or "").startswith(_LIVE_STRIPE_KEY_PREFIXES):
             problems.append(
                 "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
                 "only and must be off when STRIPE_API_KEY is a live key."

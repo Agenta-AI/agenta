@@ -712,9 +712,16 @@ characters, with only letters, digits, "=" and "-". To generate one:
 {{- fail "\n\nCONFIGURATION ERROR: agenta.adminKey and agenta.maintenanceKey must be different values. Create each with: openssl rand -hex 32\n" -}}
 {{- end -}}
 {{- end -}}
-{{- /* The chart owns these four settings of the api container. An entry in api.env or
+{{- range $map := list "llmProviders" "oauth" -}}
+  {{- range $name := list "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+    {{- if hasKey (default dict (get $secrets $map)) $name -}}
+      {{- fail (printf "\n\nCONFIGURATION ERROR: %s must not be set in secrets.%s. Only the api may read this key.\n" $name $map) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- /* The chart owns these settings of the api container. An entry in api.env or
        api.extraEnv would override the chart's own. */ -}}
-{{- range $name := list "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED" "AGENTA_API_PRIVATE_PORT" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
+{{- range $name := list "AGENTA_TEST_STACK_ENABLED" "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED" "AGENTA_API_PRIVATE_PORT" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" -}}
   {{- $found := hasKey (default dict $api.env) $name -}}
   {{- range $api.extraEnv -}}
     {{- if eq (.name | toString) $name -}}{{- $found = true -}}{{- end -}}
