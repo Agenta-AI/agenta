@@ -188,6 +188,13 @@ _SIGNED_IN_SESSION_KEY = "agenta_signed_in_session"
 
 _EXISTING_ACCOUNT_MESSAGE = "An account with this email already exists. Sign in with the method you used before."
 
+# The one answer for a provider address that the provider has not verified. It is the
+# same whether or not the address has an account.
+UNVERIFIED_PROVIDER_EMAIL_MESSAGE = (
+    "This sign-in provider has not confirmed your email address. "
+    "Confirm it with the provider, or continue with your email address instead."
+)
+
 # The web app matches this exact text to link "Contact sales" (SIGNUPS_PAUSED_MESSAGE in @agenta/auth).
 SIGNUPS_PAUSED_MESSAGE = (
     "We're experiencing heavy traffic and have paused new signups. "
@@ -1517,15 +1524,11 @@ def override_thirdparty_functions(
 
         method = _thirdparty_method_name(third_party_id)
 
-        if await _is_signup_refused(
-            auth_info.email, method=method, request=request, via_org_sso=is_org_sso
-        ):
-            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
-
         # An org SSO email passed the verified-domain check above, so the org
         # vouches for it even when its identity provider sends no
-        # `email_verified` claim (Microsoft Entra ID, for example).
-        email_proven = bool(is_verified) or is_org_sso
+        # `email_verified` claim (Microsoft Entra ID, for example). For every
+        # other provider only an explicit true counts.
+        email_proven = is_verified is True or is_org_sso
 
         existing_agenta_user = await get_user_with_email(email=auth_info.email)
         existing_st_users = await list_users_by_account_info(
@@ -1533,17 +1536,18 @@ def override_thirdparty_functions(
             account_info=AccountInfo(email=auth_info.email),
         )
 
-        # Bound: an Agenta identity links this provider login to the account.
-        is_bound_to_account = False
-        if existing_agenta_user is not None:
-            existing_identity = await identities_dao.get_by_method_subject(
-                method=method,
-                subject=third_party_user_id,
-            )
-            if existing_identity is not None and str(existing_identity.user_id) == str(
-                existing_agenta_user.id
-            ):
-                is_bound_to_account = True
+        # Bound: an Agenta identity links this provider login to the account. The
+        # lookup runs for every sign-in, so a refusal below does the same work
+        # whether or not the address has an account.
+        existing_identity = await identities_dao.get_by_method_subject(
+            method=method,
+            subject=third_party_user_id,
+        )
+        is_bound_to_account = (
+            existing_agenta_user is not None
+            and existing_identity is not None
+            and str(existing_identity.user_id) == str(existing_agenta_user.id)
+        )
 
         is_returning_same_provider = is_bound_to_account
         if not is_returning_same_provider and _is_only_matching_thirdparty_login(
@@ -1553,19 +1557,37 @@ def override_thirdparty_functions(
         ):
             is_returning_same_provider = True
 
-        # Do not link an unverified third-party email onto an existing account.
         found_existing_account = existing_agenta_user is not None or bool(
             existing_st_users
         )
 
-        if not email_proven and found_existing_account:
-            if not is_returning_same_provider:
-                log.warning(
-                    "[AUTH] Refusing unverified third-party sign-in for existing user",
-                    third_party_id=third_party_id,
-                    email_domain=email_domain(auth_info.email),
-                )
-                return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
+        # An address the provider has not verified proves nothing about its owner:
+        # it makes no account and joins none. Only the provider login that an
+        # account already has may sign in again. This runs before the sign-up
+        # pause and the sign-up counters, so the answer does not depend on
+        # whether the address has an account.
+        if not email_proven and not (
+            existing_agenta_user is not None and is_returning_same_provider
+        ):
+            log.warning(
+                "[AUTH] Sign-in refused, the provider has not verified the address",
+                reason=(
+                    "unverified_address_of_existing_account"
+                    if existing_agenta_user is not None
+                    else "unverified_address_without_account"
+                ),
+                method=method,
+                tenant_id=tenant_id,
+                email_domain=email_domain(auth_info.email),
+                email_ref=email_log_ref(auth_info.email),
+                client_ip=get_client_ip(request) if request is not None else None,
+            )
+            return SignInUpNotAllowed(UNVERIFIED_PROVIDER_EMAIL_MESSAGE)
+
+        if await _is_signup_refused(
+            auth_info.email, method=method, request=request, via_org_sso=is_org_sso
+        ):
+            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
 
         # Do not silently merge a verified third-party login onto an account whose
         # only login is an unverified email/password credential unless the caller
