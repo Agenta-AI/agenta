@@ -36,12 +36,19 @@ const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home
  * reader's first scroll input (input, not position: browser scroll anchoring also moves scrollTop).
  * With a `sessionId`, the position is kept per session and a remount puts it back (design D6).
  */
-export const useTranscriptAutoScroll = (
-    content: unknown,
-    sessionId?: string,
+export const useTranscriptAutoScroll = ({
+    content,
+    sessionId,
+    live,
+    openAt = "latest",
+}: {
+    content: unknown
+    sessionId?: string
+    /** A run is going. Until the first one, late parts of the history land without a glide. */
+    live: boolean
     /** "answer": open at the top of the last answer (a finished run is read from its start). */
-    openAt: "latest" | "answer" = "latest",
-) => {
+    openAt?: "latest" | "answer"
+}) => {
     const initialAnchor = openAt === "answer" ? OPEN_AT_ANSWER : null
     const ref = useRef<HTMLDivElement | null>(null)
     // Starts true so the first content render pins to the latest message.
@@ -62,6 +69,7 @@ export const useTranscriptAutoScroll = (
     reducedRef.current = reduced
     // The first pin of a session lands instantly; later appends glide.
     const pinnedRef = useRef(false)
+    const seenLiveRef = useRef(false)
     // Where a glide is heading; while set, the glide's own scroll events are not the reader leaving.
     const glideToRef = useRef<number | null>(null)
     // A position kept from an earlier mount of this session, waiting for the transcript to load.
@@ -70,9 +78,10 @@ export const useTranscriptAutoScroll = (
     contentRef.current = content
     const sessionRef = useRef(sessionId)
 
-    const scrollTo = useCallback((el: HTMLDivElement, top: number) => {
+    const scrollTo = useCallback((el: HTMLDivElement, top: number, smooth: boolean) => {
         const distance = Math.abs(top - el.scrollTop)
         const glide =
+            smooth &&
             pinnedRef.current &&
             !reducedRef.current &&
             distance > 1 &&
@@ -143,13 +152,17 @@ export const useTranscriptAutoScroll = (
                 // A message sent after the answer ends the anchor.
                 if (held) releasedRef.current.add(held)
                 anchorRef.current = null
-                scrollTo(el, el.scrollHeight - el.clientHeight)
+                scrollTo(el, el.scrollHeight - el.clientHeight, seenLiveRef.current)
                 return
             }
             const answerTop =
                 answer.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
             const bottom = el.scrollHeight - el.clientHeight
-            scrollTo(el, Math.max(0, Math.min(bottom, answerTop - ANCHOR_GAP_PX)))
+            scrollTo(
+                el,
+                Math.max(0, Math.min(bottom, answerTop - ANCHOR_GAP_PX)),
+                seenLiveRef.current,
+            )
         },
         [scrollTo],
     )
@@ -178,7 +191,7 @@ export const useTranscriptAutoScroll = (
         release()
         nearBottomRef.current = true
         setShowJump(false)
-        scrollTo(el, el.scrollHeight - el.clientHeight)
+        scrollTo(el, el.scrollHeight - el.clientHeight, true)
     }, [release, scrollTo])
 
     // A screen kept mounted across a session switch must not carry the last session's position; it
@@ -189,9 +202,14 @@ export const useTranscriptAutoScroll = (
         nearBottomRef.current = true
         anchorRef.current = initialAnchor
         pinnedRef.current = false
+        seenLiveRef.current = false
         glideToRef.current = null
         restoreRef.current = savedScrollTop(sessionId)
     }, [sessionId, initialAnchor])
+
+    useLayoutEffect(() => {
+        if (live) seenLiveRef.current = true
+    }, [live, sessionId])
 
     useLayoutEffect(() => {
         const el = ref.current
@@ -210,8 +228,12 @@ export const useTranscriptAutoScroll = (
     useEffect(() => {
         const el = ref.current
         if (!el) return
+        let width = el.clientWidth
         const observer = new ResizeObserver(() => {
             if (el.clientHeight === 0) return
+            // A new width reflows everything: land at once, a glide would be cut by the next resize.
+            if (el.clientWidth !== width) pinnedRef.current = false
+            width = el.clientWidth
             follow(el)
             measure(el)
         })
@@ -232,9 +254,12 @@ export const useTranscriptAutoScroll = (
         el.addEventListener("touchmove", release, {passive: true})
         el.addEventListener("pointerdown", release, {passive: true})
         el.addEventListener("keydown", onKey)
-        // A glide that stopped short (the content shrank under it) is over.
+        // A glide the reader did not end but that stopped short (cut by a layout) lands at once.
         const onScrollEnd = () => {
-            glideToRef.current = null
+            if (glideToRef.current !== null) {
+                pinnedRef.current = false
+                follow(el)
+            }
             measure(el)
         }
         el.addEventListener("scrollend", onScrollEnd)
@@ -245,7 +270,7 @@ export const useTranscriptAutoScroll = (
             el.removeEventListener("pointerdown", release)
             el.removeEventListener("keydown", onKey)
         }
-    }, [content, measure, release])
+    }, [content, follow, measure, release])
 
     return {ref, onScroll, jumpToLatest, showJump, edgeMask}
 }

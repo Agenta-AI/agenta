@@ -13,6 +13,7 @@ import {
     createTurnViewModelCache,
     getPendingApprovals,
     IDLE_RUN,
+    isRunOpen,
     mergeAssistantRuns,
     type ConversationRun,
 } from "@agenta/chat/model"
@@ -363,8 +364,6 @@ const ReplayScreen = ({
         () => mergeAssistantRuns(turns.filter((turn) => !turn.hidden)),
         [turns],
     )
-    // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
-    const autoScroll = useTranscriptAutoScroll(turns, sessionId)
     // The run belongs to another client: this screen only reads it.
     const run = useMemo<ConversationRun>(
         () =>
@@ -375,6 +374,8 @@ const ReplayScreen = ({
                   : IDLE_RUN,
         [pendingCount, running],
     )
+    // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
+    const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})
     const openTrace = useSetAtom(openTraceDrawerAtom)
     const canViewSpans = useAtomValue(canViewSpansAtom)
     const transcriptHost = useMemo<TranscriptHost>(
