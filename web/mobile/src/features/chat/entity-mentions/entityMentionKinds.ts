@@ -20,7 +20,7 @@ export const ENTITY_OPEN_KEYS = {
 /** What a hover card shows of an entity, once read. */
 export type EntityMentionDetails =
     | {state: "loading"}
-    | {state: "error"}
+    | {state: "error"; onRetry: () => void}
     | {
           state: "ready"
           name: string

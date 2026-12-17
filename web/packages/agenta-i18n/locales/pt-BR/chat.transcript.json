@@ -81,5 +81,6 @@
     "changeReview": "Revisar",
     "addedTo": "Adicionado a {{agent}}",
     "sendFailedReason": "A mensagem não chegou ao agente. Tente novamente.",
-    "sendFailedNoAccess": "Você não tem mais acesso ao agente deste chat."
+    "sendFailedNoAccess": "Você não tem mais acesso ao agente deste chat.",
+    "earlierUnavailable": "As mensagens anteriores não estão disponíveis"
 }

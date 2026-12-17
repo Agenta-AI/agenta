@@ -69,5 +69,6 @@
     "changeReview": "確認",
     "addedTo": "{{agent}} に追加しました",
     "sendFailedReason": "メッセージがエージェントに届きませんでした。もう一度お試しください。",
-    "sendFailedNoAccess": "このチャットのエージェントにアクセスできなくなりました。"
+    "sendFailedNoAccess": "このチャットのエージェントにアクセスできなくなりました。",
+    "earlierUnavailable": "以前のメッセージは利用できません"
 }

@@ -8,6 +8,6 @@
     "entityOpenSkill": "Open skill",
     "entityOpenAutomation": "Open automation",
     "entityOpenSession": "Open session",
-    "entityDetailsFailed": "Could not load the details",
+    "entityDetailsFailed": "Could not load details",
     "entityNoDescription": "No description"
 }

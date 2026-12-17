@@ -10,11 +10,14 @@ export const RunLineRow = ({
     open,
     controls,
     onToggle,
+    caret = true,
     children,
 }: {
     open: boolean
     controls: string
     onToggle?: () => void
+    /** Off while the words load: it would slide when they come. */
+    caret?: boolean
     children: ReactNode
 }) =>
     onToggle ? (
@@ -29,7 +32,7 @@ export const RunLineRow = ({
             )}
         >
             {children}
-            <CollapseCaret open={open} />
+            {caret ? <CollapseCaret open={open} /> : null}
         </button>
     ) : (
         <div className={ROW}>{children}</div>

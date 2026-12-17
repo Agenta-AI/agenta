@@ -7,7 +7,6 @@ import {
     useState,
     type CSSProperties,
     type ReactNode,
-    type Ref,
 } from "react"
 
 import {useT} from "@agenta/i18n"
@@ -61,16 +60,13 @@ const ToolbarButton = ({
     label,
     onClick,
     children,
-    ref,
 }: {
-    ref?: Ref<HTMLButtonElement>
     label: string
     onClick: () => void
     children: ReactNode
 }) => (
     <Tooltip title={label}>
         <Button
-            ref={ref}
             variant="ghost"
             size="icon-xs"
             aria-label={label}
@@ -97,7 +93,6 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
     const layouts = useMemo(() => (node ? cellLayouts(node, model) : null), [node, model])
     const t = useT(chatChatTableCatalog)
     const [expanded, setExpanded] = useState(false)
-    const expandRef = useRef<HTMLButtonElement>(null)
     const [copied, setCopied] = useState(false)
     const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     useEffect(
@@ -150,7 +145,6 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                             <DownloadSimple size={14} />
                         </ToolbarButton>
                         <ToolbarButton
-                            ref={expandRef}
                             label={t("chat.chatTable.expand")}
                             onClick={() => setExpanded(true)}
                         >
@@ -160,14 +154,7 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                 </div>
             </div>
             <Dialog open={expanded} onOpenChange={setExpanded}>
-                <DialogContent
-                    className="max-w-6xl"
-                    aria-describedby={undefined}
-                    onCloseAutoFocus={(event) => {
-                        event.preventDefault()
-                        expandRef.current?.focus()
-                    }}
-                >
+                <DialogContent className="max-w-6xl" aria-describedby={undefined}>
                     <DialogTitle className="pr-8">{summary}</DialogTitle>
                     <div className="min-w-0 overflow-hidden rounded-lg border border-border-muted bg-background">
                         <TableScroller>{table}</TableScroller>

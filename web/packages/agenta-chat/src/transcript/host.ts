@@ -38,8 +38,8 @@ export interface TranscriptHost {
     onRewind?: (turn: TurnViewModel) => void
     /** Absent for a reader whose role sees no traces: then no trace is read either. */
     onViewTrace?: (traceId: string) => void
-    /** Opens the place that fixes an MCP server. */
-    onFixMcpServers?: () => void
+    /** The reader may connect the project's MCP servers. */
+    fixesMcpServers?: boolean
     /** Reads the session's messages again (a change that could not be read). */
     onReload?: () => void
     /** Sends a suggested reply as the person. */

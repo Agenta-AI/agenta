@@ -81,5 +81,6 @@
     "changeReview": "Vérifier",
     "addedTo": "Ajouté à {{agent}}",
     "sendFailedReason": "Le message n’est pas arrivé à l’agent. Réessaie.",
-    "sendFailedNoAccess": "Vous n’avez plus accès à l’agent de ce chat."
+    "sendFailedNoAccess": "Vous n’avez plus accès à l’agent de ce chat.",
+    "earlierUnavailable": "Les messages précédents ne sont pas disponibles"
 }

@@ -60,7 +60,8 @@ const stepStatus = (part: ToolUIPart, display: ResolvedToolDisplay): StepStatus 
                 ? {kind: "failed", words: display.activity.failed}
                 : {kind: "done"}
         case "output-available":
-            return isNotHandledOutput(part.output) ? {kind: "not_shown"} : {kind: "done"}
+            if (isNotHandledOutput(part.output)) return {kind: "not_shown"}
+            return part.approval ? {kind: "approved"} : {kind: "done"}
         case "input-streaming":
             return {kind: "queued"}
         case "input-available":

@@ -121,7 +121,7 @@ Columns: state id → board → component → props → trigger → coverage ids
 | `act-connect` Connect steps | 4 | ClientStep | connect states | render(part); output-error | T-102 T-106 T-107 |
 | `act-secret` Secrets and connections | 4 | ClientStep | secret states | render(part); output-error | T-102 T-106 T-107 T-108 T-110 T-193 T-194 |
 | `act-mcp-states` Several MCP servers not connected | 4, Phone, Pane, Dark | McpNoticeCard | one card per turn, all notices | One card for the turn, however many servers there are. It counts them and has one button | — |
-| `act-mcp-pane` Fix · MCP servers | 4 | ConfigPane > MCP servers | reason + Set up, Try again, Reconnect per server | The pane opens beside the chat and lists each server with its reason and the one thing that fixes it: Set up, Try again or Reconnect | — |
+| `act-mcp-pane` Fix · MCP servers | 4 | McpNoticeCard, mcpFixView in ViewDrawerHost | reason + Set up, Try again, Reconnect per server | A drawer opens over the chat and lists each server with its reason and the one thing that fixes it: Set up, Try again or Reconnect | — |
 
 ### Changes and diffs
 
@@ -244,15 +244,15 @@ The app's design stays. They get the new spacing and go through the same parts.
 | `msg-user-long-open` | UserTurn | T-022 T-023 |
 | `q-composer` | QuoteSelectionLayer, UserQuoteBlock | T-020 |
 | `q-composer-kinds` | QuoteSelectionLayer, UserQuoteBlock | — |
-| `q-note` | QuoteSelectionLayer, UserQuoteBlock | T-197 |
-| `q-note-dictate` | QuoteSelectionLayer, UserQuoteBlock | — |
+| `q-note` | QuoteReplyBox in QuoteNote (popover) or TouchSheet | T-197 |
+| `q-note-dictate` | QuoteReplyBox, ComposerRecorder | — |
 | `q-sent` | QuoteSelectionLayer, UserQuoteBlock | T-020 |
 | `q-sent-many` | QuoteSelectionLayer, UserQuoteBlock | — |
 | `q-toolbar` | QuoteSelectionLayer, UserQuoteBlock | T-196 |
 | `ro-automation` | TranscriptTurn, host notices | — |
 | `ro-earlier-failed` | TranscriptTurn, host notices | T-004 |
-| `ro-history-gap` | TranscriptTurn, host notices | U-007 |
-| `ro-replay` | TranscriptTurn, host notices | S-009 S-010 S-011 |
+| `ro-history-gap` | HistoryGap | U-007 |
+| `ro-replay` | ReadOnlyComposerNotice | S-009 S-010 S-011 |
 | `ro-shared` | TranscriptTurn, host notices | T-110 T-200 S-047 |
 | `run-fold-live` | RunLine | T-042 T-057 T-063 T-077 S-044 |
 | `run-no-clock` | RunLine | — |

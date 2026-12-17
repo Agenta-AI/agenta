@@ -55,20 +55,22 @@ const AssistantTurn = ({paragraphs}: {paragraphs: string[][]}) => (
 export const ChatLoading = () => {
     const t = useT(chatMobileScreenCatalog)
     return (
-        <ContentRail
-            className="@container flex grow flex-col justify-end px-4 pt-6 pb-[env(safe-area-inset-bottom)]"
-            aria-busy
-            aria-label={t("chat.mobileScreen.loadingConversation")}
-        >
-            <UserTurn width="w-105" />
-            <AssistantTurn
-                paragraphs={[
-                    ["w-full", "w-[92%]", "w-[58%]"],
-                    ["w-[96%]", "w-[40%]"],
-                ]}
-            />
-            <UserTurn width="w-65" />
-            <AssistantTurn paragraphs={[["w-full", "w-[88%]", "w-[71%]", "w-[33%]"]]} />
-        </ContentRail>
+        <div className="flex grow flex-col px-4">
+            <ContentRail
+                className="@container flex grow flex-col justify-end pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                aria-busy
+                aria-label={t("chat.mobileScreen.loadingConversation")}
+            >
+                <UserTurn width="w-105" />
+                <AssistantTurn
+                    paragraphs={[
+                        ["w-full", "w-[92%]", "w-[58%]"],
+                        ["w-[96%]", "w-[40%]"],
+                    ]}
+                />
+                <UserTurn width="w-65" />
+                <AssistantTurn paragraphs={[["w-full", "w-[88%]", "w-[71%]", "w-[33%]"]]} />
+            </ContentRail>
+        </div>
     )
 }

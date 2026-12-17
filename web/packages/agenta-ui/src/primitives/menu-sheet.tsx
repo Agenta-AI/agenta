@@ -4,6 +4,8 @@ import * as SheetPrimitive from "@radix-ui/react-dialog"
 
 import {cn} from "../foundation/utils/cn"
 
+import {useOpenerFocus} from "./use-opener-focus"
+
 /** Past this share of its height, or faster than this (px/ms), a released drag closes the sheet. */
 const CLOSE_SHARE = 0.3
 const CLOSE_SPEED = 0.5
@@ -33,6 +35,7 @@ export function MenuSheet({
     onOpenAutoFocus,
     onEscapeKeyDown,
 }: MenuSheetProps) {
+    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     const sheetRef = useRef<HTMLDivElement>(null)
     const scrimRef = useRef<HTMLDivElement>(null)
     useSheetDrag(open, sheetRef, scrimRef, () => onOpenChange(false))
@@ -49,8 +52,7 @@ export function MenuSheet({
                     ref={sheetRef}
                     data-slot="menu-sheet"
                     aria-describedby={undefined}
-                    onCloseAutoFocus={onCloseAutoFocus}
-                    onOpenAutoFocus={onOpenAutoFocus}
+                    {...focus}
                     onEscapeKeyDown={onEscapeKeyDown}
                     className={cn(
                         "ag-menu-sheet fixed inset-x-0 bottom-0 z-50 box-border flex max-h-[85dvh] flex-col font-portal",

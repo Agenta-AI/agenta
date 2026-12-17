@@ -911,6 +911,13 @@
         0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
+/* Inside a floating box, which brings the surface and the shadow. */
+.ag-composer-shell.ag-composer-bare {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ag-enter,
     .ag-tip-fade[data-state$="open"],

@@ -26,6 +26,7 @@ export function ComposerRecorder({
     analyserRef,
     compact,
     keyTips,
+    small = false,
     onCancel,
     onDone,
 }: {
@@ -35,6 +36,8 @@ export function ComposerRecorder({
     compact: boolean
     /** Name the keys in tooltips (not on touch). */
     keyTips: boolean
+    /** The 24px size of a small box. */
+    small?: boolean
     onCancel: () => void
     onDone: () => void
 }) {
@@ -64,23 +67,23 @@ export function ComposerRecorder({
     const cancel = (
         <Button
             variant="ghost"
-            size="icon-sm"
+            size={small ? "icon-xs" : "icon-sm"}
             onClick={onCancel}
             aria-label={t("chat.chatComposer.cancel")}
             className="rounded-md text-muted-foreground"
         >
-            <X className="size-4" />
+            <X className={small ? "size-3.5" : "size-4"} />
         </Button>
     )
     // Drawn as Send: Done is the primary action while recording.
     const done = (
         <Button
-            size="icon-sm"
+            size={small ? "icon-xs" : "icon-sm"}
             onClick={onDone}
             aria-label={t("chat.chatComposer.done")}
             className="rounded-md"
         >
-            <Check className="size-4" />
+            <Check className={small ? "size-3.5" : "size-4"} />
         </Button>
     )
 

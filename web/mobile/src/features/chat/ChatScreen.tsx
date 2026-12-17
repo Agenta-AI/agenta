@@ -398,14 +398,16 @@ const ReplayScreen = ({
         body = <ChatUnreachable onRetry={retry} retrying={false} />
     } else {
         body = (
-            <ContentRail className="flex grow flex-col px-4 pt-6 pb-[env(safe-area-inset-bottom)]">
-                <Transcript
-                    turns={visibleTurns}
-                    run={run}
-                    host={transcriptHost}
-                    scrollerRef={autoScroll.ref}
-                />
-            </ContentRail>
+            <div className="flex grow flex-col px-4">
+                <ContentRail className="flex grow flex-col pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    <Transcript
+                        turns={visibleTurns}
+                        run={run}
+                        host={transcriptHost}
+                        scrollerRef={autoScroll.ref}
+                    />
+                </ContentRail>
+            </div>
         )
     }
 
@@ -448,19 +450,6 @@ const ReplayScreen = ({
             // Same edge fades the live conversation wears.
             scrollStyle={{maskImage: autoScroll.edgeMask, WebkitMaskImage: autoScroll.edgeMask}}
             embedded={embedded}
-            header={
-                <>
-                    {/* Why there is no composer. The session may still name an agent (the link
-                        carries it) and only be missing a revision — don't claim it has none. */}
-                    {readOnly ? null : (
-                        <p className="text-muted-foreground border-border-muted m-0 shrink-0 border-x-0 border-t-0 border-b border-solid px-4 py-1.5 text-meta">
-                            {agentId
-                                ? t("chat.mobileScreen.readOnlyNoRevision")
-                                : t("chat.mobileScreen.readOnlyNoAgent")}
-                        </p>
-                    )}
-                </>
-            }
             footer={
                 <div className="relative">
                     <FloatingRunBar
@@ -477,8 +466,17 @@ const ReplayScreen = ({
                             </ContentRail>
                         </div>
                     ) : null}
-                    {/* A sharing reason has its notice in the composer's place. */}
-                    {readOnly ? <ReadOnlyComposerNotice text={readOnly.notice} /> : null}
+                    {/* Why there is no composer, in its place. */}
+                    <ReadOnlyComposerNotice
+                        text={
+                            readOnly?.notice ??
+                            t(
+                                agentId
+                                    ? "chat.mobileScreen.readOnlyNoRevision"
+                                    : "chat.mobileScreen.readOnlyNoAgent",
+                            )
+                        }
+                    />
                 </div>
             }
         >

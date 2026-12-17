@@ -9,6 +9,7 @@ import {cva, type VariantProps} from "class-variance-authority"
 import {cn} from "../foundation/utils/cn"
 
 import {Button} from "./button"
+import {useOpenerFocus} from "./use-opener-focus"
 
 /**
  * Sheet — the shadcn sheet on Radix Dialog: a panel that slides in from a screen edge (antd Drawer).
@@ -110,12 +111,15 @@ function SheetContent({
     children,
     side = "right",
     container,
+    onOpenAutoFocus,
+    onCloseAutoFocus,
     ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> &
     VariantProps<typeof sheetVariants> & {
         /** Portal target; defaults to document.body. */
         container?: HTMLElement | null
     }) {
+    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <SheetPortal container={container}>
             <SheetOverlay />
@@ -124,6 +128,7 @@ function SheetContent({
                 data-side={side}
                 className={cn(sheetVariants({side}), className)}
                 {...props}
+                {...focus}
             >
                 {children}
             </SheetPrimitive.Content>

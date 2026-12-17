@@ -32,7 +32,14 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
     // Read at tap time: the fading list keeps the props it had when it was closed.
     const handled = useRef<string | null>(null)
     const open = suggestions && onReply && offer && offer.toolCallId !== closedCallId
+    const listRef = useRef<HTMLDivElement>(null)
     const close = (callId: string) => {
+        // The list goes away under the focus: its turn takes it, so Tab goes on from there.
+        const turn = listRef.current?.closest<HTMLElement>(".ag-turn")
+        if (turn) {
+            turn.tabIndex = -1
+            turn.focus({preventScroll: true})
+        }
         handled.current = callId
         setClosedCallId(callId)
     }
@@ -42,6 +49,7 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
                 {open ? (
                     <motion.div
                         key={offer.toolCallId}
+                        ref={listRef}
                         role="group"
                         aria-label={t("chat.suggestedReplies.label")}
                         exit={LEAVE}

@@ -7,5 +7,7 @@
     "quoteAdded": "Citação adicionada. {{count}} anexadas.",
     "reply": "Responder",
     "replyToSelection": "Responder à parte selecionada",
-    "sendNow": "Enviar agora"
+    "sendNow": "Enviar agora",
+    "agentReply": "Resposta do agente",
+    "askAboutPart": "Pergunte sobre esta parte"
 }

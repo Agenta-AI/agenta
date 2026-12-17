@@ -10,8 +10,8 @@ import {readTranscriptPosition, writeTranscriptPosition} from "./transcriptPosit
 /** This close to the end counts as being there. */
 export const AT_END_PX = 24
 
-/** Past this, the last turn's 24px slot is out of view, below the transcript's own padding. */
-const SLOT_HIDDEN_PX = 60
+/** Past this, the last turn's 24px slot is out of view. */
+const SLOT_HIDDEN_PX = 40
 
 /** Space above an answer the transcript opens at: clear of the top fade. */
 const ANCHOR_GAP_PX = SCROLL_FADE_TOP_PX + 8
@@ -158,10 +158,10 @@ export const useTranscriptAutoScroll = ({
         if (!el || el.clientHeight === 0) return
         const last = lastRef.current
         const gap = endOf(el) - el.scrollTop
-        // Only the reader moves up while the content keeps its height or grows.
-        if (gap <= AT_END_PX) followingRef.current = true
-        else if (el.scrollTop < last.top - 1 && el.scrollHeight >= last.scrollHeight)
-            followingRef.current = false
+        // Only the reader moves up while the content does not shrink; at the very end it is a bounce.
+        const movedUp = el.scrollTop < last.top && el.scrollHeight >= last.scrollHeight
+        if (movedUp && gap > 1) followingRef.current = false
+        else if (gap <= AT_END_PX && !movedUp) followingRef.current = true
         measure(el)
     }, [measure])
 

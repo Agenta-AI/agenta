@@ -85,6 +85,7 @@ export const EntityMentionChip = ({
             </HoverCardTrigger>
             <HoverCardContent
                 align="start"
+                collisionPadding={12}
                 className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0"
             >
                 <EntityMentionDetailsFor
