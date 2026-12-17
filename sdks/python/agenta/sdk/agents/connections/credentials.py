@@ -87,6 +87,11 @@ def secret_value_configured(secret: object) -> bool:
     return isinstance(value_status, Mapping) and value_status.get("configured") is True
 
 
+def config_extras(extras: Dict[str, object]) -> Dict[str, object]:
+    """The subset of ``extras`` that is plain configuration (``CONFIG_EXTRAS_KEYS``)."""
+    return {key: value for key, value in extras.items() if key in CONFIG_EXTRAS_KEYS}
+
+
 def credential_extras(extras: Dict[str, object]) -> Dict[str, object]:
     """The subset of ``extras`` holding non-empty credential material."""
     return {

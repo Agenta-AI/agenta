@@ -584,6 +584,22 @@ Put the PEM in your own Secret under the key REDIS_DURABLE_CA_CERT, then set:
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $supertokens := default dict $values.supertokens -}}
 {{- $secrets := default dict $values.secrets -}}
+{{- /* The pod checks the Secret's key before the core starts; an env entry would replace
+       that key after the check. */ -}}
+{{- $overrides := hasKey (default dict $supertokens.env) "API_KEYS" -}}
+{{- range (default list $supertokens.extraEnv) -}}
+{{- if eq (toString .name) "API_KEYS" -}}{{- $overrides = true -}}{{- end -}}
+{{- end -}}
+{{- if $overrides -}}
+{{- fail `
+
+CONFIGURATION ERROR: supertokens.env or supertokens.extraEnv sets API_KEYS.
+
+The core key comes from SUPERTOKENS_API_KEY in the chart Secret, the same value
+the API sends. Remove API_KEYS from supertokens.env and supertokens.extraEnv, and
+set supertokens.apiKey, or SUPERTOKENS_API_KEY in secrets.existingSecret, instead.
+` -}}
+{{- end -}}
 {{- if and $secrets.existingSecret (eq (include "agenta.supertokens.enabled" .) "true") -}}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $secrets.existingSecret -}}
 {{- if $existing -}}
