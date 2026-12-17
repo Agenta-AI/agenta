@@ -1,3 +1,4 @@
+import { isOwnApiEndpoint, ownApiBasePaths } from "../../apiBase.ts";
 import type {
   HarnessCapabilities,
   McpServerConfig,
@@ -193,6 +194,14 @@ export async function validateUserMcpUrl(
     parsed = new URL(rawUrl);
   } catch {
     return `http MCP server url is not a valid URL: ${rawUrl}`;
+  }
+  if (
+    isOwnApiEndpoint(rawUrl) &&
+    ownApiBasePaths(parsed.origin).some((path) =>
+      parsed.pathname.startsWith(`${path}/gateways/mcps/`),
+    )
+  ) {
+    return undefined;
   }
   if (insecureEgressAllowed()) return undefined;
   const allowlist = mcpHostAllowlist();

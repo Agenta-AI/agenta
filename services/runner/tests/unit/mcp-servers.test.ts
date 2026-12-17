@@ -1,5 +1,5 @@
 /** External HTTP MCP conversion, typed credential materialization, and SSRF policy. */
-import { afterEach, beforeEach, describe, it } from "vitest";
+import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { toAcpMcpServers } from "../../src/engines/sandbox_agent.ts";
@@ -198,6 +198,32 @@ describe("toAcpMcpServers SSRF guard (http url scheme/host)", () => {
     if (previousAllowlist === undefined)
       delete process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST;
     else process.env.AGENTA_AGENT_MCPS_HOST_ALLOWLIST = previousAllowlist;
+  });
+
+  describe("MCP gateway routes", () => {
+    beforeEach(() => {
+      vi.stubEnv("AGENTA_API_URL", "http://localhost/api/");
+      vi.stubEnv("AGENTA_API_INTERNAL_URL", "http://api:8000");
+      vi.stubEnv("AGENTA_AGENT_MCPS_HOST_ALLOWLIST", "");
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each(["http://localhost/api", "http://api:8000"])(
+      "allows an HTTP gateway route on %s",
+      async (base) => {
+        await validateUserMcpServers(http(`${base}/gateways/mcps/demo`));
+      },
+    );
+
+    it.each([
+      "http://localhost/api/direct",
+      "http://localhost/api/other/gateways/mcps/demo",
+      "http://localhost/gateways/mcps/demo",
+      "http://api:8000/api/gateways/mcps/demo",
+      "http://other/api/gateways/mcps/demo",
+    ])("still checks %s", async (url) => {
+      await assert.rejects(() => validateUserMcpServers(http(url)), /must use https/);
+    });
   });
 
   it("rejects a non-https url (the secret would ride in clear text)", async () => {
