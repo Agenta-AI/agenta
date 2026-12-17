@@ -30,6 +30,8 @@ Set it to `true` only on a deployment where you trust every user who can configu
 
 This setting does not control the calls that the Agenta gateway makes to a custom model provider or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
 
+The Docker Compose `.gh` templates and the Helm example values files now also set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` to `false` (before: `true`). If you copied one of them and a custom provider or an MCP server sits on a private address or answers over plain HTTP, list its hostname in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`), or set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` (`gatewayEgress.insecureAllowed: true`) when you trust every user who can create those connections. Your own env file or values file does not change when you upgrade; this affects only new copies of the templates.
+
 ## Upgrading past 0.133.7: only the listed domains can show an embedded chat {#upgrading-embed-allowed-domains}
 
 From this release, a website can show an embedded agent chat in a frame only when the owner of the embed lists its domain in **Publish > Embed > Specific domains**. The preview inside Agenta still works. An embed with no listed domain shows on no outside website. The list limits framing only: the embed link itself stays public.

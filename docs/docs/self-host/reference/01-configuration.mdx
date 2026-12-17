@@ -1211,13 +1211,14 @@ files that differs from the default the code applies when the variable is absent
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_LLM_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
-| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
+| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `false` | unset |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
 
-The Compose templates open the egress guard, so a custom model provider or an MCP server on a
-private network works. The Helm chart leaves it unset, so the code default applies and the
-gateway refuses private addresses and plain HTTP. The example values files in
-`hosting/kubernetes/oss` and `hosting/kubernetes/ee` set it to `true`.
+The `.dev` Compose templates open the egress guard, so a custom model provider or an MCP
+server on a private network works in local development. The `.gh` Compose templates set it to
+`false`. The Helm chart leaves it unset, so the code default applies and the gateway refuses
+private addresses and plain HTTP. The example values files in `hosting/kubernetes/oss` and
+`hosting/kubernetes/ee` set it to `false`.
 
 To use a custom provider on a private address with Helm, such as Ollama at
 `http://10.0.0.7:11434`, add this to your values file:
@@ -1295,10 +1296,11 @@ call other API routes.
 If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
 `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. Otherwise the call fails with
-`Workflow service URL was refused: blocked target: ...`. The Docker Compose templates and the
-Helm example values files already set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`; a Helm
-install that does not start from them must set `gatewayEgress.insecureAllowed` or
-`mcpGateway.hostAllowlist` itself.
+`Workflow service URL was refused: blocked target: ...`. Only the `.dev` Docker Compose
+templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The `.gh` templates and the Helm
+example values files set it to `false`, so such an install must set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` (`gatewayEgress.insecureAllowed`) or
+`AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`) itself.
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that
@@ -1331,9 +1333,10 @@ decides which MCP servers an agent can reach. That guard requires `https` and re
 address that resolves into a private, loopback, link-local, reserved, multicast or RFC 6598
 range. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` turns both checks off.
 
-The code default is `false`. All four Docker Compose env templates ship `true`, because a
-self-hosted MCP server usually sits on the same network as the deployment or answers over
-plain HTTP. With the guard on, such a server fails at run time with one of:
+The code default is `false`. The two `.dev` Docker Compose env templates ship `true`, for
+local development. The two `.gh` templates and the Helm example values files ship `false`.
+With the guard on, an MCP server on a private network or over plain HTTP fails at run time
+with one of:
 
 ```text
 blocked target: Upstream URL must use https.
