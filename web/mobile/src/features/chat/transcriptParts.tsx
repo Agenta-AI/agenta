@@ -1,4 +1,4 @@
-import type {TranscriptParts} from "@agenta/chat/transcript"
+import {McpNoticeCard, TurnClientTool, type TranscriptParts} from "@agenta/chat/transcript"
 
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChildSessionLink} from "./ChildSessionLink"
@@ -11,5 +11,7 @@ export const TRANSCRIPT_PARTS: TranscriptParts = {
     UserText: UserMarkdown,
     RunFailure: TurnRunFailure,
     AgentChanges: SavedAgentChanges,
+    ClientTool: TurnClientTool,
+    McpNotice: McpNoticeCard,
     SessionLink: ChildSessionLink,
 }

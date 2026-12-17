@@ -26,12 +26,10 @@ import {
     useTranscriptAutoScroll,
     type TranscriptHost,
 } from "@agenta/chat/transcript"
-import {canViewSpansAtom} from "@agenta/entities/access"
 import {fetchSessionRecordsAtom, isSessionFresh, localSessionsAtom} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
-import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
 import type {UIMessage} from "ai"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
@@ -70,6 +68,7 @@ import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
 import {useSessionHeader} from "./useSessionHeader"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
+import {useTranscriptTraces} from "./useTranscriptTraces"
 import {viewFormDirtyAtom} from "./viewFormDirty"
 import {watchAwarePollMs} from "./watchRelay"
 
@@ -391,17 +390,16 @@ const ReplayScreen = ({
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})
-    const openTrace = useSetAtom(openTraceDrawerAtom)
-    const canViewSpans = useAtomValue(canViewSpansAtom)
+    const traces = useTranscriptTraces()
     const transcriptHost = useMemo<TranscriptHost>(
         () => ({
             sessionId,
             readsTurns: true,
             parts: TRANSCRIPT_PARTS,
-            onViewTrace: canViewSpans ? (traceId) => openTrace({traceId}) : undefined,
+            traces,
             onReload: refresh,
         }),
-        [sessionId, canViewSpans, openTrace, refresh],
+        [sessionId, traces, refresh],
     )
 
     let body

@@ -1,7 +1,10 @@
 import {createContext, useContext, type ComponentType, type ReactNode} from "react"
 
+import type {ToolUIPart} from "ai"
+import type {Atom} from "jotai"
+
 import type {ClientToolOutputHandler} from "../clientTools"
-import type {TurnViewModel} from "../model"
+import type {McpServerNotice, TurnViewModel} from "../model"
 
 import type {MessageFile} from "./AttachmentChips"
 import type {ChildSessionsView} from "./childSessions"
@@ -22,8 +25,30 @@ export interface TranscriptParts {
     }>
     /** Replaces the file chips (the public widget loads files with the visitor's key). */
     Files?: ComponentType<{files: readonly MessageFile[]; align: "start" | "end"}>
+    /** The row of a call the reader fulfils, `TurnClientTool`. Without it the step shows its words. */
+    ClientTool?: ComponentType<{
+        part: ToolUIPart
+        /** The whole turn's parts. */
+        parts: TurnViewModel["message"]["parts"]
+        onOutput: ClientToolOutputHandler
+    }>
+    /** The servers that did not join the run, `McpNoticeCard`. */
+    McpNotice?: ComponentType<{notices: readonly McpServerNotice[]}>
     /** Names another session and links it. */
     SessionLink?: ComponentType<{sessionId: string}>
+}
+
+/** What a turn reads from its trace. */
+export interface TraceRead {
+    isPending: boolean
+    error?: string
+}
+
+/** The traces this reader may see. */
+export interface TranscriptTraces {
+    open: (traceId: string) => void
+    /** A run that died with no answer keeps its failure here only. */
+    read: (traceId: string) => Atom<TraceRead>
 }
 
 /** What a conversation gives its turns. Keep it stable: every turn reads it. */
@@ -37,7 +62,7 @@ export interface TranscriptHost {
     /** Runs the chat again from a turn. */
     onRewind?: (turn: TurnViewModel) => void
     /** Absent for a reader whose role sees no traces: then no trace is read either. */
-    onViewTrace?: (traceId: string) => void
+    traces?: TranscriptTraces
     /** The reader may connect the project's MCP servers. */
     fixesMcpServers?: boolean
     /** Reads the session's messages again (a change that could not be read). */

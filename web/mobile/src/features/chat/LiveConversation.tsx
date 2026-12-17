@@ -71,7 +71,6 @@ import {
 import type {PaletteSection} from "@agenta/editor/palette"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
-import {canViewSpansAtom} from "@agenta/entities/access"
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {
     dropUnacceptedLocalSessionAtom,
@@ -93,7 +92,6 @@ import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
-import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {modal} from "@agenta/ui/app-message"
 import {IconTile, LoadingButton} from "@agenta/ui/composed"
@@ -151,6 +149,7 @@ import {useManageModelProviders} from "./useManageModelProviders"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useStopRun} from "./useStopRun"
+import {useTranscriptTraces} from "./useTranscriptTraces"
 
 const tNow = createT(chatMobileLiveCatalog)
 
@@ -946,8 +945,7 @@ export const LiveConversation = ({
         takePendingTask,
     ])
 
-    const openTrace = useSetAtom(openTraceDrawerAtom)
-    const canViewSpans = useAtomValue(canViewSpansAtom)
+    const traces = useTranscriptTraces()
     // Stable, so a streamed token renders no finished turn.
     const transcriptHost = useMemo<TranscriptHost>(
         () => ({
@@ -958,7 +956,7 @@ export const LiveConversation = ({
             onClientToolOutput: locked ? undefined : sendToolOutput,
             // Rewind puts the message back in the composer: none without one.
             onRewind: locked || hideComposer ? undefined : handleRewind,
-            onViewTrace: canViewSpans ? (traceId) => openTrace({traceId}) : undefined,
+            traces,
             fixesMcpServers: !locked,
             onReload: revalidate,
             onReply: canSendWords ? sendWords : undefined,
@@ -970,8 +968,7 @@ export const LiveConversation = ({
             sendToolOutput,
             hideComposer,
             handleRewind,
-            canViewSpans,
-            openTrace,
+            traces,
             revalidate,
             canSendWords,
             sendWords,

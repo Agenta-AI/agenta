@@ -15,19 +15,21 @@ import {
     type TranscriptFeatures,
     type TranscriptHost,
 } from "@agenta/chat/transcript"
+import {atom} from "jotai"
 
 import {TRANSCRIPT_PARTS} from "../../../mobile/src/features/chat/transcriptParts"
 
 import {STATES, type TranscriptState} from "./transcriptStates"
 
 const noop = () => undefined
+const READ_TRACE = atom({isPending: false})
 const HOST: TranscriptHost = {
     sessionId: "story",
     readsTurns: false,
     parts: TRANSCRIPT_PARTS,
     onClientToolOutput: noop,
     onRewind: noop,
-    onViewTrace: noop,
+    traces: {open: noop, read: () => READ_TRACE},
     fixesMcpServers: true,
     onReload: noop,
     onReply: noop,

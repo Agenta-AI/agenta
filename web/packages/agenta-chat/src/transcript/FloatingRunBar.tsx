@@ -45,7 +45,6 @@ export const FloatingRunBar = ({
         turn: last && !last.isUser ? last : null,
         run,
         sessionId,
-        readTrace: false,
     }).signal
     if (!floatingBar) return null
     const label = t("chat.transcript.jumpToLatest")

@@ -4,7 +4,7 @@ import {useRef, type ReactNode} from "react"
 
 import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import type {UIMessage} from "ai"
-import {createStore, Provider} from "jotai"
+import {atom, createStore, Provider} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -95,7 +95,7 @@ interface Shown {
     features?: Partial<TranscriptFeatures>
     children?: ChildSessionsView
     bar?: boolean
-    onViewTrace?: TranscriptHost["onViewTrace"]
+    traces?: TranscriptHost["traces"]
 }
 
 const NO_SWITCHES: Partial<TranscriptFeatures> = {}
@@ -111,7 +111,7 @@ const Chat = ({
     features = NO_SWITCHES,
     children,
     bar = false,
-    onViewTrace,
+    traces,
 }: Shown) => {
     const scroller = useRef<HTMLDivElement>(null)
     const kept = useRef(caches())
@@ -125,7 +125,7 @@ const Chat = ({
                     <Transcript
                         turns={turns}
                         run={run}
-                        host={onViewTrace ? {...HOST, onViewTrace} : HOST}
+                        host={traces ? {...HOST, traces} : HOST}
                         outgoing={outgoing}
                         scrollerRef={scroller}
                     />
@@ -373,8 +373,22 @@ describe("how a turn ends", () => {
         const messages = [user(ASK), agent([text(ANSWER)], {traceId: "trace-1"})]
         const {rerender} = show({messages})
         expect(screen.queryByRole("button", {name: "View trace"})).toBeNull()
-        rerender(<Chat messages={messages} onViewTrace={vi.fn()} />)
-        expect(screen.getByRole("button", {name: "View trace"})).toBeTruthy()
+        const traces = {open: vi.fn(), read: () => atom({isPending: false})}
+        rerender(<Chat messages={messages} traces={traces} />)
+        fireEvent.click(screen.getByRole("button", {name: "View trace"}))
+        expect(traces.open).toHaveBeenCalledExactlyOnceWith("trace-1")
+    })
+
+    it("a run that died with no answer waits for its trace, then says why", () => {
+        const trace = atom<{isPending: boolean; error?: string}>({isPending: true})
+        const traces = {open: vi.fn(), read: () => trace}
+        const messages = [user(ASK), agent([read], {traceId: "trace-1"})]
+        show({messages, traces})
+        expect(screen.queryByText(/without a reply/)).toBeNull()
+
+        act(() => store.set(trace, {isPending: false, error: "Quota exceeded"}))
+        expect(screen.getByText("Quota exceeded")).toBeTruthy()
+        expect(screen.queryByText(/without a reply/)).toBeNull()
     })
 
     it("msg-suggested sends a reply once, under the last answer only", () => {

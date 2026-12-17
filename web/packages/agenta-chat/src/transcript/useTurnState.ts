@@ -1,7 +1,6 @@
 import {useMemo, useRef} from "react"
 
-import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
-import {useAtomValue} from "jotai"
+import {atom, useAtomValue, type Atom} from "jotai"
 
 import {getMessageTraceId, isMessageRunErrorTransport} from "../assets"
 import {useHeldFor} from "../hooks/useHeldFor"
@@ -24,6 +23,7 @@ import {useTurnStage} from "../state/turnClock"
 
 import type {RunFailureInput} from "./failure"
 import {useTranscriptFeatures} from "./features"
+import type {TraceRead, TranscriptTraces} from "./host"
 
 /** How long a settled step's words bridge the gap before the line reads "Working". */
 const VERB_HOLD_MS = 2500
@@ -68,6 +68,8 @@ const isReply = (item: RenderItem): boolean => {
     }
 }
 
+const NO_TRACE: Atom<TraceRead> = atom({isPending: false})
+
 /**
  * The one reading of an agent turn. The turn and the floating bar both ask here, so the line, the
  * slot and the bar can never say two things. `turn` is null before the run's first part arrives.
@@ -82,7 +84,7 @@ export const useTurnState = ({
     run: ConversationRun
     sessionId: string
     /** The reader may see traces, where an answerless turn keeps its failure. */
-    readTrace: boolean
+    readTrace?: TranscriptTraces["read"]
 }): TurnState => {
     const features = useTranscriptFeatures()
     const open = isRunOpen(run)
@@ -102,8 +104,8 @@ export const useTurnState = ({
         !turn.items.some(isReply),
     )
     const traceId = turn ? getMessageTraceId(turn.message) : undefined
-    const asked = answerless && readTrace && traceId ? traceId : ""
-    const trace = useAtomValue(traceDataSummaryAtomFamily(asked))
+    const asked = answerless && traceId ? readTrace?.(traceId) : undefined
+    const trace = useAtomValue(asked ?? NO_TRACE)
     // A trace keeps the provider's raw body; only its readable sentence may reach the screen.
     const traceError = answerless ? readableTraceError(trace.error) : null
     const failed = !open && Boolean(turn?.status.showError || traceError)
@@ -158,7 +160,7 @@ export const useTurnState = ({
         open,
         watched,
         failure,
-        silent: outcome === "no_reply" && !(asked && trace.isPending),
+        silent: outcome === "no_reply" && !trace.isPending,
         stopped: outcome === "stopped",
     }
 }
