@@ -1,9 +1,4 @@
-import {
-    CodeBlockContainer,
-    CodeBlockCopyButton,
-    CodeBlockHeader,
-    type CustomRenderer,
-} from "streamdown"
+import {CodeBlockContainer, CodeBlockCopyButton, type CustomRenderer} from "streamdown"
 
 import {DiffLine, type DiffLineKind} from "../transcript/changes/DiffLine"
 
@@ -15,10 +10,9 @@ const readLine = (line: string): {kind: DiffLineKind; text: string} => {
     return {kind: "same", text: line.replace(/^ {1,2}/, "")}
 }
 
-/** A ```diff block, with the same lines as a changed file's card. */
+/** A ```diff block in the code block's fill, with the same lines as a changed file's card. */
 const DiffFence: CustomRenderer["component"] = ({code, language, isIncomplete}) => (
     <CodeBlockContainer isIncomplete={isIncomplete} language={language}>
-        <CodeBlockHeader language={language} />
         <div className="pointer-events-none flex items-center justify-end">
             <div className="pointer-events-auto" data-streamdown="code-block-actions">
                 <CodeBlockCopyButton code={code} />
@@ -28,7 +22,7 @@ const DiffFence: CustomRenderer["component"] = ({code, language, isIncomplete}) 
             role="region"
             aria-label={language}
             tabIndex={0}
-            className="focus-ring-inset overflow-x-auto py-1 font-mono text-code-sm leading-5 text-foreground"
+            className="focus-ring-inset overflow-x-auto py-2 font-mono text-code-sm leading-5 text-foreground"
         >
             {code
                 .replace(/\n$/, "")

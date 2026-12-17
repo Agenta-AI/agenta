@@ -60,8 +60,8 @@
     "reflow": "Ajustar",
     "pages": "Páginas",
     "couldNotLoadPreview": "No se pudo cargar la vista previa",
-    "open": "Abrir",
     "tryAgain": "Reintentar",
     "image": "Imagen",
-    "imageNotLoaded": "No se ha podido cargar esta imagen"
+    "imageNotLoaded": "No se ha podido cargar esta imagen",
+    "openName": "Abrir {{name}}"
 }

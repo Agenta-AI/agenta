@@ -21,6 +21,7 @@ import {
 import {WebImage} from "@agenta/entity-ui/drive"
 import {createT, textVersionAtom} from "@agenta/i18n"
 import chatChatMarkdownCatalog from "@agenta/i18n/catalogs/chat.chatMarkdown"
+import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {useSettledValue} from "@agenta/shared/hooks"
 import {cn} from "@agenta/ui/ui"
 import type {CodeHighlighterPlugin} from "@streamdown/code"
@@ -62,6 +63,7 @@ import {remarkAsTyped} from "./remarkAsTyped"
 export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 
 const tNow = createT(chatChatMarkdownCatalog)
+const tCopy = createT(chatTurnFooterCatalog)
 
 /** Publishes a resolver to {@link chatMarkdownComponents} outside a full `ChatMarkdown` render. */
 export const ChatMarkdownLinkResolverProvider = LinkResolverContext.Provider
@@ -280,7 +282,7 @@ const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
             // A picture card is a block: no paragraph can hold it.
             <div className={rest.className}>{children}</div>
         ) : (
-            <div className={cn("my-2 grid gap-2", images.length > 1 && "@[608px]:grid-cols-2")}>
+            <div className={cn("grid gap-2", images.length > 1 && "@[608px]:grid-cols-2")}>
                 {images}
             </div>
         )
@@ -298,7 +300,7 @@ Paragraph.displayName = "ChatMarkdownParagraph"
 const ListItem = memo(
     ({node, children, className, ...rest}: BlockProps<"li">) => (
         <li
-            className={["py-1 [&>p]:inline", className].filter(Boolean).join(" ")}
+            className={["[&>p]:inline", className].filter(Boolean).join(" ")}
             data-streamdown="list-item"
             {...rest}
         >
@@ -441,27 +443,20 @@ const rehypeHttpsOnly = () => (tree: HttpsOnlyNode) => {
 
 const MD_REHYPE_PLUGINS_HTTPS_ONLY = [...MD_REHYPE_PLUGINS, rehypeHttpsOnly]
 
-/** One Shiki theme whose colors are theme variables (code-* in theme.config.ts), so it follows light and dark. */
+/** One Shiki theme whose colors are theme variables (code-* in theme.config.ts), so it follows
+ * light and dark. It colors only keywords, names and comments; the rest is the text color. */
 const codeTheme = (type: "light" | "dark"): ThemeInput => ({
     name: `agenta-${type}`,
     type,
-    colors: {"editor.foreground": "var(--foreground)", "editor.background": "var(--background)"},
+    colors: {"editor.foreground": "var(--foreground)", "editor.background": "var(--muted)"},
     tokenColors: [
         {
-            scope: ["comment", "punctuation.definition.comment", "punctuation", "meta.brace"],
+            scope: ["comment", "punctuation.definition.comment"],
             settings: {foreground: "var(--muted-foreground)"},
         },
         {
-            scope: ["keyword", "storage", "storage.type", "storage.modifier", "keyword.operator"],
+            scope: ["keyword", "storage", "storage.type", "storage.modifier"],
             settings: {foreground: "var(--code-keyword)"},
-        },
-        {
-            scope: ["string", "string.quoted", "markup.inline.raw", "markup.fenced_code"],
-            settings: {foreground: "var(--code-string)"},
-        },
-        {
-            scope: ["constant", "constant.numeric", "constant.language", "variable.other.constant"],
-            settings: {foreground: "var(--code-number)"},
         },
         {
             scope: [
@@ -471,18 +466,9 @@ const codeTheme = (type: "light" | "dark"): ThemeInput => ({
                 "entity.name.class",
                 "entity.name.tag",
                 "support.class",
+                "support.type.property-name",
             ],
             settings: {foreground: "var(--code-function)"},
-        },
-        {
-            scope: [
-                "variable.parameter",
-                "meta.object-literal.key",
-                "support.type.property-name",
-                "entity.other.attribute-name",
-                "variable.other.property",
-            ],
-            settings: {foreground: "var(--code-property)"},
         },
     ],
 })
@@ -490,17 +476,30 @@ const SHIKI_THEMES: [ThemeInput, ThemeInput] = [codeTheme("light"), codeTheme("d
 
 /**
  * Fence languages the model writes that Shiki knows under another id. `bundledLanguagesInfo`
- * carries Shiki's own aliases (`sh` → `bash`), but not these, and an unknown id highlights as
- * plain text — an `env` fence rendered every line in one colour.
+ * carries Shiki's own aliases, but not these. A command has no syntax colors: every shell
+ * language draws as plain text.
  */
 const LANGUAGE_ALIASES: Record<string, string> = {
     env: "dotenv",
     ".env": "dotenv",
-    shell: "bash",
-    zsh: "bash",
-    console: "bash",
     yml: "yaml",
     jsonc: "json",
+    ...Object.fromEntries(
+        [
+            "bash",
+            "sh",
+            "shell",
+            "shellscript",
+            "zsh",
+            "fish",
+            "console",
+            "shellsession",
+            "powershell",
+            "ps1",
+            "bat",
+            "cmd",
+        ].map((language) => [language, "text"]),
+    ),
 }
 const aliasLanguage = <T extends string>(language: T): T =>
     (LANGUAGE_ALIASES[language.trim().toLowerCase()] ?? language) as T
@@ -593,6 +592,11 @@ const ChatMarkdown = ({
             : [...base]
     }, [httpsOnly, mentionKey, textVersion])
     const plugins = useMemo(() => ({math, code, renderers: DIFF_RENDERERS}), [math, code])
+    // The fence's Copy names itself in the reader's language.
+    const translations = useMemo(
+        () => ({copyCode: tCopy("chat.turnFooter.copy"), copied: tCopy("chat.turnFooter.copied")}),
+        [textVersion],
+    )
     return (
         <LinkResolverContext.Provider value={useLinkResolver ?? null}>
             <FollowUpClaimsContext.Provider value={claims}>
@@ -609,6 +613,7 @@ const ChatMarkdown = ({
                     key={`${Boolean(math)}:${mentionKey}`}
                     controls={MD_CONTROLS}
                     icons={icons}
+                    translations={translations}
                     shikiTheme={SHIKI_THEMES}
                     lineNumbers={false}
                     mode={streamed ? "streaming" : "static"}

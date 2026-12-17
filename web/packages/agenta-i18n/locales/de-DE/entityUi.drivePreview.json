@@ -60,8 +60,8 @@
     "reflow": "Umbrechen",
     "pages": "Seiten",
     "couldNotLoadPreview": "Vorschau konnte nicht geladen werden",
-    "open": "Öffnen",
     "tryAgain": "Erneut versuchen",
     "image": "Bild",
-    "imageNotLoaded": "Dieses Bild konnte nicht geladen werden"
+    "imageNotLoaded": "Dieses Bild konnte nicht geladen werden",
+    "openName": "{{name}} öffnen"
 }

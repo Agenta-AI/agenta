@@ -1,6 +1,6 @@
 import {memo, useMemo, type ReactNode} from "react"
 
-import {humanSize, mountFileThumbnailQueryFamily} from "@agenta/entities/drive"
+import {mountFileThumbnailQueryFamily} from "@agenta/entities/drive"
 import {mountFileContentQueryFamily, sessionMountsQueryFamily} from "@agenta/entities/session"
 import {useInView} from "@agenta/shared/hooks"
 import {cn} from "@agenta/ui/ui"
@@ -89,7 +89,6 @@ function ChatInlineImageImpl({candidate}: {candidate: string}) {
             ref={ref}
             name={name}
             src={data?.src}
-            size={data ? humanSize(data.bytes) : undefined}
             failed={!data && !loading}
             onRetry={() => void read.refetch()}
             onExpand={expand}
@@ -118,11 +117,11 @@ function ChatImageFollowUpsImpl({values}: {values: string[]}) {
             : candidate.replace(/^(?:\.\/|\/)+/, "")
         if (!byFile.has(file)) byFile.set(file, candidate)
     }
-    // Two pictures share a row where the column is wide; the margin only once one shows.
+    // Two pictures share a row where the column is wide; the gap only once one shows.
     return (
         <div
             className={cn(
-                "relative grid gap-2 has-[figure]:my-2 has-[[data-slot=card-row]]:my-2",
+                "relative grid gap-2 has-[figure,[data-slot=card-row]]:mt-4",
                 byFile.size > 1 && "@[608px]:grid-cols-2",
             )}
         >

@@ -62,7 +62,7 @@
     "childAsked": "A posé une question. Ouvre-la pour répondre",
     "childFailed": "Échec",
     "childCancelled": "Annulé",
-    "childLost": "Perdu",
+    "childLost": "Ne répond plus",
     "childStale": "Aucune nouvelle depuis {{count}} min",
     "childPrivate": "Tu ne peux pas ouvrir cet agent",
     "childUnavailable": "Impossible de charger cette session",

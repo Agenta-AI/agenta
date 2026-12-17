@@ -1,6 +1,11 @@
 import {presentToolPath} from "@agenta/entities/drive"
 import {drivePathFromToolPath} from "@agenta/entities/session"
-import {decodeDriveHref, isExternalHref, isProtocolRelativeHref} from "@agenta/entity-ui/drive"
+import {
+    decodeDriveHref,
+    isExternalHref,
+    isInlineImage,
+    isProtocolRelativeHref,
+} from "@agenta/entity-ui/drive"
 
 // A markdown link, not an image: a `<...>` target may hold spaces, a bare one one `(...)` group.
 const MARKDOWN_LINK =
@@ -30,7 +35,8 @@ const presentedPath = (toolPath: string, homeSlug: string | null): string | null
     return drivePath ? presentToolPath(drivePath, homeSlug) : null
 }
 
-/** The files an answer links to that no step changed, as the drive presents their paths. */
+/** The files an answer links to that no step changed, as the drive presents their paths. A
+ * picture is left out: the answer shows it itself. */
 export const linkedFiles = ({
     answers,
     changed,
@@ -46,7 +52,7 @@ export const linkedFiles = ({
     const linked: string[] = []
     for (const link of answerLinkedPaths(answers)) {
         const path = presentedPath(link, homeSlug)
-        if (!path || seen.has(path)) continue
+        if (!path || seen.has(path) || isInlineImage(path)) continue
         seen.add(path)
         linked.push(path)
     }

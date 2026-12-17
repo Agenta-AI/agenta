@@ -183,7 +183,7 @@ export const colors: ThemeVariable<ColorValue>[] = [
     {name: "brand-foreground", value: {light: "#242424", dark: "#141414"}, usage: "Text on brand."},
     {
         name: "link",
-        value: {light: "#5e5e08", dark: "#8ccfff"},
+        value: {light: "#1c2c3d", dark: "#f2f25c"},
         usage: "LOCKED. Inline links, always underlined.",
     },
     {

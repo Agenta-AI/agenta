@@ -1926,7 +1926,8 @@
         "sendBlocked": "b59efa34794f",
         "sendNow": "588032878324",
         "sending": "e595f17fac1d",
-        "waitsForAnswer": "3688765f967b"
+        "waitsForAnswer": "3688765f967b",
+        "childUpdateLost": "d48cdc72f409"
     },
     "chat.recordingBar": {
         "attachTooltip": "0ada90a59d77",
@@ -3442,7 +3443,8 @@
         "pageOf": "a91a83db634f",
         "layout": "a511909161e1",
         "reflow": "8f1bb91a520b",
-        "pages": "9046da16aea9"
+        "pages": "9046da16aea9",
+        "openName": "e0f8c156c3df"
     },
     "entityUi.driveRail": {
         "someFilesFailedRetry": "b4cf915bbc73",

@@ -1,5 +1,5 @@
 export {AttachmentChips, type MessageFile} from "./AttachmentChips"
-export {AgentChanges, MENTION_CHIP, type AgentChangeActions, type ChangeVersionRef} from "./changes"
+export {AgentChanges, type AgentChangeActions, type ChangeVersionRef} from "./changes"
 export type {ChildSession, ChildSessionState, ChildSessionsView} from "./childSessions"
 export * from "./failure"
 export {

@@ -1,7 +1,7 @@
 import {Children, isValidElement, useState, type MouseEvent, type ReactNode} from "react"
 
-import {MENTION_CHIP} from "@agenta/chat/transcript"
-import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
+import {AgentGlyph} from "@agenta/entity-ui/agent"
+import {INLINE_REF, InlineRefLabel} from "@agenta/ui/composed"
 import {HoverCard, HoverCardContent, HoverCardTrigger} from "@agenta/ui/ui"
 import dynamic from "next/dynamic"
 
@@ -30,7 +30,7 @@ const textOf = (node: ReactNode): string =>
 const isPlainClick = (event: MouseEvent) =>
     event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-/** An entity the agent linked, as an inline chip; hover shows its details, a click opens it. */
+/** An entity the agent linked, named in the sentence; hover shows its details, a click opens it. */
 export const EntityMentionChip = ({
     entity,
     href,
@@ -48,8 +48,6 @@ export const EntityMentionChip = ({
     const name = textOf(children)
     const [chip, setChip] = useState<HTMLAnchorElement | null>(null)
     const agentId = entity.kind === "agent" ? entity.ref : null
-    // An agent chip wears the agent's own icon and tint, as its result pill does.
-    const chrome = useAgentIconChrome(agentId, {size: 14, fallbackGlyph: null})
     return (
         <HoverCard openDelay={300} closeDelay={100}>
             <HoverCardTrigger asChild>
@@ -64,25 +62,23 @@ export const EntityMentionChip = ({
                         event.preventDefault()
                         onOpen()
                     }}
-                    className={`${MENTION_CHIP} max-w-popover-sm no-underline ${
-                        chrome.customised
-                            ? "bg-[var(--agent-icon-bg)]/60 dark:bg-[var(--agent-icon-bg-dark)]"
-                            : "bg-secondary"
-                    }`}
-                    style={chrome.customised ? chrome.style : undefined}
+                    className={`${INLINE_REF} max-w-popover-sm`}
                 >
-                    <span className="flex shrink-0 text-muted-foreground">
-                        {agentId ? (
-                            <AgentGlyph
-                                workflowId={agentId}
-                                size={14}
-                                fallback={<Icon size={14} aria-hidden />}
-                            />
-                        ) : (
-                            <Icon size={14} aria-hidden />
-                        )}
-                    </span>
-                    <span className="min-w-0 truncate text-foreground">{children}</span>
+                    <InlineRefLabel
+                        icon={
+                            agentId ? (
+                                <AgentGlyph
+                                    workflowId={agentId}
+                                    size={14}
+                                    fallback={<Icon size={14} aria-hidden />}
+                                />
+                            ) : (
+                                <Icon size={14} aria-hidden />
+                            )
+                        }
+                    >
+                        {children}
+                    </InlineRefLabel>
                 </a>
             </HoverCardTrigger>
             <HoverCardContent
@@ -90,7 +86,7 @@ export const EntityMentionChip = ({
                 collisionPadding={12}
                 // The chat's own column, which in the Builder pane is narrower than the window.
                 collisionBoundary={chip?.closest(".overflow-y-auto")}
-                className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0"
+                className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0 font-normal no-underline"
             >
                 <EntityMentionDetailsFor
                     entity={entity}

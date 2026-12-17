@@ -4,7 +4,7 @@ import {createContext, useContext} from "react"
 export interface ChatFileCards {
     /** The preview that opens over a file name. */
     hover: boolean
-    /** A picture in an answer as a card with its name and Download. */
+    /** A picture in an answer with its frame and Download. */
     image: boolean
 }
 

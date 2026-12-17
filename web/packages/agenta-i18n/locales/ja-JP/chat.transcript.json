@@ -50,7 +50,7 @@
     "childAsked": "質問があります。開いて回答してください",
     "childFailed": "失敗",
     "childCancelled": "キャンセル済み",
-    "childLost": "失われました",
+    "childLost": "応答が止まりました",
     "childStale": "{{count}} 分間更新なし",
     "childPrivate": "このエージェントは開けません",
     "childUnavailable": "このセッションを読み込めませんでした",
