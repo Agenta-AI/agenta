@@ -18,6 +18,7 @@ from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
 from oss.src.utils.env import env, is_unconfigured_key
+from oss.src.middlewares.access_log import client_text
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -517,7 +518,11 @@ async def auth_middleware(request: Request, call_next):
                     reason=_unauthorized_reason(exc),
                     detail=exc.detail,
                 )
-            else:
+            elif not (
+                exc.status_code == 404
+                and _ADMIN_ENDPOINT_IDENTIFIER in request.url.path
+            ):
+                # An admin refusal is logged where it is raised (`_refuse_admin`).
                 log.warn("%s: %s", exc.status_code, exc.detail)
 
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
@@ -782,20 +787,25 @@ async def _check_authentication_token(request: Request):
             return
 
         if _ADMIN_ENDPOINT_IDENTIFIER in request.url.path:
-            auth_header = _credentials_header(request)
+            # An admin authentication failure answers the standard 404 of a path no
+            # route claims.
+            try:
+                auth_header = _credentials_header(request)
 
-            if not auth_header:
-                raise UnauthorizedException()
+                if not auth_header:
+                    raise UnauthorizedException()
 
-            if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
-                raise UnauthorizedException()
+                if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
+                    raise UnauthorizedException()
 
-            access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
+                access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
 
-            return await verify_access_token(
-                request=request,
-                access_token=access_token,
-            )
+                return await verify_access_token(
+                    request=request,
+                    access_token=access_token,
+                )
+            except Exception as exc:
+                raise _refuse_admin(request, "admin_credential_invalid") from exc
 
         auth_header = _credentials_header(request)
         supertokens_access_token = request.cookies.get("sAccessToken")
@@ -891,6 +901,37 @@ async def verify_access_token(
 
     except Exception as exc:  # pylint: disable=bare-except
         raise UnauthorizedException() from exc
+
+
+def _refuse_admin(request: Request, reason: str) -> HTTPException:
+    """Log a refused admin call and return the standard 404 of a path no route claims.
+    `reason` is a fixed literal; the event never carries the credential."""
+
+    # The path comes from the request: `client_text` reads at most 256 characters of
+    # it and writes them so that they cannot add a field or a line.
+    log.info(
+        "[auth] admin call refused",
+        path=client_text(request.url.path, 256),
+        method=request.method,
+        reason=reason,
+    )
+    # The access line names the refusal by its cause, not by the 404 it answers. Set
+    # here and not through `_refuse`: the check of the route itself (`require_admin`)
+    # runs after the middleware passed the request, and it is still a refusal.
+    if getattr(request.state, "refusal_reason", None) is None:
+        request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
+    return HTTPException(status_code=404, detail="Not Found")
+
+
+async def require_admin(request: Request) -> None:
+    """Route dependency of every admin router: the request must carry the admin key.
+
+    `auth_middleware` already checks the key for `/admin/` paths. This check stays with
+    the routes, so an admin handler refuses even when its path and the middleware's path
+    test disagree. It answers the same 404 as the middleware.
+    """
+    if getattr(request.state, "admin", False) is not True:
+        raise _refuse_admin(request, "admin_state_missing")
 
 
 async def resolve_session_user_id(request: Request) -> Optional[UUID]:

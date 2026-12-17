@@ -236,6 +236,7 @@ class TriggersRouter:
             self.ingest_composio_event,
             methods=["POST"],
             operation_id="ingest_composio_event",
+            include_in_schema=False,
             response_model=TriggerEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )

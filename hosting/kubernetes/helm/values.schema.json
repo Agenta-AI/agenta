@@ -186,6 +186,13 @@
                   "description": "AGENTA_API_CACHING_ENABLED."
                 }
               }
+            },
+            "docsEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_API_DOCS_ENABLED \u2014 default true. False turns off the interactive API docs pages (/api/docs, /api/redoc); /api/openapi.json stays served."
             }
           }
         },

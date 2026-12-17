@@ -230,7 +230,7 @@ async def test_non_platform_invoke_issues_service_callback_token_and_blocks_sens
     admin_response = api_client.get(
         "/admin/accounts", headers={"Authorization": credentials}
     )
-    assert admin_response.status_code == 401
+    assert admin_response.status_code == 404
 
     gateway_response = api_client.post(
         "/gateways/llms/builtin/v1/chat/completions",

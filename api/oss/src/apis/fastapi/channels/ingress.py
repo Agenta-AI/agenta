@@ -179,6 +179,7 @@ class ChannelsIngressRouter:
             self.ingest_slack_event,
             methods=["POST"],
             operation_id="ingest_slack_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -192,6 +193,7 @@ class ChannelsIngressRouter:
             self.ingest_telegram_event,
             methods=["POST"],
             operation_id="ingest_telegram_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -203,6 +205,7 @@ class ChannelsIngressRouter:
             self.verify_whatsapp_webhook,
             methods=["GET"],
             operation_id="verify_whatsapp_webhook",
+            include_in_schema=False,
             response_class=PlainTextResponse,
         )
         self.router.add_api_route(
@@ -210,6 +213,7 @@ class ChannelsIngressRouter:
             self.ingest_whatsapp_event,
             methods=["POST"],
             operation_id="ingest_whatsapp_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -221,6 +225,7 @@ class ChannelsIngressRouter:
             self.ingest_teams_event,
             methods=["POST"],
             operation_id="ingest_teams_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
