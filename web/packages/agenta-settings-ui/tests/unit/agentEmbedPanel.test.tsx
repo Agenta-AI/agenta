@@ -484,10 +484,15 @@ describe("AgentEmbedPanel", () => {
     it("saves an empty domain list, which leaves the chat only in the preview", async () => {
         const client = makeClient()
         await render(panel(client, {connectionId: "e1"}))
+        expect(byTestId("agent-embed-snippet-hint")).not.toBeNull()
         await openSection("domains")
         await type(byTestId("agent-embed-origins"), " ")
+        // The saved list still has domains until the save.
+        expect(byTestId("agent-embed-snippet-hint")).not.toBeNull()
         await click(byTestId("agent-embed-save"))
         expect(byTestId("agent-embed-origins-error")).toBeNull()
+        // No allowed domain is left, so the line about allowed domains is gone.
+        expect(byTestId("agent-embed-snippet-hint")).toBeNull()
         expect(client.editChannelConnection).toHaveBeenCalledWith(
             expect.objectContaining({
                 connection: expect.objectContaining({
