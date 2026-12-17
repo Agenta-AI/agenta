@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 
 from oss.src.middlewares import access_log, auth
@@ -45,6 +45,10 @@ def _app():
     @app.get("/boom")
     async def boom():
         raise RuntimeError("route error")
+
+    @app.get("/guarded", dependencies=[Depends(auth.require_admin)])
+    async def guarded():
+        return {}
 
     app.middleware("http")(auth.auth_middleware)
     app.add_middleware(AccessLogMiddleware)
@@ -185,3 +189,57 @@ async def test_a_path_that_only_contains_the_invite_text_gets_the_policy_check(
     assert response.status_code == 403
     [line] = lines
     assert line["refusal_reason"] == "policy_denied"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"Authorization": "Access wrong-key"}, {"Authorization": "Bearer x"}],
+)
+async def test_a_refused_admin_call_is_named_an_invalid_credential(
+    lines, monkeypatch, headers
+):
+    monkeypatch.setattr(auth, "_SECRET_KEY", "test-admin-key-for-unit-tests")
+    transport = httpx.ASGITransport(app=_app(), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await c.get("/admin/simple/accounts/", headers=headers)
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
+    [line] = lines
+    assert line["refusal_reason"] == "invalid_credential"
+    assert line["credential_kind"] == "none"
+    assert line["organization_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_valid_admin_call_on_an_unknown_path_is_not_a_refusal(
+    lines, monkeypatch
+):
+    monkeypatch.setattr(auth, "_SECRET_KEY", "test-admin-key-for-unit-tests")
+    transport = httpx.ASGITransport(app=_app(), raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await c.get(
+            "/admin/no-such-route",
+            headers={"Authorization": "Access test-admin-key-for-unit-tests"},
+        )
+
+    assert response.status_code == 404
+    [line] = lines
+    assert line["refusal_reason"] is None
+    assert line["credential_kind"] == "admin"
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_by_the_admin_check_of_a_route_is_named(lines, monkeypatch):
+    # The middleware passes the request as an ordinary caller; the route refuses it.
+    _authenticated(monkeypatch)
+    _policy(monkeypatch, None)
+
+    response = await _get("/guarded")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
+    [line] = lines
+    assert line["refusal_reason"] == "invalid_credential"
+    assert line["credential_kind"] != "admin"

@@ -300,6 +300,43 @@ def test_admin_refusal_log_escapes_the_caller_path(monkeypatch):
     assert "next\\x1b[31m" in fields["path"]
     assert "\n" not in fields["path"]
     assert "\x1b" not in fields["path"]
-    assert len(fields["path"]) <= 256
+    # 256 characters are read; one character is at most a ten-character escape.
+    assert len(fields["path"]) <= 2560
     assert "\n" not in rendered
     assert "next\x1b" not in rendered
+
+
+def test_admin_refusal_log_path_cannot_add_a_field(monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+    )
+    path = '/admin/x reason=ok method="GET"'
+    request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
+
+    auth_module._refuse_admin(request, "admin_credential_invalid")
+
+    ((event, fields),) = events
+    assert "=" not in fields["path"]
+    assert fields["path"].startswith('"') and fields["path"].endswith('"')
+    assert '"' not in fields["path"][1:-1]
+    rendered = colored_console_renderer()(
+        None, None, {"event": event, "Timestamp": "", "level": "INFO", **fields}
+    )
+    assert rendered.count("reason=") == 1
+    assert rendered.count("method=") == 1
+
+
+def test_admin_refusal_log_keeps_the_quotes_of_a_long_path(monkeypatch):
+    events = []
+    monkeypatch.setattr(
+        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+    )
+    path = "/admin/x y" + "\u00e9" * 600
+    request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
+
+    auth_module._refuse_admin(request, "admin_credential_invalid")
+
+    ((_, fields),) = events
+    assert fields["path"].startswith('"') and fields["path"].endswith('"')
+    assert '"' not in fields["path"][1:-1]

@@ -18,6 +18,7 @@ from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
 from oss.src.utils.env import env, is_unconfigured_key
+from oss.src.middlewares.access_log import client_text
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -906,14 +907,19 @@ def _refuse_admin(request: Request, reason: str) -> HTTPException:
     """Log a refused admin call and return the standard 404 of a path no route claims.
     `reason` is a fixed literal; the event never carries the credential."""
 
-    # The path comes from the request: write control characters as escapes and cap
-    # its length.
+    # The path comes from the request: `client_text` reads at most 256 characters of
+    # it and writes them so that they cannot add a field or a line.
     log.info(
         "[auth] admin call refused",
-        path=request.url.path.encode("unicode_escape").decode("ascii")[:256],
+        path=client_text(request.url.path, 256),
         method=request.method,
         reason=reason,
     )
+    # The access line names the refusal by its cause, not by the 404 it answers. Set
+    # here and not through `_refuse`: the check of the route itself (`require_admin`)
+    # runs after the middleware passed the request, and it is still a refusal.
+    if getattr(request.state, "refusal_reason", None) is None:
+        request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
     return HTTPException(status_code=404, detail="Not Found")
 
 
