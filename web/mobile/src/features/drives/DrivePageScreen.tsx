@@ -103,7 +103,9 @@ export const DrivePageScreen = ({
         [router, drivesHref, drivesLabel, rootLabel],
     )
 
-    const lookupFailed = !query.isPending && query.data === null
+    // The lookup throws on a failed request, so a spent retry is `isError` with no data; a lookup
+    // that kept an earlier answer still shows the drive.
+    const lookupFailed = !query.isPending && !query.data && (query.isError || query.data === null)
     let body
     if (query.isPending) {
         body = <DriveExplorerSkeleton withChrome showTree={false} phone={phone} />
