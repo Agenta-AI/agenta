@@ -238,7 +238,7 @@ class ListenerDispatchMiddleware:
     @staticmethod
     def _private_route_on_public_port(scope: Scope) -> bool:
         return (
-            env.agenta.api.private_routes_on_public_port_enabled
+            env.agenta.api.allow_private_routes_on_public_port
             and scope["type"] == "http"
             and _without_api_prefix(scope.get("path", "")).startswith(_PRIVATE_PATH)
             and private_port_key_kind(scope) is not None

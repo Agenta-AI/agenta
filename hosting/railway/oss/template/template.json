@@ -156,6 +156,7 @@
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
         },
+        "AGENTA_API_PRIVATE_PORT": "8001",
         "AGENTA_ADMIN_KEY": {
           "secret": "AGENTA_ADMIN_KEY"
         },

@@ -434,6 +434,10 @@ class ApiConfig(BaseModel):
         os.getenv("AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED") or "false"
     ).lower() in _TRUTHY
 
+    @property
+    def allow_private_routes_on_public_port(self) -> bool:
+        return self.test_stack_enabled and self.private_routes_on_public_port_enabled
+
     model_config = ConfigDict(extra="ignore")
 
 

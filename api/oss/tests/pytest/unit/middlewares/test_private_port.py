@@ -57,6 +57,7 @@ def keys(monkeypatch):
     monkeypatch.setattr(env.agenta, "maintenance_key", _MAINTENANCE_KEY)
     monkeypatch.setattr(env.agenta.api, "private_port", _PRIVATE_PORT)
     monkeypatch.setattr(env.agenta.api, "private_routes_on_public_port_enabled", False)
+    monkeypatch.setattr(env.agenta.api, "test_stack_enabled", False)
     monkeypatch.setattr(auth_module, "_SECRET_KEY", _OLD_KEY)
 
 
@@ -272,6 +273,16 @@ def test_public_routes_stay_on_the_public_port(public):
 @pytest.fixture
 def test_stack(monkeypatch):
     monkeypatch.setattr(env.agenta.api, "private_routes_on_public_port_enabled", True)
+    monkeypatch.setattr(env.agenta.api, "test_stack_enabled", True)
+
+
+@pytest.mark.parametrize(
+    "setting", ["test_stack_enabled", "private_routes_on_public_port_enabled"]
+)
+def test_one_setting_alone_keeps_private_routes_closed(monkeypatch, public, setting):
+    monkeypatch.setattr(env.agenta.api, setting, True)
+    _assert_not_found(public.post(_ADMIN_ROUTE, headers=_ADMIN, json={}))
+    _assert_not_found(public.post(_MAINTENANCE_ROUTE, headers=_MAINTENANCE))
 
 
 # A dev server with `--root-path /api` behind a proxy sends the prefix twice.

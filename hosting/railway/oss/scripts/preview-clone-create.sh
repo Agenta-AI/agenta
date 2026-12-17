@@ -411,7 +411,7 @@ apply_ci_private_port_keys() {
     rw_graphql \
         'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
         "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg a "$admin_key" --arg m "$maintenance_key" \
-            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m}}}')" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_API_PRIVATE_PORT: "8001", AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m}}}')" \
         >/dev/null || return 1
     printf "Admin and maintenance keys applied to the API.\n"
 }

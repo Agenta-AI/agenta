@@ -3,7 +3,7 @@ import re
 import sys
 import logging
 from typing import Any, Optional
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_plus
 
 import structlog
 from structlog.typing import EventDict, WrappedLogger, Processor
@@ -212,18 +212,27 @@ _KEY_MARKER = "[key]"
 
 def without_private_port_keys(value: str) -> str:
     """`value` with every copy of a key of the private port replaced by `[key]`, also
-    in its percent-encoded form."""
+    in percent-encoded and form-encoded text."""
 
     keys = (env.agenta.admin_key, env.agenta.maintenance_key)
     configured = [key for key in keys if not is_unconfigured_key(key)]
     # A literal key can itself contain a percent escape. Remove it before decoding.
     for key in configured:
         value = value.replace(key, _KEY_MARKER)
-    if "%" not in value:
+    if "%" not in value and "+" not in value:
         return value
 
     decoded = unquote(value)
     redacted = decoded
+    if "+" in value:
+        # Both decoders preserve the same offsets. Keep literal plus signs elsewhere.
+        form = unquote_plus(value)
+        for key in configured:
+            if " " in key:
+                for match in re.finditer(re.escape(key), form):
+                    redacted = redacted.replace(
+                        decoded[match.start() : match.end()], _KEY_MARKER
+                    )
     for key in configured:
         redacted = redacted.replace(key, _KEY_MARKER)
     if redacted == decoded:

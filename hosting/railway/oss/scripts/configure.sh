@@ -514,6 +514,7 @@ main() {
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
         AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
+        AGENTA_API_PRIVATE_PORT=8001 \
         AGENTA_ADMIN_KEY="$AGENTA_ADMIN_KEY" \
         AGENTA_MAINTENANCE_KEY="$AGENTA_MAINTENANCE_KEY" \
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \

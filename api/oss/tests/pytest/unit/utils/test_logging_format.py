@@ -1,6 +1,7 @@
 """AGENTA_LOG_FORMAT picks the API's console output: colored text or one JSON object per line."""
 
 import json
+from urllib.parse import quote, urlencode
 
 import pytest
 import logging
@@ -189,6 +190,18 @@ def test_server_access_record_does_not_hold_a_key_of_the_private_port(monkeypatc
     assert record.getMessage() == (
         '192.0.2.1:1234 - "GET /admin/[key]?key=[key] HTTP/1.1" 404'
     )
+
+
+@pytest.mark.parametrize(
+    "key", ["unit test/maintenance key 0123456789", "unit test key 0123456789"]
+)
+def test_form_encoded_private_port_key_is_redacted(monkeypatch, key):
+    monkeypatch.setattr(api_logging.env.agenta, "maintenance_key", key)
+    query = urlencode({"key": key})
+    assert api_logging.without_private_port_keys(query) == "key=[key]"
+
+    value = f"/a+b/{quote(key)}?{query}"
+    assert api_logging.without_private_port_keys(value) == "/a+b/[key]?key=[key]"
 
 
 def test_an_unset_key_of_the_private_port_changes_no_text(monkeypatch):

@@ -260,7 +260,7 @@ def validate_private_port_keys():
                 problems.append(f"{name} must not have the value of {other_name}.")
 
     if env.agenta.api.private_routes_on_public_port_enabled:
-        if not env.agenta.api.test_stack_enabled:
+        if not env.agenta.api.allow_private_routes_on_public_port:
             problems.append(
                 "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
                 "only and needs AGENTA_TEST_STACK_ENABLED=true."

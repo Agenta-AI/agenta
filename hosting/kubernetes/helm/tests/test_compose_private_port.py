@@ -146,6 +146,7 @@ def test_env_examples_hold_both_keys_as_placeholders() -> None:
 
 def test_railway_template_gives_the_keys_to_the_api_only() -> None:
     template = json.loads(RAILWAY_TEMPLATE.read_text())
+    assert template["services"]["api"]["variables"][PORT_SETTING] == PRIVATE_PORT
     for key in KEYS:
         assert template["secrets"][key]["generate"] == "openssl-rand-hex-32"
     holders = {
@@ -167,6 +168,7 @@ def test_railway_configure_sets_the_keys_on_the_api_only() -> None:
         body = block.split("\n\n")[0]
         if any(f'{key}="${key}"' in body for key in KEYS):
             holders.add(service)
+            assert f"{PORT_SETTING}={PRIVATE_PORT}" in body.split()
             for key in KEYS:
                 assert f'{key}="${key}"' in body, (service, key)
 
@@ -185,7 +187,8 @@ def test_railway_preview_gets_its_own_keys_on_the_api_only() -> None:
     assert body.count('"$(openssl rand -hex 32)" || return 1') == 2
     assert 'svc_id="$(clone_service_id api)"' in body
     assert body.count("clone_service_id") == 1
-    assert "{AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m}" in body
+    assert f'{PORT_SETTING}: "{PRIVATE_PORT}"' in body
+    assert "AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m" in body
     assert ">/dev/null || return 1" in body
     # The clone workflow calls it and stops when it fails, before anything deploys.
     call = "apply_ci_private_port_keys || die"

@@ -49,6 +49,8 @@ If your own setup already serves the public API on port `8001`, set `AGENTA_API_
 2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it.
 3. Upgrade the release. The chart adds the Service `<release>-api-private`, which the Ingress never names.
 
+If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
+
 See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for the NetworkPolicy and for how to reach the private port.
 
 ### Railway {#upgrading-private-port-keys-railway}
