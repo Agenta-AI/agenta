@@ -27,6 +27,16 @@ vi.mock("../../../src/state/chatFeedback", async () => {
 
 import {TurnFeedback} from "../../../src/transcript/TurnFeedback"
 
+// The popover measures itself, and jsdom has no ResizeObserver.
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+)
+
 afterEach(() => {
     cleanup()
     vi.clearAllMocks()
