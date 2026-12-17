@@ -71,6 +71,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         traceId,
     })
     const stageSince = useTurnStageSince(open ? sessionId : "")
+    // Debug mode: the trace button, every step, and their data as JSON.
     const inspecting = useAtomValue(playgroundInspectorEnabledAtom)
 
     const streamedHere = useRef(false)
@@ -175,6 +176,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                             live={open}
                                             open={showTimeline}
                                             fromHeader={fromHeader}
+                                            debug={inspecting}
                                             failureDetail={failedView?.detail}
                                             renderClientTool={renderClientTool}
                                         />
@@ -233,7 +235,8 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
                     // Rewinding the last turn runs the current one again: nothing to go back to.
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
-                    onViewTrace: traceId && openTrace ? () => openTrace(traceId) : undefined,
+                    onViewTrace:
+                        inspecting && traceId && openTrace ? () => openTrace(traceId) : undefined,
                     feedback:
                         turnId && !(stopped && !messages.length && !activity.worked)
                             ? {sessionId, turnId}

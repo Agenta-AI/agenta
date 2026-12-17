@@ -2,6 +2,7 @@
 /** The one transcript, state by state. The ids are the design board's. */
 import {useRef, type ReactNode} from "react"
 
+import {activeUserIdAtom, playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {atom, createStore, Provider} from "jotai"
@@ -376,12 +377,17 @@ describe("how a turn ends", () => {
         expect(words.indexOf("Running in another tab")).toBeLessThan(words.indexOf(ASK))
     })
 
-    it("offers a trace only where the host can open one", () => {
+    it("offers a trace only in debug mode, and where the host can open one", () => {
         const messages = [user(ASK), agent([text(ANSWER)], {traceId: "trace-1"})]
         const {rerender} = show({messages})
         expect(screen.queryByRole("button", {name: "View trace"})).toBeNull()
         const traces = {open: vi.fn(), read: () => atom({isPending: false}), toolTimes: NO_TIMES}
         rerender(<Chat messages={messages} traces={traces} />)
+        expect(screen.queryByRole("button", {name: "View trace"})).toBeNull()
+        act(() => {
+            store.set(activeUserIdAtom, "person")
+            store.set(playgroundInspectorEnabledAtom, true)
+        })
         fireEvent.click(screen.getByRole("button", {name: "View trace"}))
         expect(traces.open).toHaveBeenCalledExactlyOnceWith("trace-1")
     })

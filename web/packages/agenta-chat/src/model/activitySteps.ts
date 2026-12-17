@@ -98,6 +98,8 @@ export interface SplitTurnActivityOptions {
     cutShort?: boolean
     /** False leaves the agent's thoughts out of the steps. */
     thoughts?: boolean
+    /** Debug mode: every call and every thought is a step of its own, in order. */
+    every?: boolean
 }
 
 /** The step two neighbours make together; null when each keeps its own row. */
@@ -136,7 +138,12 @@ const isRunning = (step: AgentStep): boolean =>
 /** Hides first, then merges: two thoughts with a hidden call between them are one step. */
 export const splitTurnActivity = (
     items: RenderItem[],
-    {settled = false, cutShort = false, thoughts = true}: SplitTurnActivityOptions = {},
+    {
+        settled = false,
+        cutShort = false,
+        thoughts = true,
+        every = false,
+    }: SplitTurnActivityOptions = {},
 ): ActivitySplit => {
     const context = contextOf(items)
     const steps: ActivityStep[] = []
@@ -177,7 +184,7 @@ export const splitTurnActivity = (
             // A hidden call still ran, so a message before it was not the answer.
             afterOffer = false
             work++
-            if (isHiddenRequest(item.part, context)) return
+            if (!every && isHiddenRequest(item.part, context)) return
             steps.push({
                 kind: "client",
                 key: item.part.toolCallId ?? `client-${item.index}`,
@@ -188,10 +195,14 @@ export const splitTurnActivity = (
         if (item.kind !== "tools") return
         item.parts.forEach((part, n) => {
             if (closesTurn(part)) afterOffer = true
-            if (isHousekeeping(part)) return
+            const housekeeping = isHousekeeping(part)
+            if (housekeeping && !every) return
             worked = true
-            afterOffer = false
-            work++
+            // It is a step here, but still not work: the message before it can be the answer.
+            if (!housekeeping) {
+                afterOffer = false
+                work++
+            }
             const file = fileWritten(part)
             const step: AgentStep = {
                 kind: "tool",
@@ -201,7 +212,7 @@ export const splitTurnActivity = (
                 files: file ? [file] : [],
             }
             agentSteps.push(step)
-            if (!isHiddenCall(part, context)) steps.push(step)
+            if (every || !isHiddenCall(part, context)) steps.push(step)
         })
     })
     // Once the run is over the reader keeps the messages after the last step, or the last one.
@@ -234,7 +245,7 @@ export const splitTurnActivity = (
     const running = agentSteps.findLast(isRunning)
     const last = running ?? agentSteps.at(-1)
     return {
-        steps: mergeNeighbours(steps),
+        steps: every ? steps : mergeNeighbours(steps),
         messages,
         worked,
         latest: last ? {step: last, running: Boolean(running)} : null,

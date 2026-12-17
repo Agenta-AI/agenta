@@ -39,5 +39,11 @@
     "cannotShow": "Could not show this step",
     "resultCount_one": "{{count}} result",
     "resultCount_other": "{{count}} results",
-    "thought": "Thought"
+    "thought": "Thought",
+    "showJson": "Show JSON",
+    "connected": "Connected",
+    "needsReconnecting": "Needs reconnecting",
+    "moreWords": "{{count}} more",
+    "showMore": "Show {{count}} more",
+    "commandFailed": "Run command failed"
 }

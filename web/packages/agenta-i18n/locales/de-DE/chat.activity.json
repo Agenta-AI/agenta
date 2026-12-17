@@ -39,5 +39,11 @@
     "cannotShow": "Dieser Schritt konnte nicht angezeigt werden",
     "resultCount_one": "{{count}} Ergebnis",
     "resultCount_other": "{{count}} Ergebnisse",
-    "thought": "Gedanke"
+    "thought": "Gedanke",
+    "showJson": "JSON anzeigen",
+    "connected": "Verbunden",
+    "needsReconnecting": "Muss neu verbunden werden",
+    "moreWords": "{{count}} weitere",
+    "showMore": "{{count}} weitere anzeigen",
+    "commandFailed": "Befehl ausführen fehlgeschlagen"
 }

@@ -238,3 +238,40 @@ describe("words a command (nz-cmd)", () => {
         expect(display.activity.done).toBe("Ran a command")
     })
 })
+
+describe("debug mode", () => {
+    it("gives every call and every thought its own row, in order", () => {
+        const parts = [
+            think("Look."),
+            think("Then run."),
+            search({query: "x"}, []),
+            run("ls"),
+            run("ls"),
+            call(`${OURS}rename_session`, {name: "A"}),
+            failed("Bash", {command: "cat a"}, DEFERRED),
+            call("Bash", {command: "cat a"}),
+        ]
+        const items = parts.map(
+            (part, index): RenderItem =>
+                part.type === "reasoning"
+                    ? {kind: "part", index, part: part as never}
+                    : {kind: "tools", index, parts: [part as ToolUIPart]},
+        )
+        const {steps} = splitTurnActivity(items, {settled: true, every: true})
+        expect(steps).toHaveLength(parts.length)
+        expect(steps.every((step) => step.kind !== "tool" || !step.later.length)).toBe(true)
+        expect(splitTurnActivity(items, {settled: true}).steps.length).toBeLessThan(parts.length)
+    })
+
+    it("keeps the answer where it is when housekeeping follows it", () => {
+        const items: RenderItem[] = [
+            {kind: "tools", index: 0, parts: [run("ls") as ToolUIPart]},
+            {kind: "part", index: 1, part: {type: "text", text: "Done.", state: "done"}},
+            {kind: "tools", index: 2, parts: [call(`${OURS}rename_session`) as ToolUIPart]},
+        ]
+        const plain = splitTurnActivity(items, {settled: true})
+        const every = splitTurnActivity(items, {settled: true, every: true})
+        expect(every.messages).toEqual(plain.messages)
+        expect(every.messages.at(-1)?.part.text).toBe("Done.")
+    })
+})

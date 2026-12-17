@@ -1124,6 +1124,7 @@ export const resolveToolDisplay = (
         frame: built?.frame ?? (built?.verb ? registeredFrame(built.verb) : undefined),
         icon,
         counted,
+        ...(own?.action ? {tool: parseGatewayToolName(own.action).label} : {}),
         ...(check ? {check} : {}),
         ...(description ? {description} : {}),
         ...(agentRef ? {agentRef} : {}),

@@ -165,10 +165,9 @@ describe("several checks on one row (nz-checks)", () => {
         expect(container.textContent).toBe("Checked sessions, schedules and triggers")
         fireEvent.click(screen.getByRole("button"))
         expect(
-            [...container.querySelectorAll("dt")].map((name) => [
-                name.textContent,
-                name.nextElementSibling?.textContent,
-            ]),
+            [...container.querySelectorAll("[data-slot=step-row]")].map((row) =>
+                [...row.children].map((cell) => cell.textContent),
+            ),
         ).toEqual([
             ["sessions", "12 results"],
             ["schedules", "5 results"],
@@ -211,8 +210,8 @@ describe("several calls and thoughts on one row", () => {
         )
         expect(container.textContent).toBe("Ran 2 commands")
         fireEvent.click(screen.getByRole("button"))
-        const payloads = [...container.querySelectorAll("pre")].map((pre) => pre.textContent)
-        expect(payloads).toEqual(["cd /tmp; ls\ncat one.md", "one.md\n\nhello"])
+        const commands = [...container.querySelectorAll("pre > span")].map((run) => run.textContent)
+        expect(commands).toEqual(["cd /tmp; lsone.md", "cat one.mdhello"])
     })
 
     it("act-thought-live: a thought is open while it streams and closes when it is done", () => {
@@ -231,5 +230,117 @@ describe("several calls and thoughts on one row", () => {
         rerender(at(["First.", "Second."], false))
         expect(row()).toMatchObject({textContent: "Thoughts"})
         expect(row().getAttribute("aria-expanded")).toBe("false")
+    })
+})
+
+describe("inside an open step", () => {
+    // What is open is remembered by the call's id, so each test has its own.
+    let calls = 0
+    const call = (over: object): ToolUIPart =>
+        ({
+            type: "tool-list_connections",
+            toolCallId: `inside-${calls++}`,
+            state: "output-available",
+            input: {},
+            ...over,
+        }) as unknown as ToolUIPart
+    const openStep = (part: ToolUIPart, debug = false) => {
+        const step: ActivityStep = {kind: "tool", key: "c", part, later: [], files: []}
+        const view = render(
+            <Timeline steps={[step]} live={false} open debug={debug} fromHeader={false} />,
+        )
+        fireEvent.click(screen.getByRole("button"))
+        return view
+    }
+    const connection = (at: number, valid = true) => ({
+        id: `01a1ef05-6a5a-7bc3-9150-ebb4a27470d${at}`,
+        name: `App ${at}`,
+        integration_key: `app_${at}`,
+        flags: {is_valid: valid, is_active: true},
+        created_at: "2026-12-14T22:05:23Z",
+    })
+    const connections = {
+        count: 8,
+        connections: [1, 2, 3, 4, 5, 6, 7, 8].map((at) => connection(at, at !== 2)),
+    }
+
+    it("nz-val-list: shows five items with their status, then the rest", () => {
+        const {container} = openStep(call({output: JSON.stringify(connections)}))
+        const rows = () => container.querySelectorAll("[data-slot=step-row]")
+        expect(rows()).toHaveLength(5)
+        expect(rows()[1].textContent).toContain("App 2Needs reconnecting")
+        expect(container.textContent).not.toMatch(/Input|01a1ef05|2026/)
+        fireEvent.click(screen.getByRole("button", {name: "Show 3 more"}))
+        expect(rows()).toHaveLength(8)
+        expect(screen.queryByRole("button", {name: /Show \d/})).toBeNull()
+    })
+
+    it("nz-val-nest: names a nested value and builds it when it opens", () => {
+        openStep(
+            call({
+                input: {repo: "example/shop"},
+                output: {state: "open", milestone: {title: "Week 51", due: 4}},
+            }),
+        )
+        expect(screen.getByText("example/shop")).toBeTruthy()
+        expect(screen.queryByText("Due")).toBeNull()
+        fireEvent.click(screen.getByRole("button", {name: "Week 51"}))
+        expect(screen.getByText("Due")).toBeTruthy()
+    })
+
+    it("opens a nested list to its items, past a wrapper with one field", () => {
+        const items = [
+            {name: "A", size: 1},
+            {name: "B", size: 2},
+        ]
+        openStep(call({output: {state: "open", files: {nodes: items}}}))
+        fireEvent.click(screen.getByRole("button", {name: "2 items"}))
+        expect(screen.getByText("A")).toBeTruthy()
+        expect(screen.queryByText("Nodes")).toBeNull()
+    })
+
+    it("swaps the rows for the whole JSON and back", () => {
+        const {container} = openStep(call({output: connections}))
+        const toggle = screen.getByRole("button", {name: "Show JSON"})
+        fireEvent.click(toggle)
+        expect(container.querySelector("pre")?.textContent).toContain("01a1ef05")
+        expect(toggle.getAttribute("aria-pressed")).toBe("true")
+        expect(container.querySelector("pre")?.closest("[inert]")).toBeNull()
+        fireEvent.click(toggle)
+        expect(container.querySelector("pre")?.closest("[inert]")).toBeTruthy()
+    })
+
+    it("says so when a list came back empty", () => {
+        const {container} = openStep(call({output: {count: 0, connections: []}}))
+        expect(container.textContent).toContain("0 results")
+    })
+
+    it("nz-val-cmd: a command has Copy and no Show JSON", () => {
+        openStep(call({type: "tool-Bash", input: {command: "ls"}, output: "```console\na.md\n```"}))
+        expect(screen.getByText("a.md")).toBeTruthy()
+        expect(screen.getByRole("button", {name: "Copy"})).toBeTruthy()
+        expect(screen.queryByRole("button", {name: "Show JSON"})).toBeNull()
+    })
+
+    it("debug mode: shows Input and Result as they are, without the card's buttons", () => {
+        const {container} = openStep(call({output: connections}), true)
+        const blocks = [...container.querySelectorAll("pre")].map((pre) => pre.textContent)
+        expect(blocks).toHaveLength(2)
+        expect(blocks[1]).toContain("created_at")
+        expect(screen.queryByRole("button", {name: "Show JSON"})).toBeNull()
+    })
+
+    it("debug mode: a failed call says so and opens to its error", () => {
+        const failed = call({
+            type: "tool-Bash",
+            state: "output-error",
+            input: {command: "ls"},
+            output: undefined,
+            errorText: "exit 2",
+        })
+        const {container} = openStep(failed, true)
+        expect(container.textContent).toContain("Run command failed")
+        expect(container.querySelector(".text-destructive")).toBeNull()
+        expect(container.textContent).toContain("exit 2")
     })
 })

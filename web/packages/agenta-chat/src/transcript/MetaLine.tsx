@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type ReactNode} from "react"
+import type {ReactNode} from "react"
 
 import type {TurnFigures} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
@@ -6,48 +6,16 @@ import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {nowTickAtom} from "@agenta/shared/state"
 import {timeAgo} from "@agenta/shared/utils"
 import {ChatActionIconButton, ExecutionMetricsDisplay} from "@agenta/ui/components/presentational"
-import {cn, SkeletonBlock} from "@agenta/ui/ui"
-import {ArrowClockwise, Check, Copy, PencilSimple, TreeStructure} from "@phosphor-icons/react"
+import {SkeletonBlock} from "@agenta/ui/ui"
+import {ArrowClockwise, PencilSimple, TreeStructure} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {parseTraceTime} from "../model/traceTime"
 import {messageCreatedAtAtomFamily} from "../state"
 
+import {CopyAction} from "./CopyAction"
 import {useTranscriptFeatures} from "./features"
 import {TurnFeedback} from "./TurnFeedback"
-
-const COPIED_MS = 1500
-
-const CopyAction = ({text}: {text: string}) => {
-    const t = useT(chatTurnFooterCatalog)
-    const [copied, setCopied] = useState(false)
-    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-    useEffect(() => () => clearTimeout(timer.current), [])
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(text)
-        } catch {
-            // The browser refused the clipboard: the icon stays, so nothing claims it was copied.
-            return
-        }
-        setCopied(true)
-        clearTimeout(timer.current)
-        timer.current = setTimeout(() => setCopied(false), COPIED_MS)
-    }
-    return (
-        <ChatActionIconButton
-            label={copied ? t("chat.turnFooter.copied") : t("chat.turnFooter.copy")}
-            icon={
-                <span key={String(copied)} className={cn("flex", copied && "ag-pop")}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                </span>
-            }
-            onClick={() => void copy()}
-            // The check is the feedback; a tooltip only repeats it.
-            tooltip={!copied}
-        />
-    )
-}
 
 /** When the turn ran: the session turn's start, else when this tab first saw the message. */
 const TurnTime = ({messageId, startedAt}: {messageId: string; startedAt?: string | null}) => {
@@ -93,7 +61,7 @@ export const MetaLine = ({
     const t = useT(chatTurnFooterCatalog)
     const features = useTranscriptFeatures()
     const actions: ReactNode[] = []
-    if (copyText) actions.push(<CopyAction key="copy" text={copyText} />)
+    if (copyText) actions.push(<CopyAction key="copy" text={() => copyText} />)
     if (onRetry)
         actions.push(
             <ChatActionIconButton

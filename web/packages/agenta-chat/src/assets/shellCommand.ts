@@ -26,9 +26,12 @@ const withoutLeadingCd = (command: string): string => {
     return rest === command ? command : withoutLeadingCd(rest)
 }
 
+/** A text without the path to the agent's files. */
+export const withoutAgentRoot = (text: string): string => text.replace(SANDBOX_ROOT, "")
+
 /** A command as a row names it: no login shell, no leading `cd`, no path to the agent's files. */
 export const readableCommand = (command: string): string => {
-    const short = withoutLeadingCd(unwrapShell(command)).replace(SANDBOX_ROOT, "").trim()
+    const short = withoutAgentRoot(withoutLeadingCd(unwrapShell(command))).trim()
     return short || command.trim()
 }
 

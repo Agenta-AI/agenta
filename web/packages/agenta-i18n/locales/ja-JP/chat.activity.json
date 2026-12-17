@@ -35,5 +35,11 @@
     "runsAfterApproval": "{{action}} は承認後に実行されます",
     "cannotShow": "このステップを表示できませんでした",
     "resultCount_other": "{{count}} 件の結果",
-    "thought": "思考"
+    "thought": "思考",
+    "showJson": "JSON を表示",
+    "connected": "接続済み",
+    "needsReconnecting": "再接続が必要です",
+    "moreWords": "ほか {{count}} 件",
+    "showMore": "さらに {{count}} 件を表示",
+    "commandFailed": "コマンドの実行に失敗しました"
 }
