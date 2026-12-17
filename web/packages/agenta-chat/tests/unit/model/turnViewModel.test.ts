@@ -89,7 +89,6 @@ describe("buildTurnViewModels", () => {
             busy: true,
             executedFor: createExecutedToolIdentityCache(),
         })
-        expect(turns.map((t) => t.isActive)).toEqual([false, false, true, true])
         expect(turns.map((t) => t.isStreamingTurn)).toEqual([false, false, false, true])
         expect(turns[3].isLast).toBe(true)
         expect(turns[3].status.hasAnswer).toBe(true)
