@@ -361,7 +361,10 @@ export const ChatComposer = ({
             // The empty box, so the chat above it does not move when the editor arrives.
             fallback={
                 <div className={cn("relative", className)}>
-                    <div className="ag-composer-shell h-21 rounded-lg bg-background" />
+                    <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
+                        {shellHeader}
+                        <div className="h-21" />
+                    </div>
                 </div>
             }
         >

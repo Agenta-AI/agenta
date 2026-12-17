@@ -670,6 +670,8 @@ export const useAgentConversation = ({
             // A log that holds only what was sent here still misses the older messages.
             if (serverMsgs.length > messagesRef.current.length) setHistoryUnavailable(false)
             setHistoryReadFailed(false)
+            // In the same commit: a skeleton between the error and the messages would drop the focus.
+            setIsHydrating(false)
             // Written synchronously, ahead of any React commit: `messagesRef` lags a commit behind,
             // so two deliveries landing back-to-back (the disk-restored result and the background
             // refetch) can both see the pre-adoption transcript. It is this watermark, not the

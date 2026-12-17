@@ -1,4 +1,4 @@
-import {Children, isValidElement, useRef, type MouseEvent, type ReactNode} from "react"
+import {Children, isValidElement, useState, type MouseEvent, type ReactNode} from "react"
 
 import {MENTION_CHIP} from "@agenta/chat/transcript"
 import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
@@ -46,7 +46,7 @@ export const EntityMentionChip = ({
 }) => {
     const Icon = ENTITY_ICONS[entity.kind]
     const name = textOf(children)
-    const chipRef = useRef<HTMLAnchorElement>(null)
+    const [chip, setChip] = useState<HTMLAnchorElement | null>(null)
     const agentId = entity.kind === "agent" ? entity.ref : null
     // An agent chip wears the agent's own icon and tint, as its result pill does.
     const chrome = useAgentIconChrome(agentId, {size: 14, fallbackGlyph: null})
@@ -54,7 +54,7 @@ export const EntityMentionChip = ({
         <HoverCard openDelay={300} closeDelay={100}>
             <HoverCardTrigger asChild>
                 <a
-                    ref={chipRef}
+                    ref={setChip}
                     href={href}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -89,7 +89,7 @@ export const EntityMentionChip = ({
                 align="start"
                 collisionPadding={12}
                 // The chat's own column, which in the Builder pane is narrower than the window.
-                collisionBoundary={chipRef.current?.closest(".overflow-y-auto")}
+                collisionBoundary={chip?.closest(".overflow-y-auto")}
                 className="w-popover-md max-w-(--radix-hover-card-content-available-width) overflow-hidden p-0"
             >
                 <EntityMentionDetailsFor

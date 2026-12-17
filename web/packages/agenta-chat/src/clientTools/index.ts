@@ -20,3 +20,4 @@ export {
 } from "./elicitationInteractions"
 
 export {getPendingSecretInteractions} from "./secretInteractions"
+export {hasOpenRequest} from "./openRequests"

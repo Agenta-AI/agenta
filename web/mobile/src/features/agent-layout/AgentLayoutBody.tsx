@@ -261,7 +261,11 @@ export const AgentLayoutBody = ({
         if (was)
             requestAnimationFrame(() => {
                 const opener = openerRef.current?.isConnected ? openerRef.current : null
-                const back = opener ?? document.getElementById(`agent-panel-icon-${was}`)
+                // A phone's header has one menu for every panel.
+                const back =
+                    opener ??
+                    document.getElementById(`agent-panel-icon-${was}`) ??
+                    document.getElementById("agent-panel-more")
                 back?.focus({preventScroll: true})
             })
         return true

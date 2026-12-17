@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {HeightCollapse} from "@agenta/ui/layout"
+import {SkeletonBlock} from "@agenta/ui/ui"
 import type {ToolUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -52,7 +53,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const host = useTranscriptHost()
     const {sessionId, onClientToolOutput, onRewind, traces} = host
     const {RunFailure, AgentChanges, ClientTool, McpNotice, Files = AttachmentChips} = host.parts
-    const {activity, signal, open, failure, silent, stopped, watched} = useTurnState({
+    const {activity, signal, open, failure, silent, tracing, stopped, watched} = useTurnState({
         turn,
         run,
         sessionId,
@@ -60,6 +61,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     })
     const {steps, messages} = activity
     const parts = turn?.message.parts ?? NO_PARTS
+    const openTrace = traces?.open
 
     const traceId = turn ? getMessageTraceId(turn.message) : undefined
     const sessionTurn = useSessionTurnFooter({
@@ -186,7 +188,11 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     {features.childSessions ? <ChildSessionList parts={parts} /> : null}
                     <TurnEnd>
                         {failed ? <RunFailure failure={failed} /> : null}
-                        {silent ? (
+                        {silent && tracing ? (
+                            <div aria-hidden className="flex h-5 items-center">
+                                <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
+                            </div>
+                        ) : silent ? (
                             <p className="m-0 text-body text-muted-foreground">
                                 {t("chat.transcript.noReply")}
                             </p>
@@ -207,7 +213,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
                     // Rewinding the last turn runs the current one again: nothing to go back to.
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
-                    onViewTrace: traceId && traces ? () => traces.open(traceId) : undefined,
+                    onViewTrace: traceId && openTrace ? () => openTrace(traceId) : undefined,
                     feedback:
                         turnId && !(stopped && !messages.length && !steps.length)
                             ? {sessionId, turnId}

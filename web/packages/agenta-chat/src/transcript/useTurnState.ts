@@ -38,12 +38,14 @@ export interface TurnState {
     activity: ActivitySplit
     signal: TurnSignal
     /** The run works, waits or stops; false once it is over. */
+    open: boolean
     /** The reader saw it run, so what it brings at its end arrives with a motion. */
     watched: boolean
-    open: boolean
     failure: Pick<RunFailureInput, "text" | "code" | "transport"> | null
     /** The run ended with no word and no failure. */
     silent: boolean
+    /** The trace may still say why. */
+    tracing: boolean
     stopped: boolean
 }
 
@@ -160,7 +162,8 @@ export const useTurnState = ({
         open,
         watched,
         failure,
-        silent: outcome === "no_reply" && !trace.isPending,
+        silent: outcome === "no_reply",
+        tracing: trace.isPending,
         stopped: outcome === "stopped",
     }
 }

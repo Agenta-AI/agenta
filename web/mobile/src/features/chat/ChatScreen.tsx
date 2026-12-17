@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react"
 
+import {hasOpenRequest} from "@agenta/chat/clientTools"
 import {
     ApprovalDock,
     DockStack,
@@ -360,8 +361,12 @@ const ReplayScreen = ({
     useEffect(() => onMessagesChanged?.(messages), [messages, onMessagesChanged])
     const pendingApprovals = useMemo(() => getPendingApprovals(messages), [messages])
     const pendingCount = pendingApprovals.length
+    const waiting = useMemo(
+        () => pendingCount > 0 || hasOpenRequest(messages),
+        [pendingCount, messages],
+    )
     const approvals = useApprovalActions({sessionId, projectId})
-    const basePollMs = pendingCount > 0 || running ? 7_500 : 0
+    const basePollMs = waiting || running ? 7_500 : 0
     const nextPollMs = watchAwarePollMs(basePollMs, watch.connected)
     if (nextPollMs !== pollMs) setPollMs(nextPollMs)
     // One identity cache per session: the screen is mounted per session (`key` in `ChatScreen`).
@@ -379,14 +384,14 @@ const ReplayScreen = ({
     // The run belongs to another client: this screen only reads it.
     const run = useMemo<ConversationRun>(
         () =>
-            pendingCount > 0
+            waiting
                 ? {kind: "waiting"}
                 : running
                   ? {kind: "running", elsewhere: true}
                   : checking
                     ? {kind: "checking"}
                     : IDLE_RUN,
-        [checking, pendingCount, running],
+        [checking, waiting, running],
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})
