@@ -64,7 +64,7 @@ export const useSettleAnswer = (
 }
 
 /** The time a dock that closes on its own keeps its reason on screen. */
-export const SELF_CLOSE_MS = 2000
+const SELF_CLOSE_MS = 2000
 
 /** A dock that can no longer succeed answers itself once, `SELF_CLOSE_MS` after it ends. */
 export const useSelfClose = (ended: boolean, run: () => unknown, outcome: string) => {

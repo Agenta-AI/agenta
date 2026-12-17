@@ -15,10 +15,6 @@ const CHANGE_TOOLS = new Set(["edit_agent_config", "create_agent", "commit_revis
 export const isChangeTool = (approval: PendingApproval): boolean =>
     CHANGE_TOOLS.has(canonicalToolName(approval.toolName))
 
-/** A preview that shows its changes in place (or says it cannot apply), not a sentence. */
-export const showsChanges = (preview: ApprovalPreview): boolean =>
-    Boolean(preview.changes?.length || preview.cannotApply || preview.header)
-
 /**
  * Each gate in plain language, described again once the late lookups answer: the app's name (for
  * the first gate's sentence), the agents a call names, and the drives a change names.

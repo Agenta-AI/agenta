@@ -49,10 +49,6 @@ export interface DockShellProps {
     sheet?: DockSheetItem[]
     /** The sheet's accessible name: the dock's name and its meta ("Weekly digest · another session"). */
     sheetTitle?: string
-    /** The mark at mark-lg (32px) for the sheet header; else `mark` is centered in 32px. */
-    sheetMark?: ReactNode
-    /** The line under the name in the sheet header; defaults to `meta`. */
-    sheetMeta?: ReactNode
     children?: ReactNode
     /** Changes when the body shows another step; `bodyMotion` says which way it slides in. */
     bodyKey?: string | number
@@ -93,8 +89,6 @@ export const DockShell = ({
     headerEnd,
     sheet,
     sheetTitle,
-    sheetMark,
-    sheetMeta,
     children,
     bodyKey,
     bodyMotion,
@@ -249,9 +243,9 @@ export const DockShell = ({
                                 onOpenChange={setSheetOpen}
                                 sheet={touch}
                                 title={sheetTitle ?? slot.name}
-                                mark={sheetMark ?? mark}
+                                mark={mark}
                                 name={title}
-                                meta={sheetMeta ?? meta}
+                                meta={meta}
                                 items={sheetItems}
                                 trigger={
                                     <Button
