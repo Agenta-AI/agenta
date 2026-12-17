@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import ValidationError
 
 from oss.src.utils.exceptions import intercept_exceptions
+from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+from oss.src.core.access.permissions.service import check_action_access
+from oss.src.core.access.permissions.types import Permission
 
 from oss.src.core.ai_services.dtos import AIServicesUnknownToolError
 from oss.src.core.ai_services.service import AIServicesService
@@ -45,23 +48,25 @@ class AIServicesRouter:
 
     @intercept_exceptions()
     async def get_status(self) -> AIServicesStatusResponse:
-        # TODO: Access control should be org-level feature flag (org owner
-        # enables/disables AI services for the whole org) rather than
-        # per-user permissions.  For now, env-var gating is sufficient.
         return self.service.status()
 
     @intercept_exceptions()
     async def call_tool(
         self,
+        request: Request,
         *,
         tool_call: ToolCallRequestModel,
     ) -> ToolCallResponseModel:
+        # A tool rewrites prompts, so calling one needs the right to edit workflows.
+        if not await check_action_access(
+            user_uid=request.state.user_id,
+            project_id=request.state.project_id,
+            permission=Permission.EDIT_WORKFLOWS,
+        ):
+            raise FORBIDDEN_EXCEPTION
+
         if not self.service.enabled:
             raise HTTPException(status_code=503, detail="AI services are disabled")
-
-        # TODO: Access control should be org-level feature flag (org owner
-        # enables/disables AI services for the whole org) rather than
-        # per-user permissions.  For now, env-var gating is sufficient.
 
         try:
             return await self.service.call_tool(
