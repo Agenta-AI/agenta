@@ -363,7 +363,7 @@ export const ChatComposer = ({
                 <div className={cn("relative", className)}>
                     <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
                         {shellHeader}
-                        <div className="h-21" />
+                        <div className="h-20.5" />
                     </div>
                 </div>
             }
