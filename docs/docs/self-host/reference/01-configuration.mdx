@@ -167,10 +167,17 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `AGENTA_API_CACHING_ENABLED` | `agenta.api.caching.enabled` | `agenta.api.caching.enabled` |
+| `AGENTA_API_DOCS_ENABLED` | `agenta.api.docs_enabled` | `agenta.api.docsEnabled` |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_CAPACITY` | `agenta.api.throttling.bookkeeping_capacity` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_RATE` | `agenta.api.throttling.bookkeeping_rate` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_MAX_LIMIT` | `agenta.api.tracing.query_max_limit` | Not mapped; set it in the API's environment |
+
+`AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
+`/api/docs` and `/api/redoc`. The default is `true`. Set it to `false` to turn the pages off.
+The API then answers these paths like any path that does not exist: `404` for `/api/docs`, and
+`401` for `/api/redoc` when the request has no credential. The API description at
+`/api/openapi.json` stays available in both cases.
 
 The two throttling variables apply to Enterprise Edition deployments, which throttle API requests
 per organization and plan. They size a separate budget for the agent runtime's own calls: the

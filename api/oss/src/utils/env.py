@@ -411,6 +411,10 @@ class ApiTracingConfig(BaseModel):
 class ApiConfig(BaseModel):
     """Agenta API sub-namespace."""
 
+    # The interactive API docs pages (`/api/docs`, `/api/redoc`). Off, they answer like
+    # a path no route claims. `/api/openapi.json` is served either way.
+    docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
+
     caching: ApiCachingConfig = ApiCachingConfig()
     skills_import: SkillsImportConfig = SkillsImportConfig()
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()

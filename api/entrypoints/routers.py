@@ -648,6 +648,8 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_tags=_OPENAPI_TAGS,
     root_path="/api",
+    docs_url="/docs" if env.agenta.api.docs_enabled else None,
+    redoc_url="/redoc" if env.agenta.api.docs_enabled else None,
 )
 # MIDDLEWARE -------------------------------------------------------------------
 

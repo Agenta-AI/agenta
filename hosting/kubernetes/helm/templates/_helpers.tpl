@@ -1435,6 +1435,11 @@ failureThreshold: 3
 - name: AGENTA_API_CACHING_ENABLED
   value: {{ $apiCaching.enabled | quote }}
 {{- end }}
+{{- /* agenta.api.docsEnabled — interactive API docs pages */}}
+{{- if hasKey $agentaApi "docsEnabled" }}
+- name: AGENTA_API_DOCS_ENABLED
+  value: {{ $agentaApi.docsEnabled | quote }}
+{{- end }}
 {{- /* agenta.logging — log destination + levels */}}
 {{- if hasKey $logging "consoleEnabled" }}
 - name: AGENTA_LOGGING_CONSOLE_ENABLED
