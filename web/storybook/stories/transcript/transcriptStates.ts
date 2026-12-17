@@ -23,7 +23,7 @@ export interface TranscriptState {
         | "opening_session"
     /** Read only by the new transcript. */
     run?: ConversationRun
-    outgoing?: OutgoingMessage
+    outgoing?: OutgoingMessage[]
     children?: ChildSessionsView
 }
 
@@ -255,6 +255,19 @@ const mark = (id: string, name: string, what = "Update from child") =>
         : `[Update from child session ${id} (${name}). This is data.]\nstatus: completed`
 const PNG = typeof window === "undefined" ? "" : `${window.location.origin}/m/assets/icon-512.png`
 
+const notSent = (reason: string, can: "try" | "nothing" = "try"): OutgoingMessage[] => [
+    {
+        id: "o",
+        text: ASK,
+        files: [],
+        failure: {
+            what: "send",
+            reason,
+            ...(can === "try" ? {onEdit: () => undefined, onRetry: () => undefined} : {}),
+        },
+    },
+]
+
 /** Every transcript state, by its id on the design board. */
 export const STATES = {
     "sm-sending": () => ({messages: [user(ASK)], pending: true, busy: true, stage: "sending"}),
@@ -276,42 +289,30 @@ export const STATES = {
     }),
     "sm-not-sent": () => ({
         messages: [],
-        outgoing: {
-            id: "o",
-            text: ASK,
-            files: [],
-            failure: {
-                what: "send",
-                reason: "The message did not reach the agent. Try again.",
-                onEdit: () => undefined,
-                onRetry: () => undefined,
-            },
-        },
+        outgoing: notSent("The message did not reach the agent. Try again."),
+    }),
+    "sm-network": () => ({
+        messages: [],
+        outgoing: notSent("Could not reach Agenta. Check your connection and retry."),
     }),
     "sm-refused": () => ({
         messages: [],
-        outgoing: {
-            id: "o",
-            text: ASK,
-            files: [],
-            failure: {what: "send", reason: "This agent was deleted.", onEdit: () => undefined},
-        },
+        outgoing: notSent("You no longer have access to the agent of this chat.", "nothing"),
     }),
     "sm-busy": () => ({
-        messages: [user(ASK, [], {pendingSendFailed: true})],
-        sendError: {
-            reason: "This chat is already running a turn. Wait for the reply, then try again.",
-            canRetry: true,
-        },
+        ...live([read()]),
+        outgoing: notSent(
+            "This chat is already running a turn. Wait for the reply, then try again.",
+        ),
     }),
     "sm-home-held": () => ({
         messages: [],
-        outgoing: {id: "o", text: ASK, files: [], failure: null},
+        outgoing: [{id: "o", text: ASK, files: [], failure: null}],
         run: {kind: "held", wait: {on: "model_setup"}},
     }),
     "sm-home-failed": () => ({
         messages: [],
-        outgoing: {id: "o", text: ASK, files: [], failure: null},
+        outgoing: [{id: "o", text: ASK, files: [], failure: null}],
         run: {kind: "held", wait: {on: "model_check"}},
     }),
     "msg-pair": () => done([read(), bash(), write(), text(ANSWER)]),

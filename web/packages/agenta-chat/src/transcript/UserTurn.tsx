@@ -1,11 +1,9 @@
 import {useMemo, type ReactNode} from "react"
 
-import {useT} from "@agenta/i18n"
-import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
-import {getMessageChildUpdate, isPendingSendFailed} from "../assets"
+import {getMessageChildUpdate} from "../assets"
 import {CollapsibleMessageBody} from "../components/CollapsibleMessageBody"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import type {SlotSignal, TurnFailure, TurnViewModel} from "../model"
@@ -97,7 +95,6 @@ export const UserTurn = ({
     last: boolean
     arrives: boolean
 }) => {
-    const t = useT(chatTranscriptCatalog)
     const features = useTranscriptFeatures()
     const {sessionId, readsTurns, onRewind, messageAccessory, parts} = useTranscriptHost()
     const children = useChildSessions()
@@ -129,12 +126,6 @@ export const UserTurn = ({
         )
     }
 
-    const signal: SlotSignal = isPendingSendFailed(turn.message)
-        ? {
-              kind: "error",
-              failure: {what: "send", reason: t("chat.transcript.sendFailedReason")},
-          }
-        : META
     const accessory: ReactNode = messageAccessory?.(turn.message.id, sessionTurn.startedAt ?? null)
     return (
         <>
@@ -143,7 +134,7 @@ export const UserTurn = ({
                 id={turn.message.id}
                 text={text}
                 files={files}
-                signal={signal}
+                signal={META}
                 last={last}
                 arrives={arrives}
                 meta={{

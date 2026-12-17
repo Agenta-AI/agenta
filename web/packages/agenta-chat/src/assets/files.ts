@@ -76,6 +76,13 @@ export const attachmentIdForPart = (part: FileUIPart): string | null => {
     return typeof attachmentId === "string" && attachmentId ? attachmentId : null
 }
 
+/** The byte size an uploaded file's part carries, when it has one. */
+export const filePartSize = (part: FileUIPart): number | undefined => {
+    const agenta = part.providerMetadata?.agenta
+    if (typeof agenta !== "object" || agenta === null || !("size" in agenta)) return undefined
+    return typeof agenta.size === "number" ? agenta.size : undefined
+}
+
 /** A durable attachment an upload settled to — the neutral input for reference parts. */
 export interface AttachmentRef {
     attachmentId: string

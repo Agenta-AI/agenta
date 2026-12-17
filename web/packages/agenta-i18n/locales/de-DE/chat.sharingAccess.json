@@ -18,8 +18,6 @@
     "copyDraft": "Entwurf kopieren",
     "ownerFallback": "die Person, der dieser Chat gehört",
     "privateAgent": "Privater Agent",
-    "refusedNoAgentAccess": "wurde nicht ausgeführt. Sie haben keinen Zugriff mehr auf den Agenten dieses Chats.",
-    "refusedSubject": "Diese Nachricht",
     "rowMenuNotOwner": "Nur {{owner}} kann diesen Chat umbenennen, teilen, archivieren oder löschen.",
     "tryAgain": "Erneut versuchen"
 }

@@ -32,7 +32,11 @@ vi.mock("@agenta/chat/model", () => ({
 }))
 vi.mock("@agenta/entities/session", async () => {
     const {atom} = await import("jotai")
-    return {fetchSessionRecordsAtom: atom(null, async () => undefined), isSessionFresh: () => true}
+    return {
+        fetchSessionRecordsAtom: atom(null, async () => undefined),
+        isSessionFresh: () => true,
+        localSessionsAtom: atom({}),
+    }
 })
 vi.mock("@agenta/chat/state", async () => {
     const {atom} = await import("jotai")

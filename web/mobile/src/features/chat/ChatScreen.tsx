@@ -26,7 +26,7 @@ import {
     type TranscriptHost,
 } from "@agenta/chat/transcript"
 import {canViewSpansAtom} from "@agenta/entities/access"
-import {fetchSessionRecordsAtom, isSessionFresh} from "@agenta/entities/session"
+import {fetchSessionRecordsAtom, isSessionFresh, localSessionsAtom} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
@@ -107,9 +107,10 @@ export const ChatScreen = ({
     useLeaveHeldTask(sessionId, projectId)
     usePublishPageSessionId(sessionId)
     // A session the server does not list yet names its agent only in the route, and the rail's
-    // link does not carry it. A first message waiting here names it too.
+    // link does not carry it. A first message waiting here, or one not sent, names it too.
     const taskAgentId = useAtomValue(pendingTasksAtom)[sessionId]?.agentId
-    const routeAgentId = agentId ?? taskAgentId
+    const localAgentId = useAtomValue(localSessionsAtom)[sessionId]?.agentId
+    const routeAgentId = agentId ?? taskAgentId ?? localAgentId ?? undefined
     const {
         entityId: latestEntityId,
         agentId: resolvedAgentId,

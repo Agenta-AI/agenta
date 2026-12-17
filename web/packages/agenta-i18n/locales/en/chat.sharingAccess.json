@@ -18,8 +18,6 @@
     "copyDraft": "Copy draft",
     "ownerFallback": "the owner",
     "privateAgent": "Private agent",
-    "refusedNoAgentAccess": "did not run. You no longer have access to the agent of this chat.",
-    "refusedSubject": "This message",
     "rowMenuNotOwner": "Only {{owner}} can rename, share, archive or delete this chat.",
     "tryAgain": "Try again"
 }

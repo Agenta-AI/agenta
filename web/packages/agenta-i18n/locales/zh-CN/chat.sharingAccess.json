@@ -18,8 +18,6 @@
     "copyDraft": "复制草稿",
     "ownerFallback": "所有者",
     "privateAgent": "私有 Agent",
-    "refusedNoAgentAccess": "未运行。你已无法访问此对话的 Agent。",
-    "refusedSubject": "这条消息",
     "rowMenuNotOwner": "只有 {{owner}} 可以重命名、分享、归档或删除此对话。",
     "tryAgain": "重试"
 }

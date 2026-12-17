@@ -28,10 +28,7 @@ const modelSetup = vi.hoisted(() => ({blocked: false, loading: false, canFix: fa
 const engine = vi.hoisted(() => ({isEmpty: false, isHydrating: false}))
 const builderModel = vi.hoisted(() => ({pending: false}))
 const tasks = vi.hoisted(() => ({
-    value: {"session-1": {text: "held task", delivery: "failed", parts: []}} as Record<
-        string,
-        unknown
-    >,
+    value: {} as Record<string, unknown>,
 }))
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
@@ -101,7 +98,8 @@ vi.mock("@agenta/chat/hooks", () => ({
         interactionChanged: vi.fn(),
         rewind: calls.rewind,
         steer: vi.fn(),
-        keepRefusedSend: vi.fn(),
+        failedSends: [],
+        takeFailedSend: vi.fn(),
         commitEdit: vi.fn(),
         inputBusy: false,
         retryHistory: vi.fn(),
@@ -132,6 +130,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
+    partsToStagedFiles: () => [],
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 
@@ -171,7 +170,6 @@ vi.mock("@agenta/chat/assets", async (importOriginal) => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
     shouldShowStopControl: () => false,
-    restoreRefusedSend: vi.fn(),
     scrollEdgeMask: () => "none",
 }))
 vi.mock("@agenta/chat/state", async (importOriginal) => ({
@@ -515,7 +513,7 @@ describe("the builder's first message", () => {
 
     afterEach(() => {
         builderModel.pending = false
-        tasks.value = {"session-1": {text: "held task", delivery: "failed", parts: []}}
+        tasks.value = {}
         calls.sendPendingTask.mockReset()
     })
 

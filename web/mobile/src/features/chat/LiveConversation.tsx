@@ -8,11 +8,7 @@ import {
     type ReactNode,
 } from "react"
 
-import {
-    shouldShowStopControl,
-    restoreRefusedSend as restoreRefusedSendInto,
-    scrollEdgeMask,
-} from "@agenta/chat/assets"
+import {shouldShowStopControl, scrollEdgeMask} from "@agenta/chat/assets"
 import {
     ConnectionFocusProvider,
     ModelSetupBanner,
@@ -50,16 +46,17 @@ import {
     useElicitationDock,
     useSecretDock,
     useComposerAttachments,
+    partsToStagedFiles,
+    type ComposerAttachment,
 } from "@agenta/chat/hooks"
 import {
     deriveRemoteTurnPresentation,
     getInteractionAvailability,
     getLivePendingApprovals,
     mergeAssistantRuns,
-    refusedSendMessage,
-    refusedSendReason,
     SendRefusedError,
     type TurnViewModel,
+    sendFailureReason,
 } from "@agenta/chat/model"
 import {resolveToolDisplay} from "@agenta/chat/skin"
 import {
@@ -116,7 +113,6 @@ import {useBuilderCommitChecks} from "../builder/useBuilderCommitChecks"
 import {useProjectPermission} from "../context/useProjectPermission"
 import {
     failPendingTaskAtom,
-    keepFailedSendAtom,
     pendingTasksAtom,
     sendPendingTaskAtom,
     takePendingTaskAtom,
@@ -140,7 +136,7 @@ import {ConversationRoot} from "./ConversationRoot"
 import {conversationRun} from "./conversationRun"
 import {dockAccessFor} from "./dockAccess"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
-import {outgoingTask} from "./outgoingTask"
+import {outgoingMessage} from "./outgoingMessage"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
 import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
@@ -324,65 +320,11 @@ export const LiveConversation = ({
     // resolved has to put the files back from outside the composer's own submit.
     const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
     const {restoreAttachments} = attachments
-    const [sendError, setSendError] = useState<string | null>(null)
-    const restoreRefusedSend = useCallback(
-        async (message: QueuedMessage) => {
-            const taken = await restoreRefusedSendInto(
-                composerRef.current,
-                {
-                    text: message.text,
-                    stagedFiles: message.stagedFiles ?? [],
-                    fileParts: message.fileParts ?? [],
-                },
-                restoreAttachments,
-            )
-            if (taken) setSendError(refusedSendMessage(null))
-            return taken
-        },
-        [restoreAttachments, composerRef],
-    )
-
     // The rail row for a fresh session follows its first send: admitted keeps it until the server
     // lists the session, rejected or refused drops it (nothing will ever list that session).
     const registerLocalSession = useSetAtom(registerLocalSessionAtom)
     const markLocalSessionAccepted = useSetAtom(markLocalSessionAcceptedAtom)
     const dropUnacceptedLocalSession = useSetAtom(dropUnacceptedLocalSessionAtom)
-    // A send outlives this screen. One that fails after the user left has no composer to go back
-    // to, so its session stays listed and the message waits as a failed task for their return.
-    const keepFailedSend = useSetAtom(keepFailedSendAtom)
-    const onScreenRef = useRef(false)
-    useEffect(() => {
-        onScreenRef.current = true
-        return () => {
-            onScreenRef.current = false
-        }
-    }, [])
-    const sendFailed = useCallback(
-        (
-            message: {text: string; executionText?: string; fileParts?: FileUIPart[]},
-            error?: unknown,
-        ) => {
-            refreshOnSetupFailure(error instanceof SendRefusedError ? error.refusalCode : null)
-            if (onScreenRef.current) {
-                dropUnacceptedLocalSession(sessionId)
-                return
-            }
-            keepFailedSend({
-                sessionId,
-                task: {
-                    agentId: agentId ?? entityId,
-                    text: message.text,
-                    // A retry sends the snapshot it was sent with, not the page of the retry.
-                    ...(message.executionText !== undefined
-                        ? {executionText: message.executionText}
-                        : {}),
-                    parts: message.fileParts,
-                    failureReason: refusedSendReason(error) ?? undefined,
-                },
-            })
-        },
-        [agentId, dropUnacceptedLocalSession, entityId, keepFailedSend, sessionId],
-    )
     const followCommitRef = useRef<(revisionId: string) => void>(() => undefined)
     const conversation = useAgentConversation({
         entityId,
@@ -391,9 +333,9 @@ export const LiveConversation = ({
         sharedReaderAdvertised: sharedReader,
         sharedReaderRunning: running,
         sharedReaderLivenessUpdatedAt: livenessUpdatedAt,
-        restoreRefusedSend,
         onSendAccepted: () => markLocalSessionAccepted(sessionId),
-        onSendFailed: sendFailed,
+        onSendFailed: (_message, error) =>
+            refreshOnSetupFailure(error instanceof SendRefusedError ? error.refusalCode : null),
     })
     const canEditSecrets = useProjectPermission(projectId, "edit_secret")
     const store = useStore()
@@ -608,16 +550,7 @@ export const LiveConversation = ({
                     "[mobile chat] build-kit overlay not ready after 10s; sending without it",
                 )
             }
-            try {
-                await sendToConversation(input)
-            } catch (error) {
-                // The durable path reports this through `onSendFailed` too; this covers the rest.
-                sendFailed(
-                    {text: input.text, executionText: input.executionText, fileParts: input.parts},
-                    error,
-                )
-                throw error
-            }
+            await sendToConversation(input)
         },
         [
             agentId,
@@ -625,7 +558,6 @@ export const LiveConversation = ({
             firstTurn,
             projectId,
             registerLocalSession,
-            sendFailed,
             sendToConversation,
             sessionId,
             store,
@@ -925,43 +857,91 @@ export const LiveConversation = ({
                 send({text: task.text, executionText: task.executionText, parts: task.parts}),
         })
     }, [send, sendPendingTask, sessionId])
-    const editPendingTask = useCallback(() => {
-        const task = takePendingTask(sessionId)
-        if (!task) return
-        void restoreRefusedSendInto(
-            composerRef.current,
-            {text: task.text, stagedFiles: [], fileParts: task.parts ?? []},
-            restoreAttachments,
-        )
-        requestAnimationFrame(() => composerRef.current?.focus())
-    }, [composerRef, restoreAttachments, sessionId, takePendingTask])
+    const {failedSends, takeFailedSend} = conversation
+    const putBack = useCallback(
+        ({text, files}: {text: string; files: ComposerAttachment[]}) => {
+            const editor = composerRef.current
+            const draft = editor?.getMarkdown() ?? ""
+            void editor?.setMarkdown([text, draft].filter(Boolean).join("\n\n"))
+            restoreAttachments(files)
+            requestAnimationFrame(() => composerRef.current?.focus())
+        },
+        [composerRef, restoreAttachments],
+    )
     const canSendTask =
         !locked &&
         !isHydrating &&
         !modelBlocked &&
         !setupBlocked &&
         !(modelKeyLoading && modelKeyWaitedMs < MODEL_KEY_WAIT_LIMIT_MS)
-    // A Home task stays in the chat until the server has it.
-    const outgoing = useMemo(
-        () =>
-            pendingTask && pendingTask.delivery !== "sending"
-                ? outgoingTask({
-                      sessionId,
-                      task: pendingTask,
-                      onEdit: locked || hideComposer ? undefined : editPendingTask,
-                      onRetry: canSendTask ? retryPendingTask : undefined,
-                  })
-                : null,
-        [
-            pendingTask,
-            sessionId,
-            locked,
-            hideComposer,
-            canSendTask,
-            editPendingTask,
-            retryPendingTask,
-        ],
-    )
+    // Messages with no turn of their own: a Home task that waits, and every message not sent.
+    const outgoing = useMemo(() => {
+        const canEdit = !locked && !hideComposer
+        const editing = (parts: FileUIPart[] | undefined, take: () => {text: string} | null) => {
+            const files = partsToStagedFiles(parts ?? [])
+            if (!canEdit || !files) return undefined
+            return () => {
+                const taken = take()
+                if (taken) putBack({text: taken.text, files})
+            }
+        }
+        const rows = failedSends.map((failed) =>
+            outgoingMessage({
+                id: `pending-send-${failed.id}`,
+                text: failed.text,
+                parts: failed.fileParts,
+                failure: {
+                    what: "send",
+                    reason: failed.reason,
+                    onEdit: editing(failed.fileParts, () => {
+                        dropUnacceptedLocalSession(sessionId)
+                        return takeFailedSend(failed.id)
+                    }),
+                    onRetry: canSendTask
+                        ? () => {
+                              const taken = takeFailedSend(failed.id)
+                              if (!taken) return
+                              void send({
+                                  text: taken.text,
+                                  executionText: taken.executionText,
+                                  parts: taken.fileParts,
+                              })
+                          }
+                        : undefined,
+                },
+            }),
+        )
+        if (!pendingTask || pendingTask.delivery === "sending") return rows
+        const held = outgoingMessage({
+            id: `outgoing:${sessionId}`,
+            text: pendingTask.text,
+            parts: pendingTask.parts,
+            // A wait that ran out is not a failure: it goes out once the checks answer.
+            failure:
+                pendingTask.delivery === "failed" && !pendingTask.waitedOut
+                    ? {
+                          what: "send",
+                          reason: sendFailureReason(null),
+                          onEdit: editing(pendingTask.parts, () => takePendingTask(sessionId)),
+                          onRetry: canSendTask ? retryPendingTask : undefined,
+                      }
+                    : null,
+        })
+        return [held, ...rows]
+    }, [
+        canSendTask,
+        dropUnacceptedLocalSession,
+        failedSends,
+        hideComposer,
+        locked,
+        pendingTask,
+        putBack,
+        retryPendingTask,
+        send,
+        sessionId,
+        takeFailedSend,
+        takePendingTask,
+    ])
 
     const openTrace = useSetAtom(openTraceDrawerAtom)
     const canViewSpans = useAtomValue(canViewSpansAtom)
@@ -1028,7 +1008,8 @@ export const LiveConversation = ({
     }, [scrollerRef])
 
     // Loaded and empty: a chat that still loads its messages is not new yet.
-    const newChat = conversation.isEmpty && !conversation.isHydrating
+    const empty = conversation.isEmpty && outgoing.length === 0
+    const newChat = empty && !conversation.isHydrating
     // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
     const groupLayout = newChat ? newChatLayout : undefined
 
@@ -1048,7 +1029,7 @@ export const LiveConversation = ({
                     {hideComposer || !quoteReply ? null : (
                         <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={sessionId} touch />
                     )}
-                    {conversation.isEmpty ? (
+                    {empty ? (
                         // The SAME card the desktop shows a conversation with no messages: who you are
                         // about to talk to. A blank session is not an error state.
                         <div
@@ -1357,10 +1338,7 @@ export const LiveConversation = ({
                                 }
                                 agentName={builderChat ? undefined : agentName}
                                 attachments={attachments}
-                                onRefusedOverDraft={({text, parts}) =>
-                                    conversation.keepRefusedSend({text, fileParts: parts})
-                                }
-                                onSend={async ({text, parts, stagedFiles}) => {
+                                onSend={async ({text, parts}) => {
                                     if (locked) return
                                     clearStop()
                                     // An open edit rewrites its held message instead of sending. The
@@ -1369,7 +1347,6 @@ export const LiveConversation = ({
                                         const input = {
                                             text,
                                             parts,
-                                            stagedFiles,
                                             executionText: beforeSend?.(text.trim()),
                                         }
                                         if (await steerOverDocks(input)) return
@@ -1416,8 +1393,6 @@ export const LiveConversation = ({
                                 }}
                                 agent={composerAgent}
                                 slashSections={slashSections}
-                                sendError={sendError}
-                                onDismissSendError={() => setSendError(null)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined
