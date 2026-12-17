@@ -129,7 +129,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
             {/* The note sits in a portal, so the line must stay while it is open. */}
             <span
                 ref={lineRef}
-                className="flex items-center gap-0.5"
+                className="flex items-center gap-0.5 @max-[340px]:gap-0 @max-[340px]:-space-x-1"
                 data-turn-toolbar-hold={noteFor || saving ? "" : undefined}
             >
                 {RATINGS.map((rating) =>
