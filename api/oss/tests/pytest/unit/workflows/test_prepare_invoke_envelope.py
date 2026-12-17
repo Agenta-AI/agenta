@@ -397,14 +397,95 @@ async def test_prepare_invoke_sandbox_policy(
     refused,
     inline,
 ):
+    await _check_sandbox_policy(
+        prelude,
+        monkeypatch,
+        allowed,
+        uri,
+        parameters,
+        inline,
+        default_provider,
+        code_runner,
+        refused,
+    )
+
+
+_EMBED = {"@ag.embed": {"@ag.references": {"workflow": {"slug": "config"}}}}
+
+
+@pytest.mark.parametrize(
+    "allowed,uri,url,parameters,refused",
+    [
+        (
+            False,
+            "chat",
+            "http://services/base/agent/v0",
+            {"sandbox": {"kind": "local"}},
+            True,
+        ),
+        (False, "agent", "http://services/base/code/v0", {}, True),
+        (False, None, "http://services/base/auto_custom_code_run/v0", {}, True),
+        (
+            False,
+            "agent",
+            "http://tenant/agent/v0",
+            {"sandbox": {"kind": "local"}},
+            False,
+        ),
+        (False, "agenta:builtin:code:v0", None, {}, True),
+        (False, "agent", None, _EMBED, True),
+        (False, "agent", None, {"agent": _EMBED}, True),
+        (False, "agent", None, {"agent": {"sandbox": _EMBED}}, True),
+        (False, "agent", None, {"sandbox": {"kind": "@ag.embed[config]"}}, True),
+        (
+            False,
+            "chat",
+            "http://services/base/agent/v0",
+            {"sandbox": {"kind": "daytona"}},
+            False,
+        ),
+        (False, "agent", None, {"skills": [_EMBED]}, False),
+        (True, "chat", "http://services/base/agent/v0", {"sandbox": _EMBED}, False),
+    ],
+)
+async def test_prepare_invoke_sandbox_target(
+    prelude, monkeypatch, allowed, uri, url, parameters, refused
+):
+    await _check_sandbox_policy(
+        prelude,
+        monkeypatch,
+        allowed,
+        uri,
+        {},
+        parameters,
+        "daytona",
+        "local",
+        refused,
+        url,
+    )
+
+
+async def _check_sandbox_policy(
+    prelude,
+    monkeypatch,
+    allowed,
+    uri,
+    parameters,
+    inline,
+    default_provider,
+    code_runner,
+    refused,
+    url=None,
+):
     env = workflows_service_module.env
+    monkeypatch.setattr(env.agenta, "services_url", "http://services/base")
     monkeypatch.setattr(env.agenta, "unsandboxed_code_allowed", allowed)
     monkeypatch.setattr(env.runner, "default_sandbox_provider", default_provider)
     monkeypatch.setattr(env.agenta.services.code, "sandbox_runner", code_runner)
     sign = AsyncMock(return_value="token")
     monkeypatch.setattr(workflows_service_module, "sign_secret_token", sign)
     prelude.service._get_revision_data = lambda request: SimpleNamespace(
-        uri=uri, parameters=parameters, url="http://services/run"
+        uri=uri, parameters=parameters, url=url
     )
     envelope = make_envelope(
         project_id=prelude.project_id, organization_id=prelude.organization_id

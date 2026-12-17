@@ -23,7 +23,7 @@ from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
 from oss.src.core.account_choices.items import user_items_of_revision
 from oss.src.core.git.dtos import RevisionGrouping
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from uuid import UUID, uuid4
 
 import httpx
@@ -510,6 +510,29 @@ def _validate_persisted_shape(data: dict) -> list[str]:
     ]
     result = coerce_tool_configs(connections, on_error="collect")
     return [diagnostic.message for diagnostic in result.diagnostics]
+
+
+def _platform_sandbox_kind(service_url: str, uri: Optional[str]) -> Optional[str]:
+    base = urlparse(parse_url(env.agenta.services_url)).path.rstrip("/")
+    path = unquote(urlparse(service_url).path.removeprefix(base)).rstrip("/")
+    if path == infer_url_from_uri(uri) and is_code_execution_uri(uri):
+        return "code"
+
+    # Explicit URLs and URI aliases reach the same /{key}/{version} mounts.
+    key = path.lstrip("/").partition("/")[0]
+    if key == "agent":
+        return "agent"
+    if is_code_execution_uri(f"custom:{key}") or is_code_execution_uri(
+        f"builtin:{key}"
+    ):
+        return "code"
+    return None
+
+
+def _is_embed(value: Any) -> bool:
+    return (isinstance(value, dict) and "@ag.embed" in value) or (
+        isinstance(value, str) and "@ag.embed" in value
+    )
 
 
 def _effective_port(parsed) -> Optional[int]:
@@ -5119,9 +5142,16 @@ class WorkflowsService:
         revision_data = self._get_revision_data(request=request)
         service_url = self._get_service_url(revision_data=revision_data)
 
-        if not env.agenta.unsandboxed_code_allowed and revision_data is not None:
+        is_platform_service = self._is_platform_service_url(service_url)
+        if (
+            not env.agenta.unsandboxed_code_allowed
+            and is_platform_service
+            and service_url
+            and revision_data is not None
+        ):
+            target_kind = _platform_sandbox_kind(service_url, revision_data.uri)
             refusal = None
-            if parse_uri(revision_data.uri)[2] == "agent":
+            if target_kind == "agent":
                 parameters = (
                     (request.data and request.data.parameters)
                     or revision_data.parameters
@@ -5132,12 +5162,18 @@ class WorkflowsService:
                 sandbox = template.get("sandbox")
                 kind = sandbox.get("kind") if isinstance(sandbox, dict) else None
                 provider = str(kind or env.runner.default_sandbox_provider).lower()
-                if provider not in ("daytona", "inprocess"):
+                # The SDK resolves embeds after this check. Only ancestors of
+                # sandbox.kind can replace it (skill embeds are independent).
+                if any(
+                    _is_embed(value) for value in (parameters, agent, sandbox, kind)
+                ):
+                    refusal = "unresolved embed in agent sandbox configuration"
+                elif provider not in ("daytona", "inprocess"):
                     refusal = (
                         f"agent sandbox.kind={provider!r} "
                         f"(AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER={env.runner.default_sandbox_provider!r})"
                     )
-            elif is_code_execution_uri(revision_data.uri):
+            elif target_kind == "code":
                 runner = env.agenta.services.code.sandbox_runner
                 if runner.lower() != "daytona":
                     refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
@@ -5188,8 +5224,6 @@ class WorkflowsService:
             await self.ensure_static_agent_drive(
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
-
-        is_platform_service = self._is_platform_service_url(service_url)
 
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
