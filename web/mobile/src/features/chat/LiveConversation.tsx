@@ -96,10 +96,9 @@ import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMess
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {modal} from "@agenta/ui/app-message"
-import {IconTile} from "@agenta/ui/composed"
+import {IconTile, LoadingButton} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
-import {Button} from "@agenta/ui/ui"
 import {useViewOpener} from "@agenta/ui/view-stack"
 import {ChatsCircle} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
@@ -1015,8 +1014,17 @@ export const LiveConversation = ({
     // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
     const groupLayout = newChat ? newChatLayout : undefined
 
+    // The messages took the place of Try again: the focus goes to them, not to the page.
+    const readFailedRef = useRef(conversation.historyReadFailed)
+    useEffect(() => {
+        const recovered = readFailedRef.current && !conversation.historyReadFailed
+        readFailedRef.current = conversation.historyReadFailed
+        if (recovered && document.activeElement === document.body)
+            quoteRootRef.current?.focus({preventScroll: true})
+    }, [conversation.historyReadFailed])
+
     let body
-    if (conversation.isHydrating) {
+    if (conversation.isHydrating && !conversation.historyReadFailed) {
         body = <ChatLoading />
     } else {
         body = (
@@ -1043,9 +1051,14 @@ export const LiveConversation = ({
                             <p className="text-muted-foreground m-0 text-center text-meta">
                                 {t("chat.mobileLive.couldNotLoadEarlier")}
                             </p>
-                            <Button variant="outline" size="sm" onClick={conversation.retryHistory}>
+                            <LoadingButton
+                                variant="outline"
+                                size="sm"
+                                loading={conversation.isHydrating}
+                                onClick={conversation.retryHistory}
+                            >
                                 {t("chat.mobileLive.tryAgain")}
-                            </Button>
+                            </LoadingButton>
                         </div>
                     ) : null}
                     {newChat ? (

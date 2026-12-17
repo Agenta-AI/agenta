@@ -98,6 +98,9 @@ vi.mock("@/features/chat/useAgentVisibilityRecheck", () => ({
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle"}),
 }))
+vi.mock("@/features/chat/useSessionHeader", () => ({
+    useSessionHeader: () => ({data: null, dataUpdatedAt: 0, isPending: false}),
+}))
 vi.mock("@/features/chat/useChatAccess", () => ({
     useChatAccess: () => ({
         blocked: null,

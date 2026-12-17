@@ -101,6 +101,12 @@ export const rectIn = (root: HTMLElement, range: Range): QuoteCandidate["rect"] 
     }
 }
 
+const sameRange = (a: Range, b: Range) =>
+    a.startContainer === b.startContainer &&
+    a.startOffset === b.startOffset &&
+    a.endContainer === b.endContainer &&
+    a.endOffset === b.endOffset
+
 export const useQuoteSelection = ({
     rootRef,
     enabled,
@@ -115,7 +121,12 @@ export const useQuoteSelection = ({
     const candidateRef = useRef<QuoteCandidate | null>(null)
     candidateRef.current = candidate
 
-    const dismiss = useCallback(() => setCandidate(null), [])
+    /** The range the reader closed the bar on: no key offers it again until it changes. */
+    const dismissedRef = useRef<Range | null>(null)
+    const dismiss = useCallback(() => {
+        dismissedRef.current = candidateRef.current?.range ?? null
+        setCandidate(null)
+    }, [])
 
     useEffect(() => {
         if (!enabled) return
@@ -132,6 +143,8 @@ export const useQuoteSelection = ({
                 return
             }
             const range = selection.getRangeAt(0)
+            if (dismissedRef.current && sameRange(dismissedRef.current, range)) return
+            dismissedRef.current = null
             if (isOwnUi(range.commonAncestorContainer)) return
             const target = readTarget(range.commonAncestorContainer)
             if (!target || !root.contains(target)) {
@@ -177,6 +190,7 @@ export const useQuoteSelection = ({
         const onPointerDown = (e: PointerEvent) => {
             if (e.button !== 0 || isOwnUi(e.target as Node)) return
             dragging = true
+            dismissedRef.current = null
             if (candidateRef.current) {
                 setCandidate(null)
                 window.getSelection()?.removeAllRanges()
@@ -202,11 +216,6 @@ export const useQuoteSelection = ({
             setCandidate(rect ? {...held, rect} : null)
         }
 
-        const onKeyUp = (e: KeyboardEvent) => {
-            // Escape closed the bar over a selection that stays: its release must not offer it again.
-            if (e.key !== "Escape") schedule()
-        }
-
         const onKeyDown = (e: KeyboardEvent) => {
             const held = candidateRef.current
             if (!held) return
@@ -228,7 +237,7 @@ export const useQuoteSelection = ({
         document.addEventListener("pointerdown", onPointerDown, true)
         document.addEventListener("pointerup", onPointerUp, true)
         document.addEventListener("pointercancel", onPointerUp, true)
-        document.addEventListener("keyup", onKeyUp)
+        document.addEventListener("keyup", schedule)
         document.addEventListener("keydown", onKeyDown)
         window.addEventListener("resize", reposition)
         // Capture: scroll does not bubble up from the pane's scroller.
@@ -240,7 +249,7 @@ export const useQuoteSelection = ({
             document.removeEventListener("pointerdown", onPointerDown, true)
             document.removeEventListener("pointerup", onPointerUp, true)
             document.removeEventListener("pointercancel", onPointerUp, true)
-            document.removeEventListener("keyup", onKeyUp)
+            document.removeEventListener("keyup", schedule)
             document.removeEventListener("keydown", onKeyDown)
             window.removeEventListener("resize", reposition)
             document.removeEventListener("scroll", reposition, true)

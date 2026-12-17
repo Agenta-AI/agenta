@@ -48,6 +48,7 @@ import {useLivenessPoll} from "../sessions/useLivenessPoll"
 import {conversationKey} from "./conversationKey"
 import {ConversationRoleContext} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
+import {runningByNewerRead} from "./conversationRun"
 import {dockAccessFor} from "./dockAccess"
 import {LiveConversation} from "./LiveConversation"
 import {usePublishPageSessionId} from "./pageSessionId"
@@ -66,6 +67,7 @@ import {useChatAccess} from "./useChatAccess"
 import {useChildSessionsView} from "./useChildSessionsView"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
+import {useSessionHeader} from "./useSessionHeader"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
 import {viewFormDirtyAtom} from "./viewFormDirty"
@@ -198,6 +200,7 @@ export const ChatScreen = ({
         chatId: sessionId,
     })
     const running = Boolean(liveStream?.flags?.is_running)
+    const sessionRow = useSessionHeader(projectId, sessionId)
     const sharedReader = Boolean(liveStream?.capabilities?.shared_reader)
     // This tab's run state knows of a send or an approval wait before liveness does.
     const runStatus = useAtomValue(sessionStatusAtomFamily(sessionId))
@@ -265,8 +268,14 @@ export const ChatScreen = ({
             sessionId={sessionId}
             projectId={projectId}
             workspaceId={workspaceId}
-            running={running}
-            checking={liveness.isLoading}
+            running={runningByNewerRead({
+                list: {running, readAt: liveness.dataUpdatedAt},
+                row: {
+                    running: Boolean(sessionRow.data?.flags?.is_running),
+                    readAt: sessionRow.dataUpdatedAt,
+                },
+            })}
+            checking={liveness.isLoading || sessionRow.isPending}
             agentId={heldAgentId}
             readOnly={access.readOnly}
             canSend={access.canSend}

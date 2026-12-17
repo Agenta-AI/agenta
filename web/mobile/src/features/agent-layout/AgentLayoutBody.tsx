@@ -227,6 +227,19 @@ export const AgentLayoutBody = ({
         if (!conversationInert) return
         if (conversationRef.current?.contains(document.activeElement)) focusPanel()
     }, [conversationInert, focusPanel])
+    // What opened the panel from inside the conversation, such as a file card.
+    const openerRef = useRef<HTMLElement | null>(null)
+    const panelOpen = content !== null
+    useLayoutEffect(() => {
+        if (!panelOpen) return
+        const focused = document.activeElement
+        openerRef.current =
+            focused instanceof HTMLElement && conversationRef.current?.contains(focused)
+                ? focused
+                : null
+        // On a phone the panel covers the conversation, so the focus goes with it.
+        if (phone && openerRef.current) requestAnimationFrame(focusPanel)
+    }, [panelOpen, phone, focusPanel])
     const toggle = useCallback(
         async (clicked: PanelContent) => {
             // A content this screen cannot show (a hidden agent, no builder yet) is not offered.
@@ -243,12 +256,14 @@ export const AgentLayoutBody = ({
         if (!(await confirmLeave("close"))) return false
         const was = content
         setContent(null)
-        // Escape or Close at the root: focus goes back to the header icon that opened it.
+        // Escape or Close at the root: focus goes back to the file card or header icon that opened it.
         // After the commit: on a phone the header is inert until the panel closes.
         if (was)
-            requestAnimationFrame(() =>
-                document.getElementById(`agent-panel-icon-${was}`)?.focus({preventScroll: true}),
-            )
+            requestAnimationFrame(() => {
+                const opener = openerRef.current?.isConnected ? openerRef.current : null
+                const back = opener ?? document.getElementById(`agent-panel-icon-${was}`)
+                back?.focus({preventScroll: true})
+            })
         return true
     }, [confirmLeave, content, setContent])
 

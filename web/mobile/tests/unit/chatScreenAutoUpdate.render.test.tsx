@@ -97,6 +97,9 @@ vi.mock("@/features/chat/useAgentVisibilityRecheck", () => ({
     useAgentVisibilityRecheck: () => undefined,
 }))
 vi.mock("@/features/chat/useApprovalActions", () => ({useApprovalActions: () => ({})}))
+vi.mock("@/features/chat/useSessionHeader", () => ({
+    useSessionHeader: () => ({data: null, dataUpdatedAt: 0, isPending: false}),
+}))
 vi.mock("@/features/chat/useChatAccess", () => ({
     useChatAccess: () => ({
         blocked: null,

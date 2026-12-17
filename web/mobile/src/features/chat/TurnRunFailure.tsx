@@ -8,7 +8,7 @@ import {
 } from "@agenta/chat/transcript"
 import dynamic from "next/dynamic"
 
-import {useProjectPermission} from "../context/useProjectPermission"
+import {useProjectPermissionState} from "../context/useProjectPermission"
 
 import {
     useBillingRoute,
@@ -38,7 +38,9 @@ export const TurnRunFailure = ({failure}: {failure: Omit<RunFailureInput, "can" 
     const openProviders = useProviderRecovery()
     const openBilling = useBillingRoute()
     const buyCredits = useCanBuyCredits(failure.code)
-    const editKeys = useProjectPermission(projectId ?? "", "edit_secret")
+    const keys = useProjectPermissionState(projectId ?? "", "edit_secret")
+    // Most readers may: drawn as such until the answer comes, so the turn does not grow for them.
+    const editKeys = keys.allowed || keys.pending
     const view = describeRunFailure({
         ...failure,
         can: {

@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import {useRef, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
@@ -10,12 +10,14 @@ import {CaretRight} from "@phosphor-icons/react"
 import type {EntityKind} from "./entityLink"
 import {ENTITY_OPEN_KEYS, type EntityMentionDetails} from "./entityMentionKinds"
 
+type FailedDetails = Extract<EntityMentionDetails, {state: "error"}>
+
 /** An entity chip's hover card: the Mark and name, the description, and an Open footer. */
 export const EntityMentionCard = ({
     kind,
     mark,
     fallbackName,
-    details,
+    details: read,
     onOpen,
 }: {
     kind: EntityKind
@@ -27,6 +29,11 @@ export const EntityMentionCard = ({
     onOpen: () => void
 }) => {
     const t = useT(chatMobileTurnCatalog, chatTranscriptCatalog)
+    // A read that failed starts over as a first read: the row stays, so its button keeps the focus.
+    const failed = useRef<FailedDetails | null>(null)
+    if (read.state !== "loading") failed.current = read.state === "error" ? read : null
+    const details: EntityMentionDetails =
+        read.state === "loading" && failed.current ? {...failed.current, retrying: true} : read
     if (details.state === "error")
         return (
             <CardRow

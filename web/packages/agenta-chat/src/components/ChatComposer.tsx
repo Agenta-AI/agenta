@@ -109,8 +109,6 @@ export interface ChatComposerProps {
     notice?: ReactNode
     /** A refused send: the banner inside the composer. The draft stays. */
     error?: ComposerErrorState | null
-    /** Suspense fallback while the editor chunk loads. */
-    fallback?: ReactNode
 }
 
 export const ChatComposer = ({
@@ -147,7 +145,6 @@ export const ChatComposer = ({
     modelMenuRef,
     agent,
     error,
-    fallback,
 }: ChatComposerProps) => {
     const t = useT(chatChatComposerCatalog)
     const features = resolveComposerFeatures(featureOverrides)
@@ -360,7 +357,14 @@ export const ChatComposer = ({
     }
 
     return (
-        <Suspense fallback={fallback ?? null}>
+        <Suspense
+            // The empty box, so the chat above it does not move when the editor arrives.
+            fallback={
+                <div className={cn("relative", className)}>
+                    <div className="ag-composer-shell h-21 rounded-lg bg-background" />
+                </div>
+            }
+        >
             {filePalette.subscribers}
             {features.attachments ? (
                 <>

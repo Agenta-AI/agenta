@@ -91,6 +91,7 @@ vi.mock("@agenta/chat/hooks", () => ({
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 vi.mock("@agenta/chat/components", () => ({
+    QuoteReplyBox: () => null,
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     QueuedMessagesDock: () => null,

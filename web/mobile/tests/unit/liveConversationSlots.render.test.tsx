@@ -135,6 +135,7 @@ vi.mock("@agenta/chat/hooks", () => ({
 }))
 
 vi.mock("@agenta/chat/components", () => ({
+    QuoteReplyBox: () => null,
     ModelSetupBanner: ({onSetUp}: {onSetUp: () => void}) => (
         <button data-testid="model-set-up" onClick={onSetUp} />
     ),

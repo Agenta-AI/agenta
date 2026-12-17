@@ -1,6 +1,10 @@
 import {describe, expect, it, vi} from "vitest"
 
-import {conversationRun, type ConversationFacts} from "@/features/chat/conversationRun"
+import {
+    conversationRun,
+    runningByNewerRead,
+    type ConversationFacts,
+} from "@/features/chat/conversationRun"
 
 const onRetryStop = vi.fn()
 const run = (facts: Partial<ConversationFacts>) =>
@@ -54,5 +58,20 @@ describe("conversationRun: the facts that apply, in order", () => {
         })
         const newer = run({working: true, stopFailure: "newer_run"})
         expect(newer.kind === "stop_failed" && newer.failure.onRetry).toBeUndefined()
+    })
+})
+
+describe("run-elsewhere: a replay reads the list and the session's own row", () => {
+    it.each([
+        ["a stale list, then a row that knows the run", false, 1, true, 2, true],
+        ["a row that is older than the list", true, 2, false, 1, true],
+        ["a run that ended after the row was read", false, 2, true, 1, false],
+    ])("%s", (_case, list, listAt, row, rowAt, expected) => {
+        expect(
+            runningByNewerRead({
+                list: {running: list, readAt: listAt},
+                row: {running: row, readAt: rowAt},
+            }),
+        ).toBe(expected)
     })
 })
