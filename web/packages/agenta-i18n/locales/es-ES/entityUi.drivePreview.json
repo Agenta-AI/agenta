@@ -61,5 +61,7 @@
     "pages": "Páginas",
     "couldNotLoadPreview": "No se pudo cargar la vista previa",
     "open": "Abrir",
-    "tryAgain": "Reintentar"
+    "tryAgain": "Reintentar",
+    "image": "Imagen",
+    "imageNotLoaded": "No se ha podido cargar esta imagen"
 }

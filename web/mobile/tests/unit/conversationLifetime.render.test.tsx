@@ -30,6 +30,7 @@ vi.mock("@agenta/entities/session", async (importOriginal) => ({
 }))
 
 import {useTranscriptAutoScroll} from "@agenta/chat/transcript"
+
 import {useTranscriptWindow} from "../../../packages/agenta-chat/src/transcript/scroll/useTranscriptWindow"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true

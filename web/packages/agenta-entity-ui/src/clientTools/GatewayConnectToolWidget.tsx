@@ -36,9 +36,7 @@ const GatewayConnectToolWidget = ({
             />
         )
     if (isInteractionEndedOutput(meta.output))
-        return (
-            <RequestRow tone="muted" words={t("entityUi.clientTools.labelRequestEnded", {label})} />
-        )
+        return <RequestRow words={t("entityUi.clientTools.labelRequestEnded", {label})} />
     return (
         <RequestRow
             words={t(

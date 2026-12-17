@@ -48,6 +48,7 @@ export const TimelineStep = ({
             <span
                 aria-hidden
                 className={cn(
+                    wide && "mt-1",
                     "flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-[var(--duration-fast)] [&_svg]:size-4",
                     toggle && "group-hover/step:text-foreground",
                 )}
@@ -70,7 +71,7 @@ export const TimelineStep = ({
     return (
         <>
             <span aria-hidden className="ag-tl-dot" data-state={dot} />
-            <div className="flex h-6 min-w-0 items-center gap-2">
+            <div className="flex min-h-6 min-w-0 items-center gap-2">
                 {toggle ? (
                     <button
                         type="button"
@@ -82,7 +83,7 @@ export const TimelineStep = ({
                         {row}
                     </button>
                 ) : (
-                    <div className={cn(ROW, wide && "flex-1")}>{row}</div>
+                    <div className={cn(ROW, wide && "h-auto flex-1 items-start")}>{row}</div>
                 )}
                 {end ? (
                     <span className="ag-fade-in ml-auto flex shrink-0 items-center pl-2 text-meta tabular-nums text-muted-foreground">

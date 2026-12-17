@@ -12,7 +12,7 @@
     "composerOwnerLeft": "{{owner}} salió de este proyecto, así que nadie puede enviar mensajes a este chat.",
     "composerPrivateAgent": "El agente de este chat es privado.",
     "composerPrivateAgentAsk": "Puedes leer el historial, pero no puedes enviar mensajes.",
-    "composerRevoked": "Tu acceso cambió, así que tu borrador no se envió.",
+    "composerRevoked": "Ya no puedes enviar mensajes aquí. Tu borrador se conserva abajo.",
     "composerRoleAsk": "Pide a un administrador del espacio de trabajo un rol que pueda enviar.",
     "composerViewer": "Pide a {{owner}} el acceso «Puede enviar».",
     "copyDraft": "Copiar borrador",

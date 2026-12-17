@@ -12,5 +12,8 @@
     "retry": "Reintentar",
     "sessions": "Sesiones",
     "shareConversation": "Compartir la conversación",
-    "untitledSession": "Sesión sin título"
+    "untitledSession": "Sesión sin título",
+    "backToSession": "Volver a {{name}}",
+    "startedBy": "iniciada por {{agent}}",
+    "startedByHidden": "iniciada por una sesión que no está en tu lista"
 }

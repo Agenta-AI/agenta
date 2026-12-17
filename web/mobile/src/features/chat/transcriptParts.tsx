@@ -1,7 +1,5 @@
 import type {TranscriptParts} from "@agenta/chat/transcript"
 
-import {NextStepsBlock} from "../builder-page/NextStepsBlock"
-
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {SavedAgentChanges} from "./SavedAgentChanges"
@@ -14,5 +12,4 @@ export const TRANSCRIPT_PARTS: TranscriptParts = {
     RunFailure: TurnRunFailure,
     AgentChanges: SavedAgentChanges,
     SessionLink: ChildSessionLink,
-    AfterAnswer: NextStepsBlock,
 }

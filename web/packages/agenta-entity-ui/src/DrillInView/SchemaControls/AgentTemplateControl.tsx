@@ -515,12 +515,17 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     useAutoExpandOnPopulate(sectionCounts, setSectionOpenByKey)
 
     // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
+    const rootRef = useRef<HTMLDivElement>(null)
     const [openSectionRequest, setOpenSectionRequest] = useAtom(openAgentConfigSectionAtom)
     useEffect(() => {
         if (!openSectionRequest) return
         // Always clears the request: it opens the view once and is never queued.
-        if (openSectionRequest === "mcp") setSectionOpenByKey("mcp", true)
-        else openSection(openSectionRequest)
+        if (openSectionRequest === "mcp") {
+            setSectionOpenByKey("mcp", true)
+            rootRef.current
+                ?.querySelector('[data-config-section="mcp"]')
+                ?.scrollIntoView({block: "start"})
+        } else openSection(openSectionRequest)
         setOpenSectionRequest(null)
     }, [openSectionRequest, openSection, setSectionOpenByKey, setOpenSectionRequest])
     // ``instructions.agents_md`` is the one instruction document (flat on the template).
@@ -1007,7 +1012,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const shownEditing = editing ?? lastEditingRef.current
 
     return (
-        <div className={cn("flex flex-col", className)} {...marked.handlers}>
+        <div ref={rootRef} className={cn("flex flex-col", className)} {...marked.handlers}>
             <AgentTemplateSectionList
                 sections={marked.sections}
                 controlledKeys={CONTROLLED_SECTION_KEYS}

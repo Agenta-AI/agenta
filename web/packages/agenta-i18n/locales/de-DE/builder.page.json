@@ -108,13 +108,5 @@
     "homeFilesLine": "Dateien dieses Chats",
     "homeSettingsLine": "Modellanbieter",
     "swapWithChat": "Mit dem Chat tauschen",
-    "openAgentInNewTab": "{{agent}} in neuem Tab öffnen",
-    "nextSteps": "Nächste Schritte",
-    "testIt": "Testen",
-    "testItLine": "Öffnet eine neue Sitzung von {{agent}} neben diesem Chat",
-    "openAgent": "Agent öffnen",
-    "openAgentBeside": "Den Agent neben dem Chat öffnen",
-    "stepConnectChannel": "Kanal verbinden",
-    "stepShareAccess": "Zugriff teilen",
-    "stepConnectApp": "App verbinden"
+    "openAgentInNewTab": "{{agent}} in neuem Tab öffnen"
 }

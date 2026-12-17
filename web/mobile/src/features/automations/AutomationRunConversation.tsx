@@ -1,7 +1,4 @@
-import type {MutableRefObject} from "react"
-
 import {AutomationRunConversationUnavailable} from "@agenta/automation-ui"
-import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import dynamic from "next/dynamic"
 
 import {conversationKey} from "../chat/conversationKey"
@@ -28,7 +25,6 @@ export const AutomationRunConversation = ({
     workspaceId,
     agentId,
     withComposer = false,
-    inputRef,
 }: {
     sessionId: string
     projectId: string
@@ -37,8 +33,6 @@ export const AutomationRunConversation = ({
     agentId: string | null
     /** The builder page's pane session takes replies; an automation's run is read only (F05). */
     withComposer?: boolean
-    /** The composer's handle, for a host that focuses it. */
-    inputRef?: MutableRefObject<RichChatInputHandle | null>
 }) => {
     const {
         entityId,
@@ -71,7 +65,6 @@ export const AutomationRunConversation = ({
                 workspaceId={workspaceId}
                 agentId={resolvedAgentId}
                 hideComposer={!withComposer}
-                inputRef={inputRef}
                 running={running}
                 stopStateLoading={liveness.isLoading}
                 sessionTurnId={liveStream?.turn_id}

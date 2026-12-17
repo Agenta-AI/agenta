@@ -20,7 +20,6 @@
     "youSkippedSecret": "Skipped {{name}}",
     "theService": "the service",
     "couldNotConnect": "Could not connect {{label}}",
-    "couldNotConnectReason": "Could not connect {{label}}: {{reason}}",
     "labelRequestEnded": "{{label}} request ended",
     "waitingToConnect": "Waiting for you to connect {{label}}",
     "waitingToAddSecret": "Waiting for you to add {{name}}",

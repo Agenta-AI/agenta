@@ -109,13 +109,5 @@
     "homeFilesLine": "Arquivos deste chat",
     "homeSettingsLine": "Provedores de modelos",
     "swapWithChat": "Trocar com o chat",
-    "openAgentInNewTab": "Abrir {{agent}} em uma nova aba",
-    "nextSteps": "Próximos passos",
-    "testIt": "Testar",
-    "testItLine": "Abre uma nova sessão de {{agent}} ao lado deste chat",
-    "openAgent": "Abrir agente",
-    "openAgentBeside": "Abrir o agente ao lado do chat",
-    "stepConnectChannel": "Conectar um canal",
-    "stepShareAccess": "Compartilhar acesso",
-    "stepConnectApp": "Conectar um app"
+    "openAgentInNewTab": "Abrir {{agent}} em uma nova aba"
 }

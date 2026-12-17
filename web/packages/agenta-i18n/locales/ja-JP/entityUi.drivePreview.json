@@ -61,5 +61,7 @@
     "pages": "ページ",
     "couldNotLoadPreview": "プレビューを読み込めませんでした",
     "open": "開く",
-    "tryAgain": "再試行"
+    "tryAgain": "再試行",
+    "image": "画像",
+    "imageNotLoaded": "この画像を読み込めませんでした"
 }

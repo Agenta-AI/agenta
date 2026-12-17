@@ -20,7 +20,6 @@
     "youSkippedSecret": "{{name}} übersprungen",
     "theService": "den Dienst",
     "couldNotConnect": "{{label}} konnte nicht verbunden werden",
-    "couldNotConnectReason": "{{label}} konnte nicht verbunden werden: {{reason}}",
     "labelRequestEnded": "Anfrage für {{label}} beendet",
     "waitingToConnect": "Wartet darauf, dass du {{label}} verbindest",
     "waitingToAddSecret": "Wartet darauf, dass du {{name}} hinzufügst",

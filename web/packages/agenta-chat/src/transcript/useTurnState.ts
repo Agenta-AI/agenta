@@ -41,6 +41,7 @@ export interface TurnState {
     failure: Pick<RunFailureInput, "text" | "code" | "transport"> | null
     /** The run ended with no word and no failure. */
     silent: boolean
+    stopped: boolean
 }
 
 /**
@@ -122,5 +123,6 @@ export const useTurnState = ({
         open,
         failure,
         silent: outcome === "no_reply" && !(asked && trace.isPending),
+        stopped: outcome === "stopped",
     }
 }

@@ -21,7 +21,6 @@
     "youSkippedSecret": "{{name}} omitido",
     "theService": "el servicio",
     "couldNotConnect": "No se pudo conectar {{label}}",
-    "couldNotConnectReason": "No se pudo conectar {{label}}: {{reason}}",
     "labelRequestEnded": "La solicitud de {{label}} terminó",
     "waitingToConnect": "Esperando a que conectes {{label}}",
     "waitingToAddSecret": "Esperando a que añadas {{name}}",

@@ -61,5 +61,7 @@
     "pages": "Páginas",
     "couldNotLoadPreview": "Não foi possível carregar a prévia",
     "open": "Abrir",
-    "tryAgain": "Tentar novamente"
+    "tryAgain": "Tentar novamente",
+    "image": "Imagem",
+    "imageNotLoaded": "Não foi possível carregar esta imagem"
 }

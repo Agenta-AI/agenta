@@ -5,8 +5,11 @@ import {
     Brain,
     Browser,
     CalendarBlank,
+    ChatCircleDots,
+    Chats,
     CheckCircle,
     Cube,
+    Eye,
     FileText,
     FolderOpen,
     GitCommit,
@@ -29,6 +32,7 @@ import {
     SealQuestion,
     ShieldCheck,
     SlidersHorizontal,
+    StopCircle,
     TerminalWindow,
     Vault,
     type IconProps,
@@ -65,6 +69,11 @@ const STEP_GLYPHS = {
     ask: Question,
     connect: Plugs,
     secret: Vault,
+    "session-start": Chats,
+    "session-message": ChatCircleDots,
+    "session-read": Eye,
+    "session-wait": Hourglass,
+    "session-cancel": StopCircle,
 } as const satisfies Record<ActivityIcon, ComponentType<IconProps>>
 
 /** What happened to a call, where that is the news: it takes the place of the kind's glyph. */

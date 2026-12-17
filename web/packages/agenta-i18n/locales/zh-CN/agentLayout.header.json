@@ -12,5 +12,8 @@
     "retry": "重试",
     "sessions": "会话",
     "shareConversation": "分享对话",
-    "untitledSession": "未命名会话"
+    "untitledSession": "未命名会话",
+    "backToSession": "返回 {{name}}",
+    "startedBy": "由 {{agent}} 启动",
+    "startedByHidden": "由不在你列表中的会话启动"
 }

@@ -18,9 +18,11 @@ import {
     isProtocolRelativeHref,
     withExplicitRelativeLinks,
 } from "@agenta/entity-ui/drive"
+import {WebImage} from "@agenta/entity-ui/drive"
 import {createT, textVersionAtom} from "@agenta/i18n"
 import chatChatMarkdownCatalog from "@agenta/i18n/catalogs/chat.chatMarkdown"
 import {useSettledValue} from "@agenta/shared/hooks"
+import {cn} from "@agenta/ui/ui"
 import type {CodeHighlighterPlugin} from "@streamdown/code"
 import {useAtomValue} from "jotai"
 import {
@@ -52,6 +54,7 @@ import {
 } from "./chatMarkdownPlugins"
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
+import {DIFF_RENDERERS} from "./DiffFence"
 
 export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 
@@ -254,7 +257,10 @@ const sameBlock = (
     )
 }
 
-/** Streamdown's paragraph (a lone image or code block unwrapped) plus its follow-ups. */
+const isImage = (child: unknown): boolean =>
+    isValidElement(child) && (child.props as {node?: HastNode} | null)?.node?.tagName === "img"
+
+/** Streamdown's paragraph (a lone code block unwrapped, pictures in a row) plus its follow-ups. */
 const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
     const kids = (Array.isArray(children) ? children : [children]).filter(
         (child) => child != null && child !== "",
@@ -262,7 +268,19 @@ const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
     if (kids.length === 1 && isValidElement(kids[0])) {
         const props = kids[0].props as {node?: HastNode}
         const tag = props.node?.tagName
-        if (tag === "img" || (tag === "code" && "data-block" in props)) return <>{children}</>
+        if (tag === "code" && "data-block" in props) return <>{children}</>
+    }
+    const images = kids.filter(isImage)
+    if (images.length) {
+        const words = kids.some((kid) => !isImage(kid) && (typeof kid !== "string" || kid.trim()))
+        return words ? (
+            // A picture card is a block: no paragraph can hold it.
+            <div className={rest.className}>{children}</div>
+        ) : (
+            <div className={cn("my-2 grid gap-2", images.length > 1 && "@lg:grid-cols-2")}>
+                {images}
+            </div>
+        )
     }
     return (
         <>
@@ -340,6 +358,7 @@ export const chatMarkdownComponents: Components = {
         </ChatAnchor>
     ),
     p: Paragraph,
+    img: ({src, alt}) => <WebImage src={typeof src === "string" ? src : undefined} alt={alt} />,
     li: ListItem,
     table: ({node, children}) => (
         <ChatTable node={node as TableHastNode | undefined}>{children}</ChatTable>
@@ -559,7 +578,7 @@ const ChatMarkdown = ({
             ? ([...base, [rehypeResultMentions, {mentions: list}]] as typeof base)
             : [...base]
     }, [httpsOnly, mentionKey, textVersion])
-    const plugins = useMemo(() => ({math, code}), [math, code])
+    const plugins = useMemo(() => ({math, code, renderers: DIFF_RENDERERS}), [math, code])
     return (
         <LinkResolverContext.Provider value={useLinkResolver ?? null}>
             <FollowUpClaimsContext.Provider value={claims}>

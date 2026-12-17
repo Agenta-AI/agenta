@@ -19,7 +19,6 @@
     "youSkippedSecret": "已跳过 {{name}}",
     "theService": "该服务",
     "couldNotConnect": "无法连接 {{label}}",
-    "couldNotConnectReason": "无法连接 {{label}}：{{reason}}",
     "labelRequestEnded": "{{label}} 请求已结束",
     "waitingToConnect": "等待你连接 {{label}}",
     "waitingToAddSecret": "等待你添加 {{name}}",

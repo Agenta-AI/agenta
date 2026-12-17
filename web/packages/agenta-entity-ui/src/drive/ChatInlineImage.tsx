@@ -1,16 +1,11 @@
-import {memo, useMemo, useState, type ReactNode} from "react"
+import {memo, useMemo, type ReactNode} from "react"
 
-import {fileTypeLabel, humanSize, mountFileThumbnailQueryFamily} from "@agenta/entities/drive"
+import {humanSize, mountFileThumbnailQueryFamily} from "@agenta/entities/drive"
 import {mountFileContentQueryFamily, sessionMountsQueryFamily} from "@agenta/entities/session"
-import {useT} from "@agenta/i18n"
-import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import {useInView} from "@agenta/shared/hooks"
-import {CardRow, FileName, SimpleTooltip} from "@agenta/ui/composed"
-import {Button, cn, SkeletonBlock} from "@agenta/ui/ui"
-import {DownloadSimple, WarningCircle} from "@phosphor-icons/react"
+import {cn} from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {useChatFileCards} from "./chatFileCards"
 import {
     CHAT_IMAGE_PREVIEW_PX,
     isInlineImage,
@@ -19,6 +14,7 @@ import {
 } from "./chatFileLookup"
 import {chatFileResolver, fileCandidate} from "./chatFileRefs"
 import {useDriveArtifactId, useDriveSessionId} from "./driveSessionContext"
+import {ImageCard} from "./ImageCard"
 import {mediaViewerAtom} from "./MediaViewer"
 import {SVG_PREVIEW_CAP, useSvgImage} from "./svgPreview"
 import {useDriveFileDownload} from "./useDriveFileDownload"
@@ -46,7 +42,6 @@ function useSvgPreview(file: {mountId: string; path: string}) {
 }
 
 function ChatInlineImageImpl({candidate}: {candidate: string}) {
-    const t = useT(drivePreviewCatalog)
     const sessionId = useDriveSessionId() ?? ""
     const artifactId = useDriveArtifactId()
     const mountsPending = useAtomValue(sessionMountsQueryFamily(sessionId)).isPending
@@ -68,32 +63,11 @@ function ChatInlineImageImpl({candidate}: {candidate: string}) {
     const read = raster ? thumbnail : svg.read
     const download = useDriveFileDownload()
     const openViewer = useSetAtom(mediaViewerAtom)
-    const {image: card} = useChatFileCards()
-    const [shown, setShown] = useState<string | null>(null)
     const name = candidate.split("/").pop() ?? candidate
     const data = preview.data
     const loading = target ? !enabled || preview.isPending : mountsPending
     // A mention that names no file of the drive is only a word.
     if (!target && !loading) return <section ref={ref} aria-hidden className="absolute h-0 w-0" />
-
-    if (!data && !loading)
-        return (
-            <CardRow
-                icon={<WarningCircle className="text-destructive" />}
-                title={<FileName name={name} />}
-                detail={t("entityUi.drivePreview.couldNotLoadImage")}
-                end={
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="relative"
-                        onClick={() => void read.refetch()}
-                    >
-                        {t("entityUi.drivePreview.tryAgain")}
-                    </Button>
-                }
-            />
-        )
 
     const expand =
         data && target
@@ -111,63 +85,16 @@ function ChatInlineImageImpl({candidate}: {candidate: string}) {
                   })
             : undefined
     return (
-        <figure
+        <ImageCard
             ref={ref}
-            className={cn(
-                "group/inline-image m-0 min-w-0 overflow-hidden rounded-lg",
-                card && "border border-solid border-border bg-card",
-            )}
-        >
-            {/* One box from the first frame, so the words under it never move. */}
-            <button
-                type="button"
-                disabled={!expand}
-                aria-label={t("entityUi.drivePreview.expandName", {name})}
-                onClick={expand}
-                className="focus-ring-inset relative block aspect-[8/5] max-h-[360px] w-full cursor-zoom-in border-0 bg-muted p-0 disabled:cursor-default"
-            >
-                {data && shown === data.src ? null : (
-                    <SkeletonBlock active className="absolute inset-0 rounded-none" />
-                )}
-                {data ? (
-                    // A data or object URL; next/image cannot optimize it. An SVG stays in `<img>`.
-                    <img
-                        src={data.src}
-                        alt={name}
-                        draggable={false}
-                        onLoad={() => setShown(data.src)}
-                        className={cn(
-                            "absolute inset-0 size-full object-contain transition-opacity duration-[var(--duration-base)] motion-reduce:transition-none",
-                            shown !== data.src && "opacity-0",
-                        )}
-                    />
-                ) : null}
-            </button>
-            {card ? (
-                <figcaption className="flex h-12 items-center gap-3 border-0 border-t border-solid border-border-muted pl-3 pr-2">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                        <FileName name={name} className="text-label text-foreground" />
-                        <span className="flex gap-2 text-meta text-muted-foreground">
-                            <span>{fileTypeLabel(name)}</span>
-                            {data ? <span>{humanSize(data.bytes)}</span> : null}
-                        </span>
-                    </span>
-                    {data && target ? (
-                        <SimpleTooltip title={t("entityUi.drivePreview.download")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-xs"
-                                aria-label={t("entityUi.drivePreview.downloadName", {name})}
-                                onClick={() => void download(target.mount, target.path)}
-                                className="text-muted-foreground opacity-0 transition-opacity duration-[var(--duration-fast)] focus-visible:opacity-100 group-focus-within/inline-image:opacity-100 group-hover/inline-image:opacity-100 [@media(hover:none)]:opacity-100"
-                            >
-                                <DownloadSimple size={14} />
-                            </Button>
-                        </SimpleTooltip>
-                    ) : null}
-                </figcaption>
-            ) : null}
-        </figure>
+            name={name}
+            src={data?.src}
+            size={data ? humanSize(data.bytes) : undefined}
+            failed={!data && !loading}
+            onRetry={() => void read.refetch()}
+            onExpand={expand}
+            onDownload={data && target ? () => void download(target.mount, target.path) : undefined}
+        />
     )
 }
 

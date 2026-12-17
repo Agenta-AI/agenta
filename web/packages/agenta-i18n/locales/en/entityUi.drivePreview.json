@@ -61,5 +61,7 @@
     "pages": "Pages",
     "couldNotLoadPreview": "Could not load preview",
     "open": "Open",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "image": "Image",
+    "imageNotLoaded": "Could not load this image"
 }

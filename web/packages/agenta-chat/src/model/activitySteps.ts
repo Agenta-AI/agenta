@@ -170,9 +170,10 @@ export const splitTurnActivity = (
             return
         }
         if (item.kind === "clientTool") {
-            if (hiddenQuestion(item.part)) return
+            // A hidden call still ran, so a message before it was not the answer.
             afterSuggestion = false
             work++
+            if (hiddenQuestion(item.part)) return
             steps.push({
                 kind: "client",
                 key: item.part.toolCallId ?? `client-${item.index}`,
@@ -183,9 +184,10 @@ export const splitTurnActivity = (
         if (item.kind !== "tools") return
         item.parts.forEach((part, n) => {
             if (isSuggestReplies(part)) afterSuggestion = true
-            if (hiddenFromFold(part, notices)) return
+            if (isHousekeeping(part)) return
             afterSuggestion = false
             work++
+            if (hiddenFromFold(part, notices)) return
             const file = fileWritten(part)
             const last = steps[steps.length - 1]
             // A message folded in after the last step would otherwise land after a later write.

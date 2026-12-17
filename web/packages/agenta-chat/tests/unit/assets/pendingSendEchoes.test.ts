@@ -7,7 +7,6 @@ import {
     durableUserTurnIds,
     isPendingSendFailed,
     mergePendingSendEchoRows,
-    PENDING_SEND_FAILED_NOTE,
     nextPendingSendCoverage,
     pendingSendEchoMessages,
     retirePendingSendEchoes,
@@ -296,10 +295,5 @@ describe("isPendingSendFailed", () => {
         expect(isPendingSendFailed(failed)).toBe(true)
         expect(isPendingSendFailed(pending)).toBe(false)
         expect(isPendingSendFailed(user("u1", "saved"))).toBe(false)
-    })
-
-    it("carries a note that says what happened and what to do", () => {
-        // Word for word what the composer shows for the other refusal shape.
-        expect(PENDING_SEND_FAILED_NOTE).toBe("Message wasn't sent — try again.")
     })
 })

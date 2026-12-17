@@ -129,7 +129,6 @@ vi.mock("@/features/builder-page/BuilderPageChat", async () => {
     }
 })
 
-import {WithQueryClient} from "../support/queryClient"
 import {
     BUILDER_LAYOUT_KEY,
     DEFAULT_BUILDER_PANE_LAYOUT,
@@ -141,6 +140,8 @@ import {
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
 import {AssistantMarkdown} from "@/features/chat/AssistantMarkdown"
+
+import {WithQueryClient} from "../support/queryClient"
 
 const agentUrl = (project: string, agent: string, origin = window.location.origin) =>
     `${origin}/m/w/${WS}/p/${project}/agents/${agent}`
