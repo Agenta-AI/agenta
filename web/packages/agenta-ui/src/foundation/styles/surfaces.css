@@ -468,6 +468,45 @@
     animation-delay: calc(120ms + var(--chip, 0) * 160ms);
 }
 
+/* A changed file's "open in full": beside the counts on hover, in their place in a small space, and
+   on a phone in their place once the card is open. */
+.ag-open-full {
+    display: none;
+}
+
+@media (hover: none) {
+    .ag-open-full[data-open="true"] {
+        display: flex;
+    }
+
+    .ag-open-full[data-open="true"] + .ag-line-counts {
+        display: none;
+    }
+}
+
+@media (hover: hover) {
+    .ag-open-full {
+        display: flex;
+        opacity: 0;
+        transition: opacity var(--duration-fast);
+    }
+
+    [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full {
+        opacity: 1;
+    }
+
+    @container (max-width: 607px) {
+        .ag-open-full {
+            position: absolute;
+            right: 32px;
+        }
+
+        [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full + .ag-line-counts {
+            visibility: hidden;
+        }
+    }
+}
+
 /* A child session that runs: three 3px dots in its 18px box. */
 @keyframes ag-pulse-dot {
     0%,

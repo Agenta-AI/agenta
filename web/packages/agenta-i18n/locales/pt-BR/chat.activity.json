@@ -1,9 +1,6 @@
 {
     "actionFailed": "{{action}} falhou",
     "almostThere": "Quase lá",
-    "andOthers_one": " e mais {{count}}",
-    "andOthers_many": " e mais {{count}}",
-    "andOthers_other": " e mais {{count}}",
     "gettingReady": "Preparando tudo",
     "labelInput": "Entrada",
     "labelNote": "Nota",

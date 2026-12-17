@@ -65,7 +65,7 @@ const STATE_KEYS = {
 const Connector = () => (
     <span
         aria-hidden
-        className="mx-1 mb-2 size-3.5 shrink-0 self-center rounded-bl-lg border-0 border-b border-l border-solid border-border-strong"
+        className="mb-2 ml-1 size-3.5 shrink-0 self-center rounded-bl-lg border-0 border-b border-l border-solid border-border-strong"
     />
 )
 

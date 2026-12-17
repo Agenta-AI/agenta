@@ -1358,10 +1358,6 @@
     "chat.activity": {
         "actionFailed": "393283693d31",
         "almostThere": "750a358a4aff",
-        "andOthers_one": "f2eb4955b893",
-        "andOthers_many": "43dbc9d3634a",
-        "andOthers_other": "43dbc9d3634a",
-        "answering": "ac82a4270dab",
         "gettingReady": "590a515d327e",
         "labelInput": "c96c6d5be8d0",
         "labelNote": "edb465624291",
@@ -1383,7 +1379,6 @@
         "stillStarting": "4b7958d6a98e",
         "stillWorking": "b9a407399c15",
         "thinking": "a20d12c5e9c4",
-        "waitingForYou": "9f760ab20739",
         "worked": "e7f93aad5026",
         "workedFor": "585c0084941d",
         "working": "a92f0449a9f7",
@@ -2337,7 +2332,9 @@
         "termDrives": "5d2d96b881a9",
         "termAgentDrives": "5f6a3e13cfda",
         "writeVolumeDone": "1826f275125a",
-        "writeVolumeRunning": "52ac08bedba6"
+        "writeVolumeRunning": "52ac08bedba6",
+        "useSkillRunning": "c0b6ad52da03",
+        "useSkillDone": "33cd13a969d9"
     },
     "chat.turnActivity": {
         "waiting": "9f760ab20739",

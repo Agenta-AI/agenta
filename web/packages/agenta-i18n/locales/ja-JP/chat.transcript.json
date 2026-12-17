@@ -26,7 +26,7 @@
     "viewAll": "すべて表示",
     "loading": "読み込み中",
     "couldNotLoad": "読み込めませんでした",
-    "filesChanged_other": "{{count}} 件のファイルを変更",
+    "filesChanged_other": "<files>{{count}} 件のファイル</files>を変更",
     "fileNew": "新しいファイル",
     "fileChanged": "変更",
     "fileDeleted": "削除",

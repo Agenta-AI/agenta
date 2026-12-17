@@ -88,9 +88,9 @@ const plain = {action: (words: string) => words}
 /** The step as a sentence. */
 const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     const t = useT(chatActivityCatalog)
-    // A sentence that starts with an app's name keeps its capital.
     const running = display.activity.running
-    const action = display.verb ? inSentence(running) : running
+    // Without a sentence of its own the call shows its name, which keeps its capital.
+    const action = running === display.label ? running : inSentence(running)
     switch (status.kind) {
         case "needs_approval":
             return richText(t("chat.activity.needsApprovalFor", {action}), plain)
@@ -139,8 +139,13 @@ const ToolStepView = memo(
     }: ToolStepProps & {display: ResolvedToolDisplay; app: StepApp | null}) => {
         const t = useT(chatActivityCatalog)
         const status = stepStatus(part, display)
-        const words = useStepWords(status, display)
-        const others = files.length > 1 ? files.length - 1 : 0
+        const many = files.length > 1
+        const words = useStepWords(
+            status,
+            many
+                ? {...display, detail: t("chat.activity.fileCount", {count: files.length})}
+                : display,
+        )
 
         const sessionId = useDriveSessionId()
         const openQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId ?? ""))
@@ -166,12 +171,7 @@ const ToolStepView = memo(
         return (
             <TimelineStep
                 icon={<StepIcon icon={display.icon} verdict={verdictOf(status)} app={app} />}
-                words={
-                    <>
-                        {words}
-                        {others ? t("chat.activity.andOthers", {count: others}) : null}
-                    </>
-                }
+                words={words}
                 dot={dotOf(status, live)}
                 tone={status.kind === "failed" ? "danger" : "default"}
                 end={end}
@@ -180,7 +180,7 @@ const ToolStepView = memo(
                         ? {open, onToggle: () => setExpanded({key: rowKey, value: !open})}
                         : undefined
                 }
-                chips={others ? <FileChips files={files} onOpen={openFile} /> : null}
+                chips={many ? <FileChips files={files} onOpen={openFile} /> : null}
             >
                 {part.input !== undefined ? (
                     <StepPayload label={t("chat.activity.labelInput")} value={part.input} />

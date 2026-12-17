@@ -26,7 +26,7 @@
     "viewAll": "查看全部",
     "loading": "正在加载",
     "couldNotLoad": "无法加载",
-    "filesChanged_other": "已更改 {{count}} 个文件",
+    "filesChanged_other": "已更改 <files>{{count}} 个文件</files>",
     "fileNew": "新文件",
     "fileChanged": "已更改",
     "fileDeleted": "已删除",

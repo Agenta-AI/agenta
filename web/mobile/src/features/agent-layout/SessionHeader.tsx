@@ -1,5 +1,6 @@
 import {useCallback, useState, type ReactNode} from "react"
 
+import {AgentMark} from "@agenta/chat/dock"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
@@ -190,6 +191,9 @@ export const SessionHeader = ({
                 {shortcuts}
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
                 <BackToCallingSession calling={calling} base={base} iconOnly />
+                {calling.kind === "session" ? (
+                    <AgentMark workflowId={agentId ?? undefined} size={20} />
+                ) : null}
                 {agentHidden ? (
                     <LockSimpleIcon
                         size={14}

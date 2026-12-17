@@ -180,5 +180,7 @@
     "termDrives": "存储卷",
     "termAgentDrives": "Agent 的存储卷",
     "writeVolumeDone": "已写入存储卷",
-    "writeVolumeRunning": "正在写入存储卷"
+    "writeVolumeRunning": "正在写入存储卷",
+    "useSkillRunning": "正在使用 Skill {{name}}",
+    "useSkillDone": "已使用 Skill {{name}}"
 }

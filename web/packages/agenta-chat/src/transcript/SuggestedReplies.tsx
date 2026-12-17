@@ -56,7 +56,7 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
                         // The fill hangs outside the answer's line by the row's padding (ALIGN-01).
                         className="ag-turn-end relative -mx-2 flex flex-col pr-8"
                     >
-                        <MenuGlide rest={false} />
+                        <MenuGlide rest={false} hover />
                         {offer.replies.map((reply, at) => (
                             // The model may repeat a reply; the position is the stable key.
                             <button
@@ -82,11 +82,11 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
                             <Button
                                 variant="ghost"
                                 size="icon-xs"
-                                className="absolute right-1 top-1"
+                                className="absolute right-1 top-1 text-muted-foreground"
                                 onClick={() => close(offer.toolCallId)}
                                 aria-label={t("chat.suggestedReplies.dismiss")}
                             >
-                                <X />
+                                <X size={14} />
                             </Button>
                         </SimpleTooltip>
                     </motion.div>

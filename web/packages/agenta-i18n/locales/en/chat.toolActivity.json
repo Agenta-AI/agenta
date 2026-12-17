@@ -182,5 +182,7 @@
     "termDrives": "volumes",
     "termAgentDrives": "an agent's volumes",
     "writeVolumeDone": "Wrote to a volume",
-    "writeVolumeRunning": "Writing to a volume"
+    "writeVolumeRunning": "Writing to a volume",
+    "useSkillRunning": "Using the {{name}} skill",
+    "useSkillDone": "Used the {{name}} skill"
 }
