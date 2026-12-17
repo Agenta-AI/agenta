@@ -36,6 +36,7 @@ import {cn} from "@/lib/utils"
 import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
+import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
 import {useComposerPrefill} from "./useComposerPrefill"
 import {useManageModelProviders} from "./useManageModelProviders"
@@ -278,6 +279,7 @@ export const Composer = ({
                         streaming={stoppable}
                         stopping={stopping}
                         onStop={onStop}
+                        ownsStopShortcut={ownsShortcutAt}
                     />
                 </div>
             </ContentRail>

@@ -24,7 +24,7 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {isOverlayOpen} from "@agenta/shared/utils"
+import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/ui"
 
@@ -85,14 +85,15 @@ export interface ChatComposerProps {
     streaming?: boolean
     stopping?: boolean
     onStop?: () => void
-    /** Only the active session owns the global Escape shortcut. */
-    stopShortcutEnabled?: boolean
+    /**
+     * Whether this composer owns the Escape that stops the run: two conversations can be on
+     * screen, and one key stops one of them. Omitted, a composer on screen owns it.
+     */
+    ownsStopShortcut?: (root: Element) => boolean
     /** Controls beside Stop while the session is busy (Queue, Steer). */
     busyActions?: {label: string; onSubmit: (text: string) => void}[]
     /** Read at event time: attachments are refused right now. */
     attachmentsBlocked?: () => boolean
-    /** Open a viewable file in the host's viewer; omitted, the app's media viewer. */
-    onViewAttachment?: (uid: string) => void
     /** Host content inside the shell, above the field (the builder's context chip). */
     header?: ReactNode
     /** After Send (onboarding actions). */
@@ -133,10 +134,9 @@ export const ChatComposer = ({
     streaming,
     stopping,
     onStop,
-    stopShortcutEnabled = true,
+    ownsStopShortcut,
     busyActions,
     attachmentsBlocked,
-    onViewAttachment,
     header,
     notice,
     trailing,
@@ -237,16 +237,18 @@ export const ChatComposer = ({
     }, [features.quotes, quoteSessionId])
 
     useEffect(() => {
-        if (!streaming || !onStop || !stopShortcutEnabled) return
+        if (!streaming || !onStop) return
         const stopOnEscape = (event: KeyboardEvent) => {
             if (event.defaultPrevented || isOverlayOpen()) return
             if (event.key !== "Escape" || event.isComposing) return
+            const root = rootRef.current
+            if (!root || !isOnScreen(root) || (ownsStopShortcut && !ownsStopShortcut(root))) return
             event.preventDefault()
             onStop()
         }
         document.addEventListener("keydown", stopOnEscape)
         return () => document.removeEventListener("keydown", stopOnEscape)
-    }, [onStop, stopShortcutEnabled, streaming])
+    }, [onStop, ownsStopShortcut, streaming])
 
     const pickFiles = useCallback(() => fileInputRef.current?.click(), [])
     // A trigger must open a block or follow a space, or the field would not open its list.
@@ -331,7 +333,7 @@ export const ChatComposer = ({
                     rejections={rejections}
                     onRemove={removeFile}
                     onDismissRejection={dismissRejection}
-                    onView={uploadsEnabled ? (onViewAttachment ?? viewStaged) : undefined}
+                    onView={uploadsEnabled ? viewStaged : undefined}
                     onRetry={uploads.retry}
                     canRetry={uploads.canRetry}
                 />
