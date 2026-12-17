@@ -50,21 +50,12 @@ const CopyAction = ({text}: {text: string}) => {
 }
 
 /** When the turn ran: the session turn's start, else when this tab first saw the message. */
-const TurnTime = ({
-    messageId,
-    startedAt,
-    pending,
-}: {
-    messageId: string
-    startedAt?: string | null
-    pending: boolean
-}) => {
+const TurnTime = ({messageId, startedAt}: {messageId: string; startedAt?: string | null}) => {
     useAtomValue(nowTickAtom)
     const seenAt = useAtomValue(messageCreatedAtAtomFamily(messageId))
     const at = parseTraceTime(startedAt) ?? seenAt
     if (at) return <span className="whitespace-nowrap">{timeAgo(at)}</span>
-    // A day-old turn must not claim "just now" while its time loads.
-    return pending ? <SkeletonBlock active className="h-3 w-14 rounded-control-sm" /> : null
+    return null
 }
 
 export interface MetaLineProps {
@@ -135,12 +126,19 @@ export const MetaLine = ({
             <TurnFeedback key="feedback" sessionId={feedback.sessionId} turnId={feedback.turnId} />,
         )
     const crowded = actions.length > 3
+    // Until the turn's facts are read, the line is one skeleton: the figures would push the buttons.
+    if (timePending)
+        return (
+            <div data-always={always || undefined} className="ag-meta-line flex h-6 items-center">
+                <SkeletonBlock active className="h-3 w-40 rounded-control-sm" />
+            </div>
+        )
     return (
         <div
             data-always={always || undefined}
             className="ag-meta-line flex h-6 min-w-0 items-center gap-3 text-meta text-muted-foreground"
         >
-            <TurnTime messageId={messageId} startedAt={startedAt} pending={timePending} />
+            <TurnTime messageId={messageId} startedAt={startedAt} />
             {figures?.totalTokens !== undefined ? (
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["tokens"]} />
             ) : null}

@@ -96,6 +96,7 @@ export const useTurnState = ({
     const answerless = Boolean(
         turn &&
         !open &&
+        run.kind !== "checking" &&
         !turn.status.stopped &&
         !turn.status.showError &&
         !turn.items.some(isReply),

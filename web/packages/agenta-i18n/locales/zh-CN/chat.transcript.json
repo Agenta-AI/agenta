@@ -69,5 +69,6 @@
     "changeReview": "查看",
     "addedTo": "已添加到 {{agent}}",
     "sendFailedReason": "消息未送达智能体。请重试。",
-    "sendFailedNoAccess": "你已无法访问此对话的 Agent。"
+    "sendFailedNoAccess": "你已无法访问此对话的 Agent。",
+    "earlierUnavailable": "较早的消息不可用"
 }

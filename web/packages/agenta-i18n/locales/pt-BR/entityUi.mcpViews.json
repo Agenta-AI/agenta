@@ -1,4 +1,12 @@
 {
     "connectLeaveDescription": "Salvar suas alterações para conectar o servidor neste projeto ou descartá-las?",
-    "removedState": "Este servidor MCP não está mais no agente."
+    "removedState": "Este servidor MCP não está mais no agente.",
+    "fixTitle": "Servidores MCP",
+    "fixNotSetUp": "Não configurado neste projeto",
+    "fixSignInExpired": "O login expirou",
+    "fixDidNotConnect": "Não se conectou",
+    "fixConnected": "Conectado",
+    "fixSetUp": "Configurar",
+    "fixReconnect": "Reconectar",
+    "fixTryAgain": "Tentar novamente"
 }

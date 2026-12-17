@@ -1,9 +1,10 @@
 // Note box under a quoted span. Enter stages, ⌘/Ctrl+Enter sends, Esc or an outside press cancels.
-import {useEffect, useLayoutEffect, useRef, useState} from "react"
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiQuoteSelectionCatalog from "@agenta/i18n/catalogs/ui.quoteSelection"
 import {truncateQuoteText, type Quote} from "@agenta/shared/quotes"
+import {Unfold} from "@agenta/ui/layout"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {Button} from "@agenta/ui/ui"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
@@ -18,88 +19,25 @@ const WIDTH = 320
 // Long enough that moving through to the button does not flash it.
 const TOOLTIP_DELAY_MS = 700
 
-export interface QuoteNoteProps {
+/** What every note box takes: the frame around it decides where it sits. */
+export interface QuoteNoteBoxProps {
     quote: Quote
-    anchor: {top: number; left: number; bottom: number}
-    bounds: {width: number; height: number}
     /** Add the quote to the composer, to go out with the message. */
     onStage: (note: string) => void
     /** Send the reply now. */
     onSend: (note: string) => void
-    onCancel: () => void
     /** Prefilled text when editing a staged note. */
     initialNote?: string
 }
 
-export const QuoteNote = ({
-    quote,
-    anchor,
-    bounds,
-    onStage,
-    onSend,
-    onCancel,
-    initialNote,
-}: QuoteNoteProps) => {
+/** The plain note box: the excerpt, one field and one button. */
+export const QuoteNoteField = ({quote, onStage, onSend, initialNote}: QuoteNoteBoxProps) => {
     const t = useT(uiQuoteSelectionCatalog)
-    const ref = useRef<HTMLDivElement>(null)
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const [note, setNote] = useState(initialNote ?? "")
-    const [height, setHeight] = useState(0)
-
-    const cancelRef = useRef(onCancel)
-    cancelRef.current = onCancel
-
-    useLayoutEffect(() => {
-        const box = ref.current
-        setHeight(box?.offsetHeight ?? 0)
-        inputRef.current?.focus({preventScroll: true})
-        // The note grows with its text, so the flip and clamp must follow the new height.
-        if (!box || typeof ResizeObserver === "undefined") return
-        const observer = new ResizeObserver(() => setHeight(box.offsetHeight))
-        observer.observe(box)
-        return () => observer.disconnect()
-    }, [])
-
-    // Bound once: the box re-renders every scroll frame while it tracks its span.
-    useEffect(() => {
-        const onDown = (e: PointerEvent) => {
-            if (ref.current?.contains(e.target as Node)) return
-            closingPresses.add(e)
-            cancelRef.current()
-        }
-        document.addEventListener("pointerdown", onDown, true)
-        return () => document.removeEventListener("pointerdown", onDown, true)
-    }, [])
-
-    const width = Math.min(WIDTH, Math.max(bounds.width - GAP * 2, 200))
-    const below = anchor.bottom + GAP
-    const flipped = height > 0 && below + height > bounds.height && anchor.top - height - GAP > GAP
-    // Clamped both ways: in a short pane the note covers its anchor rather than hide its input.
-    const top = Math.max(
-        Math.min(flipped ? anchor.top - height - GAP : below, bounds.height - height - GAP),
-        GAP,
-    )
-    const left = Math.min(
-        Math.max(anchor.left - width / 2, GAP),
-        Math.max(bounds.width - width - GAP, GAP),
-    )
-
+    useLayoutEffect(() => inputRef.current?.focus({preventScroll: true}), [])
     return (
-        <div
-            ref={ref}
-            data-quote-ignore="true"
-            role="dialog"
-            aria-label={t("ui.quoteSelection.replyToSelection")}
-            className="absolute z-30 flex flex-col overflow-hidden rounded-lg bg-popover shadow-overlay"
-            style={{top, left, width, opacity: height ? 1 : 0}}
-            onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    onCancel()
-                }
-            }}
-        >
+        <>
             {/* A foreground tint: dark mode's muted and popover are the same color. */}
             <div className="flex gap-2.5 bg-foreground/5 px-3.5 py-3">
                 <Quotes
@@ -154,6 +92,79 @@ export const QuoteNote = ({
                     </Tooltip>
                 </TooltipProvider>
             </div>
-        </div>
+        </>
+    )
+}
+
+export interface QuoteNoteProps {
+    anchor: {top: number; left: number; bottom: number}
+    bounds: {width: number; height: number}
+    onCancel: () => void
+    children: ReactNode
+}
+
+/** The box anchored to a selection: below it, or above when there is no room. */
+export const QuoteNote = ({anchor, bounds, onCancel, children}: QuoteNoteProps) => {
+    const t = useT(uiQuoteSelectionCatalog)
+    const ref = useRef<HTMLDivElement>(null)
+    const [height, setHeight] = useState(0)
+
+    const cancelRef = useRef(onCancel)
+    cancelRef.current = onCancel
+
+    useLayoutEffect(() => {
+        const box = ref.current
+        setHeight(box?.offsetHeight ?? 0)
+        // The note grows with its text, so the flip and clamp must follow the new height.
+        if (!box || typeof ResizeObserver === "undefined") return
+        const observer = new ResizeObserver(() => setHeight(box.offsetHeight))
+        observer.observe(box)
+        return () => observer.disconnect()
+    }, [])
+
+    // Bound once: the box re-renders every scroll frame while it tracks its span.
+    useEffect(() => {
+        const onDown = (e: PointerEvent) => {
+            if (ref.current?.contains(e.target as Node)) return
+            closingPresses.add(e)
+            cancelRef.current()
+        }
+        document.addEventListener("pointerdown", onDown, true)
+        return () => document.removeEventListener("pointerdown", onDown, true)
+    }, [])
+
+    const width = Math.min(WIDTH, Math.max(bounds.width - GAP * 2, 200))
+    const below = anchor.bottom + GAP
+    const flipped = height > 0 && below + height > bounds.height && anchor.top - height - GAP > GAP
+    // Clamped both ways: in a short pane the note covers its anchor rather than hide its input.
+    const top = Math.max(
+        Math.min(flipped ? anchor.top - height - GAP : below, bounds.height - height - GAP),
+        GAP,
+    )
+    const left = Math.min(
+        Math.max(anchor.left - width / 2, GAP),
+        Math.max(bounds.width - width - GAP, GAP),
+    )
+
+    return (
+        <Unfold
+            ref={ref}
+            from={flipped ? "bottom" : "top"}
+            data-quote-ignore="true"
+            role="dialog"
+            aria-label={t("ui.quoteSelection.replyToSelection")}
+            className="absolute z-30 flex flex-col overflow-hidden rounded-lg bg-popover shadow-overlay"
+            style={{top, left, width}}
+            onKeyDown={(e) => {
+                // The recorder takes its own Escape first: it drops the words, not the note.
+                if (e.key === "Escape" && !e.defaultPrevented) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    onCancel()
+                }
+            }}
+        >
+            {children}
+        </Unfold>
     )
 }

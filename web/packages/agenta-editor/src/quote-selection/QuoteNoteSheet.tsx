@@ -13,7 +13,8 @@ import {Quotes} from "@phosphor-icons/react"
 // iOS lays the keyboard over the page; `useVisualViewportHeight` publishes the visible height.
 const ABOVE_KEYBOARD = {bottom: `calc(100dvh - var(${VIEWPORT_HEIGHT_VAR}, 100dvh))`}
 
-const TouchSheet = ({
+/** The bottom sheet a note or a comment opens in on a touch screen. */
+export const TouchSheet = ({
     title,
     onClose,
     children,

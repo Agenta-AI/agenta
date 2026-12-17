@@ -9,6 +9,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {Button} from "./button"
 import {useDialogScope} from "./dialog-scope"
+import {useOpenerFocus} from "./use-opener-focus"
 
 /**
  * Dialog — the shadcn dialog on Radix, styled through the token bridge.
@@ -98,6 +99,8 @@ function DialogContent({
     showCloseButton = true,
     closeIcon,
     overlayClassName,
+    onOpenAutoFocus,
+    onCloseAutoFocus,
     ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
     /** Portal target; defaults to document.body. */
@@ -117,6 +120,7 @@ function DialogContent({
     const container = containerProp ?? scope
     const scoped = !containerProp && Boolean(scope)
     useCloseWithContainer(container, contained)
+    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <DialogPortal container={container}>
             <DialogOverlay className={cn(scoped && "absolute", overlayClassName)} />
@@ -164,6 +168,7 @@ function DialogContent({
                         className,
                     )}
                     {...props}
+                    {...focus}
                 >
                     {children}
                     {showCloseButton && (

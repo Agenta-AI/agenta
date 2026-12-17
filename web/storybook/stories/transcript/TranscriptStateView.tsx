@@ -28,7 +28,7 @@ const HOST: TranscriptHost = {
     onClientToolOutput: noop,
     onRewind: noop,
     onViewTrace: noop,
-    onFixMcpServers: noop,
+    fixesMcpServers: true,
     onReload: noop,
     onReply: noop,
 }

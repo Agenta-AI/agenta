@@ -9,6 +9,7 @@ import {cn} from "../foundation/utils/cn"
 
 import {Button, buttonVariants} from "./button"
 import {useDialogScope} from "./dialog-scope"
+import {useOpenerFocus} from "./use-opener-focus"
 
 /**
  * AlertDialog — the shadcn confirm dialog on Radix: the title and text, then the buttons in a
@@ -51,6 +52,8 @@ function AlertDialogContent({
     container: containerProp,
     children,
     showCloseButton = false,
+    onOpenAutoFocus,
+    onCloseAutoFocus,
     ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
     /** Portal target; defaults to document.body. A given container (positioned) is the dialog's
@@ -63,6 +66,7 @@ function AlertDialogContent({
     // Opened inside a DialogScope (a side pane), it covers that region, not the window.
     const scope = useDialogScope()
     const container = containerProp ?? scope
+    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <AlertDialogPortal container={container}>
             <AlertDialogOverlay className={container ? "absolute" : undefined} />
@@ -85,6 +89,7 @@ function AlertDialogContent({
                         className,
                     )}
                     {...props}
+                    {...focus}
                 >
                     {children}
                     {showCloseButton ? (

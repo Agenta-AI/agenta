@@ -26,6 +26,8 @@ export interface TurnFailure {
 /** What the conversation knows about its last run. The host derives one value; no flags beside it. */
 export type ConversationRun =
     | {kind: "idle"}
+    /** The server has not said yet whether a run goes on: the turn passes no verdict. */
+    | {kind: "checking"}
     /** Sent, but held until the model is ready: no run exists yet. */
     | {kind: "held"; wait: TurnWait}
     | {kind: "running"; elsewhere: boolean}
@@ -38,7 +40,7 @@ export type ConversationRun =
 export const IDLE_RUN: ConversationRun = {kind: "idle"}
 
 export const isRunOpen = (run: ConversationRun): boolean =>
-    run.kind === "reconnecting" ? run.running : run.kind !== "idle"
+    run.kind === "reconnecting" ? run.running : run.kind !== "idle" && run.kind !== "checking"
 
 export type TurnOutcome = "done" | "stopped" | "failed" | "no_reply"
 
@@ -159,6 +161,7 @@ export const turnPhase = (
     const started = steps.length > 0 || hasText
     switch (run.kind) {
         case "idle":
+        case "checking":
             return {kind: "settled", outcome, reconnecting: false}
         case "held":
             return {kind: "held", wait: run.wait}

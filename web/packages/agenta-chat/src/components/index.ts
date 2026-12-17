@@ -13,6 +13,7 @@ export type {ComposerModel} from "./composer/ComposerModelMenu"
 export type {ComposerErrorState} from "./composer/ComposerError"
 export {default as ComposerAttachments} from "./ComposerAttachments"
 export {default as ComposerQuotes} from "./ComposerQuotes"
+export {QuoteReplyBox} from "./QuoteReplyBox"
 export {
     default as AttachmentDropOverlay,
     type AttachmentDropOverlayProps,

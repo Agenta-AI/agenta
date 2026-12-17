@@ -23,18 +23,9 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {isOverlayOpen, pushToTalkLabel} from "@agenta/shared/utils"
+import {isOverlayOpen} from "@agenta/shared/utils"
 import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
-import {
-    Button,
-    cn,
-    Kbd,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@agenta/ui/ui"
-import {Microphone} from "@phosphor-icons/react"
+import {cn} from "@agenta/ui/ui"
 
 import {acceptAttrFor} from "../assets/attachmentRules"
 import {withStagedQuotes, type QuotedSend} from "../assets/quotedSubmit"
@@ -49,6 +40,7 @@ import {ComposerModelMenu, type ComposerModel} from "./composer/ComposerModelMen
 import {ComposerPlusMenu} from "./composer/ComposerPlusMenu"
 import {ComposerRecorder} from "./composer/ComposerRecorder"
 import {resolveComposerFeatures, type ComposerFeatures} from "./composer/features"
+import {MicButton} from "./composer/MicButton"
 import ComposerAttachments from "./ComposerAttachments"
 import ComposerQuotes from "./ComposerQuotes"
 import {useStagedFilesViewer} from "./useStagedFilesViewer"
@@ -483,45 +475,5 @@ export const ChatComposer = ({
                 />
             </div>
         </Suspense>
-    )
-}
-
-function MicButton({
-    keyTip,
-    disabled,
-    label,
-    onStart,
-}: {
-    keyTip: boolean
-    disabled?: boolean
-    label: string
-    onStart: () => void
-}) {
-    const button = (
-        <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={disabled}
-            onClick={onStart}
-            aria-label={label}
-            aria-keyshortcuts="Control+Alt"
-            className="rounded-md text-muted-foreground"
-        >
-            <Microphone className="size-4" />
-        </Button>
-    )
-    if (!keyTip) return button
-    return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{button}</TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {label}
-                        <Kbd>{pushToTalkLabel()}</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
     )
 }

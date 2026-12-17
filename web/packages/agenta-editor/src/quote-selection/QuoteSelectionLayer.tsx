@@ -1,14 +1,15 @@
 // Quote-to-reply over a `relative` pane: selection pill, note box, draft highlight.
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useEffect, useRef, useState, type ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiQuoteSelectionCatalog from "@agenta/i18n/catalogs/ui.quoteSelection"
 import {locateQuote, type Quote} from "@agenta/shared/quotes"
 import {generateId} from "@agenta/shared/utils"
 import {hasCoarsePointer} from "@agenta/ui/hooks"
+import {UnfoldPresence} from "@agenta/ui/layout"
 
-import {QuoteNote} from "./QuoteNote"
-import {QuoteNoteSheet} from "./QuoteNoteSheet"
+import {QuoteNote, QuoteNoteField, type QuoteNoteBoxProps} from "./QuoteNote"
+import {QuoteNoteSheet, TouchSheet} from "./QuoteNoteSheet"
 import {QuoteToolbar} from "./QuoteToolbar"
 import {addQuote, submitSessionMessage, useStagedQuotes} from "./store"
 import {useDraftHighlight} from "./useQuoteHighlights"
@@ -40,11 +41,14 @@ export const QuoteSelectionLayer = ({
     rootRef,
     sessionId,
     touch,
+    NoteBox,
 }: {
     rootRef: React.RefObject<HTMLElement | null>
     /** Null outside a conversation: nothing to reply into, so the layer stays inert. */
     sessionId: string | null
     touch?: boolean
+    /** The box the note is written in; without one, the plain field. */
+    NoteBox?: ComponentType<QuoteNoteBoxProps>
 }) => {
     const t = useT(uiQuoteSelectionCatalog)
     const [draft, setDraft] = useState<{quote: Quote; candidate: QuoteCandidate} | null>(null)
@@ -107,7 +111,10 @@ export const QuoteSelectionLayer = ({
 
     const finish = () => {
         setDraft(null)
-        returnFocusRef.current?.focus?.({preventScroll: true})
+        // A drag over the text leaves the focus on the page: the text itself takes it then.
+        const opener = returnFocusRef.current
+        const held = opener?.isConnected && opener !== document.body
+        ;(held ? opener : rootRef.current)?.focus({preventScroll: true})
         window.getSelection()?.removeAllRanges()
     }
 
@@ -120,6 +127,7 @@ export const QuoteSelectionLayer = ({
 
     // A touch screen gets the bottom sheet; `touch` alone also marks large chat controls.
     const sheet = hasCoarsePointer()
+    const Box = NoteBox ?? QuoteNoteField
     // Staged first, so the composer's send carries it with everything else held.
     const send = (note: string) => {
         stage(note)
@@ -132,40 +140,49 @@ export const QuoteSelectionLayer = ({
             <div aria-live="polite" className="sr-only" data-quote-ignore="true">
                 {announced}
             </div>
-            {candidate && !draft ? (
-                <QuoteToolbar
-                    anchor={candidate.rect}
-                    bounds={bounds}
-                    touch={isTouch}
-                    onCopy={() => {
-                        void navigator.clipboard?.writeText(candidate.range.toString())
-                        dismiss()
-                        window.getSelection()?.removeAllRanges()
-                    }}
-                    onReply={() => {
-                        beginReply(candidate)
-                        dismiss()
-                    }}
-                />
-            ) : null}
+            <UnfoldPresence>
+                {candidate && !draft ? (
+                    <QuoteToolbar
+                        key="bar"
+                        anchor={candidate.rect}
+                        bounds={bounds}
+                        touch={isTouch}
+                        onCopy={() => {
+                            void navigator.clipboard?.writeText(candidate.range.toString())
+                            dismiss()
+                            window.getSelection()?.removeAllRanges()
+                        }}
+                        onReply={() => {
+                            beginReply(candidate)
+                            dismiss()
+                        }}
+                    />
+                ) : null}
+                {draft && !sheet ? (
+                    <QuoteNote
+                        key={draft.quote.id}
+                        anchor={draft.candidate.rect}
+                        bounds={bounds}
+                        onCancel={finish}
+                    >
+                        <Box quote={draft.quote} onStage={stage} onSend={send} />
+                    </QuoteNote>
+                ) : null}
+            </UnfoldPresence>
             {draft && sheet ? (
-                <QuoteNoteSheet
-                    key={draft.quote.id}
-                    quote={draft.quote}
-                    onStage={stage}
-                    onSend={send}
-                    onCancel={finish}
-                />
-            ) : draft ? (
-                <QuoteNote
-                    key={draft.quote.id}
-                    quote={draft.quote}
-                    anchor={draft.candidate.rect}
-                    bounds={bounds}
-                    onStage={stage}
-                    onSend={send}
-                    onCancel={finish}
-                />
+                NoteBox ? (
+                    <TouchSheet title={t("ui.quoteSelection.replyToSelection")} onClose={finish}>
+                        <NoteBox quote={draft.quote} onStage={stage} onSend={send} />
+                    </TouchSheet>
+                ) : (
+                    <QuoteNoteSheet
+                        key={draft.quote.id}
+                        quote={draft.quote}
+                        onStage={stage}
+                        onSend={send}
+                        onCancel={finish}
+                    />
+                )
             ) : null}
         </>
     )

@@ -13,6 +13,7 @@ const run = (facts: Partial<ConversationFacts>) =>
         connectionLost: false,
         waiting: false,
         working: false,
+        checking: false,
         here: true,
         ...facts,
     })
@@ -20,6 +21,12 @@ const run = (facts: Partial<ConversationFacts>) =>
 describe("conversationRun: the facts that apply, in order", () => {
     it.each<[string, Partial<ConversationFacts>, object]>([
         ["run-done", {}, {kind: "idle"}],
+        ["the server has not said if a run goes on", {checking: true}, {kind: "checking"}],
+        [
+            "run-tail while still checking",
+            {checking: true, working: true},
+            {kind: "running", elsewhere: false},
+        ],
         [
             "sm-waits",
             {heldBy: "model_setup", working: true},

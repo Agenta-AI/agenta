@@ -6,11 +6,12 @@ import {
     mcpReconnectTarget,
     refreshMcpEndpointsAtom,
 } from "@agenta/entities/mcpEndpoint"
-import {McpConnectJourney} from "@agenta/entity-ui/mcpEndpoint"
+import {McpConnectJourney, mcpFixView} from "@agenta/entity-ui/mcpEndpoint"
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {CardRow} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
+import {ViewDrawerHost} from "@agenta/ui/view-stack"
 import {HardDrives} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -21,10 +22,10 @@ import {useTranscriptHost} from "./host"
 /** The servers that did not join the run: one card a turn, however many there are. */
 export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) => {
     const t = useT(chatTranscriptCatalog)
-    const {onFixMcpServers} = useTranscriptHost()
+    const {fixesMcpServers} = useTranscriptHost()
     const endpoints = useAtomValue(mcpEndpointsQueryAtom).data
     const refreshEndpoints = useSetAtom(refreshMcpEndpointsAtom)
-    const [connecting, setConnecting] = useState(false)
+    const [fixing, setFixing] = useState(false)
 
     const servers = [...new Map(notices.map((notice) => [notice.serverName, notice])).values()]
     const [only] = servers
@@ -32,10 +33,8 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
     const one = servers.length === 1
     const endpoint = one ? findCustomMcpEndpoint(endpoints, only.slug ?? undefined) : undefined
     const name = endpoint?.name || only.serverName
-    // A lapsed sign-in is fixed here; anything else is fixed where the servers are listed.
+    // One lapsed sign-in is fixed at once; anything else opens the list with a fix per server.
     const signIn = one && only.needsAuthorization && endpoint?.id && endpoint.slug ? endpoint : null
-    const reconnect = signIn ? () => setConnecting(true) : onFixMcpServers
-
     const title = !one
         ? t("chat.transcript.mcpMany", {count: servers.length})
         : t(only.needsAuthorization ? "chat.transcript.mcpSignIn" : "chat.transcript.mcpOne", {
@@ -50,24 +49,39 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                 title={title}
                 detail={t(one ? "chat.transcript.mcpOneDetail" : "chat.transcript.mcpManyDetail")}
                 end={
-                    reconnect ? (
-                        <Button variant="ghost" size="sm" onClick={reconnect}>
+                    fixesMcpServers ? (
+                        <Button variant="ghost" size="sm" onClick={() => setFixing(true)}>
                             {t("chat.transcript.reconnect")}
                         </Button>
                     ) : null
                 }
             />
-            {signIn && connecting ? (
+            {!fixing ? null : signIn ? (
                 <McpConnectJourney
                     open
-                    onClose={() => setConnecting(false)}
+                    onClose={() => setFixing(false)}
                     reconnect={mcpReconnectTarget(signIn)}
                     onConnected={() => {
-                        setConnecting(false)
+                        setFixing(false)
                         void refreshEndpoints()
                     }}
                 />
-            ) : null}
+            ) : (
+                <ViewDrawerHost
+                    request={{
+                        view: mcpFixView,
+                        params: {
+                            servers: servers.map(({serverName, slug, needsAuthorization}) => ({
+                                name: serverName,
+                                slug,
+                                needsAuthorization,
+                            })),
+                        },
+                        target: {kind: "project"},
+                    }}
+                    onClosed={() => setFixing(false)}
+                />
+            )}
         </>
     )
 }

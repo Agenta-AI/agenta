@@ -70,7 +70,13 @@ export const ChangedFileCard = ({change, stateKey}: {change: FileChange; stateKe
             case "write":
                 return t("chat.transcript.fileNew")
             case "edit":
-                return folder || t("chat.transcript.fileChanged")
+                return folder ? (
+                    <span className="block truncate" title={folder}>
+                        {folder}
+                    </span>
+                ) : (
+                    t("chat.transcript.fileChanged")
+                )
             case "delete":
                 return folder
                     ? t("chat.transcript.fileDeletedFrom", {folder})

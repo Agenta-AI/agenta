@@ -2,6 +2,8 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {CardRow} from "@agenta/ui/composed"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
 
@@ -24,7 +26,22 @@ export const EntityMentionCard = ({
     details: EntityMentionDetails
     onOpen: () => void
 }) => {
-    const t = useT(chatMobileTurnCatalog)
+    const t = useT(chatMobileTurnCatalog, chatTranscriptCatalog)
+    if (details.state === "error")
+        return (
+            <CardRow
+                role="alert"
+                className="border-0 bg-transparent"
+                mark={mark}
+                title={fallbackName}
+                detail={t("chat.mobileTurn.entityDetailsFailed")}
+                end={
+                    <Button variant="ghost" size="sm" onClick={details.onRetry}>
+                        {t("chat.transcript.tryAgain")}
+                    </Button>
+                }
+            />
+        )
     const ready = details.state === "ready" ? details : null
     const name = ready?.name || fallbackName
     return (
@@ -46,25 +63,20 @@ export const EntityMentionCard = ({
                 </span>
             ) : (
                 <span className="mx-3 mb-3 line-clamp-2 text-label leading-5 text-muted-foreground">
-                    {ready
-                        ? ready.description || t("chat.mobileTurn.entityNoDescription")
-                        : t("chat.mobileTurn.entityDetailsFailed")}
+                    {ready?.description || t("chat.mobileTurn.entityNoDescription")}
                 </span>
             )}
-            {/* A missing entity has no page to open. */}
-            {details.state === "error" ? null : (
-                <span className="flex justify-end border-t border-border-muted px-2 py-1">
-                    <Button
-                        variant="ghost"
-                        size="compact"
-                        onClick={onOpen}
-                        disabled={details.state === "loading"}
-                    >
-                        {t(ENTITY_OPEN_KEYS[kind])}
-                        <CaretRight size={12} aria-hidden />
-                    </Button>
-                </span>
-            )}
+            <span className="flex justify-end border-t border-border-muted px-2 py-1">
+                <Button
+                    variant="ghost"
+                    size="compact"
+                    onClick={onOpen}
+                    disabled={details.state === "loading"}
+                >
+                    {t(ENTITY_OPEN_KEYS[kind])}
+                    <CaretRight size={12} aria-hidden />
+                </Button>
+            </span>
         </div>
     )
 }

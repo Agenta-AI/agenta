@@ -149,6 +149,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                             sessionTurnStartedAt: sessionTurn.startedAt,
                             sessionTurnDurationMs: sessionTurn.figures?.durationMs,
                         }}
+                        pending={sessionTurn.pending && !watched}
                         files={changes.length}
                         open={showTimeline}
                         controls={regionId}
@@ -211,7 +212,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                 meta={{
                     messageId: turn?.message.id ?? runId,
                     startedAt: sessionTurn.startedAt,
-                    timePending: sessionTurn.pending,
+                    timePending: sessionTurn.pending && !watched,
                     figures: sessionTurn.figures,
                     copyText: answer.trim() || failedView?.paragraphs.join("\n\n"),
                     onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),

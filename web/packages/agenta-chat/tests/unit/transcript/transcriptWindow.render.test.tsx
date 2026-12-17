@@ -102,6 +102,17 @@ describe("transcript window with auto-scroll", () => {
         expect(rows()[0]).toBe("0")
     })
 
+    it("lets go of the end on a slow drag up that starts inside the end's own band", () => {
+        render(5, true)
+        extra = 1000
+        act(() => resize())
+        const end = scroller().scrollTop
+        for (const up of [3, 6, 9]) scrollTo(end - up)
+        extra += 40
+        act(() => resize())
+        expect(scroller().scrollTop).toBe(end - 9)
+    })
+
     it("does not add turns inside the follow band", () => {
         render(40)
         scrollTo(480)

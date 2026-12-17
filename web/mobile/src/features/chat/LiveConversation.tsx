@@ -12,6 +12,7 @@ import {shouldShowStopControl, scrollEdgeMask} from "@agenta/chat/assets"
 import {
     ConnectionFocusProvider,
     ModelSetupBanner,
+    QuoteReplyBox,
     QueuedMessagesDock,
     type ComposerAgent,
     type ComposerFeatures,
@@ -144,10 +145,10 @@ import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevisi
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
 import {ChatLoading} from "./states/ChatStates"
+import {HistoryGap} from "./states/HistoryGap"
 import {TRANSCRIPT_PARTS} from "./transcriptParts"
 import {useChildApprovals} from "./useChildApprovals"
 import {useManageModelProviders} from "./useManageModelProviders"
-import {useOpenMcpServers} from "./useOpenMcpServers"
 import {useSessionWatch} from "./useSessionWatch"
 import {useStartBlankSession} from "./useStartBlankSession"
 import {useStopRun} from "./useStopRun"
@@ -840,6 +841,7 @@ export const LiveConversation = ({
         connectionLost: Boolean(conversation.connectionWarning),
         waiting: parkedOnUser,
         working: resumingAfterAnswer || showingTurnActivity,
+        checking: stopStateLoading,
         here: streamingHere || conversation.sendInFlight || resumingAfterAnswer,
     })
     // Keyed by session: a remount (a move to an agent page and back) puts the position back.
@@ -947,7 +949,6 @@ export const LiveConversation = ({
 
     const openTrace = useSetAtom(openTraceDrawerAtom)
     const canViewSpans = useAtomValue(canViewSpansAtom)
-    const fixMcpServers = useOpenMcpServers()
     // Stable, so a streamed token renders no finished turn.
     const transcriptHost = useMemo<TranscriptHost>(
         () => ({
@@ -959,7 +960,7 @@ export const LiveConversation = ({
             // Rewind puts the message back in the composer: none without one.
             onRewind: locked || hideComposer ? undefined : handleRewind,
             onViewTrace: canViewSpans ? (traceId) => openTrace({traceId}) : undefined,
-            onFixMcpServers: fixMcpServers,
+            fixesMcpServers: !locked,
             onReload: revalidate,
             onReply: canSendWords ? sendWords : undefined,
             messageAccessory: readUserMessageAccessory,
@@ -972,7 +973,6 @@ export const LiveConversation = ({
             handleRewind,
             canViewSpans,
             openTrace,
-            fixMcpServers,
             revalidate,
             canSendWords,
             sendWords,
@@ -1025,11 +1025,17 @@ export const LiveConversation = ({
             <div className="flex grow flex-col px-4">
                 <ContentRail
                     ref={quoteRootRef}
-                    className="relative flex grow flex-col pt-6 pb-[env(safe-area-inset-bottom)]"
+                    tabIndex={-1}
+                    className="relative flex grow flex-col outline-none pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]"
                 >
                     {/* A quote reply is sent by the composer: none without one. */}
                     {hideComposer || !quoteReply ? null : (
-                        <QuoteSelectionLayer rootRef={quoteRootRef} sessionId={sessionId} touch />
+                        <QuoteSelectionLayer
+                            rootRef={quoteRootRef}
+                            sessionId={sessionId}
+                            touch
+                            NoteBox={QuoteReplyBox}
+                        />
                     )}
                     {empty ? (
                         // The SAME card the desktop shows a conversation with no messages: who you are
@@ -1054,6 +1060,7 @@ export const LiveConversation = ({
                             ) : null}
                         </div>
                     ) : null}
+                    {conversation.historyUnavailable && visibleTurns.length ? <HistoryGap /> : null}
                     <Transcript
                         turns={visibleTurns}
                         run={run}

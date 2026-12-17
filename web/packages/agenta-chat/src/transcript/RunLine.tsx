@@ -3,6 +3,7 @@ import {useId} from "react"
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+import {SkeletonBlock} from "@agenta/ui/ui"
 import {AnimatePresence, motion, useReducedMotion} from "motion/react"
 
 import {formatElapsed} from "../hooks/useTurnClock"
@@ -31,6 +32,7 @@ const RESULT_KEYS = {
 export const RunLine = ({
     signal,
     clock,
+    pending,
     files,
     open,
     onToggle,
@@ -38,6 +40,8 @@ export const RunLine = ({
 }: {
     signal: LineSignal
     clock: RunClockInput
+    /** The time is still being read: a skeleton holds its place, so nothing slides when it comes. */
+    pending: boolean
     /** How many files the run changed, once it is over. */
     files: number
     open: boolean
@@ -55,39 +59,50 @@ export const RunLine = ({
         worked && elapsed !== null
             ? t("chat.activity.workedFor", {time: formatElapsed(elapsed, {live: false})})
             : text
-    const row = (
-        <>
-            <AnimatePresence initial={false}>
-                {signal.mark.kind === "none" ? null : (
-                    <motion.span className="flex shrink-0" exit={reduced ? undefined : LEAVE}>
-                        <SignalMark mark={signal.mark} format={format} />
-                    </motion.span>
-                )}
-            </AnimatePresence>
-            <span id={wordsId} aria-live="polite" className="flex min-w-0">
-                <SwapWords text={words} />
-            </span>
-            {signal.clock && elapsed !== null ? (
-                <span className="shrink-0 tabular-nums">
-                    {formatElapsed(elapsed, {live: true})}
+    const row =
+        worked && pending ? (
+            <>
+                <SkeletonBlock active className="h-3 w-28" />
+                <span className="sr-only">{text}</span>
+            </>
+        ) : (
+            <>
+                <AnimatePresence initial={false}>
+                    {signal.mark.kind === "none" ? null : (
+                        <motion.span className="flex shrink-0" exit={reduced ? undefined : LEAVE}>
+                            <SignalMark mark={signal.mark} format={format} />
+                        </motion.span>
+                    )}
+                </AnimatePresence>
+                <span id={wordsId} aria-live="polite" className="flex min-w-0">
+                    <SwapWords text={words} />
                 </span>
-            ) : null}
-            {signal.result ? (
-                <span className="ml-1 shrink-0">{t(RESULT_KEYS[signal.result])}</span>
-            ) : null}
-            {worked && files ? (
-                <span className="ml-1 shrink-0">
-                    {t("chat.activity.fileCount", {count: files})}
-                </span>
-            ) : null}
-        </>
-    )
+                {signal.clock && elapsed !== null ? (
+                    <span className="shrink-0 tabular-nums">
+                        {formatElapsed(elapsed, {live: true})}
+                    </span>
+                ) : null}
+                {signal.result ? (
+                    <span className="ml-1 shrink-0">{t(RESULT_KEYS[signal.result])}</span>
+                ) : null}
+                {worked && files ? (
+                    <span className="ml-1 shrink-0">
+                        {t("chat.activity.fileCount", {count: files})}
+                    </span>
+                ) : null}
+            </>
+        )
     return (
         <div className="relative">
             {open && signal.mark.kind !== "none" ? (
                 <span aria-hidden className="ag-tl-mark-line" />
             ) : null}
-            <RunLineRow open={open} controls={controls} onToggle={onToggle}>
+            <RunLineRow
+                open={open}
+                controls={controls}
+                onToggle={onToggle}
+                caret={!(worked && pending)}
+            >
                 {row}
             </RunLineRow>
         </div>

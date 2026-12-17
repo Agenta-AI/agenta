@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-/** A replayed MCP notice keeps its way out: the sign-in it resolves to, or the host's list. */
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+/** A replayed MCP notice keeps its way out: the sign-in it resolves to, or the list of servers to fix. */
+import {cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 /**
@@ -44,6 +44,17 @@ vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
         if (open) opened.push(reconnect ?? null)
         return open ? <div data-testid="mcp-connect-journey" /> : null
     },
+    mcpFixView: {id: "mcp.fix"},
+}))
+
+vi.mock("@agenta/ui/view-stack", () => ({
+    ViewDrawerHost: ({request}: {request: {params: {servers: {name: string}[]}}}) => (
+        <ul aria-label="servers to fix">
+            {request.params.servers.map(({name}) => (
+                <li key={name}>{name}</li>
+            ))}
+        </ul>
+    ),
 }))
 
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
@@ -114,9 +125,9 @@ const HOST = {
     },
 }
 
-const show = (records: unknown[], onFixMcpServers?: () => void) =>
+const show = (records: unknown[], fixesMcpServers = true) =>
     render(
-        <TranscriptHostContext.Provider value={{...HOST, onFixMcpServers}}>
+        <TranscriptHostContext.Provider value={{...HOST, fixesMcpServers}}>
             <McpNoticeCard
                 notices={records.flatMap((record) => readMcpServerNotice(record) ?? [])}
             />
@@ -142,14 +153,18 @@ describe("act-mcp-states: the MCP notice card", () => {
         ["a failure that is not a sign-in", [OTHER_FAILURE]],
         ["a connection this project cannot see", [UNSEEN]],
         ["several servers", [REPLAYED_NOTICE, {...OTHER_FAILURE, serverName: "docs"}]],
-    ])("%s opens the server list, and shows no dead button without one", (_, records) => {
-        const onFix = vi.fn()
-        const {unmount} = show(records, onFix)
-        fireEvent.click(reconnect()!)
-        expect(onFix).toHaveBeenCalledOnce()
-        expect(opened).toEqual([])
-        unmount()
+    ])("%s opens the list of exactly those servers", (_, records) => {
         show(records)
+        fireEvent.click(reconnect()!)
+        const listed = within(screen.getByRole("list", {name: "servers to fix"}))
+        expect(listed.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+            records.map((record) => record.serverName),
+        )
+        expect(opened).toEqual([])
+    })
+
+    it("offers no fix to a reader who cannot make one", () => {
+        show([REPLAYED_NOTICE], false)
         expect(screen.getByRole("status")).toBeTruthy()
         expect(reconnect()).toBeNull()
     })

@@ -19,6 +19,8 @@ export interface ConversationFacts {
     waiting: boolean
     /** A run works, here or elsewhere. */
     working: boolean
+    /** The server has not answered yet whether a run goes on. */
+    checking: boolean
     /** This client started it or streams it. */
     here: boolean
 }
@@ -33,6 +35,7 @@ export const conversationRun = ({
     connectionLost,
     waiting,
     working,
+    checking,
     here,
 }: ConversationFacts): ConversationRun => {
     if (heldBy) return {kind: "held", wait: {on: heldBy}}
@@ -40,7 +43,7 @@ export const conversationRun = ({
     if (stopping) return {kind: "stopping"}
     if (connectionLost) return {kind: "reconnecting", running: working || waiting}
     if (waiting) return {kind: "waiting"}
-    if (!working) return IDLE_RUN
+    if (!working) return checking ? {kind: "checking"} : IDLE_RUN
     if (stopFailure)
         return {
             kind: "stop_failed",
