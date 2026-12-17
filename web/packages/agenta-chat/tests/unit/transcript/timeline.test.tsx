@@ -61,6 +61,20 @@ describe("a step's words", () => {
             "Starting a session of an agent",
         ],
         [
+            "a secret asked for where the reader cannot add it",
+            {
+                kind: "client",
+                key: "s",
+                part: {
+                    type: "tool-request_secret",
+                    toolCallId: "s",
+                    state: "input-available",
+                    input: {env_var: "GITHUB_TOKEN"},
+                },
+            },
+            "Waiting for you to add GITHUB_TOKEN",
+        ],
+        [
             "a tool that does not word its failure",
             step("read_config", {state: "output-error", input: {}, errorText: "boom"}),
             "the agent's setup",
