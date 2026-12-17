@@ -11,6 +11,7 @@ from jwt import decode
 import oss.src.core.workflows.service as workflows_service_module
 from oss.src.core.access.principals import envelope_from_claims
 from oss.src.core.workflows.service import WorkflowsService
+from oss.src.core.workflows.types import ParentRunExpired
 from oss.src.middlewares import auth as auth_module
 from oss.src.utils.env import env
 from oss.tests.pytest.utils.principals import make_envelope
@@ -350,3 +351,26 @@ async def test_prepare_invoke_keeps_the_deadline_of_a_parent_run(prelude):
         run_deadline_at=2_000_000_000,
     )
     assert _claims(credentials)["run_deadline_at"] == 2_000_000_000
+
+
+async def test_expired_parent_refuses_detached_start_before_dispatch(prelude):
+    envelope = make_envelope(
+        project_id=prelude.project_id,
+        organization_id=prelude.organization_id,
+        origin="calling_session",
+        origin_id="parent",
+    )
+    envelope = envelope.model_copy(
+        update={
+            "context": envelope.context.model_copy(update={"parent_run_deadline_at": 1})
+        }
+    )
+    prelude.service._stream_service_started = AsyncMock()
+    with pytest.raises(ParentRunExpired):
+        await prelude.service.invoke_workflow_detached(
+            project_id=prelude.project_id,
+            user_id=envelope.authority.principal.id,
+            request=SimpleNamespace(session_id=None, meta={}),
+            envelope=envelope,
+        )
+    prelude.service._stream_service_started.assert_not_awaited()

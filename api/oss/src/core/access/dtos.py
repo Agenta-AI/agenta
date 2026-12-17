@@ -22,6 +22,7 @@ class DecisionReason(str, Enum):
     ORGANIZATION_OWNER = "organization_owner"
     NOT_MEMBER = "not_member"
     MISSING_CAPABILITY = "missing_capability"
+    PARENT_RUN_EXPIRED = "parent_run_expired"
     PRINCIPAL_INACTIVE = "principal_inactive"
     RESTRICTED_BY_AUTHORITY = "restricted_by_authority"
     # The allow reason of `check_eligibility`, which checks no capability.

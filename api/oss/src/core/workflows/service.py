@@ -248,6 +248,7 @@ from oss.src.core.workflows.types import (
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
+    ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
@@ -279,6 +280,7 @@ from oss.src.core.embeds.utils import (
 from oss.src.middlewares.auth import (
     SECRET_RESOLVE_GRANT,
     SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    RunCredentialDeadlineReached,
     sign_secret_token,
 )
 from oss.src.services.db_manager import get_project_by_id
@@ -5457,14 +5459,19 @@ class WorkflowsService:
             meta["control_command_id"] = str(control_command_id)
         request.meta = meta
 
-        credentials, service_url = await self._prepare_invoke(
-            project_id=project_id,
-            user_id=user_id,
-            request=request,
-            envelope=envelope,
-            run_deadline_at=envelope.context.parent_run_deadline_at,
-            admitted_agent_id=admitted_agent_id,
-        )
+        try:
+            credentials, service_url = await self._prepare_invoke(
+                project_id=project_id,
+                user_id=user_id,
+                request=request,
+                envelope=envelope,
+                run_deadline_at=envelope.context.parent_run_deadline_at,
+                admitted_agent_id=admitted_agent_id,
+            )
+        except RunCredentialDeadlineReached as error:
+            if envelope.context.parent_run_deadline_at is None:
+                raise
+            raise ParentRunExpired() from error
 
         if not service_url:
             raise WorkflowServiceUrlMissing()

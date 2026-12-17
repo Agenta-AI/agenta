@@ -1936,6 +1936,10 @@ def _expired_seconds_ago(secret_token: str) -> Optional[int]:
         return None
 
 
+class RunCredentialDeadlineReached(UnauthorizedException):
+    """The signer refused to issue a credential past the run deadline."""
+
+
 async def sign_secret_token(
     user_id: Optional[str] = None,
     user_email: Optional[str] = None,
@@ -2028,7 +2032,7 @@ async def sign_secret_token(
             principal_id=str(envelope.authority.principal.id),
             run_deadline_at=_run_deadline_at,
         )
-        raise UnauthorizedException(reason="expired_signature")
+        raise RunCredentialDeadlineReached(reason="expired_signature")
 
     try:
         secret_key = _configured_secret_key()
