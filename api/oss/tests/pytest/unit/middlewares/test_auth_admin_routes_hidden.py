@@ -75,6 +75,50 @@ def test_openapi_lists_no_admin_path():
                 assert "Admin" not in operation.get("tags", [])
 
 
+# Vendor webhooks and browser redirect targets. A vendor or a browser redirect calls
+# them by path with the vendor's own proof (a signature or a signed state); no client
+# calls them by name, so the API description leaves them out. The routes stay mounted.
+_UNDOCUMENTED_OPERATIONS = [
+    ("POST", "/billing/stripe/events/"),
+    ("POST", "/triggers/composio/events/"),
+    ("POST", "/channels/slack/events/"),
+    ("POST", "/channels/telegram/events/{routing_token}/"),
+    ("GET", "/channels/whatsapp/events/"),
+    ("POST", "/channels/whatsapp/events/"),
+    ("POST", "/channels/teams/events/"),
+    ("GET", "/channels/catalog/channels/slack/callback/"),
+    ("GET", "/tools/connections/callback"),
+    ("GET", "/auth/sso/callback/{organization_slug}/{provider_slug}"),
+]
+
+# Neighbours of the routes above that customers or the web app call. They stay in the
+# description.
+_DOCUMENTED_NEIGHBOURS = [
+    ("POST", "/channels/agenta/events/"),
+    ("POST", "/channels/bridge/events/"),
+    ("GET", "/channels/catalog/channels/slack/install/"),
+    ("POST", "/billing/stripe/checkouts/"),
+    ("POST", "/auth/discover"),
+]
+
+
+@pytest.mark.parametrize("method,path", _UNDOCUMENTED_OPERATIONS)
+def test_openapi_omits_vendor_webhooks_and_browser_callbacks(method, path):
+    assert method.lower() not in app.openapi()["paths"].get(path, {})
+
+
+@pytest.mark.parametrize("method,path", _UNDOCUMENTED_OPERATIONS)
+def test_undocumented_operations_stay_mounted(method, path):
+    scope = {"type": "http", "method": method, "path": path, "root_path": ""}
+
+    assert any(route.matches(scope)[0] == Match.FULL for route in app.routes)
+
+
+@pytest.mark.parametrize("method,path", _DOCUMENTED_NEIGHBOURS)
+def test_openapi_keeps_the_customer_facing_neighbours(method, path):
+    assert method.lower() in app.openapi()["paths"][path]
+
+
 @pytest.mark.parametrize("method,path", _ADMIN_SPELLINGS)
 @pytest.mark.parametrize("headers", _BAD_CREDENTIALS)
 def test_admin_path_without_valid_key_answers_like_an_unknown_route(

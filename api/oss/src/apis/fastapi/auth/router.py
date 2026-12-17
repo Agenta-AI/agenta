@@ -138,6 +138,7 @@ async def update_session_identities(request: Request, payload: SessionIdentities
 @auth_router.get(
     "/sso/callback/{organization_slug}/{provider_slug}",
     operation_id="sso_callback_redirect",
+    include_in_schema=False,
 )
 async def sso_callback_redirect(
     organization_slug: str, provider_slug: str, request: Request

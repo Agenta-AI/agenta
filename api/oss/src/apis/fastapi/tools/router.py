@@ -570,6 +570,7 @@ class ToolsRouter:
             self.callback_connection,
             methods=["GET"],
             operation_id="callback_tool_connection",
+            include_in_schema=False,
         )
         self.router.add_api_route(
             "/connections/{connection_id}",
