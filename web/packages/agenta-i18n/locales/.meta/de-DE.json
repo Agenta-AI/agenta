@@ -1369,7 +1369,8 @@
         "youDeclined": "6bf352cf9180",
         "youDenied": "3aa5dbf39377",
         "fileCount_one": "bdb7a751beb3",
-        "fileCount_other": "95964e2dcccd"
+        "fileCount_other": "95964e2dcccd",
+        "thoughts": "e7b5bd3a1b4c"
     },
     "chat.approvalCard": {
         "alwaysAutoApprove": "6a8e32487d23",

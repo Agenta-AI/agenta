@@ -29,7 +29,7 @@ One transcript, in `@agenta/chat/transcript`. A host passes data and callbacks; 
 - Thoughts leave the chat when the final answer starts. A run with no answer keeps them.
 - Every turn ends in one 24px slot: meta line, live line, error, or nothing.
 - Failed tool calls do not show, except a session tool and an app that could not connect.
-- A thought inside the timeline is a step with its own dot, like a tool call (the board draws it beside the line).
+- A thought inside the timeline is a step like a tool call: its own dot and a closed "Thoughts" row that opens its words (the board draws the words in full, beside the line).
 - Motion uses the theme durations; only the timeline has its own (520ms step, 1.6s pulse).
 - Opening a chat with history moves nothing.
 - A child session row has no action button and no status color.
