@@ -123,7 +123,7 @@ function ChatImageFollowUpsImpl({values}: {values: string[]}) {
         <div
             className={cn(
                 "relative grid gap-2 has-[figure]:my-2 has-[[data-slot=card-row]]:my-2",
-                byFile.size > 1 && "@lg:grid-cols-2",
+                byFile.size > 1 && "@[608px]:grid-cols-2",
             )}
         >
             {[...byFile].map(([file, candidate]) => (

@@ -59,7 +59,7 @@ export const FloatingRunBar = ({
             <SimpleTooltip title={label}>
                 <button
                     type="button"
-                    aria-label={label}
+                    aria-label={signal.kind === "arrow" ? label : undefined}
                     onClick={onJump}
                     className={cn(
                         "focus-ring pointer-events-auto flex h-control-sm max-w-[calc(100%-32px)] cursor-pointer items-center gap-2 rounded-md border-0 bg-popover text-label text-foreground shadow-overlay",
@@ -74,6 +74,7 @@ export const FloatingRunBar = ({
                             {t("chat.transcript.runStopped")}
                         </>
                     ) : null}
+                    {signal.kind === "arrow" ? null : <span className="sr-only">{label}</span>}
                     <ArrowDown aria-hidden size={14} className="shrink-0 text-muted-foreground" />
                 </button>
             </SimpleTooltip>
