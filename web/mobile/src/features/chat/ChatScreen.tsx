@@ -481,7 +481,7 @@ const ReplayScreen = ({
                     <FloatingRunBar
                         turns={visibleTurns}
                         run={run}
-                        sessionId={sessionId}
+                        host={transcriptHost}
                         show={autoScroll.showJump}
                         onJump={autoScroll.jumpToLatest}
                     />

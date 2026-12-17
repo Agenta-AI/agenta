@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useId, useMemo, useRef} from "react"
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
@@ -106,7 +106,10 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         [items],
     )
     // Read once the run is over: a half-written change is not a change yet.
-    const changes = useMemo(() => (open ? [] : fileChanges(parts)), [open, parts])
+    const changes = useMemo(
+        () => (open || !features.changeCards ? [] : fileChanges(parts)),
+        [open, features.changeCards, parts],
+    )
     const answers = useMemo(
         () => (open ? [] : messages.map((message) => message.part.text)),
         [open, messages],
@@ -119,6 +122,9 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const {line, slot} = signal
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
     const showTimeline = hasTimeline && expanded
+    // The steps are built on the first open; they stay after it, so closing moves.
+    const [everOpen, setEverOpen] = useState(showTimeline)
+    if (showTimeline && !everOpen) setEverOpen(true)
     const fromHeader = line !== null && line.mark.kind !== "none"
 
     return (
@@ -151,15 +157,17 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     {hasTimeline ? (
                         <div id={regionId}>
                             <HeightCollapse open={showTimeline} dock>
-                                <div className="pb-2.5 pt-3">
-                                    <Timeline
-                                        steps={steps}
-                                        live={open}
-                                        fromHeader={fromHeader}
-                                        failureDetail={failedView?.detail}
-                                        renderClientTool={renderClientTool}
-                                    />
-                                </div>
+                                {everOpen ? (
+                                    <div className="pb-2.5 pt-3">
+                                        <Timeline
+                                            steps={steps}
+                                            live={open}
+                                            fromHeader={fromHeader}
+                                            failureDetail={failedView?.detail}
+                                            renderClientTool={renderClientTool}
+                                        />
+                                    </div>
+                                ) : null}
                             </HeightCollapse>
                         </div>
                     ) : null}

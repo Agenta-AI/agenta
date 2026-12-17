@@ -7,6 +7,7 @@ import {ArrowDown, WarningCircle} from "@phosphor-icons/react"
 import type {ConversationRun, FloatingSignal, TurnViewModel} from "../model"
 
 import {useTranscriptFeatures} from "./features"
+import type {TranscriptHost} from "./host"
 import {SignalMark} from "./SignalMark"
 import {SwapWords} from "./SwapWords"
 import {useSignalText} from "./useSignalText"
@@ -26,13 +27,13 @@ const LiveWords = ({signal}: {signal: FloatingSignal & {kind: "words"}}) => {
 export const FloatingRunBar = ({
     turns,
     run,
-    sessionId,
+    host,
     show,
     onJump,
 }: {
     turns: readonly TurnViewModel[]
     run: ConversationRun
-    sessionId: string
+    host: Pick<TranscriptHost, "sessionId" | "traces">
     /** The transcript is scrolled away from its end. */
     show: boolean
     onJump: () => void
@@ -44,7 +45,8 @@ export const FloatingRunBar = ({
     const {floating: signal} = useTurnState({
         turn: last && !last.isUser ? last : null,
         run,
-        sessionId,
+        sessionId: host.sessionId,
+        readTrace: host.traces?.read,
     }).signal
     if (!floatingBar) return null
     const label = t("chat.transcript.jumpToLatest")

@@ -9,19 +9,24 @@ const EASE_OUT = "cubic-bezier(0.2, 0.8, 0.2, 1)"
 
 /**
  * Words that change in place: the old ones fade out, the new ones fade in, and the width eases, so
- * whatever stands after them glides. A change that lands mid-swap waits for the words to leave.
+ * whatever stands after them glides. A change that lands mid-swap joins it.
  */
 export const SwapWords = ({text, className}: {text: string; className?: string}) => {
     const reduced = useReducedMotion()
     const [shown, setShown] = useState(text)
     const ref = useRef<HTMLSpanElement>(null)
     const fromWidth = useRef<number | null>(null)
+    const latest = useRef(text)
+    useLayoutEffect(() => {
+        latest.current = text
+    }, [text])
 
+    const stale = text !== shown
     useLayoutEffect(() => {
         const box = ref.current
-        if (text === shown) return
+        if (!stale) return
         if (reduced || !box || typeof box.animate !== "function") {
-            setShown(text)
+            setShown(latest.current)
             return
         }
         const out = box.animate([{opacity: 1}, {opacity: 0}], {duration: FAST_MS, fill: "forwards"})
@@ -30,7 +35,7 @@ export const SwapWords = ({text, className}: {text: string; className?: string})
             () => {
                 if (!live) return
                 fromWidth.current = box.offsetWidth
-                setShown(text)
+                setShown(latest.current)
             },
             () => undefined,
         )
@@ -38,7 +43,7 @@ export const SwapWords = ({text, className}: {text: string; className?: string})
             live = false
             out.cancel()
         }
-    }, [text, shown, reduced])
+    }, [stale, shown, reduced])
 
     useLayoutEffect(() => {
         const box = ref.current

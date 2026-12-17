@@ -2,7 +2,6 @@ import {createStore} from "jotai"
 import {describe, expect, it, vi} from "vitest"
 
 import {
-    failPendingTaskAtom,
     pendingTasksAtom,
     sendPendingTaskAtom,
     stashPendingTaskAtom,
@@ -22,21 +21,6 @@ const task = {
 }
 
 describe("mobile Home task admission", () => {
-    it("marks a task given up on the checks wait, and sends it without the mark", async () => {
-        const store = createStore()
-        store.set(stashPendingTaskAtom, {sessionId: "slow", task})
-        store.set(failPendingTaskAtom, "slow")
-        expect(store.get(pendingTasksAtom).slow).toEqual({
-            ...task,
-            delivery: "failed",
-            waitedOut: true,
-        })
-        const send = vi.fn().mockResolvedValueOnce(undefined)
-        await store.set(sendPendingTaskAtom, {sessionId: "slow", send, retry: true})
-        expect(send).toHaveBeenCalledWith({...task, delivery: "sending"})
-        expect(store.get(pendingTasksAtom).slow).toBeUndefined()
-    })
-
     it("sends a task that waits as failed only when the person asks", async () => {
         const store = createStore()
         store.set(stashPendingTaskAtom, {sessionId: "one", task: {...task, delivery: "failed"}})

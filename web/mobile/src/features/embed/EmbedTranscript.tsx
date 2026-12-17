@@ -97,7 +97,7 @@ export const EmbedTranscript = ({
                     <FloatingRunBar
                         turns={turns}
                         run={run}
-                        sessionId={sessionId}
+                        host={host}
                         show={autoScroll.showJump}
                         onJump={autoScroll.jumpToLatest}
                     />
