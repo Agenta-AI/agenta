@@ -28,6 +28,7 @@ import {
     pinnedSessionIdsAtom,
     useActionableInteractions,
 } from "@agenta/sessions/state"
+import {pinnedSubtreeQueryOptions, readAt, splitPinnedSubtree} from "@agenta/sessions/tree"
 import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
@@ -44,6 +45,7 @@ import {
     agentSessionsPinSplit,
     agentSessionsQuery,
     matchesAgentSessionsNarrowing,
+    totalOutsidePins,
 } from "./agentSessionsQuery"
 import {AgentSidebarHeader} from "./AgentSidebarHeader"
 import {
@@ -134,6 +136,13 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         refetchOnWindowFocus: true,
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
+    // The sessions below the pins, while child sessions show: they sit under their pin, past every
+    // filter, as the pin does.
+    const subtreeQuery = useQuery(
+        pinnedSubtreeQueryOptions(projectId, pinnedIds, filters.childSessions),
+    )
+    const listAt = readAt(query)
+    const subtreeAt = readAt(subtreeQuery)
     // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
     // the previous page count's cached list.
     const queryClient = useQueryClient()
@@ -150,7 +159,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
               )
             : undefined)
     const {isPlaceholderData} = query
-    const {sessions, pinned, listCount} = useMemo(() => {
+    const {sessions, pinned, underPins, listCount, total} = useMemo(() => {
         const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
         const toSession = (row: SessionStream): AgentSidebarSession => {
             const vm = sessionRowVm(row, {
@@ -177,7 +186,21 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         const pinnedRows = new Map<string, SessionStream>()
         for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
-        const listed = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        const unpinned = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        // Only this agent's pins grow a tree here.
+        const {
+            subtree,
+            ids: subtreeIds,
+            rest: listed,
+        } = splitPinnedSubtree({
+            listRows: unpinned,
+            listAt,
+            subtreeRows: filters.childSessions ? (subtreeQuery.data ?? []) : [],
+            subtreeAt,
+            roots: pinnedRows.keys(),
+            pinnedIds: pinnedSet,
+            agentId,
+        })
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
         // read's copy in the list until then, so the row does not blink out. Only when the list's
         // filters would return it: the pinned read ignores them, so under Waiting it can hold a
@@ -188,6 +211,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                 ? (pinnedQuery.data?.sessions ?? []).filter(
                       (row) =>
                           !pinnedIds.includes(row.session_id) &&
+                          !subtreeIds.has(row.session_id) &&
                           !listedIds.has(row.session_id) &&
                           matchesAgentSessionsNarrowing(row, listNarrowing),
                   )
@@ -198,12 +222,21 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             sessions: held.length
                 ? [...listed, ...held].map(toSession).sort(byActivity)
                 : listed.map(toSession),
-            listCount: listed.length,
+            // The rows the server listed, before any moved under a pin: what paging compares.
+            listCount: unpinned.length,
+            total: totalOutsidePins(data?.total ?? null, unpinned, subtree, listNarrowing),
             pinned: [...pinnedRows.values()].map(toSession).sort(byActivity),
+            underPins: subtree.map(toSession),
         }
     }, [
+        agentId,
+        filters.childSessions,
+        subtreeQuery.data,
+        listAt,
+        subtreeAt,
         pending,
         data?.sessions,
+        data?.total,
         pinnedQuery.data?.sessions,
         isPlaceholderData,
         pinnedNarrowing,
@@ -219,18 +252,29 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             ? "error"
             : "ready"
     const {refetch} = query
-    const {refetch: refetchPinned} = pinnedQuery
+    const {refetch: refetchPinned, isError: pinnedReadFailed} = pinnedQuery
+    const {refetch: refetchSubtree} = subtreeQuery
     const {refetch: refetchInteractions} = interactions
     const retry = useCallback(
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
+    // A failed read below the pins must not read as "no children".
+    const subtreeFailed =
+        filters.childSessions && subtreeQuery.isError && subtreeQuery.data === undefined
     // Shown in the Pinned group, so a failed pin read does not stop the list from paging.
-    const pinnedFailed = pinnedNarrowing !== null && pinnedQuery.isError && pinned.length === 0
-    const retryPinned = useCallback(() => void refetchPinned(), [refetchPinned])
-    const total = data?.total ?? null
+    const pinnedFailed =
+        pinnedNarrowing !== null && ((pinnedReadFailed && pinned.length === 0) || subtreeFailed)
+    const retryPinned = useCallback(() => {
+        if (pinnedReadFailed) void refetchPinned()
+        if (subtreeFailed) void refetchSubtree()
+    }, [pinnedReadFailed, refetchPinned, refetchSubtree, subtreeFailed])
+    const serverTotal = data?.total ?? null
     const canLoadMore =
-        status === "ready" && pages < AGENT_SIDEBAR_MAX_PAGES && total !== null && total > listCount
+        status === "ready" &&
+        pages < AGENT_SIDEBAR_MAX_PAGES &&
+        serverTotal !== null &&
+        serverTotal > listCount
     // Placeholder rows mean the last page asked for has not landed yet.
     const loadMore = useCallback(() => {
         if (isPlaceholderData) return
@@ -241,6 +285,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     return {
         sessions,
         pinned,
+        underPins,
         pinsLoading,
         pinnedFailed,
         retryPinned,
@@ -276,16 +321,14 @@ export const createAgentSidebarScope = (
     const useSelection = (): SidebarSelection => {
         const router = useRouter()
         // A filtered or loading list cannot say a session is new.
-        const {sessions, pinned, pinsLoading, pinnedFailed, status, filtered} = useAgentSessions(
-            projectId,
-            agentId,
-        )
+        const {sessions, pinned, underPins, pinsLoading, pinnedFailed, status, filtered} =
+            useAgentSessions(projectId, agentId)
         const listed = useMemo(
             () =>
                 status === "ready" && !filtered && !pinsLoading && !pinnedFailed
-                    ? new Set([...pinned, ...sessions].map((row) => row.sessionId))
+                    ? new Set([...pinned, ...underPins, ...sessions].map((row) => row.sessionId))
                     : null,
-            [filtered, pinned, pinsLoading, pinnedFailed, sessions, status],
+            [filtered, pinned, underPins, pinsLoading, pinnedFailed, sessions, status],
         )
         const selectedKeyOverride = agentSidebarSelectedKey(router.query, agentId, listed)
         return useMemo(
@@ -304,6 +347,7 @@ export const createAgentSidebarScope = (
         const {
             sessions,
             pinned,
+            underPins,
             pinnedFailed,
             pinsLoading,
             retryPinned,
@@ -317,8 +361,23 @@ export const createAgentSidebarScope = (
         const router = useRouter()
         const openSessionId =
             typeof router.query.session_id === "string" ? router.query.session_id : null
+        // The pins lead, in a group of their own, with the sessions below them.
+        const pinnedGroupKeys = useMemo(
+            () => new Set([...pinned, ...underPins].map(sessionKey)),
+            [pinned, underPins],
+        )
+        const treeItems = useMemo(
+            () => [...pinned, ...underPins, ...sessions],
+            [pinned, underPins, sessions],
+        )
+        const groupOf = useCallback(
+            (session: AgentSidebarSession) =>
+                pinnedGroupKeys.has(session.sessionId) ? "pinned" : "",
+            [pinnedGroupKeys],
+        )
         const tree = useSessionTree({
-            items: sessions,
+            items: treeItems,
+            groupOf,
             id: sessionKey,
             parentId: parentKey,
             running: isRunning,
@@ -359,6 +418,7 @@ export const createAgentSidebarScope = (
                 sessionsActions,
                 filtered,
                 tree: treeOn ? tree : undefined,
+                pinnedGroupKeys,
             })
             const top: SidebarSection[] = [
                 {key: "agent", items: pages},
@@ -372,6 +432,7 @@ export const createAgentSidebarScope = (
                   ]
         }, [
             bottomItems,
+            pinnedGroupKeys,
             filtered,
             loadMore,
             phone,

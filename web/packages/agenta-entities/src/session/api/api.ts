@@ -616,6 +616,12 @@ export interface QuerySessionsPageParams {
     lowPriority?: boolean
 }
 
+/**
+ * The longest id list (`session_ids`, `calling_session.ids`, `exclude.session_ids`) the sessions
+ * query accepts. Above it the server answers 422 and the request returns nothing.
+ */
+export const MAX_SESSION_IDS_PER_QUERY = 500
+
 /** Temporary flat options retained for list-only callers that have not migrated. */
 export interface QuerySessionsParams {
     projectId: string
