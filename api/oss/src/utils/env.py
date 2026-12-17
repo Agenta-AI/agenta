@@ -1460,11 +1460,37 @@ class GatewayCredentialsConfig(BaseModel):
     43200 (12h) matches `MountsConfig.credentials_ttl_seconds`, and for the same reason: it
     has to sit above the runner's total run deadline, or the credential dies under a turn
     that was still allowed to be running.
+
+    The run credential deadline (`RunCredentialConfig`) ends it sooner: the credential is
+    signed from a run credential and never expires after that run's deadline.
     """
 
     ttl_seconds: int = Field(
         default_factory=lambda: (
             _parse_optional_positive_int_env("AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS")
+            or 43200
+        )
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class RunCredentialConfig(BaseModel):
+    """How long one run may keep renewing its credential: the run credential deadline.
+
+    A secret token lives 15 minutes and its holder renews it. The first token of a run
+    gets a run credential deadline, this many seconds after it is signed, and every
+    renewal and every credential made from it carries the same one. No token of the run
+    is valid after it, so a run cannot renew past it.
+
+    43200 (12h) sits above the runner's total run deadline
+    (`RunnerConfig.run_total_timeout_ms`, 11h). The API refuses to start when it does not
+    (`validate_run_credential_deadline`).
+    """
+
+    deadline_seconds: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS")
             or 43200
         )
     )
@@ -1974,6 +2000,16 @@ class RunnerConfig(BaseModel):
     # sandbox eventually, just not immediately).
     internal_url: Optional[str] = os.getenv("AGENTA_RUNNER_INTERNAL_URL") or None
     token: Optional[str] = os.getenv("AGENTA_RUNNER_TOKEN") or None
+
+    # The runner's total run deadline, read from the runner's own variable with the
+    # runner's default (`DEFAULT_TOTAL_DEADLINE_MS` in services/runner run-limits.ts; change
+    # both together). The API only compares it with the run credential deadline at startup.
+    run_total_timeout_ms: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS")
+            or 39_600_000
+        )
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -2777,6 +2813,7 @@ class EnvironSettings(BaseModel):
     posthog: PostHogConfig = PostHogConfig()
     redis: RedisConfig = RedisConfig()
     releases: ReleasesConfig = ReleasesConfig()
+    run_credential: RunCredentialConfig = RunCredentialConfig()
     runner: RunnerConfig = RunnerConfig()
     sessions: SessionsRedisConfig = SessionsRedisConfig()
     smtp: SmtpConfig = SmtpConfig()

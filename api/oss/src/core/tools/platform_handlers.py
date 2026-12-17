@@ -195,6 +195,7 @@ async def handle_test_run(
     tracing_service: Optional[TracingService],
     envelope: RunEnvelope,
     run_admission: RunAdmission,
+    run_deadline_at: Optional[int] = None,
     timeout_ms: int = TEST_RUN_DEFAULT_TIMEOUT_MS,
 ) -> PlatformHandlerResult:
     if _header_value(headers, TEST_RUN_RECURSION_HEADER) == TEST_RUN_RECURSION_VALUE:
@@ -227,6 +228,8 @@ async def handle_test_run(
         user_id=user_id,
         request=workflow_request,
         envelope=envelope,
+        # The child run ends with the run that called this tool, at the latest.
+        run_deadline_at=run_deadline_at,
     )
     if not service_url:
         return _failed_response("Workflow revision has no runnable service URL.")
@@ -1265,6 +1268,7 @@ class SessionCaller:
     run_session_id: str
     # The calling agent (the `run_agent_id` claim; None when the run names no agent).
     run_agent_id: Optional[UUID]
+    run_deadline_at: Optional[int] = None
 
 
 def _run_credential_required(message: str) -> _Refusal:
@@ -1273,7 +1277,9 @@ def _run_credential_required(message: str) -> _Refusal:
     )
 
 
-async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
+async def session_caller_of(
+    access: Optional[RequestAccess], *, run_deadline_at: Optional[int] = None
+) -> SessionCaller:
     """The one check every session op, drive op and `resolve_gate` passes before its
     handler runs. Refuses with `run_credential_required` unless the request carries a
     run credential with a `run_session_id` claim and the run authority may run that
@@ -1299,6 +1305,7 @@ async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
         envelope=access.envelope,
         run_session_id=access.run_session_id,
         run_agent_id=access.run_agent_id,
+        run_deadline_at=run_deadline_at,
     )
 
 
@@ -4672,7 +4679,8 @@ class PlatformToolHandlerRegistration:
     requires_elevation: Optional[Callable[[Any], bool]] = None
     # Drive-backed handlers take the router's MountsService as `mounts_service`.
     needs_mounts: bool = False
-    # Handlers that start a child run take its run envelope as `envelope`.
+    # Handlers that start a child run take its run envelope as `envelope`, and the run
+    # credential deadline of the calling run as `run_deadline_at`.
     needs_envelope: bool = False
     # Handlers that commit a revision take the calling run's agent owner as
     # `first_agent_owner_user_id`.
@@ -5023,6 +5031,7 @@ async def dispatch_platform_tool_handler(
     run_admission: RunAdmission,
     mounts_service: Any = None,
     envelope: Optional[RunEnvelope] = None,
+    run_deadline_at: Optional[int] = None,
     agent_owner_user_id: Optional[UUID] = None,
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
@@ -5049,6 +5058,8 @@ async def dispatch_platform_tool_handler(
                 "This tool starts a run and needs a run credential."
             )
         extra["envelope"] = envelope
+        # The child run keeps the run credential deadline of the calling run.
+        extra["run_deadline_at"] = run_deadline_at
         # A handler that starts a run admits it.
         extra["run_admission"] = run_admission
     if registration.needs_organization:
@@ -5057,7 +5068,9 @@ async def dispatch_platform_tool_handler(
         extra["agent_read_scope"] = agent_read_scope
     if registration.needs_session_caller:
         try:
-            extra["session_caller"] = await session_caller_of(access)
+            extra["session_caller"] = await session_caller_of(
+                access, run_deadline_at=run_deadline_at
+            )
         except _Refusal as e:
             return PlatformHandlerResult.failure(e.error)
     if registration.needs_sessions:

@@ -257,6 +257,7 @@ async def test_sign_secret_token_claims_the_organization(monkeypatch):
     assert "workspace_id" not in inspect.signature(auth.sign_secret_token).parameters
     organization_id, project_id = uuid4(), uuid4()
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=str(uuid4()),
         project_id=str(project_id),
         organization_id=str(organization_id),
