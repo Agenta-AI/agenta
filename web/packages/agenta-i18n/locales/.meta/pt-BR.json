@@ -1393,7 +1393,10 @@
         "fileCount_one": "bdb7a751beb3",
         "fileCount_many": "95964e2dcccd",
         "fileCount_other": "95964e2dcccd",
-        "thoughts": "e7b5bd3a1b4c"
+        "thoughts": "e7b5bd3a1b4c",
+        "resultCount_one": "be0c64afb191",
+        "resultCount_many": "b6c504e026b5",
+        "resultCount_other": "b6c504e026b5"
     },
     "chat.approvalCard": {
         "alwaysAutoApprove": "6a8e32487d23",

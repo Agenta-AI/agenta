@@ -7,7 +7,12 @@ import type {ToolUIPart, UIMessage} from "ai"
 
 import {getMessageTurnId} from "../assets/agentTurn"
 import {displayMessage, getDisplayContent} from "../assets/displayContent"
-import {getMessageRunError, getMessageRunErrorCode, getMessageTraceId} from "../assets/trace"
+import {
+    getMessageRunError,
+    getMessageRunErrorCode,
+    getMessageTraceId,
+    getMessageTraceIds,
+} from "../assets/trace"
 
 import {toolHadApproval} from "./approvals"
 import {getTurnGrouping} from "./grouping"
@@ -123,6 +128,8 @@ export interface TurnViewModel {
     hidden: boolean
     /** The turn's own trace id (assistant turns). */
     traceId?: string
+    /** Every trace of the turn, oldest first: a run that paused for the reader has several. */
+    traceIds: readonly string[]
     /** A user turn borrows the paired (next) assistant turn's trace for its timestamp. */
     turnTraceId?: string
     /** An answer: the turn id the records put on the user message before it. */
@@ -252,6 +259,7 @@ const buildOneTurn = (source: UIMessage, ctx: OneTurnContext): TurnViewModel => 
         precededByEmptyAssistant,
         hidden,
         traceId: getMessageTraceId(message),
+        traceIds: getMessageTraceIds(message),
         turnTraceId,
         openingTurnId,
     }

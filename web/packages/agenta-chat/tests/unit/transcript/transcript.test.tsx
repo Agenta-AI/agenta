@@ -79,6 +79,7 @@ const PARTS: TranscriptHost["parts"] = {
     AgentChanges: () => null,
     SessionLink: ({sessionId}) => <a href={`/s/${sessionId}`}>Email writer</a>,
 }
+const NO_TIMES = () => atom({})
 const onRewind = vi.fn()
 const onReply = vi.fn()
 const HOST: TranscriptHost = {
@@ -379,7 +380,7 @@ describe("how a turn ends", () => {
         const messages = [user(ASK), agent([text(ANSWER)], {traceId: "trace-1"})]
         const {rerender} = show({messages})
         expect(screen.queryByRole("button", {name: "View trace"})).toBeNull()
-        const traces = {open: vi.fn(), read: () => atom({isPending: false})}
+        const traces = {open: vi.fn(), read: () => atom({isPending: false}), toolTimes: NO_TIMES}
         rerender(<Chat messages={messages} traces={traces} />)
         fireEvent.click(screen.getByRole("button", {name: "View trace"}))
         expect(traces.open).toHaveBeenCalledExactlyOnceWith("trace-1")
@@ -387,7 +388,7 @@ describe("how a turn ends", () => {
 
     it("a run that died with no answer waits for its trace, then says why", () => {
         const trace = atom<{isPending: boolean; error?: string}>({isPending: true})
-        const traces = {open: vi.fn(), read: () => trace}
+        const traces = {open: vi.fn(), read: () => trace, toolTimes: NO_TIMES}
         const messages = [user(ASK), agent([read], {traceId: "trace-1"})]
         show({messages, traces})
         expect(screen.queryByText(/without a reply/)).toBeNull()
@@ -395,6 +396,27 @@ describe("how a turn ends", () => {
         act(() => store.set(trace, {isPending: false, error: "Quota exceeded"}))
         expect(screen.getByText("Quota exceeded")).toBeTruthy()
         expect(screen.queryByText(/without a reply/)).toBeNull()
+    })
+
+    it("reads the calls' times from every trace of the run, and only once it is opened", () => {
+        const toolTimes = vi.fn((id: string) =>
+            atom({[id === "trace-1" ? "read" : "list"]: id === "trace-1" ? 400 : 3100}),
+        )
+        const traces = {read: () => atom({isPending: false}), toolTimes}
+        const call = (name: string, id: string) =>
+            tool(name, "output-available", {toolCallId: id, input: {}})
+        show({
+            messages: [
+                user(ASK),
+                agent([call("Read", "read")], {traceId: "trace-1"}),
+                agent([call("Bash", "list"), text(ANSWER)], {traceId: "trace-2"}, "a2"),
+            ],
+            traces,
+        })
+        expect(toolTimes).not.toHaveBeenCalled()
+        fireEvent.click(line()!)
+        expect(screen.getByText("0.4 s")).toBeTruthy()
+        expect(screen.getByText("3.1 s")).toBeTruthy()
     })
 
     it("msg-suggested sends a reply once, under the last answer only", () => {
