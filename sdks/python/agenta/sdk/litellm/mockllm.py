@@ -8,6 +8,7 @@ from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.lazy import _load_litellm
 
 from agenta.sdk.litellm.mocks import MOCKS
+from agenta.sdk.litellm import egress
 from agenta.sdk.contexts.routing import RoutingContext
 
 AGENTA_LITELLM_MOCK = environ.get("AGENTA_LITELLM_MOCK") or None
@@ -550,7 +551,7 @@ async def acompletion(*args, **kwargs):
     max_retries = 2
     for attempt in range(max_retries):
         try:
-            return await litellm.acompletion(*args, **kwargs)
+            return await egress.acompletion(litellm, *args, **kwargs)
         except Exception as e:
             should_retry, reason = _should_retry_litellm_call(
                 attempt=attempt,

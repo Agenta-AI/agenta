@@ -2,6 +2,10 @@ from types import SimpleNamespace
 from typing import Optional, Tuple
 from uuid import UUID
 
+from agenta.sdk.agents.connections.credentials import (
+    config_extras,
+    credential_extras,
+)
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import SecretStr
@@ -20,12 +24,21 @@ from oss.src.core.providers.dtos import ProviderCredentials
 from oss.src.core.providers.exceptions import ProviderProbeError
 from oss.src.core.providers.service import ProviderProbeService
 from oss.src.core.secrets.redaction import PRIMARY_CREDENTIAL_FIELDS
-from oss.src.core.secrets.services import VaultService
+from oss.src.core.secrets.services import (
+    VaultService,
+    host_parts_changed,
+    provider_url_changed,
+)
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.logging import get_module_logger
 
 
 log = get_module_logger(__name__)
+
+PROBE_CHANGED_URL_NEEDS_KEY_MESSAGE = (
+    "Enter the credential to test this connection with a different URL or region. "
+    "The saved key is only sent to the saved URL and region."
+)
 
 
 def _typed_or_stored(typed, stored):
@@ -162,9 +175,38 @@ class ProvidersRouter:
                 ),
             )
 
+        stored_url = getattr(settings, "url", None)
+        typed_url = _typed_or_stored(typed.url, None)
+        # A new region or cloud project picks another host, the same as a new URL.
+        url_changed = (
+            typed_url is not None and provider_url_changed(stored_url, typed_url)
+        ) or host_parts_changed(stored_extras, typed.extras)
+        if url_changed:
+            # The stored key is sent only to the stored URL. A test with another URL uses
+            # only the credential the caller types (key or credential extras), and the
+            # stored configuration extras.
+            typed_extras = typed.extras or {}
+            if typed_key is None and not credential_extras(typed_extras):
+                access = get_request_access()
+                log.warning(
+                    "[providers] probe refused: a new URL needs a typed credential",
+                    secret_id=str(secret_id),
+                    project_id=str(project_id),
+                    organization_id=str(organization_id) if organization_id else None,
+                    user_id=str(access.acting_user_id) if access else None,
+                    rule="url_change_needs_key",
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=PROBE_CHANGED_URL_NEEDS_KEY_MESSAGE,
+                )
+            stored_key = None
+            typed_key = typed_key or credential_extras(typed_extras).get("api_key")
+            stored_extras = config_extras(stored_extras or {})
+
         merged = ProviderCredentials(
             key=_typed_or_stored(typed_key, stored_key),
-            url=_typed_or_stored(typed.url, getattr(settings, "url", None)),
+            url=_typed_or_stored(typed_url, stored_url),
             version=_typed_or_stored(typed.version, getattr(settings, "version", None)),
             extras=_merged_extras(typed.extras, stored_extras),
         )

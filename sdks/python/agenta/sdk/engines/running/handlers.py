@@ -24,6 +24,7 @@ from agenta.sdk.utils.rendering import render_json_like, render_messages
 from agenta.sdk.utils.templating import render_template
 
 from agenta.sdk.litellm import mockllm
+from agenta.sdk.litellm import egress
 from agenta.sdk.litellm.refusals import log_refused
 from agenta.sdk.utils.types import (  # noqa: F401
     FallbackPolicy,
@@ -1872,19 +1873,7 @@ def _error_text(error: Exception) -> str:
 
 def _is_context_window_error(error: Exception) -> bool:
     error_text = _error_text(error)
-    return any(
-        marker in error_text
-        for marker in (
-            "context length",
-            "context window",
-            "context limit",
-            "maximum context",
-            "max context",
-            "token limit",
-            "too many tokens",
-            "input is too long",
-        )
-    )
+    return any(marker in error_text for marker in egress.CONTEXT_WINDOW_MARKERS)
 
 
 def _classify_fallback_error(error: Exception) -> Optional[str]:
@@ -3447,7 +3436,7 @@ async def _call_llm_with_fallback(
             last_error = exc
             continue
         try:
-            response = await litellm.acompletion(**kwargs)
+            response = await egress.acompletion(litellm, **kwargs)
             msg = response.choices[0].message
             assistant_message = (
                 msg.model_dump(exclude_none=True)

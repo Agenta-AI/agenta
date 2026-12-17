@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from agenta.sdk.engines.running import handlers
+from agenta.sdk.litellm.egress import install_litellm_egress_guard
 from agenta.sdk.engines.running.errors import (
     UnknownConnectionV0Error,
     InvalidConfigurationParameterV0Error,
@@ -45,6 +46,9 @@ def litellm(monkeypatch):
         return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=None)
 
     fake = SimpleNamespace(acompletion=acompletion, calls=calls)
+    # The outbound rules set one module flag on the first call; set it before the tests
+    # take their snapshot of the module.
+    install_litellm_egress_guard(fake)
     monkeypatch.setattr(handlers, "_load_litellm", lambda: fake)
     return fake
 
