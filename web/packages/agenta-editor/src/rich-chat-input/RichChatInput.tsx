@@ -87,6 +87,8 @@ export interface RichChatInputProps {
     /** Called with the message serialized to markdown on send (plain Enter or the send button). */
     onSubmit: SubmitHandler
     placeholder?: string
+    /** The field's name for a screen reader, when it is not the chat message. */
+    ariaLabel?: string
     /** Disables editing entirely. For streaming chats prefer leaving editable + routing to a queue. */
     disabled?: boolean
     /** Speech is being dictated in: editing locks so typing cannot interleave with the transcript. */
@@ -160,6 +162,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         {
             onSubmit,
             placeholder: placeholderProp,
+            ariaLabel,
             disabled = false,
             dictating = false,
             autoFocus = false,
@@ -346,7 +349,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
 
                     <AutoHeight innerClassName="relative">
                         <ContentEditable
-                            aria-label={t("ui.chatInput.chatMessage")}
+                            aria-label={ariaLabel ?? t("ui.chatInput.chatMessage")}
                             aria-placeholder={placeholder}
                             className={clsx(
                                 "min-h-8.5 overflow-y-auto break-words text-foreground outline-none",

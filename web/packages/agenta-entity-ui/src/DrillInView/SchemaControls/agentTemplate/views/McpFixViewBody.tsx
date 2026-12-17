@@ -12,7 +12,7 @@ import {
 import {useT} from "@agenta/i18n"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import {projectIdAtom} from "@agenta/shared/state"
-import {Button, Spinner} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
 import {useViewTitle, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -94,16 +94,14 @@ const ServerRow = ({server, push}: {server: McpServerToFix; push: ViewNav["push"
                 </span>
             </span>
             {fix.action && !endpoints.isPending ? (
-                <Button
+                <LoadingButton
                     variant="ghost"
                     size="sm"
-                    aria-busy={check === "running"}
-                    disabled={check === "running"}
+                    loading={check === "running"}
                     onClick={fix.action.run}
                 >
-                    {check === "running" ? <Spinner aria-hidden /> : null}
                     {fix.action.label}
-                </Button>
+                </LoadingButton>
             ) : null}
         </li>
     )

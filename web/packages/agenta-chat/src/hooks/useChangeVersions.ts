@@ -24,6 +24,8 @@ export interface ChangeVersions {
     /** The display name, else the slug, of the agent the base revision belongs to. */
     agentName?: string
     workflowId?: string
+    /** The agent's name is still being read. */
+    naming: boolean
 }
 
 /**
@@ -40,12 +42,14 @@ export const useChangeVersionsMany = (
         () =>
             atom((get) =>
                 bases.map((base): ChangeVersions => {
-                    const revision = get(workflowQueryAtomFamily(base?.revisionId ?? "")).data
+                    const revisionQuery = get(workflowQueryAtomFamily(base?.revisionId ?? ""))
+                    const revision = revisionQuery.data
                     const workflowId =
                         (revision as {workflow_id?: string | null} | null | undefined)
                             ?.workflow_id ?? undefined
                     const latest = get(workflowLatestRevisionQueryAtomFamily(workflowId ?? "")).data
-                    const agent = get(workflowArtifactQueryAtomFamily(workflowId ?? "")).data
+                    const agentQuery = get(workflowArtifactQueryAtomFamily(workflowId ?? ""))
+                    const agent = agentQuery.data
                     return {
                         baseVersion: base?.version ?? numberOrUndefined(revision?.version),
                         latestVersion: workflowId ? numberOrUndefined(latest?.version) : undefined,
@@ -53,6 +57,9 @@ export const useChangeVersionsMany = (
                             (workflowId && (agent?.name?.trim() || agent?.slug?.trim())) ||
                             undefined,
                         workflowId,
+                        naming:
+                            (Boolean(base?.revisionId) && revisionQuery.isPending) ||
+                            (Boolean(workflowId) && agentQuery.isPending),
                     }
                 }),
             ),

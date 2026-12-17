@@ -120,7 +120,7 @@ function DialogContent({
     const container = containerProp ?? scope
     const scoped = !containerProp && Boolean(scope)
     useCloseWithContainer(container, contained)
-    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <DialogPortal container={container}>
             <DialogOverlay className={cn(scoped && "absolute", overlayClassName)} />
@@ -168,8 +168,9 @@ function DialogContent({
                         className,
                     )}
                     {...props}
-                    {...focus}
+                    {...focusHandlers}
                 >
+                    {probe}
                     {children}
                     {showCloseButton && (
                         <DialogPrimitive.Close data-slot="dialog-close-x" asChild>

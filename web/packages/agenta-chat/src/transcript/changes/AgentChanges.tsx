@@ -51,6 +51,7 @@ const useChangeSummary = ({toolName, input}: Pick<ChangeCall, "toolName" | "inpu
         // The call may name the agent by its id: the name comes from the base revision's agent.
         agentName: versions.agentName ?? preview.header?.path[0] ?? preview.agentName,
         workflowId: versions.workflowId,
+        naming: versions.naming,
         created: Boolean(preview.header),
         sections: sections.length
             ? formatList(sections, {type: "conjunction", style: "long"})
@@ -81,7 +82,7 @@ const OpenCall = ({call, onTryAgain}: {call: ChangeCall; onTryAgain?: () => void
 /** A saved version of an agent: its name in the answer, or a card that offers to review it. */
 const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActions}) => {
     const t = useT(chatTranscriptCatalog)
-    const {agentName, created, sections} = useChangeSummary(call)
+    const {agentName, created, sections, naming} = useChangeSummary(call)
     const {onView, onOpenAgent} = actions
     const saved = call.state.kind === "saved" ? call.state : null
     const workflowId = saved?.workflowId
@@ -111,6 +112,8 @@ const SavedCall = ({call, actions}: {call: ChangeCall; actions: AgentChangeActio
         </Button>
     ) : null
 
+    // The name decides between the chip and the card: a card drawn before it would jump away.
+    if (naming) return null
     return (
         <ResultMention
             id={call.toolCallId}

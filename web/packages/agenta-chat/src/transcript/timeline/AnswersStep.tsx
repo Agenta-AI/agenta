@@ -22,7 +22,7 @@ type AnswersState = "pending" | "unanswered" | "declined" | "not_shown" | "answe
 const VERDICTS: Record<AnswersState, StepVerdict | null> = {
     pending: null,
     unanswered: null,
-    declined: "denied",
+    declined: null,
     not_shown: "not_shown",
     answered: "answered",
 }

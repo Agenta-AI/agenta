@@ -66,7 +66,7 @@ function AlertDialogContent({
     // Opened inside a DialogScope (a side pane), it covers that region, not the window.
     const scope = useDialogScope()
     const container = containerProp ?? scope
-    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     return (
         <AlertDialogPortal container={container}>
             <AlertDialogOverlay className={container ? "absolute" : undefined} />
@@ -89,8 +89,9 @@ function AlertDialogContent({
                         className,
                     )}
                     {...props}
-                    {...focus}
+                    {...focusHandlers}
                 >
+                    {probe}
                     {children}
                     {showCloseButton ? (
                         // Dismiss = cancel.

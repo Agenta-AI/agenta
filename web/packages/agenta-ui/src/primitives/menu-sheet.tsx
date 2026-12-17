@@ -35,7 +35,7 @@ export function MenuSheet({
     onOpenAutoFocus,
     onEscapeKeyDown,
 }: MenuSheetProps) {
-    const focus = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
+    const {handlers: focusHandlers, probe} = useOpenerFocus({onOpenAutoFocus, onCloseAutoFocus})
     const sheetRef = useRef<HTMLDivElement>(null)
     const scrimRef = useRef<HTMLDivElement>(null)
     useSheetDrag(open, sheetRef, scrimRef, () => onOpenChange(false))
@@ -52,7 +52,7 @@ export function MenuSheet({
                     ref={sheetRef}
                     data-slot="menu-sheet"
                     aria-describedby={undefined}
-                    {...focus}
+                    {...focusHandlers}
                     onEscapeKeyDown={onEscapeKeyDown}
                     className={cn(
                         "ag-menu-sheet fixed inset-x-0 bottom-0 z-50 box-border flex max-h-[85dvh] flex-col font-portal",
@@ -61,6 +61,7 @@ export function MenuSheet({
                         className,
                     )}
                 >
+                    {probe}
                     <SheetPrimitive.Title className="sr-only">{title}</SheetPrimitive.Title>
                     <SheetHandle />
                     {children}

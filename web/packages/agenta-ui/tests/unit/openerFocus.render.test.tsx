@@ -31,6 +31,18 @@ const KINDS: [string, Kind][] = [
         ),
     ],
     [
+        "dialog whose field focuses itself",
+        ({open, close}) => (
+            <Dialog open={open} onOpenChange={close}>
+                <DialogContent aria-describedby={undefined}>
+                    <DialogTitle>Title</DialogTitle>
+                    <input autoFocus />
+                    <button onClick={close}>Done</button>
+                </DialogContent>
+            </Dialog>
+        ),
+    ],
+    [
         "alert dialog",
         ({open, close}) => (
             <AlertDialog open={open} onOpenChange={close}>

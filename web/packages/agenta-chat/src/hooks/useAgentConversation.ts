@@ -234,6 +234,8 @@ export interface AgentConversation {
     queued: QueuedMessage[]
     /** The server currently owns an execution, including one started in another browser. */
     inputBusy: boolean
+    /** The server has not said yet whether it runs anything for this session. */
+    runStateLoading: boolean
     /** Submit the current composer value as a priority Steer input. Pass `after` when the input
      * must follow another write (a dismissed card): the message shows at once, the request waits. */
     steer: (input: SendInput, options?: {after?: Promise<unknown>}) => Promise<void>
@@ -666,7 +668,8 @@ export const useAgentConversation = ({
             serverMsgs.forEach((m) => restoredIdsRef.current.add(m.id))
             // Adopting a non-empty server transcript settles the question the notice asks, so it
             // clears here for every path (the revalidate copy did this, the hydration one didn't).
-            setHistoryUnavailable(false)
+            // A log that holds only what was sent here still misses the older messages.
+            if (serverMsgs.length > messagesRef.current.length) setHistoryUnavailable(false)
             setHistoryReadFailed(false)
             // Written synchronously, ahead of any React commit: `messagesRef` lags a commit behind,
             // so two deliveries landing back-to-back (the disk-restored result and the background
@@ -1402,6 +1405,7 @@ export const useAgentConversation = ({
         stopped,
         queued,
         inputBusy: serverBusy,
+        runStateLoading: serverInputs.loading,
         steer: steerInput,
         hitlPending,
         removeQueued,

@@ -841,7 +841,7 @@ export const LiveConversation = ({
         connectionLost: Boolean(conversation.connectionWarning),
         waiting: parkedOnUser,
         working: resumingAfterAnswer || showingTurnActivity,
-        checking: stopStateLoading,
+        checking: stopStateLoading || conversation.runStateLoading,
         here: streamingHere || conversation.sendInFlight || resumingAfterAnswer,
     })
     // Keyed by session: a remount (a move to an agent page and back) puts the position back.
@@ -1011,7 +1011,7 @@ export const LiveConversation = ({
 
     // Loaded and empty: a chat that still loads its messages is not new yet.
     const empty = conversation.isEmpty && outgoing.length === 0
-    const newChat = empty && !conversation.isHydrating
+    const newChat = empty && !conversation.isHydrating && !conversation.historyReadFailed
     // "middle" splits the free space above the group and the footer; "top" gives it to the footer.
     const groupLayout = newChat ? newChatLayout : undefined
 
@@ -1037,27 +1037,23 @@ export const LiveConversation = ({
                             NoteBox={QuoteReplyBox}
                         />
                     )}
-                    {empty ? (
-                        // The SAME card the desktop shows a conversation with no messages: who you are
-                        // about to talk to. A blank session is not an error state.
+                    {empty && conversation.historyReadFailed ? (
+                        // The messages may exist, so nothing here may look like a new chat.
+                        <div className="m-auto flex flex-col items-center gap-2">
+                            <p className="text-muted-foreground m-0 text-center text-meta">
+                                {t("chat.mobileLive.couldNotLoadEarlier")}
+                            </p>
+                            <Button variant="outline" size="sm" onClick={conversation.retryHistory}>
+                                {t("chat.mobileLive.tryAgain")}
+                            </Button>
+                        </div>
+                    ) : null}
+                    {newChat ? (
+                        // Who you are about to talk to. A blank session is not an error state.
                         <div
                             className={`${groupLayout === "middle" ? "mx-auto mt-auto" : groupLayout === "top" ? "mx-auto" : "m-auto"} w-full max-w-[420px]`}
                         >
                             {emptyState ?? <AgentIntroCard entityId={entityId} />}
-                            {conversation.historyReadFailed ? (
-                                <div className="mt-3 flex flex-col items-center gap-2">
-                                    <p className="text-muted-foreground m-0 text-center text-meta">
-                                        {t("chat.mobileLive.couldNotLoadEarlier")}
-                                    </p>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={conversation.retryHistory}
-                                    >
-                                        {t("chat.mobileLive.tryAgain")}
-                                    </Button>
-                                </div>
-                            ) : null}
                         </div>
                     ) : null}
                     {conversation.historyUnavailable && visibleTurns.length ? <HistoryGap /> : null}

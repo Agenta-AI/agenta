@@ -23,7 +23,7 @@ export const TurnFrame = ({
     return (
         <div
             className={cn(
-                "ag-turn relative flex min-w-0 flex-col",
+                "ag-turn relative flex min-w-0 flex-col outline-none",
                 from === "user" ? "items-end gap-1 pb-1 last:pb-4" : "gap-2 pb-3 @lg:pb-4",
                 arrived && from === "user" && "ag-enter",
                 live && "ag-turn-live",

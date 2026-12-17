@@ -32,7 +32,11 @@ export const SkillMentionDetails = ({
                       }
                     : query.isPending
                       ? {state: "loading"}
-                      : {state: "error", onRetry: () => void query.refetch()}
+                      : {
+                            state: "error",
+                            retrying: query.isFetching,
+                            onRetry: () => void query.refetch(),
+                        }
             }
         />
     )
