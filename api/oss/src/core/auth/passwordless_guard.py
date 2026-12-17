@@ -101,8 +101,9 @@ async def guard_resend_code(
     )
     email = device.email if device is not None else None
     if not email:
-        # SuperTokens answers RESTART_FLOW_ERROR for an unknown device.
-        return None
+        # The answer SuperTokens gives for an unknown device, given here so the
+        # request counts on no limit.
+        return ResendCodePostRestartFlowError()
 
     user_context[_TARGET_EMAIL_KEY] = email
     await enforce_auth_code_resend_limit(

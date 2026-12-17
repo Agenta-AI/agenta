@@ -967,6 +967,88 @@ class AuthCodeRateLimitConfig(BaseModel):
     email_resends_per_day: int = (
         _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_RESENDS_PER_DAY") or 10
     )
+    # Per client IP, discover requests, in a counter of their own.
+    discover_requests_per_window: int = (
+        _parse_optional_positive_int_env(
+            "AGENTA_AUTH_CODE_DISCOVER_REQUESTS_PER_WINDOW"
+        )
+        or 20
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+def _parse_auth_total_limit_enabled() -> bool:
+    """On unless the value is a false word. Any other value keeps the limits on and
+    warns once, naming the setting but not the value."""
+    name = "AGENTA_AUTH_TOTAL_LIMIT_ENABLED"
+    value = (os.getenv(name) or "").strip().lower()
+    if value in _FALSY:
+        return False
+    if value and value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
+class AuthTotalLimitConfig(BaseModel):
+    """Deployment-wide counters on the sign-in routes and on each way a new account is
+    made: one counter per route or sign-up path, over all client IPs and e-mail
+    addresses. When Redis does not answer, the request is refused.
+
+    A value of 0 refuses every request of that route or path.
+    """
+
+    enabled: bool = _parse_auth_total_limit_enabled()
+
+    # Routes, per window: the discover route, the code requests (new codes and
+    # resends together) and the codes entered.
+    route_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS") or 60
+    )
+    discover_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW", 60
+    )
+    code_requests_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW", 30
+    )
+    code_entries_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW", 60
+    )
+
+    # New accounts, per window and sign-up path. Each social provider has its own
+    # counter with the social value. A new user with a pending invitation counts on
+    # the invitation path, whatever the sign-in method.
+    signup_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS")
+        or 3600
+    )
+    signups_email_otp_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW", 20
+    )
+    signups_email_password_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW", 20
+    )
+    signups_social_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW", 20
+    )
+    signups_sso_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW", 50
+    )
+    signups_invitation_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW", 30
+    )
+    signups_admin_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW", 1000
+    )
+    # New accounts per day on the open paths together: e-mail code, e-mail and
+    # password, and social providers. Invitations, organization SSO and the admin
+    # route have only their own limits.
+    signups_open_per_day: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY", 200
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1006,6 +1088,7 @@ class AgentaConfig(BaseModel):
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
+    auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
     logging: LoggingConfig = LoggingConfig()
     otlp: OTLPConfig = OTLPConfig()

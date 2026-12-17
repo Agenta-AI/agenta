@@ -71,7 +71,11 @@ from supertokens_python.types import RecipeUserId, AccountInfo
 
 from oss.src.utils.common import is_cloud
 from oss.src.utils.env import env
-from oss.src.utils.exceptions import UnauthorizedException
+from oss.src.utils.exceptions import (
+    ServiceUnavailableException,
+    TooManyRequestsException,
+    UnauthorizedException,
+)
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
     email_domain,
@@ -96,8 +100,16 @@ from oss.src.core.gateways.egress import _pin_to_resolved_address
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
 from oss.src.core.auth.rate_limit import (
+    ROUTE_CODE_ENTRY,
+    ROUTE_CODE_REQUEST,
+    SIGNUP_LIMIT_MESSAGE,
+    SIGNUP_UNAVAILABLE_MESSAGE,
     enforce_auth_code_consume_rate_limit,
     enforce_auth_code_rate_limit,
+    enforce_auth_route_total_limit,
+    enforce_signup_total_limit,
+    refuse_signup_unavailable,
+    signup_path,
 )
 from oss.src.core.auth.passwordless_guard import (
     guard_consume_code,
@@ -677,6 +689,34 @@ async def _create_account(
     return True
 
 
+async def _enforce_new_account_limit(
+    email: str,
+    *,
+    method: str,
+    request: Optional[Any],
+) -> None:
+    """Count a new account on its sign-up path, over all client IPs. Call it only when
+    the sign-in will make a new Agenta user. Raises TooManyRequestsException above the
+    limit, and ServiceUnavailableException when the counter cannot be read."""
+    if not env.agenta.auth_total_limit.enabled:
+        return
+    try:
+        invited = await db_manager.has_pending_invitation(email)
+    except Exception:
+        # Without the answer the path is not known, so the sign-up is refused.
+        refuse_signup_unavailable(
+            reason="invitation_check_failed",
+            source=method,
+            email=email,
+            request=request,
+        )
+    await enforce_signup_total_limit(
+        path=signup_path(method, invited=invited),
+        email=email,
+        request=request,
+    )
+
+
 async def _create_identity_if_user_exists(
     email: str,
     method: str,
@@ -1190,6 +1230,11 @@ def override_passwordless_apis(
             user_context=user_context,
             auth_flow="passwordless_create_code",
         )
+        await enforce_auth_route_total_limit(
+            route=ROUTE_CODE_REQUEST,
+            api_name="create_code_post",
+            request=api_options.request,
+        )
 
         guarded = await guard_create_code(
             email=email, api_options=api_options, user_context=user_context
@@ -1251,6 +1296,13 @@ def override_passwordless_apis(
         )
         if guarded is not None:
             return guarded
+        # Counted after the guard, so a resend for a code that does not exist does
+        # not use the shared limit.
+        await enforce_auth_route_total_limit(
+            route=ROUTE_CODE_REQUEST,
+            api_name="resend_code_post",
+            request=api_options.request,
+        )
 
         _prepare_code_email(
             refused=await _is_stored_code_refused(
@@ -1311,6 +1363,13 @@ def override_passwordless_apis(
         )
         if guarded is not None:
             return guarded
+        # Counted after the guard, so a code entered for a code that does not exist
+        # does not use the shared limit.
+        await enforce_auth_route_total_limit(
+            route=ROUTE_CODE_ENTRY,
+            api_name="consume_code_post",
+            request=api_options.request,
+        )
 
         # No pause check before the code check: a wrong code gets the same answer for
         # every address. The account step refuses a new user only after a correct code,
@@ -1541,6 +1600,20 @@ def override_thirdparty_functions(
             else None
         )
 
+        # A sign-in that makes a new Agenta user counts on its sign-up path, before
+        # SuperTokens makes a login.
+        if existing_agenta_user is None:
+            try:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
+            except TooManyRequestsException:
+                return SignInUpNotAllowed(SIGNUP_LIMIT_MESSAGE)
+            except ServiceUnavailableException:
+                return SignInUpNotAllowed(SIGNUP_UNAVAILABLE_MESSAGE)
+
         internal_user = None
         # Call original implementation
         result = await original_sign_in_up(
@@ -1731,6 +1804,25 @@ def override_passwordless_functions(
 
         auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
         assert auth_info is not None
+
+        # A code that makes a new Agenta user counts on its sign-up path. The code
+        # was right, so the answer tells nothing to someone who does not hold the
+        # mailbox. A refusal removes the login SuperTokens just made.
+        if (
+            env.agenta.auth_total_limit.enabled
+            and not user_context.get("admin_managed")
+            and await get_user_with_email(email=auth_info.email) is None
+        ):
+            try:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
+            except (TooManyRequestsException, ServiceUnavailableException):
+                if result.created_new_recipe_user:
+                    await _remove_refused_login(result.recipe_user_id, user_id_str)
+                raise
 
         # When invoked by an admin-managed path (e.g. /admin/simple/accounts/),
         # skip _create_account: the admin caller has already provisioned the
@@ -1953,6 +2045,15 @@ def override_emailpassword_functions(
                         email_domain=email_domain(auth_info.email),
                     )
                     return EmailAlreadyExistsError()
+
+            # No login and no user has this address: the sign-up makes a new
+            # account. It counts on its sign-up path before SuperTokens makes a login.
+            if not linking_existing_user:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method="email:password",
+                    request=_request_from_user_context(user_context),
+                )
 
         # Call original implementation
         result = await original_sign_up(
