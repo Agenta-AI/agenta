@@ -87,9 +87,7 @@ AGENTA_SERVICES_URL=http://192.168.1.100:80/services
 The `web-mobile` container reads `AGENTA_WEB_URL` and `AGENTA_API_URL` when it starts and writes them into the page it serves. If you change either one on a running deployment, recreate the container so the new values reach the browser. The image does not need rebuilding:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-traefik up -d --remove-orphans --force-recreate web-mobile
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up --force-recreate web-mobile
 ```
 
 ### Additional Configuration Options
@@ -118,6 +116,8 @@ POSTGRES_PASSWORD=<a password you generate>
 AGENTA_AUTH_KEY=<a random string>
 AGENTA_CRYPT_KEY=<a random string>
 AGENTA_SERVICES_INTERNAL_KEY=<a random string>
+AGENTA_RUNNER_TOKEN=<a random string>
+SUPERTOKENS_API_KEY=<a random hex string>
 ```
 
 Generate each key with:
@@ -137,21 +137,19 @@ The API builds its database URLs from `POSTGRES_USER` and `POSTGRES_PASSWORD`. I
 ### Option 1: Deploy with Traefik (Recommended)
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file=hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
-**What this command does:**
-- `-f hosting/docker-compose/oss/docker-compose.gh.yml`: Uses the production Docker Compose configuration
-- `--env-file=hosting/docker-compose/oss/.env.oss.gh`: Loads your environment variables
-- `--profile with-traefik`: Starts Traefik as the reverse proxy
-- `up -d --remove-orphans`: Starts all services in the background and removes containers that the compose file no longer defines
+Run this command from the repository root with Bash and Python 3 installed.
+The launcher checks the selected env file and the final Compose configuration before it starts containers.
+It uses Traefik by default. Direct `docker compose up` skips the check.
 
 ### Option 2: Deploy with Nginx
 
 If you prefer Nginx or need to integrate with existing Nginx configurations:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file=hosting/docker-compose/oss/.env.oss.gh --profile with-nginx up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --nginx --up
 ```
 
 ## Step 5: Verify Your Deployment
@@ -253,7 +251,7 @@ run's endpoint. Set it correctly in either case so the runner can attribute the 
 use, and recreate the runner:
 
 ```bash
-docker compose up -d --remove-orphans --force-recreate runner
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up --force-recreate runner
 ```
 
 Compose reads `AGENTA_API_URL` from the shell (or `--env-file`) when it builds the runner's

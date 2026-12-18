@@ -387,7 +387,13 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
    ================================================================ */}}
 {{- define "agenta.daytonaEnabled" -}}
 {{- $providers := default dict (default dict .Values.agentRunner).providers -}}
-{{- or (has "daytona" (default list $providers.enabled)) (eq $providers.default "daytona") -}}
+{{- $required := false -}}
+{{- range append (default list $providers.enabled) (default "local" $providers.default) -}}
+  {{- if has (lower (trim .)) (list "daytona" "inprocess") -}}
+    {{- $required = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $required -}}
 {{- end }}
 
 {{- define "agenta.agentRunner.secretEnv" -}}

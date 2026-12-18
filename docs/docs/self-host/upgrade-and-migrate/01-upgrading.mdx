@@ -22,8 +22,7 @@ This applies to Helm installs. For Docker Compose, see the next section.
 The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
 The cron jobs, the migration job and the two workers lose keys that their code does not read. The
 API, services and the web app keep the keys they had. If `agentRunner.providers.daytona.apiKeySecretRef`
-points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. Otherwise
-the render fails, or, with `secretAccess.enforce: false`, the runner starts without its Daytona key.
+points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. When you enable `daytona` or `inprocess`, the runner requires a Daytona key even with `secretAccess.enforce: false`.
 
 The upgrade fails at render time when your values give a workload a platform Secret key that is not
 on its list, through `env`, `extraEnv`, `envFrom` or `agentRunner.providers.daytona.apiKeySecretRef`.
@@ -47,7 +46,18 @@ in its Secret) or a connection string only when the key is on its workload's lis
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
 `AGENTA_AUTH_KEY` and no database password. Other settings that the API image reads, including
 other credentials such as Stripe, Slack or Telegram settings, still reach every container that
-runs the API image. The SuperTokens container keeps `API_KEYS` from your env file.
+runs the API image.
+
+Use `run.sh` with Bash and Python 3 for starts and migrations. Direct Compose commands skip the checks.
+Remove conflicting shell exports before you start.
+
+For bundled SuperTokens, copy the existing API key from `API_KEYS` to `SUPERTOKENS_API_KEY`.
+Use one key with at least 20 characters from `A-Z`, `a-z`, `0-9`, `=` and `-`.
+If the core had no key or the key fails this check, generate one with `openssl rand -hex 32`.
+Compose sets the core's `API_KEYS` from this same key. For Helm, set `supertokens.apiKey`
+or supply `SUPERTOKENS_API_KEY` in the existing Secret. Before you switch traffic,
+verify that the API can sign in a test user through the core. A client-only
+`helm template` cannot verify existing Secret values.
 
 If you set a variable that Agenta does not list, for example one that a proxy or a library reads,
 add it to that container's `environment` in an override file:
@@ -177,7 +187,7 @@ If you deploy with the compose files or the Helm chart from this repository, and
 `run.sh` removes the old `web` container on its own. If you start the stack with `docker compose` directly, add `--remove-orphans` once so the old container stops:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 Without `--remove-orphans`, the old `web` container keeps running, because the new compose file no longer lists it. The bundled Traefik still sends `/` and `/m` to `web-mobile`, so the new app opens. The old container uses memory, and with your own Traefik rules it can answer `/` and `/m` with the old app. To remove it, run the command above again, or remove the container by name. For example, on the open source compose file:
@@ -557,9 +567,7 @@ On a deployment where people you do not trust can create MCP connections, leave 
 Containers read the env file at start, so recreate them after editing it:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 For Helm, set `gatewayEgress.insecureAllowed` in your values file. The chart leaves it unset, so an upgrade that touches no values file keeps the code default and the guard stays on. The chart renders the key you set into the containers that read it. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
@@ -627,7 +635,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Restart all services with the updated images:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 :::info
@@ -655,7 +663,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Before updating services, apply any database schema changes. This runs the `alembic` migration job once, from the image you just pulled:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --migrate
 ```
 
 Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.
@@ -772,7 +780,7 @@ docker volume rm "$POSTGRES_VOLUME"
 Do not remove the backup volume until the upgrade is verified. Start the new Postgres version and restore the dump:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans postgres
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up postgres
 
 cat agenta-postgres-17-backup.sql | docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh exec -T postgres \
   psql -U username -d postgres
@@ -791,7 +799,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Start the full stack. The `alembic` job runs the migrations at start. Check its log:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh logs alembic
 ```
@@ -886,7 +894,7 @@ Check the release notes to see if a version requires database migrations. Not al
 Apply all pending migrations by running the `alembic` migration job once, from the image in your compose file:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --migrate
 ```
 
 Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.

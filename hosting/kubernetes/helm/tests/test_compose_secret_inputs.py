@@ -6,6 +6,7 @@
 
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,12 +31,13 @@ def test_preflight():
         # A launcher regression must never stop or start a local stack.
         wrapper = Path(tmp) / "docker"
         wrapper.write_text(
-            '#!/bin/sh\ncase " $* " in *" config "*) exec "$REAL_DOCKER" "$@" ;; *) exit 99 ;; esac\n'
+            '#!/bin/sh\ncase " $* " in *" config "*) exec "$REAL_DOCKER" "$@" ;; *) touch "$MARKER"; exit 99 ;; esac\n'
         )
         wrapper.chmod(0o755)
         env = {
             "PATH": tmp + os.pathsep + os.environ["PATH"],
             "REAL_DOCKER": docker,
+            "MARKER": tmp + "/started",
             "ENV_FILE": str(path),
             "AGENTA_DEV_LICENSES_FILE": "/dev/null",
             "HOME": os.environ["HOME"],
@@ -48,9 +50,12 @@ def test_preflight():
             file="oss/docker-compose.gh.yml",
             launcher=False,
             override=None,
+            malformed=False,
         ):
             path.write_text(
-                "".join(f"{key}='{value}'\n" for key, value in values.items())
+                "bad line !s3n!"
+                if malformed
+                else "".join(f"{key}='{value}'\n" for key, value in values.items())
             )
             command = [
                 sys.executable,
@@ -72,25 +77,21 @@ def test_preflight():
                 )
                 command.extend(["-f", extra])
             if launcher:
-                command = [
-                    "bash",
-                    COMPOSE / "run.sh",
-                    "--oss",
-                    "--gh",
-                    "--env-file",
-                    path,
-                ]
+                command = shlex.split(launcher)
+                command[command.index("--env-file") + 1] = str(path)
             result = subprocess.run(
                 command, cwd=ROOT, env=env | exports, capture_output=True, text=True
             )
             output = result.stdout + result.stderr
+            assert not Path(env["MARKER"]).exists()
+            assert "!s3n!" not in output and "wrong-value" not in output
             for value in [*values.values(), *exports.values()]:
                 if len(value) >= 20:
                     assert value not in output
             if expected:
-                assert result.returncode and expected in output, output
+                assert result.returncode and expected in output, expected
             else:
-                assert result.returncode == 0, output
+                assert result.returncode == 0
 
         for file in COMPOSE.glob("*/docker-compose.*yml"):
             if "API_KEYS:" in file.read_text():
@@ -102,6 +103,15 @@ def test_preflight():
             "worker-streams.AGENTA_CRYPT_KEY",
             "worker-queues.AGENTA_CRYPT_KEY",
             "alembic.AGENTA_CRYPT_KEY",
+            "alembic.POSTGRES_URI_CORE",
+            "alembic.POSTGRES_DB_PREFIX",
+            "worker-queues.STRIPE_API_KEY",
+            "worker-streams.REDIS_URI",
+            "api.SLACK_CLIENT_SECRET",
+            "services.STRIPE_API_KEY",
+            "supertokens.POSTGRESQL_USER",
+            "supertokens.POSTGRESQL_CONNECTION_URI",
+            "postgres.POSTGRES_PASSWORD",
             "cron.AGENTA_AUTH_KEY",
             "supertokens.API_KEYS",
             "services.AGENTA_SERVICES_INTERNAL_KEY",
@@ -114,8 +124,43 @@ def test_preflight():
             {},
             "POSTGRES_URI_CORE",
         )
-        for value in ("f" * 64, ""):
-            run(KEYS, {key: value}, key, launcher=True)
+        commands = {
+            line
+            for page in (ROOT / "docs/docs/self-host").rglob("*.mdx")
+            for line in page.read_text().splitlines()
+            if line.startswith(
+                "bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel"
+            )
+        }
+        assert all(
+            any(flag in cmd for cmd in commands)
+            for flag in ("--ssl", "--nginx", "--up", "--migrate")
+        )
+        for cmd in commands:
+            run(KEYS, {key: "f" * 64}, key, launcher=cmd)
+        run(KEYS, {key: ""}, key, launcher=cmd)
+        run(KEYS, {}, "Cannot resolve", malformed=True, launcher=cmd)
+        for name in (
+            "POSTGRES_DB_PREFIX",
+            "POSTGRES_HOST",
+            "POSTGRES_USER",
+            "STRIPE_API_KEY",
+            "AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64",
+            "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
+            "SLACK_SIGNING_SECRET",
+            "TELEGRAM_HOSTED_BOT_TOKEN",
+        ):
+            run(KEYS, {name: "!s3n!"}, name)
+            run(KEYS | {name: "other"}, {name: "!s3n!"}, name)
+        for name in (key, "AGENTA_AUTH_KEY", "AGENTA_SERVICES_INTERNAL_KEY"):
+            for value in ("   ", " replace-me "):
+                run(KEYS | {name: value}, {}, name)
+        for name in ("POSTGRES_URI_SUPERTOKENS", "POSTGRESQL_CONNECTION_URI"):
+            run(
+                KEYS | {name: "postgresql://$(UNRESOLVED)@db/core"},
+                {},
+                "POSTGRESQL_CONNECTION_URI",
+            )
         for name in (key, "AGENTA_AUTH_KEY", "SUPERTOKENS_API_KEY"):
             missing = {k: v for k, v in KEYS.items() if k != name}
             run(missing, {}, name)
@@ -129,6 +174,16 @@ def test_preflight():
         run(KEYS | {site: "public", secret: "private"}, {})
         daytona = KEYS | {"AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS": "local,daytona"}
         run(daytona, {}, "AGENTA_RUNNER_DAYTONA_API_KEY")
+        for provider in ("local, InProcess ", " DayTona "):
+            run(
+                KEYS
+                | {
+                    "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS": provider,
+                    "AGENTA_RUNNER_DAYTONA_API_KEY": "  ",
+                },
+                {},
+                "AGENTA_RUNNER_DAYTONA_API_KEY",
+            )
         run(daytona | {"AGENTA_RUNNER_DAYTONA_API_KEY": "dummy-daytona"}, {})
 
 

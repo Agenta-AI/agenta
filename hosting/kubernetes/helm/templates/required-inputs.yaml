@@ -1,3 +1,10 @@
+{{- define "agenta.validateConnectionUri" -}}
+{{- $scheme := ternary "redis(s)?" "postgres(ql)?(\\+asyncpg)?" (hasPrefix "REDIS_" .name) -}}
+{{- if or (contains "$(" .value) (contains "${" .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
+  {{- fail (printf "%s invalid %s" .component .name) -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* Resolve planned Secrets before Helm runs hooks. Client-only helm template
        has no resource discovery. Connected renders must resolve live references. */ -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
@@ -77,11 +84,26 @@
     {{- $settings := default dict (get $values $component) -}}
     {{- $allowed := include "agenta.secretAccess.list" (dict "ctx" $ "component" $component) | fromJsonArray -}}
     {{- $owned := list -}}
-    {{- if and $cf.siteKey (has $component (list "api" "webMobile")) -}}
-      {{- $owned = append $owned "CLOUDFLARE_TURNSTILE_SITE_KEY" -}}
+    {{- if has $component (list "api" "webMobile") -}}
+      {{- $owned = list "CLOUDFLARE_TURNSTILE_SITE_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" -}}
+    {{- end -}}
+    {{- /* A workload can supply a complete URI from a dedicated Secret. */ -}}
+    {{- $inputs := deepCopy $refs -}}
+    {{- $overrides := deepCopy (default dict $settings.env) -}}
+    {{- range $entry := $settings.extraEnv -}}
+      {{- $ref := (default dict $entry.valueFrom).secretKeyRef -}}
+      {{- if and (has (get $uris $entry.name) $keys) (or (hasKey $overrides $entry.name) (hasKey $inputs $entry.name)) -}}
+        {{- fail (printf "%s duplicate %s" $component $entry.name) -}}
+      {{- end -}}
+      {{- if and $ref (has (get $uris $entry.name) $keys) -}}
+        {{- $_ := set $inputs $entry.name $ref -}}
+        {{- $keys = append $keys $entry.name -}}
+      {{- else -}}
+        {{- $_ := set $overrides $entry.name (default "" $entry.value) -}}
+      {{- end -}}
     {{- end -}}
     {{- range $var := $keys -}}
-      {{- $ref := default (dict "name" $names.platform "key" $var) (get $refs $var) -}}
+      {{- $ref := default (dict "name" $names.platform "key" $var) (get $inputs $var) -}}
       {{- if or (not $ref.name) (not $ref.key) $ref.optional -}}
         {{- fail (printf "%s requires a nonoptional reference for %s" $component $var) -}}
       {{- end -}}
@@ -116,8 +138,14 @@
         {{- end -}}
         {{- if hasKey $sources $name -}}
           {{- $value := get (get $sources $name) $ref.key -}}
-          {{- if or (not $value) (and $previous (ne $previous $value)) -}}
+          {{- if or (not (trim $value)) (and $previous (ne $previous $value)) -}}
             {{- fail (printf "%s missing or inconsistent Secret %s key %s" $component $name $ref.key) -}}
+          {{- end -}}
+          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
+            {{- fail (printf "%s invalid %s" $component $var) -}}
+          {{- end -}}
+          {{- if hasKey $uris $var -}}
+            {{- include "agenta.validateConnectionUri" (dict "component" $component "name" $var "value" $value) -}}
           {{- end -}}
           {{- if and $bundledCore (eq $var "SUPERTOKENS_API_KEY") (not (regexMatch "^[A-Za-z0-9=-]{20,}$" $value)) -}}
             {{- fail (printf "%s invalid SUPERTOKENS_API_KEY in %s" $component $name) -}}
@@ -126,12 +154,10 @@
         {{- end -}}
       {{- end -}}
     {{- end -}}
-    {{- $overrides := keys (default dict $settings.env) -}}
-    {{- range $entry := $settings.extraEnv -}}
-      {{- $overrides = append $overrides $entry.name -}}
-    {{- end -}}
-    {{- range $name := $overrides -}}
-      {{- if has $name $owned -}}
+    {{- range $name, $value := $overrides -}}
+      {{- if and (has $name $owned) (hasKey $uris $name) -}}
+        {{- include "agenta.validateConnectionUri" (dict "component" $component "name" $name "value" (toString $value)) -}}
+      {{- else if has $name $owned -}}
         {{- fail (printf "%s cannot override required input %s" $component $name) -}}
       {{- end -}}
     {{- end -}}

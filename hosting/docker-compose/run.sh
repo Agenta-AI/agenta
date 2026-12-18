@@ -18,6 +18,7 @@ BUILD=false  # Default to no forced build
 NO_CACHE=false  # Default to using cache
 PULL_ENABLED=  # Stage-dependent default applied after parsing: gh→true, dev→false
 NUKE=false  # Default to not nuking volumes
+COMPOSE_ACTION=""
 DOWN=false  # Default to up; --down only stops containers
 WITH_TUNNEL=true  # Composio trigger-event tunnel; disable with --no-tunnel
 LOCAL_OVERRIDES=true  # Auto-include docker-compose.<stage>.*.local.yml; disable with --no-local-overrides
@@ -72,6 +73,9 @@ show_usage() {
     echo "Database:"
     echo "  --nuke                  Remove related volumes on shutdown"
     echo "  --down                  Stop containers and exit (no up); keeps volumes unless --nuke"
+    echo ""
+    echo "  --up [OPTIONS] [SERVICE...]  Run Compose up after preflight (must be last)"
+    echo "  --migrate               Run Alembic after preflight"
     echo ""
     echo "Network:"
     echo "  --ssl                   Use SSL proxy stage (requires --image gh)"
@@ -189,6 +193,11 @@ while [[ "$#" -gt 0 ]]; do
                     ;;
             esac
             shift
+            ;;
+        --up|--migrate)
+            COMPOSE_ACTION="$1"
+            shift
+            break
             ;;
         --ssl)
             SSL_ENABLED=true
@@ -463,10 +472,15 @@ if $WITH_TUNNEL; then
 fi
 
 # Validate before stopping the previous stack or starting any migration.
-if ! $DOWN; then
+if ! $DOWN || [[ -n "$COMPOSE_ACTION" ]]; then
     python3 ./hosting/docker-compose/check-secret-inputs.py "$ENV_FILE" "$WEB_MODE" $COMPOSE_CMD ||
         error_exit "Compose secret preflight failed."
 fi
+
+case "$COMPOSE_ACTION" in
+    --up) exec $COMPOSE_CMD up -d --remove-orphans "$@" ;;
+    --migrate) exec $COMPOSE_CMD run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic ;;
+esac
 
 # web-mode none/local: list every service except web-mobile, since it has no profile to skip.
 declare -a STACK_SERVICES=()

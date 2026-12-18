@@ -949,14 +949,14 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": ["local", "daytona", "inprocess"]
+                "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$"
               },
-              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a list of lowercase provider ids; rendered comma-joined. Unset means [local]. Exact ids only: the runner lowercases and trims, so a variant such as Local would enable local past the chart's single-pod check."
+              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a comma-joined list. Use exactly local for the single-pod check. Unset means [local]."
             },
             "default": {
               "type": "string",
-              "enum": ["local", "daytona", "inprocess"],
-              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a lowercase provider id; must be one of the enabled providers."
+              "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$",
+              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a provider id; must be one of the enabled providers."
             },
             "daytona": {
               "type": "object",

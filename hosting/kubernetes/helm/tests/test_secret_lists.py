@@ -25,6 +25,7 @@ Requires the `helm` binary on PATH.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -413,8 +414,110 @@ def render_must_fail(
     return []
 
 
+def check_required_inputs(docs: list[dict]) -> None:
+    """Exercise the connected render path with only Kubernetes lookup stubbed."""
+    platform = platform_secret_name(docs)
+    data = next(
+        doc["stringData"]
+        for doc in docs
+        if doc["kind"] == "Secret" and doc["metadata"]["name"] == platform
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        chart = Path(tmp) / "chart"
+        shutil.copytree(CHART_DIR, chart, ignore=shutil.ignore_patterns("tests"))
+        template = chart / "templates/required-inputs.yaml"
+        template.write_text(
+            template.read_text().replace(
+                'lookup "v1" "Secret" $.Release.Namespace $name',
+                'get ($.Files.Get "lookup.json" | fromJson) $name | default dict',
+            )
+        )
+
+        def check(settings, error=None, *, existing=None, connection=None):
+            secrets = {"connection": connection or {}}
+            if existing is not None:
+                secrets[platform] = existing
+                settings += [
+                    f"secrets.existingSecret={platform}",
+                    f"global.postgresql.auth.existingSecret={platform}",
+                ]
+            (chart / "lookup.json").write_text(
+                json.dumps(
+                    {
+                        name: {
+                            "data": {
+                                k: base64.b64encode(v.encode()).decode()
+                                for k, v in values.items()
+                            }
+                        }
+                        for name, values in secrets.items()
+                    }
+                )
+            )
+            result = subprocess.run(
+                [
+                    "helm",
+                    "template",
+                    "secret-lists-test",
+                    str(chart),
+                    "-f",
+                    str(VALUES),
+                    "--is-upgrade",
+                    "--set-string",
+                    "global.postgresql.auth.password=fixture",
+                    "--api-versions",
+                    "v1/Secret",
+                    *[arg for setting in settings for arg in ("--set-string", setting)],
+                ],
+                capture_output=True,
+                text=True,
+            )
+            if error:
+                assert result.returncode and error in result.stderr, error
+                assert "!s3n!" not in result.stderr
+            else:
+                assert result.returncode == 0, "valid upgrade failed"
+
+        check([], existing=data)
+        for key, field in (
+            ("AGENTA_AUTH_KEY", "authKey"),
+            ("AGENTA_CRYPT_KEY", "cryptKey"),
+            ("AGENTA_SERVICES_INTERNAL_KEY", "servicesInternalKey"),
+        ):
+            for value in ("   ", " replace-me "):
+                check([f"agenta.{field}={value}"], key)
+                check([], key, existing=data | {key: value})
+        cf = "CLOUDFLARE_TURNSTILE_SECRET_KEY"
+        check([], cf, existing={k: v for k, v in data.items() if k != cf})
+        disabled = ["cloudflare.turnstile.siteKey=", "cloudflare.turnstile.secretKey="]
+        check(disabled)
+        for workload in ("api", "webMobile"):
+            check(
+                disabled
+                + [
+                    f"{workload}.extraEnv[0].name={cf}",
+                    f"{workload}.extraEnv[0].value=!s3n!",
+                    f"{workload}.extraEnv[1].name=CLOUDFLARE_TURNSTILE_SITE_KEY",
+                    f"{workload}.extraEnv[1].value=site",
+                ],
+                "CLOUDFLARE_TURNSTILE",
+            )
+        uri = [
+            "api.extraEnv[0].name=POSTGRES_URI_CORE",
+            "api.extraEnv[0].valueFrom.secretKeyRef.name=connection",
+            "api.extraEnv[0].valueFrom.secretKeyRef.key=uri",
+        ]
+        check(["api.env.POSTGRES_URI_CORE=postgresql://db/core"])
+        check(["api.env.POSTGRES_URI_CORE=!s3n!"], "POSTGRES_URI_CORE")
+        check(uri, connection={"uri": "postgresql://db/core"})
+        check(uri, "key uri")
+        for value in ("!s3n!", "postgresql://$(UNRESOLVED)@db/core"):
+            check(uri, "POSTGRES_URI_CORE", connection={"uri": value})
+
+
 def collect_failures() -> list[str]:
     docs = render()
+    check_required_inputs(docs)
     failures = compare(keys_per_workload(docs))
     workloads = workload_containers(docs)
     core = {c["name"]: c for c in workloads["supertokens"]}
@@ -600,6 +703,18 @@ def collect_failures() -> list[str]:
                     f"secretAccess.keys.{name} must list {key}",
                     f"{name} without {key}, enforce={enforce}",
                 )
+        for provider in ("inprocess", " DayTona "):
+            failures += render_must_fail(
+                mode
+                + [
+                    "--set",
+                    "agentRunner.providers.enabled={local," + provider + "}",
+                    "--set-string",
+                    "daytona.apiKey=   ",
+                ],
+                "DAYTONA_API_KEY",
+                "blank Daytona key",
+            )
         daytona = mode + ["--set", "agentRunner.providers.enabled={daytona}"]
         enabled = workload_containers(render(daytona))["runner"][0]
         credential = next(

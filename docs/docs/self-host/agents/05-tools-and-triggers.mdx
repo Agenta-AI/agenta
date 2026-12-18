@@ -64,8 +64,7 @@ version a `.gh` deployment refused the save with a `400` even with the line abov
 Recreate the api container so it reads the change:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans api
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up api
 ```
 
 ### Posture 2: people you do not trust can create MCP connections
@@ -141,8 +140,7 @@ COMPOSIO_API_KEY=your-composio-api-key
 Recreate the stack so the API picks it up:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 See [Configuration](/self-host/reference/configuration#composio) for the full list of Composio variables.

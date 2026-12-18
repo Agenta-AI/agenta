@@ -19,19 +19,37 @@ def config(command, **kwargs):
 
 
 def selected_inputs(path):
-    # Read the API secret list, excluding settings already interpolated explicitly
-    # before the move from env_file. Let Compose handle quotes and interpolation.
+    # Include credentials and connection components inherited from .settings.
     source = Path(__file__).with_name("api-environment.yml").read_text()
-    block = source.split("    .api-environment:", 1)[1].split("    .worker-", 1)[0]
-    names = set(re.findall(r"^ +- ([A-Z0-9_]+)$", block, re.M))
+    settings, workloads = source.split("    .api-environment:", 1)
+    names = set(re.findall(r"^ +- ([A-Z0-9_]+)$", workloads, re.M))
+    names.update(
+        re.findall(
+            r"^ +- ([A-Z0-9_]+_(?:KEY|TOKEN|SECRET|URI|URI_CORE))$", settings, re.M
+        )
+    )
+    names.update(
+        {
+            "AGENTA_LICENSE",
+            "AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64",
+            "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
+            "ACTIVE_DIRECTORY_OAUTH_CLIENT_ID",
+            "ACTIVE_DIRECTORY_DIRECTORY_ID",
+            "POSTGRES_DB_PREFIX",
+            "POSTGRES_HOST",
+            "POSTGRES_USER",
+            "POSTGRESQL_CONNECTION_URI",
+            "SMTP_USERNAME",
+            "SLACK_CLIENT_ID",
+        }
+    )
+    # These inputs already supported explicit shell interpolation.
     names -= {
         "AGENTA_RUNNER_TOKEN",
-        "AGENTA_SERVICES_INTERNAL_KEY",
         "AGENTA_STORE_ACCESS_KEY",
         "AGENTA_STORE_SECRET_KEY",
         "AGENTA_STORE_SIGNING_KEY",
     }
-    names.update({"CLOUDFLARE_TURNSTILE_SITE_KEY", "POSTGRESQL_CONNECTION_URI"})
     probe = {"services": {"probe": {"image": "scratch", "environment": sorted(names)}}}
     data = config(
         ["docker", "compose", "--env-file", path, "-f", "-"],
@@ -39,8 +57,8 @@ def selected_inputs(path):
         env={k: v for k, v in os.environ.items() if k not in names},
     )["probe"]["environment"]
     errors = {k for k in names if k in os.environ and os.environ[k] != data.get(k)}
-    for key in ("AGENTA_AUTH_KEY", "AGENTA_CRYPT_KEY"):
-        if not data.get(key):
+    for key in ("AGENTA_AUTH_KEY", "AGENTA_CRYPT_KEY", "AGENTA_SERVICES_INTERNAL_KEY"):
+        if (data.get(key) or "").strip() in ("", "replace-me"):
             errors.add(key)
     if not re.fullmatch(r"[A-Za-z0-9=-]{20,}", data.get("SUPERTOKENS_API_KEY") or ""):
         errors.add("SUPERTOKENS_API_KEY")
@@ -54,11 +72,11 @@ def selected_inputs(path):
         sys.exit(
             "Missing or conflicting selected-file inputs: " + ", ".join(sorted(errors))
         )
-    return data
+    return names, data
 
 
 def check(path, web_mode, command):
-    selected = selected_inputs(path)
+    protected, selected = selected_inputs(path)
     services = config(command)
     errors = set()
 
@@ -68,51 +86,40 @@ def check(path, web_mode, command):
             errors.add(f"{service}.{name}")
 
     backend = ("api", "worker-streams", "worker-queues")
+    # Render the shipped file alone to preserve edition-specific defaults.
+    # Compare absent inputs too, including credentials added by an override.
+    base = config(
+        [*command[: command.index("-f") + 2], "--env-file", path, "--profile", "*"],
+        env={k: v for k, v in os.environ.items() if k not in protected},
+    )
+    for service in base.keys() & services.keys():
+        expected = base.get(service, {}).get("environment", {})
+        actual = services.get(service, {}).get("environment", {})
+        for name in protected | {k for k in expected if k.startswith("POSTGRESQL_")}:
+            value = actual.get(name) or ""
+            if value != (expected.get(name) or "") or (
+                "_URI" in name and ("$(" in value or "${" in value)
+            ):
+                errors.add(f"{service}.{name}")
     for service in (*backend, "cron"):
         require(service, "AGENTA_AUTH_KEY", selected["AGENTA_AUTH_KEY"])
     for service in (*backend, "alembic"):
         require(service, "AGENTA_CRYPT_KEY", selected["AGENTA_CRYPT_KEY"])
-        for name in (
-            "POSTGRES_URI",
-            "POSTGRES_URI_CORE",
-            "POSTGRES_URI_TRACING",
-            "POSTGRES_PASSWORD",
-            "REDIS_URI",
-            "REDIS_URI_VOLATILE",
-            "REDIS_VOLATILE_PASSWORD",
-            "REDIS_URI_DURABLE",
-            "REDIS_DURABLE_PASSWORD",
-        ):
-            if service == "alembic" and "DURABLE" in name:
-                continue
-            if selected.get(name):
-                require(service, name, selected[name])
-                if "URI" in name and ("$(" in selected[name] or "${" in selected[name]):
-                    errors.add(f"{service}.{name}")
-    core_uri = selected.get("POSTGRES_URI_SUPERTOKENS") or selected.get(
-        "POSTGRESQL_CONNECTION_URI"
-    )
-    if core_uri:
-        require("supertokens", "POSTGRESQL_CONNECTION_URI", core_uri)
-    elif selected.get("POSTGRES_PASSWORD"):
-        require("supertokens", "POSTGRESQL_PASSWORD", selected["POSTGRES_PASSWORD"])
-    if selected.get("POSTGRES_PASSWORD") and "postgres" in services:
-        require("postgres", "POSTGRES_PASSWORD", selected["POSTGRES_PASSWORD"])
     require("api", "SUPERTOKENS_API_KEY", selected["SUPERTOKENS_API_KEY"])
     require("supertokens", "API_KEYS", selected["SUPERTOKENS_API_KEY"])
-    api = services.get("api", {}).get("environment", {})
-    require(
-        "services",
-        "AGENTA_SERVICES_INTERNAL_KEY",
-        api.get("AGENTA_SERVICES_INTERNAL_KEY"),
-    )
+    for service in ("api", "services"):
+        require(
+            service,
+            "AGENTA_SERVICES_INTERNAL_KEY",
+            selected["AGENTA_SERVICES_INTERNAL_KEY"],
+        )
     runner = services.get("runner", {}).get("environment", {})
     for service in (*backend, "services"):
         require(service, "AGENTA_RUNNER_TOKEN", runner.get("AGENTA_RUNNER_TOKEN"))
     providers = (runner.get("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS") or "").split(",")
     providers.append(runner.get("AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER") or "")
-    if "daytona" in (p.strip() for p in providers):
-        if not runner.get("AGENTA_RUNNER_DAYTONA_API_KEY"):
+    if any(p.strip().lower() in {"daytona", "inprocess"} for p in providers):
+        if not (runner.get("AGENTA_RUNNER_DAYTONA_API_KEY") or "").strip():
             errors.add("runner.AGENTA_RUNNER_DAYTONA_API_KEY")
     for name in ("CLOUDFLARE_TURNSTILE_SECRET_KEY", "CLOUDFLARE_TURNSTILE_SITE_KEY"):
         for service in ("api", "web-mobile") if web_mode == "docker" else ("api",):
