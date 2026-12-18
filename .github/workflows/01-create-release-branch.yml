@@ -87,6 +87,11 @@ jobs:
         env:
           RUN_REF: ${{ github.ref }}
           EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
           SENDER: ${{ github.event.sender.login }}
           SOURCE: ${{ inputs.source || github.event.client_payload.source || 'main' }}
           BUMP_TYPE: ${{ inputs.release-type || github.event.client_payload['release-type'] || 'patch' }}
@@ -96,6 +101,20 @@ jobs:
           if [ "$RUN_REF" != "refs/heads/main" ]; then
             echo "Start this workflow from main. Give the source branch as the input 'source'."
             exit 1
+          fi
+          # A manual start, and a re-run by another account, are accepted only from the
+          # account of the release owner. A re-run keeps the actor of the first run, so
+          # the triggering actor is checked too.
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME run=$RUN_ID"
+            exit 1
+          }
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          if [ "$TRIGGERING_ACTOR" != "$ACTOR" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
           fi
           if [ "$EVENT_NAME" = "repository_dispatch" ] && [ "$SENDER" != "agenta-agents[bot]" ]; then
             echo "The repository_dispatch event is accepted only from agenta-agents[bot]."
@@ -360,11 +379,16 @@ jobs:
           set -euo pipefail
           head="release/v$NEW_VERSION"
           base="main"
-          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"'
-          # Stops the job when a PR is not at the pushed commit on the expected base.
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name) \(.user.login) \(.user.type)"'
+          # Stops the job when a PR is not the App's PR at the pushed commit on the
+          # expected base. A PR that another account opened is left as it is.
           check_pr() {
-            local number pr_sha pr_base pr_repo
-            read -r number pr_sha pr_base pr_repo <<< "$1"
+            local number pr_sha pr_base pr_repo pr_user pr_type
+            read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
+            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+              exit 1
+            fi
             if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
               gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
               echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."

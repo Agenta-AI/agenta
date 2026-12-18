@@ -58,6 +58,31 @@ jobs:
       sha: ${{ steps.source.outputs.sha }}
 
     steps:
+      - name: Check the run
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          # A manual start, and a re-run by another account, are accepted only from the
+          # account of the release owner. A re-run keeps the actor of the first run, so
+          # the triggering actor is checked too.
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME run=$RUN_ID"
+            exit 1
+          }
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          if [ "$TRIGGERING_ACTOR" != "$ACTOR" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -297,11 +322,16 @@ jobs:
           set -euo pipefail
           head="automated/update-api-docs"
           base="main"
-          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"'
-          # Stops the job when a PR is not at the pushed commit on the expected base.
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name) \(.user.login) \(.user.type)"'
+          # Stops the job when a PR is not the App's PR at the pushed commit on the
+          # expected base. A PR that another account opened is left as it is.
           check_pr() {
-            local number pr_sha pr_base pr_repo
-            read -r number pr_sha pr_base pr_repo <<< "$1"
+            local number pr_sha pr_base pr_repo pr_user pr_type
+            read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
+            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+              exit 1
+            fi
             if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
               gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
               echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."

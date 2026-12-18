@@ -12,6 +12,7 @@ Run: python3 -m unittest discover -s .github/scripts/automation-prs -p 'test_*.p
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -26,6 +27,9 @@ W33 = "33-update-api-docs.yml"
 W51 = "51-translate-locales.yml"
 SHA = "0123456789abcdef0123456789abcdef01234567"
 APP_ENVIRONMENT = "agenta-agents-ci"
+# The only account that may start 01, 33 and 51 by hand.
+OWNER_ACTOR = {"ACTOR": "mmabrouk", "ACTOR_ID": "4510758"}
+RUN = {"REPOSITORY": "Agenta-AI/agenta", "RUN_ID": "1"}
 REPOSITORY = "Agenta-AI/agenta"
 OWNER = "Agenta-AI"
 OTHER = "f" * 40
@@ -56,6 +60,8 @@ def run_step(workflow, job, name, env, cwd=None, path=None):
             "GITHUB_STEP_SUMMARY": os.path.join(tmp, "summary"),
             "RUNNER_TEMP": tmp,
             **{k: str(v) for k, v in job_env.items() if "${{" not in str(v)},
+            # A first run: the triggering actor is the actor, unless a test sets it.
+            **({"TRIGGERING_ACTOR": env["ACTOR"]} if "ACTOR" in env else {}),
             **env,
         }
         p = subprocess.run(
@@ -99,9 +105,45 @@ class InputChecks(unittest.TestCase):
             SOURCE="main",
             BUMP_TYPE="patch",
             EXACT_VERSION="",
+            **OWNER_ACTOR,
+            **RUN,
         )
         cases = [
             ({}, True),
+            ({"ACTOR": "someone", "ACTOR_ID": "123"}, False),
+            ({"ACTOR": "mmabrouk", "ACTOR_ID": "123"}, False),
+            # Re-runs by another account.
+            ({"TRIGGERING_ACTOR": "someone"}, False),
+            (
+                {
+                    "EVENT_NAME": "repository_dispatch",
+                    "SENDER": "agenta-agents[bot]",
+                    "ACTOR": "agenta-agents[bot]",
+                    "ACTOR_ID": "99",
+                    "TRIGGERING_ACTOR": "someone",
+                },
+                False,
+            ),
+            (
+                {
+                    "EVENT_NAME": "repository_dispatch",
+                    "SENDER": "agenta-agents[bot]",
+                    "ACTOR": "agenta-agents[bot]",
+                    "ACTOR_ID": "99",
+                    "TRIGGERING_ACTOR": "mmabrouk",
+                },
+                True,
+            ),
+            ({"ACTOR": "someone", "ACTOR_ID": "4510758"}, False),
+            (
+                {
+                    "EVENT_NAME": "repository_dispatch",
+                    "SENDER": "agenta-agents[bot]",
+                    "ACTOR": "agenta-agents[bot]",
+                    "ACTOR_ID": "99",
+                },
+                True,
+            ),
             ({"SOURCE": "release/v0.133.3"}, True),
             (
                 {"EVENT_NAME": "repository_dispatch", "SENDER": "agenta-agents[bot]"},
@@ -136,6 +178,57 @@ class InputChecks(unittest.TestCase):
             with self.subTest(env=env):
                 self.check(W01, "open-pr", name, env, should_pass)
 
+    def test_manual_start_only_by_owner(self):
+        cases = [
+            ({"EVENT_NAME": "workflow_dispatch", **OWNER_ACTOR}, True),
+            (
+                {
+                    "EVENT_NAME": "workflow_dispatch",
+                    "ACTOR": "someone",
+                    "ACTOR_ID": "123",
+                },
+                False,
+            ),
+            (
+                {
+                    "EVENT_NAME": "workflow_dispatch",
+                    "ACTOR": "mmabrouk",
+                    "ACTOR_ID": "5",
+                },
+                False,
+            ),
+            ({"EVENT_NAME": "schedule", "ACTOR": "someone", "ACTOR_ID": "123"}, True),
+            ({"EVENT_NAME": "push", "ACTOR": "someone", "ACTOR_ID": "123"}, True),
+            (
+                {
+                    "EVENT_NAME": "workflow_dispatch",
+                    **OWNER_ACTOR,
+                    "TRIGGERING_ACTOR": "someone",
+                },
+                False,
+            ),
+            (
+                {
+                    "EVENT_NAME": "schedule",
+                    "ACTOR": "someone",
+                    "ACTOR_ID": "123",
+                    "TRIGGERING_ACTOR": "other",
+                },
+                False,
+            ),
+        ]
+        for env, should_pass in cases:
+            with self.subTest(env=env):
+                code, out = run_step(W33, "generate", "Check the run", {**env, **RUN})
+                self.assertEqual(code == 0, should_pass, out)
+                if not should_pass:
+                    self.assertIn("Refused: repository=Agenta-AI/agenta actor=", out)
+                    self.assertIn(f"event={env['EVENT_NAME']} run=1", out)
+                    self.assertIn(
+                        f"triggering_actor={env.get('TRIGGERING_ACTOR', env['ACTOR'])}",
+                        out,
+                    )
+
     def test_33_push_docs(self):
         name = "Check the main commit of the first job"
         self.check(W33, "push-docs", name, {"SOURCE_SHA": SHA}, True)
@@ -153,7 +246,16 @@ class InputChecks(unittest.TestCase):
 
     def test_51_translate(self):
         name = "Check the run and the target branch"
+        base = {"EVENT_NAME": "push", "ACTOR": "someone", "ACTOR_ID": "123", **RUN}
+        dispatch = {"EVENT_NAME": "workflow_dispatch", **RUN}
+        main = {"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "main"}
         for env, should_pass in [
+            ({**dispatch, **OWNER_ACTOR, **main}, True),
+            ({**dispatch, "ACTOR": "someone", "ACTOR_ID": "123", **main}, False),
+            ({**dispatch, "ACTOR": "mmabrouk", "ACTOR_ID": "123", **main}, False),
+            ({**dispatch, **OWNER_ACTOR, "TRIGGERING_ACTOR": "someone", **main}, False),
+            ({**base, "TRIGGERING_ACTOR": "other", **main}, False),
+            ({**base, **main}, True),
             ({"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "main"}, True),
             ({"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "release/v0.133.3"}, True),
             (
@@ -167,7 +269,7 @@ class InputChecks(unittest.TestCase):
             ),
         ]:
             with self.subTest(env=env):
-                self.check(W51, "translate", name, env, should_pass)
+                self.check(W51, "translate", name, {**base, **env}, should_pass)
 
     def test_51_open_pr(self):
         name = "Check the outputs of the first job"
@@ -258,6 +360,15 @@ class Structure(unittest.TestCase):
                 self.assertEqual(set(doc_jobs), set(jobs))
                 for job, permissions in jobs.items():
                     self.assertEqual(doc_jobs[job].get("permissions"), permissions, job)
+
+    def test_33_runs_only_on_main(self):
+        condition = load(W33)["jobs"]["generate"]["if"]
+        self.assertTrue(
+            condition.startswith("github.ref == 'refs/heads/main' &&"), condition
+        )
+        self.assertEqual(
+            load(W33)["jobs"]["generate"]["steps"][0]["name"], "Check the run"
+        )
 
     def test_workflow_24(self):
         name = "24-check-automation-pr-workflows.yml"
@@ -708,11 +819,15 @@ else:
 """
 
 
-def pr(number, sha=SHA, base="main", repo=REPOSITORY):
+APP_LOGIN = "agenta-agents[bot]"
+
+
+def pr(number, sha=SHA, base="main", repo=REPOSITORY, user=APP_LOGIN, user_type="Bot"):
     return {
         "number": number,
         "head": {"sha": sha, "repo": {"full_name": repo}},
         "base": {"ref": base},
+        "user": {"login": user, "type": user_type},
     }
 
 
@@ -802,6 +917,18 @@ class GhSteps(unittest.TestCase):
             ),
             ("open, old head", {list_url: [pr(5, OTHER, base)]}, "false", False),
             (
+                "open by another account",
+                {list_url: [pr(5, base=base, user="someone")]},
+                "true",
+                False,
+            ),
+            (
+                "open by a user account with the App name",
+                {list_url: [pr(5, base=base, user_type="User")]},
+                "true",
+                False,
+            ),
+            (
                 "reopen",
                 {list_url: [pr(5, base=base)], f"{patch} state=open": pr(5, base=base)},
                 "true",
@@ -838,7 +965,11 @@ class GhSteps(unittest.TestCase):
                 if label == "reopen":
                     states = [w[2] for w in writes if w[2]]
                     self.assertEqual(states, ["closed", "open"], writes)
-                if label == "open, no reopen":
+                if label in (
+                    "open, no reopen",
+                    "open by another account",
+                    "open by a user account with the App name",
+                ):
                     self.assertFalse([w for w in writes if w[2]], writes)
 
     def test_33(self):
@@ -880,6 +1011,17 @@ class GhSteps(unittest.TestCase):
                 {list_url: [pr(5, repo="someone/agenta")]},
                 False,
             ),
+            ("already open on another base", {list_url: [pr(5, base="other")]}, False),
+            (
+                "already open by another account",
+                {list_url: [pr(5, user="someone")]},
+                False,
+            ),
+            (
+                "already open by a user account with the App name",
+                {list_url: [pr(5, user_type="User")]},
+                False,
+            ),
         ]
         for label, fixtures, should_pass in cases:
             with self.subTest(case=label):
@@ -888,12 +1030,221 @@ class GhSteps(unittest.TestCase):
                 )
                 self.assertEqual(code == 0, should_pass, out)
                 writes = self.writes(calls)
-                if label == "branch moved":
+                not_closed = (
+                    "branch moved",
+                    "already open by another account",
+                    "already open by a user account with the App name",
+                )
+                if label in ("already open", *not_closed):
                     self.assertEqual(writes, [])
-                if label == "already open":
-                    self.assertEqual(writes, [])
-                if not should_pass and label != "branch moved":
+                if not should_pass and label not in not_closed:
                     self.assertEqual(writes[-1][2], "closed", writes)
+
+
+def stub_bin(root, git_script):
+    """A folder with a git stand-in for PATH. Returns the folder."""
+    folder = Path(root, "bin")
+    folder.mkdir()
+    (folder / "git").write_text(git_script)
+    (folder / "git").chmod(0o755)
+    return str(folder)
+
+
+class ReleaseBranchPush(unittest.TestCase):
+    """01 never overwrites a release branch."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.log = Path(self.tmp.name, "log")
+        self.bin = stub_bin(
+            self.tmp.name,
+            '#!/bin/sh\necho "$@" >> "$GIT_LOG"\nexit "${GIT_EXIT:-0}"\n',
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_refuse_existing_branch(self):
+        name = "Refuse an existing release branch"
+        # ls-remote --exit-code: 0 means the branch exists, 2 means it does not.
+        for exit_code, should_pass in (("0", False), ("2", True), ("128", False)):
+            with self.subTest(ls_remote_exit=exit_code):
+                code, out = run_step(
+                    W01,
+                    "bump-version",
+                    name,
+                    {
+                        "NEW_VERSION": "0.134.0",
+                        "REPOSITORY": REPOSITORY,
+                        "GIT_LOG": str(self.log),
+                        "GIT_EXIT": exit_code,
+                    },
+                    path=self.bin,
+                )
+                self.assertEqual(code == 0, should_pass, out)
+
+    def test_push_does_not_force(self):
+        code, out = run_step(
+            W01,
+            "bump-version",
+            "Push the release branch",
+            {
+                "NEW_VERSION": "0.134.0",
+                "REPOSITORY": REPOSITORY,
+                "GH_TOKEN": "x",
+                "GIT_LOG": str(self.log),
+            },
+            path=self.bin,
+        )
+        self.assertEqual(code, 0, out)
+        args = self.log.read_text().split()
+        self.assertIn("push", args)
+        self.assertFalse(
+            [a for a in args if a.startswith(("--force", "-f", "+"))], args
+        )
+        self.assertEqual(args[-1], "HEAD:refs/heads/release/v0.134.0")
+
+
+class BranchLease(unittest.TestCase):
+    """33 and 51 do not overwrite or delete their branch when it moved during the run.
+
+    A git stand-in reports an older head for ls-remote, as if another push happened after
+    the step read the head. Every other git call goes to the real git, and the GitHub URL
+    points to a local bare repository.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.real_git = shutil.which("git")
+        self.remote = root / "remote.git"
+        seed = root / "seed"
+        (seed / "docs/docs/reference").mkdir(parents=True)
+        (seed / "docs/docs/reference/openapi.json").write_text("{}\n")
+        (seed / "web/packages/agenta-i18n/locales/de-DE").mkdir(parents=True)
+        (seed / "web/packages/agenta-i18n/locales/de-DE/common.json").write_text("{}\n")
+        git(seed, "init", "-q", "-b", "main")
+        git(seed, "add", "-A")
+        git(seed, "commit", "-q", "-m", "main")
+        subprocess.run(
+            ["git", "clone", "-q", "--bare", str(seed), str(self.remote)],
+            check=True,
+            capture_output=True,
+        )
+        git(self.remote, "config", "uploadpack.allowAnySHA1InWant", "true")
+        self.seed = seed
+        self.bin = stub_bin(
+            root,
+            "#!/bin/sh\n"
+            'for a in "$@"; do\n'
+            '  if [ "$a" = ls-remote ]; then\n'
+            '    printf "%s\\trefs/heads/%s\\n" "$FAKE_REMOTE_SHA" "$FAKE_HEAD"; exit 0\n'
+            "  fi\n"
+            "done\n"
+            f'exec {self.real_git} "$@"\n',
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def branch_with_two_commits(self, head):
+        """Creates head with commits A then B on the remote. Returns (A, B)."""
+        shas = []
+        git(self.seed, "switch", "-q", "-c", head)
+        for text in ("a", "b"):
+            Path(self.seed, "docs/docs/reference/openapi.json").write_text(text + "\n")
+            Path(
+                self.seed, "web/packages/agenta-i18n/locales/de-DE/common.json"
+            ).write_text('{"k": "' + text + '"}\n')
+            git(self.seed, "commit", "-q", "-am", text)
+            shas.append(
+                subprocess.run(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=self.seed,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout.strip()
+            )
+        git(self.seed, "push", "-q", str(self.remote), f"{head}:refs/heads/{head}")
+        git(self.seed, "switch", "-q", "main")
+        return shas
+
+    def remote_head(self, head):
+        return subprocess.run(
+            ["git", "rev-parse", f"refs/heads/{head}"],
+            cwd=self.remote,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    def run_push(self, workflow, job, name, head, stale, change, env):
+        work = Path(self.tmp.name, "work")
+        subprocess.run(
+            ["git", "clone", "-q", "-b", "main", str(self.remote), str(work)],
+            check=True,
+            capture_output=True,
+        )
+        if change:
+            change(work)
+        return run_step(
+            workflow,
+            job,
+            name,
+            {
+                "GH_TOKEN": "x",
+                "REPOSITORY": REPOSITORY,
+                "FAKE_REMOTE_SHA": stale,
+                "FAKE_HEAD": head,
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": f"url.file://{self.remote}.insteadOf",
+                "GIT_CONFIG_VALUE_0": f"https://github.com/{REPOSITORY}.git",
+                **env,
+            },
+            cwd=str(work),
+            path=self.bin,
+        )
+
+    def cases(self, workflow, job, name, head, change, env):
+        old, new = self.branch_with_two_commits(head)
+        with self.subTest(workflow=workflow, path="update"):
+            code, out = self.run_push(workflow, job, name, head, old, change, env)
+            self.assertNotEqual(code, 0, out)
+            self.assertEqual(self.remote_head(head), new)
+        shutil.rmtree(Path(self.tmp.name, "work"))
+        with self.subTest(workflow=workflow, path="delete"):
+            code, out = self.run_push(workflow, job, name, head, old, None, env)
+            self.assertNotEqual(code, 0, out)
+            self.assertEqual(self.remote_head(head), new)
+
+    def test_33(self):
+        def change(work):
+            Path(work, "docs/docs/reference/openapi.json").write_text("c\n")
+
+        self.cases(
+            W33,
+            "push-docs",
+            "Push the docs branch",
+            "automated/update-api-docs",
+            change,
+            {},
+        )
+
+    def test_51(self):
+        def change(work):
+            Path(work, "web/packages/agenta-i18n/locales/de-DE/common.json").write_text(
+                '{"k": "c"}\n'
+            )
+
+        self.cases(
+            W51,
+            "translate",
+            "Push the translation branch",
+            "i18n/translate-main",
+            change,
+            {"TARGET_BRANCH": "main"},
+        )
 
 
 class MainDidNotMove(unittest.TestCase):
