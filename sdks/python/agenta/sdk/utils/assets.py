@@ -1,6 +1,5 @@
-from typing import Dict, Optional, Tuple
-
-from litellm import cost_calculator
+from functools import cache
+from typing import Any, Dict, Optional, Tuple
 
 
 # A model is listed here once its provider still serves it. Ids whose provider has already
@@ -288,6 +287,10 @@ def _get_model_costs(model: str) -> Optional[Tuple[float, float]]:
     Returns:
         Tuple of (input_cost, output_cost) per 1M tokens, or None if not found.
     """
+    # Imported here, not at module level: importing litellm downloads its model price table,
+    # and importing the SDK must not do that.
+    from litellm import cost_calculator
+
     try:
         costs = cost_calculator.cost_per_token(
             model=model,
@@ -325,7 +328,23 @@ def _build_model_metadata() -> Dict[str, Dict[str, Dict[str, float]]]:
     return metadata
 
 
-model_metadata = _build_model_metadata()
+@cache
+def get_model_metadata() -> dict[str, dict[str, dict[str, float]]]:
+    """
+    Return the per-model cost metadata, built on first call and cached.
+
+    Building it imports litellm, which downloads litellm's model price table. Doing that lazily
+    keeps ``import agenta`` free of network access.
+    """
+    return _build_model_metadata()
+
+
+def __getattr__(name: str) -> Any:
+    # Keeps ``assets.model_metadata`` working for existing readers without building it at import.
+    if name == "model_metadata":
+        return get_model_metadata()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 model_to_provider_mapping = {
     model: provider
