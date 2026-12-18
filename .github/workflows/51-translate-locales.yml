@@ -28,7 +28,8 @@ name: "51 - translate locales"
 # run that is not waiting for approval, the second job closes and reopens the PR.
 # The close starts the preview cleanup workflow and the reopen starts the preview
 # workflows again. When the catalogs no longer differ from the target branch, the first
-# job deletes the branch, which closes the PR.
+# job deletes the branch, which closes the PR. Before a push or deletion, it checks
+# that every open PR from the branch belongs to the App and targets the chosen base.
 
 on:
   push:
@@ -52,6 +53,9 @@ permissions:
 # No job of this workflow reads or writes a GitHub Actions cache.
 cache-mode: none
 
+env:
+  APP_LOGIN: agenta-agents[bot]
+
 concurrency:
   group: translate-locales-${{ inputs.target-branch || 'main' }}
   cancel-in-progress: false
@@ -63,6 +67,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: read
       # Reads whether a pull_request run exists for the branch head.
       actions: read
     outputs:
@@ -219,6 +224,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
           TARGET_BRANCH: ${{ steps.target.outputs.branch }}
         run: |
           set -euo pipefail
@@ -228,9 +234,17 @@ jobs:
           url="https://github.com/$REPOSITORY.git"
           remote_sha=$(g ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
           push() {
-            local auth
+            local auth blocked base="$TARGET_BRANCH"
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
+            # A push updates every open PR from this branch. A deletion closes them.
+            blocked=$(gh api --paginate "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" |
+              jq -sr --arg login "$APP_LOGIN" --arg base "$base" '
+                first(.[][] | select(.user.login != $login or .user.type != "Bot" or .base.ref != $base) | .number)')
+            if [ -n "$blocked" ]; then
+              echo "Refusing to change $head. PR #$blocked must be opened by $APP_LOGIN and target $base."
+              exit 1
+            fi
             g -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
               push --force-with-lease="refs/heads/$head:$remote_sha" "$url" "$1"
           }
@@ -365,8 +379,8 @@ jobs:
           check_pr() {
             local number pr_sha pr_base pr_repo pr_user pr_type
             read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
-            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
-              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+            if [ "$pr_user" != "$APP_LOGIN" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by $APP_LOGIN. Check it by hand."
               exit 1
             fi
             if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
@@ -374,6 +388,12 @@ jobs:
               echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
               exit 1
             fi
+          }
+          reopen_pr() {
+            local reopened
+            reopened=$(gh api -X PATCH "repos/$REPOSITORY/pulls/$1" -f state=open --jq "$fields")
+            check_pr "$reopened"
+            echo "Reopened PR #$1 at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
           }
           # GitHub can show the old head for a short time after a push.
           open=""
@@ -388,15 +408,27 @@ jobs:
             if [ "$REOPEN" = "true" ]; then
               # A push with the built-in token starts no checks. A reopen by the App does.
               gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
-              check_pr "$(gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open --jq "$fields")"
-              echo "Reopened PR #$number at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
+              reopen_pr "$number"
             fi
             exit 0
           fi
+          # A previous attempt may have closed the PR and failed to reopen it.
+          # Search newest first and skip merged PRs and PRs for other commits.
+          closed=$(gh api --paginate "repos/$REPOSITORY/pulls?state=closed&head=$OWNER:$head&base=$base&sort=created&direction=desc" |
+            jq -sr --arg sha "$PUSHED_SHA" --arg base "$base" --arg repo "$REPOSITORY" --arg login "$APP_LOGIN" '
+              first(.[][] | select(.merged_at == null and .head.sha == $sha and .base.ref == $base
+                and .head.repo.full_name == $repo and .user.login == $login and .user.type == "Bot"))
+              | '"$fields")
           branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
           if [ "$branch_sha" != "$PUSHED_SHA" ]; then
             echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
             exit 1
+          fi
+          if [ -n "$closed" ]; then
+            check_pr "$closed"
+            number=$(cut -d' ' -f1 <<< "$closed")
+            reopen_pr "$number"
+            exit 0
           fi
           body=$(cat <<'BODY'
           Translates the keys that are new or changed in `web/packages/agenta-i18n/locales/en`

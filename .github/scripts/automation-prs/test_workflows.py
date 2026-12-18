@@ -68,11 +68,12 @@ def step(workflow, job, name):
 
 def run_step(workflow, job, name, env, cwd=None, path=None):
     """Runs the step's script with bash -e, as GitHub does. Returns (exit code, output)."""
-    doc_job = load(workflow)["jobs"][job]
+    doc = load(workflow)
+    doc_job = doc["jobs"][job]
     found = next(s for s in doc_job["steps"] if s.get("name") == name)
     script = found["run"]
-    # Fixed values from the job and the step. Values from a context come from the test.
-    job_env = {**doc_job.get("env", {}), **found.get("env", {})}
+    # Use fixed workflow, job and step values. The test supplies context values.
+    job_env = {**doc.get("env", {}), **doc_job.get("env", {}), **found.get("env", {})}
     with tempfile.TemporaryDirectory() as tmp:
         full = {
             "PATH": (path + os.pathsep if path else "") + os.environ["PATH"],
@@ -332,14 +333,19 @@ class Structure(unittest.TestCase):
         self.assertEqual(steps[1]["name"], "Check the run and its inputs")
 
     def test_job_permissions(self):
+        push_permissions = {
+            "contents": "write",
+            "pull-requests": "read",
+            "actions": "read",
+        }
         expected = {
             W01: {"bump-version": {"contents": "write"}, "open-pr": {}},
             W33: {
                 "generate": {"contents": "read"},
-                "push-docs": {"contents": "write", "actions": "read"},
+                "push-docs": push_permissions,
                 "open-pr": {},
             },
-            W51: {"translate": {"contents": "write", "actions": "read"}, "open-pr": {}},
+            W51: {"translate": push_permissions, "open-pr": {}},
         }
         for workflow, jobs in expected.items():
             doc_jobs = load(workflow)["jobs"]
@@ -798,6 +804,7 @@ class DocsPatch(unittest.TestCase):
 # answers from a JSON fixture file. The key of an answer is "<METHOD> <endpoint>", or
 # "<METHOD> <endpoint> state=<value>" when the call sets a state. A call with -f and no
 # -X is a POST, as with the real gh. A GET without an answer fails. --jq runs jq -r.
+# For --paginate, return one PR per page to exercise checks across pages.
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 args = sys.argv[1:]
@@ -810,6 +817,8 @@ while i < len(args):
         method = args[i + 1]; i += 2
     elif a in ("-f", "-F"):
         k, _, v = args[i + 1].partition("="); fields[k] = v; i += 2
+    elif a == "--paginate":
+        i += 1
     elif a == "--jq":
         jq = args[i + 1]; i += 2
     else:
@@ -833,6 +842,9 @@ text = json.dumps(answer)
 if jq:
     text = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True, check=True).stdout
     sys.stdout.write(text)
+elif "--paginate" in args and answer:
+    for item in answer:
+        print(json.dumps([item]))
 else:
     print(text)
 """
@@ -906,29 +918,61 @@ class GhSteps(unittest.TestCase):
         list_url = (
             f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}&base={base}"
         )
+        closed_url = (
+            f"GET repos/{REPOSITORY}/pulls?state=closed&head={OWNER}:{head}"
+            f"&base={base}&sort=created&direction=desc"
+        )
         ref_url = f"GET repos/{REPOSITORY}/git/ref/heads/{head}"
         create = f"POST repos/{REPOSITORY}/pulls"
         endpoint = f"repos/{REPOSITORY}/pulls/5"
         patch = f"PATCH {endpoint}"
         close = ("PATCH", endpoint, "closed")
         reopen_pr = ("PATCH", endpoint, "open")
-        good_ref = {ref_url: {"object": {"sha": SHA}}}
+        no_open = {list_url: [], ref_url: {"object": {"sha": SHA}}, closed_url: []}
+        skip = [
+            {**pr(11, base=base), "merged_at": "2026-01-01T00:00:00Z"},
+            pr(10, OTHER, base),
+            pr(9, base=base, user="someone"),
+            pr(8, base=base, user_type="User"),
+            pr(7, base="other"),
+            pr(6, base=base, repo="someone/agenta"),
+        ]
         cases = [
             (
                 "create",
-                {list_url: [], **good_ref, create: pr(5, base=base)},
+                {**no_open, closed_url: skip, create: pr(5, base=base)},
                 "false",
                 True,
             ),
             (
-                "branch moved",
-                {list_url: [], ref_url: {"object": {"sha": OTHER}}},
+                "branch moved before create",
+                {**no_open, ref_url: {"object": {"sha": OTHER}}},
                 "false",
                 False,
             ),
             (
                 "created at other commit",
-                {list_url: [], **good_ref, create: pr(5, OTHER, base)},
+                {**no_open, create: pr(5, OTHER, base)},
+                "false",
+                False,
+            ),
+            (
+                "recover closed",
+                {
+                    **no_open,
+                    closed_url: [*skip, pr(5, base=base), pr(4, base=base)],
+                    f"{patch} state=open": pr(5, base=base),
+                },
+                "true",
+                True,
+            ),
+            (
+                "branch moved before recovery",
+                {
+                    **no_open,
+                    closed_url: [pr(5, base=base)],
+                    ref_url: {"object": {"sha": OTHER}},
+                },
                 "false",
                 False,
             ),
@@ -976,9 +1020,22 @@ class GhSteps(unittest.TestCase):
                 )
                 self.assertEqual(code == 0, should_pass, out)
                 writes = self.writes(calls)
-                if label == "branch moved":
+                if label == "create":
+                    self.assertIn(("POST", f"repos/{REPOSITORY}/pulls", None), writes)
+                if label == "recover closed":
+                    self.assertEqual([w for w in writes if w[2]], [reopen_pr])
                     self.assertNotIn(
                         ("POST", f"repos/{REPOSITORY}/pulls", None), writes
+                    )
+                if label in (
+                    "branch moved before create",
+                    "branch moved before recovery",
+                ):
+                    self.assertEqual(writes, [])
+                    self.assertIn(f"{head} is at {OTHER}", out)
+                    self.assertEqual(
+                        [f"{c['method']} {c['endpoint']}" for c in calls],
+                        [list_url, closed_url, ref_url],
                     )
                 if label in (
                     "created at other commit",
@@ -1046,7 +1103,12 @@ class GhSteps(unittest.TestCase):
                 code, out, _ = self.run_gh_step(
                     W51,
                     "Push the translation branch",
-                    {url: {"workflow_runs": runs}},
+                    {
+                        f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:i18n/translate-{base}": [
+                            pr(5, base=base)
+                        ],
+                        url: {"workflow_runs": runs},
+                    },
                     {"TARGET_BRANCH": base},
                     job="translate",
                 )
@@ -1161,6 +1223,34 @@ class ReleaseBranchPush(unittest.TestCase):
                 if exit_code == "128":
                     self.assertIn("Could not check", out)
 
+    def test_failed_push_checks_remote_commit(self):
+        Path(self.bin, "git").write_text(
+            "#!/bin/sh\n"
+            'case " $* " in\n'
+            '  *" push "*) exit 128 ;;\n'
+            '  *" rev-parse HEAD "*) echo "$LOCAL_SHA" ;;\n'
+            '  *" ls-remote "*) [ -n "$REMOTE_SHA" ] || exit 2\n'
+            '    printf "%s\\trefs/heads/release/v0.134.0\\n" "$REMOTE_SHA" ;;\n'
+            "  *) exit 2 ;;\n"
+            "esac\n"
+        )
+        for remote_sha in (SHA, OTHER, ""):
+            with self.subTest(remote_sha=remote_sha):
+                code, out = run_step(
+                    W01,
+                    "bump-version",
+                    "Push the release branch",
+                    {
+                        "NEW_VERSION": "0.134.0",
+                        "REPOSITORY": REPOSITORY,
+                        "GH_TOKEN": "x",
+                        "LOCAL_SHA": SHA,
+                        "REMOTE_SHA": remote_sha,
+                    },
+                    path=self.bin,
+                )
+                self.assertEqual(code == 0, remote_sha == SHA, out)
+
     def test_push_does_not_force(self):
         code, out = run_step(
             W01,
@@ -1186,11 +1276,10 @@ class ReleaseBranchPush(unittest.TestCase):
 
 
 class BranchLease(unittest.TestCase):
-    """33 and 51 do not overwrite or delete their branch when it moved during the run.
+    """33 and 51 check open PRs and the branch lease before an update or deletion.
 
-    A git stand-in reports an older head for ls-remote, as if another push happened after
-    the step read the head. Every other git call goes to the real git, and the GitHub URL
-    points to a local bare repository.
+    A git stand-in reports the current or a stale head for ls-remote. Every other git
+    call goes to the real git, and the GitHub URL points to a local bare repository.
     """
 
     def setUp(self):
@@ -1221,8 +1310,12 @@ class BranchLease(unittest.TestCase):
             '    printf "%s\\trefs/heads/%s\\n" "$FAKE_REMOTE_SHA" "$FAKE_HEAD"; exit 0\n'
             "  fi\n"
             "done\n"
+            'echo git >> "$FAKE_GH_LOG"\n'
             f'exec {self.real_git} "$@"\n',
         )
+        gh = Path(self.bin, "gh")
+        gh.write_text(FAKE_GH)
+        gh.chmod(0o755)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -1259,8 +1352,11 @@ class BranchLease(unittest.TestCase):
             check=True,
         ).stdout.strip()
 
-    def run_push(self, workflow, job, name, head, stale, change, env):
-        work = Path(self.tmp.name, "work")
+    def run_push(self, workflow, job, name, head, remote_sha, change, env, prs):
+        fixtures = Path(self.tmp.name, "fixtures.json")
+        url = f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}"
+        fixtures.write_text(json.dumps({url: prs}))
+        work = Path(tempfile.mkdtemp(dir=self.tmp.name))
         subprocess.run(
             ["git", "clone", "-q", "-b", "main", str(self.remote), str(work)],
             check=True,
@@ -1268,14 +1364,18 @@ class BranchLease(unittest.TestCase):
         )
         if change:
             change(work)
-        return run_step(
+        log = work / ".git" / "calls.log"
+        code, out = run_step(
             workflow,
             job,
             name,
             {
                 "GH_TOKEN": "x",
                 "REPOSITORY": REPOSITORY,
-                "FAKE_REMOTE_SHA": stale,
+                "OWNER": OWNER,
+                "FAKE_GH_LOG": str(log),
+                "FAKE_GH_FIXTURES": str(fixtures),
+                "FAKE_REMOTE_SHA": remote_sha,
                 "FAKE_HEAD": head,
                 "GIT_CONFIG_COUNT": "1",
                 "GIT_CONFIG_KEY_0": f"url.file://{self.remote}.insteadOf",
@@ -1285,18 +1385,34 @@ class BranchLease(unittest.TestCase):
             cwd=str(work),
             path=self.bin,
         )
+        if not prs:
+            # The stale lease rejects the push. The PR check must immediately precede it.
+            check, push = log.read_text().splitlines()[-2:]
+            self.assertEqual(push, "git")
+            self.assertIn("pulls?state=open", check)
+        return code, out
 
     def cases(self, workflow, job, name, head, change, env):
         old, new = self.branch_with_two_commits(head)
-        with self.subTest(workflow=workflow, path="update"):
-            code, out = self.run_push(workflow, job, name, head, old, change, env)
-            self.assertNotEqual(code, 0, out)
-            self.assertEqual(self.remote_head(head), new)
-        shutil.rmtree(Path(self.tmp.name, "work"))
-        with self.subTest(workflow=workflow, path="delete"):
-            code, out = self.run_push(workflow, job, name, head, old, None, env)
-            self.assertNotEqual(code, 0, out)
-            self.assertEqual(self.remote_head(head), new)
+        for path, edit in (("update", change), ("delete", None)):
+            for case, sha, prs, message in (
+                ("stale lease", old, [], "stale info"),
+                (
+                    "maintainer",
+                    new,
+                    [pr(5, user="maintainer", user_type="User")],
+                    "Refusing",
+                ),
+                ("wrong account type", new, [pr(5, user_type="User")], "Refusing"),
+                ("wrong base", new, [pr(5), pr(6, base="other")], "Refusing"),
+            ):
+                with self.subTest(workflow=workflow, path=path, case=case):
+                    code, out = self.run_push(
+                        workflow, job, name, head, sha, edit, env, prs
+                    )
+                    self.assertNotEqual(code, 0, out)
+                    self.assertIn(message, out)
+                    self.assertEqual(self.remote_head(head), new)
 
     def test_33(self):
         def change(work):
