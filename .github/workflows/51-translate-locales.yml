@@ -259,11 +259,13 @@ jobs:
           if [ "$sha" != "$remote_sha" ]; then
             push "HEAD:refs/heads/$head"
           fi
-          # Reopen an open PR when no pull_request run exists for this commit yet. This
+          # Reopen an open PR when no pull_request run exists for this commit and base. This
           # also covers a run whose open-pr job failed after the push.
           # A run that waits for approval (conclusion action_required) does not count.
-          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
-            --jq '[.workflow_runs[] | select(.conclusion != "action_required")] | length')
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" |
+            jq --arg base "$TARGET_BRANCH" '[.workflow_runs[]
+              | select(.conclusion != "action_required")
+              | select(any(.pull_requests[]?; .base.ref == $base))] | length')
           reopen=false
           if [ "$runs" = "0" ]; then reopen=true; fi
           {

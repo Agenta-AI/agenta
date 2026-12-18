@@ -135,6 +135,9 @@ class InputChecks(unittest.TestCase):
                 True,
             ),
             ({"EXACT_VERSION": "0.134.0"}, True),
+            ({"EXACT_VERSION": "01.134.0"}, False),
+            ({"EXACT_VERSION": "0.0134.0"}, False),
+            ({"EXACT_VERSION": "0.134.00"}, False),
             ({"RUN_REF": "refs/heads/release/v0.133.3"}, False),
             (
                 {"EVENT_NAME": "repository_dispatch", "SENDER": "github-actions[bot]"},
@@ -156,6 +159,7 @@ class InputChecks(unittest.TestCase):
         name = "Check the version and the commit"
         for env, should_pass in [
             ({"NEW_VERSION": "0.134.0", "PUSHED_SHA": SHA}, True),
+            ({"NEW_VERSION": "01.134.0", "PUSHED_SHA": SHA}, False),
             ({"NEW_VERSION": "0.134.0\n", "PUSHED_SHA": SHA}, False),
             ({"NEW_VERSION": "0.134", "PUSHED_SHA": SHA}, False),
             ({"NEW_VERSION": "0.134.0", "PUSHED_SHA": SHA[:39]}, False),
@@ -625,6 +629,13 @@ class VersionBump(unittest.TestCase):
         self.assertNotEqual(code, 0, out)
         self.assertIn("is not X.Y.Z", out)
 
+    def test_current_version_with_leading_zero(self):
+        path = Path(self.repo, "web/package.json")
+        path.write_text(path.read_text().replace("0.1.0", "01.134.0"))
+        code, out = self.bump()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("The current version '01.134.0' is not X.Y.Z", out)
+
     def test_git_runs_no_hook_and_no_fsmonitor(self):
         marker = Path(self.tmp.name, "ran")
         program = Path(self.tmp.name, "program")
@@ -857,13 +868,13 @@ class GhSteps(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_gh_step(self, workflow, name, fixtures, env):
+    def run_gh_step(self, workflow, name, fixtures, env, job="open-pr"):
         with open(self.fixtures, "w") as f:
             json.dump(fixtures, f)
         open(self.log, "w").close()
         code, out = run_step(
             workflow,
-            "open-pr",
+            job,
             name,
             {
                 "GH_TOKEN": "x",
@@ -874,6 +885,7 @@ class GhSteps(unittest.TestCase):
                 "FAKE_GH_FIXTURES": self.fixtures,
                 **env,
             },
+            cwd=self.tmp.name,
             path=self.bin,
         )
         with open(self.log) as f:
@@ -896,7 +908,10 @@ class GhSteps(unittest.TestCase):
         )
         ref_url = f"GET repos/{REPOSITORY}/git/ref/heads/{head}"
         create = f"POST repos/{REPOSITORY}/pulls"
-        patch = f"PATCH repos/{REPOSITORY}/pulls/5"
+        endpoint = f"repos/{REPOSITORY}/pulls/5"
+        patch = f"PATCH {endpoint}"
+        close = ("PATCH", endpoint, "closed")
+        reopen_pr = ("PATCH", endpoint, "open")
         good_ref = {ref_url: {"object": {"sha": SHA}}}
         cases = [
             (
@@ -969,12 +984,12 @@ class GhSteps(unittest.TestCase):
                     "created at other commit",
                     "open, other base",
                     "open, other head repository",
-                    "reopen at other commit",
                 ):
-                    self.assertEqual(writes[-1][2], "closed", writes)
+                    self.assertEqual(writes[-1], close, writes)
                 if label == "reopen":
-                    states = [w[2] for w in writes if w[2]]
-                    self.assertEqual(states, ["closed", "open"], writes)
+                    self.assertEqual([w for w in writes if w[2]], [close, reopen_pr])
+                if label == "reopen at other commit":
+                    self.assertEqual(writes, [close, reopen_pr, close])
                 if label in (
                     "open, no reopen",
                     "open by another account",
@@ -992,6 +1007,38 @@ class GhSteps(unittest.TestCase):
             "release/v1.2.3",
             {"TARGET_BRANCH": "release/v1.2.3"},
         )
+
+    def test_51_reopen_checks_the_base(self):
+        # Simulate a changed catalog and a push at a known commit.
+        git_stub = Path(self.bin, "git")
+        git_stub.write_text(
+            "#!/bin/sh\n"
+            'case " $* " in\n'
+            '  *" status "*) echo changed ;;\n'
+            '  *" rev-parse HEAD "*) echo "$PUSHED_SHA" ;;\n'
+            "esac\n"
+        )
+        git_stub.chmod(0o755)
+        base = "release/v1.2.3"
+        url = f"GET repos/{REPOSITORY}/actions/runs?head_sha={SHA}&event=pull_request&per_page=100"
+        for run_base, expected in [("main", "true"), (base, "false")]:
+            with self.subTest(run_base=run_base):
+                runs = [
+                    {
+                        "conclusion": "action_required",
+                        "pull_requests": [pr(5, base=base)],
+                    },
+                    {"conclusion": "success", "pull_requests": [pr(6, base=run_base)]},
+                ]
+                code, out, _ = self.run_gh_step(
+                    W51,
+                    "Push the translation branch",
+                    {url: {"workflow_runs": runs}},
+                    {"TARGET_BRANCH": base},
+                    job="translate",
+                )
+                self.assertEqual(code, 0, out)
+                self.assertIn(f"reopen={expected}", out)
 
     def test_01(self):
         name = "Open the release PR against main"
@@ -1048,7 +1095,11 @@ class GhSteps(unittest.TestCase):
                 if label in ("already open", *not_closed):
                     self.assertEqual(writes, [])
                 if not should_pass and label not in not_closed:
-                    self.assertEqual(writes[-1][2], "closed", writes)
+                    self.assertEqual(
+                        writes[-1],
+                        ("PATCH", f"repos/{REPOSITORY}/pulls/5", "closed"),
+                        writes,
+                    )
 
 
 def stub_bin(root, git_script):
@@ -1113,8 +1164,10 @@ class ReleaseBranchPush(unittest.TestCase):
         self.assertEqual(code, 0, out)
         args = self.log.read_text().split()
         self.assertIn("push", args)
-        self.assertFalse(
-            [a for a in args if a.startswith(("--force", "-f", "+"))], args
+        self.assertEqual(
+            [a for a in args if a.startswith(("--force", "-f", "+"))],
+            ["--force-with-lease=refs/heads/release/v0.134.0:"],
+            args,
         )
         self.assertEqual(args[-1], "HEAD:refs/heads/release/v0.134.0")
 

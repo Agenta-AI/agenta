@@ -140,8 +140,8 @@ jobs:
             echo "Invalid release type. Use patch, minor or major."
             exit 1
           fi
-          if [ -n "$EXACT_VERSION" ] && ! [[ "$EXACT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version. Use X.Y.Z, without a leading v."
+          if [ -n "$EXACT_VERSION" ] && ! [[ "$EXACT_VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
+            echo "Invalid version. Use X.Y.Z without a leading v or leading zeros."
             exit 1
           fi
           {
@@ -237,7 +237,7 @@ jobs:
           }
 
           current=$(python3 -I -c "$read_py" web/package.json | cut -d' ' -f2)
-          if ! [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$current" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
             echo "The current version '$current' is not X.Y.Z."
             exit 1
           fi
@@ -289,7 +289,7 @@ jobs:
           NEW_VERSION: ${{ steps.bump.outputs.version }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          # Never overwrite an open release branch. The push below also does not force.
+          # Refuse an existing release branch before creating the commit.
           # ls-remote exits 2 when the branch is absent. Any other failure stops the run.
           status=0
           git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
@@ -331,7 +331,7 @@ jobs:
           echo "sha=$(g rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Push the release branch
-        # Only this step gets the token. The push does not force.
+        # Only this step gets the token. The empty lease requires the branch to be absent.
         env:
           NEW_VERSION: ${{ steps.bump.outputs.version }}
           GH_TOKEN: ${{ github.token }}
@@ -342,7 +342,8 @@ jobs:
           echo "::add-mask::$auth"
           git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
             -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
-            push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/release/v$NEW_VERSION"
+            push --force-with-lease="refs/heads/release/v$NEW_VERSION:" \
+            "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/release/v$NEW_VERSION"
 
   open-pr:
     name: Open the release PR as the App
@@ -391,7 +392,7 @@ jobs:
           PUSHED_SHA: ${{ needs.bump-version.outputs.sha }}
         run: |
           set -euo pipefail
-          if ! [[ "$NEW_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$NEW_VERSION" =~ ^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$ ]]; then
             echo "Invalid version from the first job."
             exit 1
           fi
