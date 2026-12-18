@@ -244,10 +244,9 @@ export const useTranscriptAutoScroll = ({
             if (el.clientHeight === 0) return
             // A new width reflows everything: land at once, the next resize would cut a glide.
             if (el.clientWidth !== lastRef.current.width) pinnedRef.current = false
-            // Closing can put the reader back at the end, and the browser sends no scroll for it.
-            if (pressRef.current?.kind === "closes" && endOf(el) - el.scrollTop <= AT_END_PX)
-                followingRef.current = true
-            follow(el)
+            // While what the reader pressed still moves, nothing scrolls: chasing an end that is
+            // still shrinking jumps to it and back. The press settles once the motion is over.
+            if (!pressRef.current) follow(el)
             measure(el)
         })
         observer.observe(el)

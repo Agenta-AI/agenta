@@ -77,7 +77,7 @@ export const StepRows = ({
                     <Row key={row.key} row={row} room={first && at === 0} />
                 ))}
                 {rest.length ? (
-                    <HeightCollapse open={all} dock className={SUBGRID} contentClassName={SUBGRID}>
+                    <HeightCollapse open={all} fold className={SUBGRID} contentClassName={SUBGRID}>
                         {all ? rest.map((row) => <Row key={row.key} row={row} />) : null}
                     </HeightCollapse>
                 ) : null}
@@ -120,7 +120,7 @@ export const StepLevel = ({label, children}: {label: string; children: () => Rea
                 <CollapseCaret open={open} />
             </Button>
             <div id={regionId}>
-                <HeightCollapse open={open} dock lazy>
+                <HeightCollapse open={open} fold lazy>
                     {() => <div className="-mb-1 pt-1">{children()}</div>}
                 </HeightCollapse>
             </div>

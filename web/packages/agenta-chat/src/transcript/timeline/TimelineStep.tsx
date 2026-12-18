@@ -101,7 +101,7 @@ export const TimelineStep = ({
             {toggle ? (
                 <div id={panelId}>
                     {/* A payload is formatted only once opened. */}
-                    <HeightCollapse open={open} dock lazy>
+                    <HeightCollapse open={open} fold lazy>
                         <div className="ml-6 flex min-w-0 flex-col gap-1 pb-1 pt-1">{children}</div>
                     </HeightCollapse>
                 </div>
