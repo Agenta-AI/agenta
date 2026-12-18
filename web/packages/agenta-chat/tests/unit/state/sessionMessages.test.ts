@@ -168,6 +168,32 @@ describe("sessionMessages state", () => {
         expect(warn).toHaveBeenCalled()
     })
 
+    // A full origin quota broke sign-in: the auth refresh lock could not write its own key.
+    it("keeps the store under its size budget by shedding the oldest sessions", () => {
+        const store = createStore()
+        const big = "x".repeat(900_000)
+        store.set(persistSessionMessagesAtom, {id: "a", messages: [msg("m1", big)], recordCount: 1})
+        store.set(persistSessionMessagesAtom, {id: "b", messages: [msg("m2", big)], recordCount: 1})
+        store.set(persistSessionMessagesAtom, {id: "c", messages: [msg("m3", big)], recordCount: 1})
+        const saved = Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY) ?? "{}"))
+        expect(saved).toEqual(["b", "c"])
+        expect(store.get(sessionRecordCountsReadAtom)["a"]).toBeUndefined()
+        expect(localStorage.getItem(MESSAGES_KEY)!.length).toBeLessThanOrEqual(2_000_000)
+    })
+
+    it("trims an over-budget store written by an older build when the module loads", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+    })
+
     it("run status defaults to idle, stores non-idle, and clears on idle", () => {
         const store = createStore()
         expect(store.get(sessionStatusAtomFamily("sx"))).toBe("idle")
