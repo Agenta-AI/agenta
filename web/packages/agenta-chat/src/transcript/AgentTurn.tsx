@@ -23,7 +23,7 @@ import {useTranscriptHost} from "./host"
 import {messageFiles} from "./messageFiles"
 import {RunLine} from "./RunLine"
 import {SuggestedReplies} from "./SuggestedReplies"
-import {Timeline, ToolStepWords} from "./timeline"
+import {StoppedCallContext, Timeline, ToolStepWords} from "./timeline"
 import {TurnEnd} from "./TurnEnd"
 import {TurnFrame} from "./TurnFrame"
 import {TurnSlot} from "./TurnSlot"
@@ -126,6 +126,12 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         [open, messages],
     )
     const answer = messages.map((message) => message.part.text).join("\n")
+    // Thoughts kept by a stopped run are not an answer: nothing to copy or rate.
+    const written = messages
+        .filter((message) => message.role === "answer")
+        .map((message) => message.part.text)
+        .join("\n")
+        .trim()
 
     const turnId = turn ? getAnswerTurnId(turn) : null
 
@@ -133,8 +139,13 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
     const showTimeline = hasTimeline && expanded
     // A finished run of one step is titled by it, and opening the title opens the step.
+    // A stopped run is titled by its one step only when the stop cut that step off.
     const lone =
-        !open && steps.length === 1 && steps[0].kind === "tool" && !failedView?.detail
+        !open &&
+        steps.length === 1 &&
+        steps[0].kind === "tool" &&
+        !failedView?.detail &&
+        (!stopped || steps[0].part.toolCallId === activity.cut)
             ? steps[0]
             : null
     // The steps are built on the first open; they stay after it, so closing moves.
@@ -145,125 +156,140 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
 
     return (
         <TurnFrame from="agent" arrives={arrives} live={last} watched={watched}>
-            {line ? (
-                <div className="-mb-0.5 min-w-0">
-                    <RunLine
-                        signal={line}
-                        clock={{
-                            clockId: runId,
-                            open: open && run.kind !== "held",
-                            parked: run.kind === "waiting",
-                            hasSteps: activity.worked || messages.length > 0,
-                            hadGate: turn?.hadGate ?? false,
-                            streamedHere: streamedHere.current,
-                            runStartedAt,
-                            sessionTurnStartedAt: sessionTurn.startedAt,
-                            sessionTurnDurationMs: sessionTurn.figures?.durationMs,
-                        }}
-                        pending={sessionTurn.pending && !watched}
-                        files={changes.length}
-                        title={
-                            lone ? (
-                                <ToolStepWords
-                                    part={lone.part}
-                                    later={lone.later}
-                                    files={lone.files}
-                                />
-                            ) : undefined
-                        }
-                        open={showTimeline}
-                        controls={regionId}
-                        onToggle={
-                            hasTimeline && line.toggles
-                                ? () => {
-                                      if (lone && !expanded)
-                                          setExpanded({
-                                              key: toolRowKey(lone.part.toolCallId),
-                                              value: true,
-                                          })
-                                      setExpanded({key: foldKey, value: !expanded})
-                                  }
-                                : undefined
-                        }
-                    />
-                    {hasTimeline ? (
-                        <div id={regionId}>
-                            <HeightCollapse open={showTimeline} fold>
-                                {everOpen ? (
-                                    <div className="pb-2.5 pt-3">
-                                        <Timeline
-                                            steps={steps}
-                                            times={times}
-                                            live={open}
-                                            open={showTimeline}
-                                            fromHeader={fromHeader}
-                                            debug={inspecting}
-                                            failureDetail={failedView?.detail}
-                                            renderClientTool={renderClientTool}
-                                        />
-                                    </div>
-                                ) : null}
-                            </HeightCollapse>
-                        </div>
-                    ) : null}
-                </div>
-            ) : null}
-            {turn ? (
-                <ResultMentionsProvider answer={answer}>
-                    {files.length ? <Files files={files} align="start" /> : null}
-                    {messages.length ? (
-                        <TurnTexts
-                            turn={turn}
-                            messages={messages}
-                            open={open}
-                            quotable={features.quoteReply && !open}
+            <StoppedCallContext.Provider value={activity.cut}>
+                {line ? (
+                    <div className="-mb-0.5 min-w-0">
+                        <RunLine
+                            signal={line}
+                            clock={{
+                                clockId: runId,
+                                open: open && run.kind !== "held",
+                                parked: run.kind === "waiting",
+                                hasSteps: activity.worked || messages.length > 0,
+                                hadGate: turn?.hadGate ?? false,
+                                streamedHere: streamedHere.current,
+                                runStartedAt,
+                                sessionTurnStartedAt: sessionTurn.startedAt,
+                                sessionTurnDurationMs: sessionTurn.figures?.durationMs,
+                            }}
+                            pending={sessionTurn.pending && !watched}
+                            files={changes.length}
+                            title={
+                                lone ? (
+                                    <ToolStepWords
+                                        part={lone.part}
+                                        later={lone.later}
+                                        files={lone.files}
+                                    />
+                                ) : undefined
+                            }
+                            open={showTimeline}
+                            controls={regionId}
+                            onToggle={
+                                hasTimeline && line.toggles
+                                    ? () => {
+                                          if (lone && !expanded)
+                                              setExpanded({
+                                                  key: toolRowKey(lone.part.toolCallId),
+                                                  value: true,
+                                              })
+                                          setExpanded({key: foldKey, value: !expanded})
+                                      }
+                                    : undefined
+                            }
                         />
-                    ) : null}
-                    <TurnEnd>
-                        {McpNotice && notices.length ? <McpNotice notices={notices} /> : null}
-                    </TurnEnd>
-                    {features.changeCards ? (
-                        <TurnEnd>
-                            <ChangedFiles messageId={runId} changes={changes} answers={answers} />
-                            <AgentChanges parts={parts} finished={!open} latest={last} />
-                        </TurnEnd>
-                    ) : null}
-                    {features.childSessions ? <ChildSessionList parts={parts} /> : null}
-                    <TurnEnd>
-                        {failed ? <RunFailure failure={failed} /> : null}
-                        {silent && tracing ? (
-                            <div aria-hidden className="flex h-5.5 items-center">
-                                <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
+                        {hasTimeline ? (
+                            <div id={regionId}>
+                                <HeightCollapse open={showTimeline} fold>
+                                    {everOpen ? (
+                                        <div className="pb-2.5 pt-3">
+                                            <Timeline
+                                                steps={steps}
+                                                times={times}
+                                                live={open}
+                                                open={showTimeline}
+                                                fromHeader={fromHeader}
+                                                debug={inspecting}
+                                                failureDetail={failedView?.detail}
+                                                renderClientTool={renderClientTool}
+                                            />
+                                        </div>
+                                    ) : null}
+                                </HeightCollapse>
                             </div>
-                        ) : silent ? (
-                            <p className="m-0 text-body text-muted-foreground">
-                                {t("chat.transcript.noReply")}
-                            </p>
                         ) : null}
-                    </TurnEnd>
-                    {last && !open && !failed ? <SuggestedReplies items={turn.items} /> : null}
-                </ResultMentionsProvider>
-            ) : null}
-            <TurnSlot
-                signal={slot}
-                since={runStartedAt ?? stageSince}
-                meta={{
-                    messageId: turn?.message.id ?? runId,
-                    startedAt: sessionTurn.startedAt,
-                    sentAt: runStartedAt,
-                    timePending: sessionTurn.pending && !watched,
-                    figures: sessionTurn.figures,
-                    copyText: answer.trim() || failedView?.paragraphs.join("\n\n"),
-                    onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
-                    // Rewinding the last turn runs the current one again: nothing to go back to.
-                    onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
-                    onViewTrace:
-                        inspecting && traceId && openTrace ? () => openTrace(traceId) : undefined,
-                    // A stopped run that wrote no answer has nothing to rate.
-                    feedback: turnId && !(stopped && !answer.trim()) ? {sessionId, turnId} : null,
-                    always: last || inspecting,
-                }}
-            />
+                    </div>
+                ) : null}
+                {turn ? (
+                    <ResultMentionsProvider answer={answer}>
+                        {files.length ? <Files files={files} align="start" /> : null}
+                        {messages.length ? (
+                            <TurnTexts
+                                turn={turn}
+                                messages={messages}
+                                open={open}
+                                quotable={features.quoteReply && !open}
+                            />
+                        ) : null}
+                        <TurnEnd>
+                            {McpNotice && notices.length ? <McpNotice notices={notices} /> : null}
+                        </TurnEnd>
+                        {features.changeCards ? (
+                            <TurnEnd>
+                                <ChangedFiles
+                                    messageId={runId}
+                                    changes={changes}
+                                    answers={answers}
+                                />
+                                <AgentChanges parts={parts} finished={!open} latest={last} />
+                            </TurnEnd>
+                        ) : null}
+                        {features.childSessions ? <ChildSessionList parts={parts} /> : null}
+                        <TurnEnd>
+                            {failed ? <RunFailure failure={failed} /> : null}
+                            {silent && tracing ? (
+                                <div aria-hidden className="flex h-5.5 items-center">
+                                    <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
+                                </div>
+                            ) : silent ? (
+                                <p className="m-0 text-body text-muted-foreground">
+                                    {t("chat.transcript.noReply")}
+                                </p>
+                            ) : null}
+                        </TurnEnd>
+                        {last && !open && !failed && !stopped ? (
+                            <SuggestedReplies items={turn.items} />
+                        ) : null}
+                    </ResultMentionsProvider>
+                ) : null}
+                <TurnSlot
+                    signal={slot}
+                    since={runStartedAt ?? stageSince}
+                    meta={{
+                        messageId: turn?.message.id ?? runId,
+                        startedAt: sessionTurn.startedAt,
+                        timePending: sessionTurn.pending && !watched,
+                        // A run that failed before it did anything spent nothing worth a figure.
+                        figures: failed && !activity.worked ? undefined : sessionTurn.figures,
+                        copyText:
+                            written ||
+                            (activity.worked ? failedView?.paragraphs.join("\n\n") : undefined),
+                        onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
+                        // Rewinding the last turn runs the current one again: nothing to go back to.
+                        onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
+                        onViewTrace:
+                            inspecting && traceId && openTrace
+                                ? () => openTrace(traceId)
+                                : undefined,
+                        // A stopped or failed run that wrote no answer has nothing to rate.
+                        feedback:
+                            turnId && (written || !(stopped || failed))
+                                ? {sessionId, turnId}
+                                : null,
+                        always: last || inspecting,
+                    }}
+                />
+            </StoppedCallContext.Provider>
         </TurnFrame>
     )
 }

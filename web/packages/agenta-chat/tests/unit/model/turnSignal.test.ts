@@ -62,10 +62,15 @@ const signalFor = ({steps = [], hiddenWork = false, ...input}: Case): TurnSignal
 const read = ({line, slot, floating}: TurnSignal) => ({
     line:
         line &&
-        [line.mark.kind, line.words.kind, line.clock && "clock", line.toggles && ">", line.result]
+        [line.mark.kind, line.words.kind, line.clock && "clock", line.toggles && ">"]
             .filter(Boolean)
             .join(" "),
-    slot: slot.kind === "live" ? `${slot.live.mark.kind} ${slot.live.words.kind}` : slot.kind,
+    slot:
+        slot.kind === "live"
+            ? `${slot.live.mark.kind} ${slot.live.words.kind}`
+            : slot.kind === "meta" && slot.note
+              ? `meta ${slot.note}`
+              : slot.kind,
     floating: floating.kind === "words" ? `words ${floating.live.words.kind}` : floating.kind,
 })
 
@@ -157,17 +162,17 @@ describe("turnSignal, by state id", () => {
         [
             "err-stopped",
             {steps: [read1], hasText: true, outcome: "stopped"},
-            {line: "none worked > stopped", slot: "meta", floating: "arrow"},
+            {line: "none stopped >", slot: "meta", floating: "arrow"},
         ],
         [
             "err-stopped-empty",
             {outcome: "stopped"},
-            {line: "none stopped_before_start", slot: "meta", floating: "arrow"},
+            {line: null, slot: "meta stopped_before_start", floating: "arrow"},
         ],
         [
             "err-generic",
             {outcome: "failed"},
-            {line: "none run_stopped", slot: "meta", floating: "failed"},
+            {line: "none failed", slot: "meta", floating: "failed"},
         ],
         [
             "act-closed, with every step hidden",
@@ -177,7 +182,7 @@ describe("turnSignal, by state id", () => {
         [
             "err-after-steps",
             {steps: [read1], outcome: "failed"},
-            {line: "none worked > failed", slot: "meta", floating: "failed"},
+            {line: "none failed >", slot: "meta", floating: "failed"},
         ],
     ]
     it.each(cases)("%s", (_id, input, expected) => {

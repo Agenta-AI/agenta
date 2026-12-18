@@ -23,10 +23,12 @@ const LEAVE = {
     transition: {duration: 0.12, ease: [0.4, 0, 0.2, 1] as const},
 }
 
-const RESULT_KEYS = {
-    stopped: "chat.transcript.stopped",
-    failed: "chat.transcript.runStopped",
-} as const satisfies Record<NonNullable<LineSignal["result"]>, string>
+/** A settled run's title with its time, by how it ended. */
+const TIMED_KEYS = {
+    worked: "chat.activity.workedFor",
+    stopped: "chat.activity.stoppedAfter",
+    failed: "chat.activity.failedAfter",
+} as const
 
 /** A turn's first line: what the run does now, or how long it worked. It opens the timeline. */
 export const RunLine = ({
@@ -45,7 +47,7 @@ export const RunLine = ({
     pending: boolean
     /** How many files the run changed, once it is over. */
     files: number
-    /** A finished run of one step reads as that step, in place of how long it worked. */
+    /** A finished run of one step reads as that step, in place of how long it took. */
     title?: ReactNode
     open: boolean
     /** Absent when there is no timeline to open. */
@@ -57,13 +59,14 @@ export const RunLine = ({
     const wordsId = useId()
     const elapsed = useRunClock(clock)
     const {text, format} = useSignalText(signal.words)
-    const worked = signal.words.kind === "worked"
-    const titled = worked && title !== undefined
+    const kind = signal.words.kind
+    const settled = kind === "worked" || kind === "stopped" || kind === "failed"
+    const titled = settled && title !== undefined
     // A title needs no time, so it does not wait for one.
-    const waiting = worked && pending && !titled
+    const waiting = settled && pending && !titled
     const words =
-        worked && elapsed !== null
-            ? t("chat.activity.workedFor", {time: formatElapsed(elapsed, {live: false})})
+        settled && elapsed !== null
+            ? t(TIMED_KEYS[kind], {time: formatElapsed(elapsed, {live: false})})
             : text
     const row = waiting ? (
         <>
@@ -87,10 +90,7 @@ export const RunLine = ({
                     {formatElapsed(elapsed, {live: true})}
                 </span>
             ) : null}
-            {signal.result ? (
-                <span className="ml-1 shrink-0">{t(RESULT_KEYS[signal.result])}</span>
-            ) : null}
-            {worked && files && !titled ? (
+            {kind === "worked" && files && !titled ? (
                 <span className="ml-1 shrink-0">
                     {t("chat.activity.fileCount", {count: files})}
                 </span>

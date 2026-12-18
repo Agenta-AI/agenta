@@ -27,7 +27,13 @@ import type {TraceRead, TranscriptTraces} from "./host"
 /** How long a settled step's words bridge the gap before the line reads "Working". */
 const VERB_HOLD_MS = 2500
 
-const EMPTY_SPLIT: ActivitySplit = {steps: [], messages: [], worked: false, latest: null}
+const EMPTY_SPLIT: ActivitySplit = {
+    steps: [],
+    messages: [],
+    worked: false,
+    latest: null,
+    cut: null,
+}
 
 export interface TurnState {
     activity: ActivitySplit
@@ -115,6 +121,7 @@ export const useTurnState = ({
         return splitTurnActivity(items, {
             settled: !open,
             cutShort: failed || stopped,
+            stopped,
             thoughts: features.thoughts,
             every: debug,
         })

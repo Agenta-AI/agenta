@@ -1405,7 +1405,13 @@
         "needsReconnecting": "b71ca9a17f91",
         "moreWords": "e3d6d4345ad8",
         "showMore": "d94a0e3b18cc",
-        "commandFailed": "5fb2e7538a3e"
+        "commandFailed": "5fb2e7538a3e",
+        "stoppedAfter": "2a59ba19aca8",
+        "failedAfter": "d05a268ff269",
+        "stoppedWhile": "59df0e0f7243",
+        "stoppedBeforeApproval": "3470940738d5",
+        "stoppedBeforeAnswer": "70cb7eef002e",
+        "stoppedNote": "53ad1d4f63c4"
     },
     "chat.approvalCard": {
         "alwaysAutoApprove": "6a8e32487d23",

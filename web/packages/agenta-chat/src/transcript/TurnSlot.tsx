@@ -1,3 +1,6 @@
+import {useT} from "@agenta/i18n"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
+
 import type {SlotSignal} from "../model/turnSignal"
 
 import {useTranscriptFeatures} from "./features"
@@ -19,12 +22,18 @@ export const TurnSlot = ({
     align?: "start" | "end"
 }) => {
     const {metaLine} = useTranscriptFeatures()
+    const t = useT(chatTranscriptCatalog)
     const body = () => {
         switch (signal.kind) {
             case "empty":
                 return null
             case "meta":
-                return metaLine ? <MetaLine {...meta} /> : null
+                return metaLine ? (
+                    <MetaLine
+                        {...meta}
+                        note={signal.note ? t("chat.transcript.stoppedBeforeStart") : undefined}
+                    />
+                ) : null
             case "live":
                 return <LiveLine live={signal.live} since={since} />
             case "error":

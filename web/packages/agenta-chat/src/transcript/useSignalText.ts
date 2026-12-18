@@ -141,10 +141,10 @@ export const useSignalText = (words: SignalWords, since: number | null = null): 
             return {text: t("chat.transcript.reconnecting"), format: "working"}
         case "worked":
             return {text: tActivity("chat.activity.worked"), format: "working"}
-        case "stopped_before_start":
-            return {text: t("chat.transcript.stoppedBeforeStart"), format: "working"}
-        case "run_stopped":
-            return {text: t("chat.transcript.runStopped"), format: "working"}
+        case "stopped":
+            return {text: t("chat.transcript.stopped"), format: "working"}
+        case "failed":
+            return {text: t("chat.transcript.failed"), format: "working"}
         default: {
             const unreachable: never = words
             return unreachable

@@ -31,6 +31,7 @@ import type {ToolTimes} from "../host"
 import {FileChips} from "./FileChips"
 import {hasDetails, StepData, StepDetails} from "./StepDetails"
 import {StepIcon, type StepApp, type StepVerdict} from "./stepIcons"
+import {useStoppedCall} from "./stoppedCall"
 import {TimelineStep, type DotState} from "./TimelineStep"
 import {useFigureText} from "./useFigureText"
 
@@ -77,6 +78,28 @@ const dotOf = (status: StepStatus, live: boolean): DotState => {
     return status.kind === "running" && live ? "running" : "done"
 }
 
+/** These calls wait for the reader, so their time says nothing about the agent's work. */
+const ASKS_READER: ReadonlySet<ResolvedToolDisplay["icon"]> = new Set(["ask", "connect", "secret"])
+
+/** What a stop made of the call it cut off: one that waited for the reader went unanswered. */
+const stoppedStatus = (status: StepStatus, display: ResolvedToolDisplay): StepStatus => {
+    if (status.kind === "needs_approval" || status.kind === "denied")
+        return {kind: ASKS_READER.has(display.icon) ? "stopped_unanswered" : "stopped_unapproved"}
+    return {kind: "stopped"}
+}
+
+const STOPPED: ReadonlySet<StepStatus["kind"]> = new Set([
+    "stopped",
+    "stopped_unapproved",
+    "stopped_unanswered",
+])
+
+/** Why a stopped call has no result. */
+const StoppedNote = () => {
+    const t = useT(chatActivityCatalog)
+    return <p className="m-0 text-label text-muted-foreground">{t("chat.activity.stoppedNote")}</p>
+}
+
 const verdictOf = (status: StepStatus): StepVerdict | null =>
     status.kind === "done" || status.kind === "running" || status.kind === "failed"
         ? null
@@ -109,6 +132,18 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
             return t("chat.activity.runsAfterApproval", {action: display.label})
         case "not_shown":
             return t("chat.activity.cannotShow")
+        case "stopped":
+            // What it was doing, as its row said while it ran.
+            return richText(
+                t("chat.activity.stoppedWhile", {
+                    action: inSentence(stepPhrase(display, "running")),
+                }),
+                plain,
+            )
+        case "stopped_unapproved":
+            return richText(t("chat.activity.stoppedBeforeApproval", {action}), plain)
+        case "stopped_unanswered":
+            return richText(t("chat.activity.stoppedBeforeAnswer", {action}), plain)
         case "failed":
             return status.words ?? failedWords
         case "done":
@@ -120,9 +155,6 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         }
     }
 }
-
-/** These calls wait for the reader, so their time says nothing about the agent's work. */
-const ASKS_READER: ReadonlySet<ResolvedToolDisplay["icon"]> = new Set(["ask", "connect", "secret"])
 
 const displayFor = (
     part: ToolUIPart,
@@ -177,10 +209,8 @@ const useRow = (
     const t = useT(chatActivityCatalog)
     const calls = useMemo(() => [part, ...later], [part, later])
     // Several calls are at work while one of them is.
-    const status = stepStatus(
-        calls.find((call) => call.state.startsWith("input-")) ?? part,
-        display,
-    )
+    const found = stepStatus(calls.find((call) => call.state.startsWith("input-")) ?? part, display)
+    const status = useStoppedCall(calls) ? stoppedStatus(found, display) : found
     const checks = useMemo(() => checksOf(calls), [calls])
     const shown = severalCalls(display, calls, files, checks, (count) =>
         t("chat.activity.fileCount", {count}),
@@ -228,10 +258,11 @@ const ToolStepView = memo(
         const open = useAtomValue(expandedValueAtomFamily(rowKey)) ?? false
         const setExpanded = useSetAtom(setExpandedAtom)
 
+        const stopped = STOPPED.has(status.kind)
         const opens = debug
             ? part.input !== undefined || status.kind === "failed"
-            : // A call that still has to wait has nothing to show yet.
-              status.kind !== "deferred" && hasDetails(calls, display)
+            : // A call that still has to wait has nothing to show yet; a stopped one says why.
+              stopped || (status.kind !== "deferred" && hasDetails(calls, display))
         const settled =
             status.kind === "done" || status.kind === "approved" || status.kind === "failed"
         const figure =
@@ -257,7 +288,15 @@ const ToolStepView = memo(
                 {debug ? (
                     <StepData call={part} />
                 ) : (
-                    <StepDetails calls={calls} display={display} checks={checks} times={times} />
+                    <>
+                        {stopped ? <StoppedNote /> : null}
+                        <StepDetails
+                            calls={calls}
+                            display={display}
+                            checks={checks}
+                            times={times}
+                        />
+                    </>
                 )}
             </TimelineStep>
         )

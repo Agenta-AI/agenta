@@ -85,6 +85,10 @@ export type StepVerdict =
     | "queued"
     | "deferred"
     | "not_shown"
+    /** A stop cut the call off. */
+    | "stopped"
+    | "stopped_unapproved"
+    | "stopped_unanswered"
 
 const VERDICT_GLYPHS = {
     needs_approval: ShieldCheck,
@@ -94,6 +98,9 @@ const VERDICT_GLYPHS = {
     queued: Hourglass,
     deferred: Hourglass,
     not_shown: Info,
+    stopped: StopCircle,
+    stopped_unapproved: StopCircle,
+    stopped_unanswered: StopCircle,
 } as const satisfies Record<StepVerdict, ComponentType<IconProps>>
 
 /** The app a step works with: its own logo is the icon. */

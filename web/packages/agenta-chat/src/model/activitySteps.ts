@@ -56,6 +56,8 @@ export interface ActivitySplit {
     worked: boolean
     /** The agent's own last call or thought, hidden ones too, so the run line can name it. */
     latest: {step: AgentStep; running: boolean} | null
+    /** The id of the call a stop cut off, before it had its result; null when none was. */
+    cut: string | null
 }
 
 const fileWritten = (part: ToolUIPart): FileActivity | null => {
@@ -73,7 +75,26 @@ const dedupeByPath = (files: readonly FileActivity[]): FileActivity[] => {
 
 /** What the rules need to know about the whole turn. A notice can sit in another message of the
  * same run, and an approval after the calls that wait for it. */
-const contextOf = (items: RenderItem[]): RuleContext => ({
+/** The calls of a turn that are the agent's own work, in order. */
+const workCalls = (items: RenderItem[]): ToolUIPart[] =>
+    items.flatMap((item) =>
+        item.kind === "clientTool"
+            ? [item.part]
+            : item.kind === "tools"
+              ? item.parts.filter((part) => !isHousekeeping(part))
+              : [],
+    )
+
+/**
+ * The call a stop cut off: the turn's last call, when it never had its result. A stop also ends
+ * a call that waited for the reader, which the server then saves as denied or failed.
+ */
+const cutCall = (items: RenderItem[]): string | null => {
+    const last = workCalls(items).at(-1)
+    return last && last.state !== "output-available" ? (last.toolCallId ?? null) : null
+}
+
+const contextOf = (items: RenderItem[], stopped: boolean): RuleContext => ({
     notices: items.flatMap((item) => (item.kind === "mcpNotice" ? [item.notice] : [])),
     waiting: items.some((item) =>
         item.kind === "clientTool"
@@ -81,17 +102,8 @@ const contextOf = (items: RenderItem[]): RuleContext => ({
             : item.kind === "tools" &&
               item.parts.some((part) => part.state === "approval-requested"),
     ),
-    alone:
-        items.reduce(
-            (calls, item) =>
-                calls +
-                (item.kind === "clientTool"
-                    ? 1
-                    : item.kind === "tools"
-                      ? item.parts.filter((part) => !isHousekeeping(part)).length
-                      : 0),
-            0,
-        ) === 1,
+    alone: workCalls(items).length === 1,
+    cut: stopped ? cutCall(items) : null,
 })
 
 const isFoldable = (item: RenderItem): boolean =>
@@ -107,6 +119,8 @@ export interface SplitTurnActivityOptions {
     settled?: boolean
     /** The run stopped or failed: with no answer, its thoughts stay in the chat. */
     cutShort?: boolean
+    /** The reader stopped the run: the call it cut off says where. */
+    stopped?: boolean
     /** False leaves the agent's thoughts out of the steps. */
     thoughts?: boolean
     /** Debug mode: every call and every thought is a step of its own, in order. */
@@ -152,11 +166,12 @@ export const splitTurnActivity = (
     {
         settled = false,
         cutShort = false,
+        stopped = false,
         thoughts = true,
         every = false,
     }: SplitTurnActivityOptions = {},
 ): ActivitySplit => {
-    const context = contextOf(items)
+    const context = contextOf(items, stopped && settled)
     const steps: ActivityStep[] = []
     const agentSteps: AgentStep[] = []
     // Each message with where it fell among the steps: `at` in the list, `work` steps seen so far.
@@ -260,5 +275,6 @@ export const splitTurnActivity = (
         messages,
         worked,
         latest: last ? {step: last, running: Boolean(running)} : null,
+        cut: context.cut,
     }
 }

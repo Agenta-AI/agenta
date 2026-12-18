@@ -194,10 +194,7 @@ export const Timeline = ({
             {items}
             {failureDetail ? (
                 <StepItem arrives={false} fromHeader={fromHeader && !items.length} onLine={false}>
-                    <TimelineStep
-                        icon={<WarningCircle />}
-                        words={t("chat.transcript.runStopped")}
-                    />
+                    <TimelineStep icon={<WarningCircle />} words={t("chat.transcript.failed")} />
                     <div className="ml-6 pt-1">
                         <StepPayload label={t("chat.activity.labelNote")} value={failureDetail} />
                     </div>

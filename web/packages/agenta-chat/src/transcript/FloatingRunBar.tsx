@@ -71,7 +71,7 @@ export const FloatingRunBar = ({
                     {signal.kind === "failed" ? (
                         <>
                             <WarningCircle aria-hidden className="size-3.5 text-muted-foreground" />
-                            {t("chat.transcript.runStopped")}
+                            {t("chat.transcript.runFailed")}
                         </>
                     ) : null}
                     {signal.kind === "arrow" ? null : <span className="sr-only">{label}</span>}

@@ -271,7 +271,7 @@ describe("a run's one signal", () => {
         rerender(chat({messages: live, run: {kind: "waiting"}}))
         expect(bar()).toBe("")
         rerender(chat({messages: [user(ASK), agent([read], {runError: {message: "No."}})]}))
-        expect(bar()).toContain("Run stopped")
+        expect(bar()).toContain("Run failed")
     })
 })
 
@@ -341,6 +341,61 @@ describe("the timeline", () => {
         const thought = "First I read the changelog."
         show({messages: [user(ASK), agent([text(thought), read], {runStopped: true})]})
         expect(answers.mock.calls.flat()).toContain(thought)
+    })
+})
+
+describe("a run you stopped", () => {
+    const stopped = (parts: Part[]) => ({
+        messages: [user(ASK), agent(parts, {runStopped: true, turnId: "t1"})],
+    })
+    const cut = tool("Grep", "output-error", {errorText: "aborted", input: {pattern: "v0.132"}})
+
+    it("stop-steps: the title is one fact, and the step it cut off says so", () => {
+        show(stopped([read, tool("Bash", "output-available", {input: {command: "ls"}}), cut]))
+        expect(line()?.textContent).toBe("Stopped")
+        fireEvent.click(line()!)
+        const rows = Array.from(document.querySelectorAll("ol > li"), (row) => row.textContent)
+        expect(rows.at(-1)).toMatch(/^Stopped while searching/)
+    })
+
+    it("stop-one: a stop that cut the only step is titled by it", () => {
+        show(stopped([tool("Read", "input-available")]))
+        expect(line()?.textContent).toMatch(/^Stopped while reading CHANGELOG\.md/)
+    })
+
+    it("stop-approval: a request the stop left unanswered is not a denial", () => {
+        show(
+            stopped([
+                tool("Bash", "output-denied", {
+                    approval: {id: "1", approved: false},
+                    input: {command: "rm notes.md"},
+                }),
+            ]),
+        )
+        expect(line()?.textContent).toMatch(/^Stopped before you approved/)
+        expect(line()?.textContent).not.toContain("denied")
+    })
+
+    it("err-stopped: kept thoughts are not an answer, so there is nothing to copy or rate", () => {
+        show(stopped([text("First I read the changelog."), read]))
+        expect(within(lastSlot()).queryByRole("button", {name: "Copy"})).toBeNull()
+        expect(within(lastSlot()).queryByRole("button", {name: "Good response"})).toBeNull()
+        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+    })
+
+    it("err-stopped-empty: nothing ran, so the turn is one line with Run again", () => {
+        show(stopped([]))
+        expect(line()).toBeNull()
+        expect(lastSlot().textContent).toBe("Stopped before it started")
+        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+    })
+
+    it("err-stopped-partial: no suggested replies under a stopped turn", () => {
+        const offer = tool("suggest_replies", "output-available", {
+            output: {replies: ["Post it"]},
+        })
+        show(stopped([read, text(ANSWER), offer]))
+        expect(screen.queryByRole("button", {name: "Post it"})).toBeNull()
     })
 })
 

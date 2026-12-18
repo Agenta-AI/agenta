@@ -26,9 +26,17 @@ describe("MetaLine", () => {
         expect(document.body.textContent).toContain("3.2K")
     })
 
-    it("dates a turn that has no message of its own by when it was sent", () => {
-        render(<MetaLine {...meta} sentAt={Date.now() - 60_000} onRetry={() => {}} />, {wrapper})
-        expect(document.body.textContent).toMatch(/1m ago|1 minute/)
+    it("a turn where nothing ran is its words and Run again, with no time or figures", () => {
+        render(
+            <MetaLine
+                {...meta}
+                note="Stopped before it started"
+                figures={{totalTokens: 900, totalCost: 0.01}}
+                onRetry={() => {}}
+            />,
+            {wrapper},
+        )
+        expect(document.body.textContent).toBe("Stopped before it started")
         expect(screen.getByRole("button", {name: "Run again"})).toBeTruthy()
     })
 })

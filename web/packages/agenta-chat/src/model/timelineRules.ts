@@ -66,6 +66,8 @@ export interface RuleContext {
     waiting: boolean
     /** The turn made one call, so it has no other step to stand for its work. */
     alone: boolean
+    /** The call a stop cut off: it keeps its row, to say where the run stopped. */
+    cut: string | null
 }
 
 /**
@@ -122,14 +124,17 @@ const ALSO_WHEN_ASKED = new Set(["failed", "waited"])
 /** Whether a call gets no row. */
 export const isHiddenCall = (part: ToolUIPart, context: RuleContext): boolean =>
     isHousekeeping(part) ||
-    Object.entries(HIDES).some(
-        ([rule, hides]) => (ALSO_WHEN_ASKED.has(rule) || !isAsked(part)) && hides(part, context),
-    )
+    (part.toolCallId !== context.cut &&
+        Object.entries(HIDES).some(
+            ([rule, hides]) =>
+                (ALSO_WHEN_ASKED.has(rule) || !isAsked(part)) && hides(part, context),
+        ))
 
 /** A request to the reader that gave way to another one, or a question that could not be asked. */
 export const isHiddenRequest = (part: ToolUIPart, context: RuleContext): boolean =>
-    HIDES.waited(part, context) ||
-    (part.state === "output-error" && toolNameOf(part) === "request_input")
+    part.toolCallId !== context.cut &&
+    (HIDES.waited(part, context) ||
+        (part.state === "output-error" && toolNameOf(part) === "request_input"))
 
 const MERGED_STATES: ReadonlySet<string> = new Set([
     "input-streaming",
