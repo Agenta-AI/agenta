@@ -15,6 +15,7 @@
     "itemContent": "Conteúdo",
     "itemEvent": "Evento",
     "itemName": "Nome",
+    "itemVolume": "Volume",
     "needsApproval": "Precisa da sua aprovação",
     "redirect": "Redirecionar",
     "seeWhatChanges": "Ver o que muda ({{count}})",

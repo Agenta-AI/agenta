@@ -139,6 +139,9 @@ export interface SidebarEntityConfig<TRef extends SidebarEntityRef = SidebarEnti
     }>
     /** Toggles a heading's collapse state. */
     toggleGroupAtom?: WritableAtom<string[], [string], void>
+    /** The text a heading shows, when it is not the group's own label — e.g. a fixed heading
+     * such as Pinned, which the app translates. Omit to show `group.label`. */
+    groupLabel?: (group: SidebarEntityGroup) => string
     /** A heading's "+", or nothing for a heading that gets none. Given the project URL, since
      * the add's own click may need to build a route. */
     groupAdd?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupAdd | undefined
@@ -184,6 +187,7 @@ export interface SidebarEntity {
         reorder?: SidebarEntityReorder
     }>
     toggleGroupAtom?: WritableAtom<string[], [string], void>
+    groupLabel?: (group: SidebarEntityGroup) => string
     groupAddLink?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupAdd | undefined
     groupEnter?: (group: SidebarEntityGroup, projectURL: string) => SidebarGroupEnter | undefined
     groupMaxItems?: (group: SidebarEntityGroup) => number | undefined
