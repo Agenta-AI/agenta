@@ -111,13 +111,14 @@ class SkillsService:
         self.simple_workflows_service = simple_workflows_service
 
     async def _usage_counts(
-        self, *, project_id: UUID
+        self, *, project_id: UUID, read_scope: AgentReadScope
     ) -> tuple[Dict[str, int], Dict[str, int]]:
         """Per-skill embed counts across every agent's HEAD revision, keyed by the
-        referenced workflow id and slug (one count per agent per skill)."""
+        referenced workflow id and slug (one count per agent per skill). Agents are
+        private by default, so the caller's scope decides which agents are counted."""
         agent_heads = await self.workflows_service.query_workflow_head_revisions(
             project_id=project_id,
-            read_scope=AgentReadScope(owner_user_id=None),
+            read_scope=read_scope,
             #
             workflow_revision_query=WorkflowRevisionQuery(
                 flags=WorkflowRevisionQueryFlags(is_agent=True),
@@ -161,6 +162,7 @@ class SkillsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         query: Optional[SkillRegistryQuery] = None,
     ) -> SkillRegistryList:
@@ -181,7 +183,9 @@ class SkillsService:
             windowing=query.windowing,
         )
 
-        counts_by_id, counts_by_slug = await self._usage_counts(project_id=project_id)
+        counts_by_id, counts_by_slug = await self._usage_counts(
+            project_id=project_id, read_scope=read_scope
+        )
 
         # One batched artifact fetch replaces the per-row lookups: names,
         # archive state, and import provenance all live on the artifact.
@@ -279,6 +283,7 @@ class SkillsService:
         self,
         *,
         project_id: UUID,
+        read_scope: AgentReadScope,
         #
         query: SkillUsageQuery,
     ) -> List[SkillUsageItem]:
@@ -302,7 +307,7 @@ class SkillsService:
 
         agent_heads = await self.workflows_service.query_workflow_head_revisions(
             project_id=project_id,
-            read_scope=AgentReadScope(owner_user_id=None),
+            read_scope=read_scope,
             #
             workflow_revision_query=WorkflowRevisionQuery(
                 flags=WorkflowRevisionQueryFlags(is_agent=True),

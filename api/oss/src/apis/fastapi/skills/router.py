@@ -29,6 +29,7 @@ from oss.src.apis.fastapi.skills.models import (
     SkillReferencedByResponse,
 )
 from oss.src.apis.fastapi.shared.utils import compute_next_windowing
+from oss.src.apis.fastapi.sharing.utils import agent_read_scope_for_request
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
@@ -183,6 +184,7 @@ class SkillsRouter:
 
         registry = await self.skills_service.list_registry_skills(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             #
             query=SkillRegistryQuery(
                 search=skills_query_request.search,
@@ -358,6 +360,7 @@ class SkillsRouter:
 
         usage = await self.skills_service.get_skill_usage(
             project_id=UUID(request.state.project_id),
+            read_scope=await agent_read_scope_for_request(request),
             query=SkillUsageQuery(workflow_id=skill_id),
         )
         return SkillReferencedByResponse(count=len(usage), referenced_by=usage)
