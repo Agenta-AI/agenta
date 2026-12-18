@@ -220,9 +220,10 @@ describe("sessionMessages state", () => {
         expect(cached["two"]?.[0]?.id).toBe("m2")
     })
 
-    it("keeps an over-budget session in memory even when the watermark write fails", () => {
+    it("settles without throwing when the watermark write fails, and drops the stored watermarks", () => {
         const store = createStore()
         vi.spyOn(console, "warn").mockImplementation(() => {})
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({old: 1}))
         const real = Storage.prototype.setItem
         vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
             this: Storage,
@@ -237,8 +238,9 @@ describe("sessionMessages state", () => {
                 id: "big",
                 messages: [msg("m1", "x".repeat(2_100_000))],
             }),
-        ).toThrow()
+        ).not.toThrow()
         expect(store.get(cachedSessionMessagesAtom)["big"]?.[0]?.id).toBe("m1")
+        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
     })
 
     it("drops every watermark first when trimming on load, so a failed write leaves none", async () => {
