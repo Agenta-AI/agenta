@@ -80,11 +80,9 @@ const trimStoredSessions = () => {
     try {
         const raw = window.localStorage.getItem(MESSAGES_KEY)
         if (!raw || raw.length <= MESSAGES_BUDGET_CHARS) return
-        const {kept, evicted} = fitToBudget(JSON.parse(raw))
-        // Watermarks first: a watermark left without its transcript would block the re-sync.
-        const counts = JSON.parse(window.localStorage.getItem(RECORD_COUNTS_KEY) ?? "{}")
-        for (const id of evicted) delete counts[id]
-        window.localStorage.setItem(RECORD_COUNTS_KEY, JSON.stringify(counts))
+        const {kept} = fitToBudget(JSON.parse(raw))
+        // Drop every watermark first: removal cannot hit the quota, and each kept transcript re-syncs once.
+        window.localStorage.removeItem(RECORD_COUNTS_KEY)
         window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
     } catch {
         // Unreadable or blocked storage: the guarded writes below still cope.
@@ -117,6 +115,24 @@ const sessionRecordCountsAtom = atomWithStorage<Record<string, number>>(
     tabLocalStorage(),
     STORAGE_OPTS,
 )
+
+/** Sessions too big for the budget, kept for this tab only so a remount can still restore them. */
+const overBudgetMessagesAtom = atom<Record<string, UIMessage[]>>({})
+
+const setOverBudget = (get: Getter, set: Setter, id: string, messages: UIMessage[] | null) => {
+    const cur = get(overBudgetMessagesAtom)
+    if (!messages && !(id in cur)) return
+    const next = {...cur}
+    if (messages) next[id] = messages
+    else delete next[id]
+    set(overBudgetMessagesAtom, next)
+}
+
+/** Every cached transcript: the persisted store plus this tab's over-budget sessions. */
+export const cachedSessionMessagesAtom = atom((get) => ({
+    ...get(sessionMessagesAtom),
+    ...get(overBudgetMessagesAtom),
+}))
 
 /** Read-only view of the watermarks; the guards read one non-reactively via `store.get`. */
 export const sessionRecordCountsReadAtom = atom((get) => get(sessionRecordCountsAtom))
@@ -214,7 +230,10 @@ const dropSessionMessages = (get: Getter, set: Setter, ids: string[]): void => {
     }
     if (messagesChanged) set(sessionMessagesAtom, messages)
     if (countsChanged) set(sessionRecordCountsAtom, counts)
-    for (const id of ids) setHeldStatus(get, set, id, null)
+    for (const id of ids) {
+        setHeldStatus(get, set, id, null)
+        setOverBudget(get, set, id, null)
+    }
 }
 
 /** Forget the given sessions' cached transcripts and watermarks together. */
@@ -251,6 +270,7 @@ export const persistSessionMessagesAtom = atom(
         // A quota eviction dropped those transcripts, so their watermarks go too.
         for (const evictedId of evicted) delete counts[evictedId]
         set(sessionRecordCountsAtom, counts)
+        setOverBudget(get, set, id, persisted ? null : messages)
     },
 )
 

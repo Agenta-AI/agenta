@@ -106,6 +106,7 @@ import {
     type TurnDeliverySource,
 } from "../state/sessionEphemera"
 import {
+    cachedSessionMessagesAtom,
     persistSessionMessagesAtom,
     sessionMessagesAtom,
     sessionRecordCountsReadAtom,
@@ -325,7 +326,9 @@ export const useAgentConversation = ({
 
     // Seed once from the persisted store (read imperatively so our own writes don't feed back).
     const [initialMessages] = useState(() =>
-        withoutSharedSenderAcceptanceMessages(store.get(sessionMessagesAtom)[sessionId] ?? []),
+        withoutSharedSenderAcceptanceMessages(
+            store.get(cachedSessionMessagesAtom)[sessionId] ?? [],
+        ),
     )
     // Only the last assistant turn can carry the current stopped state.
     const [userStoppedState, dispatchStopped] = useReducer(
@@ -1084,7 +1087,7 @@ export const useAgentConversation = ({
     // one. `store.get` reads without subscribing, so this adds no re-renders mid-stream.
     useEffect(() => {
         if (status === "streaming") return
-        const persisted = store.get(sessionMessagesAtom)
+        const persisted = store.get(cachedSessionMessagesAtom)
         const live = new Set<string>()
         for (const sid in persisted)
             for (const key of expandedKeysForMessages(persisted[sid])) live.add(key)
