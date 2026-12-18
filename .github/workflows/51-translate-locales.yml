@@ -71,38 +71,49 @@ jobs:
       sha: ${{ steps.push.outputs.sha }}
       target_branch: ${{ steps.target.outputs.branch }}
     steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
       # This step runs before any checkout. The input reaches the shell only as an
       # environment variable.
       - name: Check the run and the target branch
         id: target
         env:
           RUN_REF: ${{ github.ref }}
-          EVENT_NAME: ${{ github.event_name }}
-          ACTOR: ${{ github.actor }}
-          ACTOR_ID: ${{ github.actor_id }}
-          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
-          REPOSITORY: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
           TARGET_BRANCH: ${{ inputs.target-branch || 'main' }}
         run: |
           set -euo pipefail
           if [ "$RUN_REF" != "refs/heads/main" ]; then
             echo "Start this workflow from main. Give the branch to translate as the input 'target-branch'."
             exit 1
-          fi
-          # A manual start, and a re-run by another account, are accepted only from the
-          # account of the release owner. A re-run keeps the actor of the first run, so
-          # the triggering actor is checked too.
-          refuse() {
-            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME run=$RUN_ID"
-            exit 1
-          }
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
-            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
-            refuse
-          fi
-          if [ "$TRIGGERING_ACTOR" != "$ACTOR" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
-            refuse
           fi
           if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "Invalid target branch. Use main or release/vX.Y.Z."
@@ -269,6 +280,37 @@ jobs:
     environment: agenta-agents-ci
     permissions: {}
     steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
       # This job checks out no code. It gets only the target branch name, the commit
       # hash and a flag from the first job and checks them before it creates the App
       # token.
@@ -333,7 +375,7 @@ jobs:
           # GitHub can show the old head for a short time after a push.
           open=""
           for _ in 1 2 3 4 5 6; do
-            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" --jq ".[0] | select(.) | $fields")
+            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head&base=$base" --jq ".[0] | select(.) | $fields")
             if [ -z "$open" ] || [ "$(cut -d' ' -f2 <<< "$open")" = "$PUSHED_SHA" ]; then break; fi
             sleep 5
           done

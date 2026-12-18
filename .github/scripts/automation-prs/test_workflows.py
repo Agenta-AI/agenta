@@ -30,6 +30,25 @@ APP_ENVIRONMENT = "agenta-agents-ci"
 # The only account that may start 01, 33 and 51 by hand.
 OWNER_ACTOR = {"ACTOR": "mmabrouk", "ACTOR_ID": "4510758"}
 RUN = {"REPOSITORY": "Agenta-AI/agenta", "RUN_ID": "1"}
+# The jobs that push or create an App token. Each starts with the step "Check the run".
+RUN_CHECK_JOBS = [
+    ("01-create-release-branch.yml", "bump-version"),
+    ("01-create-release-branch.yml", "open-pr"),
+    ("33-update-api-docs.yml", "generate"),
+    ("33-update-api-docs.yml", "push-docs"),
+    ("33-update-api-docs.yml", "open-pr"),
+    ("51-translate-locales.yml", "translate"),
+    ("51-translate-locales.yml", "open-pr"),
+]
+RUN_CHECK_ENV = {
+    "EVENT_NAME": "${{ github.event_name }}",
+    "ACTOR": "${{ github.actor }}",
+    "ACTOR_ID": "${{ github.actor_id }}",
+    "TRIGGERING_ACTOR": "${{ github.triggering_actor }}",
+    "RUN_ATTEMPT": "${{ github.run_attempt }}",
+    "REPOSITORY": "${{ github.repository }}",
+    "RUN_ID": "${{ github.run_id }}",
+}
 REPOSITORY = "Agenta-AI/agenta"
 OWNER = "Agenta-AI"
 OTHER = "f" * 40
@@ -50,8 +69,10 @@ def step(workflow, job, name):
 def run_step(workflow, job, name, env, cwd=None, path=None):
     """Runs the step's script with bash -e, as GitHub does. Returns (exit code, output)."""
     doc_job = load(workflow)["jobs"][job]
-    script = next(s for s in doc_job["steps"] if s.get("name") == name)["run"]
-    job_env = doc_job.get("env", {})
+    found = next(s for s in doc_job["steps"] if s.get("name") == name)
+    script = found["run"]
+    # Fixed values from the job and the step. Values from a context come from the test.
+    job_env = {**doc_job.get("env", {}), **found.get("env", {})}
     with tempfile.TemporaryDirectory() as tmp:
         full = {
             "PATH": (path + os.pathsep if path else "") + os.environ["PATH"],
@@ -105,45 +126,9 @@ class InputChecks(unittest.TestCase):
             SOURCE="main",
             BUMP_TYPE="patch",
             EXACT_VERSION="",
-            **OWNER_ACTOR,
-            **RUN,
         )
         cases = [
             ({}, True),
-            ({"ACTOR": "someone", "ACTOR_ID": "123"}, False),
-            ({"ACTOR": "mmabrouk", "ACTOR_ID": "123"}, False),
-            # Re-runs by another account.
-            ({"TRIGGERING_ACTOR": "someone"}, False),
-            (
-                {
-                    "EVENT_NAME": "repository_dispatch",
-                    "SENDER": "agenta-agents[bot]",
-                    "ACTOR": "agenta-agents[bot]",
-                    "ACTOR_ID": "99",
-                    "TRIGGERING_ACTOR": "someone",
-                },
-                False,
-            ),
-            (
-                {
-                    "EVENT_NAME": "repository_dispatch",
-                    "SENDER": "agenta-agents[bot]",
-                    "ACTOR": "agenta-agents[bot]",
-                    "ACTOR_ID": "99",
-                    "TRIGGERING_ACTOR": "mmabrouk",
-                },
-                True,
-            ),
-            ({"ACTOR": "someone", "ACTOR_ID": "4510758"}, False),
-            (
-                {
-                    "EVENT_NAME": "repository_dispatch",
-                    "SENDER": "agenta-agents[bot]",
-                    "ACTOR": "agenta-agents[bot]",
-                    "ACTOR_ID": "99",
-                },
-                True,
-            ),
             ({"SOURCE": "release/v0.133.3"}, True),
             (
                 {"EVENT_NAME": "repository_dispatch", "SENDER": "agenta-agents[bot]"},
@@ -178,56 +163,63 @@ class InputChecks(unittest.TestCase):
             with self.subTest(env=env):
                 self.check(W01, "open-pr", name, env, should_pass)
 
-    def test_manual_start_only_by_owner(self):
-        cases = [
-            ({"EVENT_NAME": "workflow_dispatch", **OWNER_ACTOR}, True),
-            (
-                {
-                    "EVENT_NAME": "workflow_dispatch",
-                    "ACTOR": "someone",
-                    "ACTOR_ID": "123",
-                },
-                False,
-            ),
-            (
-                {
-                    "EVENT_NAME": "workflow_dispatch",
-                    "ACTOR": "mmabrouk",
-                    "ACTOR_ID": "5",
-                },
-                False,
-            ),
-            ({"EVENT_NAME": "schedule", "ACTOR": "someone", "ACTOR_ID": "123"}, True),
-            ({"EVENT_NAME": "push", "ACTOR": "someone", "ACTOR_ID": "123"}, True),
-            (
-                {
-                    "EVENT_NAME": "workflow_dispatch",
-                    **OWNER_ACTOR,
-                    "TRIGGERING_ACTOR": "someone",
-                },
-                False,
-            ),
-            (
-                {
-                    "EVENT_NAME": "schedule",
-                    "ACTOR": "someone",
-                    "ACTOR_ID": "123",
-                    "TRIGGERING_ACTOR": "other",
-                },
-                False,
-            ),
-        ]
-        for env, should_pass in cases:
-            with self.subTest(env=env):
-                code, out = run_step(W33, "generate", "Check the run", {**env, **RUN})
-                self.assertEqual(code == 0, should_pass, out)
-                if not should_pass:
-                    self.assertIn("Refused: repository=Agenta-AI/agenta actor=", out)
-                    self.assertIn(f"event={env['EVENT_NAME']} run=1", out)
-                    self.assertIn(
-                        f"triggering_actor={env.get('TRIGGERING_ACTOR', env['ACTOR'])}",
-                        out,
-                    )
+    def test_run_check(self):
+        owner = {**OWNER_ACTOR, "TRIGGERING_ACTOR": "mmabrouk"}
+        other = {"ACTOR": "someone", "ACTOR_ID": "123", "TRIGGERING_ACTOR": "someone"}
+        for workflow, job in RUN_CHECK_JOBS:
+            allowed = set(load(workflow)[True])
+            automatic = sorted(allowed - {"workflow_dispatch"})[0]
+            cases = [
+                ({"EVENT_NAME": "workflow_dispatch", **owner}, True),
+                # Each clause of the manual start check alone.
+                (
+                    {"EVENT_NAME": "workflow_dispatch", **owner, "ACTOR_ID": "123"},
+                    False,
+                ),
+                (
+                    {"EVENT_NAME": "workflow_dispatch", **owner, "ACTOR": "someone"},
+                    False,
+                ),
+                (
+                    {
+                        "EVENT_NAME": "workflow_dispatch",
+                        **owner,
+                        "TRIGGERING_ACTOR": "someone",
+                    },
+                    False,
+                ),
+                ({"EVENT_NAME": automatic, **other}, True),
+                # A re-run needs the release owner as the triggering account.
+                ({"EVENT_NAME": automatic, **other, "RUN_ATTEMPT": "2"}, False),
+                (
+                    {
+                        "EVENT_NAME": automatic,
+                        **other,
+                        "TRIGGERING_ACTOR": "mmabrouk",
+                        "RUN_ATTEMPT": "2",
+                    },
+                    True,
+                ),
+                (
+                    {"EVENT_NAME": "workflow_dispatch", **owner, "RUN_ATTEMPT": "3"},
+                    True,
+                ),
+                # An event that does not start this workflow.
+                ({"EVENT_NAME": "pull_request", **owner}, False),
+            ]
+            for env, should_pass in cases:
+                with self.subTest(workflow=workflow, job=job, env=env):
+                    full = {"RUN_ATTEMPT": "1", **RUN, **env}
+                    code, out = run_step(workflow, job, "Check the run", full)
+                    self.assertEqual(code == 0, should_pass, out)
+                    if not should_pass:
+                        self.assertIn(
+                            f"Refused: repository=Agenta-AI/agenta actor={full['ACTOR']} "
+                            f"actor_id={full['ACTOR_ID']} "
+                            f"triggering_actor={full['TRIGGERING_ACTOR']} "
+                            f"event={full['EVENT_NAME']} attempt={full['RUN_ATTEMPT']} run=1",
+                            out,
+                        )
 
     def test_33_push_docs(self):
         name = "Check the main commit of the first job"
@@ -246,16 +238,7 @@ class InputChecks(unittest.TestCase):
 
     def test_51_translate(self):
         name = "Check the run and the target branch"
-        base = {"EVENT_NAME": "push", "ACTOR": "someone", "ACTOR_ID": "123", **RUN}
-        dispatch = {"EVENT_NAME": "workflow_dispatch", **RUN}
-        main = {"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "main"}
         for env, should_pass in [
-            ({**dispatch, **OWNER_ACTOR, **main}, True),
-            ({**dispatch, "ACTOR": "someone", "ACTOR_ID": "123", **main}, False),
-            ({**dispatch, "ACTOR": "mmabrouk", "ACTOR_ID": "123", **main}, False),
-            ({**dispatch, **OWNER_ACTOR, "TRIGGERING_ACTOR": "someone", **main}, False),
-            ({**base, "TRIGGERING_ACTOR": "other", **main}, False),
-            ({**base, **main}, True),
             ({"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "main"}, True),
             ({"RUN_REF": "refs/heads/main", "TARGET_BRANCH": "release/v0.133.3"}, True),
             (
@@ -269,7 +252,7 @@ class InputChecks(unittest.TestCase):
             ),
         ]:
             with self.subTest(env=env):
-                self.check(W51, "translate", name, {**base, **env}, should_pass)
+                self.check(W51, "translate", name, env, should_pass)
 
     def test_51_open_pr(self):
         name = "Check the outputs of the first job"
@@ -311,8 +294,9 @@ class Structure(unittest.TestCase):
                 self.assertEqual(
                     token.get("repositories"), "${{ github.event.repository.name }}"
                 )
-                # The first step checks the strings from the earlier job before the token.
-                self.assertIn("run", job["steps"][0])
+                # After the run check, a step checks the strings from the earlier job
+                # before the token.
+                self.assertIn("run", job["steps"][1])
 
     def test_no_cache(self):
         for workflow in (W01, W33, W51):
@@ -341,8 +325,7 @@ class Structure(unittest.TestCase):
         steps = load(W01)["jobs"]["bump-version"]["steps"]
         uses = [s["uses"].split("@")[0] for s in steps if "uses" in s]
         self.assertEqual(uses, ["actions/checkout"])
-        first = steps[0]
-        self.assertEqual(first["name"], "Check the run and its inputs")
+        self.assertEqual(steps[1]["name"], "Check the run and its inputs")
 
     def test_job_permissions(self):
         expected = {
@@ -366,9 +349,34 @@ class Structure(unittest.TestCase):
         self.assertTrue(
             condition.startswith("github.ref == 'refs/heads/main' &&"), condition
         )
-        self.assertEqual(
-            load(W33)["jobs"]["generate"]["steps"][0]["name"], "Check the run"
-        )
+
+    def test_run_check_first_in_every_writing_job(self):
+        texts = set()
+        found = []
+        for workflow in (W01, W33, W51):
+            doc = load(workflow)
+            for name, job in doc["jobs"].items():
+                writes = "write" in (job.get("permissions") or {}).values()
+                app_token = any(
+                    "create-github-app-token" in s.get("uses", "") for s in job["steps"]
+                )
+                # A job that writes or creates an App token needs the check. The first
+                # job of 33 has it too, so that a refused run does no work.
+                if not (writes or app_token or (workflow, name) in RUN_CHECK_JOBS):
+                    continue
+                found.append((workflow, name))
+                with self.subTest(workflow=workflow, job=name):
+                    first = job["steps"][0]
+                    self.assertEqual(first["name"], "Check the run")
+                    env = dict(first["env"])
+                    self.assertEqual(
+                        set(env.pop("ALLOWED_EVENTS").split()), set(doc[True])
+                    )
+                    # Pins which context field feeds which variable.
+                    self.assertEqual(env, RUN_CHECK_ENV)
+                    texts.add(first["run"])
+        self.assertEqual(sorted(found), sorted(RUN_CHECK_JOBS))
+        self.assertEqual(len(texts), 1, "the run check differs between jobs")
 
     def test_workflow_24(self):
         name = "24-check-automation-pr-workflows.yml"
@@ -883,7 +891,9 @@ class GhSteps(unittest.TestCase):
     # Workflow 33 and 51 share the same step text for these paths.
     def pr_cases(self, workflow, head, base, env):
         name = "Open the PR, or start the checks on the open PR"
-        list_url = f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}"
+        list_url = (
+            f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}&base={base}"
+        )
         ref_url = f"GET repos/{REPOSITORY}/git/ref/heads/{head}"
         create = f"POST repos/{REPOSITORY}/pulls"
         patch = f"PATCH repos/{REPOSITORY}/pulls/5"
@@ -1082,6 +1092,10 @@ class ReleaseBranchPush(unittest.TestCase):
                     path=self.bin,
                 )
                 self.assertEqual(code == 0, should_pass, out)
+                if exit_code == "0":
+                    self.assertIn("already exists", out)
+                if exit_code == "128":
+                    self.assertIn("Could not check", out)
 
     def test_push_does_not_force(self):
         code, out = run_step(
