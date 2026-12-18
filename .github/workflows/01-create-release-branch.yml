@@ -73,6 +73,8 @@ jobs:
         services/pyproject.toml
         services/uv.lock
         hosting/kubernetes/helm/Chart.yaml
+      # The local packages: their entries in the uv.lock files carry the release version.
+      LOCAL_PACKAGES: agenta agenta-client api services
     outputs:
       new_version: ${{ steps.bump.outputs.version }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -163,8 +165,8 @@ jobs:
 
           # Prints one "<key> <version>" line for each version in the given files.
           read_py='
-          import json, re, sys, tomllib
-          LOCAL = {"agenta", "agenta-client", "api", "services"}
+          import json, os, re, sys, tomllib
+          LOCAL = set(os.environ["LOCAL_PACKAGES"].split())
           for path in sys.argv[1:]:
               if path.endswith("package.json"):
                   with open(path) as f:
@@ -177,8 +179,8 @@ jobs:
                       packages = tomllib.load(f)["package"]
                   with open(path[: -len("uv.lock")] + "pyproject.toml", "rb") as f:
                       own = tomllib.load(f)["project"]["name"]
-                  local = [p for p in packages if p["name"] in LOCAL
-                           and ("editable" in p.get("source", {}) or "virtual" in p.get("source", {}))]
+                  # Every entry with a local name, as the writer below changes each of them.
+                  local = [p for p in packages if p["name"] in LOCAL]
                   for p in local:
                       print(path + ":" + p["name"], p["version"])
                   # The entry of the project itself must be there.
@@ -195,7 +197,7 @@ jobs:
           # Fails unless every version in the version files equals $1.
           check_all() {
             local versions
-            versions=$(python3 -I -c "$read_py" "${files[@]}")
+            versions=$(python3 -I -c "$read_py" "${files[@]}") || return 1
             echo "$versions"
             if [ "$(cut -d' ' -f2 <<< "$versions" | sort -u)" != "$1" ]; then
               echo "The versions do not all equal $1."
@@ -235,8 +237,8 @@ jobs:
                 sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$file" ;;
               *uv.lock)
                 tmp=$(mktemp "$RUNNER_TEMP/uv.lock.XXXXXX")
-                awk -v v="$NEW_VERSION" '
-                  prev ~ /^name = "(agenta|agenta-client|api|services)"$/ && /^version = "/ { $0 = "version = \"" v "\"" }
+                awk -v v="$NEW_VERSION" -v names="${LOCAL_PACKAGES// /|}" '
+                  prev ~ ("^name = \"(" names ")\"$") && /^version = "/ { $0 = "version = \"" v "\"" }
                   { print; prev = $0 }
                 ' "$file" > "$tmp"
                 cat "$tmp" > "$file"
@@ -265,7 +267,7 @@ jobs:
             echo "release/v$NEW_VERSION already exists. Pick another version."
             exit 1
           elif [ "$status" -ne 2 ]; then
-            echo "Could not check whether release/v$NEW_VERSION exists (git ls-remote exit $status)."
+            echo "Could not check whether release/v$NEW_VERSION exists (ls-remote exit code $status)."
             exit 1
           fi
 
@@ -286,16 +288,10 @@ jobs:
           g config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
           g switch -c "release/v$NEW_VERSION"
           g add -- "${files[@]}"
-          while IFS= read -r staged; do
-            found=0
-            for file in "${files[@]}"; do
-              if [ "$staged" = "$file" ]; then found=1; fi
-            done
-            if [ "$found" -eq 0 ]; then
-              echo "A file that is not a version file is staged: $staged"
-              exit 1
-            fi
-          done < <(g diff --cached --name-only)
+          if [ "$(g diff --cached --name-only | sort)" != "$(printf '%s\n' "${files[@]}" | sort)" ]; then
+            echo "The staged files are not exactly the version files."
+            exit 1
+          fi
           if [ -n "$(g diff --cached --summary)" ] || [ -n "$(g diff --name-only)" ]; then
             echo "The change is not only the version lines of the version files."
             exit 1
@@ -362,10 +358,31 @@ jobs:
           PUSHED_SHA: ${{ steps.version.outputs.sha }}
         run: |
           set -euo pipefail
+          head="release/v$NEW_VERSION"
+          base="main"
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name)"'
+          # Stops the job when a PR is not at the pushed commit on the expected base.
+          check_pr() {
+            local number pr_sha pr_base pr_repo
+            read -r number pr_sha pr_base pr_repo <<< "$1"
+            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
+              exit 1
+            fi
+          }
+          # A re-run after a lost response finds the PR that the first try opened.
+          open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=${REPOSITORY%%/*}:$head&base=$base" \
+            --jq ".[0] | select(.) | $fields")
+          if [ -n "$open" ]; then
+            check_pr "$open"
+            echo "PR #$(cut -d' ' -f1 <<< "$open") is already open at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           # Open the PR only for the commit that the first job pushed.
-          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/release/v$NEW_VERSION" --jq .object.sha)
+          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
           if [ "$branch_sha" != "$PUSHED_SHA" ]; then
-            echo "release/v$NEW_VERSION is at $branch_sha, not at the pushed commit $PUSHED_SHA."
+            echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
             exit 1
           fi
           body=$(printf '%s\n' \
@@ -377,12 +394,8 @@ jobs:
             "- clients" "  - clients/python" "  - web/packages/agenta-api-client" \
             "- kubernetes" "  - kubernetes/helm")
           created=$(gh api "repos/$REPOSITORY/pulls" \
-            -f base=main -f head="release/v$NEW_VERSION" \
-            -f title="[release] v$NEW_VERSION" -f body="$body" --jq '"\(.number) \(.head.sha)"')
-          read -r number pr_sha <<< "$created"
-          if [ "$pr_sha" != "$PUSHED_SHA" ]; then
-            gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
-            echo "PR #$number opened at $pr_sha, not at the pushed commit $PUSHED_SHA. Closed it."
-            exit 1
-          fi
+            -f base="$base" -f head="$head" \
+            -f title="[release] v$NEW_VERSION" -f body="$body" --jq "$fields")
+          check_pr "$created"
+          number=$(cut -d' ' -f1 <<< "$created")
           echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"

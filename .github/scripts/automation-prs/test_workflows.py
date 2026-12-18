@@ -1,13 +1,15 @@
 """Tests for the checks in workflows 01, 33 and 51, which open pull requests as the App.
 
-The tests read each workflow file and run its check steps with bash, with good and bad
-values, in temporary Git repositories. They call no GitHub API and need no secret. A
-check that is removed from a workflow makes at least one test fail.
+The tests read each workflow file. They run its check steps with bash, with good and bad
+values, in temporary Git repositories, and with a stand-in for gh that answers from
+fixtures. They also check the job structure and permissions of 01, 24, 33 and 51. They
+call no GitHub API and need no secret.
 
 Run: python3 -m unittest discover -s .github/scripts/automation-prs -p 'test_*.py' -v
 (needs PyYAML and git)
 """
 
+import json
 import os
 import re
 import stat
@@ -24,6 +26,9 @@ W33 = "33-update-api-docs.yml"
 W51 = "51-translate-locales.yml"
 SHA = "0123456789abcdef0123456789abcdef01234567"
 APP_ENVIRONMENT = "agenta-agents-ci"
+REPOSITORY = "Agenta-AI/agenta"
+OWNER = "Agenta-AI"
+OTHER = "f" * 40
 
 
 def load(workflow):
@@ -38,16 +43,18 @@ def step(workflow, job, name):
     raise AssertionError(f"step {name!r} not found in {workflow} job {job}")
 
 
-def run_step(workflow, job, name, env, cwd=None):
+def run_step(workflow, job, name, env, cwd=None, path=None):
     """Runs the step's script with bash -e, as GitHub does. Returns (exit code, output)."""
-    script = step(workflow, job, name)["run"]
-    job_env = load(workflow)["jobs"][job].get("env", {})
+    doc_job = load(workflow)["jobs"][job]
+    script = next(s for s in doc_job["steps"] if s.get("name") == name)["run"]
+    job_env = doc_job.get("env", {})
     with tempfile.TemporaryDirectory() as tmp:
         full = {
-            "PATH": os.environ["PATH"],
+            "PATH": (path + os.pathsep if path else "") + os.environ["PATH"],
             "HOME": os.environ.get("HOME", tmp),
             "GITHUB_OUTPUT": os.path.join(tmp, "output"),
-            "RUNNER_TEMP": env.get("RUNNER_TEMP", tmp),
+            "GITHUB_STEP_SUMMARY": os.path.join(tmp, "summary"),
+            "RUNNER_TEMP": tmp,
             **{k: str(v) for k, v in job_env.items() if "${{" not in str(v)},
             **env,
         }
@@ -235,6 +242,70 @@ class Structure(unittest.TestCase):
         first = steps[0]
         self.assertEqual(first["name"], "Check the run and its inputs")
 
+    def test_job_permissions(self):
+        expected = {
+            W01: {"bump-version": {"contents": "write"}, "open-pr": {}},
+            W33: {
+                "generate": {"contents": "read"},
+                "push-docs": {"contents": "write", "actions": "read"},
+                "open-pr": {},
+            },
+            W51: {"translate": {"contents": "write", "actions": "read"}, "open-pr": {}},
+        }
+        for workflow, jobs in expected.items():
+            doc_jobs = load(workflow)["jobs"]
+            with self.subTest(workflow=workflow):
+                self.assertEqual(set(doc_jobs), set(jobs))
+                for job, permissions in jobs.items():
+                    self.assertEqual(doc_jobs[job].get("permissions"), permissions, job)
+
+    def test_workflow_24(self):
+        name = "24-check-automation-pr-workflows.yml"
+        doc = load(name)
+        text = (WORKFLOWS / name).read_text()
+        # PyYAML reads the key "on" as True.
+        self.assertEqual(set(doc[True]), {"pull_request", "workflow_dispatch"})
+        self.assertNotIn("pull_request_target", text)
+        self.assertNotIn("secrets.", text)
+        self.assertEqual(doc["permissions"], {})
+        for job in doc["jobs"].values():
+            self.assertEqual(job["permissions"], {"contents": "read"})
+            checkouts = [
+                s for s in job["steps"] if "actions/checkout@" in s.get("uses", "")
+            ]
+            for s in checkouts:
+                self.assertIs(s["with"]["persist-credentials"], False)
+
+    def test_51_scripts_come_from_main(self):
+        job = load(W51)["jobs"]["translate"]
+        names = [s.get("name") for s in job["steps"]]
+        scripts = step(W51, "translate", "Check out the scripts from main")
+        self.assertEqual(scripts["with"]["ref"], "${{ github.sha }}")
+        self.assertEqual(scripts["with"]["path"], ".main-scripts")
+        use = step(W51, "translate", "Use the scripts from main")["run"]
+        self.assertIn(
+            "cp -R .main-scripts/web/packages/agenta-i18n/scripts web/packages/agenta-i18n/scripts",
+            use,
+        )
+        order = [
+            "Check out the branch",
+            "Check the target checkout",
+            "Check out the scripts from main",
+            "Use the scripts from main",
+            "Translate",
+        ]
+        self.assertEqual([n for n in names if n in order], order)
+
+    def test_git_calls_disable_hooks_and_fsmonitor(self):
+        # The jobs that work in a checkout of a branch that any writer can create.
+        safe = "git -c core.hooksPath=/dev/null -c core.fsmonitor=false"
+        for workflow, job in ((W01, "bump-version"), (W51, "translate")):
+            for s in load(workflow)["jobs"][job]["steps"]:
+                for m in re.finditer(r"(?<![\w-])git ", s.get("run", "")):
+                    text = s["run"][m.start() : m.start() + len(safe)]
+                    with self.subTest(workflow=workflow, step=s.get("name")):
+                        self.assertEqual(text, safe)
+
     def test_51_api_key_only_in_translate_step(self):
         job = load(W51)["jobs"]["translate"]
         self.assertNotIn("ANTHROPIC_API_KEY", job.get("env", {}))
@@ -355,7 +426,7 @@ class VersionBump(unittest.TestCase):
                 )
                 self.assertFalse(any("pyyaml" in line for line in lines))
 
-    def test_planted_modules_do_not_run(self):
+    def test_python_imports_no_module_from_checkout(self):
         for module in ("tomllib.py", "json.py", "re.py"):
             Path(self.repo, module).write_text("raise SystemExit(7)\n")
         code, out = self.bump()
@@ -377,7 +448,7 @@ class VersionBump(unittest.TestCase):
     def test_symbolic_link_folder(self):
         os.rename(Path(self.repo, "api"), Path(self.repo, "api2"))
         Path(self.repo, "api").symlink_to("api2")
-        self.refuse("folder link")
+        self.assertIn("not a tracked regular file", self.refuse("folder link"))
 
     def test_symbolic_link_folder_in_work_tree(self):
         # The index still lists api/pyproject.toml as a regular file. Only the check for
@@ -412,12 +483,70 @@ class VersionBump(unittest.TestCase):
         p.write_text(p.read_text().replace('name = "services"', 'name = "services2"'))
         self.refuse("renamed entry")
 
-    def test_commit_stages_only_version_files(self):
+    def test_lock_entry_the_writer_misses(self):
+        # A comment line between name and version is valid TOML, but the writer changes
+        # only a version line right after the name line. The read-back finds it.
+        p = Path(self.repo, "api/uv.lock")
+        p.write_text(
+            p.read_text().replace(
+                'name = "api"\nversion', 'name = "api"\n# note\nversion'
+            )
+        )
+        git(self.repo, "commit", "-q", "-am", "comment")
+        code, out = self.bump()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("do not all equal 0.1.1", out)
+
+    def test_current_version_not_x_y_z(self):
+        for path in Path(self.repo).rglob("*"):
+            if path.is_file() and ".git" not in path.parts:
+                path.write_text(path.read_text().replace("0.1.0", "0.1.0-rc"))
+        git(self.repo, "commit", "-q", "-am", "short version")
+        code, out = self.bump()
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("is not X.Y.Z", out)
+
+    def test_git_runs_no_hook_and_no_fsmonitor(self):
+        marker = Path(self.tmp.name, "ran")
+        program = Path(self.tmp.name, "program")
+        program.write_text(f"#!/bin/sh\ntouch {marker}\nexit 1\n")
+        program.chmod(0o755)
+        hooks = Path(self.tmp.name, "hooks")
+        hooks.mkdir()
+        for hook in ("pre-commit", "commit-msg", "post-commit", "post-checkout"):
+            (hooks / hook).symlink_to(program)
+        git(self.repo, "config", "core.hooksPath", str(hooks))
+        git(self.repo, "config", "core.fsmonitor", str(program))
+        code, out = self.bump()
+        self.assertEqual(code, 0, out)
+        code, out = self.commit("0.1.1")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(marker.exists(), "a hook or the fsmonitor program ran")
+
+    def test_commit_refuses_unstaged_change(self):
         code, out = self.bump()
         self.assertEqual(code, 0, out)
         Path(self.repo, "README.md").write_text("changed\n")
         code, out = self.commit("0.1.1")
         self.assertNotEqual(code, 0, out)
+
+    def test_commit_refuses_other_staged_file(self):
+        code, out = self.bump()
+        self.assertEqual(code, 0, out)
+        Path(self.repo, "README.md").write_text("changed\n")
+        git(self.repo, "add", "README.md")
+        code, out = self.commit("0.1.1")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("not exactly the version files", out)
+
+    def test_commit_refuses_mode_change(self):
+        code, out = self.bump()
+        self.assertEqual(code, 0, out)
+        p = Path(self.repo, "web/package.json")
+        p.chmod(p.stat().st_mode | stat.S_IXUSR)
+        code, out = self.commit("0.1.1")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("not only the version lines", out)
 
     def test_commit_good(self):
         code, out = self.bump()
@@ -533,6 +662,320 @@ class DocsPatch(unittest.TestCase):
     def test_missing_patch(self):
         code, out = self.apply(None)
         self.assertNotEqual(code, 0, out)
+
+
+# A stand-in for gh. It logs each call as one JSON line (method, endpoint, fields) and
+# answers from a JSON fixture file. The key of an answer is "<METHOD> <endpoint>", or
+# "<METHOD> <endpoint> state=<value>" when the call sets a state. A call with -f and no
+# -X is a POST, as with the real gh. A GET without an answer fails. --jq runs jq -r.
+FAKE_GH = r"""#!/usr/bin/env python3
+import json, os, subprocess, sys
+args = sys.argv[1:]
+assert args[0] == "api", args
+endpoint, method, fields, jq = None, None, {}, None
+i = 1
+while i < len(args):
+    a = args[i]
+    if a == "-X":
+        method = args[i + 1]; i += 2
+    elif a in ("-f", "-F"):
+        k, _, v = args[i + 1].partition("="); fields[k] = v; i += 2
+    elif a == "--jq":
+        jq = args[i + 1]; i += 2
+    else:
+        endpoint = a; i += 1
+method = method or ("POST" if fields else "GET")
+with open(os.environ["FAKE_GH_LOG"], "a") as log:
+    log.write(json.dumps({"method": method, "endpoint": endpoint, "fields": fields}) + "\n")
+with open(os.environ["FAKE_GH_FIXTURES"]) as f:
+    fixtures = json.load(f)
+key = f"{method} {endpoint}"
+if "state" in fields and f"{key} state={fields['state']}" in fixtures:
+    key = f"{key} state={fields['state']}"
+if key not in fixtures:
+    if method == "GET":
+        print(f"gh: Not Found (HTTP 404) {key}", file=sys.stderr)
+        sys.exit(1)
+    answer = {}
+else:
+    answer = fixtures[key]
+text = json.dumps(answer)
+if jq:
+    text = subprocess.run(["jq", "-r", jq], input=text, capture_output=True, text=True, check=True).stdout
+    sys.stdout.write(text)
+else:
+    print(text)
+"""
+
+
+def pr(number, sha=SHA, base="main", repo=REPOSITORY):
+    return {
+        "number": number,
+        "head": {"sha": sha, "repo": {"full_name": repo}},
+        "base": {"ref": base},
+    }
+
+
+class GhSteps(unittest.TestCase):
+    """The App job opens or reopens a PR only at the pushed commit on the expected base."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.bin = os.path.join(self.tmp.name, "bin")
+        os.mkdir(self.bin)
+        for name, text in (("gh", FAKE_GH), ("sleep", "#!/bin/sh\nexit 0\n")):
+            path = os.path.join(self.bin, name)
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        self.log = os.path.join(self.tmp.name, "log")
+        self.fixtures = os.path.join(self.tmp.name, "fixtures.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_gh_step(self, workflow, name, fixtures, env):
+        with open(self.fixtures, "w") as f:
+            json.dump(fixtures, f)
+        open(self.log, "w").close()
+        code, out = run_step(
+            workflow,
+            "open-pr",
+            name,
+            {
+                "GH_TOKEN": "x",
+                "REPOSITORY": REPOSITORY,
+                "OWNER": OWNER,
+                "PUSHED_SHA": SHA,
+                "FAKE_GH_LOG": self.log,
+                "FAKE_GH_FIXTURES": self.fixtures,
+                **env,
+            },
+            path=self.bin,
+        )
+        with open(self.log) as f:
+            calls = [json.loads(line) for line in f]
+        return code, out, calls
+
+    @staticmethod
+    def writes(calls):
+        return [
+            (c["method"], c["endpoint"], c["fields"].get("state"))
+            for c in calls
+            if c["method"] != "GET"
+        ]
+
+    # Workflow 33 and 51 share the same step text for these paths.
+    def pr_cases(self, workflow, head, base, env):
+        name = "Open the PR, or start the checks on the open PR"
+        list_url = f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}"
+        ref_url = f"GET repos/{REPOSITORY}/git/ref/heads/{head}"
+        create = f"POST repos/{REPOSITORY}/pulls"
+        patch = f"PATCH repos/{REPOSITORY}/pulls/5"
+        good_ref = {ref_url: {"object": {"sha": SHA}}}
+        cases = [
+            (
+                "create",
+                {list_url: [], **good_ref, create: pr(5, base=base)},
+                "false",
+                True,
+            ),
+            (
+                "branch moved",
+                {list_url: [], ref_url: {"object": {"sha": OTHER}}},
+                "false",
+                False,
+            ),
+            (
+                "created at other commit",
+                {list_url: [], **good_ref, create: pr(5, OTHER, base)},
+                "false",
+                False,
+            ),
+            ("open, no reopen", {list_url: [pr(5, base=base)]}, "false", True),
+            ("open, other base", {list_url: [pr(5, base="other")]}, "false", False),
+            (
+                "open, other head repository",
+                {list_url: [pr(5, base=base, repo="someone/agenta")]},
+                "false",
+                False,
+            ),
+            ("open, old head", {list_url: [pr(5, OTHER, base)]}, "false", False),
+            (
+                "reopen",
+                {list_url: [pr(5, base=base)], f"{patch} state=open": pr(5, base=base)},
+                "true",
+                True,
+            ),
+            (
+                "reopen at other commit",
+                {
+                    list_url: [pr(5, base=base)],
+                    f"{patch} state=open": pr(5, OTHER, base),
+                },
+                "true",
+                False,
+            ),
+        ]
+        for label, fixtures, reopen, should_pass in cases:
+            with self.subTest(workflow=workflow, case=label):
+                code, out, calls = self.run_gh_step(
+                    workflow, name, fixtures, {**env, "REOPEN": reopen}
+                )
+                self.assertEqual(code == 0, should_pass, out)
+                writes = self.writes(calls)
+                if label == "branch moved":
+                    self.assertNotIn(
+                        ("POST", f"repos/{REPOSITORY}/pulls", None), writes
+                    )
+                if label in (
+                    "created at other commit",
+                    "open, other base",
+                    "open, other head repository",
+                    "reopen at other commit",
+                ):
+                    self.assertEqual(writes[-1][2], "closed", writes)
+                if label == "reopen":
+                    states = [w[2] for w in writes if w[2]]
+                    self.assertEqual(states, ["closed", "open"], writes)
+                if label == "open, no reopen":
+                    self.assertFalse([w for w in writes if w[2]], writes)
+
+    def test_33(self):
+        self.pr_cases(W33, "automated/update-api-docs", "main", {})
+
+    def test_51(self):
+        self.pr_cases(
+            W51,
+            "i18n/translate-release/v1.2.3",
+            "release/v1.2.3",
+            {"TARGET_BRANCH": "release/v1.2.3"},
+        )
+
+    def test_01(self):
+        name = "Open the release PR against main"
+        head = "release/v0.134.0"
+        list_url = (
+            f"GET repos/{REPOSITORY}/pulls?state=open&head={OWNER}:{head}&base=main"
+        )
+        ref_url = f"GET repos/{REPOSITORY}/git/ref/heads/{head}"
+        create = f"POST repos/{REPOSITORY}/pulls"
+        good_ref = {ref_url: {"object": {"sha": SHA}}}
+        cases = [
+            ("create", {list_url: [], **good_ref, create: pr(5)}, True),
+            (
+                "branch moved",
+                {list_url: [], ref_url: {"object": {"sha": OTHER}}},
+                False,
+            ),
+            (
+                "created at other commit",
+                {list_url: [], **good_ref, create: pr(5, OTHER)},
+                False,
+            ),
+            ("already open", {list_url: [pr(5)]}, True),
+            ("already open at other commit", {list_url: [pr(5, OTHER)]}, False),
+            (
+                "already open, other head repository",
+                {list_url: [pr(5, repo="someone/agenta")]},
+                False,
+            ),
+        ]
+        for label, fixtures, should_pass in cases:
+            with self.subTest(case=label):
+                code, out, calls = self.run_gh_step(
+                    W01, name, fixtures, {"NEW_VERSION": "0.134.0"}
+                )
+                self.assertEqual(code == 0, should_pass, out)
+                writes = self.writes(calls)
+                if label == "branch moved":
+                    self.assertEqual(writes, [])
+                if label == "already open":
+                    self.assertEqual(writes, [])
+                if not should_pass and label != "branch moved":
+                    self.assertEqual(writes[-1][2], "closed", writes)
+
+
+class MainDidNotMove(unittest.TestCase):
+    """The push job of 33 uses the patch only on the main commit it was made from."""
+
+    def test_33(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "a").write_text("a\n")
+            git(tmp, "init", "-q", "-b", "main")
+            git(tmp, "add", "-A")
+            git(tmp, "commit", "-q", "-m", "init")
+            head = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=tmp,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            name = "Check that main did not move"
+            code, out = run_step(W33, "push-docs", name, {"SOURCE_SHA": head}, cwd=tmp)
+            self.assertEqual(code, 0, out)
+            code, out = run_step(W33, "push-docs", name, {"SOURCE_SHA": OTHER}, cwd=tmp)
+            self.assertNotEqual(code, 0, out)
+
+
+class TranslateCheckout(unittest.TestCase):
+    """51 refuses symbolic links where its later steps write."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make_repo(self, name):
+        repo = Path(self.tmp.name, name)
+        package = repo / "web/packages/agenta-i18n"
+        (package / "locales/en").mkdir(parents=True)
+        (package / "scripts").mkdir()
+        (package / "locales/en/common.json").write_text("{}\n")
+        (package / "scripts/translate.ts").write_text("//\n")
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", "-A")
+        git(repo, "commit", "-q", "-m", "init")
+        return repo
+
+    def check(self, repo):
+        return run_step(W51, "translate", "Check the target checkout", {}, cwd=repo)
+
+    def test_plain_checkout(self):
+        code, out = self.check(self.make_repo("plain"))
+        self.assertEqual(code, 0, out)
+
+    def test_refused(self):
+        def link_in_package(repo):
+            (repo / "web/packages/agenta-i18n/locales/de-DE").symlink_to("/etc")
+            git(repo, "add", "-A")
+
+        def linked_scripts(repo):
+            package = repo / "web/packages/agenta-i18n"
+            os.rename(package / "scripts", package / "scripts2")
+            (package / "scripts").symlink_to("scripts2")
+            git(repo, "add", "-A")
+
+        def linked_parent(repo):
+            os.rename(repo / "web/packages", repo / "web/packages2")
+            (repo / "web/packages").symlink_to("packages2")
+
+        def main_scripts_exists(repo):
+            (repo / ".main-scripts").mkdir()
+
+        for change in (
+            link_in_package,
+            linked_scripts,
+            linked_parent,
+            main_scripts_exists,
+        ):
+            with self.subTest(change=change.__name__):
+                repo = self.make_repo(change.__name__)
+                change(repo)
+                code, out = self.check(repo)
+                self.assertNotEqual(code, 0, out)
 
 
 if __name__ == "__main__":

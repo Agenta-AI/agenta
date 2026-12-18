@@ -109,6 +109,33 @@ jobs:
           ref: refs/heads/${{ steps.target.outputs.branch }}
           persist-credentials: false
 
+      # The target branch can hold any content. The steps below write under
+      # web/packages/agenta-i18n and hold the API key and the push token, so no symbolic
+      # link may redirect those writes.
+      - name: Check the target checkout
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          package=web/packages/agenta-i18n
+          path=$package
+          while [ "$path" != "." ]; do
+            if [ -L "$path" ] || ! [ -d "$path" ]; then
+              echo "$path is not a plain folder."
+              exit 1
+            fi
+            path=$(dirname "$path")
+          done
+          if [ -e .main-scripts ] || [ -L .main-scripts ]; then
+            echo ".main-scripts already exists in the checkout."
+            exit 1
+          fi
+          links=$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -s -- "$package" | awk '$1 == "120000"')
+          if [ -n "$links" ]; then
+            echo "The target branch has symbolic links under $package:"
+            echo "$links"
+            exit 1
+          fi
+
       # The scripts run with the API key, so they come from the main commit of this run,
       # also when the target is a release branch.
       - name: Check out the scripts from main
@@ -164,18 +191,19 @@ jobs:
           TARGET_BRANCH: ${{ steps.target.outputs.branch }}
         run: |
           set -euo pipefail
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
           locales="web/packages/agenta-i18n/locales"
           head="i18n/translate-$TARGET_BRANCH"
           url="https://github.com/$REPOSITORY.git"
-          remote_sha=$(git ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
+          remote_sha=$(g ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
           push() {
             local auth
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
-            git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            g -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
               push --force-with-lease="refs/heads/$head:$remote_sha" "$url" "$1"
           }
-          if [ -z "$(git status --porcelain -- "$locales")" ]; then
+          if [ -z "$(g status --porcelain -- "$locales")" ]; then
             echo "No change in the catalogs."
             echo "changed=false" >> "$GITHUB_OUTPUT"
             if [ -n "$remote_sha" ]; then
@@ -184,15 +212,15 @@ jobs:
             fi
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$head"
-          git add -- "$locales"
-          git -c core.hooksPath=/dev/null commit -m "chore(frontend): translate new and changed UI strings"
-          sha=$(git rev-parse HEAD)
+          g config user.name "github-actions[bot]"
+          g config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          g switch -c "$head"
+          g add -- "$locales"
+          g commit -m "chore(frontend): translate new and changed UI strings"
+          sha=$(g rev-parse HEAD)
           if [ -n "$remote_sha" ]; then
-            git -c core.hooksPath=/dev/null fetch --depth=1 "$url" "$remote_sha"
-            if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+            g fetch --depth=1 "$url" "$remote_sha"
+            if [ "$(g rev-parse 'HEAD^{tree}')" = "$(g rev-parse 'FETCH_HEAD^{tree}')" ]; then
               echo "$head already has this content. Nothing to push."
               sha=$remote_sha
             fi
