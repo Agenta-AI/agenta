@@ -20,12 +20,16 @@ name: 33 - update api docs
 # that is not waiting for approval, open-pr closes and reopens the PR. The close starts
 # the preview cleanup workflow. Workflow 18 builds no docs preview for this PR on its
 # own; a person can start it by hand.
-# When the docs no longer differ from main, push-docs deletes the branch, which closes
-# the PR.
+# When the docs match main, push-docs deletes the branch and closes the PR.
+# Before a push or deletion, it checks that every open PR from the branch belongs
+# to the App and targets main.
 permissions:
   contents: read
 # No job of this workflow reads or writes a GitHub Actions cache.
 cache-mode: none
+
+env:
+  APP_LOGIN: agenta-agents[bot]
 
 # One run at a time, so an older run cannot act on the branch of a newer one. Runs that
 # skip (pushes that are not a release merge) use another group and replace no real run.
@@ -148,6 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       # Reads whether a pull_request run exists for the branch head.
       actions: read
     outputs:
@@ -263,15 +268,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           head="automated/update-api-docs"
           url="https://github.com/$REPOSITORY.git"
           remote_sha=$(git ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
           push() {
-            local auth
+            local auth blocked base="main"
             auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
             echo "::add-mask::$auth"
+            # A push updates every open PR from this branch. A deletion closes them.
+            blocked=$(gh api --paginate "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head" |
+              jq -sr --arg login "$APP_LOGIN" --arg base "$base" '
+                first(.[][] | select(.user.login != $login or .user.type != "Bot" or .base.ref != $base) | .number)')
+            if [ -n "$blocked" ]; then
+              echo "Refusing to change $head. PR #$blocked must be opened by $APP_LOGIN and target $base."
+              exit 1
+            fi
             git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
               push --force-with-lease="refs/heads/$head:$remote_sha" "$url" "$1"
           }
@@ -398,8 +412,8 @@ jobs:
           check_pr() {
             local number pr_sha pr_base pr_repo pr_user pr_type
             read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
-            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
-              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+            if [ "$pr_user" != "$APP_LOGIN" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by $APP_LOGIN. Check it by hand."
               exit 1
             fi
             if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
@@ -414,6 +428,12 @@ jobs:
               -f "labels[]=documentation" -f "labels[]=automated" > /dev/null \
               || echo "::warning::Could not add the labels to PR #$1."
           }
+          reopen_pr() {
+            local reopened
+            reopened=$(gh api -X PATCH "repos/$REPOSITORY/pulls/$1" -f state=open --jq "$fields")
+            check_pr "$reopened"
+            echo "Reopened PR #$1 at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
+          }
           # GitHub can show the old head for a short time after a push.
           open=""
           for _ in 1 2 3 4 5 6; do
@@ -427,16 +447,29 @@ jobs:
             if [ "$REOPEN" = "true" ]; then
               # A push with the built-in token starts no checks. A reopen by the App does.
               gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
-              check_pr "$(gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open --jq "$fields")"
-              echo "Reopened PR #$number at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
+              reopen_pr "$number"
             fi
             label "$number"
             exit 0
           fi
+          # A previous attempt may have closed the PR and failed to reopen it.
+          # Search newest first and skip merged PRs and PRs for other commits.
+          closed=$(gh api --paginate "repos/$REPOSITORY/pulls?state=closed&head=$OWNER:$head&base=$base&sort=created&direction=desc" |
+            jq -sr --arg sha "$PUSHED_SHA" --arg base "$base" --arg repo "$REPOSITORY" --arg login "$APP_LOGIN" '
+              first(.[][] | select(.merged_at == null and .head.sha == $sha and .base.ref == $base
+                and .head.repo.full_name == $repo and .user.login == $login and .user.type == "Bot"))
+              | '"$fields")
           branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
           if [ "$branch_sha" != "$PUSHED_SHA" ]; then
             echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
             exit 1
+          fi
+          if [ -n "$closed" ]; then
+            check_pr "$closed"
+            number=$(cut -d' ' -f1 <<< "$closed")
+            reopen_pr "$number"
+            label "$number"
+            exit 0
           fi
           body=$(cat <<'BODY'
           Automated daily update of API reference documentation.
@@ -446,9 +479,9 @@ jobs:
           Docusaurus API docs.
 
           **Changes include:**
-          - `docs/docs/reference/openapi.json` — updated OpenAPI spec
-          - `docs/docs/reference/api/*.api.mdx` — regenerated endpoint docs
-          - `docs/docs/reference/api/sidebar.ts` — regenerated sidebar
+          - `docs/docs/reference/openapi.json` - updated OpenAPI spec
+          - `docs/docs/reference/api/*.api.mdx` - regenerated endpoint docs
+          - `docs/docs/reference/api/sidebar.ts` - regenerated sidebar
           BODY
           )
           created=$(gh api "repos/$REPOSITORY/pulls" -f base="$base" -f head="$head" \
