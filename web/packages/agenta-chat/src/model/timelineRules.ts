@@ -64,6 +64,8 @@ export interface RuleContext {
     notices: readonly McpServerNotice[]
     /** Something in the turn still waits for the reader. */
     waiting: boolean
+    /** The turn made one call, so it has no other step to stand for its work. */
+    alone: boolean
 }
 
 /**
@@ -93,8 +95,12 @@ const FILE_READS = new Set(["read", "grep", "glob", "ls", "find"])
 
 /** One entry per rule of the design; take one out to show those rows again. */
 const HIDES: Record<string, (part: ToolUIPart, context: RuleContext) => boolean> = {
-    failed: (part, {notices}) =>
-        hasFailed(part) && !isUnexplainedMcpFailure(part, notices) && !wordsItsFailure(part),
+    // A failed call is tried again; the only call of a turn is not, so it keeps its row.
+    failed: (part, {notices, alone}) =>
+        !alone &&
+        hasFailed(part) &&
+        !isUnexplainedMcpFailure(part, notices) &&
+        !wordsItsFailure(part),
     waited: (part, {waiting}) => hasWaited(part) && !waiting,
     emptySearch: (part) =>
         TOOL_SEARCHES.has(toolNameOf(part)) && !searchedApp(part.input, outputOf(part)),

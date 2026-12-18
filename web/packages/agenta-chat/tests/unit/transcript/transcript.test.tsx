@@ -333,6 +333,64 @@ describe("the timeline", () => {
     })
 })
 
+describe("a turn with only one step", () => {
+    const stepRow = () => document.querySelector<HTMLElement>("ol > li button[aria-expanded]")
+
+    it("one-done: the step is the title, with no Worked", () => {
+        show({messages: [user(ASK), agent([read, text(ANSWER)])]})
+        expect(line()?.textContent).toContain("CHANGELOG.md")
+        expect(line()?.textContent).not.toContain("Worked")
+    })
+
+    it("one-deny: a step you denied is the title", () => {
+        show({
+            messages: [
+                user(ASK),
+                agent([
+                    tool("Bash", "output-denied", {approval: {id: "1", approved: false}}),
+                    text(ANSWER),
+                ]),
+            ],
+        })
+        expect(line()?.textContent).toMatch(/^You denied/)
+    })
+
+    it("one-fail: a failed step is the title, in the line's own muted color", () => {
+        show({
+            messages: [
+                user(ASK),
+                agent([
+                    tool("Read", "output-error", {errorText: "The file is empty."}),
+                    text(ANSWER),
+                ]),
+            ],
+        })
+        expect(line()?.textContent).not.toContain("Worked")
+        expect(line()?.querySelector(".text-destructive")).toBeNull()
+    })
+
+    it("one-open: opening the title opens the step's details too", () => {
+        show({messages: [user(ASK), agent([read, text(ANSWER)])]})
+        fireEvent.click(line()!)
+        expect(stepRow()?.getAttribute("aria-expanded")).toBe("true")
+    })
+
+    it("one-two: a second step brings back Worked and the timeline", () => {
+        show({
+            messages: [
+                user(ASK),
+                agent([read, tool("Write", "output-available", WRITTEN), text(ANSWER)]),
+            ],
+        })
+        expect(line()?.textContent).toContain("Worked")
+    })
+
+    it("one-live: a running step keeps the running line", () => {
+        show({messages: [user(ASK), agent([reading])], run: RUNNING})
+        expect(line()?.textContent).not.toMatch(/^Read CHANGELOG/)
+    })
+})
+
 describe("how a turn ends", () => {
     it("msg-no-reply says so", () => {
         const thought: Part = {type: "reasoning", text: "Let me see.", state: "done"}
@@ -509,7 +567,11 @@ describe("feature switches remove the feature", () => {
     })
 
     it("changeCards: no card, and no count of files on the run line", () => {
-        const wrote = [user(ASK), agent([tool("Write", "output-available", WRITTEN), text(ANSWER)])]
+        // Two steps: one step would be the run line's title, in place of the count.
+        const wrote = [
+            user(ASK),
+            agent([read, tool("Write", "output-available", WRITTEN), text(ANSWER)]),
+        ]
         const {rerender} = show({messages: wrote})
         expect(line()?.textContent).toContain("1 file")
         rerender(<Chat messages={wrote} features={{changeCards: false}} />)

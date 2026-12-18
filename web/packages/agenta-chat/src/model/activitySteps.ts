@@ -81,6 +81,17 @@ const contextOf = (items: RenderItem[]): RuleContext => ({
             : item.kind === "tools" &&
               item.parts.some((part) => part.state === "approval-requested"),
     ),
+    alone:
+        items.reduce(
+            (calls, item) =>
+                calls +
+                (item.kind === "clientTool"
+                    ? 1
+                    : item.kind === "tools"
+                      ? item.parts.filter((part) => !isHousekeeping(part)).length
+                      : 0),
+            0,
+        ) === 1,
 })
 
 const isFoldable = (item: RenderItem): boolean =>

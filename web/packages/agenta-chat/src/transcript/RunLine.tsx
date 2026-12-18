@@ -1,4 +1,4 @@
-import {useId} from "react"
+import {useId, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
@@ -34,6 +34,7 @@ export const RunLine = ({
     clock,
     pending,
     files,
+    title,
     open,
     onToggle,
     controls,
@@ -44,6 +45,8 @@ export const RunLine = ({
     pending: boolean
     /** How many files the run changed, once it is over. */
     files: number
+    /** A finished run of one step reads as that step, in place of how long it worked. */
+    title?: ReactNode
     open: boolean
     /** Absent when there is no timeline to open. */
     onToggle?: () => void
@@ -55,54 +58,51 @@ export const RunLine = ({
     const elapsed = useRunClock(clock)
     const {text, format} = useSignalText(signal.words)
     const worked = signal.words.kind === "worked"
+    const titled = worked && title !== undefined
+    // A title needs no time, so it does not wait for one.
+    const waiting = worked && pending && !titled
     const words =
         worked && elapsed !== null
             ? t("chat.activity.workedFor", {time: formatElapsed(elapsed, {live: false})})
             : text
-    const row =
-        worked && pending ? (
-            <>
-                <SkeletonBlock active className="h-3 w-28" />
-                <span className="sr-only">{text}</span>
-            </>
-        ) : (
-            <>
-                <AnimatePresence initial={false}>
-                    {signal.mark.kind === "none" ? null : (
-                        <motion.span className="flex shrink-0" exit={reduced ? undefined : LEAVE}>
-                            <SignalMark mark={signal.mark} format={format} />
-                        </motion.span>
-                    )}
-                </AnimatePresence>
-                <span id={wordsId} aria-live="polite" className="flex min-w-0">
-                    <SwapWords text={words} />
+    const row = waiting ? (
+        <>
+            <SkeletonBlock active className="h-3 w-28" />
+            <span className="sr-only">{text}</span>
+        </>
+    ) : (
+        <>
+            <AnimatePresence initial={false}>
+                {signal.mark.kind === "none" ? null : (
+                    <motion.span className="flex shrink-0" exit={reduced ? undefined : LEAVE}>
+                        <SignalMark mark={signal.mark} format={format} />
+                    </motion.span>
+                )}
+            </AnimatePresence>
+            <span id={wordsId} aria-live="polite" className="flex min-w-0">
+                {titled ? <span className="truncate">{title}</span> : <SwapWords text={words} />}
+            </span>
+            {signal.clock && elapsed !== null ? (
+                <span className="shrink-0 tabular-nums">
+                    {formatElapsed(elapsed, {live: true})}
                 </span>
-                {signal.clock && elapsed !== null ? (
-                    <span className="shrink-0 tabular-nums">
-                        {formatElapsed(elapsed, {live: true})}
-                    </span>
-                ) : null}
-                {signal.result ? (
-                    <span className="ml-1 shrink-0">{t(RESULT_KEYS[signal.result])}</span>
-                ) : null}
-                {worked && files ? (
-                    <span className="ml-1 shrink-0">
-                        {t("chat.activity.fileCount", {count: files})}
-                    </span>
-                ) : null}
-            </>
-        )
+            ) : null}
+            {signal.result ? (
+                <span className="ml-1 shrink-0">{t(RESULT_KEYS[signal.result])}</span>
+            ) : null}
+            {worked && files && !titled ? (
+                <span className="ml-1 shrink-0">
+                    {t("chat.activity.fileCount", {count: files})}
+                </span>
+            ) : null}
+        </>
+    )
     return (
         <div className="relative">
             {open && signal.mark.kind !== "none" ? (
                 <span aria-hidden className="ag-tl-mark-line" />
             ) : null}
-            <RunLineRow
-                open={open}
-                controls={controls}
-                onToggle={onToggle}
-                caret={!(worked && pending)}
-            >
+            <RunLineRow open={open} controls={controls} onToggle={onToggle} caret={!waiting}>
                 {row}
             </RunLineRow>
         </div>
