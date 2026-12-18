@@ -59,7 +59,7 @@ export interface DockShellProps {
     /** Why the pressed button did nothing: red, next to the buttons, read out as an alert. */
     alert?: ReactNode
     actions?: DockAction[]
-    /** A dock that closes on its own: dimmed, a quiet tag, the reason ending "Closing.", no buttons. */
+    /** A dock that closes on its own: dimmed, the reason in the footer, no buttons. The tag names it for screen readers. */
     ended?: {tag: string; line: string}
     /** Read-only: a lock and who can answer, in place of the buttons. */
     lock?: {line: ReactNode; action?: DockAction}

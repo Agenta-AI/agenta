@@ -283,6 +283,11 @@ describe("keys between questions", () => {
 })
 
 describe("all at once", () => {
+    it("says the count as plain header text, not as a badge", () => {
+        renderQuestion(INVITE)
+        expect(screen.getByText("3 questions").closest('[data-slot="badge"]')).toBeNull()
+    })
+
     it("is the default without x-ag-stepper and sends every answer", () => {
         const {settle} = renderQuestion(INVITE)
         expect(screen.queryByText(/^Question \d of \d$/)).toBeNull()

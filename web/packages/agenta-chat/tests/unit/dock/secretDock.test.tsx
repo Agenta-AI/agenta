@@ -367,10 +367,7 @@ describe("a saved secret", () => {
         state.bindings = [stripeBinding]
         state.secrets = [stripeRow]
         await mount()
-        expect(
-            screen.getByText("Stripe key", {selector: "span.font-medium"}).parentElement
-                ?.textContent,
-        ).toBe("Uses your saved secret Stripe key.")
+        expect(screen.getByText("Uses the value you saved.")).toBeTruthy()
         expect(screen.getByRole("button", {name: "Change value"})).toBeTruthy()
         expect(screen.getByRole("button", {name: "Use another"})).toBeTruthy()
         press("Use secret")
@@ -445,9 +442,7 @@ describe("a saved secret", () => {
         // Any render reads the agent again; a cleared field releases the held subject.
         type("x")
         type("")
-        expect(
-            screen.getByText("Someone added this secret in another place. Closing."),
-        ).toBeTruthy()
+        expect(screen.getByText("Someone added this secret in another place.")).toBeTruthy()
         expect(settle).not.toHaveBeenCalled()
         await act(async () => vi.advanceTimersByTime(2000))
         expect(output()).toMatchObject({status: "configured", secret: {slug: "stripe-key"}})
@@ -512,7 +507,7 @@ describe("docks that close on their own", () => {
             ),
         ])
         expect(screen.getByRole("heading").textContent).toBe("Needs a secret")
-        expect(screen.getByText("The request has no variable name. Closing.")).toBeTruthy()
+        expect(screen.getByText("The request has no variable name.")).toBeTruthy()
         expect(screen.queryAllByRole("button")).toHaveLength(0)
         expect(settle).not.toHaveBeenCalled()
         await act(async () => vi.advanceTimersByTime(2000))
@@ -523,7 +518,7 @@ describe("docks that close on their own", () => {
         state.target = {data: undefined, isSuccess: true, isError: false}
         vi.useFakeTimers()
         await mount({input: {...input, agent: "support-bot"}})
-        expect(screen.getByText("No agent matches support-bot. Closing.")).toBeTruthy()
+        expect(screen.getByText("No agent matches support-bot.")).toBeTruthy()
         await act(async () => vi.advanceTimersByTime(2000))
         expect(output()).toMatchObject({
             status: "error",

@@ -213,7 +213,6 @@ const StepsDock = ({
             mark={identity.mark}
             title={name}
             meta={meta}
-            badge={ended ? ended.tag : undefined}
             sheet={sheet}
             sheetTitle={
                 asker
@@ -284,15 +283,15 @@ const StepRow = ({
     // A call that names an agent (`start_session`) says so in its own sentence.
     const step = preview?.agentRef ? preview.sentence : display.activity.running || display.label
     const rowState: DockRowState = state.answer ? "answered" : state.failed ? "error" : "idle"
-    const answered = state.answer
-        ? t(
-              state.answer === "approved"
-                  ? "chat.approvalDock.approved"
-                  : state.answer === "denied"
-                    ? "chat.approvalDock.denied"
-                    : "chat.approvalDock.answeredElsewhere",
-          )
-        : null
+    // A step answered elsewhere only dims: the board's row outcomes are Approved and Denied.
+    const answered =
+        state.answer && state.answer !== "elsewhere"
+            ? t(
+                  state.answer === "approved"
+                      ? "chat.approvalDock.approved"
+                      : "chat.approvalDock.denied",
+              )
+            : null
     const buttons =
         canAnswer && !state.answer ? (
             <>
@@ -325,7 +324,6 @@ const StepRow = ({
         <DockRow
             mark={source.mark}
             label={step}
-            summary={phone ? undefined : source.name}
             state={rowState}
             className="rounded-sm"
             end={answered ? <span className="text-meta">{answered}</span> : buttons}

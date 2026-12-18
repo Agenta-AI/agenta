@@ -105,7 +105,7 @@ export const ConnectionDock = ({
         .filter(Boolean)
         .join(" · ")
     const header = {
-        mark: <AppMark logo={logo} pulse={modeResolving} />,
+        mark: <AppMark logo={logo} app={integration} pulse={modeResolving} />,
         title: name,
         meta: metaLine || undefined,
     }

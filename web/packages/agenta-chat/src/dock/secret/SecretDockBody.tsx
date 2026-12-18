@@ -714,12 +714,11 @@ export const SecretDockBody = ({
         },
     )
 
+    // A member's own value needs no scope word: the sentence above already says it is theirs.
     const scopeWord =
-        memberSlot || (phone && choosesScope) ? (
+        phone && choosesScope && !memberSlot ? (
             <span className="text-meta text-muted-foreground">
-                {owner === "user" || memberSlot
-                    ? t("ui.dock.scopeUser")
-                    : t("ui.dock.scopeProject")}
+                {owner === "user" ? t("ui.dock.scopeUser") : t("ui.dock.scopeProject")}
             </span>
         ) : null
 

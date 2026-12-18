@@ -18,7 +18,7 @@
     "keyLocked": "只有项目编辑者可以添加 {{name}} 的 API 密钥。",
     "keyWaiting": "请在面板中完成密钥添加",
     "locked": "只有项目编辑者可以连接 {{name}}。",
-    "lostLine": "{{name}} 已在另一个标签页或设置中连接。正在关闭。",
+    "lostLine": "{{name}} 已在另一个标签页或设置中连接。",
     "lostTag": "已在别处连接",
     "mcpBody": "Agent 需要 <name>{{name}}</name> MCP 服务器。",
     "mcpWaiting": "请在面板中完成设置",
