@@ -326,6 +326,17 @@ describe("the timeline", () => {
         expect(steps.map((step) => step.querySelectorAll(".ag-tl-dot").length)).toEqual([1, 1])
     })
 
+    it("err-stopped: a run stopped before it wrote anything has nothing to rate", () => {
+        show({messages: [user(ASK), agent([read], {runStopped: true, turnId: "t1"})]})
+        expect(within(lastSlot()).queryByRole("button", {name: "Good response"})).toBeNull()
+        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+    })
+
+    it("err-stopped-partial: what a stopped run wrote can be rated", () => {
+        show({messages: [user(ASK), agent([read, text(ANSWER)], {runStopped: true, turnId: "t1"})]})
+        expect(within(lastSlot()).getByRole("button", {name: "Good response"})).toBeTruthy()
+    })
+
     it("err-stopped-partial keeps the thoughts of a run that was cut short", () => {
         const thought = "First I read the changelog."
         show({messages: [user(ASK), agent([text(thought), read], {runStopped: true})]})

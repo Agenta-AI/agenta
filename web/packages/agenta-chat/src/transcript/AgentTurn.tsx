@@ -250,6 +250,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                 meta={{
                     messageId: turn?.message.id ?? runId,
                     startedAt: sessionTurn.startedAt,
+                    sentAt: runStartedAt,
                     timePending: sessionTurn.pending && !watched,
                     figures: sessionTurn.figures,
                     copyText: answer.trim() || failedView?.paragraphs.join("\n\n"),
@@ -258,10 +259,8 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                     onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
                     onViewTrace:
                         inspecting && traceId && openTrace ? () => openTrace(traceId) : undefined,
-                    feedback:
-                        turnId && !(stopped && !messages.length && !activity.worked)
-                            ? {sessionId, turnId}
-                            : null,
+                    // A stopped run that wrote no answer has nothing to rate.
+                    feedback: turnId && !(stopped && !answer.trim()) ? {sessionId, turnId} : null,
                     always: last || inspecting,
                 }}
             />

@@ -17,11 +17,22 @@ import {CopyAction} from "./CopyAction"
 import {useTranscriptFeatures} from "./features"
 import {TurnFeedback} from "./TurnFeedback"
 
-/** When the turn ran: the session turn's start, else when this tab first saw the message. */
-const TurnTime = ({messageId, startedAt}: {messageId: string; startedAt?: string | null}) => {
+/**
+ * When the turn ran: the session turn's start, else when this tab first saw the message, else when
+ * the message that opened it was sent (a run stopped before it started has no message of its own).
+ */
+const TurnTime = ({
+    messageId,
+    startedAt,
+    sentAt,
+}: {
+    messageId: string
+    startedAt?: string | null
+    sentAt?: number
+}) => {
     useAtomValue(nowTickAtom)
     const seenAt = useAtomValue(messageCreatedAtAtomFamily(messageId))
-    const at = parseTraceTime(startedAt) ?? seenAt
+    const at = parseTraceTime(startedAt) ?? seenAt ?? sentAt
     if (at) return <span className="min-w-0 truncate">{timeAgo(at)}</span>
     return null
 }
@@ -29,6 +40,8 @@ const TurnTime = ({messageId, startedAt}: {messageId: string; startedAt?: string
 export interface MetaLineProps {
     messageId: string
     startedAt?: string | null
+    /** When the message that opened the turn was sent (ms): the time of a turn with no message. */
+    sentAt?: number
     /** The session's turns are still loading. */
     timePending: boolean
     figures?: TurnFigures
@@ -48,6 +61,7 @@ export interface MetaLineProps {
 export const MetaLine = ({
     messageId,
     startedAt,
+    sentAt,
     timePending,
     figures,
     copyText,
@@ -106,11 +120,12 @@ export const MetaLine = ({
             // Three figures and five buttons fit the 320px pane only closer together.
             className="ag-meta-line flex h-6 min-w-0 items-center gap-3 @max-[340px]:gap-1.5 text-meta text-muted-foreground"
         >
-            <TurnTime messageId={messageId} startedAt={startedAt} />
-            {figures?.totalTokens !== undefined ? (
+            <TurnTime messageId={messageId} startedAt={startedAt} sentAt={sentAt} />
+            {/* A figure of 0 counts nothing: a run stopped before the model answered spent none. */}
+            {figures?.totalTokens ? (
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["tokens"]} />
             ) : null}
-            {figures?.totalCost !== undefined ? (
+            {figures?.totalCost ? (
                 <ExecutionMetricsDisplay metrics={figures} variant="plain" show={["cost"]} />
             ) : null}
             {actions.length ? (
