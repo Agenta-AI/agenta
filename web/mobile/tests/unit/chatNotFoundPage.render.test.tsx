@@ -124,6 +124,9 @@ vi.mock("@/features/chat/useSessionTranscript", () => ({
     useSessionTranscript: () => ({messages: [], state: "empty"}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: false})}))
+vi.mock("@/features/chat/useSessionHeader", () => ({
+    useSessionHeader: () => ({data: undefined, isPending: false, isError: false}),
+}))
 vi.mock("@/features/chat/LiveConversation", () => ({
     LiveConversation: ({sessionId}: {sessionId: string}) => (
         <div data-testid="live" data-session={sessionId} />

@@ -24,7 +24,6 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/ui"
 
@@ -34,6 +33,7 @@ import type {useComposerAttachments} from "../hooks/useComposerAttachments"
 import {useComposerDictation} from "../hooks/useComposerDictation"
 import {useFilePalette} from "../hooks/useFilePalette"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
+import {useStopShortcut} from "../hooks/useStopShortcut"
 
 import {ComposerAgentChip, type ComposerAgent} from "./composer/ComposerAgentChip"
 import {ComposerError, type ComposerErrorState} from "./composer/ComposerError"
@@ -236,19 +236,7 @@ export const ChatComposer = ({
         return registerQuoteSubmit(quoteSessionId, () => submitNowRef.current())
     }, [features.quotes, quoteSessionId])
 
-    useEffect(() => {
-        if (!streaming || !onStop) return
-        const stopOnEscape = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || isOverlayOpen()) return
-            if (event.key !== "Escape" || event.isComposing) return
-            const root = rootRef.current
-            if (!root || !isOnScreen(root) || (ownsStopShortcut && !ownsStopShortcut(root))) return
-            event.preventDefault()
-            onStop()
-        }
-        document.addEventListener("keydown", stopOnEscape)
-        return () => document.removeEventListener("keydown", stopOnEscape)
-    }, [onStop, ownsStopShortcut, streaming])
+    useStopShortcut({rootRef, streaming: Boolean(streaming), onStop, owns: ownsStopShortcut})
 
     const pickFiles = useCallback(() => fileInputRef.current?.click(), [])
     // A trigger must open a block or follow a space, or the field would not open its list.

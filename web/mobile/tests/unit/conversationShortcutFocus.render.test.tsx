@@ -218,12 +218,26 @@ vi.mock("@/features/chat/states/ChatStates", () => ({ChatLoading: () => null}))
 vi.mock("@/features/chat/ConnectModelStrip", () => ({ConnectModelStrip: () => null}))
 vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => null}))
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
-// A stand-in composer with a real field, so the focus can sit in a conversation.
-vi.mock("@/features/chat/Composer", () => ({
-    Composer: ({sessionId}: {sessionId: string}) => (
-        <textarea data-testid={`composer-${sessionId}`} />
-    ),
-}))
+// A stand-in composer with a real field, so the focus can sit in a conversation. Escape is the
+// real composer's: the same hook, with the stop and the owner rule the real composer passes.
+vi.mock("@/features/chat/Composer", async () => {
+    const {useRef} = await import("react")
+    // The hook's own file: the hooks entry is replaced below.
+    const {useStopShortcut} =
+        await import("../../../packages/agenta-chat/src/hooks/useStopShortcut")
+    const {ownsShortcutAt} = await import("@/features/chat/conversationFocus")
+    return {
+        Composer: ({sessionId, onStop}: {sessionId: string; onStop?: () => void}) => {
+            const rootRef = useRef<HTMLDivElement>(null)
+            useStopShortcut({rootRef, streaming: true, onStop, owns: ownsShortcutAt})
+            return (
+                <div ref={rootRef}>
+                    <textarea data-testid={`composer-${sessionId}`} />
+                </div>
+            )
+        },
+    }
+})
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: vi.fn()}),
 }))

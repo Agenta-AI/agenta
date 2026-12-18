@@ -535,6 +535,7 @@ describe("AssertionSummary", () => {
 const traceStep = (name: string, key = name): ActivityStep => ({
     kind: "tool",
     key,
+    later: [],
     files: [],
     part: {
         type: `tool-${name}`,
@@ -563,7 +564,7 @@ describe("ValueField turnActivity", () => {
         const activity: TurnActivity[] = [
             {
                 steps: [
-                    {kind: "thought", key: "think", text: "Checking", streaming: false},
+                    {kind: "thought", key: "think", texts: ["Checking"], streaming: false},
                     traceStep("price_table"),
                     traceStep("check_policy"),
                 ],
