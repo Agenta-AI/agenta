@@ -4,6 +4,7 @@ import {createStore} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
+    cachedSessionMessagesAtom,
     dropSessionMessagesAtom,
     isSessionStreamingAtomFamily,
     persistSessionMessagesAtom,
@@ -201,10 +202,14 @@ describe("sessionMessages state", () => {
         })
         expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["old"])
         expect(store.get(sessionRecordCountsReadAtom)).toEqual({old: 1})
+        // A remount in this tab still restores it from memory.
+        expect(store.get(cachedSessionMessagesAtom)["big"]?.[0]?.id).toBe("m2")
+        store.set(dropSessionMessagesAtom, ["big"])
+        expect(store.get(cachedSessionMessagesAtom)["big"]).toBeUndefined()
         expect(warn).toHaveBeenCalled()
     })
 
-    it("drops the evicted watermarks first when trimming on load, so a failed write leaves none", async () => {
+    it("drops every watermark first when trimming on load, so a failed write leaves none", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(
             MESSAGES_KEY,
@@ -222,9 +227,25 @@ describe("sessionMessages state", () => {
         })
         vi.resetModules()
         await import("../../../src/state/sessionMessages")
-        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
     })
 
+    it("trims on load even when the watermark store is missing or unreadable", async () => {
+        const big = "x".repeat(900_000)
+        for (const counts of [null, "{not json"]) {
+            localStorage.clear()
+            localStorage.setItem(
+                MESSAGES_KEY,
+                JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+            )
+            if (counts !== null) localStorage.setItem(COUNTS_KEY, counts)
+            vi.resetModules()
+            await import("../../../src/state/sessionMessages")
+            expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+        }
+    })
+
+    // Another tab may have written newer watermarks for the kept sessions; each re-syncs once.
     it("trims an over-budget store written by an older build when the module loads", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(
@@ -235,7 +256,7 @@ describe("sessionMessages state", () => {
         vi.resetModules()
         await import("../../../src/state/sessionMessages")
         expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
-        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
     })
 
     it("run status defaults to idle, stores non-idle, and clears on idle", () => {
