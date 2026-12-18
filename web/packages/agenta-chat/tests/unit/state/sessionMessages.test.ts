@@ -209,6 +209,38 @@ describe("sessionMessages state", () => {
         expect(warn).toHaveBeenCalled()
     })
 
+    it("keeps only the latest over-budget session in memory", () => {
+        const store = createStore()
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        const huge = "x".repeat(2_100_000)
+        store.set(persistSessionMessagesAtom, {id: "one", messages: [msg("m1", huge)]})
+        store.set(persistSessionMessagesAtom, {id: "two", messages: [msg("m2", huge)]})
+        const cached = store.get(cachedSessionMessagesAtom)
+        expect(cached["one"]).toBeUndefined()
+        expect(cached["two"]?.[0]?.id).toBe("m2")
+    })
+
+    it("keeps an over-budget session in memory even when the watermark write fails", () => {
+        const store = createStore()
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === COUNTS_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        expect(() =>
+            store.set(persistSessionMessagesAtom, {
+                id: "big",
+                messages: [msg("m1", "x".repeat(2_100_000))],
+            }),
+        ).toThrow()
+        expect(store.get(cachedSessionMessagesAtom)["big"]?.[0]?.id).toBe("m1")
+    })
+
     it("drops every watermark first when trimming on load, so a failed write leaves none", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(
