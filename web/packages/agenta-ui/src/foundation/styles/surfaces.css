@@ -294,6 +294,52 @@
     }
 }
 
+/* SURF-05: one hover fill per list (`MenuGlide`). It glides between rows on `duration-base`,
+   fades on `duration-fast`; rows inside such a list draw no fill of their own. */
+.ag-glide-list {
+    position: relative;
+}
+
+.ag-menu-glide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    pointer-events: none;
+    opacity: 0;
+    transition:
+        transform var(--duration-base) var(--ease-out),
+        height var(--duration-base) var(--ease-out),
+        opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-menu-glide[data-shown="true"] {
+    opacity: 1;
+}
+
+.ag-menu-glide[data-instant="true"] {
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-glide-list
+    .ag-menu-row:is(
+        [data-highlighted],
+        [data-selected="true"],
+        [aria-selected="true"],
+        [data-glide-active],
+        :hover
+    ) {
+    background-color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-menu-glide {
+        transition: none;
+    }
+}
+
 /* The activity timeline's wire while the run is live: a short glow travels down it, the current
    the steps arrive on. Wire and glow share the wire's own colour; only the glow's alpha moves. */
 @keyframes ag-activity-current {
@@ -367,5 +413,200 @@
     .ag-view-root-back > :not(:has([data-view-body])),
     .ag-view-root-back [data-view-body] {
         animation: none;
+    }
+}
+
+/* COMPACT-04: a menu as a bottom sheet (`MenuSheet`). Up in `duration-base`, down in
+   `duration-fast`; a released drag that does not close settles back on `duration-base`. */
+@keyframes ag-menu-sheet-in {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes ag-menu-sheet-out {
+    to {
+        transform: translateY(100%);
+    }
+}
+
+@keyframes ag-menu-scrim-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes ag-menu-scrim-out {
+    to {
+        opacity: 0;
+    }
+}
+
+.ag-menu-sheet[data-state="open"] {
+    animation: ag-menu-sheet-in var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet[data-state="closed"] {
+    animation: ag-menu-sheet-out var(--duration-fast) var(--ease-in-out);
+}
+
+.ag-menu-sheet[data-settling="true"] {
+    transition: transform var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet-scrim[data-state="open"] {
+    animation: ag-menu-scrim-in var(--duration-base) var(--ease-out);
+}
+
+.ag-menu-sheet-scrim[data-state="closed"] {
+    animation: ag-menu-scrim-out var(--duration-fast) var(--ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-menu-sheet,
+    .ag-menu-sheet-scrim {
+        animation-duration: 1ms !important;
+        transition: none !important;
+    }
+}
+
+/* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
+   `ag-pop` scales from .9 (`duration-fast`),
+   `ag-unfold` opens a panel from its anchored edge (`duration-base`). */
+@keyframes ag-enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+@keyframes ag-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+
+.ag-enter {
+    animation: ag-enter var(--duration-base) var(--ease-out);
+}
+
+.ag-pop {
+    animation: ag-pop var(--duration-fast) var(--ease-out);
+}
+
+/* A tooltip that fades in (`duration-fast`); Radix's open states are `delayed-open` and `instant-open`. */
+@keyframes ag-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* The drop layer fades in fast (drop). */
+.ag-drop {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ag-drop {
+        animation: none;
+    }
+}
+
+.ag-tip-fade[data-state$="open"] {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+.ag-unfold {
+    animation: ag-overlay-in var(--duration-base) var(--ease-out);
+}
+
+/* A live recording: the dot breathes every 1.5s; a level bar with no mic level to show sways. */
+@keyframes ag-pulse {
+    50% {
+        opacity: 0.3;
+    }
+}
+
+@keyframes ag-level {
+    0%,
+    100% {
+        transform: scaleY(0.3);
+    }
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+.ag-pulse {
+    animation: ag-pulse 1.5s var(--ease-in-out) infinite;
+}
+
+.ag-level {
+    animation: ag-level 1.2s ease-in-out infinite;
+}
+
+/* A long list: edge fades only where more rows hide; the top fade starts under a sticky label. */
+.ag-list-fade {
+    --ag-fade-label: 28px;
+    scroll-padding-top: var(--ag-fade-label);
+    /* The arrow keys stop the active row above the 24px bottom fade. */
+    scroll-padding-bottom: 24px;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+
+.ag-list-fade[data-fade="bottom"] {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+.ag-list-fade[data-fade="top"] {
+    mask-image: linear-gradient(
+        to bottom,
+        #000 var(--ag-fade-label),
+        transparent var(--ag-fade-label),
+        #000 calc(var(--ag-fade-label) + 20px)
+    );
+}
+
+.ag-list-fade[data-fade="both"] {
+    mask-image: linear-gradient(
+        to bottom,
+        #000 var(--ag-fade-label),
+        transparent var(--ag-fade-label),
+        #000 calc(var(--ag-fade-label) + 20px),
+        #000 calc(100% - 24px),
+        transparent
+    );
+}
+
+/* The composer shell (FORM-03): a 1px edge that darkens to 28% ink on focus, then a 3px 5% halo. */
+.ag-composer-shell {
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+    transition:
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-base) var(--ease-out);
+}
+
+/* Focused, or a menu it opened is open, or it is dictating (`data-active`). */
+.ag-composer-shell:is(:focus-within, [data-active="true"]) {
+    border-color: color-mix(in oklab, var(--foreground) 28%, transparent);
+    box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent),
+        0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-enter,
+    .ag-tip-fade[data-state$="open"],
+    .ag-pop,
+    .ag-unfold,
+    .ag-pulse,
+    .ag-level {
+        animation: none;
+    }
+
+    .ag-composer-shell {
+        transition: none;
     }
 }

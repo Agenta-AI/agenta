@@ -137,7 +137,10 @@ export const validateIncoming = (
         const kind = kindForType(type)
 
         if (!limits.kinds.includes(kind)) {
-            rejections.push({name: file.name, reason: tNow("chat.messages.unsupportedType")})
+            // "Not supported · .exe": the extension says which kind.
+            const ext = file.name.includes(".") ? file.name.split(".").pop() : ""
+            const reason = tNow("chat.messages.unsupportedType")
+            rejections.push({name: file.name, reason: ext ? `${reason} · .${ext}` : reason})
             continue
         }
         const maxBytes = limits.maxBytes[kind]

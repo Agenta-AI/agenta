@@ -13,9 +13,12 @@ import {useComposerAttachments} from "@agenta/chat/hooks"
 import {SendRefusedError} from "@agenta/chat/model"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
-import {afterEach, beforeAll, describe, expect, it} from "vitest"
+import {afterEach, beforeAll, describe, expect, it, vi} from "vitest"
 
 import {Composer} from "@/features/chat/Composer"
+
+// Who may add a provider is a query; this case is about the refusal, not the rights.
+vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
@@ -86,8 +89,15 @@ const editor = () => document.querySelector<HTMLElement>('[aria-label="Chat mess
 
 /** Type and press Enter, the way a person sends. */
 const send = async (text: string) => {
-    const input = editor()
-    if (!input) throw new Error("the composer's editor never mounted")
+    // The editor is a lazy chunk; give it time to load.
+    const input = await vi.waitFor(
+        () => {
+            const found = editor()
+            if (!found) throw new Error("the composer's editor never mounted")
+            return found
+        },
+        {timeout: 5_000},
+    )
     await act(async () => {
         input.focus()
         input.dispatchEvent(new InputEvent("beforeinput", {bubbles: true, data: text}))
@@ -116,7 +126,7 @@ describe("mobile composer: a send the server refused", () => {
         )
         await send("hello")
 
-        expect(text()).toContain("wasn't sent — No model provider is configured.")
+        expect(text()).toContain("Not sent. No model provider is configured.")
     })
 
     it("keeps the standing wording when the refusal stated nothing", async () => {
@@ -125,6 +135,6 @@ describe("mobile composer: a send the server refused", () => {
         await mountWithRefusal(new Error("boom"))
         await send("hello")
 
-        expect(text()).toContain("wasn't sent — try again.")
+        expect(text()).toContain("Not sent. Try again.")
     })
 })

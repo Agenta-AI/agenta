@@ -11,7 +11,7 @@ import {describe, expect, it} from "vitest"
 import {PENDING_SEND_FAILED_NOTE} from "../../../src/assets/pendingSendEchoes"
 import {
     describeRefusedSend,
-    refusedSendRejections,
+    refusedSendMessage,
     readSendRefusal,
     REFUSED_SEND_REASON,
     refusedSendReason,
@@ -120,21 +120,16 @@ describe("describeRefusedSend", () => {
     })
 })
 
-describe("refusedSendRejections", () => {
-    // Round-4 D98: both apps put `describeRefusedSend` on the rejection in their composer's
-    // catch, and only the mobile call site had a case, so hardcoding the reason on classic left
-    // every suite green. The row is built in one place now, and this is the case over it.
-    it("carries the refusal's own reason onto the chip's row", () => {
+describe("refusedSendMessage", () => {
+    it("carries the refusal's own reason into the banner", () => {
         expect(
-            refusedSendRejections(
+            refusedSendMessage(
                 readSendRefusal(422, sdkEnvelope("No model provider is configured.")),
             ),
-        ).toEqual([{name: "Message", reason: "wasn't sent — No model provider is configured."}])
+        ).toBe("Not sent. No model provider is configured.")
     })
 
     it("keeps the standing wording when the refusal stated nothing", () => {
-        expect(refusedSendRejections(new Error("boom"))).toEqual([
-            {name: "Message", reason: REFUSED_SEND_REASON},
-        ])
+        expect(refusedSendMessage(new Error("boom"))).toBe("Not sent. Try again.")
     })
 })

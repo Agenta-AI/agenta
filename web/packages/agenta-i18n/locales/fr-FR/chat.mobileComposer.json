@@ -1,11 +1,8 @@
 {
-    "addProviderKey": "Ajoutez la clé de votre fournisseur de modèles pour exécuter cet agent.",
+    "addProviderKey": "Aucune clé de fournisseur dans ce projet pour l’instant.",
     "attachment": "Pièce jointe",
-    "backToCommands": "← retour aux commandes",
-    "connectModelPlaceholder": "Connectez un modèle pour commencer à discuter…",
-    "messageSubject": "Message",
-    "modelButton": "Modèle : {{model}}",
-    "removeOneToAdd": "Retirez-en un pour en ajouter un autre ({{count}} maximum)",
-    "searchModels": "Rechercher des modèles",
-    "setUpProviders": "Configurer les fournisseurs de modèles"
+    "connectModelPlaceholder": "Ajoutez une clé de fournisseur pour commencer",
+    "removeOneToAdd": "Retirez un fichier pour en ajouter un autre",
+    "setUpModelToSend": "Configurez un modèle pour envoyer",
+    "setUpProviders": "Configurer les fournisseurs"
 }

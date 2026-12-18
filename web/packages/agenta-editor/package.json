@@ -24,6 +24,7 @@
         "./drill-in": "./src/drill-in/index.ts",
         "./editor": "./src/editor/index.ts",
         "./editor-theme.css": "./src/styles/editor-theme.css",
+        "./palette": "./src/rich-chat-input/palette.ts",
         "./quote-selection": "./src/quote-selection/index.ts",
         "./rich-chat-input": "./src/rich-chat-input/index.ts",
         "./shared-editor": "./src/shared-editor/index.ts"

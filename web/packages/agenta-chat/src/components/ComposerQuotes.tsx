@@ -1,4 +1,3 @@
-// Staged quotes as square tiles in the composer header, beside `ComposerAttachments`.
 import {useT} from "@agenta/i18n"
 import chatComposerQuotesCatalog from "@agenta/i18n/catalogs/chat.composerQuotes"
 import {
@@ -7,18 +6,8 @@ import {
     truncateQuoteText,
     type Quote,
 } from "@agenta/shared/quotes"
-import {ChatCircleText, FileText, Quotes, X} from "@phosphor-icons/react"
-import {AnimatePresence, MotionConfig, motion} from "motion/react"
-
-import {SESSION_SPRING} from "../assets/motion"
-
-import {ATTACHMENT_TILE as TILE, ATTACHMENT_TILE_CORNER as CORNER_BUTTON} from "./attachmentTile"
-
-const ITEM_VARIANTS = {
-    initial: {opacity: 0, scale: 0.9},
-    animate: {opacity: 1, scale: 1},
-    exit: {opacity: 0, scale: 0.9},
-}
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Warning, X} from "@phosphor-icons/react"
 
 interface ComposerQuotesProps {
     quotes: Quote[]
@@ -44,8 +33,8 @@ const quoteOrigin = (quote: Quote) => {
     return null
 }
 
-/** One staged quote as a square tile, the same size and corner action as an attachment card. */
-const QuoteTile = ({
+/** One staged quote: a 2px bar, where it came from, two lines of it, and a remove button. */
+const QuoteBlock = ({
     quote,
     onRemove,
     onOpen,
@@ -56,113 +45,76 @@ const QuoteTile = ({
 }) => {
     const t = useT(chatComposerQuotesCatalog)
     const origin = quoteOrigin(quote)
-    const preview = quote.source.kind === "preview"
-    const Icon = preview ? ChatCircleText : origin ? FileText : Quotes
     const note = quote.note.trim()
-    // The note is what the user asked; without it on the tile they retype it.
-    const body = truncateQuoteText(note || quote.text, 80)
-    const face = (
-        <>
-            <span className="flex w-full items-center gap-1">
-                <Icon size={12} className="shrink-0 text-muted-foreground" />
-                {origin ? (
-                    <span className="min-w-0 truncate font-mono text-caption leading-3 text-muted-foreground">
-                        {origin.fileName}
-                    </span>
-                ) : null}
-                {quote.stale ? (
-                    <span className="truncate rounded bg-warning/20 px-1 text-caption font-medium leading-3 text-warning">
-                        {t("chat.composerQuotes.changed")}
-                    </span>
-                ) : null}
-            </span>
-            <span
-                className={`w-full overflow-hidden text-left text-caption leading-3 text-foreground ${
-                    origin ? "line-clamp-3" : "line-clamp-4"
-                }`}
-            >
-                {body}
-            </span>
-            {origin?.location ? (
-                <span
-                    data-quote-range
-                    className="mt-auto w-full truncate font-mono text-caption leading-3 text-muted-foreground"
-                >
-                    {origin.location}
+    // The note is what the user asked; without it here they retype it.
+    const body = truncateQuoteText(note || quote.text, 240)
+    // Only a file names its source; a reply quote comes from the chat right above.
+    const source = origin
+        ? `${origin.fileName}${origin.location ? ` · ${origin.location}` : ""}`
+        : null
+    const text = (
+        <span className="flex min-w-0 flex-1 flex-col">
+            {source || quote.stale ? (
+                <span className="flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+                    {source ? <span className="truncate">{source}</span> : null}
+                    {quote.stale ? (
+                        // Muted, not red: the quote still sends (quote-many).
+                        <span className="flex shrink-0 items-center gap-1">
+                            <Warning size={12} aria-hidden />
+                            {t("chat.composerQuotes.changed")}
+                        </span>
+                    ) : null}
                 </span>
             ) : null}
-        </>
+            <span className="line-clamp-2 text-body-sm text-muted-foreground">{body}</span>
+        </span>
     )
-    const title = origin
-        ? `${origin.displayPath}${origin.location ? ` ${origin.location}` : ""}`
-        : note
-          ? truncateQuoteText(quote.text)
-          : undefined
-    const faceClass =
-        "absolute inset-0 flex flex-col items-start gap-1 border-0 bg-transparent p-1.5 text-left"
     return (
         <div
-            className={`group/attachment ${TILE} ${
-                quote.stale ? "!border-warning/30 !bg-warning/10" : ""
-            }`}
+            title={origin?.displayPath}
+            className="ag-enter flex w-full items-stretch gap-2 rounded-md bg-secondary py-1.5 pl-2.5 pr-1"
         >
-            {preview && onOpen ? (
+            <span aria-hidden className="w-0.5 shrink-0 rounded-[1px] bg-foreground/22" />
+            {onOpen && quote.source.kind === "preview" ? (
                 <button
                     type="button"
-                    aria-label={t("chat.composerQuotes.showComment")}
-                    title={title}
                     onClick={onOpen}
-                    className={`${faceClass} cursor-pointer`}
+                    aria-label={t("chat.composerQuotes.showComment")}
+                    className="flex min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-left focus-ring"
                 >
-                    {face}
+                    {text}
                 </button>
             ) : (
-                <div className={faceClass} title={title}>
-                    {face}
-                </div>
+                text
             )}
-            <button
-                type="button"
-                aria-label={t("chat.composerQuotes.removeQuote")}
-                onClick={onRemove}
-                className={CORNER_BUTTON}
-            >
-                <X size={10} />
-            </button>
+            <SimpleTooltip title={t("chat.composerQuotes.removeQuote")}>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    aria-label={t("chat.composerQuotes.removeQuote")}
+                    className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
+                >
+                    <X size={12} aria-hidden />
+                </button>
+            </SimpleTooltip>
         </div>
     )
 }
 
-/** The tiles alone, for a row they share with the attachment cards. */
-export const QuoteTiles = ({quotes, onRemove, onOpen}: ComposerQuotesProps) => (
-    <AnimatePresence initial={false} mode="popLayout">
-        {quotes.map((quote) => (
-            <motion.div
-                key={quote.id}
-                layout
-                variants={ITEM_VARIANTS}
-                initial="initial"
-                animate="animate"
-                exit="exit"
-            >
-                <QuoteTile
+/** The staged quotes, one block each, above the field. */
+const ComposerQuotes = ({quotes, onRemove, onOpen}: ComposerQuotesProps) => {
+    if (quotes.length === 0) return null
+    return (
+        <div className="flex flex-col gap-1 px-2 pt-2">
+            {quotes.map((quote) => (
+                <QuoteBlock
+                    key={quote.id}
                     quote={quote}
                     onRemove={() => onRemove(quote.id)}
                     onOpen={onOpen ? () => onOpen(quote.id) : undefined}
                 />
-            </motion.div>
-        ))}
-    </AnimatePresence>
-)
-
-export const ComposerQuotes = (props: ComposerQuotesProps) => {
-    if (props.quotes.length === 0) return null
-    return (
-        <MotionConfig transition={SESSION_SPRING}>
-            <div className="flex flex-wrap gap-2 p-2">
-                <QuoteTiles {...props} />
-            </div>
-        </MotionConfig>
+            ))}
+        </div>
     )
 }
 

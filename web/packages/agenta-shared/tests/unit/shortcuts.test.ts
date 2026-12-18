@@ -65,7 +65,7 @@ describe("aria-keyshortcuts", () => {
     it("translates a glyph to its ARIA name", () => {
         expect(shortcutAria("approval.deny")).toBe("Escape")
         expect(shortcutAria("rename.commit")).toBe("Enter")
-        expect(shortcutAria("picker.back")).toBe("ArrowLeft")
+        expect(shortcutAria("picker.move")).toBe("ArrowUp ArrowDown")
     })
 
     it("expands the platform modifier to both of its ARIA names", () => {

@@ -106,6 +106,26 @@ def test_pi_overlay_merges_without_overwriting_facts():
     assert entry.context_window == 1000000
 
 
+def test_every_described_entry_has_a_short_tagline():
+    # The model menu shows the tagline as one short second line; the description is the long text.
+    catalogs = [pi_model_catalog(), claude_model_catalog(), codex_model_catalog()]
+    for entry in (e for catalog in catalogs for e in catalog.models):
+        if entry.description is not None:
+            assert entry.tagline, f"{entry.id} has a description but no tagline"
+        if not entry.tagline:
+            continue
+        assert len(entry.tagline) <= 32, (
+            f"{entry.id} tagline is too long: {entry.tagline}"
+        )
+
+
+def test_pi_overlay_merges_the_tagline():
+    entry = next(
+        e for e in pi_model_catalog().models if e.id == "anthropic/claude-fable-5-2"
+    )
+    assert entry.tagline == "Most capable"
+
+
 def test_uncurated_pi_entry_is_valid_with_absent_curated_fields():
     # Optionality is real: an uncurated Pi model is a valid entry with no label/description/ratings.
     uncurated = [

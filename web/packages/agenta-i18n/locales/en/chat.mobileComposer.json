@@ -1,11 +1,8 @@
 {
-    "addProviderKey": "Add your model provider key to run this agent.",
+    "addProviderKey": "No provider key in this project yet.",
     "attachment": "Attachment",
-    "backToCommands": "← back to commands",
-    "connectModelPlaceholder": "Connect a model to start chatting…",
-    "messageSubject": "Message",
-    "modelButton": "Model: {{model}}",
-    "removeOneToAdd": "Remove one to add another ({{count}} max)",
-    "searchModels": "Search models",
-    "setUpProviders": "Set up model providers"
+    "connectModelPlaceholder": "Add a provider key to start",
+    "removeOneToAdd": "Remove a file to add another",
+    "setUpModelToSend": "Set up a model to send",
+    "setUpProviders": "Set up providers"
 }

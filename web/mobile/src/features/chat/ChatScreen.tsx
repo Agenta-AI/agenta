@@ -216,6 +216,7 @@ export const ChatScreen = ({
             entityId={heldEntityId}
             sessionId={sessionId}
             projectId={projectId}
+            onRetryAccess={() => void access.retry()}
             workspaceId={workspaceId}
             running={running}
             stopStateLoading={liveness.isLoading}

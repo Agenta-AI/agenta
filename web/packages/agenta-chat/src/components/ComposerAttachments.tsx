@@ -1,162 +1,285 @@
-import {useEffect, useRef, useState, type ReactNode} from "react"
-
 import {useT} from "@agenta/i18n"
-import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
-import {AnimatePresence, MotionConfig, motion} from "motion/react"
+import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {useIsTouch} from "@agenta/ui/hooks"
+import {cn} from "@agenta/ui/ui"
+import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icons/react"
 
-import {isViewable} from "../assets/attachmentRules"
-import {SESSION_SPRING} from "../assets/motion"
+import {formatBytes, isViewable, type AttachmentRejection} from "../assets/attachmentRules"
+import {fileKindLabel, truncateFileName} from "../assets/fileName"
 import type {StagedUpload as UploadFile} from "../model"
 
-import AttachmentCard from "./AttachmentCard"
-import AttachmentCardGrid from "./AttachmentCardGrid"
-
-/** Two rows of tiles plus a sliver of the third, which is what says "keep scrolling". */
-const TRAY_MAX_HEIGHT = 196
-
-/** Cards scale in on add and out on remove; `layout` slides the survivors into place. */
-const ITEM_VARIANTS = {
-    initial: {opacity: 0, scale: 0.85},
-    animate: {opacity: 1, scale: 1},
-    exit: {opacity: 0, scale: 0.85},
-}
+/** The longest base name a card shows before "…" and the extension. */
+const NAME_MAX = 21
 
 interface ComposerAttachmentsProps {
     files: UploadFile[]
+    /** Files the composer would not take: drawn as failed cards. */
+    rejections: AttachmentRejection[]
     onRemove: (uid: string) => void
-    /** Open a viewable attachment (image/document) in the Files drawer. */
+    onDismissRejection: (index: number) => void
+    /** Open a viewable file in the host's viewer. */
     onView?: (uid: string) => void
-    /** Retry a failed upload (wired to the upload flow). */
     onRetry?: (uid: string) => void
-    /** Whether this upload error can be retried. */
     canRetry?: (uid: string) => boolean
-    /** Tiles that share the row ahead of the attachments (staged quotes). */
-    leading?: ReactNode
 }
 
-/** The composer's staged attachments, as square tiles that wrap; the parent owns picking. */
+type CardState = "uploading" | "done" | "failed"
+
+/** The staged files as one row of 48px cards that scrolls sideways and never wraps. */
 const ComposerAttachments = ({
     files,
+    rejections,
     onRemove,
+    onDismissRejection,
     onView,
     onRetry,
     canRetry,
-    leading,
 }: ComposerAttachmentsProps) => {
-    const [previews, setPreviews] = useState<Record<string, string>>({})
+    const t = useT(chatChatComposerCatalog)
+    const touch = useIsTouch()
 
-    // Object URLs for image thumbnails and audio playback, minted ONCE per uid and released only
-    // when that row (or its blob) goes away. Keyed by uid rather than rebuilt from the array:
-    // `files` gets a fresh identity on every upload progress tick, so re-minting on identity
-    // change handed every <img> and <audio> a new src many times a second mid-upload.
-    const urlsRef = useRef(new Map<string, {file: File; url: string}>())
-    useEffect(() => {
-        const urls = urlsRef.current
-        const live = new Set<string>()
-        let changed = false
-        files.forEach((f) => {
-            const file = f.originFileObj as File | undefined
-            const type = file?.type || ""
-            if (!file || !(type.startsWith("image/") || type.startsWith("audio/"))) return
-            live.add(f.uid)
-            const existing = urls.get(f.uid)
-            if (existing?.file === file) return
-            if (existing) URL.revokeObjectURL(existing.url)
-            urls.set(f.uid, {file, url: URL.createObjectURL(file)})
-            changed = true
-        })
-        for (const [uid, entry] of urls) {
-            if (live.has(uid)) continue
-            URL.revokeObjectURL(entry.url)
-            urls.delete(uid)
-            changed = true
-        }
-        if (!changed) return
-        setPreviews(Object.fromEntries([...urls].map(([uid, entry]) => [uid, entry.url])))
-    }, [files])
-    // Release whatever is still held when the tray goes away.
-    useEffect(() => {
-        const urls = urlsRef.current
-        return () => {
-            urls.forEach((entry) => URL.revokeObjectURL(entry.url))
-            urls.clear()
-        }
-    }, [])
-
-    const t = useT(chatMessagesCatalog)
-    // A new card lands at the end of the grid, which may sit below the fold once the tray scrolls.
-    const scrollRef = useRef<HTMLDivElement>(null)
-    const previousCount = useRef(files.length)
-    useEffect(() => {
-        if (files.length > previousCount.current) {
-            requestAnimationFrame(() => {
-                const el = scrollRef.current
-                if (el) el.scrollTop = el.scrollHeight
-            })
-        }
-        previousCount.current = files.length
-    }, [files.length])
-
-    // Nothing staged means nothing to draw — the paperclip opens the picker directly, so there is
-    // no empty state to invite a drop.
-    if (files.length === 0 && !leading) return null
+    if (files.length === 0 && rejections.length === 0) return null
 
     return (
-        <MotionConfig transition={SESSION_SPRING}>
-            <div className="flex flex-col gap-2 p-2">
-                <AttachmentCardGrid ref={scrollRef} maxHeight={TRAY_MAX_HEIGHT}>
-                    {/* popLayout: a removed card leaves the flow at once, so the rest close the
-                        gap while it animates out rather than after. */}
-                    {leading}
-                    <AnimatePresence initial={false} mode="popLayout">
-                        {files.map((f) => {
-                            const file = f.originFileObj as File | undefined
-                            const type = file?.type || ""
-                            const viewable = !!onView && isViewable(type)
-                            const failed = f.status === "error"
-                            return (
-                                <motion.div
-                                    key={f.uid}
-                                    layout
-                                    variants={ITEM_VARIANTS}
-                                    initial="initial"
-                                    animate="animate"
-                                    exit="exit"
-                                >
-                                    <AttachmentCard
-                                        name={f.name}
-                                        mediaType={type}
-                                        src={previews[f.uid]}
-                                        state={
-                                            failed
-                                                ? "error"
-                                                : f.status === "uploading"
-                                                  ? "uploading"
-                                                  : "idle"
-                                        }
-                                        progress={f.percent ?? 0}
-                                        errorReason={
-                                            typeof f.error === "string"
-                                                ? f.error
-                                                : t("chat.messages.uploadFailedReason")
-                                        }
-                                        action="remove"
-                                        onRemove={() => onRemove(f.uid)}
-                                        onRetry={
-                                            failed && onRetry && (canRetry?.(f.uid) ?? true)
-                                                ? () => onRetry(f.uid)
-                                                : undefined
-                                        }
-                                        onView={viewable ? () => onView(f.uid) : undefined}
-                                    />
-                                </motion.div>
-                            )
-                        })}
-                    </AnimatePresence>
-                </AttachmentCardGrid>
-            </div>
-        </MotionConfig>
+        <div className="flex gap-2 overflow-x-auto px-2 pt-2 [scrollbar-width:none]">
+            {files.map((f) => {
+                const file = f.originFileObj as File | undefined
+                const type = file?.type || ""
+                const state: CardState =
+                    f.status === "error"
+                        ? "failed"
+                        : f.status === "uploading"
+                          ? "uploading"
+                          : "done"
+                const retryable = state === "failed" && !!onRetry && (canRetry?.(f.uid) ?? true)
+                const percent = Math.round(f.percent ?? 0)
+                const meta =
+                    state === "uploading"
+                        ? t("chat.chatComposer.uploading", {percent})
+                        : state === "failed"
+                          ? // A retryable failure reads "Upload failed · Retry"; a refusal says why.
+                            !retryable && typeof f.error === "string"
+                              ? f.error
+                              : t("chat.chatComposer.uploadFailed")
+                          : `${fileKindLabel(f.name, type)} · ${formatBytes(file?.size ?? f.size ?? 0)}`
+                return (
+                    <FileCard
+                        key={f.uid}
+                        name={f.name}
+                        state={state}
+                        percent={percent}
+                        meta={meta}
+                        isImage={isImageFile(f)}
+                        touch={touch}
+                        onRemove={() => onRemove(f.uid)}
+                        // A failed card is not openable: its text holds Retry instead.
+                        onView={
+                            onView && state !== "failed" && isViewable(type)
+                                ? () => onView(f.uid)
+                                : undefined
+                        }
+                        onRetry={retryable ? () => onRetry?.(f.uid) : undefined}
+                    />
+                )
+            })}
+            {rejections.map((rejection, index) => (
+                <FileCard
+                    key={`rejected-${index}-${rejection.name}`}
+                    name={rejection.name}
+                    state="failed"
+                    percent={0}
+                    meta={rejection.reason}
+                    touch={touch}
+                    onRemove={() => onDismissRejection(index)}
+                />
+            ))}
+        </div>
     )
+}
+
+function FileCard({
+    name,
+    state,
+    percent,
+    meta,
+    isImage,
+    touch,
+    onRemove,
+    onView,
+    onRetry,
+}: {
+    name: string
+    state: CardState
+    percent: number
+    meta: string
+    isImage?: boolean
+    touch: boolean
+    onRemove: () => void
+    onView?: () => void
+    onRetry?: () => void
+}) {
+    const t = useT(chatChatComposerCatalog)
+    const removeLabel = t("chat.chatComposer.removeFile", {name})
+    const failed = state === "failed"
+    const uploading = state === "uploading"
+    return (
+        <div
+            title={name}
+            className={cn(
+                // A failed file keeps the neutral edge: its one red signal is the line under the name.
+                "ag-enter group/card relative flex h-12 max-w-62 shrink-0 items-center gap-2 overflow-hidden rounded-lg border border-solid border-border bg-background pl-2",
+                touch ? "pr-1" : "pr-3",
+            )}
+        >
+            {/* The upload fill: grows with the percent, a 1px edge at its front, fades when done. */}
+            <span
+                role={uploading ? "progressbar" : undefined}
+                aria-label={uploading ? name : undefined}
+                aria-valuenow={uploading ? percent : undefined}
+                aria-valuemin={uploading ? 0 : undefined}
+                aria-valuemax={uploading ? 100 : undefined}
+                aria-hidden={uploading ? undefined : true}
+                className={cn(
+                    // Width moves linearly: an ease per progress event made the bar surge and stall each time.
+                    "pointer-events-none absolute inset-y-0 left-0 border-0 border-r border-solid border-foreground/14 bg-foreground/6 [transition:width_var(--duration-base)_linear,opacity_var(--duration-base)_var(--ease-out)] motion-reduce:transition-none",
+                    uploading ? "opacity-100" : "opacity-0",
+                )}
+                style={{width: `${percent}%`}}
+            />
+            <Mark
+                state={state}
+                isImage={isImage}
+                removable={!touch}
+                removeLabel={removeLabel}
+                onRemove={onRemove}
+            />
+            {onView ? (
+                <button
+                    type="button"
+                    onClick={onView}
+                    className="relative flex min-w-0 flex-1 cursor-pointer flex-col items-start border-0 bg-transparent p-0 text-left focus-ring"
+                >
+                    <CardText name={name} meta={meta} failed={failed} />
+                </button>
+            ) : (
+                <span className="relative flex min-w-0 flex-1 flex-col">
+                    <CardText name={name} meta={meta} failed={failed} onRetry={onRetry} />
+                </span>
+            )}
+            {touch ? (
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    aria-label={removeLabel}
+                    className="relative flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground after:absolute after:-inset-3 after:content-['']"
+                >
+                    <X size={12} aria-hidden />
+                </button>
+            ) : null}
+        </div>
+    )
+}
+
+function CardText({
+    name,
+    meta,
+    failed,
+    onRetry,
+}: {
+    name: string
+    meta: string
+    failed: boolean
+    onRetry?: () => void
+}) {
+    const t = useT(chatChatComposerCatalog)
+    return (
+        <>
+            <span className="max-w-full truncate text-label font-medium text-foreground">
+                {truncateFileName(name, NAME_MAX)}
+            </span>
+            <span
+                className={cn(
+                    "flex items-center gap-1.5 text-meta tabular-nums",
+                    failed ? "text-destructive" : "text-muted-foreground",
+                )}
+            >
+                <span className="truncate">{meta}</span>
+                {onRetry ? <span aria-hidden>·</span> : null}
+                {onRetry ? (
+                    <button
+                        type="button"
+                        onClick={onRetry}
+                        className="cursor-pointer border-0 bg-transparent p-0 font-medium text-foreground underline underline-offset-2 focus-ring"
+                    >
+                        {t("chat.chatComposer.retry")}
+                    </button>
+                ) : null}
+            </span>
+        </>
+    )
+}
+
+/** The 32px tile: the file's icon; on desktop it is also the remove button. */
+function Mark({
+    state,
+    isImage,
+    removable,
+    removeLabel,
+    onRemove,
+}: {
+    state: CardState
+    /** An image keeps its own Mark, like any file: no thumbnail. */
+    isImage?: boolean
+    removable: boolean
+    removeLabel: string
+    onRemove: () => void
+}) {
+    const failed = state === "failed"
+    const face =
+        state === "uploading" ? (
+            <CircleNotch
+                size={16}
+                aria-hidden
+                className="animate-[spin_0.8s_linear_infinite] motion-reduce:animate-none"
+            />
+        ) : failed ? (
+            <WarningCircle size={16} aria-hidden className="ag-pop" />
+        ) : isImage ? (
+            <FileImage size={16} aria-hidden className="ag-pop" />
+        ) : (
+            <FileText size={16} aria-hidden className="ag-pop" />
+        )
+    const tile = cn(
+        "relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md",
+        failed ? "bg-secondary text-destructive" : "bg-muted text-muted-foreground",
+    )
+    if (!removable) return <span className={tile}>{face}</span>
+    return (
+        <SimpleTooltip title={removeLabel}>
+            <button
+                type="button"
+                onClick={onRemove}
+                aria-label={removeLabel}
+                className={cn(tile, "group/mark cursor-pointer border-0 p-0 focus-ring")}
+            >
+                {face}
+                {/* On hover the tile turns a step darker and the × replaces the icon. */}
+                <span
+                    aria-hidden
+                    className="absolute inset-0 flex items-center justify-center bg-[color-mix(in_oklab,var(--foreground)_10%,var(--muted))] text-foreground opacity-0 transition-opacity duration-fast group-hover/mark:opacity-100 group-focus-visible/mark:opacity-100 motion-reduce:transition-none"
+                >
+                    <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
+                </span>
+            </button>
+        </SimpleTooltip>
+    )
+}
+
+/** An image file, by its type or, before the type is known, its name. */
+const isImageFile = (f: UploadFile): boolean => {
+    const type = (f.originFileObj as File | undefined)?.type ?? f.type ?? ""
+    return type.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|svg|heic|bmp)$/i.test(f.name)
 }
 
 export default ComposerAttachments

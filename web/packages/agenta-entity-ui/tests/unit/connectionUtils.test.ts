@@ -25,6 +25,7 @@ import {
     modelDisplayName,
     modelIconProvider,
     modelLabel,
+    modelSummary,
     providerForModel,
     vaultModelGroups,
     vaultPickedProviderFamily,
@@ -555,6 +556,7 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
                     source: "pi_generated",
                     name: "Claude Fable 5",
                     label: "Fable",
+                    tagline: "Most capable",
                     pricing: {input_per_mtok: 10, output_per_mtok: 50, currency: "USD"},
                     description: "Anthropic's most capable model.",
                     ratings: {cost: 1, intelligence: 5, speed: 2},
@@ -595,6 +597,27 @@ describe("connectionUtils: model_catalog is preferred when published", () => {
             // The uncataloged case the picker labels with the user's own saved spelling.
             expect(modelLabel(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4:nitro")).toBeNull()
             expect(modelLabel(WITH_CATALOG, "pi_core", null)).toBeNull()
+        })
+    })
+
+    describe("modelSummary", () => {
+        it("gives the catalog's tagline and description for the stored or bare id", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "claude-fable-5")).toEqual({
+                tagline: "Most capable",
+                description: "Anthropic's most capable model.",
+            })
+            // No curated tagline: one is written from the facts.
+            expect(modelSummary(WITH_CATALOG, "pi_core", "openai/gpt-5.5")).toEqual({
+                tagline: "Everyday text, premium price",
+                description: "OpenAI's flagship general model.",
+            })
+        })
+
+        it("gives nothing when the model is not listed", () => {
+            expect(modelSummary(WITH_CATALOG, "pi_core", "deepseek/deepseek-v4")).toEqual({
+                tagline: null,
+                description: null,
+            })
         })
     })
 

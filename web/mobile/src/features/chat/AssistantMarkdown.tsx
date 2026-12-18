@@ -120,6 +120,8 @@ export const UserMarkdown = ({text}: {text: string}) => (
         baseClassName={chatProseClassName}
         content={text}
         streaming={false}
+        // The composer's file and skill chips, drawn again in the sent turn.
+        mentionChips
         useLinkResolver={useUserLinkResolver}
     />
 )

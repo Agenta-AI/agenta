@@ -2,160 +2,191 @@
   "schema_version": "1",
   "_curation": {
     "target": "pi_models.generated.json",
-    "note": "Human overlay for the generated Pi catalog. Keyed by the entry `id` (the `provider/model` join key). Only `label`, `description`, and `ratings` may appear here; the objective facts (name/pricing/context_window/modalities) always come from the generated file. The SDK loader merges this on top of the generated facts, so a pi-ai regeneration never overwrites these judgments. Ratings: 1-5, higher is better; `cost` is cost-efficiency (5 = cheapest). Sourced from the current lineup (Fable 5 is the Anthropic frontier, above Opus), not a model's memory. Uncurated ids are valid and fall back to `name` in the picker; seed only the models worth a description.",
+    "note": "Human overlay for the generated Pi catalog. Keyed by the entry `id` (the `provider/model` join key). Only `label`, `tagline`, `description`, and `ratings` may appear here; the objective facts (name/pricing/context_window/modalities) always come from the generated file. The SDK loader merges this on top of the generated facts, so a pi-ai regeneration never overwrites these judgments. Ratings: 1-5, higher is better; `cost` is cost-efficiency (5 = cheapest). Sourced from the current lineup (Fable 5 is the Anthropic frontier, above Opus), not a model's memory. Uncurated ids are valid and fall back to `name` in the picker; seed only the models worth a description.",
     "sources": "OpenAI flagship order (6.2 Astra, 6.2 Sol, 6.1 Terra, 6 Luna) and GPT-6.1 Terra standing from developers.openai.com/api/docs/models, checked 2026-11-20. Claude Fable 5.2 standing from platform.claude.com/docs/en/about-claude/models/overview, checked 2026-11-20. Mistral Large 4 standing from docs.mistral.ai/getting-started/models/models_overview, checked 2026-11-20. Earlier entries: vendor model and pricing pages, checked 2026-09-07 to 2026-10-26."
   },
   "overlay": {
     "openai/gpt-6.2-astra": {
       "label": "GPT-6.2 Astra",
+      "tagline": "Most capable",
       "description": "OpenAI's most capable model for the hardest reasoning, coding, and long-running agent work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "openai/gpt-6.2-sol": {
       "label": "GPT-6.2 Sol",
+      "tagline": "Go-to for everyday work",
       "description": "OpenAI's go-to model for everyday work, from coding to running agents at scale.",
       "ratings": {"cost": 3, "intelligence": 5, "speed": 3}
     },
     "openai/gpt-6.1-terra": {
       "label": "GPT-6.1 Terra",
+      "tagline": "Fast, efficient mid tier",
       "description": "OpenAI's fast, efficient mid-tier model between Sol and Luna, tuned for visual reasoning, computer use, and natural writing.",
       "ratings": {"cost": 4, "intelligence": 4, "speed": 4}
     },
     "openai/gpt-6-astra": {
       "label": "GPT-6 Astra",
+      "tagline": "Previous most capable",
       "description": "OpenAI's previous most capable model, replaced by GPT-6.2 Astra at a lower price.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "openai/gpt-6-sol": {
       "label": "GPT-6 Sol",
+      "tagline": "Workhorse for demanding work",
       "description": "OpenAI's workhorse model for repeated demanding work: building features, reviewing code, debugging, and data analysis.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "openai/gpt-6.1-sol": {
       "label": "GPT-6.1 Sol",
+      "tagline": "Previous workhorse",
       "description": "OpenAI's previous workhorse model, replaced by GPT-6.2 Sol at the same price.",
       "ratings": {"cost": 3, "intelligence": 5, "speed": 3}
     },
     "openai/gpt-6-luna": {
       "label": "GPT-6 Luna",
+      "tagline": "Fast and low cost",
       "description": "OpenAI's fast, low-cost model for high-volume routine work such as extraction, summaries, and simple questions.",
       "ratings": {"cost": 5, "intelligence": 3, "speed": 5}
     },
     "openai-codex/gpt-6-astra": {
       "label": "GPT-6 Astra",
+      "tagline": "Most capable",
       "description": "OpenAI's most capable model for difficult coding and long-running agent work through a ChatGPT subscription.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "openai-codex/gpt-6-sol": {
       "label": "GPT-6 Sol",
+      "tagline": "Workhorse for coding",
       "description": "OpenAI's workhorse model for coding and everyday agent work through a ChatGPT subscription.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "openai-codex/gpt-6.1-sol": {
       "label": "GPT-6.1 Sol",
+      "tagline": "Codex default",
       "description": "OpenAI's upgraded workhorse model for coding and agent work through a ChatGPT subscription, now the Codex default.",
       "ratings": {"cost": 3, "intelligence": 5, "speed": 3}
     },
     "openai-codex/gpt-6.1-terra": {
       "label": "GPT-6.1 Terra",
+      "tagline": "Fast, efficient mid tier",
       "description": "OpenAI's fast, efficient mid-tier model for coding and agent work through a ChatGPT subscription.",
       "ratings": {"cost": 4, "intelligence": 4, "speed": 4}
     },
     "openai-codex/gpt-6-luna": {
       "label": "GPT-6 Luna",
+      "tagline": "Fast and affordable",
       "description": "OpenAI's fast, affordable model for easier tasks through a ChatGPT subscription.",
       "ratings": {"cost": 5, "intelligence": 3, "speed": 5}
     },
     "anthropic/claude-fable-5-2": {
       "label": "Fable 5.2",
+      "tagline": "Most capable",
       "description": "Anthropic's most capable model, for the most demanding reasoning and long-horizon agentic work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "anthropic/claude-fable-5-1": {
       "label": "Fable 5.1",
+      "tagline": "Previous Fable",
       "description": "The previous Fable release, replaced by Fable 5.2 at a lower price.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "anthropic/claude-fable-5": {
       "label": "Fable",
+      "tagline": "Earlier Fable",
       "description": "Anthropic's most capable model. Use for the hardest reasoning and long-horizon agentic work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
     "anthropic/claude-opus-5-5": {
       "label": "Opus 5.5",
+      "tagline": "Strong reasoning",
       "description": "Strong reasoning and long-running agentic work one tier below Fable, at a mid-tier price.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "anthropic/claude-opus-4-8": {
       "label": "Opus 4.8",
+      "tagline": "Previous Opus",
       "description": "Strong reasoning one tier below Fable, at a lower price.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "anthropic/claude-sonnet-5-5": {
       "label": "Sonnet 5.5",
+      "tagline": "Balanced for daily work",
       "description": "The best balance of speed and intelligence for everyday agentic work, at the Sonnet price.",
       "ratings": {"cost": 4, "intelligence": 3, "speed": 4}
     },
     "anthropic/claude-sonnet-5": {
       "label": "Sonnet 5",
+      "tagline": "Balanced for daily work",
       "description": "Balanced speed and capability for everyday agentic work.",
       "ratings": {"cost": 4, "intelligence": 3, "speed": 4}
     },
     "anthropic/claude-haiku-5-5": {
       "label": "Haiku 5.5",
+      "tagline": "Fastest and cheapest",
       "description": "The fastest, cheapest current Anthropic tier, for high-volume tasks such as classification, extraction, and routing.",
       "ratings": {"cost": 5, "intelligence": 3, "speed": 5}
     },
     "anthropic/claude-haiku-4-5": {
       "label": "Haiku 4.5",
+      "tagline": "Previous fast tier",
       "description": "The fastest, cheapest Anthropic tier for high-volume tasks.",
       "ratings": {"cost": 5, "intelligence": 2, "speed": 5}
     },
     "openai/gpt-5.5": {
+      "tagline": "General flagship",
       "description": "OpenAI's flagship general model, strong across reasoning and tool use.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "openrouter/moonshotai/kimi-k3.1-pro": {
       "label": "Kimi K3.1 Pro",
+      "tagline": "Open-weight, long coding",
       "description": "Open-weight multimodal reasoning model with a 1M-token context window, built for long-horizon coding.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "mistral/mistral-large-4": {
       "label": "Mistral Large 4",
+      "tagline": "Mistral's flagship",
       "description": "Mistral's flagship open-weight multimodal reasoning model, replacing Mistral Large 3."
     },
     "gemini/gemini-4-carbon": {
       "label": "Gemini 4 Carbon",
+      "tagline": "Strongest Gemini reasoning",
       "description": "Strongest reasoning model of the Gemini 4 family, built for complex software engineering, multimodal knowledge work, scientific reasoning and cybersecurity defense.",
       "ratings": {"cost": 2, "intelligence": 5, "speed": 2}
     },
     "gemini/gemini-4-neon": {
       "label": "Gemini 4 Neon",
+      "tagline": "Frontier speed",
       "description": "Frontier-level intelligence with fast end-to-end task completion across complex software engineering, knowledge work and science workflows.",
       "ratings": {"cost": 2, "intelligence": 4, "speed": 3}
     },
     "gemini/gemini-4-hydrogen": {
       "label": "Gemini 4 Hydrogen",
+      "tagline": "Fast for everyday coding",
       "description": "Fast and efficient model for everyday coding and agentic workflows.",
       "ratings": {"cost": 3, "intelligence": 3, "speed": 4}
     },
     "gemini/gemini-3.8-flash": {
       "label": "Gemini 3.8 Flash",
+      "tagline": "Built for agents",
       "description": "Flash model for software engineering, autonomous agents and complex enterprise workflows.",
       "ratings": {"cost": 4, "intelligence": 4, "speed": 4}
     },
     "gemini/gemini-3.5-flash-lite": {
       "label": "Gemini 3.5 Flash-Lite",
+      "tagline": "Fastest, most cost-effective",
       "description": "Fastest and most cost-effective model of the 3.5 family, for high-throughput execution.",
       "ratings": {"cost": 5, "intelligence": 2, "speed": 5}
     },
     "openrouter/google/gemini-4-neon": {
       "label": "Gemini 4 Neon",
+      "tagline": "Fast, mid price",
       "description": "Fast, mid-priced model of the Gemini 4 family, built for coding and agentic work, including repository and terminal coding.",
       "ratings": {"cost": 2, "intelligence": 4, "speed": 3}
     },
     "openrouter/z-ai/glm-5.3": {
       "label": "GLM 5.3",
+      "tagline": "Long-horizon reasoning",
       "description": "Large-scale reasoning model built for complex software engineering and long-horizon agent tasks, with a 1M-token context window.",
       "ratings": {"cost": 5, "intelligence": 4, "speed": 3}
     }

@@ -3,13 +3,15 @@
     "alwaysAllowMany": "{{count}} 個のツールを常に許可",
     "alwaysAllowOne": "{{name}} を常に許可",
     "commands": "コマンド",
-    "modelDescription": "このエージェントのモデルを切り替えます",
+    "modelDescription": "モデルを切り替える",
     "modelSetTo": "モデルを {{label}} に設定しました",
     "modelSetToHarness": "モデルを {{label}} ・ {{harness}} に設定しました",
-    "newDescription": "このエージェントで新しいセッションを開始します",
-    "permissionsDescription": "エージェントが確認なしでできることを設定します",
+    "newDescription": "新しいセッションを開始",
+    "permissions": "権限",
+    "permissionsDescription": "エージェントが確認なしで行えること",
     "permissionsSetTo": "権限を {{label}} に設定しました",
     "skills": "スキル",
     "tools": "ツール",
-    "toolsCount": "{{count}} 個のツール"
+    "toolsCount": "{{count}} 個のツール",
+    "verbSet": "設定"
 }

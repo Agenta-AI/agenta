@@ -31,6 +31,8 @@ import {
     type ThemeInput,
 } from "streamdown"
 
+import {toMentionLinks} from "../assets/userMentions"
+
 import {
     ChatAnchor,
     LinkResolverContext,
@@ -517,6 +519,8 @@ export interface ChatMarkdownProps {
     icons?: Partial<IconMap>
     /** For remote content: a link or image that is not an absolute https URL renders blocked. */
     httpsOnly?: boolean
+    /** A user turn: `@`-marked paths and `/skill` words draw as the composer's chips. */
+    mentionChips?: boolean
 }
 
 /**
@@ -537,6 +541,7 @@ const ChatMarkdown = ({
     useLinkResolver,
     icons,
     httpsOnly = false,
+    mentionChips = false,
 }: ChatMarkdownProps) => {
     const [claims] = useState(() => new FollowUpClaims())
     const needs = detectMarkdownPlugins(content)
@@ -576,7 +581,7 @@ const ChatMarkdown = ({
                     parseIncompleteMarkdown={streaming}
                     animated={false}
                 >
-                    {content}
+                    {mentionChips ? toMentionLinks(content) : content}
                 </Streamdown>
             </FollowUpClaimsContext.Provider>
         </LinkResolverContext.Provider>

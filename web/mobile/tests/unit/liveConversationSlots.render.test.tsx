@@ -219,7 +219,10 @@ vi.mock("@agenta/ui/app-message", () => ({
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
+vi.mock("@agenta/ui/components/presentational", () => ({
+    ChatBubble: () => null,
+    ChatJumpToLatest: () => null,
+}))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/shortcuts", () => ({
     isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
@@ -310,19 +313,21 @@ vi.mock("@/features/chat/useManageModelProviders", () => ({
 vi.mock("@/features/chat/Composer", () => ({
     Composer: ({
         placeholder,
-        headerExtra,
-        hideSlashCommands,
+        header,
+        notice,
+        features,
         inputRef,
-        modelButtonHidden,
         modelPickerRef,
     }: {
         placeholder?: string
-        headerExtra?: ReactNode
-        hideSlashCommands?: boolean
+        header?: ReactNode
+        notice?: ReactNode
+        features?: {slash?: boolean; modelPicker?: boolean}
         inputRef?: {current: unknown}
-        modelButtonHidden?: boolean
         modelPickerRef?: {current: (() => void) | null}
     }) => {
+        const hideSlashCommands = features?.slash === false
+        const modelButtonHidden = features?.modelPicker === false
         composerSeen.inputRef = inputRef
         // The real composer offers its picker only where its model button shows.
         if (modelPickerRef) modelPickerRef.current = modelButtonHidden ? null : picker.open
@@ -333,7 +338,8 @@ vi.mock("@/features/chat/Composer", () => ({
                 data-hide-slash-commands={hideSlashCommands ? "true" : "false"}
                 data-model-button-hidden={String(modelButtonHidden)}
             >
-                {headerExtra}
+                {notice}
+                {header}
             </div>
         )
     },
@@ -431,7 +437,7 @@ describe("LiveConversation slots", () => {
             belowComposer: <div data-testid="below" />,
             composerPlaceholder: "Ask the builder about this agent",
             inputRef,
-            hideSlashCommands: true,
+            composerFeatures: {slash: false},
             userMessageAccessory: (message) => (
                 <span data-testid="sent-chip">{String(message.metadata && "seen")}</span>
             ),
@@ -512,7 +518,7 @@ describe("LiveConversation slots", () => {
     it("hides the model button while the model needs setup", async () => {
         modelSetup.blocked = true
         try {
-            await render({hideSlashCommands: true})
+            await render({composerFeatures: {slash: false}})
             expect(byId("composer")!.getAttribute("data-model-button-hidden")).toBe("true")
         } finally {
             modelSetup.blocked = false

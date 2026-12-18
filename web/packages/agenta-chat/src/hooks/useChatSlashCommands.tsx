@@ -1,6 +1,6 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo} from "react"
 
-import type {SlashCommandSection} from "@agenta/editor/rich-chat-input"
+import type {PaletteSection} from "@agenta/editor/palette"
 import {agentModelCandidatesAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
 import {
     buildConnectionPickerRows,
@@ -43,29 +43,15 @@ import {skillDisplayName} from "@agenta/shared/utils"
 import {Compass, Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
-/** Which picker the palette drilled into, or null when the palette is just a list. */
-export type SlashPicker = "model" | "permissions" | null
-
-/** What opened the picker: its `/` command, or a control outside the palette (the model button). */
-export type SlashPickerOrigin = "command" | "direct"
-
-/**
- * The `/` palette for the agent chat composer.
- *
- * `/model` (and the composer's model button) drills into a picker whose apply writes the agent
- * config through `updateConfiguration`, the draft write the Configuration Model section makes too.
- * Auto-save (`agentAutoCommit`) commits that write as a new version. Tools and skills insert
- * their name as plain text: the request carries text and file parts only, so an inserted name is
- * a hint the agent usually follows, never a dispatch. Nothing in the UI may claim otherwise.
- */
+/** The `/` list for the agent composer; a skill chip sends as `/name`, a hint, not a dispatch. */
 const tNow = createT(chatSlashCommandsCatalog)
 
 export function useChatSlashCommands({
     entityId,
     /** Onboarding runs on an uncommitted agent with a different Enter — no palette there. */
     suspended,
-    /** Fires as a picker opens, so the host can hand it the keyboard. */
-    onPickerOpen,
+    /** `/model`: open the composer's model menu. */
+    onOpenModel,
     /** Host gate for `/new` — onboarding holds you in the founding conversation. */
     newSessionLocked,
     /** Starts a fresh session; omit it and the palette offers no `/new` at all. */
@@ -73,7 +59,7 @@ export function useChatSlashCommands({
 }: {
     entityId: string
     suspended?: boolean
-    onPickerOpen?: () => void
+    onOpenModel?: () => void
     newSessionLocked?: boolean
     onNewSession?: () => void
 }) {
@@ -92,25 +78,6 @@ export function useChatSlashCommands({
     const capabilities = candidateState.capabilities
     const setConfiguration = useSetAtom(workflowMolecule.actions.updateConfiguration)
     const raiseDraftSignal = useSetAtom(draftConfigChangeSignalAtom)
-
-    const [picker, setPicker] = useState<SlashPicker>(null)
-    const [pickerOrigin, setPickerOrigin] = useState<SlashPickerOrigin>("command")
-
-    /**
-     * Clear the command, then open the picker a frame later. Clearing schedules a Lexical
-     * reconcile that re-asserts the editor's selection; if the picker is already up it has just
-     * autofocused itself, reads that as focus leaving, and dismisses immediately.
-     */
-    const openPicker = useCallback(
-        (which: Exclude<SlashPicker, null>, origin: SlashPickerOrigin = "command") => {
-            onPickerOpen?.()
-            requestAnimationFrame(() => {
-                setPickerOrigin(origin)
-                setPicker(which)
-            })
-        },
-        [onPickerOpen],
-    )
 
     const currentModel = readModelId(config)
     // A vault-hosted model is only reachable THROUGH its named connection, so every
@@ -246,7 +213,6 @@ export function useChatSlashCommands({
                       })
                     : tNow("chat.slashCommands.modelSetTo", {label}),
             )
-            setPicker(null)
         },
         [capabilities, config, currentHarness, write],
     )
@@ -259,12 +225,11 @@ export function useChatSlashCommands({
                 tNow("chat.slashCommands.permissionsSetTo", {label}),
                 ["permissions"],
             )
-            setPicker(null)
         },
         [config, write],
     )
 
-    const sections = useMemo<SlashCommandSection[]>(() => {
+    const sections = useMemo<PaletteSection[]>(() => {
         if (suspended) return []
         const {tools, mcps, skills} = readAgentItems(config)
 
@@ -281,9 +246,10 @@ export function useChatSlashCommands({
             prefix: string,
         ) => {
             if (!token || /\s/.test(token)) return null
+            const skill = prefix === "skill"
             return {
                 key: `${prefix}-${token}-${index}`,
-                label: `/${token}`,
+                label: skill ? token : `/${token}`,
                 // The descriptor's prose name is worth showing when it says more than the token.
                 description:
                     descriptor.description ??
@@ -303,6 +269,9 @@ export function useChatSlashCommands({
                         <Wrench size={14} />
                     ),
                 kind: "insert" as const,
+                insertText: `/${token}`,
+                insertAs: skill ? ("chip" as const) : ("text" as const),
+                chip: skill ? ("skill" as const) : undefined,
             }
         }
 
@@ -339,15 +308,15 @@ export function useChatSlashCommands({
         const SHOW_TOOLS = false
 
         const commandItems = compact([
-            modelAvailable
+            modelAvailable && onOpenModel
                 ? {
                       key: "model",
                       label: "/model",
                       description: t("chat.slashCommands.modelDescription"),
-                      tail: currentModelLabel ? `${currentModelLabel} ›` : "›",
+                      tail: currentModelLabel || undefined,
                       icon: <Cpu size={14} />,
                       kind: "open" as const,
-                      onSelect: () => openPicker("model"),
+                      onSelect: onOpenModel,
                   }
                 : null,
             permissionsAvailable
@@ -355,10 +324,32 @@ export function useChatSlashCommands({
                       key: "permissions",
                       label: "/permissions",
                       description: t("chat.slashCommands.permissionsDescription"),
-                      tail: `${currentPermissionLabel} ›`,
+                      tail: currentPermissionLabel,
                       icon: <ShieldCheck size={14} />,
                       kind: "open" as const,
-                      onSelect: () => openPicker("permissions"),
+                      level: {
+                          key: "permissions",
+                          label: t("chat.slashCommands.permissions"),
+                          pickVerb: t("chat.slashCommands.verbSet"),
+                          sections: [
+                              {
+                                  key: "permissions",
+                                  // The level's header names it; no group label below it.
+                                  title: "",
+                                  items: permissionOptions.map((option) => ({
+                                      key: `permission:${option.value}`,
+                                      label: option.label,
+                                      description: option.help,
+                                      icon: <ShieldCheck size={14} />,
+                                      current:
+                                          option.value ===
+                                          (currentPermission ?? DEFAULT_PERMISSION_POLICY),
+                                      kind: "action" as const,
+                                      onSelect: () => applyPermission(option.value),
+                                  })),
+                              },
+                          ],
+                      },
                   }
                 : null,
             // The palette's shortcut for the session rail's `+`: it mirrors that button, gate
@@ -409,33 +400,19 @@ export function useChatSlashCommands({
         ].filter((section) => section.items.length > 0)
     }, [
         config,
-        currentHarness,
         currentModelLabel,
         currentPermissionLabel,
         modelAvailable,
         newSessionLocked,
         onNewSession,
-        openPicker,
+        onOpenModel,
         permissionsAvailable,
+        permissionOptions,
+        currentPermission,
+        applyPermission,
         suspended,
         t,
     ])
 
-    return {
-        sections,
-        picker,
-        pickerOrigin,
-        closePicker: useCallback(() => setPicker(null), []),
-        openModelPicker: useCallback(() => openPicker("model", "direct"), [openPicker]),
-        modelGroups,
-        currentModel,
-        currentModelKey,
-        currentConnectionSlug,
-        currentHarness,
-        currentPermission,
-        permissionOptions,
-        capabilities,
-        applyModel,
-        applyPermission,
-    }
+    return {sections, modelGroups, currentModel, currentModelKey, applyModel}
 }
