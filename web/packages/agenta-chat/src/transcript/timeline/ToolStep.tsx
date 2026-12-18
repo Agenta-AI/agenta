@@ -1,4 +1,4 @@
-import {memo, useMemo, useSyncExternalStore} from "react"
+import {memo, useMemo, useSyncExternalStore, type ReactNode} from "react"
 
 import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
 import type {FileActivity} from "@agenta/entities/session"
@@ -167,6 +167,27 @@ const severalCalls = (
     }
 }
 
+/** What a row says, and what it is built from. */
+const useRow = (
+    part: ToolUIPart,
+    later: readonly ToolUIPart[],
+    files: readonly FileActivity[],
+    display: ResolvedToolDisplay,
+) => {
+    const t = useT(chatActivityCatalog)
+    const calls = useMemo(() => [part, ...later], [part, later])
+    // Several calls are at work while one of them is.
+    const status = stepStatus(
+        calls.find((call) => call.state.startsWith("input-")) ?? part,
+        display,
+    )
+    const checks = useMemo(() => checksOf(calls), [calls])
+    const shown = severalCalls(display, calls, files, checks, (count) =>
+        t("chat.activity.fileCount", {count}),
+    )
+    return {calls, status, checks, shown, words: useStepWords(status, shown)}
+}
+
 interface ToolStepProps {
     part: ToolUIPart
     /** The calls that read as this same step. */
@@ -195,20 +216,9 @@ const ToolStepView = memo(
         display,
         app,
     }: ToolStepProps & {display: ResolvedToolDisplay; app: StepApp | null}) => {
-        const t = useT(chatActivityCatalog)
         const figureText = useFigureText()
-        const calls = useMemo(() => [part, ...later], [part, later])
-        // Several calls are at work while one of them is.
-        const status = stepStatus(
-            calls.find((call) => call.state.startsWith("input-")) ?? part,
-            display,
-        )
+        const {calls, status, checks, shown, words} = useRow(part, later, files, display)
         const many = files.length > 1
-        const checks = useMemo(() => checksOf(calls), [calls])
-        const shown = severalCalls(display, calls, files, checks, (count) =>
-            t("chat.activity.fileCount", {count}),
-        )
-        const words = useStepWords(status, shown)
 
         const sessionId = useDriveSessionId()
         const openQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId ?? ""))
@@ -255,25 +265,66 @@ const ToolStepView = memo(
 )
 ToolStepView.displayName = "ToolStepView"
 
+type Resolved = (display: ResolvedToolDisplay, app: StepApp | null) => ReactNode
+
 /** Only a step that names an app reads the catalog for its name and logo. */
-const AppToolStep = ({sourceKey, ...step}: ToolStepProps & {sourceKey: string}) => {
+const WithApp = ({
+    part,
+    sourceKey,
+    children,
+}: {
+    part: ToolUIPart
+    sourceKey: string
+    children: Resolved
+}) => {
     const {integration} = useToolIntegrationDetail(sourceKey)
     const name = integration?.name
-    const display = displayFor(step.part, {app: name})
-    return (
-        <ToolStepView
-            {...step}
-            display={display}
-            app={{label: name ?? sourceKey, logo: integration?.logo ?? null}}
-        />
-    )
+    return children(displayFor(part, {app: name}), {
+        label: name ?? sourceKey,
+        logo: integration?.logo ?? null,
+    })
 }
 
 /** Only a step that names an agent by its slug or id reads the agent's name. */
-const AgentToolStep = ({agentRef, ...step}: ToolStepProps & {agentRef: string}) => {
+const WithAgent = ({
+    part,
+    agentRef,
+    children,
+}: {
+    part: ToolUIPart
+    agentRef: string
+    children: Resolved
+}) => {
     const agent = useAgentDisplayName(agentRef)
-    return <ToolStepView {...step} display={displayFor(step.part, {agent})} app={null} />
+    return children(displayFor(part, {agent}), null)
 }
+
+/** How a call reads: its display, with the app or the agent it names once those are known. */
+const WithDisplay = ({part, children}: {part: ToolUIPart; children: Resolved}) => {
+    // A skin, a language or a catalog that arrives after this row mounted has to reach it.
+    const skin = useSyncExternalStore(subscribeChatSkin, getChatSkinVersion, getChatSkinVersion)
+    const texts = useAtomValue(textVersionAtom)
+    const base = useMemo(() => displayFor(part), [part, skin, texts])
+    if (base.sourceKey)
+        return <WithApp part={part} sourceKey={base.sourceKey} children={children} />
+    if (base.agentRef) return <WithAgent part={part} agentRef={base.agentRef} children={children} />
+    return children(base, null)
+}
+
+const Words = ({
+    step,
+    display,
+}: {
+    step: Pick<ToolStepProps, "part" | "later" | "files">
+    display: ResolvedToolDisplay
+}) => <>{useRow(step.part, step.later, step.files, display).words}</>
+
+/** A step's sentence alone, the same words as its row: a turn of one step uses it as its title. */
+export const ToolStepWords = (step: Pick<ToolStepProps, "part" | "later" | "files">) => (
+    <WithDisplay part={step.part}>
+        {(display) => <Words step={step} display={display} />}
+    </WithDisplay>
+)
 
 /** A finished call never changes: the same id in the same final state is the same call, though
  * the streamed message hands over a new copy of it at each update. */
@@ -294,12 +345,11 @@ const sameStep = (a: ToolStepProps, b: ToolStepProps): boolean =>
     a.live === b.live
 
 /** One tool call of the run. */
-export const ToolStep = memo((step: ToolStepProps) => {
-    // A skin, a language or a catalog that arrives after this row mounted has to reach it.
-    const skin = useSyncExternalStore(subscribeChatSkin, getChatSkinVersion, getChatSkinVersion)
-    const texts = useAtomValue(textVersionAtom)
-    const base = useMemo(() => displayFor(step.part), [step.part, skin, texts])
-    if (base.sourceKey) return <AppToolStep {...step} sourceKey={base.sourceKey} />
-    if (base.agentRef) return <AgentToolStep {...step} agentRef={base.agentRef} />
-    return <ToolStepView {...step} display={base} app={null} />
-}, sameStep)
+export const ToolStep = memo(
+    (step: ToolStepProps) => (
+        <WithDisplay part={step.part}>
+            {(display, app) => <ToolStepView {...step} display={display} app={app} />}
+        </WithDisplay>
+    ),
+    sameStep,
+)

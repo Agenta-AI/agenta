@@ -11,7 +11,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {getMessageTraceId} from "../assets"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
 import {fileChanges, getAnswerTurnId, type ConversationRun, type TurnViewModel} from "../model"
-import {activityFoldKey, expandedValueAtomFamily, setExpandedAtom} from "../state"
+import {activityFoldKey, expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../state"
 import {useTurnStageSince} from "../state/turnClock"
 
 import {AttachmentChips} from "./AttachmentChips"
@@ -23,7 +23,7 @@ import {useTranscriptHost} from "./host"
 import {messageFiles} from "./messageFiles"
 import {RunLine} from "./RunLine"
 import {SuggestedReplies} from "./SuggestedReplies"
-import {Timeline} from "./timeline"
+import {Timeline, ToolStepWords} from "./timeline"
 import {TurnEnd} from "./TurnEnd"
 import {TurnFrame} from "./TurnFrame"
 import {TurnSlot} from "./TurnSlot"
@@ -132,6 +132,11 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const {line, slot} = signal
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
     const showTimeline = hasTimeline && expanded
+    // A finished run of one step is titled by it, and opening the title opens the step.
+    const lone =
+        !open && steps.length === 1 && steps[0].kind === "tool" && !failedView?.detail
+            ? steps[0]
+            : null
     // The steps are built on the first open; they stay after it, so closing moves.
     const [everOpen, setEverOpen] = useState(showTimeline)
     if (showTimeline && !everOpen) setEverOpen(true)
@@ -157,17 +162,33 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                         }}
                         pending={sessionTurn.pending && !watched}
                         files={changes.length}
+                        title={
+                            lone ? (
+                                <ToolStepWords
+                                    part={lone.part}
+                                    later={lone.later}
+                                    files={lone.files}
+                                />
+                            ) : undefined
+                        }
                         open={showTimeline}
                         controls={regionId}
                         onToggle={
                             hasTimeline && line.toggles
-                                ? () => setExpanded({key: foldKey, value: !expanded})
+                                ? () => {
+                                      if (lone && !expanded)
+                                          setExpanded({
+                                              key: toolRowKey(lone.part.toolCallId),
+                                              value: true,
+                                          })
+                                      setExpanded({key: foldKey, value: !expanded})
+                                  }
                                 : undefined
                         }
                     />
                     {hasTimeline ? (
                         <div id={regionId}>
-                            <HeightCollapse open={showTimeline} dock>
+                            <HeightCollapse open={showTimeline} fold>
                                 {everOpen ? (
                                     <div className="pb-2.5 pt-3">
                                         <Timeline
