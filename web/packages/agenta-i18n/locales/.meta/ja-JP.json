@@ -1481,7 +1481,8 @@
         "placeholderQuoted": "5daf99484eb4",
         "placeholderWaiting": "ce9133eec681",
         "removeFailedFile": "89b838afed8e",
-        "sendAndSkip_other": "0c673183c987"
+        "sendAndSkip_other": "0c673183c987",
+        "commandsSkillsHint": "c923c636c41a"
     },
     "chat.chatTable": {
         "columns_other": "e9bb7e316991",
