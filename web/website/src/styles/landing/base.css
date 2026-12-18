@@ -1,10 +1,5 @@
-/* Landing base rules; the section/h2 rules skip the hero demo (.ag-app-frame). */
-.lp section:not(.ag-app-frame section),
-.lp footer {
-  box-sizing: border-box;
-  border: 1px solid var(--lp-frame) !important;
-  margin-top: -1px !important;
-}
+/* Landing base rules. Band borders come from <Section>, section headers from
+   <SectionTitle>; this file only tunes them for the landing. */
 .r3 {
   margin: 0px;
 }
@@ -81,24 +76,14 @@ section.nsec {
 .lp > div {
   background: transparent !important;
 }
-.lp section h2:not(.ag-app-frame h2),
-.lp .sx-site .tplw h2,
-.lp .sx-site .tplx .ag-sectitle,
-.lp .ctax .ca .ctaH {
-  font-weight: 300 !important;
-  font-size: 48px !important;
-  line-height: 52px !important;
-  color: var(--lp-text) !important;
+/* <SectionTitle> on the landing: the landing text colours and a tighter
+   heading. `html` outranks SectionTitle's own [data-theme="dark"] rule. */
+html .lp .ag-sechead {
+  --st-title: var(--lp-text);
+  --st-sub: var(--lp-body);
 }
-.lp .hx-sub,
-.lp section h2:not(.ag-app-frame h2) + p,
-.lp .sx-site .tplw h2 + p,
-.lp .sx-site .tplx .ag-sectitle + p,
-.lp .nhd p,
-.lp .ctax .csub {
-  font-size: 16px !important;
-  line-height: 24px !important;
-  color: var(--lp-body) !important;
+.lp .ag-sectitle {
+  letter-spacing: -0.01em;
 }
 html body .lp section.s5 .g5,
 html body .lp section.fgx .grid,
