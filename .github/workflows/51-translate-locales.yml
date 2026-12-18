@@ -1,34 +1,59 @@
 name: "51 - translate locales"
 
-# When an English catalog changes on main or a release branch, translate the new and
-# changed keys into the other languages and open a PR with the result.
+# When an English catalog changes on main, translate the new and changed keys into the
+# other languages and open a PR with the result.
+#
+# The run starts from main only. To translate a release branch, start the workflow by
+# hand on main and give the branch as the input "target-branch" (release/vX.Y.Z). The
+# workflow checks the input against a fixed pattern before it checks out any code. The
+# translation scripts, and with them the list of languages, always come from the main
+# commit of the run. The catalogs and the glossaries come from the target branch.
 #
 # Needs the repository secret ANTHROPIC_API_KEY. Without it the job skips with a notice
 # and does not fail, so forks and new setups stay green.
 #
-# A PR opened with the default GITHUB_TOKEN does not start other workflows. Close and
-# reopen the PR to run the checks on it.
+# Two jobs:
+# 1. translate does the work with the built-in token and pushes the branch
+#    i18n/translate-<target branch>.
+# 2. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
+#
+# The first job runs no third-party package: translate.ts and check.ts use only Node
+# built-ins.
+#
+# A push with the built-in token starts no checks (its pull_request runs wait for
+# approval). So when the translation PR is open and its head commit has no pull_request
+# run that is not waiting for approval, the second job closes and reopens the PR.
+# The close starts the preview cleanup workflow and the reopen starts the preview
+# workflows again. When the catalogs no longer differ from the target branch, the first
+# job deletes the branch, which closes the PR.
 
 on:
   push:
     branches:
       - main
-      - "release/**"
     paths:
       - "web/packages/agenta-i18n/locales/en/**"
   workflow_dispatch:
     inputs:
+      target-branch:
+        description: "Branch to translate and to open the PR against: main or release/vX.Y.Z."
+        type: string
+        default: "main"
       language:
         description: "Language to translate, for example zh-CN. Leave empty for all languages."
         type: string
         default: ""
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+# No job of this workflow reads or writes a GitHub Actions cache.
+cache-mode: none
 
 concurrency:
-  group: translate-locales-${{ github.ref_name }}
+  group: translate-locales-${{ inputs.target-branch || 'main' }}
   cancel-in-progress: false
 
 jobs:
@@ -36,15 +61,72 @@ jobs:
     name: Translate catalogs
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      LANGUAGE: ${{ inputs.language }}
-      TARGET_BRANCH: ${{ github.ref_name }}
+    permissions:
+      contents: write
+      # Reads whether a pull_request run exists for the branch head.
+      actions: read
+    outputs:
+      changed: ${{ steps.push.outputs.changed }}
+      reopen: ${{ steps.push.outputs.reopen }}
+      sha: ${{ steps.push.outputs.sha }}
+      target_branch: ${{ steps.target.outputs.branch }}
     steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
+      # This step runs before any checkout. The input reaches the shell only as an
+      # environment variable.
+      - name: Check the run and the target branch
+        id: target
+        env:
+          RUN_REF: ${{ github.ref }}
+          TARGET_BRANCH: ${{ inputs.target-branch || 'main' }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "Start this workflow from main. Give the branch to translate as the input 'target-branch'."
+            exit 1
+          fi
+          if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid target branch. Use main or release/vX.Y.Z."
+            exit 1
+          fi
+          echo "branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+
       - name: Check the API key
         id: key
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
+          if [ "$HAS_KEY" != "true" ]; then
             echo "::notice title=Translation skipped::The repository secret ANTHROPIC_API_KEY is not set. Add it in Settings > Secrets and variables > Actions, then run this workflow again."
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
@@ -53,11 +135,60 @@ jobs:
 
       - name: Check out the branch
         if: steps.key.outputs.present == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/${{ steps.target.outputs.branch }}
+          persist-credentials: false
+
+      # The target branch can hold any content. The steps below write under
+      # web/packages/agenta-i18n and hold the API key and the push token, so no symbolic
+      # link may redirect those writes.
+      - name: Check the target checkout
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          package=web/packages/agenta-i18n
+          path=$package
+          while [ "$path" != "." ]; do
+            if [ -L "$path" ] || ! [ -d "$path" ]; then
+              echo "$path is not a plain folder."
+              exit 1
+            fi
+            path=$(dirname "$path")
+          done
+          if [ -e .main-scripts ] || [ -L .main-scripts ]; then
+            echo ".main-scripts already exists in the checkout."
+            exit 1
+          fi
+          links=$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false ls-files -s -- "$package" | awk '$1 == "120000"')
+          if [ -n "$links" ]; then
+            echo "The target branch has symbolic links under $package:"
+            echo "$links"
+            exit 1
+          fi
+
+      # The scripts run with the API key, so they come from the main commit of this run,
+      # also when the target is a release branch.
+      - name: Check out the scripts from main
+        if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          path: .main-scripts
+          sparse-checkout: web/packages/agenta-i18n/scripts
+          persist-credentials: false
+
+      - name: Use the scripts from main
+        if: steps.key.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          rm -rf web/packages/agenta-i18n/scripts
+          cp -R .main-scripts/web/packages/agenta-i18n/scripts web/packages/agenta-i18n/scripts
+          rm -rf .main-scripts
 
       - name: Set up Node.js
         if: steps.key.outputs.present == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
 
@@ -65,6 +196,9 @@ jobs:
       - name: Translate
         if: steps.key.outputs.present == 'true'
         working-directory: web/packages/agenta-i18n
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LANGUAGE: ${{ inputs.language }}
         run: |
           args=()
           if [ -n "$LANGUAGE" ]; then
@@ -77,19 +211,204 @@ jobs:
         working-directory: web/packages/agenta-i18n
         run: node scripts/check.ts
 
-      - name: Open a pull request
+      # Only the catalogs are committed. Git hooks are off for the commit, the fetch and
+      # the push.
+      - name: Push the translation branch
+        id: push
         if: steps.key.outputs.present == 'true'
-        uses: peter-evans/create-pull-request@c5a7806660adbe173f04e3e038b0ccdcd758773c # v6
-        with:
-          add-paths: web/packages/agenta-i18n/locales
-          branch: i18n/translate-${{ github.ref_name }}
-          base: ${{ github.ref_name }}
-          commit-message: "chore(frontend): translate new and changed UI strings"
-          title: "chore(frontend): Translate new and changed UI strings"
-          body: |
-            Translates the keys that are new or changed in `web/packages/agenta-i18n/locales/en`
-            into the other supported languages, using `web/packages/agenta-i18n/scripts/translate.ts`.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: ${{ steps.target.outputs.branch }}
+        run: |
+          set -euo pipefail
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          locales="web/packages/agenta-i18n/locales"
+          head="i18n/translate-$TARGET_BRANCH"
+          url="https://github.com/$REPOSITORY.git"
+          remote_sha=$(g ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
+          push() {
+            local auth
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+            echo "::add-mask::$auth"
+            g -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push --force-with-lease="refs/heads/$head:$remote_sha" "$url" "$1"
+          }
+          if [ -z "$(g status --porcelain -- "$locales")" ]; then
+            echo "No change in the catalogs."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            if [ -n "$remote_sha" ]; then
+              echo "Deleting $head, which also closes its PR."
+              push ":refs/heads/$head"
+            fi
+            exit 0
+          fi
+          g config user.name "github-actions[bot]"
+          g config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          g switch -c "$head"
+          g add -- "$locales"
+          g commit -m "chore(frontend): translate new and changed UI strings"
+          sha=$(g rev-parse HEAD)
+          if [ -n "$remote_sha" ]; then
+            g fetch --depth=1 "$url" "$remote_sha"
+            if [ "$(g rev-parse 'HEAD^{tree}')" = "$(g rev-parse 'FETCH_HEAD^{tree}')" ]; then
+              echo "$head already has this content. Nothing to push."
+              sha=$remote_sha
+            fi
+          fi
+          if [ "$sha" != "$remote_sha" ]; then
+            push "HEAD:refs/heads/$head"
+          fi
+          # Reopen an open PR when workflow 25, which runs on every PR, has no run for this
+          # commit and base. This also covers a run whose open-pr job failed after the push.
+          # A run that waits for approval (conclusion action_required) does not count.
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" |
+            jq --arg base "$TARGET_BRANCH" '[.workflow_runs[]
+              | select(.conclusion != "action_required")
+              | select(.path == ".github/workflows/25-check-workflow-permissions.yml")
+              | select(any(.pull_requests[]?; .base.ref == $base))] | length')
+          reopen=false
+          if [ "$runs" = "0" ]; then reopen=true; fi
+          {
+            echo "changed=true"
+            echo "reopen=$reopen"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
 
-            Review the new strings before you merge. The commit changes only files under
-            `web/packages/agenta-i18n/locales`.
-          delete-branch: true
+  open-pr:
+    name: Open the translation PR as the App
+    needs: translate
+    if: needs.translate.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
+      # This job checks out no code. It gets only the target branch name, the commit
+      # hash and a flag from the first job and checks them before it creates the App
+      # token.
+      - name: Check the outputs of the first job
+        id: target
+        env:
+          TARGET_BRANCH: ${{ needs.translate.outputs.target_branch }}
+          PUSHED_SHA: ${{ needs.translate.outputs.sha }}
+          REOPEN: ${{ needs.translate.outputs.reopen }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TARGET_BRANCH" =~ ^(main|release/v[0-9]+\.[0-9]+\.[0-9]+)$ ]] \
+            || ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]] \
+            || ! [[ "$REOPEN" =~ ^(true|false)$ ]]; then
+            echo "Invalid output from the first job."
+            exit 1
+          fi
+          {
+            echo "branch=$TARGET_BRANCH"
+            echo "sha=$PUSHED_SHA"
+            echo "reopen=$REOPEN"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the PR, or start the checks on the open PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          TARGET_BRANCH: ${{ steps.target.outputs.branch }}
+          PUSHED_SHA: ${{ steps.target.outputs.sha }}
+          REOPEN: ${{ steps.target.outputs.reopen }}
+        run: |
+          set -euo pipefail
+          head="i18n/translate-$TARGET_BRANCH"
+          base="$TARGET_BRANCH"
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name) \(.user.login) \(.user.type)"'
+          # Stops the job when a PR is not the App's PR at the pushed commit on the
+          # expected base. A PR that another account opened is left as it is.
+          check_pr() {
+            local number pr_sha pr_base pr_repo pr_user pr_type
+            read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
+            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+              exit 1
+            fi
+            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
+              exit 1
+            fi
+          }
+          # GitHub can show the old head for a short time after a push.
+          open=""
+          for _ in 1 2 3 4 5 6; do
+            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head&base=$base" --jq ".[0] | select(.) | $fields")
+            if [ -z "$open" ] || [ "$(cut -d' ' -f2 <<< "$open")" = "$PUSHED_SHA" ]; then break; fi
+            sleep 5
+          done
+          if [ -n "$open" ]; then
+            check_pr "$open"
+            number=$(cut -d' ' -f1 <<< "$open")
+            if [ "$REOPEN" = "true" ]; then
+              # A push with the built-in token starts no checks. A reopen by the App does.
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              check_pr "$(gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open --jq "$fields")"
+              echo "Reopened PR #$number at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 0
+          fi
+          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
+          if [ "$branch_sha" != "$PUSHED_SHA" ]; then
+            echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
+            exit 1
+          fi
+          body=$(cat <<'BODY'
+          Translates the keys that are new or changed in `web/packages/agenta-i18n/locales/en`
+          into the other supported languages, using `web/packages/agenta-i18n/scripts/translate.ts`.
+
+          Review the new strings before you merge. The commit changes only files under
+          `web/packages/agenta-i18n/locales`.
+          BODY
+          )
+          created=$(gh api "repos/$REPOSITORY/pulls" -f base="$base" -f head="$head" \
+            -f title="chore(frontend): Translate new and changed UI strings" -f body="$body" \
+            --jq "$fields")
+          check_pr "$created"
+          number=$(cut -d' ' -f1 <<< "$created")
+          echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"

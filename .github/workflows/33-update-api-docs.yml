@@ -1,43 +1,114 @@
 name: 33 - update api docs
+
+# Regenerates the API reference docs from the production OpenAPI spec and opens a PR
+# against main. Runs daily, by hand, and on the push to main that merges a release PR.
+#
+# Three jobs:
+# 1. generate installs the docs dependencies and generates the docs with a read-only
+#    token, then uploads the change as a patch. Third-party packages run only in this
+#    job.
+# 2. push-docs checks that main did not move, applies the patch, checks that it changes
+#    only regular text files under docs/docs/reference, and pushes the branch automated/update-api-docs with the
+#    built-in token. It runs no third-party code.
+# 3. open-pr opens the PR with a token of the GitHub App "Agenta Agents", so the checks
+#    start on the PR. It checks out no code. It runs in the environment
+#    agenta-agents-ci, which accepts only main and holds the variable
+#    AGENTA_APP_CLIENT_ID and the secret AGENTA_APP_PRIVATE_KEY.
+#
+# A push with the built-in token starts no checks (its pull_request runs wait for
+# approval). So when the docs PR is open and its head commit has no pull_request run
+# that is not waiting for approval, open-pr closes and reopens the PR. The close starts
+# the preview cleanup workflow. Workflow 18 builds no docs preview for this PR on its
+# own; a person can start it by hand.
+# When the docs no longer differ from main, push-docs deletes the branch, which closes
+# the PR.
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+# No job of this workflow reads or writes a GitHub Actions cache.
+cache-mode: none
+
+# One run at a time, so an older run cannot act on the branch of a newer one. Runs that
+# skip (pushes that are not a release merge) use another group and replace no real run.
+concurrency:
+  group: update-api-docs-${{ github.event_name != 'push' || contains(github.event.head_commit.message, 'from Agenta-AI/release/') }}
+  cancel-in-progress: false
 
 on:
   schedule:
     # Run daily at 06:00 UTC
     - cron: "0 6 * * *"
-  pull_request:
-    types:
-      - closed
+  # A merged release PR lands on main as a merge commit with the message
+  # "Merge pull request #<n> from Agenta-AI/release/...".
+  push:
     branches:
       - main
   workflow_dispatch:
 
 jobs:
-  update-api-docs:
-    name: Update API reference docs
+  generate:
+    name: Generate the API reference docs
     if: >-
-      github.event_name != 'pull_request' ||
-      (github.event.pull_request.merged == true &&
-      startsWith(github.event.pull_request.head.ref, 'release/') &&
-      github.event.pull_request.head.repo.full_name == github.repository)
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'push' ||
+      contains(github.event.head_commit.message, 'from Agenta-AI/release/'))
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.source.outputs.sha }}
 
     steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: schedule push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: main
+          ref: refs/heads/main
           persist-credentials: false
 
+      # The push job compares this hash with the head of main before it uses the patch.
+      # That comparison is the control: a package that runs later in this job can
+      # change this output, but not the head of main.
+      - name: Record the main commit
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           package_json_file: docs/package.json
 
@@ -56,27 +127,333 @@ jobs:
         working-directory: docs
         run: npm run gen-api-docs -- agenta
 
-      - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v6
+      # The patch is empty when nothing changed.
+      - name: Write the docs patch
+        run: |
+          set -euo pipefail
+          git add -A
+          git diff --cached --no-renames --no-color > "$RUNNER_TEMP/docs.patch"
+
+      - name: Upload the docs patch
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          commit-message: "docs(api): update API reference from production OpenAPI spec"
-          author: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>
-          branch: automated/update-api-docs
-          delete-branch: true
-          title: "[docs] Update API reference docs"
-          body: |
-            Automated daily update of API reference documentation.
+          name: docs-patch
+          path: ${{ runner.temp }}/docs.patch
+          if-no-files-found: error
+          retention-days: 1
 
-            This PR was generated by downloading the latest OpenAPI spec from
-            `https://cloud.agenta.ai/api/openapi.json` and regenerating the
-            Docusaurus API docs.
+  push-docs:
+    name: Push the docs branch
+    needs: generate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # Reads whether a pull_request run exists for the branch head.
+      actions: read
+    outputs:
+      changed: ${{ steps.push.outputs.changed }}
+      reopen: ${{ steps.push.outputs.reopen }}
+      sha: ${{ steps.push.outputs.sha }}
 
-            **Changes include:**
-            - `docs/docs/reference/openapi.json` — updated OpenAPI spec
-            - `docs/docs/reference/api/*.api.mdx` — regenerated endpoint docs
-            - `docs/docs/reference/api/sidebar.ts` — regenerated sidebar
+    steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: schedule push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
 
-            > If this PR is empty (no file changes), it will not be created.
-          labels: |
-            documentation
-            automated
+      - name: Check the main commit of the first job
+        id: source
+        env:
+          SOURCE_SHA: ${{ needs.generate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid commit hash from the first job."
+            exit 1
+          fi
+          echo "sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - name: Check that main did not move
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$(git rev-parse HEAD)" != "$SOURCE_SHA" ]; then
+            echo "main moved after the docs were generated. The next run updates the docs."
+            exit 1
+          fi
+
+      - name: Download the docs patch
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: docs-patch
+          path: ${{ runner.temp }}/docs-patch
+
+      # The patch may change only regular text files under docs/docs/reference. It may
+      # create and delete files, but not change a file mode, rename a file, or add a
+      # binary file or a symbolic link.
+      - name: Apply and check the docs patch
+        run: |
+          set -euo pipefail
+          patch="$RUNNER_TEMP/docs-patch/docs.patch"
+          if [ ! -f "$patch" ]; then
+            echo "The patch file is missing."
+            exit 1
+          fi
+          if [ ! -s "$patch" ]; then
+            echo "The patch is empty."
+            exit 0
+          fi
+          bad=0
+          if git apply --numstat "$patch" | cut -f1,2 | grep -q -- '-'; then
+            echo "The patch has a binary change."
+            bad=1
+          fi
+          while IFS= read -r line; do
+            if ! [[ "$line" =~ ^\ (create|delete)\ mode\ 100644\  ]]; then
+              echo "The patch has a change that is not allowed: $line"
+              bad=1
+            fi
+          done < <(git apply --summary "$patch")
+          if [ "$bad" -ne 0 ]; then exit 1; fi
+          git apply "$patch"
+          while IFS= read -r path; do
+            case "$path" in
+              docs/docs/reference/*) ;;
+              *) echo "The patch changes a file outside docs/docs/reference: $path"; bad=1 ;;
+            esac
+          done < <(git status --porcelain --untracked-files=all | cut -c4-)
+          exit "$bad"
+
+      # Git hooks are off for the commit, the fetch and the push.
+      - name: Push the docs branch
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          head="automated/update-api-docs"
+          url="https://github.com/$REPOSITORY.git"
+          remote_sha=$(git ls-remote --heads "$url" "refs/heads/$head" | cut -f1)
+          push() {
+            local auth
+            auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+            echo "::add-mask::$auth"
+            git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push --force-with-lease="refs/heads/$head:$remote_sha" "$url" "$1"
+          }
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No change in the API reference."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            if [ -n "$remote_sha" ]; then
+              echo "Deleting $head, which also closes its PR."
+              push ":refs/heads/$head"
+            fi
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$head"
+          git add -A
+          git -c core.hooksPath=/dev/null commit -m "docs(api): update API reference from production OpenAPI spec"
+          sha=$(git rev-parse HEAD)
+          if [ -n "$remote_sha" ]; then
+            git -c core.hooksPath=/dev/null fetch --depth=1 "$url" "$remote_sha"
+            if [ "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ]; then
+              echo "$head already has this content. Nothing to push."
+              sha=$remote_sha
+            fi
+          fi
+          if [ "$sha" != "$remote_sha" ]; then
+            push "HEAD:refs/heads/$head"
+          fi
+          # Reopen an open PR when workflow 25, which runs on every PR, has no run for this
+          # commit yet. This also covers a run whose open-pr job failed after the push.
+          # A run that waits for approval (conclusion action_required) does not count.
+          runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
+            --jq '[.workflow_runs[]
+              | select(.conclusion != "action_required")
+              | select(.path == ".github/workflows/25-check-workflow-permissions.yml")] | length')
+          reopen=false
+          if [ "$runs" = "0" ]; then reopen=true; fi
+          {
+            echo "changed=true"
+            echo "reopen=$reopen"
+            echo "sha=$sha"
+          } >> "$GITHUB_OUTPUT"
+
+  open-pr:
+    name: Open the docs PR as the App
+    needs: push-docs
+    if: needs.push-docs.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment: agenta-agents-ci
+    permissions: {}
+    steps:
+      # Runs first in every job that pushes or creates an App token, because a re-run of
+      # one job skips the jobs before it.
+      - name: Check the run
+        env:
+          ALLOWED_EVENTS: schedule push workflow_dispatch
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          refuse() {
+            echo "Refused: repository=$REPOSITORY actor=$ACTOR actor_id=$ACTOR_ID triggering_actor=$TRIGGERING_ACTOR event=$EVENT_NAME attempt=$RUN_ATTEMPT run=$RUN_ID"
+            exit 1
+          }
+          # Only the events of this workflow are accepted.
+          case " $ALLOWED_EVENTS " in *" $EVENT_NAME "*) ;; *) refuse ;; esac
+          # A manual start is accepted only from the account of the release owner.
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] \
+            && { [ "$ACTOR_ID" != "4510758" ] || [ "$ACTOR" != "mmabrouk" ] || [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; }; then
+            refuse
+          fi
+          # A re-run keeps the actor of the first run, so it needs the release owner as the
+          # triggering account.
+          if [ "$RUN_ATTEMPT" != "1" ] && [ "$TRIGGERING_ACTOR" != "mmabrouk" ]; then
+            refuse
+          fi
+
+      # This job checks out no code. The branch name is fixed. It gets only the commit
+      # hash and a flag from the push job and checks both before it creates the App
+      # token.
+      - name: Check the commit
+        id: commit
+        env:
+          PUSHED_SHA: ${{ needs.push-docs.outputs.sha }}
+          REOPEN: ${{ needs.push-docs.outputs.reopen }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$PUSHED_SHA" =~ ^[0-9a-f]{40}$ ]] || ! [[ "$REOPEN" =~ ^(true|false)$ ]]; then
+            echo "Invalid output from the push job."
+            exit 1
+          fi
+          echo "sha=$PUSHED_SHA" >> "$GITHUB_OUTPUT"
+          echo "reopen=$REOPEN" >> "$GITHUB_OUTPUT"
+
+      - name: Create an App token for this repository
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.AGENTA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENTA_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: Open the PR, or start the checks on the open PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PUSHED_SHA: ${{ steps.commit.outputs.sha }}
+          REOPEN: ${{ steps.commit.outputs.reopen }}
+        run: |
+          set -euo pipefail
+          head="automated/update-api-docs"
+          base="main"
+          fields='"\(.number) \(.head.sha) \(.base.ref) \(.head.repo.full_name) \(.user.login) \(.user.type)"'
+          # Stops the job when a PR is not the App's PR at the pushed commit on the
+          # expected base. A PR that another account opened is left as it is.
+          check_pr() {
+            local number pr_sha pr_base pr_repo pr_user pr_type
+            read -r number pr_sha pr_base pr_repo pr_user pr_type <<< "$1"
+            if [ "$pr_user" != "agenta-agents[bot]" ] || [ "$pr_type" != "Bot" ]; then
+              echo "PR #$number was opened by $pr_user ($pr_type), not by agenta-agents[bot]. Check it by hand."
+              exit 1
+            fi
+            if [ "$pr_sha" != "$PUSHED_SHA" ] || [ "$pr_base" != "$base" ] || [ "$pr_repo" != "$REPOSITORY" ]; then
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              echo "PR #$number is at $pr_sha on $pr_base of $pr_repo, not at $PUSHED_SHA on $base of $REPOSITORY. Closed it."
+              exit 1
+            fi
+          }
+          # Labels are only for reading. A failed label call does not fail the job.
+          label() {
+            gh api "repos/$REPOSITORY/issues/$1/labels" \
+              -f "labels[]=documentation" -f "labels[]=automated" > /dev/null \
+              || echo "::warning::Could not add the labels to PR #$1."
+          }
+          # GitHub can show the old head for a short time after a push.
+          open=""
+          for _ in 1 2 3 4 5 6; do
+            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=$OWNER:$head&base=$base" --jq ".[0] | select(.) | $fields")
+            if [ -z "$open" ] || [ "$(cut -d' ' -f2 <<< "$open")" = "$PUSHED_SHA" ]; then break; fi
+            sleep 5
+          done
+          if [ -n "$open" ]; then
+            check_pr "$open"
+            number=$(cut -d' ' -f1 <<< "$open")
+            if [ "$REOPEN" = "true" ]; then
+              # A push with the built-in token starts no checks. A reopen by the App does.
+              gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=closed > /dev/null
+              check_pr "$(gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f state=open --jq "$fields")"
+              echo "Reopened PR #$number at $PUSHED_SHA so the checks run." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            label "$number"
+            exit 0
+          fi
+          branch_sha=$(gh api "repos/$REPOSITORY/git/ref/heads/$head" --jq .object.sha)
+          if [ "$branch_sha" != "$PUSHED_SHA" ]; then
+            echo "$head is at $branch_sha, not at the pushed commit $PUSHED_SHA."
+            exit 1
+          fi
+          body=$(cat <<'BODY'
+          Automated daily update of API reference documentation.
+
+          This PR was generated by downloading the latest OpenAPI spec from
+          `https://cloud.agenta.ai/api/openapi.json` and regenerating the
+          Docusaurus API docs.
+
+          **Changes include:**
+          - `docs/docs/reference/openapi.json` — updated OpenAPI spec
+          - `docs/docs/reference/api/*.api.mdx` — regenerated endpoint docs
+          - `docs/docs/reference/api/sidebar.ts` — regenerated sidebar
+          BODY
+          )
+          created=$(gh api "repos/$REPOSITORY/pulls" -f base="$base" -f head="$head" \
+            -f title="[docs] Update API reference docs" -f body="$body" --jq "$fields")
+          check_pr "$created"
+          number=$(cut -d' ' -f1 <<< "$created")
+          label "$number"
+          echo "Opened PR #$number at $PUSHED_SHA" >> "$GITHUB_STEP_SUMMARY"
