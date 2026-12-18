@@ -181,6 +181,50 @@ describe("sessionMessages state", () => {
         expect(localStorage.getItem(MESSAGES_KEY)!.length).toBeLessThanOrEqual(2_000_000)
     })
 
+    it("keeps an active session over the budget in memory only, with no stale copy or watermark", () => {
+        const store = createStore()
+        store.set(persistSessionMessagesAtom, {
+            id: "old",
+            messages: [msg("m0", "a")],
+            recordCount: 1,
+        })
+        store.set(persistSessionMessagesAtom, {
+            id: "big",
+            messages: [msg("m1", "b")],
+            recordCount: 2,
+        })
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+        store.set(persistSessionMessagesAtom, {
+            id: "big",
+            messages: [msg("m2", "x".repeat(2_100_000))],
+            recordCount: 3,
+        })
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["old"])
+        expect(store.get(sessionRecordCountsReadAtom)).toEqual({old: 1})
+        expect(warn).toHaveBeenCalled()
+    })
+
+    it("drops the evicted watermarks first when trimming on load, so a failed write leaves none", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === MESSAGES_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+    })
+
     it("trims an over-budget store written by an older build when the module loads", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(

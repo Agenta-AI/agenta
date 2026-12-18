@@ -55,7 +55,7 @@ const MESSAGES_BUDGET_CHARS = 2_000_000
 const fitToBudget = (
     store: Record<string, UIMessage[]>,
     keepId?: string,
-): {kept: Record<string, UIMessage[]>; evicted: string[]} => {
+): {kept: Record<string, UIMessage[]>; evicted: string[]; fits: boolean} => {
     const sizes = Object.entries(store).map(
         ([id, messages]) => [id, id.length + 4 + JSON.stringify(messages).length] as const,
     )
@@ -67,10 +67,11 @@ const fitToBudget = (
         evicted.push(id)
         total -= size
     }
-    if (evicted.length === 0) return {kept: store, evicted}
+    const fits = total <= MESSAGES_BUDGET_CHARS
+    if (evicted.length === 0) return {kept: store, evicted, fits}
     const kept = {...store}
     for (const id of evicted) delete kept[id]
-    return {kept, evicted}
+    return {kept, evicted, fits}
 }
 
 /** Trim a store an older build let grow past the budget, before the atoms below read it. */
@@ -80,10 +81,11 @@ const trimStoredSessions = () => {
         const raw = window.localStorage.getItem(MESSAGES_KEY)
         if (!raw || raw.length <= MESSAGES_BUDGET_CHARS) return
         const {kept, evicted} = fitToBudget(JSON.parse(raw))
-        window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
+        // Watermarks first: a watermark left without its transcript would block the re-sync.
         const counts = JSON.parse(window.localStorage.getItem(RECORD_COUNTS_KEY) ?? "{}")
         for (const id of evicted) delete counts[id]
         window.localStorage.setItem(RECORD_COUNTS_KEY, JSON.stringify(counts))
+        window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
     } catch {
         // Unreadable or blocked storage: the guarded writes below still cope.
     }
@@ -139,13 +141,21 @@ const writeMessagesWithQuotaGuard = (
     next: Record<string, UIMessage[]>,
     keepId: string,
 ): {evicted: string[]; persisted: boolean} => {
-    const fitted = fitToBudget(next, keepId)
+    let fitted = fitToBudget(next, keepId)
+    // The active session alone is over the budget: keep it in memory only, and fit the rest.
+    const skipActive = !fitted.fits
+    if (skipActive) {
+        console.warn("[agent-chat] session over the storage budget; skipping persistence")
+        const rest = {...next}
+        delete rest[keepId]
+        fitted = fitToBudget(rest)
+    }
     let candidate = fitted.kept
     const evicted = fitted.evicted
     for (;;) {
         try {
             set(sessionMessagesAtom, candidate)
-            return {evicted, persisted: true}
+            return {evicted, persisted: !skipActive}
         } catch (e) {
             if (!isQuotaExceeded(e)) throw e
             // Object keys keep insertion order, so the first non-active id is the oldest.
