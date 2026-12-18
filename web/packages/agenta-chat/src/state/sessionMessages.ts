@@ -116,16 +116,12 @@ const sessionRecordCountsAtom = atomWithStorage<Record<string, number>>(
     STORAGE_OPTS,
 )
 
-/** Sessions too big for the budget, kept for this tab only so a remount can still restore them. */
+/** The latest session too big for the budget, kept for this tab only so a remount can restore it. */
 const overBudgetMessagesAtom = atom<Record<string, UIMessage[]>>({})
 
 const setOverBudget = (get: Getter, set: Setter, id: string, messages: UIMessage[] | null) => {
-    const cur = get(overBudgetMessagesAtom)
-    if (!messages && !(id in cur)) return
-    const next = {...cur}
-    if (messages) next[id] = messages
-    else delete next[id]
-    set(overBudgetMessagesAtom, next)
+    if (messages) return set(overBudgetMessagesAtom, {[id]: messages})
+    if (id in get(overBudgetMessagesAtom)) set(overBudgetMessagesAtom, {})
 }
 
 /** Every cached transcript: the persisted store plus this tab's over-budget sessions. */
@@ -269,8 +265,9 @@ export const persistSessionMessagesAtom = atom(
         else counts[id] = recordCount
         // A quota eviction dropped those transcripts, so their watermarks go too.
         for (const evictedId of evicted) delete counts[evictedId]
-        set(sessionRecordCountsAtom, counts)
+        // Memory first: a failed watermark write must not lose the in-memory copy.
         setOverBudget(get, set, id, persisted ? null : messages)
+        set(sessionRecordCountsAtom, counts)
     },
 )
 
