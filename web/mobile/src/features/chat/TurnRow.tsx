@@ -27,7 +27,7 @@ import {
     type TurnViewModel,
 } from "@agenta/chat/model"
 import {messageBodyKey} from "@agenta/chat/state"
-import {canViewSpansAtom} from "@agenta/entities/access"
+import {canEditSpansAtom, canViewSpansAtom} from "@agenta/entities/access"
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
 import {useDriveHomeSlug} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
@@ -126,6 +126,7 @@ const TurnRowInner = ({
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
     // A reader whose role has no trace access gets no trace action and no trace read.
     const canViewSpans = useAtomValue(canViewSpansAtom)
+    const canEditSpans = useAtomValue(canEditSpansAtom)
     const openTraceDrawer = useSetAtom(openTraceDrawerAtom)
     const traceId = getMessageTraceId(turn.message)
     // `render.kind` rides as a sibling `data-render` part, so widget dispatch needs the map.
@@ -189,11 +190,11 @@ const TurnRowInner = ({
         // The time is the fold's line ("Worked for 11s"); the meta keeps the rest.
         metrics: ASSISTANT_META,
     }
-    // Every agent chat rates its answers; null hides the thumbs until the turn id is known.
+    // Null hides the thumbs until the turn id is known, and for a role that cannot save them.
     const sessionTurnId = getAnswerTurnId(turn)
     const feedback = useMemo(
-        () => (sessionTurnId ? {sessionId, turnId: sessionTurnId} : null),
-        [sessionId, sessionTurnId],
+        () => (sessionTurnId && canEditSpans ? {sessionId, turnId: sessionTurnId} : null),
+        [sessionId, sessionTurnId, canEditSpans],
     )
     // Live while this client streams it, or while a poll says the run goes on elsewhere.
     const live = !turn.isUser && (turn.isStreamingTurn || (turn.isLast && remoteRunning))
