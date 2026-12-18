@@ -78,11 +78,22 @@ const fitToBudget = (
 const trimStoredSessions = () => {
     if (typeof window === "undefined") return
     try {
+        // Watermarks are read first, so none can run ahead of the transcript read after it.
+        const rawCounts = window.localStorage.getItem(RECORD_COUNTS_KEY)
         const raw = window.localStorage.getItem(MESSAGES_KEY)
         if (!raw || raw.length <= MESSAGES_BUDGET_CHARS) return
-        const {kept} = fitToBudget(JSON.parse(raw))
-        // Drop every watermark first: removal cannot hit the quota, and each kept transcript re-syncs once.
-        window.localStorage.removeItem(RECORD_COUNTS_KEY)
+        const {kept, evicted} = fitToBudget(JSON.parse(raw))
+        // Evicted watermarks go before their transcripts; kept ones stay, so a stale snapshot cannot replace them.
+        try {
+            if (rawCounts !== null) {
+                const counts = JSON.parse(rawCounts)
+                for (const id of evicted) delete counts[id]
+                window.localStorage.setItem(RECORD_COUNTS_KEY, JSON.stringify(counts))
+            }
+        } catch {
+            // Unreadable or unwritable: removal needs no quota, and every kept transcript re-syncs once.
+            window.localStorage.removeItem(RECORD_COUNTS_KEY)
+        }
         window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
     } catch {
         // Unreadable or blocked storage: the guarded writes below still cope.
