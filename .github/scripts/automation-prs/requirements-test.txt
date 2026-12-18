@@ -1,6 +1,9 @@
 # Test dependency of test_workflows.py, installed with --require-hashes.
-# Hashes from PyPI for PyYAML 6.0.2: the CPython 3.12 and 3.13 Linux x86_64
-# wheels. The workflow installs with --only-binary :all:.
-pyyaml==6.0.2 \
-    --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476 \
-    --hash=sha256:70b189594dbe54f75ab3a1acec5f1e3faa7e8cf2f1e08d9b561cb41b845f69d5
+# Hashes from PyPI for PyYAML 6.0.5: the CPython 3.12 to 3.15 Linux x86_64
+# wheels. The workflow installs with --only-binary :all:, so the pin must
+# have a wheel for the Python version of the runner image.
+pyyaml==6.0.5 \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:7ff4001d34d9ff63ad938638843db68848258d6c7f5d3590b2fd95ace847002e \
+    --hash=sha256:33a42822785818bfb7622680a044ac602ff6552c4fd42b126d6ffeee0829e041 \
+    --hash=sha256:0ad91b16a4731b59f48a9cf700b05bd47d4d32f12a86ea239c31e7154c435fc6
