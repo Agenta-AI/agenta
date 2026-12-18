@@ -51,7 +51,7 @@ export type TurnOutcome = "done" | "stopped" | "failed" | "no_reply"
 export type TurnPhase =
     | {kind: "held"; wait: TurnWait}
     | {kind: "starting"; stage: TurnStage | null}
-    | {kind: "running"; step: ActivityStep | null; writing: boolean; elsewhere: boolean}
+    | {kind: "running"; step: ActivityStep | null; writing: boolean}
     | {kind: "waiting"; wait: TurnWait}
     | {kind: "stopping"; started: boolean}
     | {kind: "stop_failed"; step: ActivityStep | null; failure: StopFailure}
@@ -69,7 +69,6 @@ export type SignalWords =
               | "writing"
               | "stopping"
               | "reconnecting"
-              | "elsewhere"
               | "worked"
               | "stopped_before_start"
               | "run_stopped"
@@ -181,12 +180,8 @@ export const turnPhase = (
                 : {kind: "settled", outcome, reconnecting: true}
         case "running":
             if (!started && !run.elsewhere) return {kind: "starting", stage}
-            return {
-                kind: "running",
-                step,
-                writing,
-                elsewhere: run.elsewhere,
-            }
+            // A run in another tab reads like one here: its steps arrive by the poll.
+            return {kind: "running", step, writing}
         default: {
             const unreachable: never = run
             return unreachable
@@ -290,11 +285,8 @@ export const turnSignal = (phase: TurnPhase, shape: TurnShape): TurnSignal => {
             return beforeRun(live, {kind: "words", live})
         }
         case "running": {
-            const words: SignalWords = phase.elsewhere
-                ? {kind: "elsewhere"}
-                : phase.writing && phase.step === null
-                  ? {kind: "writing"}
-                  : stepWords(phase.step)
+            const words: SignalWords =
+                phase.writing && phase.step === null ? {kind: "writing"} : stepWords(phase.step)
             const live: LiveSignal = {mark: DOTS, words, clock: false}
             return oneSignal(live, hasText, {kind: "words", live})
         }

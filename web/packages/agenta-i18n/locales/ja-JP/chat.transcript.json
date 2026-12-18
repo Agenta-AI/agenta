@@ -10,7 +10,6 @@
     "writing": "書き込み中",
     "stopping": "停止中",
     "reconnecting": "再接続中",
-    "elsewhere": "別のタブで実行中",
     "stoppedBeforeStart": "開始前に停止しました",
     "stopped": "停止しました",
     "runStopped": "実行が停止しました",

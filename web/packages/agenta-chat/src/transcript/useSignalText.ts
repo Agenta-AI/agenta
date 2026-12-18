@@ -139,8 +139,6 @@ export const useSignalText = (words: SignalWords, since: number | null = null): 
             return {text: t("chat.transcript.stopping"), format: "working"}
         case "reconnecting":
             return {text: t("chat.transcript.reconnecting"), format: "working"}
-        case "elsewhere":
-            return {text: t("chat.transcript.elsewhere"), format: "working"}
         case "worked":
             return {text: tActivity("chat.activity.worked"), format: "working"}
         case "stopped_before_start":
