@@ -243,7 +243,7 @@ describe("sessionMessages state", () => {
         expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
     })
 
-    it("drops every watermark first when trimming on load, so a failed write leaves none", async () => {
+    it("drops the evicted watermarks first when trimming on load, so a failed write leaves none", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(
             MESSAGES_KEY,
@@ -261,7 +261,29 @@ describe("sessionMessages state", () => {
         })
         vi.resetModules()
         await import("../../../src/state/sessionMessages")
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+    })
+
+    it("removes the watermark store when trimming it fails, and still trims the transcripts", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === COUNTS_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
         expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
     })
 
     it("trims on load even when the watermark store is missing or unreadable", async () => {
@@ -276,10 +298,11 @@ describe("sessionMessages state", () => {
             vi.resetModules()
             await import("../../../src/state/sessionMessages")
             expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+            expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
         }
     })
 
-    // Another tab may have written newer watermarks for the kept sessions; each re-syncs once.
+    // Kept transcripts keep their watermarks, so an older server snapshot cannot replace them.
     it("trims an over-budget store written by an older build when the module loads", async () => {
         const big = "x".repeat(900_000)
         localStorage.setItem(
@@ -290,7 +313,7 @@ describe("sessionMessages state", () => {
         vi.resetModules()
         await import("../../../src/state/sessionMessages")
         expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
-        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
     })
 
     it("run status defaults to idle, stores non-idle, and clears on idle", () => {
