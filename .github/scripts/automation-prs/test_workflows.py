@@ -1021,14 +1021,27 @@ class GhSteps(unittest.TestCase):
         git_stub.chmod(0o755)
         base = "release/v1.2.3"
         url = f"GET repos/{REPOSITORY}/actions/runs?head_sha={SHA}&event=pull_request&per_page=100"
-        for run_base, expected in [("main", "true"), (base, "false")]:
-            with self.subTest(run_base=run_base):
+        w25 = ".github/workflows/25-check-workflow-permissions.yml"
+        w21 = ".github/workflows/21-check-migration-gate.yml"
+        cases = [
+            ("main", w25, "true"),
+            (base, w25, "false"),
+            # A run of another workflow, such as the label-triggered 21, does not count.
+            (base, w21, "true"),
+        ]
+        for run_base, path, expected in cases:
+            with self.subTest(run_base=run_base, path=path):
                 runs = [
                     {
                         "conclusion": "action_required",
+                        "path": w25,
                         "pull_requests": [pr(5, base=base)],
                     },
-                    {"conclusion": "success", "pull_requests": [pr(6, base=run_base)]},
+                    {
+                        "conclusion": "success",
+                        "path": path,
+                        "pull_requests": [pr(6, base=run_base)],
+                    },
                 ]
                 code, out, _ = self.run_gh_step(
                     W51,

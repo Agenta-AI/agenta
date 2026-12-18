@@ -300,11 +300,13 @@ jobs:
           if [ "$sha" != "$remote_sha" ]; then
             push "HEAD:refs/heads/$head"
           fi
-          # Reopen an open PR when no pull_request run exists for this commit yet. This
-          # also covers a run whose open-pr job failed after the push.
+          # Reopen an open PR when workflow 25, which runs on every PR, has no run for this
+          # commit yet. This also covers a run whose open-pr job failed after the push.
           # A run that waits for approval (conclusion action_required) does not count.
           runs=$(gh api "repos/$REPOSITORY/actions/runs?head_sha=$sha&event=pull_request&per_page=100" \
-            --jq '[.workflow_runs[] | select(.conclusion != "action_required")] | length')
+            --jq '[.workflow_runs[]
+              | select(.conclusion != "action_required")
+              | select(.path == ".github/workflows/25-check-workflow-permissions.yml")] | length')
           reopen=false
           if [ "$runs" = "0" ]; then reopen=true; fi
           {
