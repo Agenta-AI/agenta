@@ -54,6 +54,7 @@ import {FocusStatePlugin} from "./plugins/FocusStatePlugin"
 import {LinkPastePlugin} from "./plugins/LinkPastePlugin"
 import {SendButton} from "./plugins/SendButton"
 import {SubmitPlugin} from "./plugins/SubmitPlugin"
+import {SuggestionTabPlugin} from "./plugins/SuggestionTabPlugin"
 
 /** Imperative handle for prefill / clear / focus (e.g. rewind-to-edit). */
 export interface RichChatInputHandle {
@@ -86,6 +87,13 @@ export interface RichChatInputProps {
     /** Called with the message serialized to markdown on send (plain Enter or the send button). */
     onSubmit: SubmitHandler
     placeholder?: string
+    /**
+     * A message the person may want to send next. While the editor is empty it shows in the
+     * placeholder's place, and plain Tab or Right arrow types it in.
+     */
+    suggestion?: string
+    /** Called after Tab or Right arrow typed the `suggestion` in. */
+    onAcceptSuggestion?: () => void
     /** Disables editing entirely. For streaming chats prefer leaving editable + routing to a queue. */
     disabled?: boolean
     /** Speech is being dictated in. Locks editing for the duration so typing cannot interleave with
@@ -196,6 +204,8 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         {
             onSubmit,
             placeholder: placeholderProp,
+            suggestion,
+            onAcceptSuggestion,
             disabled = false,
             dictating = false,
             dictationWave,
@@ -231,7 +241,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
         ref,
     ) {
         const t = useT(uiChatInputCatalog)
-        const placeholder = placeholderProp ?? t("ui.chatInput.typeMessage")
+        const placeholder = suggestion || (placeholderProp ?? t("ui.chatInput.typeMessage"))
         const editorRef = useRef<LexicalEditor | null>(null)
         const dictationRef = useRef<DictationSession | null>(null)
         // The palettes span this box and float above it.
@@ -534,6 +544,13 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     <ListPlugin />
                     {/* Tab / Shift+Tab indents + outdents list items (nesting). */}
                     <TabIndentationPlugin />
+                    {/* Registers Tab above the indent plugin: an empty editor takes the suggestion. */}
+                    {suggestion ? (
+                        <SuggestionTabPlugin
+                            suggestion={suggestion}
+                            onAccept={onAcceptSuggestion}
+                        />
+                    ) : null}
                     {/* Link node behavior + the TOGGLE_LINK_COMMAND the paste plugin dispatches.
                         ClickableLinkPlugin opens a clicked link in a new tab (newTab defaults true);
                         it still lets you drag-select link text to edit it. */}

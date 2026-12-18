@@ -82,6 +82,7 @@ export const Composer = ({
     inputRef,
     modelPickerRef,
     placeholder,
+    suggestedReply,
     agentName,
     hasTurns,
     onNewSession,
@@ -127,6 +128,8 @@ export const Composer = ({
     modelPickerRef?: MutableRefObject<(() => void) | null>
     /** Full placeholder override — used when the composer is gated (no model key). */
     placeholder?: string
+    /** The agent's recommended next message: Tab types it in (see `ChatComposer`). */
+    suggestedReply?: {text: string; onAccept: () => void} | null
     /** The agent this chat talks to: the placeholder reads "Message <agent>". */
     agentName?: string | null
     /** The session already has turns: the key hints move from chips into the placeholder. */
@@ -521,6 +524,7 @@ export const Composer = ({
                             dictating={dictating}
                             dictationAnalyserRef={voice.dictationAnalyserRef}
                             placeholder={placeholder}
+                            suggestedReply={suggestedReply}
                             agentName={agentName}
                             hasTurns={hasTurns}
                             waitingOnUser={waitingOnUser}
