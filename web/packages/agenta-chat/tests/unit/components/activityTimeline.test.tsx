@@ -581,3 +581,63 @@ describe("ActivityTimeline: a failed run", () => {
         expect(screen.queryByText("Run stopped")).toBeNull()
     })
 })
+
+describe("ActivityTimeline: the live line at the turn's end", () => {
+    let report: (entry: Partial<IntersectionObserverEntry>) => void = () => undefined
+    beforeEach(() => {
+        vi.stubGlobal(
+            "IntersectionObserver",
+            class {
+                constructor(callback: IntersectionObserverCallback) {
+                    report = (entry) =>
+                        act(() => callback([entry as IntersectionObserverEntry], this as never))
+                }
+                observe() {}
+                disconnect() {}
+            },
+        )
+    })
+
+    const rect = (top: number, bottom: number) => ({top, bottom}) as DOMRectReadOnly
+    const mountWithTail = () => {
+        const tail = document.createElement("div")
+        document.body.appendChild(tail)
+        mount({steps: [toolStep("input-available")], streaming: true, tailTarget: tail})
+        return tail
+    }
+
+    it("stays in the header while the header is on screen", () => {
+        const tail = mountWithTail()
+        report({isIntersecting: true, boundingClientRect: rect(10, 32), rootBounds: rect(0, 600)})
+        expect(tail.textContent).toBe("")
+        expect(screen.getByRole("button", {expanded: false}).textContent).toContain(
+            "Reading a file",
+        )
+    })
+
+    it("moves to the turn's end only once no pixel of the header shows", () => {
+        const tail = mountWithTail()
+        // One pixel still on screen: no second line.
+        report({isIntersecting: true, boundingClientRect: rect(-21, 1), rootBounds: rect(0, 600)})
+        expect(tail.textContent).toBe("")
+        report({
+            isIntersecting: false,
+            boundingClientRect: rect(-40, -18),
+            rootBounds: rect(0, 600),
+        })
+        expect(tail.textContent).toContain("Reading a file")
+        // Scrolled back: the header has it again.
+        report({isIntersecting: true, boundingClientRect: rect(4, 26), rootBounds: rect(0, 600)})
+        expect(tail.textContent).toBe("")
+    })
+
+    it("never shows at the end for a header below the view", () => {
+        const tail = mountWithTail()
+        report({
+            isIntersecting: false,
+            boundingClientRect: rect(700, 722),
+            rootBounds: rect(0, 600),
+        })
+        expect(tail.textContent).toBe("")
+    })
+})

@@ -8,5 +8,18 @@
     "sendFailedNote": "Le message n’a pas été envoyé. Réessayez.",
     "somethingWentWrong": "Une erreur s’est produite.",
     "stopped": "Arrêté",
-    "textSaved": "Votre texte et vos pièces jointes sont enregistrés."
+    "textSaved": "Votre texte et vos pièces jointes sont enregistrés.",
+    "childSessionStarted": "Démarrée",
+    "childSessionWaiting": "En attente de réponse",
+    "childSessionReplied": "A répondu",
+    "childSessionFailed": "Échec",
+    "childSessionStopped": "Arrêtée",
+    "childSessionOpen": "Ouvrir {{name}}",
+    "entityOpenAgent": "Ouvrir l’agent",
+    "entityOpenSkill": "Ouvrir la compétence",
+    "entityOpenAutomation": "Ouvrir l’automatisation",
+    "entityOpenSession": "Ouvrir la session",
+    "entityDetailsFailed": "Impossible de charger les détails",
+    "childSessionUnavailable": "Impossible de charger cette session",
+    "entityNoDescription": "Aucune description"
 }
