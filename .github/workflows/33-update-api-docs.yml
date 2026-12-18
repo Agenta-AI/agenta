@@ -17,8 +17,9 @@ name: 33 - update api docs
 #
 # A push with the built-in token starts no checks (its pull_request runs wait for
 # approval). So when the docs PR is open and its head commit has no pull_request run
-# that is not waiting for approval, open-pr closes and reopens the PR. The close
-# starts the preview cleanup workflow and the reopen starts the preview workflows again.
+# that is not waiting for approval, open-pr closes and reopens the PR. The close starts
+# the preview cleanup workflow. Workflow 18 builds no docs preview for this PR on its
+# own; a person can start it by hand.
 # When the docs no longer differ from main, push-docs deletes the branch, which closes
 # the PR.
 permissions:
@@ -63,7 +64,9 @@ jobs:
           ref: refs/heads/main
           persist-credentials: false
 
-      # Runs before any third-party code.
+      # The push job compares this hash with the head of main before it uses the patch.
+      # That comparison is the control: a package that runs later in this job can
+      # change this output, but not the head of main.
       - name: Record the main commit
         id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

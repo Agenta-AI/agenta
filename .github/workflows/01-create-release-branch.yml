@@ -59,6 +59,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION_FILES: >-
+        web/package.json
+        web/mobile/package.json
+        web/packages/agenta-api-client/package.json
+        clients/python/pyproject.toml
+        clients/python/uv.lock
+        sdks/python/pyproject.toml
+        sdks/python/uv.lock
+        api/pyproject.toml
+        api/uv.lock
+        services/pyproject.toml
+        services/uv.lock
+        hosting/kubernetes/helm/Chart.yaml
     outputs:
       new_version: ${{ steps.bump.outputs.version }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -109,14 +123,19 @@ jobs:
           ref: refs/heads/${{ steps.inputs.outputs.source }}
           persist-credentials: false
 
-      # Only bash, sed, awk, and the node and python3 of the runner image (to read the
-      # versions back). The version files are:
-      # - web, web/mobile, web/packages/agenta-api-client: package.json
-      # - clients/python, sdks/python, api, services: pyproject.toml, and in uv.lock the
-      #   entries of these local packages (agenta-client, agenta, api, services)
-      # - hosting/kubernetes/helm/Chart.yaml: version, and appVersion with a leading v.
-      #   The chart is packaged and published by the release workflow of the platform
-      #   repository, not here.
+      # The source branch can hold any content, so this job treats the checkout as
+      # untrusted data: it reads and writes only the version files, checks that each one
+      # is a tracked regular file with no symbolic link in its path, runs python3 in
+      # isolated mode (-I) so it imports nothing from the checkout, keeps temporary files
+      # in $RUNNER_TEMP, and runs git with hooks and fsmonitor off. No package manager
+      # and no third-party code runs.
+      #
+      # The version files: package.json of web, web/mobile and
+      # web/packages/agenta-api-client; pyproject.toml of clients/python, sdks/python, api
+      # and services, and in their uv.lock the entries of the local packages (agenta,
+      # agenta-client, api, services); hosting/kubernetes/helm/Chart.yaml (version, and
+      # appVersion with a leading v). The chart is packaged and published by the release
+      # workflow of the platform repository, not here.
       - name: Bump versions and compare
         id: bump
         env:
@@ -124,73 +143,112 @@ jobs:
           BUMP_TYPE: ${{ steps.inputs.outputs.release_type }}
         run: |
           set -euo pipefail
-          semver_re='^[0-9]+\.[0-9]+\.[0-9]+$'
-          next_version() {
-            if ! [[ "$1" =~ $semver_re ]]; then
-              echo "The current version '$1' is not X.Y.Z." >&2
-              return 1
-            fi
-            if [ -n "$EXACT_VERSION" ]; then
-              echo "$EXACT_VERSION"
-              return
-            fi
-            local major minor patch
-            IFS=. read -r major minor patch <<< "$1"
-            case "$BUMP_TYPE" in
-              patch) echo "$major.$minor.$((10#$patch + 1))" ;;
-              minor) echo "$major.$((10#$minor + 1)).0" ;;
-              major) echo "$((10#$major + 1)).0.0" ;;
-            esac
-          }
-          json_version() { node -p "require('./$1').version"; }
-          toml_version() {
-            python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["version"])' "$1"
-          }
-          chart_version() { awk '/^version:/ {print $2; exit}' "$1"; }
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          read -ra files <<< "$VERSION_FILES"
 
-          # Read every current version and compute the next one.
-          declare -A next
-          for file in web/package.json web/mobile/package.json web/packages/agenta-api-client/package.json; do
-            next[$file]=$(next_version "$(json_version "$file")")
-          done
-          for dir in clients/python sdks/python api services; do
-            next[$dir/pyproject.toml]=$(next_version "$(toml_version "$dir/pyproject.toml")")
-          done
-          chart=hosting/kubernetes/helm/Chart.yaml
-          next[$chart]=$(next_version "$(chart_version "$chart")")
-
-          NEW_VERSION=${next[web/package.json]}
-          for file in "${!next[@]}"; do
-            echo "$file: ${next[$file]}"
-            if [ "${next[$file]}" != "$NEW_VERSION" ]; then
-              echo "The versions of the packages do not match. Check them and update them by hand."
+          for file in "${files[@]}"; do
+            if [ "$(g ls-files -s -- "$file" | cut -d' ' -f1)" != "100644" ]; then
+              echo "$file is not a tracked regular file."
               exit 1
             fi
+            path=$file
+            while [ "$path" != "." ]; do
+              if [ -L "$path" ]; then
+                echo "$path is a symbolic link."
+                exit 1
+              fi
+              path=$(dirname "$path")
+            done
           done
 
-          # Write the new version. Each edit changes the first matching line only.
-          for file in web/package.json web/mobile/package.json web/packages/agenta-api-client/package.json; do
-            sed -i -E "0,/^([[:space:]]*\"version\": \")[^\"]*(\")/s//\1$NEW_VERSION\2/" "$file"
-          done
-          for dir in clients/python sdks/python api services; do
-            sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$dir/pyproject.toml"
-            awk -v v="$NEW_VERSION" '
-              prev ~ /^name = "(agenta|agenta-client|api|services)"$/ && /^version = "/ { $0 = "version = \"" v "\"" }
-              { print; prev = $0 }
-            ' "$dir/uv.lock" > "$dir/uv.lock.new"
-            mv "$dir/uv.lock.new" "$dir/uv.lock"
-          done
-          sed -i -E "s/^version: .*/version: $NEW_VERSION/; s/^appVersion: .*/appVersion: \"v$NEW_VERSION\"/" "$chart"
+          # Prints one "<key> <version>" line for each version in the given files.
+          read_py='
+          import json, re, sys, tomllib
+          LOCAL = {"agenta", "agenta-client", "api", "services"}
+          for path in sys.argv[1:]:
+              if path.endswith("package.json"):
+                  with open(path) as f:
+                      print(path, json.load(f)["version"])
+              elif path.endswith("pyproject.toml"):
+                  with open(path, "rb") as f:
+                      print(path, tomllib.load(f)["project"]["version"])
+              elif path.endswith("uv.lock"):
+                  with open(path, "rb") as f:
+                      packages = tomllib.load(f)["package"]
+                  with open(path[: -len("uv.lock")] + "pyproject.toml", "rb") as f:
+                      own = tomllib.load(f)["project"]["name"]
+                  local = [p for p in packages if p["name"] in LOCAL
+                           and ("editable" in p.get("source", {}) or "virtual" in p.get("source", {}))]
+                  for p in local:
+                      print(path + ":" + p["name"], p["version"])
+                  # The entry of the project itself must be there.
+                  if own not in [p["name"] for p in local]:
+                      print(path + ":" + own, "none")
+              elif path.endswith("Chart.yaml"):
+                  with open(path) as f:
+                      text = f.read()
+                  version = re.search(r"^version: (\S+)$", text, re.M)
+                  app = re.search(r"^appVersion: \"v(\S+)\"$", text, re.M)
+                  print(path, version.group(1) if version else "none")
+                  print(path + ":appVersion", app.group(1) if app else "none")
+          '
+          # Fails unless every version in the version files equals $1.
+          check_all() {
+            local versions
+            versions=$(python3 -I -c "$read_py" "${files[@]}")
+            echo "$versions"
+            if [ "$(cut -d' ' -f2 <<< "$versions" | sort -u)" != "$1" ]; then
+              echo "The versions do not all equal $1."
+              return 1
+            fi
+          }
 
-          # Read the versions back.
-          for file in web/package.json web/mobile/package.json web/packages/agenta-api-client/package.json; do
-            [ "$(json_version "$file")" = "$NEW_VERSION" ] || { echo "$file was not updated."; exit 1; }
+          current=$(python3 -I -c "$read_py" web/package.json | cut -d' ' -f2)
+          if ! [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "The current version '$current' is not X.Y.Z."
+            exit 1
+          fi
+          if ! check_all "$current"; then
+            echo "The versions of the packages do not match. Check them and update them by hand."
+            exit 1
+          fi
+
+          if [ -n "$EXACT_VERSION" ]; then
+            NEW_VERSION=$EXACT_VERSION
+          else
+            IFS=. read -r major minor patch <<< "$current"
+            case "$BUMP_TYPE" in
+              patch) NEW_VERSION="$major.$minor.$((10#$patch + 1))" ;;
+              minor) NEW_VERSION="$major.$((10#$minor + 1)).0" ;;
+              major) NEW_VERSION="$((10#$major + 1)).0.0" ;;
+            esac
+          fi
+          echo "Setting every version from $current to $NEW_VERSION"
+
+          # Each edit changes only the version line. sed -i and the temporary file in
+          # $RUNNER_TEMP never write through a symbolic link: the checks above refused them.
+          for file in "${files[@]}"; do
+            case "$file" in
+              *package.json)
+                sed -i -E "0,/^([[:space:]]*\"version\": \")[^\"]*(\")/s//\1$NEW_VERSION\2/" "$file" ;;
+              *pyproject.toml)
+                sed -i -E "0,/^version = \"[^\"]*\"/s//version = \"$NEW_VERSION\"/" "$file" ;;
+              *uv.lock)
+                tmp=$(mktemp "$RUNNER_TEMP/uv.lock.XXXXXX")
+                awk -v v="$NEW_VERSION" '
+                  prev ~ /^name = "(agenta|agenta-client|api|services)"$/ && /^version = "/ { $0 = "version = \"" v "\"" }
+                  { print; prev = $0 }
+                ' "$file" > "$tmp"
+                cat "$tmp" > "$file"
+                rm -f "$tmp" ;;
+              *Chart.yaml)
+                sed -i -E "s/^version: .*/version: $NEW_VERSION/; s/^appVersion: .*/appVersion: \"v$NEW_VERSION\"/" "$file" ;;
+            esac
           done
-          for dir in clients/python sdks/python api services; do
-            [ "$(toml_version "$dir/pyproject.toml")" = "$NEW_VERSION" ] || { echo "$dir/pyproject.toml was not updated."; exit 1; }
-          done
-          [ "$(chart_version "$chart")" = "$NEW_VERSION" ] || { echo "$chart was not updated."; exit 1; }
-          git diff --stat
+
+          # Read every version back, the uv.lock entries and appVersion included.
+          check_all "$NEW_VERSION"
+          g diff --stat
           echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Refuse an existing release branch
@@ -201,7 +259,8 @@ jobs:
           # Never overwrite an open release branch. The push below also does not force.
           # ls-remote exits 2 when the branch is absent. Any other failure stops the run.
           status=0
-          git ls-remote --exit-code --heads "https://github.com/$REPOSITORY.git" "release/v$NEW_VERSION" > /dev/null || status=$?
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            ls-remote --exit-code --heads "https://github.com/$REPOSITORY.git" "release/v$NEW_VERSION" > /dev/null || status=$?
           if [ "$status" -eq 0 ]; then
             echo "release/v$NEW_VERSION already exists. Pick another version."
             exit 1
@@ -213,20 +272,36 @@ jobs:
       - name: Commit the release branch
         id: commit
         # The branch starts from the checked-out source, so a release branch made from
-        # another release branch keeps the fixes that are not on main yet. Git hooks are
-        # off for the commit and the push.
+        # another release branch keeps the fixes that are not on main yet. Only the
+        # version files are staged, and the step checks the staged set.
         env:
           NEW_VERSION: ${{ steps.bump.outputs.version }}
           ACTOR: ${{ github.actor }}
           ACTOR_ID: ${{ github.actor_id }}
         run: |
           set -euo pipefail
-          git config user.name "$ACTOR"
-          git config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
-          git switch -c "release/v$NEW_VERSION"
-          git add -u
-          git -c core.hooksPath=/dev/null commit -m "v$NEW_VERSION"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          g() { git -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"; }
+          read -ra files <<< "$VERSION_FILES"
+          g config user.name "$ACTOR"
+          g config user.email "$ACTOR_ID+$ACTOR@users.noreply.github.com"
+          g switch -c "release/v$NEW_VERSION"
+          g add -- "${files[@]}"
+          while IFS= read -r staged; do
+            found=0
+            for file in "${files[@]}"; do
+              if [ "$staged" = "$file" ]; then found=1; fi
+            done
+            if [ "$found" -eq 0 ]; then
+              echo "A file that is not a version file is staged: $staged"
+              exit 1
+            fi
+          done < <(g diff --cached --name-only)
+          if [ -n "$(g diff --cached --summary)" ] || [ -n "$(g diff --name-only)" ]; then
+            echo "The change is not only the version lines of the version files."
+            exit 1
+          fi
+          g commit -m "v$NEW_VERSION"
+          echo "sha=$(g rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Push the release branch
         # Only this step gets the token. The push does not force.
@@ -238,7 +313,8 @@ jobs:
           set -euo pipefail
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c core.hooksPath=/dev/null -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
             push "https://github.com/$REPOSITORY.git" "HEAD:refs/heads/release/v$NEW_VERSION"
 
   open-pr:
@@ -298,7 +374,7 @@ jobs:
             "- services" \
             "- api" \
             "- sdks" "  - sdks/python" \
-            "- clients" "  - clients/python" "  - clients/typescript" \
+            "- clients" "  - clients/python" "  - web/packages/agenta-api-client" \
             "- kubernetes" "  - kubernetes/helm")
           created=$(gh api "repos/$REPOSITORY/pulls" \
             -f base=main -f head="release/v$NEW_VERSION" \
