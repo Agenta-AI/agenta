@@ -45,12 +45,57 @@ const dropLegacySessionStores = () => {
 }
 dropLegacySessionStores()
 
+const MESSAGES_KEY = "agenta:agent-chat:messages:v2"
+const RECORD_COUNTS_KEY = "agenta:agent-chat:record-counts:v2"
+
+/** Max serialized size of the transcript cache; the rest of the ~5MB origin quota stays free for auth. */
+const MESSAGES_BUDGET_CHARS = 2_000_000
+
+/** Drop the oldest sessions other than `keepId` until the serialized store fits the budget. */
+const fitToBudget = (
+    store: Record<string, UIMessage[]>,
+    keepId?: string,
+): {kept: Record<string, UIMessage[]>; evicted: string[]} => {
+    const sizes = Object.entries(store).map(
+        ([id, messages]) => [id, id.length + 4 + JSON.stringify(messages).length] as const,
+    )
+    let total = 2 + sizes.reduce((sum, [, size]) => sum + size, 0)
+    const evicted: string[] = []
+    for (const [id, size] of sizes) {
+        if (total <= MESSAGES_BUDGET_CHARS) break
+        if (id === keepId) continue
+        evicted.push(id)
+        total -= size
+    }
+    if (evicted.length === 0) return {kept: store, evicted}
+    const kept = {...store}
+    for (const id of evicted) delete kept[id]
+    return {kept, evicted}
+}
+
+/** Trim a store an older build let grow past the budget, before the atoms below read it. */
+const trimStoredSessions = () => {
+    if (typeof window === "undefined") return
+    try {
+        const raw = window.localStorage.getItem(MESSAGES_KEY)
+        if (!raw || raw.length <= MESSAGES_BUDGET_CHARS) return
+        const {kept, evicted} = fitToBudget(JSON.parse(raw))
+        window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
+        const counts = JSON.parse(window.localStorage.getItem(RECORD_COUNTS_KEY) ?? "{}")
+        for (const id of evicted) delete counts[id]
+        window.localStorage.setItem(RECORD_COUNTS_KEY, JSON.stringify(counts))
+    } catch {
+        // Unreadable or blocked storage: the guarded writes below still cope.
+    }
+}
+trimStoredSessions()
+
 /** Persisted messages per session id. Written when a conversation's stream settles. Session ids
  * are globally unique, so this store has no scope dimension.
  * v2: caches written by the pre-fix mapper hold duplicated approval parts; the key bump forces
  * one re-sync from records (the watermark otherwise keeps the stale copy authoritative). */
 export const sessionMessagesAtom = atomWithStorage<Record<string, UIMessage[]>>(
-    "agenta:agent-chat:messages:v2",
+    MESSAGES_KEY,
     {},
     tabLocalStorage(),
     STORAGE_OPTS,
@@ -65,7 +110,7 @@ export const sessionMessagesAtom = atomWithStorage<Record<string, UIMessage[]>>(
  * goes through `persistSessionMessagesAtom` and every delete through `dropSessionMessagesAtom`.
  */
 const sessionRecordCountsAtom = atomWithStorage<Record<string, number>>(
-    "agenta:agent-chat:record-counts:v2",
+    RECORD_COUNTS_KEY,
     {},
     tabLocalStorage(),
     STORAGE_OPTS,
@@ -94,8 +139,9 @@ const writeMessagesWithQuotaGuard = (
     next: Record<string, UIMessage[]>,
     keepId: string,
 ): {evicted: string[]; persisted: boolean} => {
-    let candidate = next
-    const evicted: string[] = []
+    const fitted = fitToBudget(next, keepId)
+    let candidate = fitted.kept
+    const evicted = fitted.evicted
     for (;;) {
         try {
             set(sessionMessagesAtom, candidate)
