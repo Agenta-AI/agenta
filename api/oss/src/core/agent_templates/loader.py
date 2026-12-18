@@ -2,6 +2,7 @@ from typing import Any, Optional
 from uuid import UUID
 
 from agenta.sdk.agents import ContentBlock, Message
+from agenta.sdk.agents.requirements import AGENT_NEEDS_SETUP, AGENT_NEEDS_SETUP_MESSAGE
 
 from oss.src.core.access.dtos import RunEnvelope
 from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope
@@ -17,6 +18,7 @@ from oss.src.core.agent_templates.dtos import (
     TemplateSourcePin,
 )
 from oss.src.core.agent_templates.exceptions import (
+    TemplateAgentNeedsSetup,
     TemplateCreateConflict,
     TemplatePackageInvalid,
     TemplateSkillCreationFailed,
@@ -41,6 +43,7 @@ from oss.src.core.sessions.inputs.types import (
     is_reserved_input_key,
 )
 from oss.src.core.sessions.starts.service import SessionStartsService
+from oss.src.core.sessions.starts.types import SessionStartRejected
 from oss.src.core.shared.exceptions import EntityCreationIdempotencyConflict
 from oss.src.core.shared.idempotency import request_fingerprint, request_key_hash
 from oss.src.core.skills.dtos import InstalledSkillRef
@@ -589,21 +592,33 @@ class AgentTemplateLoader:
             )
             message_content = blocks
 
-        start = await self._session_starts_service.start_once(
-            project_id=project_id,
-            user_id=user_id,
-            workflow_id=prepared.workflow_id,
-            revision_id=prepared.revision_id,
-            message=Message(
-                role="user",
-                content=message_content,
-                display_content=command.initial_message,
-            ),
-            parameters=prepared.runtime_parameters,
-            request_key=start_key,
-            envelope=envelope,
-            access=session_access,
-        )
+        try:
+            start = await self._session_starts_service.start_once(
+                project_id=project_id,
+                user_id=user_id,
+                workflow_id=prepared.workflow_id,
+                revision_id=prepared.revision_id,
+                message=Message(
+                    role="user",
+                    content=message_content,
+                    display_content=command.initial_message,
+                ),
+                parameters=prepared.runtime_parameters,
+                request_key=start_key,
+                envelope=envelope,
+                access=session_access,
+            )
+        except SessionStartRejected as exc:
+            if exc.failure_code != AGENT_NEEDS_SETUP:
+                raise
+            raise TemplateAgentNeedsSetup(
+                AGENT_NEEDS_SETUP_MESSAGE,
+                workflow_id=prepared.workflow_id,
+                workflow_slug=prepared.workflow_slug,
+                revision_id=prepared.revision_id,
+                session_id=exc.session_id,
+                failure_details=exc.failure_details,
+            ) from exc
         return TemplateLoadResult(
             workflow_id=prepared.workflow_id,
             workflow_slug=prepared.workflow_slug,

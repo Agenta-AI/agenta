@@ -1091,6 +1091,29 @@ async def test_an_unproven_dispatch_is_retried_but_dropped_past_the_budget():
 
 
 @pytest.mark.asyncio
+async def test_a_refused_start_because_the_model_needs_setup_is_retried_within_the_budget():
+    """The start gives its dispatch claim back on this refusal (#8758), so a retry after the
+    model is set up delivers the update; past the budget the entry is still dropped."""
+    from oss.src.core.sessions.starts.types import SessionStartRejected
+
+    harness = _Harness(
+        starts_raises=SessionStartRejected(
+            session_id="calling-session", failure_code="agent_needs_setup"
+        )
+    )
+    harness.inputs.add_child_input()
+    _completed(harness)
+    worker = ChildUpdatesWorker(
+        service=harness.service, redis_client=AsyncMock(), stream_name="test"
+    )
+
+    _, acked = await worker.process_batch([_entry()])
+
+    assert acked == []
+    assert worker.is_permanent_failure(b"1-0", {})
+
+
+@pytest.mark.asyncio
 async def test_an_outage_is_never_dropped_past_the_budget():
     harness = _Harness(starts_raises=OperationalError("enqueue", {}, Exception()))
     harness.inputs.add_child_input()
