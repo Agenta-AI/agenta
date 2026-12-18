@@ -806,7 +806,8 @@
         "title": "566371cf9415",
         "remove": "f22eff75e1c0",
         "add": "cfa204fbb099",
-        "configuration": "b332c3492d5e"
+        "configuration": "b332c3492d5e",
+        "about": "b358fb03a888"
     },
     "builder.page": {
         "builder": "090940e73258",
@@ -1318,8 +1319,6 @@
     "chat.activity": {
         "actionFailed": "393283693d31",
         "almostThere": "750a358a4aff",
-        "andOthers_other": "43dbc9d3634a",
-        "answering": "ac82a4270dab",
         "gettingReady": "590a515d327e",
         "labelInput": "c96c6d5be8d0",
         "labelNote": "edb465624291",
@@ -1339,7 +1338,6 @@
         "stillStarting": "4b7958d6a98e",
         "stillWorking": "b9a407399c15",
         "thinking": "a20d12c5e9c4",
-        "waitingForYou": "9f760ab20739",
         "worked": "e7f93aad5026",
         "workedFor": "585c0084941d",
         "working": "a92f0449a9f7",
@@ -1349,7 +1347,17 @@
         "youApproved": "b43f00e115fb",
         "youDeclined": "6bf352cf9180",
         "youDenied": "3aa5dbf39377",
-        "fileCount_other": "95964e2dcccd"
+        "fileCount_other": "95964e2dcccd",
+        "thoughts": "e7b5bd3a1b4c",
+        "resultCount_other": "b6c504e026b5",
+        "thought": "deb04a0d6701",
+        "cannotShow": "396431047fc2",
+        "showJson": "279dc4aaa93e",
+        "connected": "22965568d22a",
+        "needsReconnecting": "b71ca9a17f91",
+        "moreWords": "e3d6d4345ad8",
+        "showMore": "d94a0e3b18cc",
+        "commandFailed": "5fb2e7538a3e"
     },
     "chat.approvalCard": {
         "alwaysAutoApprove": "6a8e32487d23",
@@ -1464,13 +1472,11 @@
         "permissionAsk": "3c42771506f6",
         "permissionDeny": "05a2d7332eb9",
         "permissionInherit": "76f7faf5875d",
-        "proposedValues": "755530ab7e31",
         "remove": "c3812fc4acb8",
         "riskDataEgress": "d5408d7b07d4",
         "riskFewerApprovals": "2731959b5b4f",
         "riskFewerApprovalsTool": "8e657631ebe3",
         "savedAs": "98950ea2b030",
-        "savesAs": "846a4957d801",
         "sectionInstructions": "934652dce41d",
         "sectionIntegrations": "090512d93fcc",
         "sectionMcps": "22a7559f09bf",
@@ -1658,7 +1664,6 @@
         "keyMove": "683a62ce15fb",
         "keyPick": "8ce33c6c86e9",
         "keySend": "27ce1d1bf427",
-        "keyToggle": "b59629af3131",
         "layout": "7a22df351c40",
         "layoutAll": "5314becbd61c",
         "layoutOne": "56e4b18baf5d",
@@ -1681,9 +1686,7 @@
         "problemWholeNumber": "9c98cbc00158",
         "problems_other": "06c045d9589a",
         "removeChip": "b969b707cd81",
-        "review": "aff0766a5290",
         "reviewAnswers": "decd394b995b",
-        "reviewYourAnswers": "2a37895023da",
         "sendAnswer": "18737070e41c",
         "sendAnswers": "8a78567662bf",
         "showAll": "2150d8df37e4",
@@ -1784,7 +1787,6 @@
     },
     "chat.mobileComposer": {
         "addProviderKey": "e0ecd635868b",
-        "attachment": "040d2b3689dd",
         "backToCommands": "df3790ea06ea",
         "connectModelPlaceholder": "0471f03395f3",
         "messageSubject": "2f77668a9dfb",
@@ -1795,10 +1797,7 @@
         "setUpProviders": "248478dfd2c2"
     },
     "chat.mobileConfig": {
-        "configuration": "b332c3492d5e",
-        "hideConfiguration": "3a53c0df99d8",
-        "loadingConfiguration": "ea4eac418c1e",
-        "showConfiguration": "5fc6623d52fe"
+        "loadingConfiguration": "ea4eac418c1e"
     },
     "chat.mobileLive": {
         "cancel": "19766ed6ccb2",
@@ -1869,15 +1868,11 @@
         "inspectorTitle": "4f690af93030",
         "linkCopied": "d12860c21e78",
         "loadingRecords": "c3b4579a87c9",
-        "newSession": "cffdba22adf2",
         "noRecords": "a71949c12b60",
-        "noSessions": "a9b6d8fefe7c",
         "recordsAndTurns": "bf45b90e95f2",
         "recordsFailed": "90320fde3ddc",
         "refresh": "0e9161011702",
-        "refreshInspector": "5ea23c0bc37f",
-        "sessionHistory": "c1c80b037867",
-        "sessions": "6fa3cbf451b2"
+        "refreshInspector": "5ea23c0bc37f"
     },
     "chat.mobileTurn": {
         "agentReply": "c51bc9bc3810",
@@ -1919,7 +1914,8 @@
         "sendBlocked": "b59efa34794f",
         "sendNow": "588032878324",
         "sending": "e595f17fac1d",
-        "waitsForAnswer": "3688765f967b"
+        "waitsForAnswer": "3688765f967b",
+        "childUpdateLost": "d48cdc72f409"
     },
     "chat.recordingBar": {
         "attachTooltip": "0ada90a59d77",
@@ -2007,15 +2003,6 @@
     "chat.sessionShareDialog": {
         "copyLinkFailed": "6bad7bdb27b7"
     },
-    "chat.shareMenu": {
-        "agent": "11b39c93777e",
-        "downloadZip": "0b4077c25c16",
-        "letOtherTeams": "cd9ba2733723",
-        "publish": "859390eb495b",
-        "saveAsTemplate": "c4fcbe6866f5",
-        "shareInMarketplace": "26f3e42dbedc",
-        "templates": "56b564b75c7f"
-    },
     "chat.sharingAccess": {
         "accessRemovedBody": "500bbc8e6951",
         "accessRemovedTitle": "4c8750abd5fe",
@@ -2075,9 +2062,9 @@
         "assignRunning": "18da403a371c",
         "cancelDone": "d353a99eb455",
         "cancelRunning": "20d55e8c3373",
-        "cancelSessionDone": "2634c8194148",
-        "cancelSessionNothingDone": "6a09e34f57bd",
-        "cancelSessionRunning": "2b687ce61ee3",
+        "cancelSessionDone": "edfe7d701041",
+        "cancelSessionNothingDone": "2f5f188183e2",
+        "cancelSessionRunning": "0bd93bd0c877",
         "closeDone": "c21ead0614e7",
         "closeRunning": "f79ebae4aae3",
         "commitDone": "b5c120b316c2",
@@ -2142,8 +2129,8 @@
         "readFileDone": "79bca57b8158",
         "readFileRunning": "2f1b7c53c108",
         "readRunning": "463816d07097",
-        "readSessionDone": "9128ebd42cfd",
-        "readSessionRunning": "6d4b88f0f252",
+        "readSessionDone": "bc31d77359e3",
+        "readSessionRunning": "19821229e401",
         "removeDone": "4118fb4fed0e",
         "removeRunning": "9f2c59a113db",
         "renameDone": "05487af3f074",
@@ -2172,15 +2159,14 @@
         "sendRunning": "e595f17fac1d",
         "sendSessionDone": "f7472c0a5f4d",
         "sendSessionRunning": "4eaa4a0fc338",
-        "sessionOfAgent": "7b8c4fb169f4",
         "setDone": "b6f6f3ad07b3",
         "setRunning": "818cd8d91aea",
         "skillFile": "589cc0f6a603",
         "startDone": "ecbc89cd37a0",
         "startRunning": "aeed4d26bb5f",
-        "startSessionDone": "7a993c980ec5",
-        "startSessionFailed": "5569ed6ffbb0",
-        "startSessionRunning": "2c3bf75d2a44",
+        "startSessionDone": "fcc4d2326786",
+        "startSessionFailed": "455e9ff4b4c9",
+        "startSessionRunning": "383071ef398c",
         "stopDone": "1a4f630ac1b6",
         "stopRunning": "a71ee1d4ac5c",
         "termAgent": "c770ef7d03b6",
@@ -2237,7 +2223,21 @@
         "termDrives": "5d2d96b881a9",
         "termAgentDrives": "5f6a3e13cfda",
         "writeVolumeDone": "1826f275125a",
-        "writeVolumeRunning": "52ac08bedba6"
+        "writeVolumeRunning": "52ac08bedba6",
+        "useSkillRunning": "c0b6ad52da03",
+        "useSkillDone": "33cd13a969d9",
+        "sendSessionFailed": "831437c87f7d",
+        "cancelSessionFailed": "830682609405",
+        "readSessionFailed": "74f04a231b3f",
+        "searchAppToolsRunning": "b68df7a1b6a5",
+        "searchAppToolsDone": "ca1405413e6d",
+        "runCommandsRunning": "d956b4c502d4",
+        "runCommandsDone": "dbe1b07cf5a0",
+        "fetchPagesRunning": "8b64739c9738",
+        "fetchPagesDone": "ec0f5c7b18e6",
+        "times": "084af24eca2d",
+        "moreChecks": "e3d6d4345ad8",
+        "termSessions": "1225ae6c1ae6"
     },
     "chat.turnActivity": {
         "waiting": "9f760ab20739",
@@ -2864,7 +2864,7 @@
         "connectingLabel": "70d9b2781ed0",
         "cancel": "19766ed6ccb2",
         "labelConnected": "653421b0807c",
-        "connectingLabelNext": "5cf7693fcc86",
+        "connectingLabelNext": "f1af0c1b798a",
         "notConnected": "98b1024757db",
         "connectionFailedLower": "1c43266b459a",
         "retry": "942087cc2d41",
@@ -2909,7 +2909,9 @@
         "environmentVariable": "b86ad17151eb",
         "onlyYou": "ab5b6b18fc18",
         "checking": "2e5f79bb94a8",
-        "secretOptions": "8aa08380c8c4"
+        "secretOptions": "8aa08380c8c4",
+        "youDidNotConnect": "c3f8b7195fc7",
+        "youDidNotAdd": "69312b907007"
     },
     "entityUi.commitDiff": {
         "sectionModel": "5e2c614c23f0",
@@ -3420,7 +3422,8 @@
         "pageOf": "a91a83db634f",
         "layout": "a511909161e1",
         "reflow": "8f1bb91a520b",
-        "pages": "9046da16aea9"
+        "pages": "9046da16aea9",
+        "openName": "e0f8c156c3df"
     },
     "entityUi.driveRail": {
         "someFilesFailedRetry": "b4cf915bbc73",
@@ -7723,8 +7726,6 @@
     },
     "ui.chatActions": {
         "copiedBang": "916fa4a51e4d",
-        "jumpToLatest": "867524581f01",
-        "jumpToLatestMessage": "8e55e19c81af",
         "preview": "324b134f57c7"
     },
     "ui.chatInput": {

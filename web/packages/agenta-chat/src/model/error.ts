@@ -1,6 +1,6 @@
 import {gatewayRefusalCode, gatewayRefusalMessage} from "@agenta/entities/mcpEndpoint/refusal"
 import {createT} from "@agenta/i18n"
-import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 
 export interface ParsedRunError {
     message: string
@@ -65,10 +65,6 @@ export const SESSION_TURN_IN_USE_MESSAGE =
  */
 export const SESSION_ADMISSION_REJECTED_CODE = "session_admission_rejected"
 
-/** True when a `useChat` error is the single-turn admission refusal. */
-export const isSessionBusyRefusal = (err: unknown): boolean =>
-    parseAgentRunError(err).message.trim() === SESSION_TURN_IN_USE_MESSAGE
-
 /**
  * The sentence a refused invoke states about itself, or `null` when it states none.
  *
@@ -107,12 +103,7 @@ const statedRefusal = (data: unknown): ParsedRunError | null => {
     return null
 }
 
-/**
- * The reason half of the composer's refusal chip when the server stated nothing usable. The
- * failed-echo row says the same thing with its subject attached (`PENDING_SEND_FAILED_NOTE`);
- * the two are one event, and two phrasings would read as carelessness.
- */
-export const REFUSED_SEND_REASON = "wasn't sent — try again."
+const tNow = createT(chatTranscriptCatalog)
 
 /** A send the server refused outright, carrying whatever reason the refusal stated. */
 export class SendRefusedError extends Error {
@@ -139,13 +130,6 @@ export class SendRefusedError extends Error {
     }
 }
 
-/**
- * The reason of a send refused with 403 that stated none: the reader may see the chat but not
- * send to it, so "try again" would be wrong (QA D5). The first sentence of the approved /m
- * Viewer notice.
- */
-export const ACCESS_REFUSED_REASON = "You can view this chat, but you cannot send to it."
-
 /** Build the refusal for a non-OK invoke response from its status and its (already read) body. */
 export const readSendRefusal = (status: number, body: string): SendRefusedError => {
     let parsed: ParsedRunError | null = null
@@ -156,43 +140,22 @@ export const readSendRefusal = (status: number, body: string): SendRefusedError 
     }
     return new SendRefusedError({
         status,
-        statedReason: parsed?.message ?? (status === 403 ? ACCESS_REFUSED_REASON : null),
+        statedReason: parsed?.message ?? null,
         refusalCode: typeof parsed?.code === "string" ? parsed.code : null,
     })
 }
 
-/** The refusal's own sentence, for a host that already has a frame to put it in. */
-export const refusedSendReason = (error: unknown): string | null =>
-    error instanceof SendRefusedError ? error.statedReason : null
+/** The sender may read this chat but may no longer run its agent. */
+export const isAgentAccessRefusal = (error: unknown): boolean =>
+    error instanceof SendRefusedError &&
+    (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
 
-/**
- * What the composer says about a send that never left: the server's own reason when the refusal
- * stated one, and the standing "try again" wording when it did not.
- */
-export const describeRefusedSend = (error: unknown): string => {
-    const stated = refusedSendReason(error)
-    if (stated) return `wasn't sent — ${stated}`
-    // A 403 that reached here as another error type is the same access refusal.
-    const status = (error as {status?: unknown; statusCode?: unknown} | null | undefined) ?? {}
-    if (status.status === 403 || status.statusCode === 403) {
-        return `wasn't sent — ${ACCESS_REFUSED_REASON}`
-    }
-    return REFUSED_SEND_REASON
-}
-
-const tNow = createT(chatChatComposerCatalog)
-
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
-
-/** The composer banner's sentence for a send that never left: "Not sent. <reason>." */
-export const refusedSendMessage = (error: unknown): string => {
-    const status = (error as {status?: unknown; statusCode?: unknown} | null | undefined) ?? {}
-    const reason =
-        refusedSendReason(error) ??
-        (status.status === 403 || status.statusCode === 403 ? ACCESS_REFUSED_REASON : null)
-    return tNow("chat.chatComposer.notSent", {
-        reason: sentence(reason ?? tNow("chat.chatComposer.tryAgain")),
-    })
+/** Why a message was not sent, as one sentence. */
+export const sendFailureReason = (error: unknown): string => {
+    if (isAgentAccessRefusal(error)) return tNow("chat.transcript.sendFailedNoAccess")
+    if (error instanceof SendRefusedError && error.statedReason) return error.statedReason
+    if (parseAgentRunError(error).transport) return TRANSPORT_ERROR_MESSAGE
+    return tNow("chat.transcript.sendFailedReason")
 }
 
 // Keep byte parity with the desktop parser until its duplicate is removed.

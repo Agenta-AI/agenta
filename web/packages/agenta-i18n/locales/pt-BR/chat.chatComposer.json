@@ -20,7 +20,6 @@
     "modelButton": "Modelo: {{model}}. Trocar o modelo",
     "models": "Modelos",
     "noModel": "Nenhum modelo corresponde a “{{query}}”",
-    "notSent": "Não enviado. {{reason}}",
     "placeholderAgent": "Mensagem para {{agent}}",
     "placeholderDefault": "Pergunte ao agente…",
     "placeholderQuoted": "O que deve mudar na parte citada?",

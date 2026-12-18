@@ -3,7 +3,6 @@
  * counts and labels a row shows. The approval dock draws them; the transcript's result rows read
  * their labels and summaries.
  */
-import type {ReactNode} from "react"
 
 import {computeTextDiffLines} from "@agenta/editor/diff"
 import type {CatalogKey, TranslationValues} from "@agenta/i18n"
@@ -229,29 +228,3 @@ export const rowLabel = (block: ChangeBlock): string => {
     const last = block.path[block.path.length - 1]
     return field && field !== last ? [...block.path, field].join(" › ") : blockLabel(block)
 }
-
-/** The header every approval card and receipt shares: the Mark, the title and a meta line. */
-export const ApprovalHeader = ({
-    mark,
-    title,
-    meta,
-}: {
-    /** A 24 px Mark (`IconTile`, `AgentMark`). */
-    mark: ReactNode
-    title: string
-    meta?: string
-}) => (
-    <div className="flex min-w-0 items-center gap-3 px-3 pb-2 pt-3">
-        {mark}
-        <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-label text-foreground" title={title}>
-                {title}
-            </span>
-            {meta ? (
-                <span className="truncate text-meta text-muted-foreground" title={meta}>
-                    {meta}
-                </span>
-            ) : null}
-        </div>
-    </div>
-)

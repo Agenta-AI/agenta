@@ -1,5 +1,6 @@
 import {useCallback, useState, type ReactNode} from "react"
 
+import {AgentMark} from "@agenta/chat/dock"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
@@ -27,9 +28,11 @@ import {NavDrawer} from "../nav/NavDrawer"
 import {AgentMenu, type AgentMenuEntry} from "./AgentMenu"
 import {useAgentPanel} from "./agentPanelContext"
 import type {PanelContent} from "./agentPanelState"
+import {BackToCallingSession} from "./BackToCallingSession"
 import {MoreSheet} from "./MoreSheet"
 import {SessionMenu} from "./SessionMenu"
 import {useAgentSessionOrder} from "./useAgentSessionOrder"
+import {useCallingSession} from "./useCallingSession"
 
 /** The header's icon buttons: the kit's `icon-sm`, the same size as the other header controls. */
 const HEADER_ICON_CLASS = "shrink-0 text-muted-foreground"
@@ -78,6 +81,13 @@ export const SessionHeader = ({
         tScreen("chat.mobileScreen.agent")
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)
+    const calling = useCallingSession(projectId, session.data)
+    const startedBy =
+        calling.kind === "hidden"
+            ? t("agentLayout.header.startedByHidden")
+            : calling.kind === "session" && calling.agent
+              ? t("agentLayout.header.startedBy", {agent: calling.agent})
+              : null
     // The agent's session order: archiving the open session moves to the next one.
     const sessionOrder = useAgentSessionOrder(agentId, sessionId)
     const showAgentActions = Boolean(agentId) && !agentHidden
@@ -163,6 +173,7 @@ export const SessionHeader = ({
         const moreLabel = tControls("ui.controls.moreActions")
         const moreButton = (
             <Button
+                id="agent-panel-more"
                 variant="ghost"
                 size="icon-sm"
                 aria-label={moreLabel}
@@ -179,6 +190,10 @@ export const SessionHeader = ({
                 <PageTitle title={session.data?.name} />
                 {shortcuts}
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
+                <BackToCallingSession calling={calling} base={base} iconOnly />
+                {calling.kind === "session" ? (
+                    <AgentMark workflowId={agentId ?? undefined} size={20} />
+                ) : null}
                 {agentHidden ? (
                     <LockSimpleIcon
                         size={14}
@@ -193,6 +208,7 @@ export const SessionHeader = ({
                         base={base}
                         sessionId={sessionId}
                         title={sessionTitle}
+                        hint={startedBy}
                         loadFailed={sessionOrder.failed}
                         onRetry={sessionOrder.retry}
                     />
@@ -237,6 +253,7 @@ export const SessionHeader = ({
             <PageTitle title={session.data?.name} />
             {shortcuts}
             <NavDrawer workspaceId={workspaceId} projectId={projectId} />
+            <BackToCallingSession calling={calling} base={base} />
             {agentHidden ? (
                 <span className="flex min-w-0 items-center gap-1.5 text-label">
                     <LockSimpleIcon size={14} aria-hidden className="shrink-0" />
@@ -257,6 +274,14 @@ export const SessionHeader = ({
             ) : (
                 <span className="truncate text-label">{name}</span>
             )}
+            {startedBy ? (
+                <span
+                    title={startedBy}
+                    className="min-w-0 shrink truncate text-label font-normal text-muted-foreground"
+                >
+                    {startedBy}
+                </span>
+            ) : null}
             {/* Mounted for session follow; shown only on a failed save (history is in the agent menu). */}
             {revisionStatus ? (
                 <span className={cn("shrink-0", saveFailed ? "flex" : "hidden")}>

@@ -340,35 +340,319 @@
     }
 }
 
-/* The activity timeline's wire while the run is live: a short glow travels down it, the current
-   the steps arrive on. Wire and glow share the wire's own colour; only the glow's alpha moves. */
-@keyframes ag-activity-current {
+/* The chat's activity timeline. Its timings are the one exception to the theme's durations: a step
+   arrives in 520ms out of a light blur while the line grows to its dot, and the running step's dot
+   and words move on a 1.6s loop. `ag-tl-arrive` goes only on a step that arrives live. */
+@keyframes ag-tl-step {
     from {
-        background-position: 0 -120%;
+        opacity: 0;
+        transform: translateY(6px);
+        filter: blur(3px);
+    }
+}
+
+@keyframes ag-tl-rail {
+    from {
+        transform: scaleY(0);
+    }
+}
+
+@keyframes ag-tl-chip {
+    from {
+        opacity: 0;
+        transform: translateY(4px) scale(0.92);
+    }
+}
+
+@keyframes ag-tl-ring {
+    from {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--foreground) 35%, transparent);
     }
     to {
-        background-position: 0 220%;
+        box-shadow: 0 0 0 7px transparent;
     }
 }
 
-.ag-activity-wire-live {
-    overflow: hidden;
+@keyframes ag-tl-sweep {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: 0 0;
+    }
 }
 
-.ag-activity-wire-live::after {
+.ag-tl-step {
+    position: relative;
+    padding-left: 26px;
+}
+
+/* The line from this step's dot to the next one's, across the 12px between two rows. */
+.ag-tl-step[data-line]::before,
+.ag-tl-from-header::before {
     content: "";
     position: absolute;
-    inset: 0;
-    background: linear-gradient(transparent, var(--primary) 45%, transparent);
-    background-size: 100% 60%;
-    background-repeat: no-repeat;
-    animation: ag-activity-current 2.6s linear infinite;
+    left: 9px;
+    width: 1px;
+    background: var(--border-strong);
+}
+
+.ag-tl-step[data-line]::before {
+    top: 12px;
+    bottom: -24px;
+}
+
+/* From under the run line to the first dot; `ag-tl-mark-line` draws the part under the mark. */
+.ag-tl-from-header::before {
+    top: -12px;
+    height: 24px;
+}
+
+.ag-tl-mark-line {
+    position: absolute;
+    left: 9px;
+    top: 22px;
+    bottom: 0;
+    width: 1px;
+    background: var(--border-strong);
+}
+
+.ag-tl-dot {
+    position: absolute;
+    left: 6.5px;
+    top: 9px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-round);
+    background: var(--foreground);
+}
+
+.ag-tl-dot[data-state="waiting"] {
+    background: var(--background);
+    box-shadow: inset 0 0 0 1.5px var(--foreground);
+}
+
+.ag-tl-dot[data-state="running"] {
+    left: 5.5px;
+    top: 8px;
+    width: 8px;
+    height: 8px;
+    animation: ag-tl-ring 1.6s ease-out infinite;
+}
+
+.ag-tl-sweep {
+    color: transparent;
+    background: linear-gradient(
+            90deg,
+            var(--muted-foreground) 35%,
+            var(--foreground) 50%,
+            var(--muted-foreground) 65%
+        )
+        100% 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: ag-tl-sweep 1.6s linear infinite;
+}
+
+.ag-tl-arrive {
+    animation: ag-tl-step 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ag-tl-arrive::before {
+    transform-origin: top;
+    animation: ag-tl-rail 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ag-tl-arrive .ag-tl-chip {
+    animation: ag-tl-chip 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(120ms + var(--chip, 0) * 160ms);
+}
+
+/* Forced colours drop author fills, so the line and the dots take the system's text colour. */
+@media (forced-colors: active) {
+    .ag-tl-step[data-line]::before,
+    .ag-tl-from-header::before,
+    .ag-tl-mark-line,
+    .ag-tl-dot,
+    .ag-pulse-dots > i {
+        background: CanvasText;
+    }
+
+    .ag-tl-dot[data-state="waiting"] {
+        background: Canvas;
+        border: 1.5px solid CanvasText;
+    }
+}
+
+/* A changed file's "open in full": beside the counts on hover, in their place in a small space, and
+   on a phone in their place once the card is open. */
+.ag-open-full {
+    display: none;
+}
+
+@media (hover: none) {
+    .ag-open-full[data-open="true"] {
+        display: flex;
+    }
+
+    .ag-open-full[data-open="true"] + .ag-line-counts {
+        display: none;
+    }
+}
+
+@media (hover: hover) {
+    .ag-open-full {
+        display: flex;
+        opacity: 0;
+        transition: opacity var(--duration-fast);
+    }
+
+    [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full {
+        opacity: 1;
+    }
+
+    @container (max-width: 607px) {
+        .ag-open-full {
+            position: absolute;
+            right: 32px;
+        }
+
+        [data-slot="card-row"]:is(:hover, :focus-within) .ag-open-full + .ag-line-counts {
+            visibility: hidden;
+        }
+    }
+}
+
+/* A child session that runs: three 3px dots in its 18px box. */
+@keyframes ag-pulse-dot {
+    0%,
+    60%,
+    100% {
+        opacity: 0.35;
+    }
+    30% {
+        opacity: 1;
+    }
+}
+
+.ag-pulse-dots {
+    display: inline-flex;
+    gap: 2px;
+}
+
+.ag-pulse-dots > i {
+    width: 3px;
+    height: 3px;
+    border-radius: var(--radius-round);
+    background: currentColor;
+    animation: ag-pulse-dot 1.2s var(--ease-in-out) infinite;
+}
+
+.ag-pulse-dots > i:nth-child(2) {
+    animation-delay: 0.15s;
+}
+
+.ag-pulse-dots > i:nth-child(3) {
+    animation-delay: 0.3s;
+}
+
+/* A line that takes another's place in a turn's 24px slot. */
+.ag-fade-in {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* What a turn's slot holds fades in when it changes; a history turn mounts with no change. */
+.ag-turn-live .ag-slot-in {
+    animation: ag-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* Cards, a failure, suggested replies: what a watched run brings at its end opens from zero height,
+   with the 8px gap over it, so the meta line slides down (MOTION-01). */
+@keyframes ag-turn-end {
+    from {
+        height: 0;
+        margin-top: -8px;
+        opacity: 0;
+        overflow: hidden;
+    }
+    to {
+        height: auto;
+        overflow: hidden;
+    }
+}
+
+@supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+        .ag-turn-watched .ag-turn-end {
+            interpolate-size: allow-keywords;
+            animation: ag-turn-end var(--duration-base) var(--ease-out);
+        }
+    }
+}
+
+/* An older turn's meta line, and the ways out of a failure: on hover and focus, always on touch. */
+.ag-meta-line:not([data-always]),
+.ag-slot-reveal {
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ag-turn:is(:hover, :focus-within) :is(.ag-meta-line, .ag-slot-reveal),
+.ag-turn:has([data-turn-toolbar-hold]) .ag-meta-line {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .ag-meta-line:not([data-always]),
+    .ag-slot-reveal {
+        opacity: 1;
+    }
+}
+
+/* The floating run bar rises 4px over the composer and fades out when the reader is back. */
+.ag-run-bar {
+    opacity: 1;
+    transition:
+        opacity var(--duration-base) var(--ease-out),
+        transform var(--duration-base) var(--ease-out);
+}
+
+.ag-run-bar[data-show="false"] {
+    opacity: 0;
+    transform: translateY(4px);
+    transition-duration: var(--duration-fast);
+}
+
+.ag-run-bar[data-show="false"] * {
+    pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ag-activity-wire-live::after {
+    .ag-run-bar,
+    .ag-meta-line:not([data-always]),
+    .ag-slot-reveal {
+        transition: none;
+    }
+
+    .ag-turn-live .ag-slot-in {
         animation: none;
-        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ag-tl-arrive,
+    .ag-tl-arrive::before,
+    .ag-tl-arrive .ag-tl-chip,
+    .ag-tl-dot[data-state="running"],
+    .ag-pulse-dots > i,
+    .ag-fade-in {
+        animation: none;
+    }
+
+    .ag-tl-sweep {
+        color: inherit;
+        background: none;
+        animation: none;
     }
 }
 
@@ -471,8 +755,7 @@
 }
 
 /* MOTION-03: content that arrives inside a surface. `ag-enter` fades and rises 4px (`duration-base`),
-   `ag-pop` scales from .9 (`duration-fast`),
-   `ag-unfold` opens a panel from its anchored edge (`duration-base`). */
+   `ag-pop` scales from .9 (`duration-fast`), */
 @keyframes ag-enter {
     from {
         opacity: 0;
@@ -516,12 +799,8 @@
     animation: ag-fade-in var(--duration-fast) var(--ease-out);
 }
 
-.ag-unfold {
-    animation: ag-overlay-in var(--duration-base) var(--ease-out);
-}
-
-/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu
-   (`ag-unfold` from its bottom edge), folds back toward the bottom over duration-fast with
+/* The docks above the composer (docks spec, Motion). A dock opens like a composer menu,
+   from its bottom edge, folds back toward the bottom over duration-fast with
    ease-in when it is answered, swaps its parts with a 4px rise when an edge brings it forward,
    and slides its body 8px between questions. Under reduced motion every move is off. */
 @keyframes ag-dock-fold {
@@ -661,11 +940,17 @@
         0 1px 2px color-mix(in oklab, var(--foreground) 4%, transparent);
 }
 
+/* Inside a floating box, which brings the surface and the shadow. */
+.ag-composer-shell.ag-composer-bare {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ag-enter,
     .ag-tip-fade[data-state$="open"],
     .ag-pop,
-    .ag-unfold,
     .ag-dock-open,
     .ag-dock-fold,
     .ag-dock-swap,

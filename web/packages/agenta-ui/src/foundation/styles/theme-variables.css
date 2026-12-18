@@ -33,7 +33,7 @@
     --ag-colorPrimary: #242424;
     --ag-colorPrimaryHover: #413f3f;
     --ag-colorPrimaryText: #242424;
-    --ag-colorLinkOnInk: #8ccfff;
+    --ag-colorLinkOnInk: #f2f25c;
     --ag-colorSuccess: #2e7d3a;
     --ag-colorWarning: #8a6400;
     --ag-colorWarningText: #8a6400;
@@ -265,7 +265,7 @@
     --ag-btn-default-active-bg: #ffffff;
     --ag-btn-text-hover-bg: rgba(36, 36, 36, 0.06);
     --ag-btn-text-active-bg: rgba(36, 36, 36, 0.15);
-    --ag-btn-link: #5e5e08;
+    --ag-btn-link: #1c2c3d;
     --ag-btn-link-hover: #242424;
     --ag-btn-link-active: #1e1c1d;
     --ag-input-disabled-border: #e5e5e3;
@@ -428,7 +428,7 @@
     --ag-colorPrimary: #d1d151;
     --ag-colorPrimaryHover: #e8e47e;
     --ag-colorPrimaryText: #d1d151;
-    --ag-colorLinkOnInk: #8ccfff;
+    --ag-colorLinkOnInk: #f2f25c;
     --ag-colorSuccess: #49aa19;
     --ag-colorWarning: #d89614;
     --ag-colorWarningText: #d89614;
@@ -654,9 +654,9 @@
     --ag-btn-default-active-bg: rgba(255, 255, 255, 0.08);
     --ag-btn-text-hover-bg: rgba(255, 255, 255, 0.08);
     --ag-btn-text-active-bg: rgba(255, 255, 255, 0.18);
-    --ag-btn-link: #8ccfff;
-    --ag-btn-link-hover: #b0deff;
-    --ag-btn-link-active: #54b5fa;
+    --ag-btn-link: #f2f25c;
+    --ag-btn-link-hover: #e8e47e;
+    --ag-btn-link-active: #d1d151;
     --ag-input-disabled-border: #424242;
     --ag-status-error-bg: #2a1618;
     --ag-status-error-border: #5a2a2e;

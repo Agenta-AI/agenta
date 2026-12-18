@@ -1,14 +1,16 @@
 {
-    "badAnswer": "Bad answer",
+    "badAnswer": "Bad response",
     "copied": "Copied",
     "copy": "Copy",
-    "editAndRerun": "Edit and re-run",
-    "goodAnswer": "Good answer",
-    "rerunTurn": "Re-run this turn",
-    "saveFailed": "Could not save your feedback. Try again.",
+    "editAndRerun": "Edit and run again",
+    "goodAnswer": "Good response",
+    "rerunTurn": "Run again from here",
+    "saveFailed": "Not saved",
     "send": "Send",
     "skip": "Skip",
-    "tryAgain": "Try again",
+    "tryAgain": "Run again",
     "viewTrace": "View trace",
-    "whyPrompt": "Want to say why? (optional)"
+    "whyPrompt": "Want to say why? (optional)",
+    "whatWorked": "What worked well?",
+    "whatBetter": "What should be better?"
 }

@@ -1,11 +1,4 @@
 {
-    "toolsCount_one": "{{count}} ferramenta",
-    "toolsCount_many": "{{count}} ferramentas",
-    "toolsCount_other": "{{count}} ferramentas",
-    "skillsCount_one": "{{count}} habilidade",
-    "skillsCount_many": "{{count}} habilidades",
-    "skillsCount_other": "{{count}} habilidades",
-    "toolsAndSkills": "{{tools}} · {{skills}}",
     "agent": "Agente",
     "tomorrowAt": "amanhã {{time}}",
     "unassignedAgent": "Agente não atribuído",
@@ -13,7 +6,5 @@
     "onEvent": "por evento",
     "firesOn": "Dispara em {{eventKey}}",
     "firesWhenEventArrives": "Dispara quando o evento chega",
-    "mcpCount_one": "{{count}} servidor MCP",
-    "mcpCount_other": "{{count}} servidores MCP",
-    "mcpCount_many": "{{count}} servidores MCP"
+    "sendToStart": "Envie uma mensagem para começar."
 }

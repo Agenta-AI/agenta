@@ -1,11 +1,10 @@
 {
     "cancel": "Cancel",
-    "couldNotIdentifyRun": "Could not identify the run to stop. Please try again.",
     "couldNotLoadEarlier": "Couldn't load this session's earlier messages.",
-    "couldNotStopRun": "Could not stop the run. It may still be running.",
     "rewindAnyway": "Rewind anyway",
     "rewindBody": "Rewinding removes the messages after this point. It does not undo what the agent already did: {{tools}}.",
     "rewindTitle": "Rewind this chat?",
-    "runAlreadyFinished": "That run had already finished. The session is running something else now.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "stopUnanswered": "The server did not answer. Try again.",
+    "stopNewerRun": "That run had already finished. This is a newer one."
 }

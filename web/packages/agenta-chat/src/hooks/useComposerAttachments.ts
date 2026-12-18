@@ -5,13 +5,17 @@ import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import {projectIdAtom} from "@agenta/shared/state"
 import {generateId} from "@agenta/shared/utils"
+import type {FileUIPart} from "ai"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {
     type AttachmentRejection,
     DEFAULT_ATTACHMENT_LIMITS,
+    attachmentIdForPart,
     attachmentRefsToParts,
     exceedsAttachmentLimit,
+    filePartName,
+    filePartSize,
     formatBytes,
     validateIncoming,
 } from "../assets"
@@ -30,7 +34,9 @@ import {removeUploadFile, useAttachmentUploads} from "./useAttachmentUploads"
 const tNow = createT(chatMessagesCatalog)
 
 /** A tray row settles as an attachment reference, or as a file saved to the session drive. */
-export type ComposerUploadResponse = SessionAttachmentResponse | SessionDriveFileResponse
+export type ComposerUploadResponse =
+    | {attachment: Omit<SessionAttachmentResponse["attachment"], "created_at">}
+    | SessionDriveFileResponse
 export type ComposerAttachment = UploadFile<ComposerUploadResponse>
 type StagedFile = ComposerAttachment
 
@@ -79,6 +85,32 @@ export const stagedFilesToParts = (files: StagedFile[], sessionId: string) =>
             }),
         sessionId,
     )
+
+/** Puts a message's uploaded files back in the tray. Null when a part names no upload. */
+export const partsToStagedFiles = (parts: readonly FileUIPart[]): StagedFile[] | null => {
+    const files: StagedFile[] = []
+    for (const part of parts) {
+        const id = attachmentIdForPart(part)
+        if (!id) return null
+        const size = filePartSize(part) ?? 0
+        files.push({
+            uid: `att-${id}`,
+            name: filePartName(part),
+            type: part.mediaType,
+            size,
+            status: "done",
+            response: {
+                attachment: {
+                    attachment_id: id,
+                    filename: filePartName(part),
+                    media_type: part.mediaType,
+                    size,
+                },
+            },
+        })
+    }
+    return files
+}
 
 /**
  * What a send carries for these tray rows: the text, with a line for each row saved to the session

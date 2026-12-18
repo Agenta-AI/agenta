@@ -87,6 +87,8 @@ interface DraftMessage {
     reasoning: Map<string, Part>
     /** The turn's observability trace id, if the durable record carries one (see below). */
     traceId?: string
+    /** Every trace of the turn, oldest first: each resume after a pause has its own. */
+    traceIds?: Set<string>
     /** Token/cost totals from the turn's persisted `usage` event, in the raw stream shape. */
     usage?: {input?: number; output?: number; total?: number; cost?: number}
     /** The turn's terminal `done` carried `stopReason:"paused"` — it ended mid-approval, not at a
@@ -713,6 +715,8 @@ function applyEvent(
             // it created — an executed result supersedes the approval-responded state.
             const duplicate = index.tools.get(toolCallId)
             index.tools.set(toolCallId, part)
+            // The server knows the run by this id (a started session names it), as the live stream does.
+            part.toolCallId = toolCallId
             if (!duplicate || duplicate === part) return
             const at = draft.parts.indexOf(duplicate)
             if (at >= 0) draft.parts.splice(at, 1)
@@ -831,7 +835,10 @@ export function transcriptToMessages(
             // Last-wins: a paused turn folds into its resume (below), and that turn has two `done`s
             // with two traceIds — prefer the RESUME trace, where the approved tool actually executed.
             // A normal turn has a single `done`, so this is unchanged for it.
-            if (target && traceId) target.traceId = traceId
+            if (target && traceId) {
+                target.traceId = traceId
+                target.traceIds = (target.traceIds ?? new Set()).add(traceId)
+            }
             if (target && p.stopReason === "paused") {
                 // Paused mid-approval: the resume turn's records (the re-emitted call, its result,
                 // the follow-up text) belong to the SAME assistant turn the user saw live, so keep
@@ -983,6 +990,7 @@ export function transcriptToMessages(
             const metadata: Record<string, unknown> = {}
             if (d.displayContent !== undefined) metadata.display_content = d.displayContent
             if (d.traceId) metadata.traceId = d.traceId
+            if (d.traceIds && d.traceIds.size > 1) metadata.traceIds = [...d.traceIds]
             if (d.usage) metadata.usage = d.usage
             if (d.paused) metadata.paused = true
             if (d.runStopped) metadata.runStopped = true

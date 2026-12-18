@@ -232,7 +232,7 @@ beforeEach(() => {
 })
 
 describe("useAgentConversation", () => {
-    it("keeps a Steer draft when durable admission is refused", async () => {
+    it("keeps a Steer that was refused as a message not sent", async () => {
         snapshotViaAtom.mockResolvedValue({
             session: {
                 id: "11111111-1111-4111-8111-111111111111",
@@ -253,12 +253,10 @@ describe("useAgentConversation", () => {
         await waitFor(() => expect(result.current.inputBusy).toBe(true))
 
         await act(async () => {
-            await expect(result.current.steer({text: "keep steering draft"})).rejects.toThrow(
-                "The input was not accepted (409).",
-            )
+            await result.current.steer({text: "keep steering draft"})
         })
 
-        expect(composerDraftBySession.get(sessionId)).toBe("keep steering draft")
+        expect(result.current.failedSends).toMatchObject([{text: "keep steering draft"}])
         expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
             on_busy: "steer",
         })
@@ -578,27 +576,19 @@ describe("useAgentConversation", () => {
         expect(result.current.isEmpty).toBe(true)
     })
 
-    it("rejects a refused send with the stated reason and keeps the composer draft", async () => {
-        // A refused invoke never started a turn, so nothing is stamped on the transcript: the
-        // refusal goes back to the composer, which keeps the text for another try.
+    it("keeps a refused send with the stated reason, and starts no turn", async () => {
         fetchMock.mockResolvedValue(errorResponse())
         const store = createStore()
         const sessionId = nextSessionId()
         markSessionFresh(sessionId)
-        composerDraftBySession.set(sessionId, "explode")
         const {result} = mount(store, "rev-1", sessionId)
 
         await act(async () => {
-            await expect(result.current.send({text: "explode"})).rejects.toMatchObject({
-                name: "SendRefusedError",
-                status: 500,
-                statedReason: "boom",
-                message: "boom",
-            })
+            await result.current.send({text: "explode"})
         })
 
         expect(fetchMock).toHaveBeenCalledOnce()
-        expect(composerDraftBySession.get(sessionId)).toBe("explode")
+        expect(result.current.failedSends).toMatchObject([{text: "explode", reason: "boom"}])
         expect(result.current.messages).toHaveLength(0)
         expect(result.current.turns).toHaveLength(0)
     })

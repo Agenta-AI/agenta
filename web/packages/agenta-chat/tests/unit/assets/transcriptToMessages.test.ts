@@ -11,12 +11,12 @@ import type {UIMessage} from "ai"
 import {getDefaultStore} from "jotai"
 import {afterEach, describe, expect, it} from "vitest"
 
+import {getMessageTraceIds} from "../../../src/assets/trace"
 import {
     attachmentContentUrl,
     reconcileInteractionRowStates,
     transcriptToMessages,
 } from "../../../src/assets/transcriptToMessages"
-
 import {getPendingApprovals} from "../../../src/model/approvals"
 import {readMcpServerNotice} from "../../../src/model/mcpServerNotice"
 import {buildTurnRenderItems, executedToolIdentities} from "../../../src/model/renderModel"
@@ -629,6 +629,8 @@ describe("transcriptToMessages approval resume", () => {
         expect((assistant as unknown as {metadata?: {traceId?: string}}).metadata?.traceId).toBe(
             "trace-resume",
         )
+        // The steps before the pause keep their times in the first trace.
+        expect(getMessageTraceIds(assistant)).toEqual(["trace-paused", "trace-resume"])
     })
 
     it("settles a resumed turn's gate even when the log has no interaction_response", () => {
@@ -805,6 +807,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},
@@ -822,6 +825,7 @@ describe("transcriptToMessages cold approval resume (re-raised tool call id)", (
 
         expect(parts).toHaveLength(1)
         expect(parts[0]).toMatchObject({
+            toolCallId: "tool-new",
             state: "output-error",
             errorText: "boom",
             approval: {id: "approval-1", approved: true},

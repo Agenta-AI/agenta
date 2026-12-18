@@ -14,7 +14,7 @@
  *    loads it into the input; this card only MARKS which row is under edit and offers the way out.
  *    See `useAgentChatQueue.commitEdit` for what the resulting send does.
  */
-import {memo, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {memo, useEffect, useMemo, useRef, useState, type ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
@@ -35,11 +35,10 @@ import {
 } from "@phosphor-icons/react"
 import type {FileUIPart} from "ai"
 
-import {isServerInput, type ChildUpdate} from "../assets/childUpdate"
+import {isServerInput} from "../assets/childUpdate"
 import {fileKind, filePartName} from "../assets/files"
 import type {QueuedMessage} from "../hooks/useAgentChatQueue"
-
-import {ChildUpdateNotice} from "./ChildUpdateNotice"
+import {ChildUpdateLine} from "../transcript/ChildUpdateLine"
 
 /** The dock family's surface: the same border, ground and radius as the other dock cards. */
 const CARD_SURFACE =
@@ -126,7 +125,7 @@ const Row = ({
     onRemove,
     onSendNow,
     sendNowBlocked,
-    renderChildSession,
+    SessionLink,
 }: {
     message: QueuedMessage
     editing: boolean
@@ -139,7 +138,7 @@ const Row = ({
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     sendNowBlocked: boolean
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
 }) => {
     const t = useT(chatQueuedMessagesDockCatalog)
     // A server input is read-only: remove is its only control (`editable` already hides edit).
@@ -162,11 +161,9 @@ const Row = ({
             }`}
         >
             {childUpdate ? (
-                <ChildUpdateNotice
-                    update={message.childUpdate}
-                    renderChildSession={renderChildSession}
-                    className="flex-1"
-                />
+                <span className="flex min-w-0 flex-1">
+                    <ChildUpdateLine update={message.childUpdate} SessionLink={SessionLink} />
+                </span>
             ) : (
                 <>
                     {files.length > 0 && <Attachments files={files} />}
@@ -304,7 +301,7 @@ export interface QueuedMessagesDockProps {
     /** Invisibly extended tap area; the chrome stays identical. */
     touch?: boolean
     /** Names and links the child session of a child update row. Omitted: a plain label shows. */
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
     className?: string
 }
 
@@ -317,7 +314,7 @@ const QueuedMessagesDock = ({
     onCancelEdit,
     editingId = null,
     touch = false,
-    renderChildSession,
+    SessionLink,
     className = "",
 }: QueuedMessagesDockProps) => {
     const t = useT(chatQueuedMessagesDockCatalog)
@@ -399,7 +396,7 @@ const QueuedMessagesDock = ({
                             onRemove={onRemove}
                             onSendNow={onSendNow}
                             sendNowBlocked={sendNowBlocked}
-                            renderChildSession={renderChildSession}
+                            SessionLink={SessionLink}
                         />
                     ))}
                 </div>

@@ -20,6 +20,10 @@ const world = vi.hoisted(() => ({
 }))
 
 vi.mock("@agenta/chat/model", () => ({
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
+    deriveRemoteTurnPresentation: () => ({showActivity: false}),
     buildTurnViewModels: () => [],
     createExecutedToolIdentityCache: () => ({}),
     createTurnViewModelCache: () => ({}),
@@ -28,7 +32,11 @@ vi.mock("@agenta/chat/model", () => ({
 }))
 vi.mock("@agenta/entities/session", async () => {
     const {atom} = await import("jotai")
-    return {fetchSessionRecordsAtom: atom(null, async () => undefined), isSessionFresh: () => true}
+    return {
+        fetchSessionRecordsAtom: atom(null, async () => undefined),
+        isSessionFresh: () => true,
+        localSessionsAtom: atom({}),
+    }
 })
 vi.mock("@agenta/chat/state", async () => {
     const {atom} = await import("jotai")
@@ -55,6 +63,12 @@ vi.mock("@/features/sessions/useLivenessPoll", () => ({useLivenessPoll: () => wo
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
 )
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/useChildSessionsView", () => ({
+    useChildSessionsView: () => ({view: null, onMessagesChanged: () => undefined}),
+}))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/LiveConversation", () => ({LiveConversation: () => null}))
 vi.mock("@/features/chat/ReadOnlyComposerNotice", () => ({ReadOnlyComposerNotice: () => null}))
 vi.mock("@/features/chat/SessionWorkspace", () => ({
@@ -65,12 +79,9 @@ vi.mock("@/features/chat/SessionWorkspace", () => ({
 }))
 vi.mock("@/features/chat/states/ChatNoAccess", () => ({ChatNoAccess: () => null}))
 vi.mock("@/features/chat/states/ChatStates", () => ({
-    ChatEmpty: () => null,
     ChatLoading: () => null,
 }))
 vi.mock("@/features/chat/states/ChatUnreachable", () => ({ChatUnreachable: () => null}))
-vi.mock("@/features/chat/TranscriptTurns", () => ({TranscriptTurns: () => null}))
-vi.mock("@/features/chat/turnRuns", () => ({mergeAssistantRuns: (turns: unknown[]) => turns}))
 vi.mock("@/features/chat/useAgentEntity", () => ({
     useAgentEntity: () => ({
         ...world.entity,
@@ -86,6 +97,9 @@ vi.mock("@/features/chat/useAgentVisibilityRecheck", () => ({
     useAgentVisibilityRecheck: () => undefined,
 }))
 vi.mock("@/features/chat/useApprovalActions", () => ({useApprovalActions: () => ({})}))
+vi.mock("@/features/chat/useSessionHeader", () => ({
+    useSessionHeader: () => ({data: null, dataUpdatedAt: 0, isPending: false}),
+}))
 vi.mock("@/features/chat/useChatAccess", () => ({
     useChatAccess: () => ({
         blocked: null,
@@ -104,9 +118,6 @@ vi.mock("@/features/chat/useSessionTranscript", () => ({
     useSessionTranscript: () => ({messages: [], state: "empty"}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: false})}))
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}}),
-}))
 
 import {ChatScreen} from "@/features/chat/ChatScreen"
 import {viewFormDirtyAtom} from "@/features/chat/viewFormDirty"

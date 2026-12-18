@@ -12,6 +12,7 @@
 import {act, type RefObject, useMemo} from "react"
 
 import {useComposerDraft} from "@agenta/chat/hooks"
+import {useTranscriptAutoScroll} from "@agenta/chat/transcript"
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -24,10 +25,12 @@ vi.mock("@agenta/chat/hooks", async () => ({
     useComposerDraft: (await import("../../../packages/agenta-chat/src/hooks/useComposerDraft"))
         .useComposerDraft,
 }))
-vi.mock("@agenta/entities/session", () => ({isSessionFresh: () => false}))
+vi.mock("@agenta/entities/session", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    isSessionFresh: () => false,
+}))
 
-import {useTranscriptAutoScroll} from "@/features/chat/useTranscriptAutoScroll"
-import {useTranscriptWindow} from "@/features/chat/useTranscriptWindow"
+import {useTranscriptWindow} from "../../../packages/agenta-chat/src/transcript/scroll/useTranscriptWindow"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
@@ -44,7 +47,7 @@ const Conversation = ({sessionId, count}: {sessionId: string; count: number}) =>
         [],
     )
     initialDraft = useComposerDraft({sessionId, richInputRef: inputRef}).initialDraft
-    const autoScroll = useTranscriptAutoScroll(turns, sessionId)
+    const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: false})
     return (
         <div ref={autoScroll.ref} onScroll={autoScroll.onScroll} data-testid="scroller">
             {/* As in the app: the transcript mounts once the turns are loaded. */}

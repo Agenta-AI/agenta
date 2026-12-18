@@ -143,48 +143,6 @@ export const describeApproval = (
     return genericPreview(approval, homeSlug)
 }
 
-/**
- * One row per pending gate, for a turn that parked several at once. This is what makes
- * "Approve all" an informed click now that the batch peek is gone: the same toggle that shows a
- * single gate's changes shows the whole batch's actions.
- */
-export const describeBatchItems = (
-    approvals: PendingApproval[],
-    homeSlug: string | null = null,
-    agentNames: Record<string, string | undefined> = {},
-): ApprovalPreviewItem[] =>
-    approvals.map((approval) => {
-        const preview = describeApproval(approval, undefined, homeSlug)
-        // A call that names an agent (`start_session`): its own sentence names its own agent.
-        if (preview.agentRef) {
-            const named = describeApproval(
-                approval,
-                undefined,
-                homeSlug,
-                agentNames[preview.agentRef],
-            )
-            return {title: named.sentence, detail: named.items[0]?.detail}
-        }
-        const display = resolveToolDisplay(approval.toolName, approval.input)
-        return {
-            title: display.activity.running || display.label,
-            detail: preview.items[0]?.detail,
-        }
-    })
-
-/** The agent refs of a batch's calls, for the card to look the agents up by name. */
-export const batchAgentRefs = (
-    approvals: PendingApproval[],
-    homeSlug: string | null = null,
-): string[] => [
-    ...new Set(
-        approvals.flatMap((approval) => {
-            const ref = describeApproval(approval, undefined, homeSlug).agentRef
-            return ref ? [ref] : []
-        }),
-    ),
-]
-
 /** A change's agent: the one it creates, else its base revision's agent, else the preview's. */
 export const changeAgentName = (
     preview: ApprovalPreview,

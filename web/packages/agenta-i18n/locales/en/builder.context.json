@@ -4,5 +4,6 @@
     "add": "Add this page as context",
     "configuration": "Configuration",
     "noAgent": "No agent",
-    "session": "Session: {{name}}"
+    "session": "Session: {{name}}",
+    "about": "About <name>{{name}}</name>"
 }

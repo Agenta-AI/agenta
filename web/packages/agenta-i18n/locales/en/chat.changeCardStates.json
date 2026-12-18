@@ -1,5 +1,4 @@
 {
-    "answerSaved": "Your answer is saved.",
     "filesCount_one": "{{count}} file",
     "filesCount_other": "{{count}} files",
     "linesAdded_one": "{{count}} line added",
@@ -7,26 +6,14 @@
     "linesAddedRemoved": "{{added}}, {{removed}} removed",
     "linesRemoved_one": "{{count}} line removed",
     "linesRemoved_other": "{{count}} lines removed",
-    "notSaved": "Not saved",
     "readOnly": "Only the owner can approve",
     "readOnlyDetail": "You can read this chat.",
     "reasonAccessDenied": "You may not change this agent.",
-    "reasonConflict": "Someone changed the agent after the builder read it.",
     "reasonFailed": "The change could not be saved.",
     "reasonInvalidConfiguration": "The new configuration cannot run.",
     "reasonNoChange": "The agent already has these values.",
-    "revert": "Revert",
-    "saved": "Saved",
-    "tryAgain": "Try again",
     "valueFromTo": "{{old}} to {{new}}",
-    "view": "View",
-    "waiting": "Waiting for the agent",
     "createdSchedule": "Created the schedule {{name}}",
     "createdTrigger": "Created the trigger {{name}}",
-    "wroteFile": "Wrote {{path}}",
-    "openAgent": "Open agent",
-    "savingName": "Saving {{name}}",
-    "createdName": "Created {{name}}",
-    "updatedName": "Updated {{name}}",
-    "notSavedName": "Could not save {{name}}"
+    "wroteFile": "Wrote {{path}}"
 }

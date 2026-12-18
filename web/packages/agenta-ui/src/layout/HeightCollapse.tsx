@@ -1,11 +1,12 @@
-import {useMemo} from "react"
+import {useMemo, useState} from "react"
 
 import clsx from "clsx"
 import {useReducedMotion} from "motion/react"
 
 export interface HeightCollapseProps {
     open: boolean
-    children: React.ReactNode
+    /** A function is called only once the body has opened (see `lazy`). */
+    children: React.ReactNode | (() => React.ReactNode)
     className?: string
     contentClassName?: string
     durationMs?: number
@@ -29,6 +30,17 @@ export interface HeightCollapseProps {
      * then the height shrinks. Implies `fade`.
      */
     dock?: boolean
+    /**
+     * The transcript's folds (a run's steps, a step's details): they open like the dock, and close
+     * at once on `ease-in-out`, the height and the fade together, so the click moves them now.
+     * Implies `fade`.
+     */
+    fold?: boolean
+    /**
+     * Build the body on the first open, not before; it stays after, so closing still moves.
+     * Use it for a body that costs work to build (a diff, a JSON view, a list of steps).
+     */
+    lazy?: boolean
     /** @deprecated No-op — a fully-closed body is always `inert` now (it is also `aria-hidden`). */
     inert?: boolean
 }
@@ -54,16 +66,22 @@ export function HeightCollapse({
     fade: fadeProp = false,
     slideY = 0,
     dock = false,
+    fold = false,
+    lazy = false,
     inert = false,
 }: HeightCollapseProps) {
-    const fade = fadeProp || dock
+    const [everOpen, setEverOpen] = useState(open)
+    if (open && !everOpen) setEverOpen(true)
+    const built = !lazy || everOpen
+    const fade = fadeProp || dock || fold
     const collapsedHeightPx = useMemo(() => `${Math.max(0, collapsedHeight)}px`, [collapsedHeight])
 
     const reducedMotion = useReducedMotion()
     const animate = animateProp && !reducedMotion
-    const easing = dock
-        ? "var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1))"
-        : "var(--ease-in-out, cubic-bezier(0.4, 0, 0.2, 1))"
+    const easing =
+        dock || (fold && open)
+            ? "var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1))"
+            : "var(--ease-in-out, cubic-bezier(0.4, 0, 0.2, 1))"
     const duration = durationMs === undefined ? "var(--duration-base, 200ms)" : `${durationMs}ms`
     const fast = "var(--duration-fast, 120ms)"
 
@@ -75,11 +93,15 @@ export function HeightCollapse({
                 interpolateSize: "allow-keywords",
                 transitionProperty: animate ? (fade ? "height, opacity" : "height") : "none",
                 // The dock fades content over duration-fast; going, the height waits for the fade.
-                transitionDuration: animate ? (dock ? `${duration}, ${fast}` : duration) : "0ms",
+                transitionDuration: animate
+                    ? dock || fold
+                        ? `${duration}, ${fast}`
+                        : duration
+                    : "0ms",
                 transitionDelay: animate && dock && !open ? `${fast}, 0ms` : undefined,
                 transitionTimingFunction: animate ? easing : "linear",
             }) as React.CSSProperties,
-        [open, collapsedHeightPx, animate, fade, dock, duration, fast, easing],
+        [open, collapsedHeightPx, animate, fade, dock, fold, duration, fast, easing],
     )
 
     const innerStyle = useMemo<React.CSSProperties | undefined>(
@@ -108,7 +130,7 @@ export function HeightCollapse({
             inert={isCollapsedShut}
         >
             <div className={contentClassName} style={innerStyle}>
-                {children}
+                {built ? (typeof children === "function" ? children() : children) : null}
             </div>
         </div>
     )

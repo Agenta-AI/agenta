@@ -18,19 +18,28 @@ const calls = vi.hoisted(() => ({
     stop: vi.fn<(sessionId: string) => void>(),
 }))
 
-vi.mock("@agenta/entities/secret", async () => {
+vi.mock("@agenta/entities/secret", async (importOriginal) => {
     const {atom} = await import("jotai")
-    return {personalAccountsAccessAtom: atom("on")}
+    return {
+        ...(await importOriginal<object>()),
+        personalAccountsAccessAtom: atom("on"),
+    }
 })
-vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
-vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    secretAttachView: {},
+}))
+vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useViewOpener: () => ({open: vi.fn(), drawer: null}),
+}))
 vi.mock("@agenta/chat/dock", async () =>
     (await import("./helpers/dockModuleMock")).dockModuleMock(),
 )
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: ({sessionId}: {sessionId: string}) => ({
         messages: [],
-        turns: [{id: "t1", hidden: false, isUser: false, message: {}}],
+        turns: [{id: "t1", hidden: false, isUser: false, message: {}, status: {}}],
         isHydrating: false,
         isEmpty: false,
         queued: [],
@@ -62,7 +71,8 @@ vi.mock("@agenta/chat/hooks", () => ({
         interactionChanged: vi.fn(),
         rewind: vi.fn(),
         steer: vi.fn(),
-        keepRefusedSend: vi.fn(),
+        failedSends: [],
+        takeFailedSend: vi.fn(),
         commitEdit: vi.fn(),
         inputBusy: false,
         retryHistory: vi.fn(),
@@ -77,31 +87,41 @@ vi.mock("@agenta/chat/hooks", () => ({
         dismiss: vi.fn(),
     }),
     useSecretDock: () => ({open: false, requests: [], settlingIds: new Set(), dismiss: vi.fn()}),
+    partsToStagedFiles: () => [],
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 vi.mock("@agenta/chat/components", () => ({
+    QuoteReplyBox: () => null,
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
-    ConnectionWarningStrip: () => null,
     QueuedMessagesDock: () => null,
 }))
-vi.mock("@agenta/chat/model", () => ({
+vi.mock("@agenta/chat/model", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
+    deriveRemoteTurnPresentation: () => ({showActivity: false}),
     getInteractionAvailability: () => ({approvals: true, parkedDocks: false}),
     getLivePendingApprovals: () => [{approvalId: "gate-1", toolName: "send_email"}],
     isSessionTurnStopping: () => false,
 }))
 vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
-vi.mock("@agenta/chat/assets", () => ({
+vi.mock("@agenta/chat/assets", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     latestTurnId: () => null,
     // Never settles: the stop under test is the call that starts it.
     resolveStopExecution: () => new Promise(() => undefined),
     shouldShowStopControl: () => true,
-    restoreRefusedSend: vi.fn(),
 }))
-vi.mock("@agenta/chat/state", () => ({getSessionTurnId: () => undefined}))
-vi.mock("@agenta/entities/session", async () => {
+vi.mock("@agenta/chat/state", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    getSessionTurnId: () => undefined,
+}))
+vi.mock("@agenta/entities/session", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         cancelSessionExecution: vi.fn(),
         dropUnacceptedLocalSessionAtom: atom(null, () => undefined),
         markLocalSessionAcceptedAtom: atom(null, () => undefined),
@@ -109,12 +129,13 @@ vi.mock("@agenta/entities/session", async () => {
         isSessionFresh: () => false,
     }
 })
-vi.mock("@agenta/entities/workflow", async () => {
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const {atom} = await import("jotai")
     const ready = atom(true)
     const notPending = atom(false)
     const name = atom("Support triage")
     return {
+        ...(await importOriginal<object>()),
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
@@ -123,15 +144,25 @@ vi.mock("@agenta/entities/workflow", async () => {
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/needs-setup", () => ({modelSetupPlaceholder: () => ""}))
-vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
-vi.mock("@agenta/ui/app-message", () => ({message: {warning: vi.fn()}, modal: {}}))
-vi.mock("@agenta/ui/components/presentational", () => ({
-    ChatBubble: () => null,
-    ChatJumpToLatest: () => null,
+vi.mock("@agenta/shared/utils", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    isOnScreen: () => true,
+    isOverlayOpen: () => false,
+}))
+vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    message: {warning: vi.fn()},
+    modal: {},
 }))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
-vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
-vi.mock("@tanstack/react-query", () => ({useQueryClient: () => ({invalidateQueries: vi.fn()})}))
+vi.mock("@agenta/ui/ui", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Button: () => null,
+}))
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useQueryClient: () => ({invalidateQueries: vi.fn()}),
+}))
 vi.mock("@/components/ContentRail", async () => {
     const {forwardRef} = await import("react")
     return {
@@ -157,9 +188,10 @@ vi.mock("@/components/ScreenScaffold", () => ({
     ),
 }))
 vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
-vi.mock("@/features/home/pendingTask", async () => {
+vi.mock("@/features/home/pendingTask", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         pendingTasksAtom: atom({}),
         sendPendingTaskAtom: atom(null, () => undefined),
         failPendingTaskAtom: atom(null, () => undefined),
@@ -177,25 +209,35 @@ vi.mock("@/features/wallet/useWalletSummary", () => ({
     useWalletSummary: () => ({data: undefined, isLoading: false}),
     walletSummaryKey: (projectId: string) => ["wallet", "summary", projectId],
 }))
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/buildKitWait", () => ({waitForBuildKit: async () => true}))
 vi.mock("@/features/chat/hasUnsavedConfigEdits", () => ({hasUnsavedConfigEdits: () => false}))
-vi.mock("@/features/chat/turnStatus", () => ({
-    deriveMobileRemoteTurnPresentation: () => ({showActivity: false}),
-    showTrailingWorkingPulse: () => false,
-}))
-vi.mock("@/features/chat/turnRowClass", () => ({mobileTurnRowClass: ""}))
 vi.mock("@/features/chat/states/ChatStates", () => ({ChatLoading: () => null}))
-vi.mock("@/features/chat/states/PendingTaskError", () => ({PendingTaskError: () => null}))
 vi.mock("@/features/chat/ConnectModelStrip", () => ({ConnectModelStrip: () => null}))
 vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => null}))
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
-// A stand-in composer with a real field, so the focus can sit in a conversation.
-vi.mock("@/features/chat/Composer", () => ({
-    Composer: ({sessionId}: {sessionId: string}) => (
-        <textarea data-testid={`composer-${sessionId}`} />
-    ),
-}))
-vi.mock("@/features/chat/TranscriptTurns", () => ({TranscriptTurns: () => null}))
+// A stand-in composer with a real field, so the focus can sit in a conversation. Escape is the
+// real composer's: the same hook, with the stop and the owner rule the real composer passes.
+vi.mock("@/features/chat/Composer", async () => {
+    const {useRef} = await import("react")
+    // The hook's own file: the hooks entry is replaced below.
+    const {useStopShortcut} =
+        await import("../../../packages/agenta-chat/src/hooks/useStopShortcut")
+    const {ownsShortcutAt} = await import("@/features/chat/conversationFocus")
+    return {
+        Composer: ({sessionId, onStop}: {sessionId: string; onStop?: () => void}) => {
+            const rootRef = useRef<HTMLDivElement>(null)
+            useStopShortcut({rootRef, streaming: true, onStop, owns: ownsShortcutAt})
+            return (
+                <div ref={rootRef}>
+                    <textarea data-testid={`composer-${sessionId}`} />
+                </div>
+            )
+        },
+    }
+})
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: vi.fn()}),
 }))
@@ -209,9 +251,6 @@ vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
 // The scroll memory has its own test; here the scroller only has to be a node that stays.
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}, onScroll: vi.fn(), edgeMask: ""}),
-}))
 
 import {type ConversationRole, ConversationRoleContext} from "@/features/chat/conversationRole"
 import {LiveConversation} from "@/features/chat/LiveConversation"

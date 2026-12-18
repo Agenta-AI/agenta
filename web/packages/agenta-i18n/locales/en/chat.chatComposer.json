@@ -20,7 +20,6 @@
     "modelButton": "Model: {{model}}. Change the model",
     "models": "Models",
     "noModel": "No model matches “{{query}}”",
-    "notSent": "Not sent. {{reason}}",
     "placeholderAgent": "Message {{agent}}",
     "placeholderDefault": "Ask the agent…",
     "placeholderQuoted": "What should change about the quoted part?",

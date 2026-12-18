@@ -74,8 +74,8 @@ export function useDriveTreeViewport({
 
     // Initial focus: a <div>'s onKeyDown only fires when something inside is focused, so arrow keys
     // do nothing until a row is clicked. Once the listing is ready, focus the selected (else first)
-    // row so keyboard nav works immediately on open. Runs once; won't steal focus from a field the
-    // user is typing in (e.g. search) or if focus is already in the tree.
+    // row so keyboard nav works immediately on open. Runs once, and takes the focus only from what
+    // holds the tree (its panel or dialog): a file opened from the chat leaves the reader there.
     const didInitialFocus = useRef(false)
     useEffect(() => {
         if (didInitialFocus.current || rootLoading || !flatRows.length) return
@@ -83,8 +83,9 @@ export function useDriveTreeViewport({
         const active = document.activeElement as HTMLElement | null
         if (
             active &&
+            container &&
             (/^(input|textarea|select)$/i.test(active.tagName) ||
-                Boolean(container?.contains(active)))
+                !(active.closest("[role=dialog]") ?? active).contains(container))
         ) {
             didInitialFocus.current = true
             return

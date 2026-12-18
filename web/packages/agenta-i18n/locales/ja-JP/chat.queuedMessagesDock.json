@@ -7,7 +7,7 @@
     "childUpdateCompleted": "完了",
     "childUpdateFailed": "失敗",
     "childUpdateFrom": "別のセッションからの更新",
-    "childUpdateLost": "消失",
+    "childUpdateLost": "応答が止まりました",
     "childUpdatePaused": "一時停止中",
     "childUpdateRunning": "実行中",
     "edit": "編集",

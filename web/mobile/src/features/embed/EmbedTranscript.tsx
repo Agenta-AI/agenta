@@ -1,23 +1,32 @@
-import {useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {useMemo, useState, type ReactNode} from "react"
 
-import {WorkingDots} from "@agenta/chat/components"
 import {
     buildTurnViewModels,
     createExecutedToolIdentityCache,
     createTurnViewModelCache,
+    IDLE_RUN,
+    isRunOpen,
+    mergeAssistantRuns,
+    type ConversationRun,
 } from "@agenta/chat/model"
+import {
+    FloatingRunBar,
+    Transcript,
+    TranscriptFeaturesProvider,
+    useTranscriptAutoScroll,
+    type TranscriptHost,
+} from "@agenta/chat/transcript"
 import type {UIMessage} from "ai"
 
-import {mergeAssistantRuns} from "../chat/turnRuns"
+import {FileBlobContext} from "./EmbedFileList"
+import {EMBED_FEATURES, EMBED_PARTS} from "./embedTranscriptParts"
+import {visitorTurn} from "./visitorTurn"
 
-import {EmbedTurn} from "./EmbedTurn"
-
-/** The open conversation's turns, the greeting while it is empty, and a working line. */
+/** The open conversation's turns, and the greeting while it is empty. */
 export const EmbedTranscript = ({
     messages,
     sessionId,
     running,
-    waitingForReply,
     waitingOnUser,
     resuming,
     fileBlob,
@@ -25,8 +34,8 @@ export const EmbedTranscript = ({
 }: {
     messages: UIMessage[]
     sessionId: string
+    /** A run works on the visitor's message, or is about to. */
     running: boolean
-    waitingForReply: boolean
     waitingOnUser: boolean
     /** An answered approval whose run has not started again yet. */
     resuming: boolean
@@ -39,31 +48,61 @@ export const EmbedTranscript = ({
     const turns = useMemo(
         () =>
             mergeAssistantRuns(
-                buildTurnViewModels(messages, {busy: running, executedFor, cache: turnCache}),
-            ),
+                buildTurnViewModels(messages, {
+                    busy: running,
+                    executedFor,
+                    cache: turnCache,
+                }).filter((turn) => !turn.hidden),
+            ).map(visitorTurn),
         [messages, running, executedFor, turnCache],
     )
-    const end = useRef<HTMLDivElement>(null)
-    useEffect(() => {
-        end.current?.scrollIntoView({block: "end"})
-    }, [messages, waitingForReply])
+    const run = useMemo<ConversationRun>(
+        () =>
+            waitingOnUser && !resuming
+                ? {kind: "waiting"}
+                : running || resuming
+                  ? {kind: "running", elsewhere: false}
+                  : IDLE_RUN,
+        [running, waitingOnUser, resuming],
+    )
+    const host = useMemo<TranscriptHost>(
+        () => ({sessionId, readsTurns: false, parts: EMBED_PARTS}),
+        [sessionId],
+    )
+    const autoScroll = useTranscriptAutoScroll({
+        content: turns,
+        sessionId,
+        live: isRunOpen(run),
+    })
 
     return (
-        <div className="flex grow flex-col gap-3 p-3">
-            {greeting}
-            {turns.map((turn) => (
-                <EmbedTurn
-                    key={turn.message.id}
-                    turn={turn}
-                    sessionId={sessionId}
-                    live={!turn.isUser && turn.isLast && running}
-                    waitingOnUser={waitingOnUser}
-                    resuming={resuming}
-                    fileBlob={fileBlob}
-                />
-            ))}
-            {waitingForReply ? <WorkingDots /> : null}
-            <div ref={end} />
-        </div>
+        <TranscriptFeaturesProvider features={EMBED_FEATURES}>
+            <FileBlobContext.Provider value={fileBlob}>
+                <div
+                    ref={autoScroll.ref}
+                    onScroll={autoScroll.onScroll}
+                    className="flex min-h-0 grow flex-col overflow-y-auto"
+                >
+                    <div className="flex grow flex-col p-3">
+                        {greeting}
+                        <Transcript
+                            turns={turns}
+                            run={run}
+                            host={host}
+                            scrollerRef={autoScroll.ref}
+                        />
+                    </div>
+                </div>
+                <div className="relative shrink-0">
+                    <FloatingRunBar
+                        turns={turns}
+                        run={run}
+                        host={host}
+                        show={autoScroll.showJump}
+                        onJump={autoScroll.jumpToLatest}
+                    />
+                </div>
+            </FileBlobContext.Provider>
+        </TranscriptFeaturesProvider>
     )
 }

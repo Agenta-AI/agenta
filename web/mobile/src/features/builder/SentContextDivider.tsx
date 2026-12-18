@@ -1,17 +1,16 @@
-import {useContext, type ReactNode} from "react"
+import {createElement, type ReactNode} from "react"
 
 import {getMessageChildUpdate} from "@agenta/chat/assets"
+import {AgentMark} from "@agenta/chat/dock"
 import {parseTraceTime} from "@agenta/chat/model"
 import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
 import {workflowMolecule} from "@agenta/entities/workflow"
-import {useT} from "@agenta/i18n"
+import {richText, useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
+import {IconTile} from "@agenta/ui/composed"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
 
-import {UserMessageStartedAtContext} from "../chat/userMessageAccessory"
-
-import {BuilderChatNameContext} from "./builderChatName"
 import {useContextText} from "./chipText"
 import {ContextDivider} from "./ContextDivider"
 import {
@@ -59,42 +58,65 @@ const groupKey = (context: SentContext | null) => {
  * When the person sent the message: the stored time, else the start of the turn it opened, else
  * when this browser first saw it (a message just sent). The last alone moves on each reload.
  */
-const useSentAt = (message: UIMessage): number | undefined => {
+const useSentAt = (message: UIMessage, startedAt: string | null): number | undefined => {
     const seen = useAtomValue(messageCreatedAtAtomFamily(message.id))
-    const turnStart = parseTraceTime(useContext(UserMessageStartedAtContext))
+    const turnStart = parseTraceTime(startedAt)
     const stored = (message.metadata as {createdAt?: unknown} | undefined)?.createdAt
     return typeof stored === "number" ? stored : (turnStart ?? seen)
 }
 
 /**
- * The divider text: an agent by its name alone, any other subject as the chip showed it; with no
- * subject, the builder chat's own name. Then, after a dot, when the group started.
+ * The divider over a group: the mark, "About" and the name (an agent by its name alone, any other
+ * subject as the chip showed it), then when the group started. A group sent with no subject is
+ * "No agent", with no mark.
  */
 export const SentContextDivider = ({
     context,
     message,
+    startedAt,
 }: {
     context: SentContext | null
     message: UIMessage
+    /** When the turn the message opened started (a span time). */
+    startedAt: string | null
 }) => {
     const text = useContextText()
     const t = useT(builderContextCatalog)
-    const chatName = useContext(BuilderChatNameContext)
-    const sentAt = useSentAt(message)
+    const sentAt = useSentAt(message, startedAt)
     const agentId = context?.subject.kind === "agent" ? context.subject.id : ""
     // A message sent before the agent had a name: its workflow names it now.
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
     const agentSlug = useAtomValue(workflowMolecule.selectors.artifactSlug(agentId))
-    const name = !context
-        ? chatName || t("builder.context.noAgent")
-        : context.subject.kind === "agent"
-          ? context.subject.name || agentName || agentSlug || ""
-          : text(context.subject, context.page)
-    const label = sentAt ? `${name} · ${sentAtLabel(sentAt)}` : name
+    const at = sentAt ? sentAtLabel(sentAt) : undefined
+    if (!context) {
+        const none = t("builder.context.noAgent")
+        return <ContextDivider label={none} at={at} fullLabel={at ? `${none} · ${at}` : none} />
+    }
+    const name =
+        context.subject.kind === "agent"
+            ? context.subject.name || agentName || agentSlug || ""
+            : text(context.subject, context.page)
     // The mark of the picked item when there is one, else of the subject.
-    const kind =
-        context?.page?.kind === "pick" ? context.page.item.kind : (context?.subject.kind ?? "agent")
-    return <ContextDivider text={label} icon={subjectIcon(kind)} empty={!context} />
+    const kind = context.page?.kind === "pick" ? context.page.item.kind : context.subject.kind
+    const mark =
+        kind === "agent" ? (
+            <AgentMark workflowId={agentId} size={16} />
+        ) : (
+            <IconTile size={16} aria-hidden>
+                {createElement(subjectIcon(kind))}
+            </IconTile>
+        )
+    const about = t("builder.context.about", {name})
+    return (
+        <ContextDivider
+            mark={mark}
+            label={richText(about, {
+                name: (words) => <b className="font-medium text-foreground">{words}</b>,
+            })}
+            at={at}
+            fullLabel={`${t("builder.context.title")}: ${name}${at ? ` · ${at}` : ""}`}
+        />
+    )
 }
 
 /**
@@ -104,12 +126,19 @@ export const SentContextDivider = ({
  * has a subject. `earlier` is the whole history, so a group that starts above the rendered
  * turns draws no second divider.
  */
-export const sentContextDivider = (message: UIMessage, earlier: UIMessage[]): ReactNode => {
+export const sentContextDivider = (
+    message: UIMessage,
+    earlier: UIMessage[],
+    startedAt: string | null,
+): ReactNode => {
     if (!isSent(message)) return null
     const context = sentContextOfMessage(message)
     const before = earlier.findLast(isSent)
-    if (!before) return context ? <SentContextDivider context={context} message={message} /> : null
+    if (!before)
+        return context ? (
+            <SentContextDivider context={context} message={message} startedAt={startedAt} />
+        ) : null
     return groupKey(sentContextOfMessage(before)) === groupKey(context) ? null : (
-        <SentContextDivider context={context} message={message} />
+        <SentContextDivider context={context} message={message} startedAt={startedAt} />
     )
 }

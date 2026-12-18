@@ -5,6 +5,7 @@
  */
 export * from "./BlockedChatLink"
 export * from "./ChatInlineImage"
+export {isInlineImage} from "./chatFileLookup"
 export * from "./ContextRail"
 export * from "./DriveBreadcrumb"
 export * from "./DriveExplorer"
@@ -12,7 +13,7 @@ export * from "./DriveExplorerSkeleton"
 export * from "./DriveExplorerStates"
 export * from "./DriveFileCard"
 export * from "./DriveFileContentViewer"
-export {DriveFileGlyph} from "./DriveFileTile"
+export * from "./chatFileCards"
 export * from "./DriveFilePreview"
 export * from "./DriveFileRow"
 export * from "./DriveFormDialog"
@@ -67,3 +68,4 @@ export {
     sessionFilesPaneOpenAtomFamily,
     useSessionFilesPane,
 } from "./SessionFilesPane"
+export * from "./WebImage"

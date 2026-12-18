@@ -7,7 +7,7 @@
     "childUpdateCompleted": "Completed",
     "childUpdateFailed": "Failed",
     "childUpdateFrom": "Update from another session",
-    "childUpdateLost": "Lost",
+    "childUpdateLost": "Stopped responding",
     "childUpdatePaused": "Paused",
     "childUpdateRunning": "Still running",
     "edit": "Edit",

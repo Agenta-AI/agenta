@@ -32,10 +32,12 @@ const isVisible = (element: Element): boolean => {
  * There is no global open-layer state to ask, so the DOM is the only witness. Server-side there is
  * no document, so this returns false. Callers are keydown handlers today, but this is the obvious
  * helper to reach for during render, and there it must not throw.
+ * A layer that holds `within` does not count: what sits inside it keeps its own keys.
  */
-export const isOverlayOpen = (): boolean => {
+export const isOverlayOpen = (within?: Element | null): boolean => {
     if (typeof document === "undefined") return false
     for (const element of document.querySelectorAll(LAYER_SELECTOR)) {
+        if (within && element.contains(within)) continue
         if (isVisible(element)) return true
     }
     return false
