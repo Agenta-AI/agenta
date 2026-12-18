@@ -106,6 +106,7 @@ import {
     type TurnDeliverySource,
 } from "../state/sessionEphemera"
 import {
+    cachedSessionMessagesAtom,
     persistSessionMessagesAtom,
     sessionMessagesAtom,
     sessionRecordCountsReadAtom,
@@ -329,7 +330,9 @@ export const useAgentConversation = ({
 
     // Seed once from the persisted store (read imperatively so our own writes don't feed back).
     const [initialMessages] = useState(() =>
-        withoutSharedSenderAcceptanceMessages(store.get(sessionMessagesAtom)[sessionId] ?? []),
+        withoutSharedSenderAcceptanceMessages(
+            store.get(cachedSessionMessagesAtom)[sessionId] ?? [],
+        ),
     )
     // Only the last assistant turn can carry the current stopped state.
     const [userStoppedState, dispatchStopped] = useReducer(
@@ -352,8 +355,11 @@ export const useAgentConversation = ({
     // count-only guard rejects the finished server copy forever. Seeded from the watermark the
     // cached transcript was persisted with; cleared when a live turn supersedes it (we can't know
     // what the server logged for that one), so the next open re-syncs from the log.
+    // A watermark only certifies a cached transcript; one left without it must not veto the re-sync.
     const recordWatermarkRef = useRef<number | undefined>(
-        store.get(sessionRecordCountsReadAtom)[sessionId],
+        store.get(sessionMessagesAtom)[sessionId]?.length
+            ? store.get(sessionRecordCountsReadAtom)[sessionId]
+            : undefined,
     )
     // Durable sequence coverage is connection-local and must never be stored as a row count.
     const sequenceWatermarkRef = useRef<number | undefined>(undefined)
@@ -1081,7 +1087,7 @@ export const useAgentConversation = ({
     // one. `store.get` reads without subscribing, so this adds no re-renders mid-stream.
     useEffect(() => {
         if (status === "streaming") return
-        const persisted = store.get(sessionMessagesAtom)
+        const persisted = store.get(cachedSessionMessagesAtom)
         const live = new Set<string>()
         for (const sid in persisted)
             for (const key of expandedKeysForMessages(persisted[sid])) live.add(key)

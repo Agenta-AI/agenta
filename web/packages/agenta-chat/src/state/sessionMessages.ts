@@ -45,12 +45,68 @@ const dropLegacySessionStores = () => {
 }
 dropLegacySessionStores()
 
+const MESSAGES_KEY = "agenta:agent-chat:messages:v2"
+const RECORD_COUNTS_KEY = "agenta:agent-chat:record-counts:v2"
+
+/** Max serialized size of the transcript cache; the rest of the ~5MB origin quota stays free for auth. */
+const MESSAGES_BUDGET_CHARS = 2_000_000
+
+/** Drop the oldest sessions other than `keepId` until the serialized store fits the budget. */
+const fitToBudget = (
+    store: Record<string, UIMessage[]>,
+    keepId?: string,
+): {kept: Record<string, UIMessage[]>; evicted: string[]; fits: boolean} => {
+    const sizes = Object.entries(store).map(
+        ([id, messages]) => [id, id.length + 4 + JSON.stringify(messages).length] as const,
+    )
+    let total = 2 + sizes.reduce((sum, [, size]) => sum + size, 0)
+    const evicted: string[] = []
+    for (const [id, size] of sizes) {
+        if (total <= MESSAGES_BUDGET_CHARS) break
+        if (id === keepId) continue
+        evicted.push(id)
+        total -= size
+    }
+    const fits = total <= MESSAGES_BUDGET_CHARS
+    if (evicted.length === 0) return {kept: store, evicted, fits}
+    const kept = {...store}
+    for (const id of evicted) delete kept[id]
+    return {kept, evicted, fits}
+}
+
+/** Trim a store an older build let grow past the budget, before the atoms below read it. */
+const trimStoredSessions = () => {
+    if (typeof window === "undefined") return
+    try {
+        // Watermarks are read first, so none can run ahead of the transcript read after it.
+        const rawCounts = window.localStorage.getItem(RECORD_COUNTS_KEY)
+        const raw = window.localStorage.getItem(MESSAGES_KEY)
+        if (!raw || raw.length <= MESSAGES_BUDGET_CHARS) return
+        const {kept, evicted} = fitToBudget(JSON.parse(raw))
+        // Evicted watermarks go before their transcripts; kept ones stay, so a stale snapshot cannot replace them.
+        try {
+            if (rawCounts !== null) {
+                const counts = JSON.parse(rawCounts)
+                for (const id of evicted) delete counts[id]
+                window.localStorage.setItem(RECORD_COUNTS_KEY, JSON.stringify(counts))
+            }
+        } catch {
+            // Unreadable or unwritable: removal needs no quota, and every kept transcript re-syncs once.
+            window.localStorage.removeItem(RECORD_COUNTS_KEY)
+        }
+        window.localStorage.setItem(MESSAGES_KEY, JSON.stringify(kept))
+    } catch {
+        // Unreadable or blocked storage: the guarded writes below still cope.
+    }
+}
+trimStoredSessions()
+
 /** Persisted messages per session id. Written when a conversation's stream settles. Session ids
  * are globally unique, so this store has no scope dimension.
  * v2: caches written by the pre-fix mapper hold duplicated approval parts; the key bump forces
  * one re-sync from records (the watermark otherwise keeps the stale copy authoritative). */
 export const sessionMessagesAtom = atomWithStorage<Record<string, UIMessage[]>>(
-    "agenta:agent-chat:messages:v2",
+    MESSAGES_KEY,
     {},
     tabLocalStorage(),
     STORAGE_OPTS,
@@ -65,11 +121,25 @@ export const sessionMessagesAtom = atomWithStorage<Record<string, UIMessage[]>>(
  * goes through `persistSessionMessagesAtom` and every delete through `dropSessionMessagesAtom`.
  */
 const sessionRecordCountsAtom = atomWithStorage<Record<string, number>>(
-    "agenta:agent-chat:record-counts:v2",
+    RECORD_COUNTS_KEY,
     {},
     tabLocalStorage(),
     STORAGE_OPTS,
 )
+
+/** The latest session too big for the budget, kept for this tab only so a remount can restore it. */
+const overBudgetMessagesAtom = atom<Record<string, UIMessage[]>>({})
+
+const setOverBudget = (get: Getter, set: Setter, id: string, messages: UIMessage[] | null) => {
+    if (messages) return set(overBudgetMessagesAtom, {[id]: messages})
+    if (id in get(overBudgetMessagesAtom)) set(overBudgetMessagesAtom, {})
+}
+
+/** Every cached transcript: the persisted store plus this tab's over-budget sessions. */
+export const cachedSessionMessagesAtom = atom((get) => ({
+    ...get(sessionMessagesAtom),
+    ...get(overBudgetMessagesAtom),
+}))
 
 /** Read-only view of the watermarks; the guards read one non-reactively via `store.get`. */
 export const sessionRecordCountsReadAtom = atom((get) => get(sessionRecordCountsAtom))
@@ -94,12 +164,21 @@ const writeMessagesWithQuotaGuard = (
     next: Record<string, UIMessage[]>,
     keepId: string,
 ): {evicted: string[]; persisted: boolean} => {
-    let candidate = next
-    const evicted: string[] = []
+    let fitted = fitToBudget(next, keepId)
+    // The active session alone is over the budget: keep it in memory only, and fit the rest.
+    const skipActive = !fitted.fits
+    if (skipActive) {
+        console.warn("[agent-chat] session over the storage budget; skipping persistence")
+        const rest = {...next}
+        delete rest[keepId]
+        fitted = fitToBudget(rest)
+    }
+    let candidate = fitted.kept
+    const evicted = fitted.evicted
     for (;;) {
         try {
             set(sessionMessagesAtom, candidate)
-            return {evicted, persisted: true}
+            return {evicted, persisted: !skipActive}
         } catch (e) {
             if (!isQuotaExceeded(e)) throw e
             // Object keys keep insertion order, so the first non-active id is the oldest.
@@ -158,7 +237,10 @@ const dropSessionMessages = (get: Getter, set: Setter, ids: string[]): void => {
     }
     if (messagesChanged) set(sessionMessagesAtom, messages)
     if (countsChanged) set(sessionRecordCountsAtom, counts)
-    for (const id of ids) setHeldStatus(get, set, id, null)
+    for (const id of ids) {
+        setHeldStatus(get, set, id, null)
+        setOverBudget(get, set, id, null)
+    }
 }
 
 /** Forget the given sessions' cached transcripts and watermarks together. */
@@ -194,7 +276,15 @@ export const persistSessionMessagesAtom = atom(
         else counts[id] = recordCount
         // A quota eviction dropped those transcripts, so their watermarks go too.
         for (const evictedId of evicted) delete counts[evictedId]
-        set(sessionRecordCountsAtom, counts)
+        // Memory first: a failed watermark write must not lose the in-memory copy.
+        setOverBudget(get, set, id, persisted ? null : messages)
+        try {
+            set(sessionRecordCountsAtom, counts)
+        } catch (e) {
+            if (!isQuotaExceeded(e)) throw e
+            // Removal needs no quota; every cached transcript then re-syncs once, as after the load trim.
+            window.localStorage.removeItem(RECORD_COUNTS_KEY)
+        }
     },
 )
 

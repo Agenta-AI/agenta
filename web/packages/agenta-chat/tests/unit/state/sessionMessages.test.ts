@@ -4,6 +4,7 @@ import {createStore} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
+    cachedSessionMessagesAtom,
     dropSessionMessagesAtom,
     isSessionStreamingAtomFamily,
     persistSessionMessagesAtom,
@@ -166,6 +167,153 @@ describe("sessionMessages state", () => {
         })
         expect(store.get(sessionRecordCountsReadAtom)["s1"]).toBeUndefined()
         expect(warn).toHaveBeenCalled()
+    })
+
+    // A full origin quota broke sign-in: the auth refresh lock could not write its own key.
+    it("keeps the store under its size budget by shedding the oldest sessions", () => {
+        const store = createStore()
+        const big = "x".repeat(900_000)
+        store.set(persistSessionMessagesAtom, {id: "a", messages: [msg("m1", big)], recordCount: 1})
+        store.set(persistSessionMessagesAtom, {id: "b", messages: [msg("m2", big)], recordCount: 1})
+        store.set(persistSessionMessagesAtom, {id: "c", messages: [msg("m3", big)], recordCount: 1})
+        const saved = Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY) ?? "{}"))
+        expect(saved).toEqual(["b", "c"])
+        expect(store.get(sessionRecordCountsReadAtom)["a"]).toBeUndefined()
+        expect(localStorage.getItem(MESSAGES_KEY)!.length).toBeLessThanOrEqual(2_000_000)
+    })
+
+    it("keeps an active session over the budget in memory only, with no stale copy or watermark", () => {
+        const store = createStore()
+        store.set(persistSessionMessagesAtom, {
+            id: "old",
+            messages: [msg("m0", "a")],
+            recordCount: 1,
+        })
+        store.set(persistSessionMessagesAtom, {
+            id: "big",
+            messages: [msg("m1", "b")],
+            recordCount: 2,
+        })
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+        store.set(persistSessionMessagesAtom, {
+            id: "big",
+            messages: [msg("m2", "x".repeat(2_100_000))],
+            recordCount: 3,
+        })
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["old"])
+        expect(store.get(sessionRecordCountsReadAtom)).toEqual({old: 1})
+        // A remount in this tab still restores it from memory.
+        expect(store.get(cachedSessionMessagesAtom)["big"]?.[0]?.id).toBe("m2")
+        store.set(dropSessionMessagesAtom, ["big"])
+        expect(store.get(cachedSessionMessagesAtom)["big"]).toBeUndefined()
+        expect(warn).toHaveBeenCalled()
+    })
+
+    it("keeps only the latest over-budget session in memory", () => {
+        const store = createStore()
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        const huge = "x".repeat(2_100_000)
+        store.set(persistSessionMessagesAtom, {id: "one", messages: [msg("m1", huge)]})
+        store.set(persistSessionMessagesAtom, {id: "two", messages: [msg("m2", huge)]})
+        const cached = store.get(cachedSessionMessagesAtom)
+        expect(cached["one"]).toBeUndefined()
+        expect(cached["two"]?.[0]?.id).toBe("m2")
+    })
+
+    it("settles without throwing when the watermark write fails, and drops the stored watermarks", () => {
+        const store = createStore()
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({old: 1}))
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === COUNTS_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        expect(() =>
+            store.set(persistSessionMessagesAtom, {
+                id: "big",
+                messages: [msg("m1", "x".repeat(2_100_000))],
+            }),
+        ).not.toThrow()
+        expect(store.get(cachedSessionMessagesAtom)["big"]?.[0]?.id).toBe("m1")
+        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
+    })
+
+    it("drops the evicted watermarks first when trimming on load, so a failed write leaves none", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === MESSAGES_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
+    })
+
+    it("removes the watermark store when trimming it fails, and still trims the transcripts", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        const real = Storage.prototype.setItem
+        vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+            this: Storage,
+            key: string,
+            value: string,
+        ) {
+            if (key === COUNTS_KEY) throw quotaError()
+            real.call(this, key, value)
+        })
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
+        expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+    })
+
+    it("trims on load even when the watermark store is missing or unreadable", async () => {
+        const big = "x".repeat(900_000)
+        for (const counts of [null, "{not json"]) {
+            localStorage.clear()
+            localStorage.setItem(
+                MESSAGES_KEY,
+                JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+            )
+            if (counts !== null) localStorage.setItem(COUNTS_KEY, counts)
+            vi.resetModules()
+            await import("../../../src/state/sessionMessages")
+            expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+            expect(localStorage.getItem(COUNTS_KEY)).toBeNull()
+        }
+    })
+
+    // Kept transcripts keep their watermarks, so an older server snapshot cannot replace them.
+    it("trims an over-budget store written by an older build when the module loads", async () => {
+        const big = "x".repeat(900_000)
+        localStorage.setItem(
+            MESSAGES_KEY,
+            JSON.stringify({a: [msg("m1", big)], b: [msg("m2", big)], c: [msg("m3", big)]}),
+        )
+        localStorage.setItem(COUNTS_KEY, JSON.stringify({a: 1, b: 2, c: 3}))
+        vi.resetModules()
+        await import("../../../src/state/sessionMessages")
+        expect(Object.keys(JSON.parse(localStorage.getItem(MESSAGES_KEY)!))).toEqual(["b", "c"])
+        expect(JSON.parse(localStorage.getItem(COUNTS_KEY)!)).toEqual({b: 2, c: 3})
     })
 
     it("run status defaults to idle, stores non-idle, and clears on idle", () => {
