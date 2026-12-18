@@ -22,6 +22,7 @@ class DecisionReason(str, Enum):
     ORGANIZATION_OWNER = "organization_owner"
     NOT_MEMBER = "not_member"
     MISSING_CAPABILITY = "missing_capability"
+    PARENT_RUN_EXPIRED = "parent_run_expired"
     PRINCIPAL_INACTIVE = "principal_inactive"
     RESTRICTED_BY_AUTHORITY = "restricted_by_authority"
     # The allow reason of `check_eligibility`, which checks no capability.
@@ -124,6 +125,10 @@ class RunContext(BaseModel):
 
     run_id: Optional[str] = None  # runner turn id; None for web, direct-API, batch runs
     parent_run_id: Optional[str] = None
+    # Keep the calling run's deadline through queued session input delivery.
+    parent_run_deadline_at: Optional[int] = Field(
+        default=None, strict=True, gt=0, exclude_if=lambda value: value is None
+    )
     origin: RunOrigin
     # api: key id; installation: binding id; schedule/subscription: trigger id;
     # evaluation: evaluation run id; calling_session: the calling session id;

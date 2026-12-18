@@ -270,6 +270,10 @@ ACCESS_DENIED_NEXT_STEP = "Ask a project admin for access."
 # Message and next step per denial reason, so a paused trigger or a refused run says
 # what is wrong. Unknown reasons fall back to the general sentence.
 _DENIAL_TEXT = {
+    "parent_run_expired": (
+        "The calling run's credential expired before the child turn started.",
+        "Send the message from a new run.",
+    ),
     "principal_inactive": (
         "Access denied: the API key, user or installation this runs as no longer "
         "exists or is inactive.",
