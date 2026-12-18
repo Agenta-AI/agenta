@@ -18,7 +18,7 @@
     "keyLocked": "Seuls les éditeurs du projet peuvent ajouter une clé API pour {{name}}.",
     "keyWaiting": "Terminez l’ajout de la clé dans le panneau",
     "locked": "Seuls les éditeurs du projet peuvent connecter {{name}}.",
-    "lostLine": "{{name}} a été connecté dans un autre onglet ou dans les paramètres. Fermeture.",
+    "lostLine": "{{name}} a été connecté dans un autre onglet ou dans les paramètres.",
     "lostTag": "Connecté ailleurs",
     "mcpBody": "L’agent a besoin du serveur MCP <name>{{name}}</name>.",
     "mcpWaiting": "Terminez la configuration dans le panneau",

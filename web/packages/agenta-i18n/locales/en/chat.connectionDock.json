@@ -18,7 +18,7 @@
     "keyLocked": "Only project editors can add an API key for {{name}}.",
     "keyWaiting": "Finish adding the key in the panel",
     "locked": "Only project editors can connect {{name}}.",
-    "lostLine": "{{name}} was connected in another tab or in Settings. Closing.",
+    "lostLine": "{{name}} was connected in another tab or in Settings.",
     "lostTag": "Connected elsewhere",
     "mcpBody": "The agent needs the <name>{{name}}</name> MCP server.",
     "mcpWaiting": "Finish the setup in the panel",

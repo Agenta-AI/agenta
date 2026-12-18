@@ -3,7 +3,7 @@
     "answered": "已回答",
     "answeredCount": "已回答 {{count}} 个",
     "answeredElsewhere": "已在别处回答",
-    "answeredElsewhereLine": "此问题已在另一个窗口中回答。正在关闭。",
+    "answeredElsewhereLine": "此问题已在另一个窗口中回答。",
     "previousQuestion": "上一个问题",
     "declined": "已拒绝",
     "duplicate": "列表中已有 {{chip}}",

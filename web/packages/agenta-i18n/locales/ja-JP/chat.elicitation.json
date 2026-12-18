@@ -3,7 +3,7 @@
     "answered": "回答済み",
     "answeredCount": "{{count}} 件回答済み",
     "answeredElsewhere": "別の場所で回答済み",
-    "answeredElsewhereLine": "この質問には別のウィンドウで回答がありました。閉じています。",
+    "answeredElsewhereLine": "この質問には別のウィンドウで回答がありました。",
     "previousQuestion": "前の質問",
     "declined": "辞退しました",
     "duplicate": "{{chip}} はすでにリストにあります",

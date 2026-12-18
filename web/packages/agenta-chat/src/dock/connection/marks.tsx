@@ -16,13 +16,19 @@ import type {ConnectRequest} from "../../clientTools/connectInteractions"
 
 type MarkSize = 16 | 24
 
+/** Apps whose logo is a black glyph: it turns light on the dark tile, as the board draws it. */
+const INK_LOGOS = new Set(["github", "openai"])
+
 /** An app's Mark: its logo at half the tile, as the board draws it, else the connections icon. */
 export const AppMark = ({
     logo,
+    app,
     size = 24,
     pulse = false,
 }: {
     logo: string | null
+    /** The app's key (`github`), to light up a black logo in dark mode. */
+    app?: string
     size?: MarkSize
     pulse?: boolean
 }) => {
@@ -33,7 +39,11 @@ export const AppMark = ({
                 <img
                     src={logo}
                     alt=""
-                    className={cn("object-contain", size === 24 ? "size-3" : "size-2")}
+                    className={cn(
+                        "object-contain",
+                        size === 24 ? "size-3" : "size-2",
+                        app && INK_LOGOS.has(app.toLowerCase()) && "dark:invert",
+                    )}
                     onError={() => setBroken(true)}
                 />
             ) : (

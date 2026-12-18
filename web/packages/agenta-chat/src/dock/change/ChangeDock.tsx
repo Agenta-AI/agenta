@@ -223,7 +223,8 @@ export const ChangeDock = ({
             mark={header.mark}
             title={header.name}
             meta={header.meta}
-            badge={ended ? ended.tag : undefined}
+            // Answered elsewhere: the footer line says it, so no tag repeats it.
+            badge={ended && !lost ? ended.tag : undefined}
             ended={ended}
             banner={
                 empty && !slot.failure ? (

@@ -18,7 +18,7 @@
     "keyLocked": "Somente editores do projeto podem adicionar uma chave de API para {{name}}.",
     "keyWaiting": "Termine de adicionar a chave no painel",
     "locked": "Somente editores do projeto podem conectar {{name}}.",
-    "lostLine": "{{name}} foi conectado em outra aba ou nas Configurações. Fechando.",
+    "lostLine": "{{name}} foi conectado em outra aba ou nas Configurações.",
     "lostTag": "Conectado em outro lugar",
     "mcpBody": "O agente precisa do servidor MCP <name>{{name}}</name>.",
     "mcpWaiting": "Termine a configuração no painel",

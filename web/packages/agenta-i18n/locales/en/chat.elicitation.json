@@ -3,7 +3,7 @@
     "answered": "Answered",
     "answeredCount": "{{count}} answered",
     "answeredElsewhere": "Answered elsewhere",
-    "answeredElsewhereLine": "This question was answered in another window. Closing.",
+    "answeredElsewhereLine": "This question was answered in another window.",
     "previousQuestion": "Previous question",
     "declined": "Declined",
     "duplicate": "{{chip}} is already in the list",

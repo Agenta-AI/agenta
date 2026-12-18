@@ -18,7 +18,7 @@
     "keyLocked": "Nur Projekt-Editoren können einen API-Schlüssel für {{name}} hinzufügen.",
     "keyWaiting": "Schließen Sie das Hinzufügen des Schlüssels im Bereich ab",
     "locked": "Nur Projekt-Editoren können {{name}} verbinden.",
-    "lostLine": "{{name}} wurde in einem anderen Tab oder in den Einstellungen verbunden. Wird geschlossen.",
+    "lostLine": "{{name}} wurde in einem anderen Tab oder in den Einstellungen verbunden.",
     "lostTag": "Anderswo verbunden",
     "mcpBody": "Der Agent benötigt den MCP-Server <name>{{name}}</name>.",
     "mcpWaiting": "Schließen Sie die Einrichtung im Bereich ab",

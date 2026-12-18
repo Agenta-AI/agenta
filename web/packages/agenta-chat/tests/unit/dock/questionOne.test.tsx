@@ -381,8 +381,10 @@ describe("when it cannot be answered", () => {
     it("says it was answered elsewhere and offers no buttons", () => {
         renderQuestion(ENV, {meta: {settled: true}})
 
-        expect(screen.getByText(/answered in another window\. Closing\./)).toBeTruthy()
+        expect(screen.getByText("This question was answered in another window.")).toBeTruthy()
         expect(screen.queryByRole("button", {name: "Skip this question"})).toBeNull()
+        // The footer line already says it: no tag repeats it in the header.
+        expect(document.querySelector('[data-slot="badge"]')).toBeNull()
     })
 
     it("shows the lock line and takes no keys when read-only", () => {

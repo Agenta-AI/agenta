@@ -260,7 +260,7 @@ const ChangeRow = ({block, defaultOpen}: {block: ChangeBlock; defaultOpen: boole
                     <div className="flex flex-col items-start gap-1 px-2 pb-1 pt-0.5">
                         <DiffBox
                             lines={lines.short.slice(0, INLINE_LINES)}
-                            className="bg-background"
+                            className="bg-transparent py-0"
                         />
                         {longer
                             ? fullChange(

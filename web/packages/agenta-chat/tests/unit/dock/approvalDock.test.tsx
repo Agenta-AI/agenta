@@ -193,12 +193,14 @@ describe("several steps", () => {
         expect(respondAll).toHaveBeenCalledWith(["a2", "a3"], true)
     })
 
-    it("draws each row's app Mark at mark-md in a radius-sm row", () => {
+    it("draws each row's app Mark at mark-md in a radius-sm row, with no app name", () => {
         setup({approvals: [step("a1"), step("a2")]})
         const rows = screen.getByTestId("approval-steps").children
         for (const row of Array.from(rows)) {
             expect(row.className).toContain("rounded-sm")
             expect(row.querySelector("[data-slot=icon-tile]")?.getAttribute("data-size")).toBe("24")
+            // The tile already names the app, so the row shows only the step.
+            expect(row.textContent).toBe("Running a command")
         }
     })
 
@@ -302,6 +304,7 @@ describe("docks that close on their own", () => {
         )
         expect(button("Approve")).toBeNull()
         expect(screen.queryByRole("alert")).toBeNull()
+        expect(document.querySelector('[data-slot="badge"]')).toBeNull()
         await waitFor(() => expect(slot().hasAttribute("inert")).toBe(true), {timeout: 3000})
         expect(respond).toHaveBeenCalledOnce()
     })

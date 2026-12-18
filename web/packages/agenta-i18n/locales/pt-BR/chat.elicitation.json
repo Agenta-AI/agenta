@@ -3,7 +3,7 @@
     "answered": "Respondida",
     "answeredCount": "{{count}} respondidas",
     "answeredElsewhere": "Respondida em outro lugar",
-    "answeredElsewhereLine": "Esta pergunta foi respondida em outra janela. Fechando.",
+    "answeredElsewhereLine": "Esta pergunta foi respondida em outra janela.",
     "previousQuestion": "Pergunta anterior",
     "declined": "Recusada",
     "duplicate": "{{chip}} já está na lista",
