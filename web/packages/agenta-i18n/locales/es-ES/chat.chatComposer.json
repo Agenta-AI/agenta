@@ -9,7 +9,7 @@
     "changeAgent": "Agente: {{name}}. Cambiar el agente",
     "clearFilter": "borrar",
     "commandsSkills": "Comandos y habilidades",
-    "commandsSkillsHint": "Modelo, permisos, habilidades",
+    "commandsSkillsHint": "Cambia el modelo, define permisos",
     "dictate": "Dictar",
     "dismiss": "Descartar",
     "done": "Listo",

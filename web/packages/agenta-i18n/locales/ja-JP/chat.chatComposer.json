@@ -9,7 +9,7 @@
     "changeAgent": "エージェント: {{name}}。エージェントを変更",
     "clearFilter": "クリア",
     "commandsSkills": "コマンドとスキル",
-    "commandsSkillsHint": "モデル、権限、スキル",
+    "commandsSkillsHint": "モデルを切り替え、権限を設定",
     "dictate": "音声入力",
     "dismiss": "閉じる",
     "done": "完了",

@@ -9,7 +9,7 @@
     "changeAgent": "Agent: {{name}}. Change the agent",
     "clearFilter": "clear",
     "commandsSkills": "Commands and skills",
-    "commandsSkillsHint": "Model, permissions, skills",
+    "commandsSkillsHint": "Switch the model, set permissions",
     "dictate": "Dictate",
     "dismiss": "Dismiss",
     "done": "Done",
