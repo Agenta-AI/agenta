@@ -18,6 +18,15 @@ const calls = vi.hoisted(() => ({
     stop: vi.fn<(sessionId: string) => void>(),
 }))
 
+vi.mock("@agenta/entities/secret", async () => {
+    const {atom} = await import("jotai")
+    return {personalAccountsAccessAtom: atom("on")}
+})
+vi.mock("@agenta/entity-ui/secret", () => ({secretAttachView: {}}))
+vi.mock("@agenta/ui/view-stack", () => ({useViewOpener: () => ({open: vi.fn(), drawer: null})}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: ({sessionId}: {sessionId: string}) => ({
         messages: [],
@@ -31,14 +40,12 @@ vi.mock("@agenta/chat/hooks", () => ({
         status: "streaming",
         sendInFlight: false,
         approvals: {
-            open: true,
-            recoverable: false,
-            answered: false,
-            responding: false,
-            errorText: null,
+            approvals: [],
             settledIds: new Set(),
-            respond: () => calls.approve(sessionId),
-            approveAll: vi.fn(),
+            dismissedIds: new Set(),
+            respondOne: () => calls.approve(sessionId),
+            respondAll: vi.fn(),
+            dismiss: vi.fn(),
         },
         sendToolOutput: vi.fn(),
         removeQueued: vi.fn(),
@@ -62,19 +69,21 @@ vi.mock("@agenta/chat/hooks", () => ({
     }),
     useAgentModelKeyStatus: () => ({gateActive: false, loading: false}),
     useAgentModelSetup: () => ({blocked: false, loading: false, canFix: false}),
-    useElicitationDock: () => ({open: false, settlingIds: new Set(), dismiss: vi.fn()}),
-    useConnectionDock: () => ({open: false, settlingIds: new Set(), dismiss: vi.fn()}),
-    useSecretDock: () => ({open: false, front: null, settlingIds: new Set(), dismiss: vi.fn()}),
+    useElicitationDock: () => ({open: false, queue: [], settlingIds: new Set(), dismiss: vi.fn()}),
+    useConnectionDock: () => ({
+        open: false,
+        requests: [],
+        settlingIds: new Set(),
+        dismiss: vi.fn(),
+    }),
+    useSecretDock: () => ({open: false, requests: [], settlingIds: new Set(), dismiss: vi.fn()}),
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 vi.mock("@agenta/chat/components", () => ({
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
-    ConnectionDock: () => null,
-    ElicitationDock: () => null,
     QueuedMessagesDock: () => null,
-    ApprovalCard: () => null,
 }))
 vi.mock("@agenta/chat/model", () => ({
     getInteractionAvailability: () => ({approvals: true, parkedDocks: false}),
@@ -109,23 +118,18 @@ vi.mock("@agenta/entities/workflow", async () => {
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name}},
+        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/needs-setup", () => ({modelSetupPlaceholder: () => ""}))
-vi.mock("@agenta/entity-ui/clientTools", () => ({SecretRequestDock: () => null}))
-vi.mock("@agenta/entity-ui/onboarding", () => ({PersonalAccountsCard: () => null}))
-vi.mock("@/features/chat/usePersonalSetupStep", () => ({
-    usePersonalSetupStep: () => ({open: false, items: [], pendingKeys: new Set()}),
-}))
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
 vi.mock("@agenta/ui/app-message", () => ({message: {warning: vi.fn()}, modal: {}}))
-vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
-vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
-vi.mock("@agenta/ui/shortcuts", () => ({
-    isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
+vi.mock("@agenta/ui/components/presentational", () => ({
+    ChatBubble: () => null,
+    ChatJumpToLatest: () => null,
 }))
+vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
 vi.mock("@tanstack/react-query", () => ({useQueryClient: () => ({invalidateQueries: vi.fn()})}))
 vi.mock("@/components/ContentRail", async () => {
@@ -192,14 +196,13 @@ vi.mock("@/features/chat/Composer", () => ({
     ),
 }))
 vi.mock("@/features/chat/TranscriptTurns", () => ({TranscriptTurns: () => null}))
-vi.mock("@/features/chat/ApprovalDock", () => ({ApprovalDock: () => null}))
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: vi.fn()}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: true})}))
 // No child session waits here; the child cards have their own test.
 vi.mock("@/features/chat/useChildApprovals", () => ({useChildApprovals: () => []}))
-vi.mock("@/features/chat/ChildSessionApproval", () => ({ChildSessionApproval: () => null}))
+vi.mock("@/features/chat/ChildApprovalDock", () => ({ChildApprovalDock: () => null}))
 // The builder follow reads `@agenta/playground/state`; it has its own test.
 vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
@@ -273,9 +276,8 @@ const press = (init: KeyboardEventInit) =>
         )
     })
 const escape = () => press({key: "Escape"})
-const altG = () => press({key: "©", code: "KeyG", altKey: true})
 
-describe("run and approval shortcuts with two conversations on screen", () => {
+describe("run shortcuts with two conversations on screen", () => {
     it("Escape stops only the builder run while the focus is in the builder composer", async () => {
         await renderBoth()
         await focusIn("composer-builder-chat")
@@ -294,20 +296,7 @@ describe("run and approval shortcuts with two conversations on screen", () => {
         await renderBoth()
         await focusIn(null)
         await escape()
-        await altG()
         expect(calls.stop.mock.calls).toEqual([["page-session"]])
-        expect(calls.approve.mock.calls).toEqual([["page-session"]])
-    })
-
-    it("Alt+G approves a gate of the focused conversation only", async () => {
-        await renderBoth()
-        await focusIn("composer-page-session")
-        await altG()
-        expect(calls.approve.mock.calls).toEqual([["page-session"]])
-
-        await focusIn("composer-builder-chat")
-        await altG()
-        expect(calls.approve.mock.calls).toEqual([["page-session"], ["builder-chat"]])
     })
 })
 

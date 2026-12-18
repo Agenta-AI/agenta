@@ -1,6 +1,6 @@
 /**
- * Headless state for the secret dock: the parked `request_secret` call the card answers. The
- * sibling of `useConnectionDock` and `useElicitationDock`, so a host settles all three the same way.
+ * Headless state for the secret docks: every parked `request_secret` call. The sibling of
+ * `useConnectionDock` and `useElicitationDock`, so a host settles all three the same way.
  */
 import {useCallback, useMemo, useRef} from "react"
 
@@ -14,6 +14,9 @@ import type {ClientToolMeta} from "../skin"
 
 import {useSettlingIds} from "./useSettlingIds"
 
+/** One empty list, so a dock that is off gives the same value at each update. */
+const NONE: never[] = []
+
 const tNow = createT(chatMessagesCatalog)
 
 export interface UseSecretDockArgs {
@@ -24,16 +27,19 @@ export interface UseSecretDockArgs {
 }
 
 export interface SecretDockState {
-    /** A secret request is parked: the dock should be visible. */
+    /** A parked request still waits on the user (one not answered here). */
     open: boolean
-    /** The request the card answers; null when nothing is parked. */
-    front: ClientToolMeta | null
-    /** Settle every parked request as the card's "Not now" would. Rejects (and re-opens the dock)
+    /**
+     * Every parked request, one dock each. An answered one stays listed until its transcript row
+     * arrives; the dock stack hides it meanwhile.
+     */
+    requests: ClientToolMeta[]
+    /** Settle every parked request as the dock's Skip would. Rejects (and re-opens the dock)
      *  when a write fails. A no-op while nothing is parked. */
     dismiss: () => Promise<void>
-    /** The card's settle channel: `onOutput` wrapped to close the dock as the answer leaves. */
+    /** The docks' settle channel: `onOutput`, with the call marked settling while it is in flight. */
     settle: ClientToolOutputHandler
-    /** Calls answered here whose transcript rows have not arrived. */
+    /** Calls answered here whose transcript rows have not arrived (the host's in-flight check). */
     settlingIds: ReadonlySet<string>
 }
 
@@ -43,10 +49,19 @@ export const useSecretDock = ({
     onOutput,
 }: UseSecretDockArgs): SecretDockState => {
     const pending = useMemo(
-        () => (enabled ? getPendingSecretInteractions(messages) : []),
+        () => (enabled ? getPendingSecretInteractions(messages) : NONE),
         [messages, enabled],
     )
-    const {settlingIds, settle, dismiss: dismissAll} = useSettlingIds(pending, onOutput)
+    const {
+        settlingIds,
+        dismissedIds,
+        settle,
+        dismiss: dismissAll,
+    } = useSettlingIds(pending, onOutput)
+    const requests = useMemo(
+        () => pending.filter((meta) => !dismissedIds.has(meta.toolCallId)),
+        [pending, dismissedIds],
+    )
     // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
     const pendingRef = useRef(pending)
     pendingRef.current = pending
@@ -59,6 +74,6 @@ export const useSecretDock = ({
         )
     }, [dismissAll])
 
-    const front = pending.find((meta) => !settlingIds.has(meta.toolCallId)) ?? null
-    return {open: front !== null, front, dismiss, settle, settlingIds}
+    const open = pending.some((meta) => !settlingIds.has(meta.toolCallId))
+    return {open, requests, dismiss, settle, settlingIds}
 }

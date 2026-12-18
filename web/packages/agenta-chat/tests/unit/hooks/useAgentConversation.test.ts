@@ -408,18 +408,18 @@ describe("useAgentConversation", () => {
         await act(async () => {
             await result.current.send({text: "needs approval"})
         })
-        await waitFor(() => expect(result.current.approvals.open).toBe(true), {timeout: 5000})
+        await waitFor(() => expect(result.current.approvals.approvals).toHaveLength(1), {
+            timeout: 5000,
+        })
+        const id = result.current.approvals.approvals[0].approvalId
 
-        await act(async () => result.current.approvals.respond(true))
-
-        await waitFor(() =>
-            expect(result.current.approvals.errorText).toBe(
-                "This approval was lost. Send a new message to continue.",
-            ),
-        )
-        expect(result.current.approvals.answered).toBe(false)
-        // Re-armed: the card stays until a new message supersedes the turn.
-        expect(result.current.approvals.responding).toBe(false)
+        // The dock reads the refusal and shows the request as answered elsewhere.
+        await act(async () => {
+            await expect(
+                result.current.approvals.respondOne({id, approved: true}),
+            ).rejects.toBeInstanceOf(ApprovalNotPendingError)
+        })
+        expect(result.current.approvals.settledIds.has(id)).toBe(false)
         expect(result.current.error).toBeUndefined()
         expect(result.current.turns.at(-1)?.status.showError).not.toBe(true)
         expect(result.current.runStatus).not.toBe("error")

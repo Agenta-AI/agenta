@@ -15,7 +15,7 @@ export {
 // Platform detection (modifier-key naming)
 export {isMacPlatform, modifierKeyLabel, altKeyPrefix, pushToTalkLabel} from "./platform"
 // Overlay ownership detection
-export {isOnScreen, isOverlayOpen} from "./overlay"
+export {isField, isOnScreen, isOverlayOpen} from "./overlay"
 
 // The playground's keyboard shortcut registry
 export {
@@ -316,6 +316,7 @@ export {
     type ElicitationStep,
     type ElicitationStepKind,
     type ElicitationStepOption,
+    type ElicitationStepProblem,
 } from "./elicitationSteps"
 
 // Polling utilities

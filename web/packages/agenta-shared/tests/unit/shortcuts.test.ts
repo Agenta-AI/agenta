@@ -43,7 +43,7 @@ describe("the shortcut registry", () => {
 
 describe("printing a chord", () => {
     it("prints Apple glyphs on Apple hardware and words everywhere else", () => {
-        const approve = getShortcut("approval.approve")!
+        const approve = getShortcut("dock.primary")!
         expect(shortcutFaces(approve, true)).toEqual(["⌘", "↵"])
         expect(shortcutFaces(approve, false)).toEqual(["Ctrl", "↵"])
     })
@@ -63,13 +63,13 @@ describe("printing a chord", () => {
 describe("aria-keyshortcuts", () => {
     // The attribute wants ARIA key names, not the display glyphs the keycaps show.
     it("translates a glyph to its ARIA name", () => {
-        expect(shortcutAria("approval.deny")).toBe("Escape")
+        expect(shortcutAria("dock.dismiss")).toBe("Escape")
         expect(shortcutAria("rename.commit")).toBe("Enter")
         expect(shortcutAria("picker.move")).toBe("ArrowUp ArrowDown")
     })
 
     it("expands the platform modifier to both of its ARIA names", () => {
-        expect(shortcutAria("approval.approve")).toBe("Meta+Enter Control+Enter")
+        expect(shortcutAria("dock.primary")).toBe("Meta+Enter Control+Enter")
     })
 
     it("includes the mirror chord", () => {

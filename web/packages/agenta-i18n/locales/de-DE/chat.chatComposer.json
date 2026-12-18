@@ -31,6 +31,8 @@
     "removeFailedFile": "Entferne die Datei, die nicht gesendet werden konnte",
     "removeFile": "{{name}} entfernen",
     "retry": "Erneut versuchen",
+    "sendAndSkip_one": "Senden und 1 Anfrage in diesem Chat überspringen",
+    "sendAndSkip_other": "Senden und {{count}} Anfragen in diesem Chat überspringen",
     "tryAgain": "Erneut versuchen",
     "uploadFailed": "Hochladen fehlgeschlagen",
     "uploadFiles": "Dateien hochladen",

@@ -24,6 +24,5 @@
     "removeQueued": "Retirer le message de la file d’attente",
     "sendBlocked": "Un autre message est d’abord envoyé",
     "sendNow": "Envoyer maintenant",
-    "sending": "Envoi en cours",
-    "waitsForAnswer": " · attend votre réponse"
+    "sending": "Envoi en cours"
 }

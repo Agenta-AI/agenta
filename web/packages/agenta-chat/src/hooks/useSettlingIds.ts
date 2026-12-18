@@ -13,9 +13,12 @@ export const useSettlingIds = (pending: ClientToolMeta[], onOutput?: ClientToolO
         for (const id of ids) settlingRef.current.add(id)
         setSettlingIds(new Set(settlingRef.current))
     }, [])
+    // Declined by a sent message, not in their dock: the host takes these docks away at once.
+    const [dismissedIds, setDismissedIds] = useState<ReadonlySet<string>>(() => new Set())
     const forget = useCallback((ids: string[]) => {
         for (const id of ids) settlingRef.current.delete(id)
         setSettlingIds(new Set(settlingRef.current))
+        setDismissedIds((prev) => new Set([...prev].filter((id) => !ids.includes(id))))
     }, [])
     const isSettling = useCallback((id: string) => settlingRef.current.has(id), [])
 
@@ -60,6 +63,7 @@ export const useSettlingIds = (pending: ClientToolMeta[], onOutput?: ClientToolO
             if (targets.length === 0) return []
             const ids = targets.map((meta) => meta.toolCallId)
             mark(ids)
+            setDismissedIds((prev) => new Set([...prev, ...ids]))
             try {
                 const landed = await Promise.all(
                     targets.map((meta) =>
@@ -80,5 +84,5 @@ export const useSettlingIds = (pending: ClientToolMeta[], onOutput?: ClientToolO
         [onOutput, mark, forget, isSettling],
     )
 
-    return {settlingIds, settle, dismiss}
+    return {settlingIds, dismissedIds, settle, dismiss}
 }

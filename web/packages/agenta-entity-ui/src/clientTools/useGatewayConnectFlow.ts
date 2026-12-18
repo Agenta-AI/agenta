@@ -105,7 +105,6 @@ export const useGatewayConnectFlow = (
     settle: SettleClientTool,
 ) => {
     const [phase, setPhase] = useState<GatewayConnectPhase>("idle")
-    const [outcome, setOutcome] = useState<{connected: boolean; reason?: string} | null>(null)
     const [providerDrawerOpen, setProviderDrawerOpen] = useState(false)
     const [connectingEndpoint, setConnectingEndpoint] = useState<MCPEndpoint | null>(null)
     const [catalogOpen, setCatalogOpen] = useAtom(toolCatalogDrawerOpenAtom)
@@ -127,7 +126,6 @@ export const useGatewayConnectFlow = (
             if (settledRef.current) return
             settledRef.current = true
             setPhase("idle")
-            setOutcome({connected: output.connected === true, reason: output.reason as string})
             settle({output})
         },
         [settle],
@@ -210,7 +208,6 @@ export const useGatewayConnectFlow = (
     return {
         label,
         phase,
-        outcome,
         providerDrawerOpen,
         connectingEndpoint,
         runConnect,

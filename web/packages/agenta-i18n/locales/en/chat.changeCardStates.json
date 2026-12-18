@@ -1,7 +1,5 @@
 {
     "answerSaved": "Your answer is saved.",
-    "changesCount_one": "{{count}} change",
-    "changesCount_other": "{{count}} changes",
     "filesCount_one": "{{count}} file",
     "filesCount_other": "{{count}} files",
     "linesAdded_one": "{{count}} line added",
@@ -19,7 +17,6 @@
     "reasonNoChange": "The agent already has these values.",
     "revert": "Revert",
     "saved": "Saved",
-    "savedTogether": "Saved together as v{{version}}",
     "tryAgain": "Try again",
     "valueFromTo": "{{old}} to {{new}}",
     "view": "View",

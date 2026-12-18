@@ -9,7 +9,11 @@
  */
 export {default as ClientToolPart, type ClientToolOutputHandler} from "./ClientToolPart"
 export {clientToolMeta, isClientToolPart} from "./meta"
-export {getPendingConnectInteractions, getConnectInteractions} from "./connectInteractions"
+export {
+    connectRequestOf,
+    getPendingConnectInteractions,
+    type ConnectRequest,
+} from "./connectInteractions"
 export {
     getPendingElicitationInteractions,
     hasEarlierElicitationDegradation,

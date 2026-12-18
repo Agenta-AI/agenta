@@ -1,8 +1,5 @@
 {
     "answerSaved": "Sua resposta foi salva.",
-    "changesCount_one": "{{count}} alteração",
-    "changesCount_many": "{{count}} alterações",
-    "changesCount_other": "{{count}} alterações",
     "filesCount_one": "{{count}} arquivo",
     "filesCount_many": "{{count}} arquivos",
     "filesCount_other": "{{count}} arquivos",
@@ -23,7 +20,6 @@
     "reasonNoChange": "O agente já tem esses valores.",
     "revert": "Reverter",
     "saved": "Salvo",
-    "savedTogether": "Salvos juntos como v{{version}}",
     "tryAgain": "Tentar de novo",
     "valueFromTo": "{{old}} para {{new}}",
     "view": "Ver",

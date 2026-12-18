@@ -72,11 +72,6 @@ export const Single: Story = {
     render: () => <Live initial={[THREE[0]]} />,
 }
 
-/** The run is parked on the user, so the queue is held rather than merely waiting its turn. */
-export const Held: Story = {
-    render: () => <Live initial={THREE} held />,
-}
-
 /** Durable rows are shared across browsers, with a selected-row Send Now action. */
 export const ServerBacked: Story = {
     render: () => (

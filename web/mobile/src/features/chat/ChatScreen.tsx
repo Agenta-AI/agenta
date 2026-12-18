@@ -2,6 +2,13 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import type {ChildUpdate} from "@agenta/chat/assets"
 import {
+    ApprovalDock,
+    DockStack,
+    useApprovalDockIdentity,
+    useApprovalDockKey,
+    type DockEntry,
+} from "@agenta/chat/dock"
+import {
     buildTurnViewModels,
     createExecutedToolIdentityCache,
     createTurnViewModelCache,
@@ -10,6 +17,7 @@ import {
 import {sessionStatusAtomFamily} from "@agenta/chat/state"
 import {fetchSessionRecordsAtom, isSessionFresh} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import {projectIdAtom} from "@agenta/shared/state"
 import {Badge} from "@agenta/ui/ui"
@@ -24,11 +32,11 @@ import {pendingTasksAtom} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
-import {ApprovalDock} from "./ApprovalDock"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {conversationKey} from "./conversationKey"
 import {ConversationRoleContext} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
+import {dockAccessFor} from "./dockAccess"
 import {LiveConversation} from "./LiveConversation"
 import {usePublishPageSessionId} from "./pageSessionId"
 import {ReadOnlyComposerNotice} from "./ReadOnlyComposerNotice"
@@ -296,6 +304,7 @@ const ReplayScreen = ({
     embedded?: boolean
 }) => {
     const t = useT(chatMobileScreenCatalog)
+    const tDock = useT(chatDockCatalog)
     // Tightened records cadence only while this foregrounded screen shows a running or pending
     // turn; derived from the previous render's messages, so it settles one render behind.
     const [pollMs, setPollMs] = useState(0)
@@ -313,14 +322,8 @@ const ReplayScreen = ({
     })
     const pendingApprovals = useMemo(() => getPendingApprovals(messages), [messages])
     const pendingCount = pendingApprovals.length
-    const pendingApprovalIds = useMemo(
-        () => pendingApprovals.map((approval) => approval.approvalId),
-        [pendingApprovals],
-    )
-    const approvals = useApprovalActions({sessionId, projectId, pendingApprovalIds})
-    // ~4s while a fired decision settles (fire-and-forget — records carry the resume).
-    const basePollMs =
-        approvals.phase === "resuming" ? 4_000 : pendingCount > 0 || running ? 7_500 : 0
+    const approvals = useApprovalActions({sessionId, projectId})
+    const basePollMs = pendingCount > 0 || running ? 7_500 : 0
     const nextPollMs = watchAwarePollMs(basePollMs, watch.connected)
     if (nextPollMs !== pollMs) setPollMs(nextPollMs)
     // One identity cache per session: the screen is mounted per session (`key` in `ChatScreen`).
@@ -371,6 +374,38 @@ const ReplayScreen = ({
         )
     }
 
+    const approvalIdentity = useApprovalDockIdentity(pendingApprovals)
+
+    const approvalKey = useApprovalDockKey(pendingApprovals)
+    const approvalAccess = dockAccessFor({
+        readOnly,
+        accessPending: !readOnly && !canSend,
+        retry: () => undefined,
+    })
+    const approvalEntries: DockEntry[] =
+        pendingApprovals.length > 0
+            ? [
+                  {
+                      key: approvalKey,
+                      kind: "approval",
+                      name: approvalIdentity.name,
+                      mark: approvalIdentity.mark,
+                      status: tDock("chat.dock.statusApproval"),
+                      render: () => (
+                          <ApprovalDock
+                              approvals={pendingApprovals}
+                              respond={(id, approved, reason) =>
+                                  approvals.respondOne({id, approved, reason})
+                              }
+                              respondAll={(ids, approved) => approvals.respondAll({ids, approved})}
+                              access={approvalAccess}
+                              composerHasDraft={false}
+                          />
+                      ),
+                  },
+              ]
+            : []
+
     const scaffold = (
         <ScreenScaffold
             scrollRef={autoScroll.ref}
@@ -408,27 +443,19 @@ const ReplayScreen = ({
                     ) : null}
                 </>
             }
-            // Only a rendering dock counts as a footer — it owns the safe-area inset, and
-            // ApprovalDock renders nothing when no gate is pending.
             footer={
-                readOnly ? (
-                    // A sharing reason has its notice in the composer's place, under any gate.
+                approvalEntries.length > 0 || readOnly ? (
                     <>
-                        <ApprovalDock
-                            approvals={pendingApprovals}
-                            actions={approvals}
-                            bottomMost={false}
-                            readOnly
-                            readOnlyNote={readOnly.approvalNote}
-                        />
-                        <ReadOnlyComposerNotice text={readOnly.notice} />
+                        {approvalEntries.length > 0 ? (
+                            <div className="shrink-0 px-4 pt-3">
+                                <ContentRail>
+                                    <DockStack entries={approvalEntries} />
+                                </ContentRail>
+                            </div>
+                        ) : null}
+                        {/* A sharing reason has its notice in the composer's place. */}
+                        {readOnly ? <ReadOnlyComposerNotice text={readOnly.notice} /> : null}
                     </>
-                ) : pendingApprovals.length > 0 ? (
-                    <ApprovalDock
-                        approvals={pendingApprovals}
-                        actions={approvals}
-                        readOnly={!canSend}
-                    />
                 ) : undefined
             }
         >

@@ -55,7 +55,6 @@ const renderComposer = async ({
                             editable: false,
                         },
                     ]}
-                    held={false}
                     onRemove={vi.fn()}
                 />
             ) : null}

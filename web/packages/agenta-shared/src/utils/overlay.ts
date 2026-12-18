@@ -50,3 +50,8 @@ export const isOnScreen = (element: Element | null): boolean => {
     if (!element || typeof document === "undefined") return false
     return isVisible(element)
 }
+
+/** True when a key event comes from a text field: an input, a textarea or editable content. */
+export const isField = (target: EventTarget | null): target is HTMLElement =>
+    target instanceof HTMLElement &&
+    (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)

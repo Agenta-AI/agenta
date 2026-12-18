@@ -653,7 +653,6 @@ describe("create_agent", () => {
         expect(preview.header).toEqual({
             title: "Create an agent",
             path: ["Refund helper"],
-            note: "Only you will see it",
         })
         expect(preview.sentence).toBe(
             "Create the agent Refund helper from the default setup. Only you will see it.",

@@ -1,11 +1,10 @@
 /**
  * The proposal from the shortcut map, made real enough to press.
  *
- * Every story here renders shipping components, not sketches: the approval card is the real
- * `ApprovalCard`, the sheet and its button are the real `ShortcutsHelpButton`, and the two panel
+ * Every story here renders shipping components, not sketches: the approval dock is the real
+ * `ApprovalDock`, the sheet and its button are the real `ShortcutsHelpButton`, and the two panel
  * tooltips read their keys from the same registry the handlers are written against.
  */
-import {ApprovalCard} from "@agenta/chat/components"
 import type {PendingApproval} from "@agenta/chat/model"
 import {shortcutAria} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
@@ -13,6 +12,8 @@ import {KeyboardShortcutsSheet, ShortcutKeys, ShortcutsHelpButton} from "@agenta
 import {Button} from "@agenta/ui/ui"
 import {CaretDoubleLeft, CaretDoubleRight, GearSix, Robot} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
+
+import {ApprovalDockDemo} from "../dock/ApprovalDockDemo"
 
 const meta = {
     title: "@agenta/ui/Domain/KeyboardShortcuts",
@@ -23,7 +24,7 @@ const meta = {
         docs: {
             description: {
                 component:
-                    "Forty-three keyboard shortcuts already ship in the agent playground, and six of them tell you they exist. This adds two more, the files pane and the sheet itself, so the registry lists forty-five.\n\n`/m` renders the same `ApprovalCard` with `touch` set, so its keycaps are suppressed; see the **On mobile** story. The shortcut layer itself is desktop-only today, but every piece of it now lives in a package `/m` already depends on: the registry and the overlay guard in `@agenta/shared/utils`, and `useSessionShortcuts`, `ShortcutKeys`, `KeyboardShortcutsSheet` and `ShortcutsHelpButton` in `@agenta/ui/shortcuts`. A mobile host wires the same callbacks; nothing needs reimplementing. These stories show where the rest become visible.\n\nTwo layers: keys on the control that already does the job, and one sheet on `?` for the shortcuts no control can carry. The letters avoid every browser menu key, so the same bindings work on Windows, Linux and macOS.\n\n**Used in:** 1 place — the playground top bar (`PlaygroundHeader`), rightmost after the settings gear.",
+                    "Forty-three keyboard shortcuts already ship in the agent playground, and six of them tell you they exist. This adds two more, the files pane and the sheet itself, so the registry lists forty-five.\n\nThe approval dock shows its keys in the tooltips of Deny and Approve, on the dock in front only; a phone shows no tooltips. The shortcut layer itself is desktop-only today, but every piece of it now lives in a package `/m` already depends on: the registry and the overlay guard in `@agenta/shared/utils`, and `useSessionShortcuts`, `ShortcutKeys`, `KeyboardShortcutsSheet` and `ShortcutsHelpButton` in `@agenta/ui/shortcuts`. A mobile host wires the same callbacks; nothing needs reimplementing. These stories show where the rest become visible.\n\nTwo layers: keys on the control that already does the job, and one sheet on `?` for the shortcuts no control can carry. The letters avoid every browser menu key, so the same bindings work on Windows, Linux and macOS.\n\n**Used in:** 1 place — the playground top bar (`PlaygroundHeader`), rightmost after the settings gear.",
             },
         },
     },
@@ -44,8 +45,6 @@ const APPROVAL: PendingApproval[] = [
     },
 ]
 
-const noop = () => undefined
-
 const Frame = ({
     title,
     note,
@@ -62,70 +61,15 @@ const Frame = ({
     </section>
 )
 
-/**
- * The approval card is the surface where a keyboard answer is genuinely faster than a mouse, and
- * where a mis-press costs the most, so the keys stay on screen instead of hiding in a tooltip.
- */
-export const ApprovalCardKeys: Story = {
+/** The approval dock: Esc denies and ⌘↵ approves; the keys show in the buttons' tooltips. */
+export const ApprovalDockKeys: Story = {
     render: () => (
         <Frame
-            title="Approval card"
-            note="The key sits on the button it presses. Touch drops both keycaps, because a touch reader has no keyboard."
+            title="Approval dock"
+            note="Hover Deny or Approve: the tooltip names the key. Only the dock in front takes the keys, and never from the composer."
         >
-            <ApprovalCard
-                approvals={APPROVAL}
-                onRespond={noop}
-                onApproveAll={noop}
-                onDenyAll={noop}
-            />
+            <ApprovalDockDemo approvals={APPROVAL} className="w-full" />
         </Frame>
-    ),
-}
-
-/** What `/m` renders at phone width: the same components, with every keycap gone. */
-export const OnMobile: Story = {
-    render: () => (
-        <div className="flex flex-col">
-            <Frame
-                title="Approval card, at phone width"
-                note="The same ApprovalCard the desktop renders, with touch set. The keycaps are gone because a phone has no keyboard, and the tap target extends invisibly instead. A keycap appearing here is a regression."
-            >
-                <div className="w-full max-w-[390px] rounded-xl border border-solid border-colorBorderSecondary p-3">
-                    <ApprovalCard
-                        approvals={APPROVAL}
-                        touch
-                        onRespond={noop}
-                        onApproveAll={noop}
-                        onDenyAll={noop}
-                    />
-                </div>
-            </Frame>
-
-            <Frame
-                title="Side by side"
-                note="Desktop on the left, touch on the right. The only difference is the keycaps."
-            >
-                <div className="flex flex-wrap items-start gap-4">
-                    <div className="w-full max-w-[340px]">
-                        <ApprovalCard
-                            approvals={APPROVAL}
-                            onRespond={noop}
-                            onApproveAll={noop}
-                            onDenyAll={noop}
-                        />
-                    </div>
-                    <div className="w-full max-w-[340px]">
-                        <ApprovalCard
-                            approvals={APPROVAL}
-                            touch
-                            onRespond={noop}
-                            onApproveAll={noop}
-                            onDenyAll={noop}
-                        />
-                    </div>
-                </div>
-            </Frame>
-        </div>
     ),
 }
 

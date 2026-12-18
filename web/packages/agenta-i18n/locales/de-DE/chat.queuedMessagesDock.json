@@ -22,6 +22,5 @@
     "removeQueued": "Nachricht aus der Warteschlange entfernen",
     "sendBlocked": "Zuerst wird eine andere Nachricht gesendet",
     "sendNow": "Jetzt senden",
-    "sending": "Wird gesendet",
-    "waitsForAnswer": " · wartet auf Ihre Antwort"
+    "sending": "Wird gesendet"
 }

@@ -82,3 +82,23 @@ it("preserves native approval answer and retry identity", async () => {
         }),
     )
 })
+it("carries the reason of a denial to the agent", async () => {
+    const store = createStore()
+    store.set(projectIdAtom, "project-id")
+    store.set(queryClientAtom, new QueryClient())
+    await store.set(respondInteractionAnswerAtom, {
+        sessionId: "session-id",
+        toolCallId: "questionnaire",
+        approved: false,
+        message: "Read the agent again.",
+    })
+    expect(respond).toHaveBeenCalledWith(
+        expect.objectContaining({
+            answer: {
+                approved: false,
+                tool_call_id: "questionnaire",
+                message: "Read the agent again.",
+            },
+        }),
+    )
+})

@@ -1,6 +1,5 @@
 {
     "answerSaved": "你的回答已保存。",
-    "changesCount_other": "{{count}} 项更改",
     "filesCount_other": "{{count}} 个文件",
     "linesAdded_other": "新增 {{count}} 行",
     "linesAddedRemoved": "{{added}}，删除 {{removed}} 行",
@@ -15,7 +14,6 @@
     "reasonNoChange": "Agent 已经是这些值。",
     "revert": "还原",
     "saved": "已保存",
-    "savedTogether": "一起保存为 v{{version}}",
     "tryAgain": "重试",
     "valueFromTo": "{{old}} 改为 {{new}}",
     "view": "查看",

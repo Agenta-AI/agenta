@@ -24,7 +24,6 @@ import {LexicalExtensionComposer} from "@lexical/react/LexicalExtensionComposer"
 import {LinkPlugin} from "@lexical/react/LexicalLinkPlugin"
 import {ListPlugin} from "@lexical/react/LexicalListPlugin"
 import {MarkdownShortcutPlugin} from "@lexical/react/LexicalMarkdownShortcutPlugin"
-import {TabIndentationPlugin} from "@lexical/react/LexicalTabIndentationPlugin"
 import {RichTextExtension} from "@lexical/rich-text"
 import clsx from "clsx"
 import {
@@ -51,6 +50,7 @@ import {beginDictation, type DictationSession} from "./plugins/dictation"
 import {EditableSyncPlugin} from "./plugins/EditableSyncPlugin"
 import {EditorRefBridge} from "./plugins/EditorRefBridge"
 import {LinkPastePlugin} from "./plugins/LinkPastePlugin"
+import {ListTabPlugin} from "./plugins/ListTabPlugin"
 import {SendButton} from "./plugins/SendButton"
 import {SubmitPlugin} from "./plugins/SubmitPlugin"
 
@@ -115,6 +115,8 @@ export interface RichChatInputProps {
     sendDisabled?: boolean
     /** Explain why submit is disabled without locking the editor. */
     sendDisabledReason?: ReactNode
+    /** The Send tooltip when Send does more than send. */
+    sendLabel?: string
     /** Hide the built-in send button (keyboard-only). */
     hideSendButton?: boolean
     /** The send is in flight; the button spins and refuses a second press. */
@@ -180,6 +182,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
             busyActions,
             maxHeightClassName = "max-h-50",
             sendDisabledReason,
+            sendLabel,
             submitOnEnter = true,
             onChange,
             initialMarkdown,
@@ -381,6 +384,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                                         forceEnabled={sendForceEnabled}
                                         disabled={disabled || sendDisabled}
                                         disabledReason={sendDisabledReason}
+                                        label={sendLabel}
                                         sending={sending}
                                         streaming={streaming}
                                         onStop={onStop}
@@ -400,8 +404,7 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                     <EditorRefBridge editorRef={editorRef} />
                     <EditableSyncPlugin editable={!disabled && !dictating} />
                     <ListPlugin />
-                    {/* Tab / Shift+Tab indents + outdents list items (nesting). */}
-                    <TabIndentationPlugin />
+                    <ListTabPlugin />
                     {/* Link node behavior + the TOGGLE_LINK_COMMAND the paste plugin dispatches.
                         ClickableLinkPlugin opens a clicked link in a new tab (newTab defaults true);
                         it still lets you drag-select link text to edit it. */}

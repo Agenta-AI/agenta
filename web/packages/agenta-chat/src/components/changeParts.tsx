@@ -1,11 +1,9 @@
 // Parts shared by result lines, receipts and approval cards.
 import type {ReactNode} from "react"
 
-import {workflowQueryAtomFamily} from "@agenta/entities/workflow"
 import {useAgentIconChrome} from "@agenta/entity-ui/agent"
 import {IconTile} from "@agenta/ui/composed"
 import {Robot} from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
 
 /** One change row: a 28 px line, an optional mark-sm Mark, the label and a few words. */
 export const CHANGE_ROW = "flex min-h-row-dense min-w-0 items-center gap-2"
@@ -62,34 +60,13 @@ export const RowMark = ({
     </IconTile>
 )
 
-/** Under a row: a guide line from the Mark's center; content starts at the row's text. */
-export const ChangeRowGuide = ({
-    className = "",
-    children,
-}: {
-    className?: string
-    children: ReactNode
-}) => (
-    <div
-        className={`relative min-w-0 pl-7 before:absolute before:inset-y-0 before:left-2.5 before:w-px before:bg-border-muted before:content-[''] ${className}`}
-    >
-        {children}
-    </div>
-)
-
 /** The footer of a card or a receipt: a note on the left, the actions on the right. */
 export const CARD_FOOTER = "flex flex-wrap items-center gap-2 px-3 pb-3 pt-2"
 export const CARD_ACTIONS = "ml-auto flex flex-wrap items-center justify-end gap-1.5"
 
-/** The agent the base revision belongs to; undefined until it loads. */
-export const useBaseWorkflowId = (base: {revisionId?: string} | undefined): string | undefined => {
-    const revision = useAtomValue(workflowQueryAtomFamily(base?.revisionId ?? "")).data
-    return (revision as {workflow_id?: string | null} | null | undefined)?.workflow_id ?? undefined
-}
-
 /** The agent's own Mark: its icon and colours, or the robot for an agent with none. */
-export const AgentMark = ({workflowId, size = 24}: {workflowId?: string; size?: 20 | 24}) => {
-    const glyph = size === 24 ? 14 : 12
+export const AgentMark = ({workflowId, size = 24}: {workflowId?: string; size?: 16 | 20 | 24}) => {
+    const glyph = size === 24 ? 14 : size === 20 ? 12 : 10
     const chrome = useAgentIconChrome(workflowId, {
         size: glyph,
         fallbackGlyph: <Robot size={glyph} />,
