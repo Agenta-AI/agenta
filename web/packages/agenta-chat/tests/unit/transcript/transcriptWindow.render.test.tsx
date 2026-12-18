@@ -147,6 +147,30 @@ describe("transcript window with auto-scroll", () => {
         vi.useRealTimers()
     })
 
+    it("does not scroll while something closes near the end, so the page does not bounce", () => {
+        vi.useFakeTimers()
+        render(5, true)
+        extra = 1000
+        act(() => resize())
+        // The reader is a little above the end; the closing fold brings the end down to them.
+        scrollTo(scroller().scrollTop - 100)
+        press(true)
+        const tops: number[] = []
+        for (const step of [40, 40, 40, 40]) {
+            extra -= step
+            // The browser keeps the position inside the content.
+            const end = scroller().scrollHeight - VIEWPORT_PX
+            scroller().scrollTop = Math.min(scroller().scrollTop, end)
+            act(() => resize())
+            tops.push(scroller().scrollTop)
+        }
+        // The position only ever goes down with the end, never up to it and back.
+        expect(tops).toEqual([...tops].sort((a, b) => b - a))
+        act(() => vi.advanceTimersByTime(1000))
+        expect(scroller().scrollTop).toBe(scroller().scrollHeight - VIEWPORT_PX)
+        vi.useRealTimers()
+    })
+
     it("gives a reader stuck at the very top the older turns", () => {
         render(40)
         scrollTo(0)
