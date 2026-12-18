@@ -36,7 +36,7 @@ describe("the Send and Stop states, as the design board draws them", () => {
     it("running with a draft: Send queues, and its tooltip says so", async () => {
         render(<RichChatInput onSubmit={vi.fn()} streaming onStop={vi.fn()} sendForceEnabled />)
         expect(screen.queryByRole("button", {name: "Stop"})).toBeNull()
-        expect(await tipOf("Send")).toBe("Queue↵Sends when this turn ends")
+        expect(await tipOf("Send")).toBe("Queue↵Sends when the agent is done")
     })
 
     it("sending: a 14px spinner and the tooltip Sending", async () => {

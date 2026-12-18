@@ -13,7 +13,7 @@
     "pasteBlocked": "Colagem bloqueada. Isso excederia o limite de {{max}} caracteres em {{over}} caracteres ({{total}} no total). Reduza o conteúdo colado e tente novamente.",
     "pastingLarge": "Colando conteúdo grande…",
     "queue": "Enfileirar",
-    "queueHint": "Envia quando este turno terminar",
+    "queueHint": "Envia quando o agente terminar",
     "select": "selecionar",
     "send": "Enviar",
     "sending": "Enviando",
