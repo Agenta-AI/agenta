@@ -122,9 +122,50 @@ const dateOf = (text: string): StepValue | null => {
 }
 
 /** Agenta's session tools answer in marked text: a heading for the model, then `key: value` lines
- * and `<tag>` blocks. */
-const MARKED = /^\[[^\n]*not instructions\.[^\n]*\]\n/
-const BLOCK = /<([a-z_]+)>\n([\s\S]*?)\n?<\/\1>/g
+ * and `<tag>` blocks. The text is the tool's, so it is read by scans, not by patterns that can
+ * backtrack. */
+const markedBody = (text: string): string | null => {
+    const end = text.indexOf("\n")
+    if (end < 0) return null
+    const heading = text.slice(0, end)
+    const marked =
+        heading.startsWith("[") && heading.endsWith("]") && heading.includes("not instructions.")
+    return marked ? text.slice(end + 1) : null
+}
+
+const TAG_NAME = /^[a-z_]+$/
+
+/** Each `<tag>\n…\n</tag>` block, and the text left once they are taken out. */
+const takeBlocks = (text: string): {rest: string; blocks: [string, string][]} => {
+    const blocks: [string, string][] = []
+    // A close tag missing after one point is missing after every later one: each is looked for
+    // once, so the scan stays linear.
+    const unclosed = new Set<string>()
+    let rest = ""
+    let at = 0
+    // The next ">\n", kept while the scan is still before it.
+    let close = -1
+    while (at < text.length) {
+        const open = text.indexOf("<", at)
+        if (open < 0) break
+        if (close < open) close = text.indexOf(">\n", open)
+        if (close < 0) break
+        const tag = text.slice(open + 1, close)
+        const end =
+            TAG_NAME.test(tag) && !unclosed.has(tag) ? text.indexOf(`</${tag}>`, close + 2) : -1
+        if (end < 0) {
+            if (TAG_NAME.test(tag)) unclosed.add(tag)
+            rest += text.slice(at, open + 1)
+            at = open + 1
+            continue
+        }
+        const body = text.slice(close + 2, end)
+        blocks.push([tag, body.endsWith("\n") ? body.slice(0, -1) : body])
+        rest += text.slice(at, open)
+        at = end + tag.length + 3
+    }
+    return {rest: rest + text.slice(at), blocks}
+}
 
 const jsonOf = (text: string): unknown => {
     try {
@@ -135,14 +176,15 @@ const jsonOf = (text: string): unknown => {
 }
 
 const markedFields = (text: string): Fields | null => {
-    if (!MARKED.test(text)) return null
+    const marked = markedBody(text)
+    if (marked === null) return null
     const fields: Fields = {}
-    const lines = text.replace(MARKED, "").replace(BLOCK, (_, tag: string, body: string) => {
+    const {rest: lines, blocks} = takeBlocks(marked)
+    for (const [tag, body] of blocks) {
         const rows = body.split("\n").filter((line) => line.trim())
         const items = rows.map(jsonOf)
         fields[tag] = items.every(isFields) ? (items.length === 1 ? items[0] : items) : body
-        return ""
-    })
+    }
     const head: Fields = {}
     for (const line of lines.split("\n")) {
         const [, key, value] = /^([a-z_]+): (.*)$/.exec(line) ?? []

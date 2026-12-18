@@ -165,7 +165,9 @@ export const ChatAnchor = ({
                 driveFileIcon(value, 14, "text-current")
             )
         // A folder's name ends in "/", as it was sent.
-        const name = chip === "folder" ? `${value.replace(/\/+$/, "")}/` : value
+        let bare = value
+        while (bare.endsWith("/")) bare = bare.slice(0, -1)
+        const name = chip === "folder" ? `${bare}/` : value
         return (
             <span title={value} data-mention={chip} className={INLINE_REF}>
                 <InlineRefLabel icon={icon}>{name}</InlineRefLabel>
