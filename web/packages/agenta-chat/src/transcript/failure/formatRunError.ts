@@ -138,7 +138,8 @@ const recognise = (
     if (
         status === 401 ||
         status === 403 ||
-        /api key|unauthori[sz]ed|invalid.*key/.test(lower) ||
+        /api key|unauthori[sz]ed/.test(lower) ||
+        saysInvalidKey(lower) ||
         MODEL_AUTH_FAILED.test(text)
     ) {
         return {
@@ -166,6 +167,12 @@ const recognise = (
         }
     }
     return null
+}
+
+/** "invalid" with "key" later on: a scan, since the text is the provider's. */
+const saysInvalidKey = (lower: string): boolean => {
+    const at = lower.indexOf("invalid")
+    return at !== -1 && lower.includes("key", at + 7)
 }
 
 const STATUS_PREFIX = /^\s*(\d{3})\s*:\s*/
@@ -217,9 +224,10 @@ export const describeRunError = (text: string): RunErrorView => {
         }
     }
     // Links go to the details; a sentence a link leaves pointing at nothing ("visit") goes too.
+    // Spaces are single here, so one space before a link is all there is to take.
     const said = splitSentences((message ?? body).replace(/\s+/g, " ").trim())
         .map((sentence) => {
-            const unlinked = sentence.replace(/\s*https?:\/\/\S+/g, "").trim()
+            const unlinked = sentence.replace(/(?:^| )https?:\/\/\S+/g, "").trim()
             if (unlinked === sentence) return sentence
             if (!unlinked || /\b(visit|see|at|here)[.:]?$/i.test(unlinked)) return ""
             return /[.!?:]$/.test(unlinked) ? unlinked : `${unlinked}.`

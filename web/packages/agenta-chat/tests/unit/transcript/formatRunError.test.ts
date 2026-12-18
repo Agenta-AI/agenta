@@ -206,3 +206,27 @@ describe("humanizeNumbers", () => {
         )
     })
 })
+
+describe("describeRunError on hostile text", () => {
+    // The error text is the provider's: a pattern that backtracks would hang the tab on it.
+    const fast = (text: string) => {
+        const started = performance.now()
+        describeRunError(text)
+        return performance.now() - started
+    }
+
+    it("reads many repeats of invalid with no key at once", () => {
+        expect(fast("invalid".repeat(50_000))).toBeLessThan(200)
+    })
+
+    it("reads a long run of spaces with no link at once", () => {
+        expect(fast(`a${" ".repeat(50_000)}b`)).toBeLessThan(200)
+    })
+
+    it("still names an invalid key and drops a link", () => {
+        expect(describeRunError("Invalid API-style key given").kind).toBe("key")
+        expect(describeRunError("Bad request. See https://example.com/docs").headline).toBe(
+            "Bad request.",
+        )
+    })
+})
