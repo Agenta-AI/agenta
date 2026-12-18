@@ -267,7 +267,13 @@ export const persistSessionMessagesAtom = atom(
         for (const evictedId of evicted) delete counts[evictedId]
         // Memory first: a failed watermark write must not lose the in-memory copy.
         setOverBudget(get, set, id, persisted ? null : messages)
-        set(sessionRecordCountsAtom, counts)
+        try {
+            set(sessionRecordCountsAtom, counts)
+        } catch (e) {
+            if (!isQuotaExceeded(e)) throw e
+            // Removal needs no quota; every cached transcript then re-syncs once, as after the load trim.
+            window.localStorage.removeItem(RECORD_COUNTS_KEY)
+        }
     },
 )
 
