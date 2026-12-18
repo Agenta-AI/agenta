@@ -9,7 +9,7 @@
     "changeAgent": "智能体：{{name}}。更换智能体",
     "clearFilter": "清除",
     "commandsSkills": "命令和技能",
-    "commandsSkillsHint": "模型、权限、技能",
+    "commandsSkillsHint": "切换模型，设置权限",
     "dictate": "听写",
     "dismiss": "关闭",
     "done": "完成",
