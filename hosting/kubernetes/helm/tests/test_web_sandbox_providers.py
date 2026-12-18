@@ -31,6 +31,8 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
+    "supertokens.apiKey=test-supertokens-api-key",
+    "--set",
     "agenta.authKey=test-auth-key",
     "--set",
     "agenta.cryptKey=test-crypt-key",
@@ -85,6 +87,10 @@ def test_web_workloads_carry_the_registry_with_defaults() -> None:
 def test_web_workloads_follow_the_operator_registry() -> None:
     docs = render(
         [
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
             "--set",
             "agentRunner.providers.enabled={daytona}",
             "--set",

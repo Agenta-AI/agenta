@@ -63,6 +63,7 @@ spec:
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "workerStreams" "section" "workerStreams" "extraEnv" $workerStreams.extraEnv "envFrom" $workerStreams.envFrom) }}
           env:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "workerStreams" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "workerStreams" "env" (include "agenta.agentRunner.servicesEnv" .)) | nindent 12 }}
             # empty ⇒ all stream loops; see docs/design/workers-sprawl/specs.md
             - name: AGENTA_WORKER_STREAMS
               value: {{ default "" $workerStreams.streams | quote }}

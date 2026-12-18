@@ -37,6 +37,8 @@ BASE_ARGS = [
     "--set",
     "agentRunner.enabled=true",
     "--set",
+    "supertokens.apiKey=test-supertokens-api-key",
+    "--set",
     "agenta.authKey=test-auth-key",
     "--set",
     "agenta.cryptKey=test-crypt-key",

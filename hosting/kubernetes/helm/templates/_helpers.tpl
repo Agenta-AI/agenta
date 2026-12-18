@@ -368,13 +368,6 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
 {{- if $url }}
 - name: AGENTA_RUNNER_INTERNAL_URL
   value: {{ $url | quote }}
-{{- end }}
-{{- /* Services sends the shared runner protocol credential the runner verifies (interface.md
-       section 2). REQUIRED and always rendered — the runner rejects an un-tokened request with 401
-       and refuses to boot without the secret, so a Services pod without it could never call it.
-       Mirrors runner-deployment.yaml: an explicit auth.tokenSecretRef wins, else the platform Secret.
-       The platform Secret is `agenta.secretName`, so a `secrets.existingSecret` install reads the
-       operator's own Secret instead of a chart-managed one the chart never creates. */}}
 - name: AGENTA_RUNNER_TOKEN
   valueFrom:
     secretKeyRef:
@@ -386,11 +379,17 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
       key: AGENTA_RUNNER_TOKEN
       {{- end }}
 {{- end }}
+{{- end }}
 
 {{/* ================================================================
    The runner's env entries that read a Secret. runner-deployment.yaml
    passes them through agenta.secretAccess.filter.
    ================================================================ */}}
+{{- define "agenta.daytonaEnabled" -}}
+{{- $providers := default dict (default dict .Values.agentRunner).providers -}}
+{{- or (has "daytona" (default list $providers.enabled)) (eq $providers.default "daytona") -}}
+{{- end }}
+
 {{- define "agenta.agentRunner.secretEnv" -}}
 {{- $runner := default dict .Values.agentRunner -}}
 {{- $daytona := default dict (default dict $runner.providers).daytona -}}
@@ -401,7 +400,7 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
     secretKeyRef:
       name: {{ $daytona.apiKeySecretRef.name | quote }}
       key: {{ $daytona.apiKeySecretRef.key | quote }}
-      optional: true
+      optional: {{ ne (include "agenta.daytonaEnabled" .) "true" }}
 {{- end }}
 {{- /* Shared runner protocol credential (interface.md section 2): the runner verifies it
        and Services sends the same value (see agentRunner.servicesEnv). REQUIRED — the
@@ -432,20 +431,20 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
    through agenta.secretAccess.filter.
    ================================================================ */}}
 {{- define "agenta.supertokens.secretEnv" -}}
-{{- include "agenta.secretAccess.require" (dict "ctx" . "component" "supertokens" "key" "POSTGRES_PASSWORD" "reason" "the SuperTokens core needs its database") -}}
+{{- if contains "$(POSTGRES_PASSWORD)" (include "agenta.postgresUriSupertokens" .) }}
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: POSTGRES_PASSWORD
+{{- end }}
 - name: POSTGRESQL_CONNECTION_URI
   value: {{ include "agenta.postgresUriSupertokens" . | quote }}
-- name: SUPERTOKENS_API_KEY
+- name: API_KEYS
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: SUPERTOKENS_API_KEY
-      optional: true
 {{- end }}
 
 {{/* ================================================================
@@ -1129,7 +1128,6 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: CLOUDFLARE_TURNSTILE_SECRET_KEY
-      optional: true
 {{- end }}
 {{- /* The web container reads AGENTA_MCP_GATEWAY_ENABLED itself: entrypoint.sh normalizes it
      and writes NEXT_PUBLIC_AGENTA_MCP_GATEWAY_ENABLED into the runtime env, which is what
@@ -1215,11 +1213,16 @@ failureThreshold: 3
 {{- $supertokensCfg := default dict $values.supertokens -}}
 - name: AGENTA_LICENSE
   value: {{ include "agenta.edition" . | quote }}
+{{- $core := include "agenta.postgresUriCore" . }}
+{{- $tracing := include "agenta.postgresUriTracing" . }}
+{{- $supertokensUri := include "agenta.postgresUriSupertokens" . }}
+{{- if contains "$(POSTGRES_PASSWORD)" (cat $core $tracing $supertokensUri) }}
 - name: POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: POSTGRES_PASSWORD
+{{- end }}
 - name: AGENTA_AUTH_KEY
   valueFrom:
     secretKeyRef:
@@ -1313,11 +1316,11 @@ failureThreshold: 3
   value: {{ $agenta.apiInternalUrl | quote }}
 {{- end }}
 - name: POSTGRES_URI_CORE
-  value: {{ include "agenta.postgresUriCore" . | quote }}
+  value: {{ $core | quote }}
 - name: POSTGRES_URI_TRACING
-  value: {{ include "agenta.postgresUriTracing" . | quote }}
+  value: {{ $tracing | quote }}
 - name: POSTGRES_URI_SUPERTOKENS
-  value: {{ include "agenta.postgresUriSupertokens" . | quote }}
+  value: {{ $supertokensUri | quote }}
 - name: REDIS_URI
   value: {{ include "agenta.redisVolatileUri" . | quote }}
 - name: REDIS_URI_VOLATILE
@@ -1331,7 +1334,9 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: SUPERTOKENS_API_KEY
+      {{- if and (eq (include "agenta.supertokens.enabled" .) "false") (not $supertokensCfg.apiKey) }}
       optional: true
+      {{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- if $posthog.apiUrl }}
@@ -1705,7 +1710,6 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: CLOUDFLARE_TURNSTILE_SECRET_KEY
-      optional: true
 {{- end }}
 {{- end }}
 
@@ -1931,16 +1935,15 @@ failureThreshold: 3
    * agenta.secretAccess.validateRef fails the render when a chart setting
      of the form ...SecretRef points at a platform Secret key that is not on
      the list of a workload that reads it.
-   * agenta.secretAccess.require fails the render when a list leaves out a
-     required key: the runner token, the SuperTokens database password, and
-     the Turnstile secret of the api when Turnstile is set.
+   * required-inputs.yaml checks list membership and resolves required
+     references before Helm executes migration hooks.
 
    The bundled database's own Secret (agenta.pgauthSecretName) holds the
    same POSTGRES_PASSWORD, so every helper treats a read of it as a read of
    that key.
 
    secretAccess.enforce: false turns the validate and validateRef failures
-   off. The filter and require always apply.
+   off. The filter and required input checks always apply.
 
    tests/test_secret_lists.py renders the chart and compares each workload
    with its exact expected list.
@@ -2119,15 +2122,5 @@ POSTGRES_PASSWORD
 {{- fail (printf "%s reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." .setting (toString $ref.key) (toString $ref.name) .component $key) -}}
 {{- end -}}
 {{- end -}}
-{{- end -}}
-{{- end }}
-
-{{- /* A required key: one a workload does not work without, or whose absence turns a
-       check off. Fails the render, whatever secretAccess.enforce says, when the list
-       leaves it out. Input: ctx, component, key, reason (for the message). */ -}}
-{{- define "agenta.secretAccess.require" -}}
-{{- $allowed := include "agenta.secretAccess.list" . | fromJsonArray -}}
-{{- if not (has .key $allowed) -}}
-{{- fail (printf "secretAccess.keys.%s must list %s: %s." .component .key .reason) -}}
 {{- end -}}
 {{- end }}

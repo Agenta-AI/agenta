@@ -227,7 +227,7 @@ def self_check() -> list[str]:
             },
             ".middle": {
                 "extends": {"service": ".base"},
-                "healthcheck": {"test": "check ${AGENTA_RUNNER_TOKEN}"},
+                "healthcheck": {"test": "check ${AGENTA_SERVICES_INTERNAL_KEY}"},
             },
             "supertokens": {"environment": {"POSTGRESQL_HOST": "postgres"}},
             "cron": {
@@ -256,7 +256,7 @@ def self_check() -> list[str]:
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
-        "worker-streams.(other fields) reads AGENTA_RUNNER_TOKEN, not on its list",
+        "worker-streams.(other fields) reads AGENTA_SERVICES_INTERNAL_KEY, not on its list",
         "supertokens does not pass API_KEYS",
         "uses top-level secrets",
     ):

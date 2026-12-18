@@ -128,11 +128,6 @@ spec:
               containerPort: {{ include "agenta.api.port" . }}
               protocol: TCP
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "api" "section" "api" "extraEnv" $api.extraEnv "envFrom" $api.envFrom) }}
-          {{- /* The API requires the Turnstile secret when the chart writes it. */}}
-          {{- $turnstile := default dict (default dict $values.cloudflare).turnstile }}
-          {{- if $turnstile.secretKey }}
-          {{- include "agenta.secretAccess.require" (dict "ctx" . "component" "api" "key" "CLOUDFLARE_TURNSTILE_SECRET_KEY" "reason" "cloudflare.turnstile.secretKey is set, so the API requires the Turnstile secret") }}
-          {{- end }}
           env:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "api" "env" (include "agenta.servicesInternalEnv" .)) | nindent 12 }}

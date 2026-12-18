@@ -8,9 +8,9 @@
 # list has the password inside it. hosting/kubernetes/helm/tests/test_compose_secret_lists.py
 # checks every compose file against those lists.
 #
-# A name without a value takes its value from the shell or, when the shell does not set it, from
-# --env-file. It stays unset when neither sets it. To pass a variable that is not listed here, name it in the container's
-# environment in an override file.
+# run.sh rejects shell values that conflict with file-only secrets before
+# Compose resolves bare names. Keep the .api-environment secret list below
+# separate from .settings. check-secret-inputs.py reads it for preflight.
 
 services:
     .settings:
@@ -363,6 +363,8 @@ services:
             service: .settings
         # secretAccess.keys.workerStreams
         environment:
+            - AGENTA_RUNNER_TOKEN=${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
+            - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
             - AGENTA_AUTH_KEY
             - AGENTA_CRYPT_KEY
             - AGENTA_STORE_ACCESS_KEY
@@ -387,6 +389,8 @@ services:
             service: .settings
         # secretAccess.keys.workerQueues
         environment:
+            - AGENTA_RUNNER_TOKEN=${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
+            - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
             - AGENTA_AUTH_KEY
             - AGENTA_CRYPT_KEY
             - AGENTA_STORE_ACCESS_KEY

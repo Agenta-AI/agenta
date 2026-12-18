@@ -63,6 +63,7 @@ spec:
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "workerQueues" "section" "workerQueues" "extraEnv" $workerQueues.extraEnv "envFrom" $workerQueues.envFrom) }}
           env:
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "workerQueues" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "workerQueues" "env" (include "agenta.agentRunner.servicesEnv" .)) | nindent 12 }}
             # empty ⇒ all queue loops; see docs/design/workers-sprawl/specs.md
             - name: AGENTA_WORKER_QUEUES
               value: {{ default "" $workerQueues.queues | quote }}

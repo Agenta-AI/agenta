@@ -434,7 +434,7 @@ if [[ -f "$AGENTA_DEV_LICENSES_FILE" ]]; then
 fi
 
 # Export the ENV_FILE to the environment
-export ENV_FILE="$ENV_FILE"
+export ENV_FILE="$(realpath "$ENV_FILE_PATH")"
 
 # Always append --env-file flag to COMPOSE_CMD
 COMPOSE_CMD+=" --env-file $ENV_FILE_PATH"
@@ -460,6 +460,12 @@ fi
 
 if $WITH_TUNNEL; then
     COMPOSE_CMD+=" --profile with-tunnel"
+fi
+
+# Validate before stopping the previous stack or starting any migration.
+if ! $DOWN; then
+    python3 ./hosting/docker-compose/check-secret-inputs.py "$ENV_FILE" "$WEB_MODE" $COMPOSE_CMD ||
+        error_exit "Compose secret preflight failed."
 fi
 
 # web-mode none/local: list every service except web-mobile, since it has no profile to skip.

@@ -30,6 +30,8 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
+    "supertokens.apiKey=test-supertokens-api-key",
+    "--set",
     "agenta.authKey=test-auth-key",
     "--set",
     "agenta.cryptKey=test-crypt-key",
@@ -260,6 +262,10 @@ def main() -> int:
     # Remote sandboxes only: with the local provider the chart refuses a rolling runner.
     override_docs = render(
         [
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
             "--set",
             "agentRunner.providers.enabled={daytona}",
             "--set",

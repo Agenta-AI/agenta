@@ -165,7 +165,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
 {{- if or (not $agenta.cryptKey) (eq $agenta.cryptKey $placeholder) -}}{{- $missing = append $missing "agenta.cryptKey" -}}{{- end -}}
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
-{{- if not $runnerAuth.tokenSecretRef -}}
+{{- if and (include "agenta.agentRunner.url" .) (not $runnerAuth.tokenSecretRef) -}}
 {{- if or (not $agenta.runnerToken) (eq $agenta.runnerToken $placeholder) -}}{{- $missing = append $missing "agenta.runnerToken" -}}{{- end -}}
 {{- end -}}
 {{- /* postgres.password is required unless the operator supplied full
@@ -194,6 +194,8 @@ Generate real values and set them in your values file:
     cryptKey:    "<32+ random bytes hex>"
     servicesInternalKey: "<32+ random bytes hex>"
     runnerToken: "<32+ random bytes hex>"
+  supertokens:
+    apiKey: "<32+ random bytes hex>"
   postgres:
     password: "<your-postgres-password>"
 
@@ -204,6 +206,7 @@ Or pass them on the command line:
     --set agenta.cryptKey=$(openssl rand -hex 32) \
     --set agenta.servicesInternalKey=$(openssl rand -hex 32) \
     --set agenta.runnerToken=$(openssl rand -hex 32) \
+    --set supertokens.apiKey=$(openssl rand -hex 32) \
     --set postgres.password=<your-postgres-password>
 
 Or provide a pre-created Kubernetes Secret and point the chart at it:
@@ -211,7 +214,7 @@ Or provide a pre-created Kubernetes Secret and point the chart at it:
   secrets:
     existingSecret: my-agenta-secret
 
-The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD.
+The Secret must contain keys: AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY, AGENTA_RUNNER_TOKEN, POSTGRES_PASSWORD, and SUPERTOKENS_API_KEY for the bundled core.
 
 agenta.runnerToken alone can also be satisfied by pointing the runner at your own Secret:
 

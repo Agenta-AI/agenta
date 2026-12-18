@@ -358,8 +358,9 @@ posthog:
 # ================================================================== #
 # === supertokens ===
 # ================================================================== #
-# supertokens:
-#   apiKey:
+# Required for the bundled core. Generate with openssl rand -hex 32.
+supertokens:
+  apiKey: ""
 #   application: default
 #   passwordMaxLength:
 #   passwordMinLength: 8

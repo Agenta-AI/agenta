@@ -73,6 +73,7 @@ EXPECTED: dict[str, set[str]] = {
     }
     | LEGACY_OAUTH,
     "worker-streams": {
+        "AGENTA_RUNNER_TOKEN",
         "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_STORE_ACCESS_KEY",
@@ -86,6 +87,7 @@ EXPECTED: dict[str, set[str]] = {
         "SMTP_PASSWORD",
     },
     "worker-queues": {
+        "AGENTA_RUNNER_TOKEN",
         "AGENTA_AUTH_KEY",
         "AGENTA_CRYPT_KEY",
         "AGENTA_STORE_ACCESS_KEY",
@@ -100,7 +102,7 @@ EXPECTED: dict[str, set[str]] = {
     },
     "cron": {"AGENTA_AUTH_KEY"},
     "alembic": {"AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD", "REDIS_VOLATILE_PASSWORD"},
-    "runner": {"AGENTA_RUNNER_DAYTONA_API_KEY", "AGENTA_RUNNER_TOKEN"},
+    "runner": {"DAYTONA_API_KEY", "AGENTA_RUNNER_TOKEN"},
     "supertokens": {"POSTGRES_PASSWORD", "SUPERTOKENS_API_KEY"},
     "redis-volatile": {"REDIS_VOLATILE_PASSWORD"},
     "redis-durable": {"REDIS_DURABLE_PASSWORD"},
@@ -190,25 +192,15 @@ WORKLOADS = {
     "supertokens": "supertokens",
 }
 
-# Keys the chart adds by default, to take off narrowed lists: one render per dict, one key
-# per workload. api and services build their env with two filter calls each, so each
-# call gets a render. The runner token and the SuperTokens database password are required
-# keys; REQUIRED_KEYS checks that leaving them out fails the render.
+# Only optional entries may be removed silently. Test required entries separately.
 NARROWED_OUT = [
     {
-        "api": "AGENTA_SERVICES_INTERNAL_KEY",
+        "api": "SMTP_PASSWORD",
         "services": "AGENTA_CRYPT_KEY",
         "workerStreams": "SMTP_PASSWORD",
         "workerQueues": "SMTP_PASSWORD",
-        "cron": "AGENTA_AUTH_KEY",
-        "alembic": "AGENTA_CRYPT_KEY",
         "webMobile": "AGENTA_CRYPT_KEY",
-        "agentRunner": "AGENTA_RUNNER_DAYTONA_API_KEY",
-        "supertokens": "SUPERTOKENS_API_KEY",
-    },
-    {
-        "api": "AGENTA_CRYPT_KEY",
-        "services": "AGENTA_SERVICES_INTERNAL_KEY",
+        "agentRunner": "DAYTONA_API_KEY",
     },
 ]
 
@@ -225,11 +217,29 @@ PROVIDER_KEYS = {
     ).split()
 }
 
+BACKEND = [
+    "AGENTA_AUTH_KEY",
+    "AGENTA_CRYPT_KEY",
+    "POSTGRES_PASSWORD",
+    "REDIS_VOLATILE_PASSWORD",
+    "REDIS_DURABLE_PASSWORD",
+    "AGENTA_RUNNER_TOKEN",
+]
 REQUIRED_KEYS = {
-    "agentRunner": "AGENTA_RUNNER_TOKEN",
-    "api": "AGENTA_RUNNER_TOKEN",
-    "services": "AGENTA_RUNNER_TOKEN",
-    "supertokens": "POSTGRES_PASSWORD",
+    "agentRunner": ["AGENTA_RUNNER_TOKEN"],
+    "api": BACKEND
+    + [
+        "AGENTA_SERVICES_INTERNAL_KEY",
+        "SUPERTOKENS_API_KEY",
+        "CLOUDFLARE_TURNSTILE_SECRET_KEY",
+    ],
+    "webMobile": ["CLOUDFLARE_TURNSTILE_SECRET_KEY"],
+    "workerStreams": BACKEND,
+    "workerQueues": BACKEND,
+    "services": ["AGENTA_RUNNER_TOKEN", "AGENTA_SERVICES_INTERNAL_KEY"],
+    "cron": ["AGENTA_AUTH_KEY"],
+    "alembic": ["AGENTA_CRYPT_KEY", "POSTGRES_PASSWORD", "REDIS_VOLATILE_PASSWORD"],
+    "supertokens": ["POSTGRES_PASSWORD", "SUPERTOKENS_API_KEY"],
 }
 
 
@@ -406,6 +416,48 @@ def render_must_fail(
 def collect_failures() -> list[str]:
     docs = render()
     failures = compare(keys_per_workload(docs))
+    workloads = workload_containers(docs)
+    core = {c["name"]: c for c in workloads["supertokens"]}
+    assert not core["wait-for-postgres"].get("env")
+    for container in ("check-api-key", "supertokens"):
+        env = {e["name"]: e for e in core[container]["env"]}
+        assert env["API_KEYS"]["valueFrom"]["secretKeyRef"] == {
+            "name": platform_secret_name(docs),
+            "key": "SUPERTOKENS_API_KEY",
+        }
+        if container == "check-api-key":
+            assert set(env) == {"API_KEYS"}
+    for component in ("api", "web-mobile"):
+        env = {e["name"]: e for e in workloads[component][0]["env"]}
+        assert not env["CLOUDFLARE_TURNSTILE_SECRET_KEY"]["valueFrom"][
+            "secretKeyRef"
+        ].get("optional")
+    for component in ("worker-streams", "worker-queues"):
+        env = {e["name"]: e for e in workloads[component][0]["env"]}
+        assert env["AGENTA_RUNNER_INTERNAL_URL"]["value"]
+    for setting, name in [
+        ("supertokens.apiKey=short", "SUPERTOKENS_API_KEY"),
+        ("api.env.AGENTA_CRYPT_KEY=override", "AGENTA_CRYPT_KEY"),
+        (
+            "supertokens.extraEnv[0].name=API_KEYS,supertokens.extraEnv[0].value=other",
+            "API_KEYS",
+        ),
+        (
+            "agentRunner.providers.enabled={daytona},agentRunner.providers.daytona.apiKeySecretRef=null",
+            "apiKeySecretRef",
+        ),
+    ]:
+        failures += render_must_fail(["--set", setting], name, setting)
+    external = [
+        "--set",
+        "agentRunner.auth.tokenSecretRef.name=external,agentRunner.auth.tokenSecretRef.key=runner-key",
+    ]
+    render(external)
+    failures += render_must_fail(
+        external + ["--api-versions", "v1/Secret"],
+        "external key runner-key",
+        "unresolved external token",
+    )
     failures += compare_connection_strings(
         connection_strings_per_workload(docs), "chart connection strings"
     )
@@ -433,6 +485,18 @@ def collect_failures() -> list[str]:
         connection_strings_per_workload(render(operator_uris)), "operator URIs"
     )
 
+    external_db = render(operator_uris + ["--set", "postgres.password="])
+    for component in ("api", "alembic", "supertokens"):
+        for container in workload_containers(external_db)[component]:
+            assert all(
+                e["name"] != "POSTGRES_PASSWORD" for e in container.get("env", [])
+            )
+    failures += render_must_fail(
+        operator_uris
+        + ["--set", "postgresql.external.uriCore=postgresql://$(UNRESOLVED)@db/core"],
+        "Unresolved component",
+        "unresolved external URI",
+    )
     # extraEnv that reads an unlisted platform Secret key fails the render.
     failures += render_must_fail(
         [
@@ -513,13 +577,54 @@ def collect_failures() -> list[str]:
                     f"narrowed lists: {label} does not get its list without {key}"
                 )
 
-    # A list without a key its workload cannot start without fails the render, also with
-    # enforce false.
-    for name, key in REQUIRED_KEYS.items():
+    render(
+        without("workerQueues", "AGENTA_AUTH_KEY")
+        + ["--set", "workerQueues.enabled=false"]
+    )
+    render(
+        without("alembic", "REDIS_VOLATILE_PASSWORD") + ["--set", "agenta.license=oss"]
+    )
+    render(
+        without("supertokens", "POSTGRES_PASSWORD")
+        + [
+            "--set",
+            "supertokens.enabled=false,supertokens.external.uri=http://external",
+        ]
+    )
+    for enforce in ("true", "false"):
+        mode = ["--set", f"secretAccess.enforce={enforce}"]
+        for name, keys in REQUIRED_KEYS.items():
+            for key in keys:
+                failures += render_must_fail(
+                    without(name, key) + mode,
+                    f"secretAccess.keys.{name} must list {key}",
+                    f"{name} without {key}, enforce={enforce}",
+                )
+        daytona = mode + ["--set", "agentRunner.providers.enabled={daytona}"]
+        enabled = workload_containers(render(daytona))["runner"][0]
+        credential = next(
+            e for e in enabled["env"] if e["name"] == "AGENTA_RUNNER_DAYTONA_API_KEY"
+        )
+        assert not credential["valueFrom"]["secretKeyRef"].get("optional")
         failures += render_must_fail(
-            without(name, key) + ["--set", "secretAccess.enforce=false"],
-            f"secretAccess.keys.{name} must list {key}",
-            f"{name} without {key}",
+            daytona + without("agentRunner", "DAYTONA_API_KEY"),
+            "secretAccess.keys.agentRunner",
+            "filtered Daytona credential",
+        )
+        failures += render_must_fail(
+            daytona + ["--set", "daytona.apiKey="],
+            "DAYTONA_API_KEY",
+            "missing generated Daytona credential",
+        )
+        render(
+            daytona
+            + ["--set", "agentRunner.providers.daytona.apiKeySecretRef.name=external"]
+        )
+    for field in ("siteKey", "secretKey"):
+        failures += render_must_fail(
+            ["--set", f"cloudflare.turnstile.{field}="],
+            "CLOUDFLARE_TURNSTILE",
+            f"missing {field}",
         )
     # Callers of a runner outside this chart need the token too.
     failures += render_must_fail(
@@ -530,21 +635,6 @@ def collect_failures() -> list[str]:
         "secretAccess.keys.services must list AGENTA_RUNNER_TOKEN",
         "external runner, services without the token",
     )
-    # With Turnstile set, the api list must keep the Turnstile secret.
-    failures += render_must_fail(
-        without("api", "CLOUDFLARE_TURNSTILE_SECRET_KEY")
-        + ["--set", "secretAccess.enforce=false"],
-        "secretAccess.keys.api must list CLOUDFLARE_TURNSTILE_SECRET_KEY",
-        "api without the Turnstile secret",
-    )
-    failures += render_must_fail(
-        without("api", "CLOUDFLARE_TURNSTILE_SECRET_KEY")
-        + ["--set", "cloudflare.turnstile.siteKey="]
-        + ["--set", "secretAccess.enforce=false"],
-        "secretAccess.keys.api must list CLOUDFLARE_TURNSTILE_SECRET_KEY",
-        "api without the Turnstile secret, site key set elsewhere",
-    )
-
     # Each workload calls the check: an extraEnv read of an unlisted key fails for each one.
     for name in WORKLOADS:
         failures += render_must_fail(
@@ -630,7 +720,16 @@ def collect_failures() -> list[str]:
             re.M,
         )
     )
-    probe = json.dumps({k: "placeholder" for k in sorted(written)})
+    failures += render_must_fail(
+        ["--set", "secrets.oauth.POSTGRES_PASSWORD=different-password"],
+        "inconsistent Secret secret-lists-test-pgauth key POSTGRES_PASSWORD",
+        "legacy map changes the bundled database password",
+    )
+    probe_values = dict.fromkeys(sorted(written), "placeholder-for-tests-only")
+    probe_values["POSTGRES_PASSWORD"] = yaml.safe_load(VALUES.read_text())["postgres"][
+        "password"
+    ]
+    probe = json.dumps(probe_values)
     # secrets.oauth may stand for sign-in keys only: the web list gains nothing else.
     web_keys = keys_per_workload(render(["--set-json", "secrets.oauth=" + probe])).get(
         "web-mobile", set()
@@ -644,10 +743,14 @@ def collect_failures() -> list[str]:
         "--set-json",
         "secrets.llmProviders=" + probe,
         "--set-json",
-        'secretAccess.keys.services=["AGENTA_RUNNER_TOKEN", "secrets.llmProviders"]',
+        'secretAccess.keys.services=["AGENTA_RUNNER_TOKEN", "AGENTA_SERVICES_INTERNAL_KEY", "secrets.llmProviders"]',
     ]
     services_keys = keys_per_workload(render(llm_only)).get("services", set())
-    for key in sorted(services_keys - {"AGENTA_RUNNER_TOKEN"} - PROVIDER_KEYS):
+    for key in sorted(
+        services_keys
+        - {"AGENTA_RUNNER_TOKEN", "AGENTA_SERVICES_INTERNAL_KEY"}
+        - PROVIDER_KEYS
+    ):
         failures.append(
             f"a secrets.llmProviders entry named {key} widened the services list"
         )

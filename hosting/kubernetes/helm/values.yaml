@@ -622,15 +622,12 @@ redisDurable:
 # The bundled database's own Secret (<release>-pgauth) holds the same
 # POSTGRES_PASSWORD, so a read of it counts as a read of that key.
 #
-# Whatever enforce says, the render fails when a list leaves out a required
-# key:
-#   - the runner token (AGENTA_RUNNER_TOKEN, or the key
-#     agentRunner.auth.tokenSecretRef names in the platform Secret) on the
-#     agentRunner list when the runner is on, and on the api and services
-#     lists when a runner is set (here or with agentRunner.externalUrl);
-#   - POSTGRES_PASSWORD on the supertokens list;
-#   - CLOUDFLARE_TURNSTILE_SECRET_KEY on the api list when
-#     cloudflare.turnstile.secretKey is set.
+# templates/required-inputs.yaml checks the required keys for each enabled
+# workload even when enforcement is off. Keep the runner token on both workers,
+# api, services and the runner. With Daytona enabled, set apiKeySecretRef and
+# list its key on agentRunner if it uses the platform Secret. Turnstile needs
+# both settings and the secret on api and webMobile. The bundled SuperTokens
+# core requires supertokens.apiKey or SUPERTOKENS_API_KEY in the existing Secret.
 # To give a workload one more key, add it to the list here, in your own
 # values file. A list you set replaces the default list as a whole, so copy
 # the default and add to it.
@@ -729,6 +726,7 @@ secretAccess:
     # tokens. They decrypt stored secrets, read and write session files in the
     # store, and send e-mail.
     workerStreams: &workerKeys
+      - AGENTA_RUNNER_TOKEN
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD

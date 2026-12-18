@@ -15,6 +15,7 @@ BASE_VALUES = (
     "agenta.webUrl=https://agenta.example.com",
     "agenta.apiUrl=https://agenta.example.com/api",
     "agenta.servicesUrl=https://agenta.example.com/services",
+    "supertokens.apiKey=test-supertokens-api-key",
     "agenta.authKey=test-auth-key",
     "agenta.cryptKey=test-crypt-key",
     "agenta.servicesInternalKey=test-services-internal-key",
