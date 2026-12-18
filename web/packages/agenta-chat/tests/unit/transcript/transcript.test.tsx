@@ -215,7 +215,7 @@ describe("a run's one signal", () => {
                 messages: [user(ASK), agent([reading])],
                 run: {kind: "running", elsewhere: true},
             },
-            {line: "another", slot: ""},
+            {line: "Reading", slot: ""},
         ],
         [
             "ro-reconnecting",
@@ -432,7 +432,8 @@ describe("how a turn ends", () => {
         })
         expect(lastSlot().textContent).toContain("Failed to send")
         const words = document.body.textContent ?? ""
-        expect(words.indexOf("Running in another tab")).toBeLessThan(words.indexOf(ASK))
+        expect(words).not.toContain("another tab")
+        expect(words.indexOf("Working")).toBeLessThan(words.indexOf(ASK))
     })
 
     it("offers a trace only in debug mode, and where the host can open one", () => {

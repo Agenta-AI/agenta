@@ -102,7 +102,12 @@ describe("turnSignal, by state id", () => {
         [
             "run-elsewhere",
             {run: {kind: "running", elsewhere: true}, steps: [reading]},
-            {line: "dots elsewhere clock >", slot: "empty", floating: "words elsewhere"},
+            {line: "dots step clock >", slot: "empty", floating: "words step"},
+        ],
+        [
+            "run-elsewhere-between-steps",
+            {run: {kind: "running", elsewhere: true}, steps: [read1]},
+            {line: "dots working clock >", slot: "empty", floating: "words working"},
         ],
         [
             "run-waiting",
