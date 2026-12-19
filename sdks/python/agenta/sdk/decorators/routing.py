@@ -1,6 +1,7 @@
 # /agenta/sdk/decorators/routing.py
 
 import warnings
+from contextlib import aclosing
 import httpx
 from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, Union
 from hashlib import sha256
@@ -558,16 +559,18 @@ def get_request_tracing_context(req: Request) -> TracingContext:
 
 def _ndjson_stream(aiter: AsyncGenerator[Any, None]):
     async def gen():
-        async for chunk in aiter:
-            yield dumps(chunk, ensure_ascii=False) + "\n"
+        async with aclosing(aiter):
+            async for chunk in aiter:
+                yield dumps(chunk, ensure_ascii=False) + "\n"
 
     return gen()
 
 
 def _sse_stream(aiter: AsyncGenerator[Any, None]):
     async def gen():
-        async for chunk in aiter:
-            yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
+        async with aclosing(aiter):
+            async for chunk in aiter:
+                yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
 
     return gen()
 
