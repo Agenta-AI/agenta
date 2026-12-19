@@ -58,7 +58,7 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 default true (permissive, zero-config self-host); set false to harden a shared/multi-tenant deployment."
+          "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 unset by default, so the code default applies: the outbound address guard is on and refuses http and private, loopback, link-local and metadata addresses for webhooks, workflow hooks, custom provider checks and user MCP servers in the runner. Set true only on a trusted single-team deployment that must reach private addresses. Rendered into the API, services, workers, cron, alembic and runner containers."
         },
         "access": {
           "type": "object",
@@ -698,7 +698,7 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to true for a single-team install. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
+          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to false. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
         }
       }
     },

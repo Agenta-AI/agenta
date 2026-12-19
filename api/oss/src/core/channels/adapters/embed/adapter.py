@@ -85,21 +85,14 @@ def visitor_locator(key: str) -> Dict[str, str]:
     return {"visitor": key_hash, "thread": key_hash}
 
 
-# The config route's answer for an embed with no origin list: any site may frame it.
-ANY_ORIGIN = "*"
-
-
 def allowed_origins(connection: ChannelConnection) -> List[str]:
     """The connection's allowed origins as `scheme://host[:port]`, rebuilt from
-    the parsed parts, or `["*"]` when the owner set none. A list whose entries
-    are all unusable stays restricted to nothing: an edit skips the setup
-    pattern, and these values go into a CSP header."""
+    the parsed parts. No list, or a list whose entries are all unusable, gives
+    no origin: the widget then loads only in Agenta's own preview. An edit skips
+    the setup pattern, and these values go into a CSP header."""
 
     data = connection.data if isinstance(connection.data, dict) else {}
-    raw = data.get("allowed_origins")
-    if not _origin_entries(raw):
-        return [ANY_ORIGIN]
-    return sanitize_origins(raw)
+    return sanitize_origins(data.get("allowed_origins"))
 
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -167,8 +160,9 @@ class EmbedAdapter(AgentaAdapter):
         credentials: Dict[str, Any],
     ) -> Dict[str, Any]:
         """Mint the public embed id. Nothing is called. No origin list means
-        any site; a list with no usable origin could never load, so it is
-        refused here."""
+        no website yet: the widget loads only in Agenta's own preview until the
+        owner lists one. A list with no usable origin is a typing mistake, so it
+        is refused here."""
 
         data = connection.data if isinstance(connection.data, dict) else {}
         raw = data.get("allowed_origins")

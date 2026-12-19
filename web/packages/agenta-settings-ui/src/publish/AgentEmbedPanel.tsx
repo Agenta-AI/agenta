@@ -34,7 +34,7 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
         refetchOnWindowFocus: false,
     })
 
-    // A new embed is named after the agent and open to any site; the owner edits it in its settings.
+    // A new embed is named after the agent and lists no site yet; the owner adds sites in its settings.
     const create = useMutation({
         mutationFn: () => createEmbed(client, scope, agentId, agentName ?? ""),
         onSuccess: async (id) => {
@@ -127,9 +127,8 @@ export const AgentEmbedPanel = (props: AgentEmbedPanelProps) => {
                                 {embed.name || t("publish.embed")}
                             </span>
                             <span className="truncate text-label text-muted-foreground">
-                                {embed.restricted
-                                    ? parseOrigins(embed.origins).origins.join(", ")
-                                    : t("publish.anyWebsite")}
+                                {parseOrigins(embed.origins).origins.join(", ") ||
+                                    t("publish.noWebsiteYet")}
                             </span>
                         </span>
                         <CaretRight size={12} className="flex-none text-muted-foreground" />

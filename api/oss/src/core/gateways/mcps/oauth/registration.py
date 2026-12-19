@@ -103,6 +103,11 @@ def _in_shared_address_space(ip: ipaddress._BaseAddress) -> bool:
 
 
 def _is_public_ip(ip: ipaddress._BaseAddress) -> bool:
+    # An IPv4-mapped address is judged as the IPv4 address it carries, the same on every
+    # Python version (some mark every `::ffff:` address reserved).
+    embedded = getattr(ip, "ipv4_mapped", None)
+    if embedded is not None:
+        ip = embedded
     return not (
         ip.is_private
         or ip.is_loopback

@@ -1152,26 +1152,31 @@ negative value.
 | `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and for the base URL of a custom model provider the SDK calls itself | `agenta.insecureEgressAllowed` |
 
 :::note SSRF protection
-`AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `true`, so outbound requests that Agenta
-itself makes to a tenant-configured endpoint (webhooks and workflow hooks) are allowed
-even when they resolve to a private, loopback, or otherwise reserved IP address. The
-same setting applies when the API saves a custom model provider URL and when it tests
-the provider endpoint. It does not control the calls that the Agenta gateway makes to a
-custom model provider URL. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls.
-See [Agenta gateways](#agenta-gateways). The deployment logs a warning while this default is active.
+`AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `false`. Outbound requests that Agenta
+itself makes to a tenant-configured endpoint are then refused when the URL uses plain HTTP
+or resolves to a private, loopback, link-local, shared (`100.64.0.0/10`), cloud metadata or
+otherwise reserved IP address. An IPv4-mapped IPv6 address, such as `::ffff:10.0.0.1`, is
+judged as the IPv4 address it carries. The guard applies to webhooks, workflow hooks, the
+check of a custom model provider URL when the API saves or tests it, and the MCP servers
+that an agent calls through the runner. Public HTTPS URLs are not affected.
 
-If you're running a shared or multi-tenant deployment, set it to `false`. Agenta then
-blocks any such request that resolves to a private, loopback, or reserved IP address,
-regardless of who configured the URL. Public URLs are never affected either way.
+The setting does not control the calls that the Agenta gateway makes to a custom model
+provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
+controls those calls. See [Agenta gateways](#agenta-gateways).
 
-While the default is active, a webhook delivery to a non-public address keeps only the
-HTTP status code. Agenta does not store, return or log the response body for it.
+To reach a private address on purpose, such as a webhook receiver or an MCP server on your
+own network, set `AGENTA_INSECURE_EGRESS_ALLOWED=true` (Helm: `agenta.insecureEgressAllowed:
+true`, which the chart also renders into the runner). Do this only on a deployment where you
+trust every user who can configure webhooks, workflow hooks or MCP servers. The deployment logs
+a warning while the guard is off. See
+[Upgrading past 0.133.7](/self-host/upgrade-and-migrate/upgrading#upgrading-outbound-address-guard).
 
-Every deployment configuration in this repo that produces a reachable, sign-ups-open
-instance — the docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml`
-overlays — sets this to `false` already. Only the local dev docker-compose files
-(`.env.oss.dev`, `.env.ee.dev`, single developer, not exposed) keep the permissive
-default.
+While the guard is off, a webhook delivery to a non-public address keeps only the HTTP
+status code. Agenta does not store, return or log the response body for it.
+
+The docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml` overlays set
+this to `false`. Only the local dev docker-compose files (`.env.oss.dev`, `.env.ee.dev`,
+single developer, not exposed) set it to `true`.
 
 The old per-surface names (`AGENTA_WEBHOOKS_ALLOW_INSECURE`, `AGENTA_WEBHOOK_ALLOW_INSECURE`,
 `AGENTA_SERVICES_HOOK_ALLOW_INSECURE`, `AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE`) are
@@ -1206,13 +1211,14 @@ files that differs from the default the code applies when the variable is absent
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_LLM_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
-| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
+| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `false` | unset |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
 
-The Compose templates open the egress guard, so a custom model provider or an MCP server on a
-private network works. The Helm chart leaves it unset, so the code default applies and the
-gateway refuses private addresses and plain HTTP. The example values files in
-`hosting/kubernetes/oss` and `hosting/kubernetes/ee` set it to `true`.
+The `.dev` Compose templates open the egress guard, so a custom model provider or an MCP
+server on a private network works in local development. The `.gh` Compose templates set it to
+`false`. The Helm chart leaves it unset, so the code default applies and the gateway refuses
+private addresses and plain HTTP. The example values files in `hosting/kubernetes/oss` and
+`hosting/kubernetes/ee` set it to `false`.
 
 To use a custom provider on a private address with Helm, such as Ollama at
 `http://10.0.0.7:11434`, add this to your values file:
@@ -1290,10 +1296,11 @@ call other API routes.
 If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
 `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. Otherwise the call fails with
-`Workflow service URL was refused: blocked target: ...`. The Docker Compose templates and the
-Helm example values files already set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`; a Helm
-install that does not start from them must set `gatewayEgress.insecureAllowed` or
-`mcpGateway.hostAllowlist` itself.
+`Workflow service URL was refused: blocked target: ...`. Only the `.dev` Docker Compose
+templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The `.gh` templates and the Helm
+example values files set it to `false`, so such an install must set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` (`gatewayEgress.insecureAllowed`) or
+`AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`) itself.
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that
@@ -1326,9 +1333,10 @@ decides which MCP servers an agent can reach. That guard requires `https` and re
 address that resolves into a private, loopback, link-local, reserved, multicast or RFC 6598
 range. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` turns both checks off.
 
-The code default is `false`. All four Docker Compose env templates ship `true`, because a
-self-hosted MCP server usually sits on the same network as the deployment or answers over
-plain HTTP. With the guard on, such a server fails at run time with one of:
+The code default is `false`. The two `.dev` Docker Compose env templates ship `true`, for
+local development. The two `.gh` templates and the Helm example values files ship `false`.
+With the guard on, an MCP server on a private network or over plain HTTP fails at run time
+with one of:
 
 ```text
 blocked target: Upstream URL must use https.

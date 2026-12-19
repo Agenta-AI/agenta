@@ -290,6 +290,36 @@ class TestStoragePolicyScope:
             for r in resources
         )
 
+    @pytest.mark.parametrize("read_only", [False, True])
+    async def test_bucket_level_grants_are_only_the_region_preflight(self, read_only):
+        """Every bucket-level action is either narrowed to the mount prefix or is the region
+        preflight. Multipart upload listing takes no prefix condition, so it is not granted."""
+        from json import loads
+
+        from oss.src.core.store.storage import ObjectStore
+
+        storage = ObjectStore(
+            endpoint_url="http://seaweedfs:8333",
+            access_key=_MASTER_KEY,
+            secret_key=_MASTER_SECRET,
+        )
+        prefix = f"mounts/{uuid4()}/{uuid4()}"
+        policy = loads(
+            storage._scope_policy(bucket=_BUCKET, prefix=prefix, read_only=read_only)
+        )
+
+        bucket_wide = {
+            action
+            for stmt in policy["Statement"]
+            if stmt["Resource"] == [f"arn:aws:s3:::{_BUCKET}"]
+            and "Condition" not in stmt
+            for action in stmt["Action"]
+        }
+        actions = {action for stmt in policy["Statement"] for action in stmt["Action"]}
+        assert bucket_wide == {"s3:GetBucketLocation"}
+        assert "s3:ListBucketMultipartUploads" not in actions
+        assert not any("*" in action for action in actions)
+
     async def test_read_only_policy_grants_no_write_or_delete(self):
         from json import loads
 
@@ -309,7 +339,6 @@ class TestStoragePolicyScope:
             "s3:GetObject",
             "s3:GetObjectAttributes",
             "s3:GetBucketLocation",
-            "s3:ListBucketMultipartUploads",
             "s3:ListBucket",
         }
         objects = next(s for s in policy["Statement"] if s["Sid"] == "ObjRO")

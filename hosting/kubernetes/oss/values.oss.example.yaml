@@ -207,13 +207,14 @@ agenta:
 # gatewayCredentials:
 #   ttlSeconds: 43200
 
-# A single-team install: let a custom provider such as Ollama, or an MCP server,
-# on a private address or over plain http work. The chart default leaves this
-# unset (false). Set it to false, or remove it, when people you do not trust can
-# create custom providers or MCP connections: true lets them make the API call
+# The gateway's outbound guard stays on: a custom provider such as Ollama, or an
+# MCP server, on a private address or over plain http is refused. To reach one
+# known internal server, keep this false and list its hostname in
+# mcpGateway.hostAllowlist. Set it to true only when you trust every user who can
+# create a custom provider or an MCP connection: true lets them make the API call
 # addresses inside your network.
 gatewayEgress:
-  insecureAllowed: true
+  insecureAllowed: false
 
 # ================================================================== #
 # === identity — OIDC providers ===
