@@ -108,6 +108,32 @@ def _pin_webhook_url(url: str, resolved_ip: str) -> Tuple[str, str]:
     return net.pin_url_to_ip(url, resolved_ip)
 
 
+def _read_threshold(parameters: Dict[str, Any], *keys: str) -> float:
+    """Return the first threshold set under ``keys``, or 0.5 when none is.
+
+    ``0`` counts as not set. Booleans are rejected before that fallback:
+    ``bool`` is a subclass of ``int``, and ``False`` would pass as not set.
+    """
+    threshold: Any = 0.5
+    for key in keys:
+        value = parameters.get(key)
+        if value or isinstance(value, bool):
+            threshold = value
+            break
+
+    if not isinstance(threshold, bool) and isinstance(threshold, (int, float)):
+        try:
+            return float(threshold)
+        except OverflowError:
+            pass  # An integer too large for a float, reported below.
+
+    raise InvalidConfigurationParameterV0Error(
+        path="threshold",
+        expected="float",
+        got=threshold,
+    )
+
+
 async def _compute_embedding(openai: Any, model: str, input: str) -> List[float]:
     response = await openai.embeddings.create(model=model, input=input)
     # embeddings API already returns a list of floats
@@ -632,14 +658,7 @@ async def auto_webhook_test_v0(
 
     outputs_str = outputs if isinstance(outputs, str) else dumps(outputs)
 
-    threshold = parameters.get("threshold") or 0.5
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold")
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -750,14 +769,7 @@ async def auto_custom_code_run_v0(
 
     _outputs_value: Union[dict, str] = outputs
 
-    threshold = parameters.get("threshold") or 0.5
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold")
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -959,14 +971,7 @@ async def auto_ai_critique_v0(
         log_refused(rule="missing_credential", field="model")
         raise InvalidSecretsV0Error(expected="dict", got=provider_settings, model=model)
 
-    threshold = parameters.get("threshold") or 0.5
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold")
 
     _outputs = None
 
@@ -1525,14 +1530,7 @@ def auto_levenshtein_distance_v0(
 
     outputs_str = outputs if isinstance(outputs, str) else dumps(outputs)
 
-    threshold = parameters.get("threshold") or 0.5
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold")
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -1626,16 +1624,7 @@ def auto_similarity_match_v0(
 
     outputs_str = outputs if isinstance(outputs, str) else dumps(outputs)
 
-    threshold = (
-        parameters.get("threshold") or parameters.get("similarity_threshold") or 0.5
-    )
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold", "similarity_threshold")
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
@@ -1732,14 +1721,7 @@ async def auto_semantic_similarity_v0(
                 provider_data = secret_data.get("provider", {})
                 openai_api_key = provider_data.get("key") or openai_api_key
 
-    threshold = parameters.get("threshold") or 0.5
-
-    if not isinstance(threshold, float):
-        raise InvalidConfigurationParameterV0Error(
-            path="threshold",
-            expected="float",
-            got=threshold,
-        )
+    threshold = _read_threshold(parameters, "threshold")
 
     if not 0.0 < threshold <= 1.0:
         raise InvalidConfigurationParameterV0Error(
