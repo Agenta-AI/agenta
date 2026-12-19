@@ -97,7 +97,7 @@ jobs:
       # later comment step reuses the `docs-preview` header, so GitHub shows one
       # comment that updates in place instead of a new one per push.
       - name: Comment build started
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: docs-preview
           number: ${{ env.PR_NUMBER }}
@@ -110,21 +110,21 @@ jobs:
             | **Inspect** | [Actions run](${{ env.RUN_URL }}) |
             | **Commit** | `${{ steps.head.outputs.sha }}` |
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.head.outputs.sha }}
           # Nothing here pushes; do not leave a token in .git/config.
           persist-credentials: false
 
       - name: Install pnpm
-        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: docs/package.json
 
       # No dependency cache: this job holds deploy credentials, and a manual
       # start runs on main, so a cache write would land in the main scope.
       - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
@@ -210,7 +210,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Comment preview URL
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: docs-preview
           number: ${{ env.PR_NUMBER }}
@@ -230,7 +230,7 @@ jobs:
 
       - name: Comment failure
         if: failure()
-        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: docs-preview
           number: ${{ env.PR_NUMBER }}
