@@ -10,12 +10,12 @@ const cells = (row: string) =>
         .split("|")
         .map((cell) => cell.trim())
 
-/** A pipe table read as "Plan 150 · Actual 160": each header beside its value. */
+/** A pipe table read as "Plan 150, Actual 160": each header beside its value. */
 const plainTable = (lines: string[]): string => {
     const [head, ...rows] = lines.filter((line) => !/^\s*\|?[\s:|-]+\|?\s*$/.test(line)).map(cells)
     if (!head) return ""
-    if (rows.length !== 1) return [head, ...rows].map((row) => row.join(" ")).join(" · ")
-    return head.map((label, at) => `${label} ${rows[0][at] ?? ""}`.trim()).join(" · ")
+    if (rows.length !== 1) return [head, ...rows].map((row) => row.join(" ")).join(", ")
+    return head.map((label, at) => `${label} ${rows[0][at] ?? ""}`.trim()).join(", ")
 }
 
 /** Plain reading text for a clamped excerpt: markdown marks would show as literal characters. */

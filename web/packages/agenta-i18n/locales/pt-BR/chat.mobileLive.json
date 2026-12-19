@@ -1,10 +1,10 @@
 {
     "cancel": "Cancelar",
-    "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores desta sessão.",
+    "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores.",
     "rewindAnyway": "Voltar mesmo assim",
     "rewindBody": "Voltar remove as mensagens depois deste ponto. Isso não desfaz o que o agente já fez: {{tools}}.",
     "rewindTitle": "Voltar esta conversa?",
     "tryAgain": "Tentar de novo",
     "stopUnanswered": "O servidor não respondeu. Tente novamente.",
-    "stopNewerRun": "Essa execução já tinha terminado. Esta é mais recente."
+    "stopNewerRun": "A resposta que você parou já tinha terminado. Esta é a próxima."
 }

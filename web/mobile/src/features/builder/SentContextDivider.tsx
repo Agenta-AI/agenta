@@ -7,6 +7,7 @@ import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
 import {workflowMolecule} from "@agenta/entities/workflow"
 import {richText, useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
+import agentPickerCatalog from "@agenta/i18n/catalogs/entityUi.agentPicker"
 import {IconTile} from "@agenta/ui/composed"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
@@ -81,7 +82,7 @@ export const SentContextDivider = ({
     startedAt: string | null
 }) => {
     const text = useContextText()
-    const t = useT(builderContextCatalog)
+    const t = useT(builderContextCatalog, agentPickerCatalog)
     const sentAt = useSentAt(message, startedAt)
     const agentId = context?.subject.kind === "agent" ? context.subject.id : ""
     // A message sent before the agent had a name: its workflow names it now.
@@ -94,7 +95,10 @@ export const SentContextDivider = ({
     }
     const name =
         context.subject.kind === "agent"
-            ? context.subject.name || agentName || agentSlug || ""
+            ? context.subject.name ||
+              agentName ||
+              agentSlug ||
+              t("entityUi.agentPicker.untitledAgent")
             : text(context.subject, context.page)
     // The mark of the picked item when there is one, else of the subject.
     const kind = context.page?.kind === "pick" ? context.page.item.kind : context.subject.kind

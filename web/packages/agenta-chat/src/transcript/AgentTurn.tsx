@@ -133,7 +133,15 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         .join("\n")
         .trim()
 
+    const afterAnswer = Boolean(written)
+    const failureShown = useMemo(
+        () => (failed ? {...failed, afterAnswer} : null),
+        [failed, afterAnswer],
+    )
     const turnId = turn ? getAnswerTurnId(turn) : null
+    // A stopped run with no answer, or a run that failed before it did anything, left nothing to
+    // copy or rate.
+    const empty = !written && (stopped || (Boolean(failed) && !activity.worked))
 
     const {line, slot} = signal
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
@@ -246,7 +254,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                         ) : null}
                         {features.childSessions ? <ChildSessionList parts={parts} /> : null}
                         <TurnEnd>
-                            {failed ? <RunFailure failure={failed} /> : null}
+                            {failureShown ? <RunFailure failure={failureShown} /> : null}
                             {silent && tracing ? (
                                 <div aria-hidden className="flex h-5.5 items-center">
                                     <SkeletonBlock active className="h-3 w-56 rounded-control-sm" />
@@ -276,16 +284,16 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                             (activity.worked ? failedView?.paragraphs.join("\n\n") : undefined),
                         onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
                         // Rewinding the last turn runs the current one again: nothing to go back to.
-                        onRewind: turn && onRewind && !last ? () => onRewind(turn) : undefined,
+                        // A stopped turn is gone over: rewinding the message above it does the same.
+                        onRewind:
+                            turn && onRewind && !last && !stopped
+                                ? () => onRewind(turn)
+                                : undefined,
                         onViewTrace:
                             inspecting && traceId && openTrace
                                 ? () => openTrace(traceId)
                                 : undefined,
-                        // A stopped or failed run that wrote no answer has nothing to rate.
-                        feedback:
-                            turnId && (written || !(stopped || failed))
-                                ? {sessionId, turnId}
-                                : null,
+                        feedback: turnId && !empty ? {sessionId, turnId} : null,
                         always: last || inspecting,
                     }}
                 />

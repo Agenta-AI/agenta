@@ -19,7 +19,7 @@
     "tryAgain": "重试",
     "editMessage": "编辑消息",
     "jumpToLatest": "跳到最新",
-    "noReply": "智能体结束了本轮但没有回复。",
+    "noReply": "智能体已完成，但没有回复。",
     "moreSteps_other": "再显示 {{count}} 个步骤",
     "moreFiles_other": "另外 {{count}} 个",
     "moreAttachments_other": "另外 {{count}} 个文件",

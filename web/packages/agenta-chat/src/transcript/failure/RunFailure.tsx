@@ -38,11 +38,26 @@ const RecoveryCard = ({
 export const RunFailure = ({
     view,
     onRecover,
+    afterAnswer = false,
 }: {
     view: RunFailureView
     onRecover: (target: RunRecoveryTarget) => void
+    /** Under part of an answer the failure must not read as more of it: one muted line. */
+    afterAnswer?: boolean
 }) => {
     const [lead, ...rest] = view.paragraphs
+    const cards = view.recoveries.map((recovery) => (
+        <RecoveryCard key={recovery.title} recovery={recovery} onRecover={onRecover} />
+    ))
+    if (afterAnswer)
+        return (
+            <>
+                <p role="alert" className="m-0 text-body text-muted-foreground">
+                    {view.paragraphs.join(" ")}
+                </p>
+                {cards}
+            </>
+        )
     return (
         <>
             <div className={CHAT_PROSE}>
@@ -56,9 +71,7 @@ export const RunFailure = ({
                     <p key={at}>{paragraph}</p>
                 ))}
             </div>
-            {view.recoveries.map((recovery) => (
-                <RecoveryCard key={recovery.title} recovery={recovery} onRecover={onRecover} />
-            ))}
+            {cards}
         </>
     )
 }

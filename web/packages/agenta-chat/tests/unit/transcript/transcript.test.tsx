@@ -76,7 +76,9 @@ const PARTS: TranscriptHost["parts"] = {
         return <p>{words}</p>
     },
     UserText: ({text: words}) => <p>{words}</p>,
-    RunFailure: ({failure}) => <p>{failure.text}</p>,
+    RunFailure: ({failure}) => (
+        <p data-after-answer={failure.afterAnswer ? "" : undefined}>{failure.text}</p>
+    ),
     AgentChanges: () => null,
     SessionLink: ({sessionId}) => <a href={`/s/${sessionId}`}>Email writer</a>,
 }
@@ -390,6 +392,32 @@ describe("a run you stopped", () => {
         expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
     })
 
+    it("stop-steps-open: the step it cut off says only that, not its error", () => {
+        show(stopped([read, cut]))
+        fireEvent.click(line()!)
+        const rows = document.querySelectorAll<HTMLElement>("ol > li button[aria-expanded]")
+        fireEvent.click(rows[rows.length - 1])
+        expect(screen.getByText("You stopped the run before this step finished.")).toBeTruthy()
+        expect(screen.queryByText("aborted")).toBeNull()
+        expect(screen.queryByText("Note")).toBeNull()
+    })
+
+    it("stop-then-send: an older stopped turn offers no run again from it", () => {
+        show({
+            messages: [
+                user(ASK),
+                agent([read], {runStopped: true, turnId: "t1"}),
+                user("Again", "u2"),
+                agent([read, text(ANSWER)], {turnId: "t2"}, "a2"),
+            ],
+        })
+        const rerun = within(slot()[1]).queryByRole("button", {
+            name: "Run again from here",
+            hidden: true,
+        })
+        expect(rerun).toBeNull()
+    })
+
     it("err-stopped-partial: no suggested replies under a stopped turn", () => {
         const offer = tool("suggest_replies", "output-available", {
             output: {replies: ["Post it"]},
@@ -432,7 +460,18 @@ describe("a turn with only one step", () => {
             ],
         })
         expect(line()?.textContent).not.toContain("Worked")
+        expect(line()?.textContent).toContain("CHANGELOG.md")
         expect(line()?.querySelector(".text-destructive")).toBeNull()
+    })
+
+    it("one-open: a started session's details name its fields, not its slug", () => {
+        const start = tool("start_session", "output-available", {
+            input: {agent: "octopus-fun-facts", name: "Octopus Fun Facts", text: "Share one fact."},
+        })
+        show({messages: [user(ASK), agent([start, text(ANSWER)])]})
+        fireEvent.click(line()!)
+        expect(screen.getByText("First message")).toBeTruthy()
+        expect(screen.queryByText("Input")).toBeNull()
     })
 
     it("one-open: opening the title opens the step's details too", () => {
@@ -473,6 +512,26 @@ describe("how a turn ends", () => {
         expect(retry(1)).toBeNull()
         fireEvent.click(retry(3)!)
         expect(onRewind).toHaveBeenCalledOnce()
+    })
+
+    it("err-viewer: a run that failed after its steps can be copied and rated", () => {
+        const failed = {runError: {message: "No key.", code: RETRYABLE}, turnId: "t1"}
+        show({messages: [user(ASK), agent([read], failed)]})
+        expect(within(lastSlot()).getByRole("button", {name: "Good response"})).toBeTruthy()
+        expect(within(lastSlot()).getByRole("button", {name: "Copy"})).toBeTruthy()
+    })
+
+    it("stop-lost: a run that failed before doing anything has nothing to copy or rate", () => {
+        const failed = {runError: {message: "Lost.", code: RETRYABLE}, turnId: "t1"}
+        show({messages: [user(ASK), agent([], failed)]})
+        expect(within(lastSlot()).queryByRole("button", {name: "Good response"})).toBeNull()
+        expect(within(lastSlot()).queryByRole("button", {name: "Copy"})).toBeNull()
+    })
+
+    it("ad-fail-partial: a failure after part of the answer is drawn as a line under it", () => {
+        const failed = {runError: {message: "Overloaded.", code: RETRYABLE}, turnId: "t1"}
+        show({messages: [user(ASK), agent([text(ANSWER)], failed)]})
+        expect(screen.getByText("Overloaded.").hasAttribute("data-after-answer")).toBe(true)
     })
 
     it("sm-not-sent offers both ways out; sm-refused only the one that can help", () => {

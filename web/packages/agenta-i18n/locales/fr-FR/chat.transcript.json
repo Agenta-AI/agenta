@@ -19,7 +19,7 @@
     "tryAgain": "Réessayer",
     "editMessage": "Modifier le message",
     "jumpToLatest": "Aller au plus récent",
-    "noReply": "L’agent a terminé son tour sans réponse.",
+    "noReply": "L’agent a terminé sans réponse.",
     "moreSteps_one": "Afficher {{count}} étape de plus",
     "moreSteps_many": "Afficher {{count}} étapes de plus",
     "moreSteps_other": "Afficher {{count}} étapes de plus",

@@ -19,7 +19,7 @@
     "tryAgain": "Intentar de nuevo",
     "editMessage": "Editar mensaje",
     "jumpToLatest": "Ir a lo más reciente",
-    "noReply": "El agente terminó su turno sin responder.",
+    "noReply": "El agente terminó sin responder.",
     "moreSteps_one": "Mostrar {{count}} paso más",
     "moreSteps_many": "Mostrar {{count}} pasos más",
     "moreSteps_other": "Mostrar {{count}} pasos más",

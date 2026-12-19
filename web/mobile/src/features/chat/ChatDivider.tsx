@@ -49,7 +49,8 @@ export const ChatDivider = ({
             // its size when it sticks and only the shadow comes.
             "my-2 flex min-h-10 w-full min-w-0 items-center gap-3 whitespace-nowrap bg-background py-2 text-label font-normal text-muted-foreground first:mt-0",
             sticky && "sticky top-0 z-10",
-            stuck && "shadow-[0_8px_8px_-8px_color-mix(in_srgb,var(--foreground)_12%,transparent)]",
+            // The menu shadow is a dark shade in both themes; the foreground turns light in dark mode.
+            stuck && "shadow-menu",
             className,
         )}
     >

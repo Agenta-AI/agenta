@@ -114,7 +114,9 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
     const failedWords =
         display.kind === "shell"
             ? t("chat.activity.commandFailed")
-            : t("chat.activity.actionFailed", {action: display.tool ?? running})
+            : t("chat.activity.actionFailed", {
+                  action: display.tool ?? stepPhrase(display, "running"),
+              })
     // Without a sentence of its own the call shows its name, which keeps its capital.
     const action = running === display.label ? running : inSentence(running)
     switch (status.kind) {

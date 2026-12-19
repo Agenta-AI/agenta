@@ -143,6 +143,24 @@ export const describeApproval = (
     return genericPreview(approval, homeSlug)
 }
 
+/** Tools whose raw input is ids and slugs, and whose card already names each field for a reader.
+ * The other cards describe a change, not the input, so their steps keep the input as it is. */
+const NAMED_INPUTS = new Set(["start_session"])
+
+/** A call's input as its card names it ("First message: …"), so an opened step reads like the card
+ * that asked for it. Null for a tool not named that way, or one with nothing to name. */
+export const describedInput = (toolName: string, input: unknown): ApprovalPreviewItem[] | null => {
+    const name = canonicalToolName(toolName)
+    const describer = NAMED_INPUTS.has(name) ? BUILTIN_APPROVAL_DESCRIBERS[name] : undefined
+    if (!describer) return null
+    try {
+        const items = describer(input, undefined)?.items
+        return items?.length ? items : null
+    } catch {
+        return null
+    }
+}
+
 /** A change's agent: the one it creates, else its base revision's agent, else the preview's. */
 export const changeAgentName = (
     preview: ApprovalPreview,

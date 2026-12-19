@@ -19,7 +19,7 @@
     "tryAgain": "Erneut versuchen",
     "editMessage": "Nachricht bearbeiten",
     "jumpToLatest": "Zum Neuesten springen",
-    "noReply": "Der Agent hat seinen Zug ohne Antwort beendet.",
+    "noReply": "Der Agent hat ohne Antwort abgeschlossen.",
     "moreSteps_one": "{{count}} weiteren Schritt anzeigen",
     "moreSteps_other": "{{count}} weitere Schritte anzeigen",
     "moreFiles_one": "+{{count}} weitere",

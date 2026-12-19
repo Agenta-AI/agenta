@@ -1,10 +1,10 @@
 {
     "cancel": "Abbrechen",
-    "couldNotLoadEarlier": "Frühere Nachrichten dieser Sitzung konnten nicht geladen werden.",
+    "couldNotLoadEarlier": "Frühere Nachrichten konnten nicht geladen werden.",
     "rewindAnyway": "Trotzdem zurückspulen",
     "rewindBody": "Beim Zurückspulen werden die Nachrichten nach diesem Punkt entfernt. Was der Agent bereits getan hat, wird nicht rückgängig gemacht: {{tools}}.",
     "rewindTitle": "Diesen Chat zurückspulen?",
     "tryAgain": "Erneut versuchen",
     "stopUnanswered": "Der Server hat nicht geantwortet. Versuche es erneut.",
-    "stopNewerRun": "Dieser Lauf war bereits beendet. Dies ist ein neuerer."
+    "stopNewerRun": "Die Antwort, die Sie gestoppt haben, war bereits fertig. Dies ist die nächste."
 }

@@ -1,10 +1,10 @@
 {
     "cancel": "取消",
-    "couldNotLoadEarlier": "无法加载此会话较早的消息。",
+    "couldNotLoadEarlier": "无法加载较早的消息。",
     "rewindAnyway": "仍然回退",
     "rewindBody": "回退会删除此处之后的消息，但不会撤销智能体已执行的操作：{{tools}}。",
     "rewindTitle": "要回退此对话吗？",
     "tryAgain": "重试",
     "stopUnanswered": "服务器没有响应。请重试。",
-    "stopNewerRun": "该运行已经结束。这是较新的一次运行。"
+    "stopNewerRun": "你停止的回复已经完成。这是下一条。"
 }

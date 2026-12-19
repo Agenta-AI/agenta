@@ -58,6 +58,8 @@ export interface RunFailureInput {
     can: RunFailureWays
     /** Sign-in has no in-place surface yet, so it routes to the providers page. */
     onSignIn?: () => void
+    /** The run wrote part of an answer first: the failure is one muted line under it. */
+    afterAnswer?: boolean
 }
 
 export interface RunFailureView {

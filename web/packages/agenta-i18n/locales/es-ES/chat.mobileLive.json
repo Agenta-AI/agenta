@@ -1,10 +1,10 @@
 {
     "cancel": "Cancelar",
-    "couldNotLoadEarlier": "No se pudieron cargar los mensajes anteriores de esta sesión.",
+    "couldNotLoadEarlier": "No se pudieron cargar los mensajes anteriores.",
     "rewindAnyway": "Retroceder de todos modos",
     "rewindBody": "Retroceder elimina los mensajes posteriores a este punto. No deshace lo que el agente ya hizo: {{tools}}.",
     "rewindTitle": "¿Retroceder este chat?",
     "tryAgain": "Intentar de nuevo",
     "stopUnanswered": "El servidor no respondió. Inténtalo de nuevo.",
-    "stopNewerRun": "Esa ejecución ya había terminado. Esta es más reciente."
+    "stopNewerRun": "La respuesta que detuviste ya había terminado. Esta es la siguiente."
 }

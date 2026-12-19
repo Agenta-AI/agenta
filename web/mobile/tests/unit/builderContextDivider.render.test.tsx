@@ -52,6 +52,13 @@ describe("the builder chat divider", () => {
         expect(divider()?.getAttribute("aria-label")).toContain("Bug Triager")
     })
 
+    it("calls an agent that has no name yet Untitled agent, never a bare About", () => {
+        draw(sent("m1", agent(""), "run a test"), [])
+        expect(divider()?.querySelector("[data-part=name]")?.textContent).toBe(
+            "About Untitled agent",
+        )
+    })
+
     it("calls a group sent with the chip removed No agent, with no mark", () => {
         const first = sent("m1", agent("Bug Triager"), "run a test")
         draw(sent("m2", null, "which agents did I change?"), [first])

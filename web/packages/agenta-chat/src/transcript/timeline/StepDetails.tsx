@@ -8,6 +8,7 @@ import type {ToolUIPart} from "ai"
 import {withoutAgentRoot} from "../../assets/shellCommand"
 import {formatToolValue, unwrapToolUseError} from "../../assets/toolFormat"
 import {
+    describedInput,
     parseStepOutput,
     partToolName,
     readStepItem,
@@ -24,6 +25,7 @@ import {StepCard, StepCode} from "./StepCard"
 import {StepPayload} from "./StepPayload"
 import {StepLevel, StepRows, type StepRow} from "./StepRows"
 import {StepValueView, valueRows} from "./StepValueView"
+import {useStoppedCall} from "./stoppedCall"
 
 const outputOf = (call: ToolUIPart): unknown =>
     call.state === "output-available" ? call.output : undefined
@@ -99,26 +101,38 @@ const CallRows = ({
         return {asked, line: summaryOf(asked), result: stepResult(read)}
     }, [call, isFile])
     const error = errorOf(call)
-    const lead: StepRow | null =
-        readStepValue(asked).kind === "none"
-            ? null
-            : {
-                  key: "input",
-                  name: t("chat.activity.labelInput"),
-                  value: line ?? <StepValueView value={asked} />,
-              }
+    const cut = useStoppedCall([call])
+    const described = useMemo(() => describedInput(partToolName(call), call.input), [call])
+    const inputs: StepRow[] = described
+        ? described.map(({title, detail}) => ({key: `input-${title}`, name: title, value: detail}))
+        : readStepValue(asked).kind === "none"
+          ? []
+          : [
+                {
+                    key: "input",
+                    name: t("chat.activity.labelInput"),
+                    value: line ?? <StepValueView value={asked} />,
+                },
+            ]
+    const [lead = null, ...more] = inputs
     if (error !== undefined)
         return (
             <StepRows
                 first={first}
                 lead={lead}
-                rows={[
-                    {
-                        key: "note",
-                        name: t("chat.activity.labelNote"),
-                        value: <StepValueView value={unwrapToolUseError(error)} />,
-                    },
-                ]}
+                // A call the reader stopped says so above the card: its error is only the stop.
+                rows={
+                    cut
+                        ? more
+                        : [
+                              ...more,
+                              {
+                                  key: "note",
+                                  name: t("chat.activity.labelNote"),
+                                  value: <StepValueView value={unwrapToolUseError(error)} />,
+                              },
+                          ]
+                }
             />
         )
     const {rows, long} = valueRows(result)
@@ -132,7 +146,7 @@ const CallRows = ({
           : finished && !lead
             ? [{key: "value", value: t("chat.valueView.noOutput")}]
             : []
-    return <StepRows first={first} lead={lead} rows={body} long={long} />
+    return <StepRows first={first} lead={lead} rows={[...more, ...body]} long={long} />
 }
 
 /** Several calls on one row: each by name, and its result under it. */

@@ -19,7 +19,7 @@
     "tryAgain": "Try again",
     "editMessage": "Edit message",
     "jumpToLatest": "Jump to latest",
-    "noReply": "The agent ended its turn without a reply.",
+    "noReply": "The agent finished without a reply.",
     "moreSteps_one": "Show {{count}} more step",
     "moreSteps_other": "Show {{count}} more steps",
     "moreFiles_one": "+{{count}} more",

@@ -1,10 +1,10 @@
 {
     "cancel": "Cancel",
-    "couldNotLoadEarlier": "Couldn't load this session's earlier messages.",
+    "couldNotLoadEarlier": "Could not load earlier messages.",
     "rewindAnyway": "Rewind anyway",
     "rewindBody": "Rewinding removes the messages after this point. It does not undo what the agent already did: {{tools}}.",
     "rewindTitle": "Rewind this chat?",
     "tryAgain": "Try again",
     "stopUnanswered": "The server did not answer. Try again.",
-    "stopNewerRun": "That run had already finished. This is a newer one."
+    "stopNewerRun": "The reply you stopped had already finished. This is the next one."
 }

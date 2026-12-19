@@ -81,7 +81,7 @@ export const TurnRunFailure = ({failure}: {failure: Omit<RunFailureInput, "can" 
 
     return (
         <>
-            <RunFailure view={view} onRecover={recover} />
+            <RunFailure view={view} onRecover={recover} afterAnswer={failure.afterAnswer} />
             {used.includes("providers") ? (
                 <RunErrorProviderDrawer
                     open={open === "providers"}
