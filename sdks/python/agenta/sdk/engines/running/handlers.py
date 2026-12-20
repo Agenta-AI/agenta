@@ -200,7 +200,8 @@ def _flatten_json(json_obj: Union[list, dict]) -> Dict[str, Any]:
         if isinstance(obj, dict):
             for key, value in obj.items():
                 new_key = f"{path}.{key}" if path else key
-                if isinstance(value, (dict, list)):
+                # Keep an empty dict or list as a value so the field is compared.
+                if isinstance(value, (dict, list)) and value:
                     flatten(value, new_key)
                 else:
                     output[new_key] = value
@@ -208,7 +209,7 @@ def _flatten_json(json_obj: Union[list, dict]) -> Dict[str, Any]:
         elif isinstance(obj, list):
             for index, value in enumerate(obj):
                 new_key = f"{path}.{index}" if path else str(index)
-                if isinstance(value, (dict, list)):
+                if isinstance(value, (dict, list)) and value:
                     flatten(value, new_key)
                 else:
                     output[new_key] = value
