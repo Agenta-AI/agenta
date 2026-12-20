@@ -199,8 +199,10 @@ const useFilePreview = (path: string): Preview => {
 }
 
 /**
- * A file's card over its name: a 144px preview, then a 40px line on muted with the name and Open.
- * With no preview it is one 48px row with the 24px file mark, as on every hover card.
+ * A file's card over its name: a 144px preview, then a 40px line on muted with the name. With no
+ * preview it is one 48px row with the 24px file mark, as on every hover card. The whole card is
+ * one link that opens the file; on hover its name line turns a shade darker and the arrow dark. A
+ * failed preview is not a link, so Try again is the one thing on it to click.
  */
 export function DriveFileHoverCard({path, onOpen}: {path: string; onOpen: () => void}) {
     const t = useT(drivePreviewCatalog)
@@ -209,12 +211,18 @@ export function DriveFileHoverCard({path, onOpen}: {path: string; onOpen: () => 
     const bed = previewBed(preview)
     const failed = preview.kind === "failed"
     return (
-        <div className="flex w-72 max-w-full flex-col">
+        // A click anywhere on the card opens the file. The arrow's button is the keyboard's way in,
+        // and its click reaches this same handler.
+        <div
+            className={cn("group/file flex w-72 max-w-full flex-col", !failed && "cursor-pointer")}
+            onClick={failed ? undefined : onOpen}
+        >
             {bed ? <div className="h-36 overflow-hidden">{bed}</div> : null}
             <div
                 className={cn(
                     "flex min-w-0 items-center gap-2 pr-2 pl-3",
                     bed ? "h-10 bg-muted" : "h-12",
+                    !failed && "group-hover/file:bg-accent",
                 )}
             >
                 {bed ? null : (
@@ -237,7 +245,7 @@ export function DriveFileHoverCard({path, onOpen}: {path: string; onOpen: () => 
                         variant="ghost"
                         size="icon-xs"
                         aria-label={t("entityUi.drivePreview.openName", {name})}
-                        onClick={onOpen}
+                        className="text-muted-foreground hover:bg-transparent group-hover/file:text-foreground"
                     >
                         <CaretRight size={12} />
                     </Button>

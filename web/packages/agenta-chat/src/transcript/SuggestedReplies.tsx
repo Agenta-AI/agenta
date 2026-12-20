@@ -62,10 +62,8 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
                             <button
                                 key={at}
                                 type="button"
-                                className={cn(
-                                    MENU_ITEM,
-                                    "ag-menu-row focus-ring w-fit max-w-full text-left",
-                                )}
+                                // The whole row width, as the composer menu rows (ROW-HOVER).
+                                className={cn(MENU_ITEM, "focus-ring text-left")}
                                 onClick={() => {
                                     // A tap on the fading list sends nothing.
                                     if (handled.current === offer.toolCallId) return

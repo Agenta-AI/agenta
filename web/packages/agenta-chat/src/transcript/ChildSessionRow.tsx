@@ -69,8 +69,9 @@ const Connector = () => (
     />
 )
 
+// The whole row width, with the small radius: it hovers as the composer menu rows do (ROW-HOVER).
 const ROW =
-    "flex h-7 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md border-0 bg-transparent pr-2 text-left text-label"
+    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-sm border-0 bg-transparent pr-2 text-left text-label"
 
 /** A session this chat started: one quiet link. It says its state with a mark, never with words. */
 export const ChildSessionRow = ({child}: {child: ChildSession}) => {
