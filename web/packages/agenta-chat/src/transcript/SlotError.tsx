@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {ArrowClockwise, PencilSimple, WarningCircle} from "@phosphor-icons/react"
+import {ArrowUp, PencilSimple, Stop, WarningCircle} from "@phosphor-icons/react"
 
 import type {TurnFailure} from "../model/turnSignal"
 
@@ -26,8 +26,13 @@ export const SlotError = ({failure, align}: {failure: TurnFailure; align: "start
                 ) : null}
                 {failure.onRetry ? (
                     <ChatActionIconButton
-                        label={t("chat.transcript.tryAgain")}
-                        icon={<ArrowClockwise size={14} />}
+                        // The same message goes out again, or the same stop: not ↻, which runs the agent.
+                        label={t(
+                            failure.what === "send"
+                                ? "chat.transcript.sendAgain"
+                                : "chat.transcript.stopAgain",
+                        )}
+                        icon={failure.what === "send" ? <ArrowUp size={14} /> : <Stop size={14} />}
                         onClick={() => {
                             // The message is sent again as a new turn: the list takes the focus.
                             const list =

@@ -149,6 +149,8 @@ export interface RewindPlan {
     sideEffects: string[]
     /** For a user-message rewind: the message text to put back into the composer. */
     restoreText?: string
+    /** How many messages after this one the rewind removes. */
+    removed: number
     /** Execute the rewind: truncate before a user message, regenerate an assistant one. */
     confirm: () => void
 }
@@ -1350,6 +1352,7 @@ export const useAgentConversation = ({
             return {
                 sideEffects,
                 restoreText: isUser ? displayMessageText(msgs[idx]) : undefined,
+                removed: msgs.length - idx - 1,
                 confirm,
             }
         },

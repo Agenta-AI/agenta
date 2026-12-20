@@ -1,10 +1,12 @@
 import {createContext, useContext} from "react"
 
-/** The id of the call a stop cut off in this turn; null when the reader did not stop it. */
-export const StoppedCallContext = createContext<string | null>(null)
+import type {RunCut} from "../../model"
 
-/** Whether one of these calls is the one the stop cut off. */
-export const useStoppedCall = (calls: readonly {toolCallId?: string}[]): boolean => {
+/** The call the reader cut off in this turn, and how; null when they did not cut the run short. */
+export const StoppedCallContext = createContext<{id: string; by: RunCut} | null>(null)
+
+/** How the reader cut off one of these calls; null when none of them is the one. */
+export const useStoppedCall = (calls: readonly {toolCallId?: string}[]): RunCut | null => {
     const cut = useContext(StoppedCallContext)
-    return cut !== null && calls.some((call) => call.toolCallId === cut)
+    return cut !== null && calls.some((call) => call.toolCallId === cut.id) ? cut.by : null
 }

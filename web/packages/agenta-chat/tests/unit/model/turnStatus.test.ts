@@ -26,7 +26,7 @@ describe("deriveTurnStatus", () => {
             metadata: {runStopped: true},
         } as unknown as UIMessage
         const status = deriveTurnStatus(message, {isUser: false, isStreaming: false})
-        expect(status.stopped).toBe(true)
+        expect(status.cut).toBe("stop")
         expect(status.noResponse).toBe(false)
     })
 

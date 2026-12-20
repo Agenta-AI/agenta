@@ -12,6 +12,8 @@ export interface ConversationFacts {
     /** A message from Home is about to leave; no run knows of it yet. */
     leaving: boolean
     stopping: boolean
+    /** A message the reader sent ends the run; the server has not started it yet. */
+    steering: boolean
     stopFailure: StopFailure | null
     onRetryStop: () => void
     connectionLost: boolean
@@ -30,6 +32,7 @@ export const conversationRun = ({
     heldBy,
     leaving,
     stopping,
+    steering,
     stopFailure,
     onRetryStop,
     connectionLost,
@@ -41,6 +44,7 @@ export const conversationRun = ({
     if (heldBy) return {kind: "held", wait: {on: heldBy}}
     if (leaving) return {kind: "running", elsewhere: false}
     if (stopping) return {kind: "stopping"}
+    if (steering && working) return {kind: "stopping", forMessage: true}
     if (connectionLost) return {kind: "reconnecting", running: working || waiting}
     if (waiting) return {kind: "waiting"}
     if (!working) return checking ? {kind: "checking"} : IDLE_RUN

@@ -136,6 +136,7 @@ import {dockAccessFor} from "./dockAccess"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {outgoingMessage} from "./outgoingMessage"
 import {ReadOnlyComposerSlot} from "./ReadOnlyComposerSlot"
+import {rewindPrompt} from "./rewindPrompt"
 import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevision"
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
@@ -786,20 +787,20 @@ export const LiveConversation = ({
                 composerRef.current?.setMarkdown(plan.restoreText)
                 requestAnimationFrame(() => composerRef.current?.focus())
             }
-            if (plan.sideEffects.length === 0) {
+            const prompt = rewindPrompt({
+                isUser: turn.message.role === "user",
+                removed: plan.removed,
+                // Readable names ("Rename session"), not wire names ("mcp__agenta-tools__…").
+                tools: [...new Set(plan.sideEffects.map((name) => resolveToolDisplay(name).label))],
+            })
+            if (!prompt) {
                 run()
                 return
             }
             modal.confirm({
-                title: tNow("chat.mobileLive.rewindTitle"),
-                // Readable names ("Rename session"), not wire names ("mcp__agenta-tools__…").
-                content: tNow("chat.mobileLive.rewindBody", {
-                    tools: [
-                        ...new Set(plan.sideEffects.map((name) => resolveToolDisplay(name).label)),
-                    ].join(", "),
-                }),
-                okText: tNow("chat.mobileLive.rewindAnyway"),
-                okButtonProps: {danger: true},
+                title: prompt.title,
+                content: prompt.body,
+                okText: tNow("chat.mobileLive.runAgain"),
                 cancelText: tNow("chat.mobileLive.cancel"),
                 centered: true,
                 onOk: run,
@@ -828,6 +829,7 @@ export const LiveConversation = ({
                 heldBy,
                 leaving,
                 stopping,
+                steering: conversation.sendNowPending,
                 stopFailure,
                 onRetryStop: stopHere,
                 connectionLost,
@@ -840,6 +842,7 @@ export const LiveConversation = ({
             heldBy,
             leaving,
             stopping,
+            conversation.sendNowPending,
             stopFailure,
             stopHere,
             connectionLost,

@@ -254,11 +254,12 @@ describe("transcriptToMessages", () => {
         const steered = pausedThenSteered("steer")
         expect(steered?.map((message) => message.role)).toEqual(["user", "assistant", "user"])
         expect(steered?.[1].metadata?.runStopped).toBeUndefined()
+        expect(steered?.[1].metadata?.runInterrupted).toBe(true)
 
         expect(pausedThenSteered()?.[1].metadata).toMatchObject({runStopped: true})
     })
 
-    it("adds no empty row for a content-free turn a Steer cancelled", () => {
+    it("keeps a row for a content-free turn a Steer cancelled, to say it was interrupted", () => {
         const messages = transcriptToMessages([
             record("u1", {type: "message", text: "go"}, "user", "turn-1"),
             record(
@@ -270,7 +271,8 @@ describe("transcriptToMessages", () => {
             record("u2", {type: "message", text: "do this instead"}, "user", "turn-2"),
         ])
 
-        expect(messages?.map((message) => message.role)).toEqual(["user", "user"])
+        expect(messages?.map((message) => message.role)).toEqual(["user", "assistant", "user"])
+        expect(messages?.[1].metadata).toMatchObject({runInterrupted: true})
     })
 
     it("suppresses an abort error when the same durable turn is explicitly user-stopped", () => {

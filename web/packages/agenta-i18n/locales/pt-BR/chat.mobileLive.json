@@ -1,9 +1,14 @@
 {
     "cancel": "Cancelar",
     "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores.",
-    "rewindAnyway": "Voltar mesmo assim",
-    "rewindBody": "Voltar remove as mensagens depois deste ponto. Isso não desfaz o que o agente já fez: {{tools}}.",
-    "rewindTitle": "Voltar esta conversa?",
+    "runAgain": "Executar novamente",
+    "runAgainReply": "Executar novamente a partir desta resposta?",
+    "runAgainMessage": "Executar novamente a partir desta mensagem?",
+    "removedAfter_one": "A mensagem depois dela é removida.",
+    "removedAfter_many": "As {{count}} mensagens depois dela são removidas.",
+    "removedAfter_other": "As {{count}} mensagens depois dela são removidas.",
+    "repliesRemoved": "As respostas depois dela são removidas.",
+    "notUndone": "Executar novamente não desfaz o que o agente já fez: {{tools}}.",
     "tryAgain": "Tentar de novo",
     "stopUnanswered": "O servidor não respondeu. Tente novamente.",
     "stopNewerRun": "A resposta que você parou já tinha terminado. Esta é a próxima."

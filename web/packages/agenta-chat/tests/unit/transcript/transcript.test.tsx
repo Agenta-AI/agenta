@@ -328,10 +328,10 @@ describe("the timeline", () => {
         expect(steps.map((step) => step.querySelectorAll(".ag-tl-dot").length)).toEqual([1, 1])
     })
 
-    it("err-stopped: a run stopped before it wrote anything has nothing to rate", () => {
+    it("err-stopped: a run stopped before it wrote anything has nothing to rate or run again", () => {
         show({messages: [user(ASK), agent([read], {runStopped: true, turnId: "t1"})]})
         expect(within(lastSlot()).queryByRole("button", {name: "Good response"})).toBeNull()
-        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+        expect(within(lastSlot()).queryByRole("button", {name: "Run again"})).toBeNull()
     })
 
     it("err-stopped-partial: what a stopped run wrote can be rated", () => {
@@ -382,14 +382,14 @@ describe("a run you stopped", () => {
         show(stopped([text("First I read the changelog."), read]))
         expect(within(lastSlot()).queryByRole("button", {name: "Copy"})).toBeNull()
         expect(within(lastSlot()).queryByRole("button", {name: "Good response"})).toBeNull()
-        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+        expect(within(lastSlot()).queryByRole("button", {name: "Run again"})).toBeNull()
     })
 
-    it("err-stopped-empty: nothing ran, so the turn is one line with Run again", () => {
+    it("err-stopped-empty: nothing ran, so the turn is one line with no actions", () => {
         show(stopped([]))
         expect(line()).toBeNull()
         expect(lastSlot().textContent).toBe("Stopped before it started")
-        expect(within(lastSlot()).getByRole("button", {name: "Run again"})).toBeTruthy()
+        expect(within(lastSlot()).queryByRole("button")).toBeNull()
     })
 
     it("stop-steps-open: the step it cut off says only that, not its error", () => {
@@ -411,10 +411,7 @@ describe("a run you stopped", () => {
                 agent([read, text(ANSWER)], {turnId: "t2"}, "a2"),
             ],
         })
-        const rerun = within(slot()[1]).queryByRole("button", {
-            name: "Run again from here",
-            hidden: true,
-        })
+        const rerun = within(slot()[1]).queryByRole("button", {name: "Run again", hidden: true})
         expect(rerun).toBeNull()
     })
 
@@ -424,6 +421,86 @@ describe("a run you stopped", () => {
         })
         show(stopped([read, text(ANSWER), offer]))
         expect(screen.queryByRole("button", {name: "Post it"})).toBeNull()
+    })
+})
+
+describe("a run your message cut short", () => {
+    const cutShort = (parts: Part[]) => ({
+        messages: [
+            user(ASK),
+            agent(parts, {runInterrupted: true, turnId: "t1"}),
+            user("Leave out the tests.", "u2"),
+        ],
+    })
+    const cut = tool("Grep", "output-error", {errorText: "aborted", input: {pattern: "v0.132"}})
+    const turn = () => slot()[1]
+
+    it("st-partial: what it wrote stays to copy, with no rating and no Run again", () => {
+        show(cutShort([read, text(ANSWER)]))
+        expect(line()?.textContent).toBe("Interrupted")
+        expect(within(turn()).getByRole("button", {name: "Copy", hidden: true})).toBeTruthy()
+        expect(
+            within(turn()).queryByRole("button", {name: "Good response", hidden: true}),
+        ).toBeNull()
+        expect(within(turn()).queryByRole("button", {name: "Run again", hidden: true})).toBeNull()
+    })
+
+    it("st-steps: the step it cut off says your message came in", () => {
+        show(cutShort([read, cut]))
+        expect(screen.queryByText(/without a reply/)).toBeNull()
+        fireEvent.click(line()!)
+        const rows = document.querySelectorAll<HTMLElement>("ol > li button[aria-expanded]")
+        expect(rows[rows.length - 1].textContent).toMatch(/^Interrupted while searching/)
+        fireEvent.click(rows[rows.length - 1])
+        expect(screen.getByText("Your message came in before this step finished.")).toBeTruthy()
+        expect(screen.queryByText("aborted")).toBeNull()
+    })
+
+    it("st-before: nothing ran, so the turn is one line with no actions", () => {
+        show(cutShort([]))
+        expect(turn().textContent).toBe("Interrupted before it answered")
+        expect(within(turn()).queryByRole("button", {hidden: true})).toBeNull()
+    })
+
+    it("st-skipped: a request your message passed over is skipped, not denied", () => {
+        const gate = tool("Bash", "output-denied", {
+            approval: {id: "1", approved: false},
+            input: {command: "rm notes.md"},
+        })
+        show(cutShort([read, gate]))
+        fireEvent.click(line()!)
+        const rows = document.querySelectorAll<HTMLElement>("ol > li button[aria-expanded]")
+        const last = rows[rows.length - 1]
+        expect(last.textContent).toMatch(/^You skipped/)
+        fireEvent.click(last)
+        expect(
+            screen.getByText("You sent a message instead of answering. Nothing was done."),
+        ).toBeTruthy()
+    })
+
+    it("st-sending: the turn says it stops for your message", () => {
+        show({
+            messages: [user(ASK), agent([text("First I read.", true)])],
+            run: {kind: "stopping", forMessage: true},
+        })
+        expect(line()?.textContent).toBe("Stopping for your message")
+        expect(lastSlot().textContent).toBe("")
+    })
+
+    it("rt-older: an older reply and your message name their actions as the board does", () => {
+        show({
+            messages: [
+                user(ASK),
+                agent([read, text(ANSWER)], {turnId: "t1"}),
+                user("Again", "u2"),
+                agent([read, text(ANSWER)], {turnId: "t2"}, "a2"),
+            ],
+        })
+        fireEvent.click(within(slot()[1]).getByRole("button", {name: "Run again", hidden: true}))
+        expect(onRewind).toHaveBeenCalledOnce()
+        expect(
+            within(slot()[0]).getByRole("button", {name: "Edit message", hidden: true}),
+        ).toBeTruthy()
     })
 })
 
@@ -503,14 +580,16 @@ describe("how a turn ends", () => {
         expect(screen.getByText(/without a reply/)).toBeTruthy()
     })
 
-    it("err-older: only the last failed turn can run again", () => {
+    it("err-older: every failed turn has one Run again, the same ↻ and words", () => {
         const failed = {runError: {message: "Rate limited.", code: RETRYABLE}}
         show({
             messages: [user(ASK), agent([], failed), user("Again", "u2"), agent([], failed, "a2")],
         })
-        const retry = (at: number) => within(slot()[at]).queryByRole("button", {name: "Run again"})
-        expect(retry(1)).toBeNull()
-        fireEvent.click(retry(3)!)
+        const retries = (at: number) =>
+            within(slot()[at]).queryAllByRole("button", {name: "Run again", hidden: true})
+        expect(retries(1)).toHaveLength(1)
+        expect(retries(3)).toHaveLength(1)
+        fireEvent.click(retries(3)[0])
         expect(onRewind).toHaveBeenCalledOnce()
     })
 
@@ -540,12 +619,12 @@ describe("how a turn ends", () => {
         const outgoing = {id: "o", text: ASK, files: [], failure}
         const {rerender} = show({messages: [], outgoing: [outgoing]})
         expect(lastSlot().textContent).toContain("This agent was deleted.")
-        expect(within(lastSlot()).queryByRole("button", {name: "Try again"})).toBeNull()
-        fireEvent.click(within(lastSlot()).getByRole("button", {name: /Edit/}))
+        expect(within(lastSlot()).queryByRole("button", {name: "Send again"})).toBeNull()
+        fireEvent.click(within(lastSlot()).getByRole("button", {name: "Edit message"}))
         expect(onEdit).toHaveBeenCalled()
         const both = {...outgoing, failure: {...failure, onRetry: vi.fn()}}
         rerender(<Chat messages={[]} outgoing={[both]} />)
-        expect(within(lastSlot()).getByRole("button", {name: "Try again"})).toBeTruthy()
+        expect(within(lastSlot()).getByRole("button", {name: "Send again"})).toBeTruthy()
     })
 
     it("sm-busy: a message not sent stays under the run that blocked it", () => {

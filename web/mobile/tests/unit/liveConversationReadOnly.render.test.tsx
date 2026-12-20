@@ -441,7 +441,12 @@ describe("the live chat for a reader who can send", () => {
 describe("a rewind confirmation open when access goes", () => {
     it("its OK re-runs nothing", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         expect(dialog.confirm).toHaveBeenCalledTimes(1)
@@ -456,7 +461,12 @@ describe("a rewind confirmation open when access goes", () => {
 
     it("its OK re-runs nothing once the chat was taken away (the screen unmounted)", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         const {onOk} = dialog.confirm.mock.calls[0][0] as {onOk: () => void}
@@ -470,7 +480,12 @@ describe("a rewind confirmation open when access goes", () => {
 
     it("with access kept, its OK re-runs the turn", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         const {onOk} = dialog.confirm.mock.calls[0][0] as {onOk: () => void}

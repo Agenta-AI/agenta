@@ -1,9 +1,12 @@
 {
     "cancel": "キャンセル",
     "couldNotLoadEarlier": "以前のメッセージを読み込めませんでした。",
-    "rewindAnyway": "それでも巻き戻す",
-    "rewindBody": "巻き戻すと、この時点より後のメッセージが削除されます。エージェントがすでに行った操作は元に戻りません：{{tools}}。",
-    "rewindTitle": "このチャットを巻き戻しますか？",
+    "runAgain": "再実行",
+    "runAgainReply": "この返信からもう一度実行しますか？",
+    "runAgainMessage": "このメッセージからもう一度実行しますか？",
+    "removedAfter_other": "この後の {{count}} 件のメッセージは削除されます。",
+    "repliesRemoved": "この後の返信は削除されます。",
+    "notUndone": "もう一度実行しても、エージェントがすでに行ったことは元に戻りません：{{tools}}。",
     "tryAgain": "もう一度試す",
     "stopUnanswered": "サーバーから応答がありませんでした。もう一度お試しください。",
     "stopNewerRun": "停止した返信はすでに完了していました。これは次の返信です。"

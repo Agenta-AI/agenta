@@ -1,9 +1,13 @@
 {
     "cancel": "Cancel",
     "couldNotLoadEarlier": "Could not load earlier messages.",
-    "rewindAnyway": "Rewind anyway",
-    "rewindBody": "Rewinding removes the messages after this point. It does not undo what the agent already did: {{tools}}.",
-    "rewindTitle": "Rewind this chat?",
+    "runAgain": "Run again",
+    "runAgainReply": "Run again from this reply?",
+    "runAgainMessage": "Run again from this message?",
+    "removedAfter_one": "The message after it is removed.",
+    "removedAfter_other": "The {{count}} messages after it are removed.",
+    "repliesRemoved": "The replies after it are removed.",
+    "notUndone": "Running again does not undo what the agent already did: {{tools}}.",
     "tryAgain": "Try again",
     "stopUnanswered": "The server did not answer. Try again.",
     "stopNewerRun": "The reply you stopped had already finished. This is the next one."

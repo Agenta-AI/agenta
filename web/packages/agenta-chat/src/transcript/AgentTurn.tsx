@@ -55,7 +55,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const host = useTranscriptHost()
     const {sessionId, onClientToolOutput, onRewind, traces} = host
     const {RunFailure, AgentChanges, ClientTool, McpNotice, Files = AttachmentChips} = host.parts
-    const {activity, signal, open, failure, silent, tracing, stopped, watched} = useTurnState({
+    const {activity, signal, open, failure, silent, tracing, cut, watched} = useTurnState({
         turn,
         run,
         sessionId,
@@ -126,7 +126,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         [open, messages],
     )
     const answer = messages.map((message) => message.part.text).join("\n")
-    // Thoughts kept by a stopped run are not an answer: nothing to copy or rate.
+    // Thoughts kept by a run cut short are not an answer: nothing to copy or rate.
     const written = messages
         .filter((message) => message.role === "answer")
         .map((message) => message.part.text)
@@ -139,21 +139,22 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         [failed, afterAnswer],
     )
     const turnId = turn ? getAnswerTurnId(turn) : null
-    // A stopped run with no answer, or a run that failed before it did anything, left nothing to
-    // copy or rate.
-    const empty = !written && (stopped || (Boolean(failed) && !activity.worked))
+    // A run cut short with no answer, or a run that failed before it did anything, left nothing to
+    // copy or rate. A run the reader's message cut short is not whole: never rated.
+    const empty =
+        cut === "message" || (!written && (cut !== null || (Boolean(failed) && !activity.worked)))
 
     const {line, slot} = signal
     const hasTimeline = features.timeline && (steps.length > 0 || Boolean(failedView?.detail))
     const showTimeline = hasTimeline && expanded
     // A finished run of one step is titled by it, and opening the title opens the step.
-    // A stopped run is titled by its one step only when the stop cut that step off.
+    // A run cut short is titled by its one step only when the cut fell on that step.
     const lone =
         !open &&
         steps.length === 1 &&
         steps[0].kind === "tool" &&
         !failedView?.detail &&
-        (!stopped || steps[0].part.toolCallId === activity.cut)
+        (cut === null || steps[0].part.toolCallId === activity.cut)
             ? steps[0]
             : null
     // The steps are built on the first open; they stay after it, so closing moves.
@@ -161,10 +162,14 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     if (showTimeline && !everOpen) setEverOpen(true)
     const times = useToolTimes(turn?.traceIds ?? NO_TRACES, traces, everOpen && !open)
     const fromHeader = line !== null && line.mark.kind !== "none"
+    const cutCall = useMemo(
+        () => (cut && activity.cut ? {id: activity.cut, by: cut} : null),
+        [cut, activity.cut],
+    )
 
     return (
         <TurnFrame from="agent" arrives={arrives} live={last} watched={watched}>
-            <StoppedCallContext.Provider value={activity.cut}>
+            <StoppedCallContext.Provider value={cutCall}>
                 {line ? (
                     <div className="-mb-0.5 min-w-0">
                         <RunLine
@@ -265,7 +270,7 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                 </p>
                             ) : null}
                         </TurnEnd>
-                        {last && !open && !failed && !stopped ? (
+                        {last && !open && !failed && cut === null ? (
                             <SuggestedReplies items={turn.items} />
                         ) : null}
                     </ResultMentionsProvider>
@@ -282,11 +287,13 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                         copyText:
                             written ||
                             (activity.worked ? failedView?.paragraphs.join("\n\n") : undefined),
-                        onRetry: failedView?.onRetry ?? (silent || stopped ? onRetry : undefined),
+                        // Run again is for a run that failed or gave no reply. A run the reader cut
+                        // short has none: rewinding their message does the same, and a message
+                        // that cut it is already the next try.
+                        onRetry: failedView?.onRetry ?? (silent ? onRetry : undefined),
                         // Rewinding the last turn runs the current one again: nothing to go back to.
-                        // A stopped turn is gone over: rewinding the message above it does the same.
                         onRewind:
-                            turn && onRewind && !last && !stopped
+                            turn && onRewind && !last && cut === null
                                 ? () => onRewind(turn)
                                 : undefined,
                         onViewTrace:
@@ -294,7 +301,8 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                 ? () => openTrace(traceId)
                                 : undefined,
                         feedback: turnId && !empty ? {sessionId, turnId} : null,
-                        always: last || inspecting,
+                        // A run the reader's message cut short keeps its line in view, above that message.
+                        always: last || inspecting || cut === "message",
                     }}
                 />
             </StoppedCallContext.Provider>

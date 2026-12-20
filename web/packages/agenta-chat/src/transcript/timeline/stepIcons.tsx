@@ -2,6 +2,7 @@ import type {ComponentType} from "react"
 
 import {IntegrationTile} from "@agenta/entity-ui/clientTools"
 import {
+    ArrowBendDownRight,
     Brain,
     Browser,
     CalendarBlank,
@@ -89,6 +90,9 @@ export type StepVerdict =
     | "stopped"
     | "stopped_unapproved"
     | "stopped_unanswered"
+    /** The reader's message cut the call off, or passed over a request. */
+    | "interrupted"
+    | "skipped"
 
 const VERDICT_GLYPHS = {
     needs_approval: ShieldCheck,
@@ -101,6 +105,8 @@ const VERDICT_GLYPHS = {
     stopped: StopCircle,
     stopped_unapproved: StopCircle,
     stopped_unanswered: StopCircle,
+    interrupted: ArrowBendDownRight,
+    skipped: Prohibit,
 } as const satisfies Record<StepVerdict, ComponentType<IconProps>>
 
 /** The app a step works with: its own logo is the icon. */

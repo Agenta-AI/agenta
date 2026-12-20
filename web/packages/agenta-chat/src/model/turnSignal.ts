@@ -35,7 +35,8 @@ export type ConversationRun =
     | {kind: "held"; wait: TurnWait}
     | {kind: "running"; elsewhere: boolean}
     | {kind: "waiting"}
-    | {kind: "stopping"}
+    /** `forMessage`: a message the reader sent ends the run, not their Stop. */
+    | {kind: "stopping"; forMessage?: boolean}
     | {kind: "stop_failed"; failure: StopFailure}
     /** The live updates dropped; `running` says whether a run was going. */
     | {kind: "reconnecting"; running: boolean}
@@ -45,7 +46,8 @@ export const IDLE_RUN: ConversationRun = {kind: "idle"}
 export const isRunOpen = (run: ConversationRun): boolean =>
     run.kind === "reconnecting" ? run.running : run.kind !== "idle" && run.kind !== "checking"
 
-export type TurnOutcome = "done" | "stopped" | "failed" | "no_reply"
+/** How a settled run ended. "interrupted": the reader's next message replaced it. */
+export type TurnOutcome = "done" | "stopped" | "interrupted" | "failed" | "no_reply"
 
 /** One value per agent turn, so two signals can never show at once. */
 export type TurnPhase =
@@ -53,7 +55,7 @@ export type TurnPhase =
     | {kind: "starting"; stage: TurnStage | null}
     | {kind: "running"; step: ActivityStep | null; writing: boolean}
     | {kind: "waiting"; wait: TurnWait}
-    | {kind: "stopping"; started: boolean}
+    | {kind: "stopping"; started: boolean; forMessage: boolean}
     | {kind: "stop_failed"; step: ActivityStep | null; failure: StopFailure}
     | {kind: "reconnecting"}
     | {kind: "settled"; outcome: TurnOutcome; reconnecting: boolean}
@@ -68,9 +70,11 @@ export type SignalWords =
               | "working"
               | "writing"
               | "stopping"
+              | "stoppingForMessage"
               | "reconnecting"
               | "worked"
               | "stopped"
+              | "interrupted"
               | "failed"
       }
 
@@ -93,8 +97,8 @@ export interface LineSignal {
 
 export type SlotSignal =
     | {kind: "empty"}
-    /** With a note, the line is the whole turn: a run stopped before it started. */
-    | {kind: "meta"; note?: "stopped_before_start"}
+    /** With a note, the line is the whole turn: a run cut short before it did anything. */
+    | {kind: "meta"; note?: EmptyNote}
     | {kind: "live"; live: LiveSignal}
     | {kind: "error"; failure: TurnFailure}
 
@@ -171,7 +175,7 @@ export const turnPhase = (
         case "waiting":
             return {kind: "waiting", wait: turnWait(steps)}
         case "stopping":
-            return {kind: "stopping", started}
+            return {kind: "stopping", started, forMessage: run.forMessage === true}
         case "stop_failed":
             return {kind: "stop_failed", step, failure: run.failure}
         case "reconnecting":
@@ -226,6 +230,14 @@ const beforeRun = (live: LiveSignal, floating: FloatingSignal): TurnSignal => ({
     floating,
 })
 
+/** The one line a run the reader cut short says when it did nothing. */
+export type EmptyNote = "stopped_before_start" | "interrupted_before_answer"
+
+const EMPTY_NOTES: Partial<Record<TurnOutcome, EmptyNote>> = {
+    stopped: "stopped_before_start",
+    interrupted: "interrupted_before_answer",
+}
+
 /** What the turn holds, beside its phase. */
 export interface TurnShape {
     hasSteps: boolean
@@ -236,7 +248,7 @@ export interface TurnShape {
     watched: boolean
 }
 
-/** "Stopped" and "Failed" are each one fact with their time: only the reader stops a run. */
+/** "Stopped", "Interrupted" and "Failed" are each one fact with their time. */
 const settledLine = (
     outcome: TurnOutcome,
     {hasSteps, worked, watched}: TurnShape,
@@ -245,6 +257,8 @@ const settledLine = (
     switch (outcome) {
         case "stopped":
             return {...base, words: {kind: "stopped"}}
+        case "interrupted":
+            return {...base, words: {kind: "interrupted"}}
         case "failed":
             return {...base, words: {kind: "failed"}}
         case "no_reply":
@@ -294,7 +308,23 @@ export const turnSignal = (phase: TurnPhase, shape: TurnShape): TurnSignal => {
             return oneSignal(live, hasText, {kind: "arrow"})
         }
         case "stopping": {
-            const live: LiveSignal = {mark: DOTS, words: {kind: "stopping"}, clock: false}
+            if (phase.forMessage && phase.started) {
+                // A message on its way ends the run: the run line says what it does with it, and
+                // the text it wrote stays still under it.
+                const live: LiveSignal = {
+                    mark: SPINNER,
+                    words: {kind: "stoppingForMessage"},
+                    clock: false,
+                }
+                return {
+                    line: {...live, toggles: true},
+                    slot: EMPTY,
+                    floating: {kind: "words", live},
+                }
+            }
+            const live: LiveSignal = phase.forMessage
+                ? {mark: SPINNER, words: {kind: "stoppingForMessage"}, clock: false}
+                : {mark: DOTS, words: {kind: "stopping"}, clock: false}
             const floating: FloatingSignal = {kind: "words", live}
             return phase.started ? oneSignal(live, hasText, floating) : beforeRun(live, floating)
         }
@@ -313,14 +343,14 @@ export const turnSignal = (phase: TurnPhase, shape: TurnShape): TurnSignal => {
         }
         case "settled": {
             const live: LiveSignal = {mark: SPINNER, words: {kind: "reconnecting"}, clock: false}
-            // Nothing ran, so the turn is one line: the words beside Run again.
-            const empty = phase.outcome === "stopped" && !shape.worked && !hasText
+            // Nothing ran, so the turn is one line of words.
+            const note = !shape.worked && !hasText ? EMPTY_NOTES[phase.outcome] : undefined
             return {
-                line: empty ? null : settledLine(phase.outcome, shape),
+                line: note ? null : settledLine(phase.outcome, shape),
                 slot: phase.reconnecting
                     ? {kind: "live", live}
-                    : empty
-                      ? {kind: "meta", note: "stopped_before_start"}
+                    : note
+                      ? {kind: "meta", note}
                       : META,
                 floating: phase.outcome === "failed" ? {kind: "failed"} : {kind: "arrow"},
             }

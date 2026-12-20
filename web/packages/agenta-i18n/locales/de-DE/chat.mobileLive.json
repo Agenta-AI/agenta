@@ -1,9 +1,13 @@
 {
     "cancel": "Abbrechen",
     "couldNotLoadEarlier": "Frühere Nachrichten konnten nicht geladen werden.",
-    "rewindAnyway": "Trotzdem zurückspulen",
-    "rewindBody": "Beim Zurückspulen werden die Nachrichten nach diesem Punkt entfernt. Was der Agent bereits getan hat, wird nicht rückgängig gemacht: {{tools}}.",
-    "rewindTitle": "Diesen Chat zurückspulen?",
+    "runAgain": "Erneut ausführen",
+    "runAgainReply": "Ab dieser Antwort erneut ausführen?",
+    "runAgainMessage": "Ab dieser Nachricht erneut ausführen?",
+    "removedAfter_one": "Die Nachricht danach wird entfernt.",
+    "removedAfter_other": "Die {{count}} Nachrichten danach werden entfernt.",
+    "repliesRemoved": "Die Antworten danach werden entfernt.",
+    "notUndone": "Erneutes Ausführen macht nicht rückgängig, was der Agent schon getan hat: {{tools}}.",
     "tryAgain": "Erneut versuchen",
     "stopUnanswered": "Der Server hat nicht geantwortet. Versuche es erneut.",
     "stopNewerRun": "Die Antwort, die Sie gestoppt haben, war bereits fertig. Dies ist die nächste."

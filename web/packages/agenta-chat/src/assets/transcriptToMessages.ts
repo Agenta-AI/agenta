@@ -118,6 +118,8 @@ interface DraftMessage {
     runErrorCode?: string
     /** The terminal `done` carried `stopReason:"cancelled"` — a user Stop, not a failure. */
     runStopped?: boolean
+    /** A Steer cancelled the turn: the reader's next message replaced the run, not a Stop. */
+    runInterrupted?: boolean
     /** A user row whose turn a child update started: the server part its record carries. */
     childUpdate?: ChildUpdate
 }
@@ -860,19 +862,14 @@ export function transcriptToMessages(
                 ) {
                     target.approvalContinuation.state = "done"
                 }
-                // A Steer's own cancel is the user's reply replacing the run, not a Stop: no label,
-                // and no empty carrier row to hold one.
-                const steered = p.cancelledBy === "steer"
-                if (steered && current?.role !== "assistant") {
-                    current = null
-                    continue
-                }
-                // Keep a carrier so a content-free cancellation can still render Stopped.
+                // Keep a carrier so a content-free cancellation still says how it ended. A Steer's
+                // cancel is the reader's next message replacing the run: Interrupted, not Stopped.
                 if (!current || current.role !== "assistant") {
                     current = newDraft(row.id, "assistant")
                     drafts.push(current)
                 }
-                if (!steered) current.runStopped = true
+                if (p.cancelledBy === "steer") current.runInterrupted = true
+                else current.runStopped = true
                 current.paused = false
                 for (const part of current.parts) {
                     if (part.state === "approval-requested") part.state = "output-denied"
@@ -955,7 +952,7 @@ export function transcriptToMessages(
 
     // A finished turn (done, not paused, or cancelled) runs no more tools.
     for (const d of drafts) {
-        if (d.paused || !(d.recordTerminal || d.runStopped)) continue
+        if (d.paused || !(d.recordTerminal || d.runStopped || d.runInterrupted)) continue
         settleOpenToolParts(d, index)
     }
 
@@ -982,7 +979,7 @@ export function transcriptToMessages(
 
     const messages = drafts
         // A turn whose only content was the failure has no parts — keep it, or the error vanishes.
-        .filter((d) => d.parts.length > 0 || d.runError || d.runStopped)
+        .filter((d) => d.parts.length > 0 || d.runError || d.runStopped || d.runInterrupted)
         .map((d) => {
             // `getMessageTraceId`/`getMessageUsage` read exactly these, so the hover trace actions
             // and metrics bar light up on reload. traceId stays absent until the backend stamps one;
@@ -994,6 +991,7 @@ export function transcriptToMessages(
             if (d.usage) metadata.usage = d.usage
             if (d.paused) metadata.paused = true
             if (d.runStopped) metadata.runStopped = true
+            if (d.runInterrupted) metadata.runInterrupted = true
             if (d.recordTerminal) metadata.recordTerminal = true
             if (d.approvalContinuation) metadata.approvalContinuation = d.approvalContinuation
             // User rows only: an assistant `turnId` is the live stream's Stop guard, and minting
@@ -1001,7 +999,7 @@ export function transcriptToMessages(
             if (d.role === "user" && d.executionId) metadata.turnId = d.executionId
             if (d.role === "user" && d.createdAt !== undefined) metadata.createdAt = d.createdAt
             if (d.role === "user" && d.childUpdate) metadata.childUpdate = d.childUpdate
-            if (d.runError && !d.runStopped)
+            if (d.runError && !d.runStopped && !d.runInterrupted)
                 metadata.runError = {
                     message: d.runError,
                     ...(d.runErrorCode ? {code: d.runErrorCode} : {}),

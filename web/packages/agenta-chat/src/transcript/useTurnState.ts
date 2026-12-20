@@ -14,6 +14,7 @@ import {
     turnSignal,
     type ActivitySplit,
     type ConversationRun,
+    type RunCut,
     type TurnOutcome,
     type TurnSignal,
     type TurnViewModel,
@@ -47,7 +48,8 @@ export interface TurnState {
     silent: boolean
     /** The trace may still say why. */
     tracing: boolean
-    stopped: boolean
+    /** How the reader cut the run short; null when they did not. */
+    cut: RunCut | null
 }
 
 /** Something to read, or a request that still waits for the reader. Steps alone are no reply. */
@@ -72,6 +74,11 @@ const isReply = (item: RenderItem): boolean => {
 }
 
 const NO_TRACE: Atom<TraceRead> = atom({isPending: false})
+
+const CUT_OUTCOMES = {stop: "stopped", message: "interrupted"} as const satisfies Record<
+    RunCut,
+    TurnOutcome
+>
 
 /**
  * The one reading of an agent turn. The turn and the floating bar both ask here, so the line, the
@@ -103,7 +110,7 @@ export const useTurnState = ({
         turn &&
         !open &&
         run.kind !== "checking" &&
-        !turn.status.stopped &&
+        turn.status.cut === null &&
         !turn.status.showError &&
         !turn.items.some(isReply),
     )
@@ -113,27 +120,27 @@ export const useTurnState = ({
     // A trace keeps the provider's raw body; only its readable sentence may reach the screen.
     const traceError = answerless ? readableTraceError(trace.error) : null
     const failed = !open && Boolean(turn?.status.showError || traceError)
-    const stopped = Boolean(turn?.status.stopped)
+    const cut = turn?.status.cut ?? null
 
     const items = turn?.items
     const activity = useMemo(() => {
         if (!items) return EMPTY_SPLIT
         return splitTurnActivity(items, {
             settled: !open,
-            cutShort: failed || stopped,
-            stopped,
+            cutShort: failed || cut !== null,
+            stopped: cut !== null,
             thoughts: features.thoughts,
             every: debug,
         })
-    }, [items, open, failed, stopped, features.thoughts, debug])
+    }, [items, open, failed, cut, features.thoughts, debug])
     const {steps, messages, worked, latest} = activity
 
     const working = run.kind === "running" && worked && !latest?.running
     const heldTooLong = useHeldFor(working, VERB_HOLD_MS)
     const outcome: TurnOutcome = failed
         ? "failed"
-        : stopped
-          ? "stopped"
+        : cut
+          ? CUT_OUTCOMES[cut]
           : answerless
             ? "no_reply"
             : "done"
@@ -166,6 +173,6 @@ export const useTurnState = ({
         failure,
         silent: outcome === "no_reply",
         tracing: trace.isPending,
-        stopped: outcome === "stopped",
+        cut: failed ? null : cut,
     }
 }

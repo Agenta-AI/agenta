@@ -1903,9 +1903,6 @@
         "couldNotLoadEarlier": "ee3517171e46",
         "couldNotStopRun": "3b664758c112",
         "noMessagesSaved": "60ef1451cd04",
-        "rewindAnyway": "b49a34dc44b7",
-        "rewindBody": "1656935881e2",
-        "rewindTitle": "2b70c7fa4f24",
         "runAlreadyFinished": "c3d908856faa",
         "tryAgain": "d8b8392e2c54"
     },
@@ -2354,13 +2351,10 @@
         "badAnswer": "c5795bcb1344",
         "copied": "8d525e5f158b",
         "copy": "e21f935f11d7",
-        "editAndRerun": "2e8eba7ecafc",
         "goodAnswer": "9a118677c238",
-        "rerunTurn": "46a2747b93c7",
         "saveFailed": "d55d46db1d91",
         "send": "f6f4688ff23d",
         "skip": "28d03596d24e",
-        "tryAgain": "d8b8392e2c54",
         "viewTrace": "bd38ee3d5263",
         "whyPrompt": "f6e9bf1e9720"
     },

@@ -119,7 +119,7 @@ export interface SplitTurnActivityOptions {
     settled?: boolean
     /** The run stopped or failed: with no answer, its thoughts stay in the chat. */
     cutShort?: boolean
-    /** The reader stopped the run: the call it cut off says where. */
+    /** The reader cut the run short, by Stop or a message: the call it cut off says where. */
     stopped?: boolean
     /** False leaves the agent's thoughts out of the steps. */
     thoughts?: boolean

@@ -1,9 +1,14 @@
 {
     "cancel": "Cancelar",
     "couldNotLoadEarlier": "No se pudieron cargar los mensajes anteriores.",
-    "rewindAnyway": "Retroceder de todos modos",
-    "rewindBody": "Retroceder elimina los mensajes posteriores a este punto. No deshace lo que el agente ya hizo: {{tools}}.",
-    "rewindTitle": "¿Retroceder este chat?",
+    "runAgain": "Ejecutar de nuevo",
+    "runAgainReply": "¿Ejecutar de nuevo desde esta respuesta?",
+    "runAgainMessage": "¿Ejecutar de nuevo desde este mensaje?",
+    "removedAfter_one": "Se elimina el mensaje posterior.",
+    "removedAfter_many": "Se eliminan los {{count}} mensajes posteriores.",
+    "removedAfter_other": "Se eliminan los {{count}} mensajes posteriores.",
+    "repliesRemoved": "Se eliminan las respuestas posteriores.",
+    "notUndone": "Ejecutar de nuevo no deshace lo que el agente ya hizo: {{tools}}.",
     "tryAgain": "Intentar de nuevo",
     "stopUnanswered": "El servidor no respondió. Inténtalo de nuevo.",
     "stopNewerRun": "La respuesta que detuviste ya había terminado. Esta es la siguiente."

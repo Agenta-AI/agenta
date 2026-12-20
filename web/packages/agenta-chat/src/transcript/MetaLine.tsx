@@ -35,7 +35,7 @@ export interface MetaLineProps {
     timePending: boolean
     figures?: TurnFigures
     copyText?: string
-    /** Runs a failed or stopped turn again. */
+    /** Runs a turn that failed or gave no reply again. */
     onRetry?: () => void
     /** Runs the chat again from this turn; on a user turn the message goes back to the composer. */
     onRewind?: () => void
@@ -69,7 +69,7 @@ export const MetaLine = ({
         actions.push(
             <ChatActionIconButton
                 key="retry"
-                label={t("chat.turnFooter.tryAgain")}
+                label={t("chat.turnFooter.runAgain")}
                 icon={<ArrowClockwise size={14} />}
                 onClick={onRetry}
             />,
@@ -78,7 +78,8 @@ export const MetaLine = ({
         actions.push(
             <ChatActionIconButton
                 key="rewind"
-                label={t(isUser ? "chat.turnFooter.editAndRerun" : "chat.turnFooter.rerunTurn")}
+                // One ↻ and one word for one action. The pencil only puts the message back.
+                label={t(isUser ? "chat.turnFooter.editMessage" : "chat.turnFooter.runAgain")}
                 icon={isUser ? <PencilSimple size={14} /> : <ArrowClockwise size={14} />}
                 onClick={onRewind}
             />,

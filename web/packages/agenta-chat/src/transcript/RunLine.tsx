@@ -27,8 +27,12 @@ const LEAVE = {
 const TIMED_KEYS = {
     worked: "chat.activity.workedFor",
     stopped: "chat.activity.stoppedAfter",
+    interrupted: "chat.activity.interruptedAfter",
     failed: "chat.activity.failedAfter",
 } as const
+
+type TimedKind = keyof typeof TIMED_KEYS
+const isTimed = (kind: string): kind is TimedKind => Object.hasOwn(TIMED_KEYS, kind)
 
 /** A turn's first line: what the run does now, or how long it worked. It opens the timeline. */
 export const RunLine = ({
@@ -60,12 +64,12 @@ export const RunLine = ({
     const elapsed = useRunClock(clock)
     const {text, format} = useSignalText(signal.words)
     const kind = signal.words.kind
-    const settled = kind === "worked" || kind === "stopped" || kind === "failed"
+    const settled = isTimed(kind)
     const titled = settled && title !== undefined
     // A title needs no time, so it does not wait for one.
     const waiting = settled && pending && !titled
     const words =
-        settled && elapsed !== null
+        isTimed(kind) && elapsed !== null
             ? t(TIMED_KEYS[kind], {time: formatElapsed(elapsed, {live: false})})
             : text
     const row = waiting ? (
