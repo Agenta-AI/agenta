@@ -1,8 +1,10 @@
 import {useEffect, type RefObject} from "react"
 
+import {stuckHeadInset} from "./scrollHeads"
+
 /**
  * Drives `.ag-scroll-fade` on a scroll box, or `.ag-scroll-fade-x` with `axis: "x"`;
- * `insetSelector` names a sticky heading to fade below.
+ * `insetSelector` names a sticky heading; the top fade starts under it.
  */
 export const useScrollFadeEdges = (
     ref: RefObject<HTMLElement | null>,
@@ -26,10 +28,7 @@ export const useScrollFadeEdges = (
             // 1px slack: fractional zoom stops scrollTop just short of the end.
             box.dataset.fadeTop = String(scrollTop > 1)
             box.dataset.fadeBottom = String(scrollHeight - clientHeight - scrollTop > 1)
-            const inset = insetSelector
-                ? (box.querySelector<HTMLElement>(insetSelector)?.offsetHeight ?? 0)
-                : 0
-            box.style.setProperty("--ag-fade-inset", `${inset}px`)
+            box.style.setProperty("--ag-fade-inset", `${stuckHeadInset(box, insetSelector)}px`)
         }
         sync()
         box.addEventListener("scroll", sync, {passive: true})
@@ -44,6 +43,7 @@ export const useScrollFadeEdges = (
             delete box.dataset.fadeBottom
             delete box.dataset.fadeLeft
             delete box.dataset.fadeRight
+            box.style.removeProperty("--ag-fade-inset")
         }
     }, [ref, enabled, insetSelector, axis])
 }

@@ -233,6 +233,7 @@ function GroupLabel({
     return (
         <div
             role="presentation"
+            data-scroll-head
             className={cn(
                 "sticky top-0 z-1 flex shrink-0 items-center bg-popover px-2 text-meta text-muted-foreground",
                 touch ? "h-6" : "h-7",
