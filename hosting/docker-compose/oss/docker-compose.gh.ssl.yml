@@ -66,9 +66,6 @@ services:
             --log-level info
             --access-logfile -
             --error-logfile -
-        # === STORAGE ============================================== #
-        volumes:
-            - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
         extends:
             file: ../api-environment.yml
@@ -130,9 +127,6 @@ services:
                 "-m",
                 "entrypoints.worker_streams",
             ]
-        # === STORAGE ============================================== #
-        volumes:
-            - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
         extends:
             file: ../api-environment.yml
@@ -177,9 +171,6 @@ services:
                 "-m",
                 "entrypoints.worker_queues",
             ]
-        # === STORAGE ============================================== #
-        volumes:
-            - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
         extends:
             file: ../api-environment.yml
@@ -220,9 +211,6 @@ services:
         # === EXECUTION ============================================ #
         init: true
         command: supercronic /app/crontab
-        # === STORAGE ============================================== #
-        volumes:
-            - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
         extends:
             file: ../api-environment.yml
@@ -248,9 +236,6 @@ services:
             dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         command: sh -c "python -m oss.databases.postgres.migrations.runner"
-        # === STORAGE ============================================== #
-        volumes:
-            - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
         extends:
             file: ../api-environment.yml

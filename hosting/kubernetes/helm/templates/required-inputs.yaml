@@ -28,7 +28,7 @@
     "redisDurableUri" "REDIS_DURABLE_PASSWORD" -}}
   {{- $uri := include (printf "agenta.%s" $helper) $ -}}
   {{- $component := printf "$(%s)" $password -}}
-  {{- if contains "$(" (replace $component "" $uri) -}}
+  {{- if or (contains "$(" (replace $component "" $uri)) (contains "${" $uri) -}}
     {{- fail (printf "Unresolved component in %s" $helper) -}}
   {{- end -}}
   {{- if contains $component $uri -}}
@@ -87,19 +87,52 @@
     {{- if has $component (list "api" "webMobile") -}}
       {{- $owned = list "CLOUDFLARE_TURNSTILE_SITE_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" -}}
     {{- end -}}
-    {{- /* A workload can supply a complete URI from a dedicated Secret. */ -}}
     {{- $inputs := deepCopy $refs -}}
-    {{- $overrides := deepCopy (default dict $settings.env) -}}
-    {{- range $entry := $settings.extraEnv -}}
-      {{- $ref := (default dict $entry.valueFrom).secretKeyRef -}}
-      {{- if and (has (get $uris $entry.name) $keys) (or (hasKey $overrides $entry.name) (hasKey $inputs $entry.name)) -}}
+    {{- $overrides := dict -}}
+    {{- $entries := list -}}
+    {{- range $name, $value := $settings.env -}}
+      {{- $entries = append $entries (dict "name" $name "value" (toString $value)) -}}
+    {{- end -}}
+    {{- $entries = concat $entries (default list $settings.extraEnv) -}}
+    {{- /* Kubernetes expands only earlier env entries, in declaration order.
+           Use a stand-in for required valueFrom entries so no secret is interpolated. */ -}}
+    {{- $resolved := dict -}}
+    {{- if and $entries (has $component (list "api" "workerStreams" "workerQueues" "alembic" "supertokens")) -}}
+      {{- $helper := ternary "agenta.supertokens.secretEnv" "agenta.commonEnv" (eq $component "supertokens") -}}
+      {{- $base := include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include $helper $)) | fromYamlArray -}}
+      {{- range $entry := $base -}}
+        {{- $_ := set $resolved $entry.name (ternary "value" (default "" $entry.value) (hasKey $entry "valueFrom")) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $entry := $entries -}}
+      {{- $from := default dict $entry.valueFrom -}}
+      {{- $uri := has (get $uris $entry.name) $keys -}}
+      {{- if and $uri (or (hasKey $overrides $entry.name) (hasKey $inputs $entry.name)) -}}
         {{- fail (printf "%s duplicate %s" $component $entry.name) -}}
       {{- end -}}
-      {{- if and $ref (has (get $uris $entry.name) $keys) -}}
-        {{- $_ := set $inputs $entry.name $ref -}}
+      {{- $value := default "" $entry.value -}}
+      {{- range $token := regexFindAll "\\$\\([A-Za-z_][A-Za-z0-9_]*\\)" $value -1 -}}
+        {{- $dep := trimSuffix ")" (trimPrefix "$(" $token) -}}
+        {{- if hasKey $resolved $dep -}}
+          {{- $value = replace $token (get $resolved $dep) $value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $_ := set $resolved $entry.name (ternary "value" $value (and (not (empty $from)) (not (default dict $from.secretKeyRef).optional) (not (default dict $from.configMapKeyRef).optional))) -}}
+      {{- if and $uri $from.secretKeyRef -}}
+        {{- $_ := set $inputs $entry.name $from.secretKeyRef -}}
         {{- $keys = append $keys $entry.name -}}
+      {{- else if and $uri $from.configMapKeyRef -}}
+        {{- $ref := $from.configMapKeyRef -}}
+        {{- if or (not $ref.name) (not $ref.key) $ref.optional -}}
+          {{- fail (printf "%s requires a nonoptional reference for %s" $component $entry.name) -}}
+        {{- end -}}
+        {{- $_ := set $inputs $entry.name $ref -}}
+        {{- if $.Capabilities.APIVersions.Has "v1/ConfigMap" -}}
+          {{- $live := lookup "v1" "ConfigMap" $.Release.Namespace $ref.name -}}
+          {{- $_ := set $overrides $entry.name (get (default dict $live.data) $ref.key) -}}
+        {{- end -}}
       {{- else -}}
-        {{- $_ := set $overrides $entry.name (default "" $entry.value) -}}
+        {{- $_ := set $overrides $entry.name $value -}}
       {{- end -}}
     {{- end -}}
     {{- range $var := $keys -}}

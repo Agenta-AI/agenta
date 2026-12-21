@@ -405,13 +405,18 @@ def check_required_inputs(docs: list[dict]) -> None:
         shutil.copytree(CHART_DIR, chart, ignore=shutil.ignore_patterns("tests"))
         template = chart / "templates/required-inputs.yaml"
         template.write_text(
-            template.read_text().replace(
+            template.read_text()
+            .replace(
+                'lookup "v1" "ConfigMap" $.Release.Namespace $ref.name',
+                'get ($.Files.Get "lookup.json" | fromJson) $ref.name | default dict',
+            )
+            .replace(
                 'lookup "v1" "Secret" $.Release.Namespace $name',
                 'get ($.Files.Get "lookup.json" | fromJson) $name | default dict',
             )
         )
 
-        def check(settings, error=None, *, existing=None, connection=None):
+        def check(settings, error=None, *, existing=None, connection=None, config=None):
             secrets = {"connection": connection or {}}
             if existing is not None:
                 secrets[platform] = existing
@@ -430,6 +435,7 @@ def check_required_inputs(docs: list[dict]) -> None:
                         }
                         for name, values in secrets.items()
                     }
+                    | {"config": {"data": config or {}}}
                 )
             )
             result = subprocess.run(
@@ -445,6 +451,8 @@ def check_required_inputs(docs: list[dict]) -> None:
                     "global.postgresql.auth.password=fixture",
                     "--api-versions",
                     "v1/Secret",
+                    "--api-versions",
+                    "v1/ConfigMap",
                     *[arg for setting in settings for arg in ("--set-string", setting)],
                 ],
                 capture_output=True,
@@ -487,6 +495,30 @@ def check_required_inputs(docs: list[dict]) -> None:
         ]
         check(["api.env.POSTGRES_URI_CORE=postgresql://db/core"])
         check(["api.env.POSTGRES_URI_CORE=!s3n!"], "POSTGRES_URI_CORE")
+        check(
+            [
+                uri[0],
+                "api.extraEnv[0].value=postgresql://user:$(POSTGRES_PASSWORD)@db/core",
+            ]
+        )
+        check(
+            [
+                "api.env.DB_HOST=db",
+                "api.env.POSTGRES_URI_CORE=postgresql://$(DB_HOST)/core",
+            ]
+        )
+        check(
+            ["api.env.POSTGRES_URI_CORE=postgresql://$(MISSING)/core"],
+            "POSTGRES_URI_CORE",
+        )
+        config_uri = [
+            uri[0],
+            "api.extraEnv[0].valueFrom.configMapKeyRef.name=config",
+            "api.extraEnv[0].valueFrom.configMapKeyRef.key=uri",
+        ]
+        check(config_uri, config={"uri": "postgresql://db/core"})
+        check(config_uri, "POSTGRES_URI_CORE")
+        check(config_uri, "POSTGRES_URI_CORE", config={"uri": "!s3n!"})
         check(uri, connection={"uri": "postgresql://db/core"})
         check(uri, "key uri")
         for value in ("!s3n!", "postgresql://$(UNRESOLVED)@db/core"):
@@ -572,12 +604,13 @@ def collect_failures() -> list[str]:
             assert all(
                 e["name"] != "POSTGRES_PASSWORD" for e in container.get("env", [])
             )
-    failures += render_must_fail(
-        operator_uris
-        + ["--set", "postgresql.external.uriCore=postgresql://$(UNRESOLVED)@db/core"],
-        "Unresolved component",
-        "unresolved external URI",
-    )
+    for token in ("$(UNRESOLVED)", "${DB_PASSWORD}"):
+        failures += render_must_fail(
+            operator_uris
+            + ["--set", f"postgresql.external.uriCore=postgresql://{token}@db/core"],
+            "Unresolved component",
+            "unresolved external URI",
+        )
     # extraEnv that reads an unlisted platform Secret key fails the render.
     failures += render_must_fail(
         [

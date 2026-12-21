@@ -243,6 +243,7 @@ services:
             - DAYTONA_TARGET
             - DOCKER_NETWORK_MODE
             - GOOGLE_CLOUD_PROJECT
+            - OTEL_SERVICE_NAME
             - POSTGRES_COMMIT_LOCK_TIMEOUT_MS
             - POSTGRES_DB_PREFIX
             - POSTGRES_HOST

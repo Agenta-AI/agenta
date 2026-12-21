@@ -181,7 +181,7 @@ The default key lists of `workerStreams` and `workerQueues` SHALL have `AGENTA_R
 
 ### Requirement: Services and web have short default lists
 
-The default `services` list SHALL hold only `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and the model provider keys. The default `webMobile` list SHALL hold only `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY` and the sign-in provider keys.
+The default `services` list SHALL hold only `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and the model provider keys. The default `webMobile` list SHALL hold only `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY` and `secrets.oauth`.
 
 #### Scenario: Services
 
@@ -191,21 +191,16 @@ The default `services` list SHALL hold only `AGENTA_SERVICES_INTERNAL_KEY`, `AGE
 #### Scenario: Web
 
 - **WHEN** the chart renders web with the default lists
-- **THEN** web reads no `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY` or `SUPERTOKENS_API_KEY`
+- **THEN** web reads `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` and does not read `SUPERTOKENS_API_KEY`
 
-### Requirement: Model provider keys stay with the workload that reads them
+### Requirement: Model provider keys
 
-Among the default key lists, only the `services` list SHALL have the model provider keys.
+Only the `api` and `services` default lists SHALL include model provider keys.
 
 #### Scenario: A self-hosted install with a provider key
 
 - **WHEN** an operator sets `llm.openai`
-- **THEN** services reads `OPENAI_API_KEY`, and the api, the workers, cron, the migration job, web and the runner do not
-
-#### Scenario: API code starts to read a provider key
-
-- **WHEN** code under the API reads a model provider key from the environment
-- **THEN** a test fails
+- **THEN** the API and services read `OPENAI_API_KEY`, and the workers, cron, the migration job, web and the runner do not
 
 ### Requirement: Cron and the migration job
 
@@ -313,6 +308,7 @@ Tests SHALL pin every default list independently of chart values and separately 
 | API and both workers | `SENDGRID_API_KEY`, `SMTP_PASSWORD` | Mail delivery |
 | API | `AGENTA_SERVICES_INTERNAL_KEY`, `SUPERTOKENS_API_KEY` | Runtime grants and session authentication |
 | API | `AGENTA_AI_SERVICES_API_KEY`, `AGENTA_AI_SERVICES_REFINE_PROMPT_KEY` | AI services and prompt refinement |
+| API | Model provider keys from `llm.*` and `secrets.llmProviders` | Model access |
 | API | `LOOPS_API_KEY`, `COMPOSIO_API_KEY`, `DAYTONA_API_KEY` | Messaging, integrations and sandbox operations |
 | API | `CLOUDFLARE_TURNSTILE_SECRET_KEY`, sign-in provider keys including `secrets.oauth`, `GITLAB_BASE_URL` and `GOOGLE_WORKSPACES_HD` | Token verification and provider sign-in |
 

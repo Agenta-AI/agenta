@@ -229,7 +229,7 @@ while [[ "$#" -gt 0 ]]; do
             if [[ -z "${2:-}" ]]; then
                 error_exit "Missing value for --web-url."
             fi
-            AGENTA_WEB_URL="$2"
+            export AGENTA_WEB_URL="$2"
             shift
             ;;
         -e|--env|--env-file)
@@ -477,10 +477,9 @@ if ! $DOWN || [[ -n "$COMPOSE_ACTION" ]]; then
         error_exit "Compose secret preflight failed."
 fi
 
-case "$COMPOSE_ACTION" in
-    --up) exec $COMPOSE_CMD up -d --remove-orphans "$@" ;;
-    --migrate) exec $COMPOSE_CMD run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic ;;
-esac
+if [[ "$COMPOSE_ACTION" == "--migrate" ]]; then
+    exec $COMPOSE_CMD run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+fi
 
 # web-mode none/local: list every service except web-mobile, since it has no profile to skip.
 declare -a STACK_SERVICES=()
@@ -493,6 +492,23 @@ if [[ "$WEB_MODE" != "docker" ]]; then
         fi
     done <<< "$_all_services"
     echo "Web mode $WEB_MODE: leaving out web-mobile."
+fi
+
+if [[ "$COMPOSE_ACTION" == "--up" ]]; then
+    # Apply the filtered list only when the caller supplied no service names.
+    _takes_value=false
+    for _arg in "$@"; do
+        if $_takes_value; then
+            _takes_value=false
+            continue
+        fi
+        case "$_arg" in
+            --attach|--exit-code-from|--no-attach|--pull|--scale|-t|--timeout|--wait-timeout) _takes_value=true ;;
+            -*) ;;
+            *) STACK_SERVICES=(); break ;;
+        esac
+    done
+    exec $COMPOSE_CMD up -d --remove-orphans "$@" ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"}
 fi
 
 # --------------------------------------------------------------------------------------------

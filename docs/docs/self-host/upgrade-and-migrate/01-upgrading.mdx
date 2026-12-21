@@ -60,7 +60,8 @@ verify that the API can sign in a test user through the core. A client-only
 `helm template` cannot verify existing Secret values.
 
 If you set a variable that Agenta does not list, for example one that a proxy or a library reads,
-add it to that container's `environment` in an override file:
+add it to that container's `environment` in an override file. For OSS with `--gh`, `run.sh` automatically loads
+`hosting/docker-compose/oss/docker-compose.gh.proxy.local.yml`.
 
 ```yaml
 services:

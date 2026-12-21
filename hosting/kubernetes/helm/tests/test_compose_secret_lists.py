@@ -67,6 +67,9 @@ LISTS = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["secretAccess"][
 # The data stores have no list; they use the fixed sets that test_secret_lists.py pins for the
 # chart. A container outside the chart reads no platform Secret key unless named here.
 WORKLOADS: dict[str, set[str]] = {
+    ".api": set(),
+    ".services": set(),
+    ".runner": set(),
     "api": set(LISTS["api"]),
     "worker-streams": set(LISTS["workerStreams"]),
     "worker-queues": set(LISTS["workerQueues"]),
@@ -162,6 +165,41 @@ def compose_files() -> list[Path]:
     return sorted(COMPOSE_DIR.glob("*/docker-compose*.yml"))
 
 
+RUNNER_PRIVILEGES = {
+    "cap_add": ["SYS_ADMIN"],
+    "devices": ["/dev/fuse"],
+    "security_opt": ["apparmor:unconfined"],
+}
+
+
+def isolation_errors(name: str, fields: dict) -> list[str]:
+    errors = []
+    for field in ("pid", "ipc", "network_mode"):
+        mode = fields.get(field) or ""
+        if mode == "host" or mode.startswith(("service:", "container:")):
+            errors.append(f"shares {field}")
+    for field in ("privileged", "volumes_from"):
+        if fields.get(field):
+            errors.append(f"uses {field}")
+    for field, approved in RUNNER_PRIVILEGES.items():
+        if fields.get(field) and (name != "runner" or fields[field] != approved):
+            errors.append(f"uses {field}")
+    for mount in fields.get("volumes") or []:
+        source = (
+            mount.get("source") if isinstance(mount, dict) else mount.partition(":")[0]
+        )
+        if name != "traefik" and source == "/var/run/docker.sock":
+            errors.append("mounts the Docker socket")
+    return errors
+
+
+def has_runner_default(value: str | None) -> bool:
+    # Follow nested Compose defaults with all variables unset.
+    while value and (match := re.fullmatch(r"\$\{\w+:-(.*)\}", value)):
+        value = match[1]
+    return bool(value and value.strip() and "$" not in value)
+
+
 def check_file(path: Path) -> list[str]:
     failures: list[str] = []
     rel = (
@@ -174,13 +212,19 @@ def check_file(path: Path) -> list[str]:
         failures.append(f"{rel}: uses top-level {top}, which this check does not read")
     services = document.get("services") or {}
     for name in services:
-        if name.startswith("."):
-            continue
         if name not in WORKLOADS:
             failures.append(f"{rel}: {name} has no row in WORKLOADS")
             continue
         keys = WORKLOADS[name]
         service = resolve(path, name)
+        for fields in service["others"]:
+            failures.extend(
+                f"{rel}: {name} {error}" for error in isolation_errors(name, fields)
+            )
+        if name in {"worker-streams", "worker-queues"} and not has_runner_default(
+            service["environment"].get("AGENTA_RUNNER_INTERNAL_URL")
+        ):
+            failures.append(f"{rel}: {name} lacks a runner address default")
         if service["env_file"] and name not in KEEPS_ENV_FILE:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
         # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
@@ -218,16 +262,30 @@ def check_file(path: Path) -> list[str]:
 def self_check() -> list[str]:
     """The rule itself catches a key outside a list, a connection string and an env_file."""
     failures: list[str] = []
-    probe = {
-        "secrets": {"s": {"file": "./s"}},
+    helpers = {
         "services": {
             ".base": {
+                "volumes": ["/var/run/docker.sock:/var/run/docker.sock"],
                 "env_file": ["./.env"],
                 "environment": {"COMPOSIO_API_KEY": None},
             },
             ".middle": {
                 "extends": {"service": ".base"},
                 "healthcheck": {"test": "check ${AGENTA_SERVICES_INTERNAL_KEY}"},
+            },
+        }
+    }
+    probe = {
+        "secrets": {"s": {"file": "./s"}},
+        "services": {
+            ".runner": {"environment": ["AGENTA_AUTH_KEY"]},
+            ".unknown": {},
+            "runner": {"cap_add": ["SYS_ADMIN", "NET_ADMIN"]},
+            "worker-queues": {
+                "environment": ["AGENTA_RUNNER_INTERNAL_URL=${URL:-${ALT:-}}"],
+                "volumes": [{"source": "/var/run/docker.sock", "target": "/socket"}],
+                "privileged": True,
+                "pid": "host",
             },
             "supertokens": {"environment": {"POSTGRESQL_HOST": "postgres"}},
             "cron": {
@@ -239,12 +297,15 @@ def self_check() -> list[str]:
                     "V=${POSTGRES_URI}",
                 ]
             },
-            "worker-streams": {"extends": {"service": ".middle"}},
+            "worker-streams": {
+                "extends": {"file": "helpers.yml", "service": ".middle"}
+            },
             "postgres": {"command": "run --key ${AGENTA_AUTH_KEY}"},
         },
     }
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "docker-compose.yml"
+        (path.parent / "helpers.yml").write_text(yaml.safe_dump(helpers))
         path.write_text(yaml.safe_dump(probe))
         found = "\n".join(check_file(path))
     for expected in (
@@ -253,6 +314,15 @@ def self_check() -> list[str]:
         "cron.Y reads REDIS_URI_DURABLE, but the list lacks REDIS_DURABLE_PASSWORD",
         "cron.Z reads AGENTA_STORE_SECRET_KEY, not on its list",
         "cron.V reads POSTGRES_URI, but the list lacks POSTGRES_PASSWORD",
+        ".runner.AGENTA_AUTH_KEY reads AGENTA_AUTH_KEY",
+        ".unknown has no row",
+        "runner uses cap_add",
+        "worker-queues uses privileged",
+        "worker-queues shares pid",
+        "worker-queues mounts the Docker socket",
+        "worker-streams mounts the Docker socket",
+        "worker-streams lacks a runner address default",
+        "worker-queues lacks a runner address default",
         "worker-streams loads the env file whole",
         "worker-streams.COMPOSIO_API_KEY reads COMPOSIO_API_KEY",
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",

@@ -10,9 +10,9 @@ Each workload of a deployment should hold only the secrets that its code reads. 
 - The chart filters what it renders. A workload gets no key outside its key list.
 - A connection string follows the password it contains. A workload without the password key gets no connection string for that store.
 - The render fails when an operator setting gives a workload a key outside its key list. The settings are `extraEnv`, `envFrom`, `agentRunner.providers.daytona.apiKeySecretRef`, and a connection string in `env` or `extraEnv`. One switch, `secretAccess.enforce: false`, turns this failure off for one release.
-- The default key lists are narrow. Services and web get only keys on their own short lists. The workers get the runner token. Cron gets only `AGENTA_AUTH_KEY`. The migration job gets three keys.
-- Model provider keys stay with the workload that reads them. On a self-hosted install that is services. The api no longer gets them.
-- In Compose, each container names its own variables. No container loads the env file whole.
+- Services and web have separate default lists. Web retains `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY`. The workers get the runner token. Cron gets only `AGENTA_AUTH_KEY`. The migration job gets three keys.
+- The API and services get model provider keys by default.
+- In Compose, only `web-mobile` still loads the whole env file. All other containers name their variables.
 - A CI check compares every Compose file with the chart key lists.
 - In Compose, only the traefik container mounts the Docker socket.
 - **BREAKING** for operators: an upgrade fails at render time when their values give a workload a key outside its key list. An operator who passed an extra variable to a Compose container through the env file must now name it in an override file. The switch gives one release of time for the first case, but not for the runner's Daytona setting or a missing required key. The upgrade page describes both cases.
@@ -38,7 +38,7 @@ None.
 ## Impact
 
 - Chart: `hosting/kubernetes/helm/values.yaml` (`secretAccess`), `values.schema.json`, `templates/_helpers.tpl`, the Deployment and Job templates, `templates/NOTES.txt`.
-- Compose: every file under `hosting/docker-compose/{oss,ee}/`, and two new shared files, `api-environment.yml` and `web-mobile-environment.yml`.
+- Compose: every file under `hosting/docker-compose/{oss,ee}/`, and the shared file `api-environment.yml`.
 - Tests: `hosting/kubernetes/helm/tests/test_secret_lists.py` and `test_compose_secret_lists.py`. CI workflow 12 runs both.
 - Docs: the self-host pages for Kubernetes production, configuration and upgrading.
 - Operators who deploy with their own values keep their own key lists in their values. The cloud's own values list their keys in the same way.
