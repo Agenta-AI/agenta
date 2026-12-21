@@ -20,7 +20,7 @@ const DownloadButton = ({name, target}: {name: string; target: ResolvedMountPath
             <Button
                 variant="ghost"
                 size="icon-xs"
-                className="relative text-muted-foreground opacity-0 focus-visible:opacity-100 group-hover/card-row:opacity-100 [@media(hover:none)]:opacity-100"
+                className="relative text-muted-foreground"
                 onClick={() => void downloadFile(target.mount, target.path)}
                 aria-label={t("entityUi.driveExplorer.downloadName", {name})}
             >
@@ -56,6 +56,7 @@ export function DriveFileTile({
             openLabel={t("entityUi.driveExplorer.openName", {name})}
             current={quickLook?.path === path}
             end={target ? <DownloadButton name={name} target={target} /> : null}
+            endOnHover
         />
     )
 }

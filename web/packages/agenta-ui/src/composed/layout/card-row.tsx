@@ -14,6 +14,8 @@ export interface CardRowProps {
     detail?: ReactNode
     /** Facts, then at most one action, at the right. */
     end?: ReactNode
+    /** Shows `end` only on hover or focus; touch shows it always. */
+    endOnHover?: boolean
     /** Opens what the card names; the buttons in `end` stay their own. */
     onOpen?: () => void
     openLabel?: string
@@ -33,6 +35,7 @@ export function CardRow({
     title,
     detail,
     end,
+    endOnHover = false,
     onOpen,
     openLabel,
     expanded,
@@ -52,9 +55,9 @@ export function CardRow({
         >
             <div
                 className={cn(
-                    "group/card-row relative flex min-h-11.5 min-w-0 flex-wrap items-center gap-2 px-[7px] py-[5px] transition-colors duration-[var(--duration-fast)] sm:gap-3",
-                    onOpen && "hover:bg-accent",
-                    current && "bg-accent",
+                    "group/card-row relative flex min-h-11.5 min-w-0 flex-wrap items-center gap-2 px-[7px] py-[5px] transition-colors duration-fast ease-out sm:gap-3",
+                    // An open file keeps the selected fill, also under the pointer.
+                    current ? "bg-selected" : onOpen && "hover:bg-accent",
                 )}
             >
                 {onOpen ? (
@@ -79,7 +82,15 @@ export function CardRow({
                     ) : null}
                 </span>
                 {end ? (
-                    <span className="ml-auto flex shrink-0 items-center gap-2">{end}</span>
+                    <span
+                        className={cn(
+                            "ml-auto flex shrink-0 items-center gap-2",
+                            endOnHover &&
+                                "opacity-0 transition-opacity duration-fast ease-out group-hover/card-row:opacity-100 group-focus-within/card-row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100",
+                        )}
+                    >
+                        {end}
+                    </span>
                 ) : null}
             </div>
             {children}
