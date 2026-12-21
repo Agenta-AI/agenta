@@ -28,6 +28,19 @@ const WORDS_NAMED = 3
 const withoutFileLinks = (text: string): string =>
     text.replace(/(?<!!)\[([^\]\n]+)\]\((?!https?:|mailto:)[^)\s]+\)/g, "$1")
 
+// The card is the code's box: its fences sit flush, with no fill, room for a button or side scroll.
+const STEP_PROSE = [
+    "space-y-2 text-body-sm [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:text-label",
+    // The attribute twice outweighs CHAT_PROSE's own fence rules.
+    "[&_[data-streamdown=code-block][data-streamdown]]:bg-transparent",
+    "[&_[data-streamdown=code-block][data-streamdown]]:mb-0",
+    "[&_[data-streamdown=code-block-body][data-streamdown]]:m-0",
+    "[&_[data-streamdown=code-block-body][data-streamdown]]:p-0",
+    "[&_[data-streamdown=code-block-body][data-streamdown]_pre]:overflow-visible",
+    "[&_[data-streamdown=code-block-body][data-streamdown]_pre]:whitespace-pre-wrap",
+    "[&_[data-streamdown=code-block-body][data-streamdown]_pre]:[overflow-wrap:anywhere]",
+].join(" ")
+
 /** Text of more than one line. It scrolls inside its own 160px, like code. */
 const LongText = ({text, markdown}: {text: string; markdown: boolean}) => (
     <div
@@ -39,10 +52,12 @@ const LongText = ({text, markdown}: {text: string; markdown: boolean}) => (
     >
         {markdown ? (
             // A heading of a result is no heading of the chat.
+            // The card copies the value, so a fence has no Copy, no box of its own, and wraps.
             <ChatMarkdown
                 content={withoutFileLinks(text)}
                 baseClassName={CHAT_PROSE}
-                className="space-y-2 text-body-sm [&_:is(h1,h2,h3,h4,h5,h6)]:mb-1 [&_:is(h1,h2,h3,h4,h5,h6)]:mt-3 [&_:is(h1,h2,h3,h4,h5,h6)]:text-label"
+                className={STEP_PROSE}
+                codeControls={false}
             />
         ) : (
             text

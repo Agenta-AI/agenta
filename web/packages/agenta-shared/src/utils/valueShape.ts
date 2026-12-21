@@ -67,7 +67,8 @@ const MARKDOWN_PATTERNS = [
     // this check quadratic on text with many of them.
     /^[^\S\n\r\u2028\u2029]*(?:[-*+]|\d+[.)])\s+\S/m, // list item
     /^>\s?\S/m, // quote
-    /^```/m, // code fence
+    // A fence counts only when it closes: a tool's text with a stray ``` in it is not markdown.
+    /^```[^\n]*\n[\s\S]*?^```[^\S\n]*$/m, // code fence
     /^\|.+\|\s*$/m, // table row
     /\*\*[^*\n]+\*\*/, // bold
 ]

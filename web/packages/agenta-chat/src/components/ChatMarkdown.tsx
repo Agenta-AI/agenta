@@ -533,6 +533,8 @@ const AS_TYPED_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkAsTyped]
 
 /** Copy button on fences; tables draw their own chrome (`ChatTable`), mermaid none. */
 const MD_CONTROLS = {code: {copy: true, download: false}, mermaid: false, table: false} as const
+/** Inside a card that has its own Copy, a fence has none. */
+const NO_CONTROLS = {code: false, mermaid: false, table: false} as const
 
 export interface ChatMarkdownProps {
     content: string
@@ -540,6 +542,8 @@ export interface ChatMarkdownProps {
     baseClassName: string
     /** Per-call-site tweak appended after `baseClassName`. */
     className?: string
+    /** A fence's own Copy; off where the text sits in a card that copies it already. */
+    codeControls?: boolean
     /** Text is still growing or still being revealed: keep incomplete-markdown healing on. */
     streaming?: boolean
     /** Without it, code spans and relative links render plain. */
@@ -566,6 +570,7 @@ const ChatMarkdown = ({
     content,
     baseClassName,
     className,
+    codeControls = true,
     streaming = false,
     useLinkResolver,
     icons,
@@ -611,7 +616,7 @@ const ChatMarkdown = ({
                     // Finished blocks are memoized on their text, so maths or a mention that lands
                     // after them only takes effect on a new tree. A fence reads its colours itself.
                     key={`${Boolean(math)}:${mentionKey}`}
-                    controls={MD_CONTROLS}
+                    controls={codeControls ? MD_CONTROLS : NO_CONTROLS}
                     icons={icons}
                     translations={translations}
                     shikiTheme={SHIKI_THEMES}

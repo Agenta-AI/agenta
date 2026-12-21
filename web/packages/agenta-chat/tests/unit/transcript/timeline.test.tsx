@@ -322,6 +322,30 @@ describe("inside an open step", () => {
         expect(screen.queryByRole("button", {name: "Show JSON"})).toBeNull()
     })
 
+    it("a result whose fence never closes reads as plain text, with no code block", () => {
+        const {container} = openStep(
+            call({
+                type: "tool-Read",
+                input: {file_path: "a.pdf"},
+                output: "```\nPDF file read: a.pdf\n```[document: application/pdf, 43.8 KB]",
+            }),
+        )
+        expect(container.querySelector('[data-streamdown="code-block"]')).toBeNull()
+        expect(container.textContent).toContain("[document: application/pdf, 43.8 KB]")
+    })
+
+    it("a code block in a result has no Copy of its own: the card's Copy is the one", () => {
+        const {container} = openStep(
+            call({
+                type: "tool-WebFetch",
+                input: {url: "https://example.com/notes"},
+                output: "## Install\n\nRun it.\n\n```bash\npnpm add x\n```\n\nThen restart.",
+            }),
+        )
+        expect(container.textContent).toContain("pnpm add x")
+        expect(container.querySelector('[data-streamdown="code-block-copy-button"]')).toBeNull()
+    })
+
     it("debug mode: shows Input and Result as they are, without the card's buttons", () => {
         const {container} = openStep(call({output: connections}), true)
         const blocks = [...container.querySelectorAll("pre")].map((pre) => pre.textContent)
