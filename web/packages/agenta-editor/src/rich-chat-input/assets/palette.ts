@@ -43,6 +43,8 @@ export interface PaletteItem {
     chip?: MentionChipKind
     /** Opens a second level of the same list (`/permissions` → the policies); Escape steps back. */
     level?: PaletteLevel
+    /** The query that lists what the row holds (a folder's `docs/`): → or its open button types it. */
+    openQuery?: string
     /** Runs after the list closes, so a picker owns the keyboard. */
     onSelect?: () => void
 }

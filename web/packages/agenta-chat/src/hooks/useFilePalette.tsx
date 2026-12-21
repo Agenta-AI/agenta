@@ -95,6 +95,7 @@ export function useFilePalette({enabled = false}: {enabled?: boolean} = {}): Fil
                 insertText: row.isFolder ? `${row.path}/` : row.path,
                 insertAs: "chip",
                 chip: row.isFolder ? "folder" : "file",
+                openQuery: row.isFolder ? `${row.path}/` : undefined,
             }
         },
         [t],

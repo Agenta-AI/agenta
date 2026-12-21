@@ -19,5 +19,7 @@
     "sending": "Sending",
     "stop": "Stop",
     "stopping": "Stopping",
-    "typeMessage": "Type a message…"
+    "typeMessage": "Type a message…",
+    "open": "open",
+    "openItem": "Open {{name}}"
 }

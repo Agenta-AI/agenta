@@ -19,5 +19,7 @@
     "sending": "Envoi en cours",
     "stop": "Arrêter",
     "stopping": "Arrêt en cours",
-    "typeMessage": "Saisissez un message…"
+    "typeMessage": "Saisissez un message…",
+    "open": "ouvrir",
+    "openItem": "Ouvrir {{name}}"
 }

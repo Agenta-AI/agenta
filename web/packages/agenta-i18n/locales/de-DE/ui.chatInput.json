@@ -19,5 +19,7 @@
     "sending": "Wird gesendet",
     "stop": "Stoppen",
     "stopping": "Wird gestoppt",
-    "typeMessage": "Nachricht eingeben…"
+    "typeMessage": "Nachricht eingeben…",
+    "open": "öffnen",
+    "openItem": "{{name}} öffnen"
 }

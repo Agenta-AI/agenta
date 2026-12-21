@@ -7378,7 +7378,7 @@
         "newline": "c4ba3cee4b10",
         "noCommand": "a8e8c5964d24",
         "noMatchFor": "1a2e71df9139",
-        "openItem": "278a6689062c",
+        "openItem": "e0f8c156c3df",
         "pasteBlocked": "1740a497b524",
         "pastingLarge": "d085ff1f2f50",
         "queue": "3b2fe03e3689",
@@ -7387,7 +7387,8 @@
         "sending": "e595f17fac1d",
         "stop": "cae7d57bc067",
         "stopping": "a71ee1d4ac5c",
-        "typeMessage": "04711048a180"
+        "typeMessage": "04711048a180",
+        "open": "2348f9987442"
     },
     "ui.controls": {
         "backToFilters": "543f862c0add",

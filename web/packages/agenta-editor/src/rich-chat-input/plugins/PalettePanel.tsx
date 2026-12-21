@@ -12,9 +12,9 @@ import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {useScrollEdges} from "@agenta/ui/hooks"
 import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
-import {Check, MagnifyingGlass} from "@phosphor-icons/react"
+import {CaretRight, Check, MagnifyingGlass} from "@phosphor-icons/react"
 
-import {matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
+import {flattenSections, matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
 
 export interface PalettePanelProps {
     listId: string
@@ -25,6 +25,8 @@ export interface PalettePanelProps {
     optionId: (index: number) => string
     onHover: (index: number) => void
     onSelect: (item: PaletteItem) => void
+    /** Opens a row that has an `openQuery` (→, or the row's open button). */
+    onOpen?: (item: PaletteItem) => void
     /** The footer's word for Enter. */
     pickVerb: string
     loading?: boolean
@@ -64,6 +66,7 @@ export function PalettePanel({
     optionId,
     onHover,
     onSelect,
+    onOpen,
     pickVerb,
     loading,
     emptyText,
@@ -90,6 +93,7 @@ export function PalettePanel({
     const fade =
         edges.top && edges.bottom ? "both" : edges.top ? "top" : edges.bottom ? "bottom" : undefined
     const titled = sections.some((section) => section.title && section.items.length > 0)
+    const opensActive = !!onOpen && !!flattenSections(sections)[activeIndex]?.openQuery
 
     // A new search starts at the top; the old offset could scroll a short result out of sight.
     useLayoutEffect(() => {
@@ -168,6 +172,10 @@ export function PalettePanel({
                                     query={query}
                                     onHover={() => onHover(index)}
                                     onSelect={() => onSelect(item)}
+                                    onOpen={
+                                        onOpen && item.openQuery ? () => onOpen(item) : undefined
+                                    }
+                                    touch={touch}
                                 />
                             )
                         }),
@@ -195,6 +203,12 @@ export function PalettePanel({
                             <Kbd>↵</Kbd>
                             {pickVerb}
                         </span>
+                        {opensActive ? (
+                            <span className="flex items-center gap-1">
+                                <Kbd>→</Kbd>
+                                {t("ui.chatInput.open")}
+                            </span>
+                        ) : null}
                         <span className="flex items-center gap-1">
                             <Kbd>{t("ui.chatInput.escKey")}</Kbd>
                             {escVerb ?? t("ui.chatInput.close")}
@@ -264,6 +278,8 @@ function PaletteRow({
     query,
     onHover,
     onSelect,
+    onOpen,
+    touch,
 }: {
     item: PaletteItem
     id: string
@@ -271,6 +287,8 @@ function PaletteRow({
     query: string
     onHover: () => void
     onSelect: () => void
+    onOpen?: () => void
+    touch?: boolean
 }) {
     const t = useT(uiChatInputCatalog)
     const parts = matchLabel(item.label, query)
@@ -346,6 +364,25 @@ function PaletteRow({
                     <Check size={16} aria-hidden />
                     <span className="sr-only">{t("ui.chatInput.current")}</span>
                 </span>
+            ) : null}
+            {onOpen ? (
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={t("ui.chatInput.openItem", {name: item.label})}
+                    // The row picks on mousedown; this button opens instead, and keeps the caret.
+                    onMouseDown={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (event.button === 0) onOpen()
+                    }}
+                    className={cn(
+                        "-mr-1 flex shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-secondary hover:text-foreground",
+                        touch ? "size-8" : "size-6",
+                    )}
+                >
+                    <CaretRight size={14} aria-hidden />
+                </button>
             ) : null}
         </div>
     )

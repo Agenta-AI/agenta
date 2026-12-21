@@ -24,6 +24,7 @@ import {
     BLUR_COMMAND,
     COMMAND_PRIORITY_CRITICAL,
     KEY_ARROW_DOWN_COMMAND,
+    KEY_ARROW_RIGHT_COMMAND,
     KEY_ARROW_UP_COMMAND,
     KEY_ENTER_COMMAND,
     KEY_ESCAPE_COMMAND,
@@ -262,6 +263,15 @@ export function CommandPalettePlugin({
         [active, close, replaceRun, run?.query],
     )
 
+    // Types the row's query after the trigger, so the list shows what the row holds.
+    const openRow = useCallback(
+        (item: PaletteItem) => {
+            if (active && item.openQuery)
+                replaceRun(active.trigger + item.openQuery, undefined, true)
+        },
+        [active, replaceRun],
+    )
+
     // Keyboard. Registered above SubmitPlugin's HIGH so a selection never leaks through as a send.
     useEffect(() => {
         if (!open) return
@@ -281,6 +291,16 @@ export function CommandPalettePlugin({
             editor.registerCommand(
                 KEY_ARROW_UP_COMMAND,
                 (event) => move(event, -1),
+                COMMAND_PRIORITY_CRITICAL,
+            ),
+            editor.registerCommand(
+                KEY_ARROW_RIGHT_COMMAND,
+                (event) => {
+                    if (!activeItem?.openQuery) return false
+                    event?.preventDefault()
+                    openRow(activeItem)
+                    return true
+                },
                 COMMAND_PRIORITY_CRITICAL,
             ),
             editor.registerCommand(
@@ -309,7 +329,7 @@ export function CommandPalettePlugin({
             ),
         ]
         return () => unregister.forEach((fn) => fn())
-    }, [activeItem, close, editor, items.length, levels.length, open, select])
+    }, [activeItem, close, editor, items.length, levels.length, open, openRow, select])
 
     // The menu spans the composer and sits above it, so it reads as part of the input rather than a
     // dropdown hanging off the caret.
@@ -406,6 +426,7 @@ export function CommandPalettePlugin({
                 optionId={optionId}
                 onHover={setActiveIndex}
                 onSelect={select}
+                onOpen={openRow}
                 pickVerb={level?.pickVerb ?? active.pickVerb}
                 loading={level ? false : active.loading}
                 emptyText={active.emptyText?.(query)}
