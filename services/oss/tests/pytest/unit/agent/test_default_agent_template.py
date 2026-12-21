@@ -106,13 +106,21 @@ def test_published_default_carries_only_the_agenta_tools_entry():
     assert _inspect_agent_default()["tools"] == [
         {
             "type": "agenta_tools",
-            "tools": {"get_current_session": "allow", "rename_session": "allow"},
+            "tools": {
+                "get_current_session": "allow",
+                "rename_session": "allow",
+                "suggest_replies": "allow",
+            },
         }
     ]
     assert _builtin_agent_default()["tools"] == [
         {
             "type": "agenta_tools",
-            "tools": {"get_current_session": "allow", "rename_session": "allow"},
+            "tools": {
+                "get_current_session": "allow",
+                "rename_session": "allow",
+                "suggest_replies": "allow",
+            },
         }
     ]
 

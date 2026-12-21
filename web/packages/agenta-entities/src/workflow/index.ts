@@ -631,6 +631,11 @@ export {
 } from "./state/agentCredentials"
 
 export {buildKitDefaultPermission, resolveBuildKitPermissions} from "./buildKitPolicy"
-export {readAgentaTools, writeAgentaTools, type AgentaToolsMap} from "./agentaTools"
+export {
+    ALWAYS_ALLOW_AGENTA_TOOLS,
+    readAgentaTools,
+    writeAgentaTools,
+    type AgentaToolsMap,
+} from "./agentaTools"
 
 export * from "./folder"
