@@ -85,5 +85,13 @@
     "addedTo": "Adicionado a {{agent}}",
     "sendFailedReason": "A mensagem não chegou ao agente. Tente novamente.",
     "sendFailedNoAccess": "Você não tem mais acesso ao agente deste chat.",
-    "earlierUnavailable": "As mensagens anteriores não estão disponíveis"
+    "earlierUnavailable": "As mensagens anteriores não estão disponíveis",
+    "originBy": "Iniciado por <name>{{name}}</name>",
+    "originByDeleted": "Iniciado por <name>{{name}}</name> (excluído)",
+    "originApi": "Iniciado pela <name>API</name>",
+    "originHidden": "Iniciado por um chat que você não pode abrir",
+    "originUnnamedAgent": "um agente",
+    "originUnnamedAutomation": "uma automação",
+    "openOriginChat": "Abrir o chat que iniciou este",
+    "openOriginAutomation": "Abrir a automação"
 }

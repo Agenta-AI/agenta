@@ -8,9 +8,17 @@ import {useSessionHeader} from "../chat/useSessionHeader"
 export type CallingSession =
     | {kind: "none"}
     | {kind: "loading"}
-    /** Deleted, or not the reader's to see. */
+    /** Not the reader's to see. */
     | {kind: "hidden"}
-    | {kind: "session"; id: string; name: string | null; agent: string | null}
+    /** Deleted: its agent is still known. */
+    | {kind: "gone"; agentId: string | null; agent: string | null}
+    | {
+          kind: "session"
+          id: string
+          name: string | null
+          agentId: string | null
+          agent: string | null
+      }
 
 export const useCallingSession = (
     projectId: string,
@@ -18,14 +26,17 @@ export const useCallingSession = (
 ): CallingSession => {
     const calling = session?.calling_session ?? null
     const parent = useSessionHeader(projectId, calling?.id ?? "")
-    const agent = useAtomValue(agentDisplayNameAtomFamily(calling?.agent_id ?? ""))
+    const agent = useAtomValue(agentDisplayNameAtomFamily(calling?.agent_id ?? "")) || null
     if (!calling) return {kind: "none"}
     if (parent.data === undefined && !parent.isError) return {kind: "loading"}
-    if (!parent.data || parent.data.deleted_at) return {kind: "hidden"}
+    const agentId = calling.agent_id ?? null
+    if (!parent.data) return {kind: "hidden"}
+    if (parent.data.deleted_at) return {kind: "gone", agentId, agent}
     return {
         kind: "session",
         id: calling.id,
         name: parent.data.name?.trim() || null,
-        agent: agent || null,
+        agentId,
+        agent,
     }
 }

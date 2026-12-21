@@ -122,6 +122,7 @@ import {useWalletSummary, walletSummaryKey} from "../wallet/useWalletSummary"
 
 import {useIsBuilderChat} from "./builderChat"
 import {waitForBuildKit} from "./buildKitWait"
+import {ChatOriginLine} from "./ChatOriginLine"
 import {ChildApprovalDock} from "./ChildApprovalDock"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {createCommitFollower} from "./commitFollower"
@@ -1053,7 +1054,16 @@ export const LiveConversation = ({
                     <Transcript
                         // Messages that land after a failed load were always there: none arrives.
                         key={unread ? "unread" : "read"}
-                        opening={conversation.historyUnavailable ? <HistoryGap /> : null}
+                        opening={
+                            <>
+                                <ChatOriginLine
+                                    projectId={projectId}
+                                    base={`/w/${workspaceId}/p/${projectId}`}
+                                    sessionId={sessionId}
+                                />
+                                {conversation.historyUnavailable ? <HistoryGap /> : null}
+                            </>
+                        }
                         turns={visibleTurns}
                         run={run}
                         host={transcriptHost}

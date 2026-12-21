@@ -34,7 +34,6 @@ export const SessionMenu = ({
     base,
     sessionId,
     title,
-    hint,
     loadFailed,
     onRetry,
     phone = false,
@@ -43,8 +42,6 @@ export const SessionMenu = ({
     base: string
     sessionId: string
     title: string
-    /** Who started the session; the title's tooltip says it where the bar has no room. */
-    hint?: string | null
     /** The agent's session list failed to load; "New session" still works. */
     loadFailed: boolean
     onRetry: () => void
@@ -156,7 +153,7 @@ export const SessionMenu = ({
                         <button
                             type="button"
                             aria-haspopup="dialog"
-                            title={hint ? `${title}\n${hint}` : title}
+                            title={title}
                             className="box-border flex h-control-sm min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-control-sm border-0 bg-transparent px-2 font-[inherit] text-label text-foreground focus-ring active:bg-secondary"
                         >
                             {runningMark}

@@ -73,5 +73,13 @@
     "addedTo": "{{agent}} に追加しました",
     "sendFailedReason": "メッセージがエージェントに届きませんでした。もう一度お試しください。",
     "sendFailedNoAccess": "このチャットのエージェントにアクセスできなくなりました。",
-    "earlierUnavailable": "以前のメッセージは利用できません"
+    "earlierUnavailable": "以前のメッセージは利用できません",
+    "originBy": "<name>{{name}}</name> が開始",
+    "originByDeleted": "<name>{{name}}</name>（削除済み）が開始",
+    "originApi": "<name>API</name> から開始",
+    "originHidden": "開けないチャットが開始",
+    "originUnnamedAgent": "エージェント",
+    "originUnnamedAutomation": "オートメーション",
+    "openOriginChat": "このチャットを開始したチャットを開く",
+    "openOriginAutomation": "オートメーションを開く"
 }

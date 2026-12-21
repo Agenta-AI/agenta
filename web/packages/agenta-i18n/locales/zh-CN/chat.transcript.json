@@ -73,5 +73,13 @@
     "addedTo": "已添加到 {{agent}}",
     "sendFailedReason": "消息未送达智能体。请重试。",
     "sendFailedNoAccess": "你已无法访问此对话的 Agent。",
-    "earlierUnavailable": "较早的消息不可用"
+    "earlierUnavailable": "较早的消息不可用",
+    "originBy": "由 <name>{{name}}</name> 启动",
+    "originByDeleted": "由 <name>{{name}}</name>（已删除）启动",
+    "originApi": "通过 <name>API</name> 启动",
+    "originHidden": "由一个你无法打开的聊天启动",
+    "originUnnamedAgent": "一个智能体",
+    "originUnnamedAutomation": "一个自动化",
+    "openOriginChat": "打开启动此聊天的聊天",
+    "openOriginAutomation": "打开自动化"
 }

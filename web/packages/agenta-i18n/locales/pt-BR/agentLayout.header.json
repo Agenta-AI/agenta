@@ -12,7 +12,5 @@
     "sessions": "Sessões",
     "shareConversation": "Compartilhar a conversa",
     "untitledSession": "Sessão sem título",
-    "backToSession": "Voltar para {{name}}",
-    "startedBy": "iniciada por {{agent}}",
-    "startedByHidden": "iniciada por uma sessão que não está na sua lista"
+    "backToSession": "Voltar para {{name}}"
 }

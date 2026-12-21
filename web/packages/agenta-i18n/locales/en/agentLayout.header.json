@@ -12,7 +12,5 @@
     "sessions": "Sessions",
     "shareConversation": "Share the conversation",
     "untitledSession": "Untitled session",
-    "backToSession": "Back to {{name}}",
-    "startedBy": "started by {{agent}}",
-    "startedByHidden": "started by a session that is not in your list"
+    "backToSession": "Back to {{name}}"
 }

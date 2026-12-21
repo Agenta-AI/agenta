@@ -82,12 +82,6 @@ export const SessionHeader = ({
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)
     const calling = useCallingSession(projectId, session.data)
-    const startedBy =
-        calling.kind === "hidden"
-            ? t("agentLayout.header.startedByHidden")
-            : calling.kind === "session" && calling.agent
-              ? t("agentLayout.header.startedBy", {agent: calling.agent})
-              : null
     // The agent's session order: archiving the open session moves to the next one.
     const sessionOrder = useAgentSessionOrder(agentId, sessionId)
     const showAgentActions = Boolean(agentId) && !agentHidden
@@ -208,7 +202,6 @@ export const SessionHeader = ({
                         base={base}
                         sessionId={sessionId}
                         title={sessionTitle}
-                        hint={startedBy}
                         loadFailed={sessionOrder.failed}
                         onRetry={sessionOrder.retry}
                     />
@@ -274,14 +267,6 @@ export const SessionHeader = ({
             ) : (
                 <span className="truncate text-label">{name}</span>
             )}
-            {startedBy ? (
-                <span
-                    title={startedBy}
-                    className="min-w-0 shrink truncate text-label font-normal text-muted-foreground"
-                >
-                    {startedBy}
-                </span>
-            ) : null}
             {/* Mounted for session follow; shown only on a failed save (history is in the agent menu). */}
             {revisionStatus ? (
                 <span className={cn("shrink-0", saveFailed ? "flex" : "hidden")}>
