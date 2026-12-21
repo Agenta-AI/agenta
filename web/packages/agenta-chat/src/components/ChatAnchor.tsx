@@ -1,15 +1,17 @@
 // The markdown's link gate, shared with links outside the markdown (result pills).
 import {createContext, useContext, type MouseEvent, type ReactNode} from "react"
 
-import {MentionChip} from "@agenta/editor/palette"
 import {
     BlockedChatLink,
     decodeDriveHref,
+    driveFileIcon,
     isExternalHref,
     isProtocolRelativeHref,
 } from "@agenta/entity-ui/drive"
+import {INLINE_REF, InlineRefLabel} from "@agenta/ui/composed"
+import {Compass, FolderSimple} from "@phosphor-icons/react"
 
-import {mentionBasename, parseMentionHref} from "../assets/userMentions"
+import {parseMentionHref} from "../assets/userMentions"
 
 /** Host-supplied renderer for a code span / relative href that may name an agent file. */
 export interface ChatMarkdownLinkResolver {
@@ -21,6 +23,8 @@ export interface ChatMarkdownLinkResolver {
     claimsFollowUp?: (value: string) => boolean
     /** What a plain click does on a link the host shows itself, instead of navigating; else null. */
     openLink?: (href: string) => (() => void) | null
+    /** The host's own drawing of a link it knows (an entity chip); else null. */
+    renderLink?: (href: string, children: ReactNode) => ReactNode | null
 }
 
 /** Hook the host passes in to publish its resolver; returns null when no drive is mounted. */
@@ -93,6 +97,8 @@ const ResolvedWebLink = ({
 }: AnchorProps & {useResolver: UseChatMarkdownLinkResolver}) => {
     const link = useResolver()
     const target = props.authoredHref ?? props.href
+    const drawn = target ? link?.renderLink?.(target, props.children) : null
+    if (drawn) return <>{drawn}</>
     return <ExternalLink {...props} onOpen={target ? link?.openLink?.(target) : null} />
 }
 
@@ -113,6 +119,8 @@ const ResolvedDriveLink = ({
     const link = useResolver()
     // Harden turns `./m/...`, `m/...` and `//host/m/...` into the same `/m/...`: the host decides
     // on what the markdown wrote.
+    const drawn = link?.renderLink?.(rest.authoredHref ?? href, rest.children)
+    if (drawn) return <>{drawn}</>
     const open = link?.openLink?.(rest.authoredHref ?? href)
     if (open) return <ExternalLink href={href} {...rest} onOpen={open} />
     // Harden percent-encodes the href through `new URL()`; drive paths are raw.
@@ -148,11 +156,22 @@ export const ChatAnchor = ({
     const mention = parseMentionHref(authoredHref) ?? parseMentionHref(href)
     if (mention) {
         const {chip, value} = mention
+        const icon =
+            chip === "skill" ? (
+                <Compass size={14} aria-hidden />
+            ) : chip === "folder" ? (
+                <FolderSimple size={14} aria-hidden />
+            ) : (
+                driveFileIcon(value, 14, "text-current")
+            )
+        // A folder's name ends in "/", as it was sent.
+        let bare = value
+        while (bare.endsWith("/")) bare = bare.slice(0, -1)
+        const name = chip === "folder" ? `${bare}/` : value
         return (
-            <MentionChip
-                chip={chip}
-                label={chip === "skill" ? `/${value}` : mentionBasename(value)}
-            />
+            <span title={value} data-mention={chip} className={INLINE_REF}>
+                <InlineRefLabel icon={icon}>{name}</InlineRefLabel>
+            </span>
         )
     }
     return isProtocolRelativeHref(authoredHref) || isProtocolRelativeHref(href) ? (

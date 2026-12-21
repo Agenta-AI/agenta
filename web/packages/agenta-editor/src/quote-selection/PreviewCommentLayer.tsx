@@ -28,7 +28,7 @@ import {hasCoarsePointer} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
 import {HoverCard, HoverCardContent, HoverCardTrigger} from "@agenta/ui/ui"
 
-import {QuoteNote} from "./QuoteNote"
+import {QuoteNote, QuoteNoteField} from "./QuoteNote"
 import {CommentSheet, QuoteNoteSheet} from "./QuoteNoteSheet"
 import {
     addQuote,
@@ -448,14 +448,17 @@ export const PreviewCommentLayer = ({
                 ) : (
                     <QuoteNote
                         key={draft.quote.id}
-                        quote={readable(draft.quote)}
                         anchor={noteAnchor(draftRect)}
                         bounds={bounds}
-                        initialNote={draft.note}
-                        onStage={stageDraft}
-                        onSend={sendDraft}
                         onCancel={discardDraft}
-                    />
+                    >
+                        <QuoteNoteField
+                            quote={readable(draft.quote)}
+                            initialNote={draft.note}
+                            onStage={stageDraft}
+                            onSend={sendDraft}
+                        />
+                    </QuoteNote>
                 )
             ) : null}
             {editing && (isTouch || editRect) ? (
@@ -470,14 +473,17 @@ export const PreviewCommentLayer = ({
                 ) : editRect ? (
                     <QuoteNote
                         key={`edit-${editing.id}`}
-                        quote={readable(editing)}
                         anchor={noteAnchor(editRect)}
                         bounds={bounds}
-                        initialNote={editing.note}
-                        onStage={saveEdit}
-                        onSend={saveEdit}
                         onCancel={close}
-                    />
+                    >
+                        <QuoteNoteField
+                            quote={readable(editing)}
+                            initialNote={editing.note}
+                            onStage={saveEdit}
+                            onSend={saveEdit}
+                        />
+                    </QuoteNote>
                 ) : null
             ) : null}
         </>

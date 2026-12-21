@@ -8,5 +8,7 @@
     "reasonNotFound": "在此项目中未找到",
     "reasonNotShared": "未与此项目共享",
     "reasonSignInExpired": "登录已过期",
-    "reasonTurnedOff": "已关闭"
+    "reasonTurnedOff": "已关闭",
+    "actionReconnect": "重新连接",
+    "actionSetUp": "设置"
 }

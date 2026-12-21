@@ -238,6 +238,11 @@ export type ActivityIcon =
     | "ask"
     | "connect"
     | "secret"
+    | "session-start"
+    | "session-message"
+    | "session-read"
+    | "session-wait"
+    | "session-cancel"
 
 /**
  * One toolDisplay registry entry. A skin registration is not required to restate `raw` (it IS the
@@ -291,6 +296,14 @@ export interface ResolvedToolDisplay {
     frame?: ToolActivity
     /** The step glyph, from the override or the kind's default. */
     icon: ActivityIcon
+    /** The sentence for several of these calls in a row ("Got 5 GitHub issues"). */
+    counted: (count: number) => ToolActivity
+    /** The app's tool that a `run_tool` call ran ("Get item"). */
+    tool?: string
+    /** What a lookup of Agenta's own lists looked at ("sessions"); several in a row are one step. */
+    check?: string
+    /** The agent's own words for a command, when it gave some. Not proof of what it runs. */
+    description?: string
     /** The slug or id of an agent the call names; resolve again with its name once known. */
     agentRef?: string
 }

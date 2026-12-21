@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {ChildSessionsContext} from "@agenta/chat/transcript"
 import {useDriveDirtyGuard} from "@agenta/entities/drive"
 import {
     agentWorkflowsListQueryStateAtom,
@@ -29,7 +30,8 @@ import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
-import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
+import type {StartedSession} from "../chat/useChildSessions"
+import {useChildSessionsView} from "../chat/useChildSessionsView"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
@@ -59,19 +61,13 @@ import {
     type BuilderTab,
 } from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
-import {
-    NEXT_STEP_PANE_TABS,
-    NextStepsContext,
-    type NextStepsActions,
-    type PaneTabRequest,
-} from "./nextSteps"
+import {OpenAgentContext, type OpenAgent} from "./openAgent"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
-import {useBuilderTestSessions} from "./useBuilderTestSessions"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -133,16 +129,28 @@ export const BuilderPage = ({
     })
     const activeTab =
         tabs.state.tabs.find((held) => builderTabKey(held) === tabs.state.active) ?? null
-    // The sessions this chat's builder started, matched to its `start_session` calls (design D8).
-    const testSessions = useBuilderTestSessions({projectId, chatId: sessionId})
+    // The sessions this chat's builder started (design D8); "View" opens one in the pane.
+    const onViewChild = useCallback((child: StartedSession) => {
+        if (!child.agent) return
+        void showSessionRef.current(child.agent, {
+            session: child.session,
+            follow: false,
+        })
+    }, [])
+    const childSessions = useChildSessionsView({
+        projectId,
+        workspaceId,
+        chatId: sessionId,
+        onView: onViewChild,
+    })
     const {onMessagesChanged: onTabMessages} = tabs
-    const {onMessagesChanged: onTestMessages} = testSessions
+    const {onMessagesChanged: onChildMessages} = childSessions
     const onMessagesChanged = useCallback(
         (messages: UIMessage[]) => {
             onTabMessages(messages)
-            onTestMessages(messages)
+            onChildMessages(messages)
         },
-        [onTabMessages, onTestMessages],
+        [onTabMessages, onChildMessages],
     )
     const {clearChangedSection} = tabs
     const activeKey = tabs.state.active
@@ -239,7 +247,6 @@ export const BuilderPage = ({
                 onFirstSend={onFirstSend}
                 onMessagesChanged={onMessagesChanged}
                 dialogContainer={dialogHost}
-                chatName={title}
                 // A project with no agents has no agent for the quick actions to work on.
                 newAgent={newAgent || agents.data?.length === 0}
             />
@@ -312,14 +319,6 @@ export const BuilderPage = ({
     }
     const showSessionRef = useRef(showSession)
     showSessionRef.current = showSession
-    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
-    const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
-    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
-        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
-        setTabRequest({agentId: agent.id, tab: paneTab})
-        if (phone) setPhonePane(true)
-        else setLayout({hidden: false})
-    }
     /** Opens the agent's tab in the pane on the right, with the pane open. */
     const showAgent = async (agent: AgentRef) => {
         if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
@@ -360,37 +359,8 @@ export const BuilderPage = ({
             </Button>
         </SimpleTooltip>
     )
-    // The rows of a next steps block (design D7), one stable value for the chat.
-    const nextSteps: NextStepsActions = {
-        testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
-        // Next to the chat, in the pane: the chat stays where it is.
-        openAgent: (agent) => showAgent(agent),
-        openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
-    }
-    const nextStepsRef = useRef(nextSteps)
-    nextStepsRef.current = nextSteps
-    const nextStepsActions = useMemo<NextStepsActions>(
-        () => ({
-            testIt: (agent) => nextStepsRef.current.testIt(agent),
-            openAgent: (agent) => nextStepsRef.current.openAgent(agent),
-            openStep: (agent, kind) => nextStepsRef.current.openStep(agent, kind),
-        }),
-        [],
-    )
-    const testSessionCards = useMemo<TestSessionCards>(
-        () => ({
-            byCallId: testSessions.byCallId,
-            onView: (test) => {
-                if (!test.agent) return
-                void showSessionRef.current(test.agent, {
-                    session: test.session,
-                    focus: false,
-                    follow: false,
-                })
-            },
-        }),
-        [testSessions.byCallId],
-    )
+    // One stable value for the chat.
+    const openAgent = useCallback<OpenAgent>((agent) => showAgentRef.current(agent), [])
     // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
     // the chat's first messages are history; each call is followed once.
     const followTarget = useRef({agentId: null as string | null, shown: false})
@@ -398,14 +368,14 @@ export const BuilderPage = ({
         agentId: activeTab?.kind === "agent" ? activeTab.id : null,
         shown: !showHome,
     }
-    const {byCallId, claimNew} = testSessions
+    const {byCallId, claimNew} = childSessions
     useEffect(() => {
         for (const [callId, test] of byCallId) {
             // A session whose agent the list does not name yet waits for the list.
             if (!test.agent || !claimNew(callId)) continue
             const {agentId, shown} = followTarget.current
             if (!shown || test.agent.id !== agentId) continue
-            setSessionRequest({agentId, session: test.session, focus: false, follow: true})
+            setSessionRequest({agentId, session: test.session, follow: true})
         }
     }, [byCallId, claimNew])
     const fileRequest = useAtomValue(driveQuickLookAtomFamily(sessionId))
@@ -465,11 +435,9 @@ export const BuilderPage = ({
                 )}
             </header>
             <div className="min-h-0 flex-1">
-                <TestSessionCardsContext.Provider value={testSessionCards}>
-                    <NextStepsContext.Provider value={nextStepsActions}>
-                        {chat}
-                    </NextStepsContext.Provider>
-                </TestSessionCardsContext.Provider>
+                <ChildSessionsContext.Provider value={childSessions.view}>
+                    <OpenAgentContext.Provider value={openAgent}>{chat}</OpenAgentContext.Provider>
+                </ChildSessionsContext.Provider>
             </div>
         </section>
     )
@@ -620,8 +588,6 @@ export const BuilderPage = ({
                         following={layout.following}
                         sessionRequest={sessionRequest}
                         onSessionRequestDone={() => setSessionRequest(null)}
-                        tabRequest={tabRequest}
-                        onTabRequestDone={() => setTabRequest(null)}
                     />
                 </div>
             )}

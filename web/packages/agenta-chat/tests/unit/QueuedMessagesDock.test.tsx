@@ -119,7 +119,7 @@ it("shows a child update as a read-only notice that names the child session", ()
             onRemove={remove}
             onEdit={vi.fn()}
             onSendNow={vi.fn()}
-            renderChildSession={(update) => <a href={`/s/${update.sessionId}`}>Email writer</a>}
+            SessionLink={({sessionId}) => <a href={`/s/${sessionId}`}>Email writer</a>}
         />,
     )
     expect(screen.getByRole("link", {name: "Email writer"}).getAttribute("href")).toBe("/s/c2f1")

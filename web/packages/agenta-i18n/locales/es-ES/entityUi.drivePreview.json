@@ -24,8 +24,6 @@
     "positionOfCount": "{{position}} de {{total}}",
     "close": "Cerrar",
     "download": "Descargar",
-    "noPreview": "Sin vista previa",
-    "noPreviewSize": "Sin vista previa · {{size}}",
     "copyPath": "Copiar ruta",
     "copyFilePath": "Copiar la ruta del archivo",
     "fileDetails": "Detalles del archivo",
@@ -60,5 +58,10 @@
     "pageOf": "Página {{page}} de {{total}}",
     "layout": "Diseño",
     "reflow": "Ajustar",
-    "pages": "Páginas"
+    "pages": "Páginas",
+    "couldNotLoadPreview": "No se pudo cargar la vista previa",
+    "tryAgain": "Reintentar",
+    "image": "Imagen",
+    "imageNotLoaded": "No se ha podido cargar esta imagen",
+    "openName": "Abrir {{name}}"
 }

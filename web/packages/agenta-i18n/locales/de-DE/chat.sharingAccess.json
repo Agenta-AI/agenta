@@ -12,14 +12,12 @@
     "composerOwnerLeft": "{{owner}} hat dieses Projekt verlassen, daher kann niemand in diesem Chat senden.",
     "composerPrivateAgent": "Der Agent dieses Chats ist privat.",
     "composerPrivateAgentAsk": "Sie können den Verlauf lesen, aber nicht senden.",
-    "composerRevoked": "Ihr Zugriff hat sich geändert, daher wurde Ihr Entwurf nicht gesendet.",
+    "composerRevoked": "Sie können hier keine Nachrichten mehr senden. Ihr Entwurf steht unten.",
     "composerRoleAsk": "Bitten Sie einen Workspace-Admin um eine Rolle, die senden kann.",
     "composerViewer": "Bitten Sie {{owner}} um den Zugriff „Kann senden“.",
     "copyDraft": "Entwurf kopieren",
     "ownerFallback": "die Person, der dieser Chat gehört",
     "privateAgent": "Privater Agent",
-    "refusedNoAgentAccess": "wurde nicht ausgeführt. Sie haben keinen Zugriff mehr auf den Agenten dieses Chats.",
-    "refusedSubject": "Diese Nachricht",
     "rowMenuNotOwner": "Nur {{owner}} kann diesen Chat umbenennen, teilen, archivieren oder löschen.",
     "tryAgain": "Erneut versuchen"
 }

@@ -28,6 +28,9 @@ export interface UsePushToTalkParams {
  * Lives with the mic rather than the app's session shortcuts because dictation state lives here;
  * the app-layer shortcut hook it would otherwise join has no caller since the package carve.
  */
+/** Every box that can dictate, in mount order: the newest one on screen takes the chord. */
+const talkers: RefObject<HTMLElement | null>[] = []
+
 export function usePushToTalk({enabled, rootRef, onStart, onStop}: UsePushToTalkParams) {
     // The handlers change every render; keeping them in refs means the listeners register once.
     const onStartRef = useRef(onStart)
@@ -38,6 +41,8 @@ export function usePushToTalk({enabled, rootRef, onStart, onStop}: UsePushToTalk
     useEffect(() => {
         if (!enabled) return
 
+        talkers.push(rootRef)
+        const isTalker = () => talkers.findLast((it) => isOnScreen(it.current)) === rootRef
         let armTimer: ReturnType<typeof setTimeout> | null = null
         let active = false
         const macPlatform = isMacPlatform()
@@ -67,12 +72,12 @@ export function usePushToTalk({enabled, rootRef, onStart, onStop}: UsePushToTalk
             if (!macPlatform && e.code === "AltRight") return
             if (armTimer !== null || active) return
             // A hidden session hears the chord too, and its recogniser would take the mic.
-            if (!isOnScreen(rootRef.current) || isOverlayOpen()) return
+            if (!isTalker() || isOverlayOpen(rootRef.current)) return
 
             armTimer = setTimeout(() => {
                 armTimer = null
                 // Rechecked: a dialog can open, or the session be switched away, during the delay.
-                if (!isOnScreen(rootRef.current) || isOverlayOpen()) return
+                if (!isTalker() || isOverlayOpen(rootRef.current)) return
                 active = true
                 onStartRef.current()
             }, PUSH_TO_TALK_ARM_MS)
@@ -92,6 +97,7 @@ export function usePushToTalk({enabled, rootRef, onStart, onStop}: UsePushToTalk
         document.addEventListener("visibilitychange", onVisibility)
         window.addEventListener("blur", release)
         return () => {
+            talkers.splice(talkers.indexOf(rootRef), 1)
             document.removeEventListener("keydown", onKeyDown, true)
             document.removeEventListener("keyup", onKeyUp, true)
             document.removeEventListener("visibilitychange", onVisibility)

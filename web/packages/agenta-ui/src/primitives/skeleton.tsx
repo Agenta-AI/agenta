@@ -11,7 +11,7 @@ import {cn} from "../foundation/utils/cn"
 const skeletonBlockVariants = cva("block bg-accent", {
     variants: {
         active: {
-            true: "animate-pulse",
+            true: "animate-pulse motion-reduce:animate-none",
             false: "",
         },
         shape: {

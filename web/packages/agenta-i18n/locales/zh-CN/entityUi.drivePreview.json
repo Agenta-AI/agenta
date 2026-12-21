@@ -24,8 +24,6 @@
     "positionOfCount": "第 {{position}} 个，共 {{total}} 个",
     "close": "关闭",
     "download": "下载",
-    "noPreview": "无法预览",
-    "noPreviewSize": "无法预览 · {{size}}",
     "copyPath": "复制路径",
     "copyFilePath": "复制文件路径",
     "fileDetails": "文件详情",
@@ -60,5 +58,10 @@
     "pageOf": "第 {{page}} 页，共 {{total}} 页",
     "layout": "布局",
     "reflow": "自适应",
-    "pages": "分页"
+    "pages": "分页",
+    "couldNotLoadPreview": "无法加载预览",
+    "tryAgain": "重试",
+    "image": "图片",
+    "imageNotLoaded": "无法加载此图片",
+    "openName": "打开 {{name}}"
 }

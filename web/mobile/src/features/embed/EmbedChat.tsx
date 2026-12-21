@@ -77,8 +77,7 @@ export const EmbedChat = ({
                 key={chat.viewing?.session_id ?? "new"}
                 messages={chat.messages}
                 sessionId={chat.viewing?.session_id ?? embedId}
-                running={chat.running}
-                waitingForReply={chat.waitingForReply}
+                running={chat.running || chat.waitingForReply}
                 waitingOnUser={chat.pendingApprovals.length > 0}
                 resuming={chat.answering}
                 fileBlob={chat.fileBlob}
@@ -105,7 +104,7 @@ export const EmbedChat = ({
                 onToggleList={() => setListOpen((open) => !open)}
                 onNewChat={newChat}
             />
-            <div className="flex min-h-0 grow flex-col overflow-y-auto">{body}</div>
+            <div className="flex min-h-0 grow flex-col">{body}</div>
             {chat.pendingApprovals.length > 0 && !listOpen && !chat.switching ? (
                 <div className="px-3 pb-2">
                     {/* A visitor edits no agent: no Always allow. */}

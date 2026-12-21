@@ -26,6 +26,7 @@ export function ComposerRecorder({
     analyserRef,
     compact,
     keyTips,
+    small = false,
     onCancel,
     onDone,
 }: {
@@ -35,18 +36,21 @@ export function ComposerRecorder({
     compact: boolean
     /** Name the keys in tooltips (not on touch). */
     keyTips: boolean
+    /** The 24px size of a small box. */
+    small?: boolean
     onCancel: () => void
     onDone: () => void
 }) {
     const t = useT(chatChatComposerCatalog)
     // A live region announces a change, so its text arrives after it mounts.
+    const rootRef = useRef<HTMLSpanElement>(null)
     const [announced, setAnnounced] = useState(false)
     useEffect(() => setAnnounced(true), [])
 
     // The field is locked while speech comes in, so the keys are the recorder's.
     useEffect(() => {
         const onKey = (event: KeyboardEvent) => {
-            if (event.isComposing || isOverlayOpen()) return
+            if (event.isComposing || isOverlayOpen(rootRef.current)) return
             if (event.key === "Escape") {
                 event.preventDefault()
                 onCancel()
@@ -57,30 +61,31 @@ export function ComposerRecorder({
                 onDone()
             }
         }
-        document.addEventListener("keydown", onKey, true)
-        return () => document.removeEventListener("keydown", onKey, true)
+        // Window, before the sheet this may sit in: its Escape would close the note.
+        window.addEventListener("keydown", onKey, true)
+        return () => window.removeEventListener("keydown", onKey, true)
     }, [onCancel, onDone])
 
     const cancel = (
         <Button
             variant="ghost"
-            size="icon-sm"
+            size={small ? "icon-xs" : "icon-sm"}
             onClick={onCancel}
             aria-label={t("chat.chatComposer.cancel")}
             className="rounded-md text-muted-foreground"
         >
-            <X className="size-4" />
+            <X className={small ? "size-3.5" : "size-4"} />
         </Button>
     )
     // Drawn as Send: Done is the primary action while recording.
     const done = (
         <Button
-            size="icon-sm"
+            size={small ? "icon-xs" : "icon-sm"}
             onClick={onDone}
             aria-label={t("chat.chatComposer.done")}
             className="rounded-md"
         >
-            <Check className="size-4" />
+            <Check className={small ? "size-3.5" : "size-4"} />
         </Button>
     )
 
@@ -90,7 +95,7 @@ export function ComposerRecorder({
                 {announced ? t("chat.chatComposer.recording") : null}
             </span>
             {/* The timer and wave sit with the buttons, on the right; the bars show the mic is live. */}
-            <span className="ml-auto flex min-w-0 items-center gap-2">
+            <span ref={rootRef} className="ml-auto flex min-w-0 items-center gap-2">
                 <Elapsed startedAt={startedAt} />
                 <Wave analyserRef={analyserRef} compact={compact} />
                 <KeyTip enabled={keyTips} label={t("chat.chatComposer.cancel")} keys="esc">

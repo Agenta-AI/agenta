@@ -10,7 +10,8 @@ import ChatMarkdown from "../components/ChatMarkdown"
 
 import {CopyValueButton} from "./CopyValueButton"
 import {CHIPS_SHOWN, FieldFold} from "./FieldFold"
-import {MessagesValue, TraceActivity, type TurnActivity} from "./MessagesValue"
+import {MessagesValue, type TurnActivity} from "./MessagesValue"
+import {RecordedRun} from "./RecordedRun"
 import {ValueRows} from "./ValueRows"
 import {useValueViewOptions} from "./ValueViewProvider"
 
@@ -334,9 +335,7 @@ export const ValueBody = ({
     if (isChat || !turnActivity?.length) return noted
     return (
         <div className="flex min-w-0 flex-col gap-2">
-            <TraceActivity
-                activity={{key: `${stateKey}:activity`, activity: allTurns(turnActivity)}}
-            />
+            <RecordedRun runKey={`${stateKey}:activity`} {...allTurns(turnActivity)} />
             {noted}
         </div>
     )

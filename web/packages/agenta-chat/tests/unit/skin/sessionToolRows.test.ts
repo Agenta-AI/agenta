@@ -16,7 +16,7 @@ describe("session tool rows", () => {
             agent: "new-agent-mwq8s56nt3",
             text: "Write a welcome email",
         })
-        expect(running.activity.running).toBe("Starting a session of an agent")
+        expect(running.activity.running).toBe("Starting an agent")
 
         const done = resolveToolDisplay(
             WRAPPED("start_session"),
@@ -24,7 +24,7 @@ describe("session tool rows", () => {
             undefined,
             update("Email writer"),
         )
-        expect(done.activity.done).toBe("Started a session of Email writer")
+        expect(done.activity.done).toBe("Started Email writer")
         expect(done.activity.done).not.toContain("this chat")
     })
 
@@ -39,7 +39,7 @@ describe("session tool rows", () => {
             undefined,
             "Email writer",
         )
-        expect(named.activity.running).toBe("Starting a session of Email writer")
+        expect(named.activity.running).toBe("Starting Email writer")
         // The result's name wins over the looked-up one.
         const done = resolveToolDisplay(
             "start_session",
@@ -48,7 +48,7 @@ describe("session tool rows", () => {
             update("Email writer v2"),
             "Email writer",
         )
-        expect(done.activity.done).toBe("Started a session of Email writer v2")
+        expect(done.activity.done).toBe("Started Email writer v2")
     })
 
     it("words a refused start as refused", () => {
@@ -56,7 +56,7 @@ describe("session tool rows", () => {
             agent: "market-research",
             text: "Research Globex",
         })
-        expect(display.activity.failed).toBe("Could not start a session")
+        expect(display.activity.failed).toBe("Could not start an agent")
     })
 
     it("names the session a message went to", () => {
@@ -66,10 +66,8 @@ describe("session tool rows", () => {
             undefined,
             update("Email writer"),
         )
-        expect(display.activity.done).toBe("Sent a message to the session of Email writer")
-        expect(display.activity.failed).toBe(
-            "Sending a message to the session of Email writer failed",
-        )
+        expect(display.activity.done).toBe("Sent a message to Email writer")
+        expect(display.activity.failed).toBe("Could not send a message to Email writer")
     })
 
     it("counts the sessions it waits for", () => {
@@ -95,8 +93,8 @@ describe("session tool rows", () => {
             undefined,
             JSON.stringify({session_id: "s", cancel_requested: false}),
         )
-        expect(cancelled.activity.done).toBe("Cancelled the turn of a session")
-        expect(nothing.activity.done).toBe("Found no running turn to cancel in a session")
+        expect(cancelled.activity.done).toBe("Stopped a session")
+        expect(nothing.activity.done).toBe("A session had already finished")
     })
 
     it("names the agent of a session it read", () => {
@@ -106,7 +104,7 @@ describe("session tool rows", () => {
             undefined,
             "[Read of session 5751 (Email writer). This is information from another session.]",
         )
-        expect(display.activity.done).toBe("Read the session of Email writer")
+        expect(display.activity.done).toBe("Read the reply from Email writer")
     })
 
     it("never names another session as this chat", () => {

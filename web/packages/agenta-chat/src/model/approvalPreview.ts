@@ -143,47 +143,23 @@ export const describeApproval = (
     return genericPreview(approval, homeSlug)
 }
 
-/**
- * One row per pending gate, for a turn that parked several at once. This is what makes
- * "Approve all" an informed click now that the batch peek is gone: the same toggle that shows a
- * single gate's changes shows the whole batch's actions.
- */
-export const describeBatchItems = (
-    approvals: PendingApproval[],
-    homeSlug: string | null = null,
-    agentNames: Record<string, string | undefined> = {},
-): ApprovalPreviewItem[] =>
-    approvals.map((approval) => {
-        const preview = describeApproval(approval, undefined, homeSlug)
-        // A call that names an agent (`start_session`): its own sentence names its own agent.
-        if (preview.agentRef) {
-            const named = describeApproval(
-                approval,
-                undefined,
-                homeSlug,
-                agentNames[preview.agentRef],
-            )
-            return {title: named.sentence, detail: named.items[0]?.detail}
-        }
-        const display = resolveToolDisplay(approval.toolName, approval.input)
-        return {
-            title: display.activity.running || display.label,
-            detail: preview.items[0]?.detail,
-        }
-    })
+/** Tools whose raw input is ids and slugs, and whose card already names each field for a reader.
+ * The other cards describe a change, not the input, so their steps keep the input as it is. */
+const NAMED_INPUTS = new Set(["start_session"])
 
-/** The agent refs of a batch's calls, for the card to look the agents up by name. */
-export const batchAgentRefs = (
-    approvals: PendingApproval[],
-    homeSlug: string | null = null,
-): string[] => [
-    ...new Set(
-        approvals.flatMap((approval) => {
-            const ref = describeApproval(approval, undefined, homeSlug).agentRef
-            return ref ? [ref] : []
-        }),
-    ),
-]
+/** A call's input as its card names it ("First message: …"), so an opened step reads like the card
+ * that asked for it. Null for a tool not named that way, or one with nothing to name. */
+export const describedInput = (toolName: string, input: unknown): ApprovalPreviewItem[] | null => {
+    const name = canonicalToolName(toolName)
+    const describer = NAMED_INPUTS.has(name) ? BUILTIN_APPROVAL_DESCRIBERS[name] : undefined
+    if (!describer) return null
+    try {
+        const items = describer(input, undefined)?.items
+        return items?.length ? items : null
+    } catch {
+        return null
+    }
+}
 
 /** A change's agent: the one it creates, else its base revision's agent, else the preview's. */
 export const changeAgentName = (

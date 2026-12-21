@@ -37,6 +37,7 @@ export const ReadOnlyComposerSlot = ({
         return (
             <ReadOnlyComposerNotice
                 text={t("chat.sharingAccess.composerRevoked")}
+                draft={lostDraft}
                 action={{
                     label: t("chat.sharingAccess.copyDraft"),
                     icon: <Copy size={14} aria-hidden />,

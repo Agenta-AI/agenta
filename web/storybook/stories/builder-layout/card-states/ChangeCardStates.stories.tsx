@@ -1,5 +1,5 @@
-import {ChangeResultRows} from "@agenta/chat/components"
 import type {PendingApproval} from "@agenta/chat/model"
+import {AgentChanges} from "@agenta/chat/transcript"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 import type {AgentaDataParameters} from "../../../.storybook/decorators/withAgentaData"
@@ -45,7 +45,7 @@ const Demo = ({
             />
         ) : null}
         {parts?.map((one, index) => (
-            <ChangeResultRows key={index} parts={one} actions={ACTIONS} />
+            <AgentChanges key={index} parts={one} actions={ACTIONS} finished />
         ))}
     </div>
 )

@@ -12,7 +12,6 @@
     "higherPlanRaises": "Une offre supérieure relève cette limite.",
     "keyHeadline": "Le fournisseur du modèle a rejeté {{key}}.",
     "keyRemedy": "Vérifiez la clé dans les paramètres de l’agent, puis réessayez.",
-    "messageNotSent": "Message non envoyé",
     "modelKey": "la clé du modèle",
     "openAiProviders": "Ouvrir les fournisseurs d’IA",
     "openProvider": "Ouvrir {{provider}}",
@@ -26,7 +25,6 @@
     "rateRemedy": "Patientez un instant, puis réessayez.",
     "reconnectSubscription": "Reconnectez votre abonnement",
     "replaceRejectedKey": "Remplacez la clé refusée par le fournisseur.",
-    "runStopped": "Exécution arrêtée",
     "seePlans": "Voir les offres",
     "signInAgain": "Reconnectez-vous ou collez un nouveau jeton.",
     "topUpAtProvider": "Rechargez chez le fournisseur ou changez la clé.",
@@ -35,5 +33,6 @@
     "updateKey": "Mettre à jour la clé",
     "upgradeAndKey": "Passez à une offre supérieure ou ajoutez votre propre clé de fournisseur pour continuer.",
     "upgradeToContinue": "Passez à une offre supérieure pour continuer.",
-    "useOwnKey": "Utilisez votre propre clé de fournisseur"
+    "useOwnKey": "Utilisez votre propre clé de fournisseur",
+    "askOwner": "Demande à un propriétaire de ce projet de vérifier la clé."
 }

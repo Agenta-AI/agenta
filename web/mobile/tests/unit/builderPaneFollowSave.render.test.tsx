@@ -151,7 +151,6 @@ describe("AgentPane follows a new test session", () => {
     const follow = (extra: Partial<PaneSessionRequest> = {}): PaneSessionRequest => ({
         agentId: "agent-a",
         session: testSession,
-        focus: false,
         follow: true,
         ...extra,
     })
@@ -214,18 +213,6 @@ describe("AgentPane follows a new test session", () => {
         )
         expect(selected()).toMatch(/Sessions/)
         expect(sessionPick.show).toHaveBeenCalledWith(testSession)
-    })
-
-    it("starts a new session for a request with no session", async () => {
-        const guardRef = guard()
-        const view = render(pane(null, guardRef))
-        await act(async () =>
-            view.rerender(
-                pane(null, guardRef, {sessionRequest: follow({session: null, follow: false})}),
-            ),
-        )
-        expect(selected()).toMatch(/Sessions/)
-        expect(sessionPick.startNew).toHaveBeenCalledTimes(1)
     })
 
     it("keeps the Sessions tab and dots Agent on a save while following is off", async () => {

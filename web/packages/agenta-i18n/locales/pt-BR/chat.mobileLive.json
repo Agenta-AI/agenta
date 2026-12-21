@@ -1,11 +1,15 @@
 {
     "cancel": "Cancelar",
-    "couldNotIdentifyRun": "Não foi possível identificar a execução a parar. Tente de novo.",
-    "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores desta sessão.",
-    "couldNotStopRun": "Não foi possível parar a execução. Ela pode ainda estar em andamento.",
-    "rewindAnyway": "Voltar mesmo assim",
-    "rewindBody": "Voltar remove as mensagens depois deste ponto. Isso não desfaz o que o agente já fez: {{tools}}.",
-    "rewindTitle": "Voltar esta conversa?",
-    "runAlreadyFinished": "Essa execução já tinha terminado. A sessão está executando outra coisa agora.",
-    "tryAgain": "Tentar de novo"
+    "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores.",
+    "runAgain": "Executar novamente",
+    "runAgainReply": "Executar novamente a partir desta resposta?",
+    "runAgainMessage": "Executar novamente a partir desta mensagem?",
+    "removedAfter_one": "A mensagem depois dela é removida.",
+    "removedAfter_many": "As {{count}} mensagens depois dela são removidas.",
+    "removedAfter_other": "As {{count}} mensagens depois dela são removidas.",
+    "repliesRemoved": "As respostas depois dela são removidas.",
+    "notUndone": "Executar novamente não desfaz o que o agente já fez: {{tools}}.",
+    "tryAgain": "Tentar de novo",
+    "stopUnanswered": "O servidor não respondeu. Tente novamente.",
+    "stopNewerRun": "A resposta que você parou já tinha terminado. Esta é a próxima."
 }

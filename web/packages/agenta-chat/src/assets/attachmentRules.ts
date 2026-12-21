@@ -70,12 +70,6 @@ export const kindForType = (mediaType: string): AttachmentKind => {
     return "other"
 }
 
-/** Whether a media type is allowed under the limits (right kind, and that kind is enabled). */
-export const isAcceptedType = (mediaType: string, limits: AttachmentLimits): boolean => {
-    const kind = kindForType(mediaType)
-    return limits.kinds.includes(kind)
-}
-
 /** `accept` attribute for the native file picker, built from the enabled kinds. */
 export const acceptAttrFor = (limits: AttachmentLimits): string =>
     limits.kinds.includes("other") ? "" : limits.kinds.map((k) => KIND_ACCEPT_ATTR[k]).join(",")

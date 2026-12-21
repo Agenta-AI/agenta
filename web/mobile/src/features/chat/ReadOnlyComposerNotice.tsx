@@ -12,15 +12,24 @@ import {ContentRail} from "@/components/ContentRail"
 export const ReadOnlyComposerNotice = ({
     text,
     ask,
+    draft,
     warning = false,
     action,
 }: {
     text: string
     ask?: string | null
+    /** The words the reader could not send; they stay readable beside the action. */
+    draft?: string
     /** Access could not load: a warning, not a lock. */
     warning?: boolean
     action?: {label: string; icon: ReactNode; onClick: () => void} | null
 }) => {
+    const button = action ? (
+        <Button size="sm" variant="outline" className="shrink-0" onClick={action.onClick}>
+            {action.icon}
+            {action.label}
+        </Button>
+    ) : null
     const Icon = warning ? WarningCircle : LockSimple
     return (
         <div className="bg-background shrink-0 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
@@ -38,12 +47,16 @@ export const ReadOnlyComposerNotice = ({
                             {ask ? <span className="text-foreground"> {ask}</span> : null}
                         </span>
                     </p>
-                    {action ? (
-                        <Button size="sm" variant="outline" onClick={action.onClick}>
-                            {action.icon}
-                            {action.label}
-                        </Button>
-                    ) : null}
+                    {draft ? (
+                        <span className="flex w-full min-w-0 items-center justify-center gap-3">
+                            <span className="line-clamp-3 min-w-0 whitespace-pre-wrap break-words text-left text-label text-foreground">
+                                {draft}
+                            </span>
+                            {button}
+                        </span>
+                    ) : (
+                        button
+                    )}
                 </div>
             </ContentRail>
         </div>

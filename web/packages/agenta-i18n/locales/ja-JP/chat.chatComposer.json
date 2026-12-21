@@ -20,7 +20,6 @@
     "modelButton": "モデル: {{model}}。モデルを変更",
     "models": "モデル",
     "noModel": "「{{query}}」に一致するモデルはありません",
-    "notSent": "送信されていません。{{reason}}",
     "placeholderAgent": "{{agent}} にメッセージ",
     "placeholderDefault": "エージェントに質問…",
     "placeholderQuoted": "引用した部分のどこを変えますか？",

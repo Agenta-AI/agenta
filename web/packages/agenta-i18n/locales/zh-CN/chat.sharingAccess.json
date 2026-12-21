@@ -12,14 +12,12 @@
     "composerOwnerLeft": "{{owner}} 已离开此项目，因此没有人可以在此对话中发送消息。",
     "composerPrivateAgent": "此对话的 Agent 是私有的。",
     "composerPrivateAgentAsk": "你可以阅读历史记录，但不能发送消息。",
-    "composerRevoked": "你的权限已更改，因此草稿未发送。",
+    "composerRevoked": "你无法再在此发送消息。草稿保留在下方。",
     "composerRoleAsk": "请向工作区管理员申请可以发送的角色。",
     "composerViewer": "请向 {{owner}} 申请“可发送”权限。",
     "copyDraft": "复制草稿",
     "ownerFallback": "所有者",
     "privateAgent": "私有 Agent",
-    "refusedNoAgentAccess": "未运行。你已无法访问此对话的 Agent。",
-    "refusedSubject": "这条消息",
     "rowMenuNotOwner": "只有 {{owner}} 可以重命名、分享、归档或删除此对话。",
     "tryAgain": "重试"
 }

@@ -25,13 +25,6 @@ const isReadOnly = (name: string): boolean => {
     return READ_ONLY_VERB.test(bare) && !WRITE_WORD.test(bare)
 }
 
-/** Concatenated text of a message's text parts. */
-export const messageText = (message: UIMessage): string =>
-    message.parts
-        .filter((p) => p.type === "text")
-        .map((p) => (p as {text: string}).text)
-        .join("")
-
 /**
  * Names of side-effecting tools that ALREADY produced output within `messages` — i.e. real
  * actions a rewind cannot undo (e.g. a sent email). Read-only tools are ignored, and tool

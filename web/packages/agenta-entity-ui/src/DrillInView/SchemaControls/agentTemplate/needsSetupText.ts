@@ -24,3 +24,11 @@ const REASON_KEYS: Record<string, CatalogKey<typeof needsSetupCatalog>> = {
 /** The second line under the tag; null for a reason this client has no words for. */
 export const needsSetupReasonText = (reason: string | null | undefined): string | null =>
     reason && Object.hasOwn(REASON_KEYS, reason) ? tNow(REASON_KEYS[reason]) : null
+
+/** The one thing that fixes an MCP server. */
+export const mcpSetupAction = (kind: string): string =>
+    tNow(
+        kind === "mcp_sign_in"
+            ? "entityUi.needsSetup.actionReconnect"
+            : "entityUi.needsSetup.actionSetUp",
+    )
