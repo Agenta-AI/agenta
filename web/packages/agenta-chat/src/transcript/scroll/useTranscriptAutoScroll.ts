@@ -5,6 +5,7 @@ import {useReducedMotion} from "motion/react"
 import {SCROLL_FADE_TOP_PX, clippedEdges, scrollEdgeMask} from "../../assets"
 
 import {ANSWER_ATTR} from "./attributes"
+import {glidePlan} from "./glidePlan"
 import {readTranscriptPosition, writeTranscriptPosition} from "./transcriptPosition"
 
 /** This close to the end counts as being there. */
@@ -15,9 +16,6 @@ const SLOT_HIDDEN_PX = 40
 
 /** Space above an answer the transcript opens at: clear of the top fade. */
 const ANCHOR_GAP_PX = SCROLL_FADE_TOP_PX + 8
-
-/** Past this many viewports a glide reads as slow, so the pin jumps instead. */
-const GLIDE_MAX_VIEWPORTS = 2
 
 /** The kept position to put back, or null when the session opens at its latest message. */
 const savedScrollTop = (sessionId: string | undefined): number | null =>
@@ -89,6 +87,8 @@ export const useTranscriptAutoScroll = ({
     const pinnedRef = useRef(false)
     const seenLiveRef = useRef(false)
     const glidingRef = useRef(false)
+    // A long jump landed short, and its glide still runs: the landing's scrollend is not the end.
+    const landedRef = useRef(false)
     // A position kept from an earlier mount of this session, waiting for the transcript to load.
     const restoreRef = useRef(savedScrollTop(sessionId))
     const contentRef = useRef(content)
@@ -99,17 +99,17 @@ export const useTranscriptAutoScroll = ({
     const sessionRef = useRef(sessionId)
 
     const scrollTo = useCallback((el: HTMLDivElement, top: number, smooth: boolean) => {
-        const distance = Math.abs(top - el.scrollTop)
-        const glide =
-            smooth &&
-            pinnedRef.current &&
-            !reducedRef.current &&
-            distance > 1 &&
-            distance <= el.clientHeight * GLIDE_MAX_VIEWPORTS
+        const plan = glidePlan({
+            from: el.scrollTop,
+            to: top,
+            viewport: el.clientHeight,
+            smooth: smooth && pinnedRef.current && !reducedRef.current,
+        })
         pinnedRef.current = true
-        glidingRef.current = glide
-        if (glide) el.scrollTo({top, behavior: "smooth"})
-        else el.scrollTop = top
+        glidingRef.current = plan.glide !== null
+        landedRef.current = plan.land !== null && plan.glide !== null
+        if (plan.land !== null) el.scrollTop = plan.land
+        if (plan.glide !== null) el.scrollTo({top: plan.glide, behavior: "smooth"})
     }, [])
 
     const measure = useCallback((el: HTMLDivElement) => {
@@ -164,7 +164,9 @@ export const useTranscriptAutoScroll = ({
                     return
                 }
             }
-            if (followingRef.current) scrollTo(el, endOf(el), seenLiveRef.current)
+            // A glide under way keeps gliding to the moved end; landing at once would cut it.
+            if (followingRef.current)
+                scrollTo(el, endOf(el), seenLiveRef.current || glidingRef.current)
         },
         [scrollTo],
     )
@@ -294,7 +296,12 @@ export const useTranscriptAutoScroll = ({
             pressRef.current = {kind, wasFollowing, timer}
         }
         // A glide the reader did not end but that stopped short (cut by a layout) lands at once.
+        // The instant landing of a long jump ends a scroll too, with its glide still to run.
         const onScrollEnd = () => {
+            if (landedRef.current) {
+                landedRef.current = false
+                return
+            }
             if (glidingRef.current) {
                 pinnedRef.current = false
                 follow(el)

@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest"
 
+import {glidePlan} from "../../../src/transcript/scroll/glidePlan"
 import {
     openWindow,
     settleWindow,
@@ -74,5 +75,44 @@ describe("wantsOlderTurns", () => {
         expect(wantsOlderTurns({scrollTop: 0, scrollHeight: 0, clientHeight: 0}, true, BAND)).toBe(
             false,
         )
+    })
+})
+
+describe("glidePlan: a long jump lands one screen short, then glides", () => {
+    const viewport = 800
+
+    it("glides a short way", () => {
+        expect(glidePlan({from: 7000, to: 8000, viewport, smooth: true})).toEqual({
+            land: null,
+            glide: 8000,
+        })
+    })
+
+    it("lands a screen short of a far end, then glides the last screen", () => {
+        expect(glidePlan({from: 0, to: 12000, viewport, smooth: true})).toEqual({
+            land: 11200,
+            glide: 12000,
+        })
+    })
+
+    it("lands a screen short going up, too", () => {
+        expect(glidePlan({from: 12000, to: 0, viewport, smooth: true})).toEqual({
+            land: 800,
+            glide: 0,
+        })
+    })
+
+    it("lands at once without motion", () => {
+        expect(glidePlan({from: 0, to: 12000, viewport, smooth: false})).toEqual({
+            land: 12000,
+            glide: null,
+        })
+    })
+
+    it("does nothing for a move under a pixel", () => {
+        expect(glidePlan({from: 100, to: 100.5, viewport, smooth: true})).toEqual({
+            land: 100.5,
+            glide: null,
+        })
     })
 })
