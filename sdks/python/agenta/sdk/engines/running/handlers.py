@@ -195,26 +195,37 @@ def _flatten_json(json_obj: Union[list, dict]) -> Dict[str, Any]:
     """
 
     output = {}
+    # Empty dicts and lists are kept as values so the field is compared. They
+    # only fill paths that no other value uses, so a dotted key such as "a.b"
+    # is never overwritten by an empty container at the same path.
+    empty_containers = {}
 
     def flatten(obj: Union[list, dict], path: str = "") -> None:
         if isinstance(obj, dict):
             for key, value in obj.items():
                 new_key = f"{path}.{key}" if path else key
-                # Keep an empty dict or list as a value so the field is compared.
-                if isinstance(value, (dict, list)) and value:
-                    flatten(value, new_key)
+                if isinstance(value, (dict, list)):
+                    if value:
+                        flatten(value, new_key)
+                    else:
+                        empty_containers[new_key] = value
                 else:
                     output[new_key] = value
 
         elif isinstance(obj, list):
             for index, value in enumerate(obj):
                 new_key = f"{path}.{index}" if path else str(index)
-                if isinstance(value, (dict, list)) and value:
-                    flatten(value, new_key)
+                if isinstance(value, (dict, list)):
+                    if value:
+                        flatten(value, new_key)
+                    else:
+                        empty_containers[new_key] = value
                 else:
                     output[new_key] = value
 
     flatten(json_obj)
+    for key, value in empty_containers.items():
+        output.setdefault(key, value)
     return output
 
 

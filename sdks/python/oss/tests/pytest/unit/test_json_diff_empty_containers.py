@@ -22,6 +22,18 @@ def test_empty_containers_are_kept_as_values():
     }
 
 
+@pytest.mark.parametrize(
+    "gold,output",
+    [
+        ({"a.b": 1, "a": {"b": []}}, {"a.b": 2, "a": {"b": []}}),
+        ({"a": {"b": []}, "a.b": 1}, {"a": {"b": []}, "a.b": 2}),
+        ({"rows.0": 1, "rows": [[]]}, {"rows.0": 2, "rows": [[]]}),
+    ],
+)
+def test_empty_container_does_not_hide_a_dotted_key_with_the_same_path(gold, output):
+    assert _compare_jsons(gold, output, {}) == 0.0
+
+
 def test_expected_empty_list_does_not_match_a_non_empty_list():
     gold = {"a": 1, "tags": []}
     output = {"a": 1, "tags": ["spam"]}
