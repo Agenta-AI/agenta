@@ -11,7 +11,7 @@ import {
 import {useT} from "@agenta/i18n"
 import uiChatInputCatalog from "@agenta/i18n/catalogs/ui.chatInput"
 import {useScrollEdges} from "@agenta/ui/hooks"
-import {cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
+import {Button, cn, Kbd, MENU_SURFACE, MenuGlide} from "@agenta/ui/ui"
 import {CaretRight, Check, MagnifyingGlass} from "@phosphor-icons/react"
 
 import {flattenSections, matchLabel, type PaletteItem, type PaletteSection} from "../assets/palette"
@@ -366,8 +366,10 @@ function PaletteRow({
                 </span>
             ) : null}
             {onOpen ? (
-                <button
+                <Button
                     type="button"
+                    variant="ghost"
+                    size={touch ? "icon-sm" : "icon-xs"}
                     tabIndex={-1}
                     aria-label={t("ui.chatInput.openItem", {name: item.label})}
                     // The row picks on mousedown; this button opens instead, and keeps the caret.
@@ -376,13 +378,10 @@ function PaletteRow({
                         event.stopPropagation()
                         if (event.button === 0) onOpen()
                     }}
-                    className={cn(
-                        "-mr-1 flex shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-secondary hover:text-foreground",
-                        touch ? "size-8" : "size-6",
-                    )}
+                    className="-mr-1 shrink-0 text-muted-foreground hover:text-foreground"
                 >
                     <CaretRight size={14} aria-hidden />
-                </button>
+                </Button>
             ) : null}
         </div>
     )
