@@ -3,8 +3,10 @@ import {useState} from "react"
 import {cn} from "@agenta/ui/ui"
 import {AnimatePresence, motion, useReducedMotion} from "motion/react"
 
-import {isLiveTextItem, type TurnMessage, type TurnViewModel} from "../model"
+import {isLiveTextItem, type TurnBlock, type TurnViewModel} from "../model"
 
+import {ChildSessionList} from "./ChildSessionList"
+import type {ChildSession} from "./childSessions"
 import {useTranscriptHost} from "./host"
 import {ANSWER_ATTR} from "./scroll/attributes"
 
@@ -18,16 +20,17 @@ const LEAVE = {
 
 /**
  * What the agent wrote: its thoughts, muted, while it works, then the answer. When the answer
- * starts the thoughts fade and their room closes; the timeline keeps them.
+ * starts the thoughts fade and their room closes; the timeline keeps them. The sessions it
+ * started sit between the messages, where it started them.
  */
 export const TurnTexts = ({
     turn,
-    messages,
+    blocks,
     open,
     quotable,
 }: {
     turn: TurnViewModel
-    messages: readonly TurnMessage[]
+    blocks: readonly TurnBlock<ChildSession>[]
     open: boolean
     quotable: boolean
 }) => {
@@ -43,22 +46,32 @@ export const TurnTexts = ({
     // A turn that mounts finished never animates: plain blocks, no animation tracking. A turn
     // that mounts live keeps its motion blocks, so the answer is not built again when it ends.
     const [animated] = useState(open)
-    const blocks = messages.map((message, at) => {
-        const inner = (
-            <div
-                className={cn(
-                    at < messages.length - 1 && "pb-3",
-                    message.role === "thought" &&
-                        "text-muted-foreground [&_p]:!text-muted-foreground",
-                )}
-            >
-                <Answer text={message.part.text} streaming={isLiveTextItem(turn, message.index)} />
-            </div>
-        )
-        const answer = at === messages.length - 1 ? {[ANSWER_ATTR]: ""} : {}
+    const lastMessage = blocks.findLastIndex((block) => block.kind === "message")
+    const shown = blocks.map((block, at) => {
+        const key = block.kind === "message" ? block.message.index : block.key
+        const inner =
+            block.kind === "message" ? (
+                <div
+                    className={cn(
+                        at < blocks.length - 1 && "pb-3",
+                        block.message.role === "thought" &&
+                            "text-muted-foreground [&_p]:!text-muted-foreground",
+                    )}
+                >
+                    <Answer
+                        text={block.message.part.text}
+                        streaming={isLiveTextItem(turn, block.message.index)}
+                    />
+                </div>
+            ) : (
+                <div className={cn(at > 0 ? "-mt-2" : "-mt-1", at < blocks.length - 1 && "pb-3")}>
+                    <ChildSessionList rows={block.rows} />
+                </div>
+            )
+        const answer = at === lastMessage ? {[ANSWER_ATTR]: ""} : {}
         return animated ? (
             <motion.div
-                key={message.index}
+                key={key}
                 initial={open && !reduced ? {opacity: 0} : false}
                 animate={{opacity: 1}}
                 exit={reduced ? undefined : LEAVE}
@@ -69,14 +82,14 @@ export const TurnTexts = ({
                 {inner}
             </motion.div>
         ) : (
-            <div key={message.index} className="min-w-0 overflow-hidden" {...answer}>
+            <div key={key} className="min-w-0 overflow-hidden" {...answer}>
                 {inner}
             </div>
         )
     })
     return (
         <div {...quote} className="flex min-w-0 flex-col">
-            {animated ? <AnimatePresence initial={false}>{blocks}</AnimatePresence> : blocks}
+            {animated ? <AnimatePresence initial={false}>{shown}</AnimatePresence> : shown}
         </div>
     )
 }

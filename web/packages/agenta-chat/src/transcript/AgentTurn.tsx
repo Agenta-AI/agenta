@@ -10,16 +10,21 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {getMessageTraceId} from "../assets"
 import {useSessionTurnFooter} from "../hooks/useSessionTurnFooter"
-import {fileChanges, getAnswerTurnId, type ConversationRun, type TurnViewModel} from "../model"
+import {
+    fileChanges,
+    getAnswerTurnId,
+    turnBlocks,
+    type ConversationRun,
+    type TurnViewModel,
+} from "../model"
 import {activityFoldKey, expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../state"
 import {useTurnStageSince} from "../state/turnClock"
 
 import {AttachmentChips} from "./AttachmentChips"
 import {ChangedFiles, ResultMentionsProvider} from "./changes"
-import {ChildSessionList} from "./ChildSessionList"
 import {describeRunFailure} from "./failure"
 import {useTranscriptFeatures} from "./features"
-import {useTranscriptHost} from "./host"
+import {useChildSessions, useTranscriptHost} from "./host"
 import {messageFiles} from "./messageFiles"
 import {RunLine} from "./RunLine"
 import {SuggestedReplies} from "./SuggestedReplies"
@@ -63,6 +68,17 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     })
     const {steps, messages} = activity
     const parts = turn?.message.parts ?? NO_PARTS
+    // The sessions this turn started; each row sits where the agent started it.
+    const childSessions = useChildSessions()
+    const blocks = useMemo(
+        () =>
+            turnBlocks({
+                items: turn?.items ?? [],
+                messages,
+                rows: features.childSessions ? (childSessions?.startedBy(parts) ?? []) : [],
+            }),
+        [turn?.items, messages, parts, childSessions, features.childSessions],
+    )
     const openTrace = traces?.open
 
     const traceId = turn ? getMessageTraceId(turn.message) : undefined
@@ -236,10 +252,10 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                 {turn ? (
                     <ResultMentionsProvider answer={answer}>
                         {files.length ? <Files files={files} align="start" /> : null}
-                        {messages.length ? (
+                        {blocks.length ? (
                             <TurnTexts
                                 turn={turn}
-                                messages={messages}
+                                blocks={blocks}
                                 open={open}
                                 quotable={features.quoteReply && !open}
                             />
@@ -257,7 +273,6 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                 <AgentChanges parts={parts} finished={!open} latest={last} />
                             </TurnEnd>
                         ) : null}
-                        {features.childSessions ? <ChildSessionList parts={parts} /> : null}
                         <TurnEnd>
                             {failureShown ? <RunFailure failure={failureShown} /> : null}
                             {silent && tracing ? (

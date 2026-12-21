@@ -742,6 +742,54 @@ describe("the sessions a chat started", () => {
     })
 })
 
+describe("the rows of started sessions sit where the agent started them", () => {
+    const start = tool("start_session", "output-available")
+    const children: ChildSessionsView = {
+        hasRow: () => false,
+        startedBy: (parts) =>
+            parts.includes(start)
+                ? [
+                      {
+                          kind: "session",
+                          key: "start_session-output-available",
+                          sessionId: "c3",
+                          title: "Draft the notes",
+                          agent: null,
+                          state: {kind: "done"},
+                          onOpen: vi.fn(),
+                      },
+                  ]
+                : [],
+    }
+    const follows = (first: Node, then: Node) =>
+        Boolean(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+    it("ch-mid: while it runs, a session shows under the text that started it", () => {
+        show({
+            messages: [user(ASK), agent([text("Starting a draft."), start, reading])],
+            children,
+            run: RUNNING,
+        })
+        const row = screen.getByRole("button", {name: /Draft the notes/})
+        expect(follows(screen.getByText("Starting a draft."), row)).toBe(true)
+    })
+
+    it("ch-mid: once answered, the session shows under the answer, not under the run line", () => {
+        show({
+            messages: [user(ASK), agent([text("Starting a draft."), start, read, text(ANSWER)])],
+            children,
+        })
+        const row = screen.getByRole("button", {name: /Draft the notes/})
+        expect(follows(screen.getByText(ANSWER), row)).toBe(true)
+    })
+
+    it("ch-done: a session started after the text shows under it", () => {
+        show({messages: [user(ASK), agent([read, text(ANSWER), start])], children})
+        const row = screen.getByRole("button", {name: /Draft the notes/})
+        expect(follows(screen.getByText(ANSWER), row)).toBe(true)
+    })
+})
+
 describe("feature switches remove the feature", () => {
     const chat: UIMessage[] = [user(ASK), agent([text("A thought."), read, text(ANSWER)])]
 
