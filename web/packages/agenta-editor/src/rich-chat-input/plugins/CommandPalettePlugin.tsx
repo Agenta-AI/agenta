@@ -434,18 +434,18 @@ export function CommandPalettePlugin({
                 escVerb={level ? t("ui.chatInput.back") : undefined}
                 top={
                     level ? (
-                        // A second level: a 28px header, a 20px back button and the level's name.
-                        <div className="flex h-7 shrink-0 items-center gap-1 px-1 text-meta font-medium text-foreground">
-                            <button
-                                type="button"
-                                onClick={() => setLevels((stack) => stack.slice(0, -1))}
-                                aria-label={t("ui.chatInput.back")}
-                                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground transition-colors duration-fast hover:bg-accent hover:text-foreground focus-ring"
-                            >
+                        // A second level: a 28px header; the whole row goes back one level.
+                        <button
+                            type="button"
+                            onClick={() => setLevels((stack) => stack.slice(0, -1))}
+                            aria-label={t("ui.chatInput.back")}
+                            className="group flex h-7 w-full shrink-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent px-1 text-left text-meta font-medium text-foreground transition-colors duration-fast hover:bg-accent focus-ring"
+                        >
+                            <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground transition-colors duration-fast group-hover:text-foreground">
                                 <CaretLeft size={14} aria-hidden />
-                            </button>
+                            </span>
                             {level.label}
-                        </div>
+                        </button>
                     ) : undefined
                 }
                 touch={touch}
