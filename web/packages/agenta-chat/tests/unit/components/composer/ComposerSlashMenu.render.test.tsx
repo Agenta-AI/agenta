@@ -192,15 +192,15 @@ describe("the / list", () => {
         expect(pickMode).not.toHaveBeenCalled()
     })
 
-    it("heads a second level with a 20px Back button and says esc back", async () => {
+    it("heads a second level with a whole-row Back button and says esc back", async () => {
         const {ref, field} = draw()
         await type(ref, "/")
         await press(field, "ArrowDown")
         await press(field, "Enter")
         const page = within(document.body)
         const back = page.getByRole("button", {name: "back"})
-        expect(back.className).toContain("size-5")
-        expect(back.parentElement?.textContent).toBe("Permissions")
+        expect(back.className).toContain("w-full")
+        expect(back.textContent).toBe("Permissions")
         expect(page.getByText("back")).toBeTruthy()
         await act(async () => fireEvent.click(back))
         expect(document.querySelectorAll('[role="option"]')).toHaveLength(2)
