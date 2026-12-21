@@ -783,6 +783,12 @@ describe("the rows of started sessions sit where the agent started them", () => 
         expect(follows(screen.getByText(ANSWER), row)).toBe(true)
     })
 
+    it("ch-done: a row has one tooltip, the status, and no native title", () => {
+        show({messages: [user(ASK), agent([read, text(ANSWER), start])], children})
+        const row = screen.getByRole("button", {name: /Draft the notes/})
+        expect(row.querySelector("[title]")).toBeNull()
+    })
+
     it("ch-done: a session started after the text shows under it", () => {
         show({messages: [user(ASK), agent([read, text(ANSWER), start])], children})
         const row = screen.getByRole("button", {name: /Draft the notes/})

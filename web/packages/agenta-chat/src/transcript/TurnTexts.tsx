@@ -12,9 +12,11 @@ import {ANSWER_ATTR} from "./scroll/attributes"
 
 // `duration-fast` for the fade and `duration-base` for the height, on the theme's `ease-out`.
 const EASE_OUT: [number, number, number, number] = [0.2, 0.8, 0.2, 1]
+// It clips only while it leaves, so a row's hover fill and focus ring show whole at rest.
 const LEAVE = {
     opacity: 0,
     height: 0,
+    overflow: "hidden",
     transition: {opacity: {duration: 0.12}, height: {duration: 0.2, ease: EASE_OUT}},
 }
 
@@ -76,13 +78,13 @@ export const TurnTexts = ({
                 animate={{opacity: 1}}
                 exit={reduced ? undefined : LEAVE}
                 transition={{duration: 0.2, ease: EASE_OUT}}
-                className="min-w-0 overflow-hidden"
+                className="min-w-0"
                 {...answer}
             >
                 {inner}
             </motion.div>
         ) : (
-            <div key={key} className="min-w-0 overflow-hidden" {...answer}>
+            <div key={key} className="min-w-0" {...answer}>
                 {inner}
             </div>
         )

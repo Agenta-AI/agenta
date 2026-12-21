@@ -108,7 +108,6 @@ export const ChildSessionRow = ({child}: {child: ChildSession}) => {
                 <Mark state={child.state} />
             </span>
             <span
-                title={title}
                 className={cn(
                     "min-w-0 truncate",
                     child.state.kind === "cancelled" ? "text-muted-foreground" : "text-foreground",

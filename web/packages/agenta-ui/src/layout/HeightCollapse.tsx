@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react"
+import {useEffect, useMemo, useState} from "react"
 
 import clsx from "clsx"
 import {useReducedMotion} from "motion/react"
@@ -78,6 +78,20 @@ export function HeightCollapse({
 
     const reducedMotion = useReducedMotion()
     const animate = animateProp && !reducedMotion
+    // It clips only while shut or moving: an open body at rest shows a focus ring or a hover
+    // fill that reaches its edge whole.
+    const [moving, setMoving] = useState(false)
+    const [wasOpen, setWasOpen] = useState(open)
+    if (open !== wasOpen) {
+        setWasOpen(open)
+        setMoving(animate)
+    }
+    // A browser without `interpolate-size` jumps to `auto` and never ends a transition.
+    useEffect(() => {
+        if (!moving) return
+        const done = window.setTimeout(() => setMoving(false), 1000)
+        return () => window.clearTimeout(done)
+    }, [moving])
     const easing =
         dock || (fold && open)
             ? "var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1))"
@@ -124,8 +138,12 @@ export function HeightCollapse({
 
     return (
         <div
-            className={clsx("overflow-hidden", className)}
+            className={clsx((!open || moving) && "overflow-hidden", className)}
             style={outerStyle}
+            onTransitionEnd={(event) => {
+                if (event.target === event.currentTarget && event.propertyName === "height")
+                    setMoving(false)
+            }}
             aria-hidden={isCollapsedShut}
             inert={isCollapsedShut}
         >

@@ -8,7 +8,7 @@
  */
 export const CHAT_PROSE = [
     // 16px between blocks; a heading takes 24px above it and 8px under it.
-    "w-full min-w-0 space-y-4 overflow-hidden wrap-anywhere",
+    "w-full min-w-0 space-y-4 overflow-clip [overflow-clip-margin:2px] wrap-anywhere",
     "[&_a:not([data-entity-chip])]:text-link [&_a:not([data-entity-chip])]:font-medium [&_a:not([data-entity-chip])]:underline [&_a:not([data-entity-chip])]:decoration-current [&_a:not([data-entity-chip])]:decoration-1 [&_a:not([data-entity-chip])]:underline-offset-3",
     "[&_p]:text-foreground",
     // Headings are text styles only, never larger than the page title: h1 and h2 are card-size
