@@ -268,6 +268,28 @@ describe("useChildSessionsView", () => {
     })
 })
 
+describe("useChildSessionsView: a child on the chat's own agent", () => {
+    it("names no agent, since the chat is already on it, and still opens", async () => {
+        server.sessions = [session("s-2", "call-2")]
+        const {result} = renderHook(
+            () =>
+                useChildSessionsView({
+                    projectId: "p1",
+                    workspaceId: "w1",
+                    chatId: "chat-own",
+                    agentId: "agent-email",
+                }),
+            {wrapper},
+        )
+        const parts = [{...startCall("call-2")}]
+        act(() => result.current.onMessagesChanged([assistant("m2", parts)]))
+        await waitFor(() => expect(result.current.view.hasRow("s-2")).toBe(true))
+        const [row] = result.current.view.startedBy(parts)
+        expect(row).toMatchObject({kind: "session", agent: null})
+        expect(row.kind === "session" && row.onOpen).toBeTruthy()
+    })
+})
+
 describe("useChildSessions", () => {
     it("asks for the chat's sessions, names the agent, and keeps the first calls as history", async () => {
         server.sessions = [session("s-1", "call-1"), session("s-2", "call-2", true)]

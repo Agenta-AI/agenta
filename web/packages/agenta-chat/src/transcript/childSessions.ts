@@ -23,7 +23,7 @@ export type ChildSession =
           sessionId: string
           /** Null while the session has no name. */
           title: string | null
-          /** Null while the agent's name loads. */
+          /** Null while the agent's name loads, and for the chat's own agent. */
           agent: string | null
           state: ChildSessionState
           onOpen?: () => void

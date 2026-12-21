@@ -199,6 +199,7 @@ export const ChatScreen = ({
         projectId,
         workspaceId,
         chatId: sessionId,
+        agentId: heldAgentId,
     })
     const running = Boolean(liveStream?.flags?.is_running)
     const sessionRow = useSessionHeader(projectId, sessionId)

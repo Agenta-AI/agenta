@@ -14,11 +14,14 @@ export const useChildSessionsView = ({
     projectId,
     workspaceId,
     chatId,
+    agentId,
     onView,
 }: {
     projectId: string
     workspaceId: string
     chatId: string
+    /** The chat's own agent: a child on it needs no agent name, the reader is already on it. */
+    agentId?: string | null
     /** Stable: the rows keep their identity across renders. */
     onView?: (child: StartedSession) => void
 }) => {
@@ -63,7 +66,10 @@ export const useChildSessionsView = ({
                             key: callId,
                             sessionId: id,
                             title: child.session.name?.trim() || null,
-                            agent: child.agent?.name || null,
+                            agent:
+                                child.agent && child.agent.id !== agentId
+                                    ? child.agent.name || null
+                                    : null,
                             state: childSessionState({child, interactions, now: readAt}),
                             onOpen: child.agent ? () => open(child) : undefined,
                         },
@@ -71,6 +77,6 @@ export const useChildSessionsView = ({
                 })
             },
         }
-    }, [byCallId, loadState, readAt, interactions, onView, projectId, workspaceId])
+    }, [byCallId, loadState, readAt, interactions, onView, projectId, workspaceId, agentId])
     return {...sessions, view}
 }
