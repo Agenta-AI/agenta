@@ -1,6 +1,10 @@
 import {useState} from "react"
 
-import {sessionMessagesAtom, sessionStatusAtomFamily} from "@agenta/chat/state"
+import {
+    sessionLocalSettledAtAtomFamily,
+    sessionMessagesAtom,
+    sessionStatusAtomFamily,
+} from "@agenta/chat/state"
 import type {SessionStream} from "@agenta/entities/session"
 import {sessionListQueryOptions} from "@agenta/entities/session"
 import {livePollInterval} from "@agenta/navigation"
@@ -71,7 +75,9 @@ export const usePaneSessionPick = (projectId: string, agentId: string) => {
         const unused = unlisted.find(
             ({session_id: id}) =>
                 !store.get(sessionMessagesAtom)[id]?.length &&
-                store.get(sessionStatusAtomFamily(id)) === "idle",
+                store.get(sessionStatusAtomFamily(id)) === "idle" &&
+                // A run that settled here proves use even after its cached messages are evicted.
+                store.get(sessionLocalSettledAtAtomFamily(id)) === undefined,
         )
         if (unused) return setPicked(unused)
         const blank = {project_id: projectId, session_id: mintBlankSession()}
