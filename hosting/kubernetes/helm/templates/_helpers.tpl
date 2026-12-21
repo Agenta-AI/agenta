@@ -1153,6 +1153,7 @@ failureThreshold: 3
 {{- define "agenta.commonEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
+{{- $runCredential := default dict $agenta.runCredential -}}
 {{- $authTotalLimit := default dict $agenta.authTotalLimit -}}
 {{- $access := default dict $agenta.access -}}
 {{- $aiServices := default dict $agenta.aiServices -}}
@@ -1329,6 +1330,10 @@ failureThreshold: 3
 {{- if hasKey $access "emailDisabled" }}
 - name: AGENTA_ACCESS_EMAIL_DISABLED
   value: {{ $access.emailDisabled | quote }}
+{{- end }}
+{{- if hasKey $runCredential "deadlineSeconds" }}
+- name: AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
+  value: {{ $runCredential.deadlineSeconds | quote }}
 {{- end }}
 {{- if hasKey $authTotalLimit "enabled" }}
 - name: AGENTA_AUTH_TOTAL_LIMIT_ENABLED

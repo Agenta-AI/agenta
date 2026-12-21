@@ -95,6 +95,12 @@ agenta:
     # Maximum sign-ups per day across email codes, email and password, and all social providers combined. AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY.
     signupsOpenPerDay: 200
 
+  runCredential:
+    # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS counts from the first token of the run.
+    # Renewal does not extend the deadline. The API does not start if the deadline
+    # is shorter than the runner's total run time (AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS).
+    deadlineSeconds: 43200
+
   # ================================================================ #
   # Agenta — Core endpoints
   # ================================================================ #
