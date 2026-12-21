@@ -46,7 +46,7 @@ describe("what the dock picks up", () => {
         const {result} = setup(turn(toolPart(), renderPart("call_1")))
 
         expect(result.current.open).toBe(true)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
     })
 
     it("resolves the harness-wrapped wire name with no render hint", () => {
@@ -96,38 +96,50 @@ describe("queue", () => {
         )
 
         expect(result.current.queue).toHaveLength(2)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
     })
 
-    it("holds the last view so the host can animate the collapse", () => {
+    it("keeps a call answered in another window for a moment, marked settled", () => {
+        vi.useFakeTimers()
+        try {
+            const {result, rerender} = renderHook(
+                ({messages}: {messages: UIMessage[]}) => useElicitationDock({messages}),
+                {initialProps: {messages: turn(toolPart())}},
+            )
+            rerender({messages: turn(toolPart({state: "output-available", output: {}}))})
+
+            expect(result.current.queue[0]).toMatchObject({toolCallId: "call_1", settled: true})
+            act(() => {
+                vi.advanceTimersByTime(3000)
+            })
+            expect(result.current.open).toBe(false)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("keeps a call answered here listed until the transcript retires it", async () => {
+        const onOutput = vi.fn(() => Promise.resolve(true))
         const {result, rerender} = renderHook(
-            ({messages}: {messages: UIMessage[]}) => useElicitationDock({messages}),
+            ({messages}: {messages: UIMessage[]}) => useElicitationDock({messages, onOutput}),
             {initialProps: {messages: turn(toolPart())}},
         )
+        await act(async () => {
+            await result.current.settle({toolName: "t", toolCallId: "call_1", output: {}})
+        })
+        // The stack hides an answered dock; the list keeps it so a failure can bring it back.
+        expect(result.current.queue[0]?.toolCallId).toBe("call_1")
+        expect(result.current.settlingIds.has("call_1")).toBe(true)
 
-        expect(result.current.open).toBe(true)
         rerender({messages: turn(toolPart({state: "output-available", output: {}}))})
-
-        // Shut, but still holding content — a collapse around an empty box is the bug this prevents.
         expect(result.current.open).toBe(false)
-        expect(result.current.front?.toolCallId).toBe("call_1")
-    })
-})
-
-describe("shortcut arbitration", () => {
-    it("yields the keyboard to a pending approval", () => {
-        const open = setup(turn(toolPart()))
-        expect(open.result.current.shortcutsEnabled).toBe(true)
-
-        const gated = setup(turn(toolPart()), {approvalsPending: true})
-        expect(gated.result.current.shortcutsEnabled).toBe(false)
     })
 })
 
 describe("host-driven dismiss", () => {
     // A chat message sent over a parked question replaces it. The host settles the card through
     // this, exactly as the card's own ✕ would, before steering the message in.
-    it("settles the front card with a cancel, once, and reports it while the write is out", async () => {
+    it("declines the front card, once, and reports it while the write is out", async () => {
         let release: () => void = () => undefined
         const onOutput = vi.fn(
             () =>
@@ -148,20 +160,16 @@ describe("host-driven dismiss", () => {
         expect(onOutput).toHaveBeenCalledTimes(1)
         expect(onOutput.mock.calls[0][0]).toMatchObject({
             toolCallId: "call_1",
-            output: {action: "cancel"},
+            output: {action: "decline"},
         })
-        // The dock closes at once — the message that replaced the form is what to look at — but
-        // still holds the card so the host can animate the collapse.
-        expect(result.current.open).toBe(false)
-        expect(result.current.front?.toolCallId).toBe("call_1")
+        expect(result.current.settlingIds.has("call_1")).toBe(true)
+        // The card leaves now, not when the write and the transcript come back.
+        expect(result.current.queue).toEqual([])
 
         await act(async () => {
             release()
             await first
         })
-        // Still shut: the card only leaves for good once the transcript retires it, and a
-        // re-opened dock would flash the form back over the message that replaced it.
-        expect(result.current.open).toBe(false)
     })
 
     it("re-arms the card when the settle write fails, and lets the failure through", async () => {
@@ -242,7 +250,6 @@ describe("host-driven dismiss", () => {
         })
 
         expect(onOutput.mock.calls.map((call) => call[0].toolCallId)).toEqual(["call_1", "call_2"])
-        expect(result.current.open).toBe(false)
     })
 
     it("drops each settled form's saved answers, but only once the write lands", async () => {

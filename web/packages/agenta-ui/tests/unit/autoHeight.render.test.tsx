@@ -3,6 +3,7 @@
 // The composer's top row and field ease to each new height: AutoHeight mirrors the content's
 // measured height onto its clip box, eases to 0 when emptied, and holds while its pane is hidden.
 import {act} from "react"
+
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -35,10 +36,10 @@ afterEach(() => {
     hidden = false
 })
 
-const mount = () => {
+const mount = (anchor?: "top" | "bottom") => {
     const host = document.createElement("div")
     document.body.appendChild(host)
-    act(() => createRoot(host).render(<AutoHeight>content</AutoHeight>))
+    act(() => createRoot(host).render(<AutoHeight anchor={anchor}>content</AutoHeight>))
     const clip = host.firstElementChild as HTMLElement
     const resize = (height: number) => {
         measured = height
@@ -76,5 +77,25 @@ describe("AutoHeight", () => {
         hidden = true
         resize(0)
         expect(clip.style.height).toBe("48px")
+    })
+
+    it("follows an inner animation frame by frame instead of trailing it with its own transition", () => {
+        let now = 1000
+        vi.spyOn(performance, "now").mockImplementation(() => now)
+        const {clip, resize} = mount()
+        resize(300)
+        expect(clip.style.transition).toBe("")
+        now += 16
+        resize(280)
+        expect(clip.style.transition).toBe("none")
+        expect(clip.style.height).toBe("280px")
+        now += 500
+        resize(120)
+        expect(clip.style.transition).toBe("")
+    })
+
+    it("pins its content to the bottom when anchored there, so it grows at its top edge", () => {
+        expect(mount("bottom").clip.className).toContain("justify-end")
+        expect(mount().clip.className).not.toContain("justify-end")
     })
 })

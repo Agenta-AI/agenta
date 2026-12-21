@@ -20,7 +20,7 @@ import {
     MENTION_TAG,
     MentionElement,
     rehypeResultMentions,
-} from "../../src/components/resultMentions"
+} from "../../src/transcript/changes/resultMentions"
 
 const resolved: string[] = []
 

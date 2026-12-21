@@ -25,6 +25,7 @@ import {describeMcp} from "./itemDescriptors"
 import {type ItemRowStatus} from "./ItemRow"
 import {customMcpEndpoints, findMcpIndex, mcpItemNeedsRepair, mcpItemRef} from "./mcpRail"
 import {needsSetupStatus} from "./needsSetup"
+import {mcpSetupAction} from "./needsSetupText"
 import {useAgentRequirements} from "./useAgentRequirements"
 import {RemoveFromAgentDialog} from "./views/RemoveFromAgentDialog"
 
@@ -94,7 +95,7 @@ export function McpServersSectionBody({
             // the same order the tool rows use.
             if (base?.tone === "invalid") return base
             const req = requirementFor(item)
-            return req ? needsSetupStatus(req) : base
+            return req ? {...needsSetupStatus(req), action: mcpSetupAction(req.kind)} : base
         },
         [statusFor, requirementFor],
     )

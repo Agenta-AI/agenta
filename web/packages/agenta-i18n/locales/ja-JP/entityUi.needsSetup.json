@@ -8,5 +8,7 @@
     "reasonNotFound": "このプロジェクトに見つかりません",
     "reasonNotShared": "このプロジェクトと共有されていません",
     "reasonSignInExpired": "サインインの有効期限が切れました",
-    "reasonTurnedOff": "オフ"
+    "reasonTurnedOff": "オフ",
+    "actionReconnect": "再接続",
+    "actionSetUp": "設定"
 }

@@ -33,7 +33,7 @@
     --brand: #f2f25c;
     --brand-hover: #e7e712;
     --brand-foreground: #242424;
-    --link: #5e5e08;
+    --link: #1c2c3d;
     --ring: #797773;
     --destructive: #b6322d;
     --success: #007835;
@@ -142,11 +142,13 @@
     --row-dense: 28px;
     --row-single: 36px;
     --row-double: 48px;
+    --dock-body: 236px;
     --border-w: 1px;
     --duration-fast: 120ms;
     --duration-base: 200ms;
     --duration-slow: 320ms;
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --ease-in: cubic-bezier(0.4, 0, 1, 1);
     --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
     --breakpoint-sm: 640px;
     --breakpoint-lg: 1024px;
@@ -190,7 +192,7 @@
     --brand: #d1d151;
     --brand-hover: #dcdc6b;
     --brand-foreground: #141414;
-    --link: #8ccfff;
+    --link: #f2f25c;
     --ring: #7c7a76;
     --destructive: #f66d62;
     --success: #37bb62;

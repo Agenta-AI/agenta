@@ -124,7 +124,7 @@ describe("buildElicitationSteps — kinds", () => {
         expect(steps[0].integer).toBe(true)
         // The design's `1–90` hint, derived rather than decorative.
         expect(steps[0].hint).toBe("1–90")
-        expect(validateStep(steps[0], 1.5)).toBe("Whole numbers only")
+        expect(validateStep(steps[0], 1.5)).toEqual({code: "whole-number"})
     })
 
     it("marks required off the schema's required list", () => {
@@ -363,7 +363,7 @@ describe("defaults", () => {
 })
 
 describe("validateStep", () => {
-    it("uses pick-one wording for an enum and required wording elsewhere", () => {
+    it("reports pick-one for an enum and required elsewhere", () => {
         const {steps} = formOf(
             payload({colour: {type: "string", enum: ["Red"]}, name: {type: "string"}}, [
                 "colour",
@@ -371,8 +371,18 @@ describe("validateStep", () => {
             ]),
         )
 
-        expect(validateStep(stepBy(steps, "colour"), undefined)).toBe("Pick one to continue")
-        expect(validateStep(stepBy(steps, "name"), "  ")).toBe("This one is required")
+        expect(validateStep(stepBy(steps, "colour"), undefined)).toEqual({code: "pick-one"})
+        expect(validateStep(stepBy(steps, "name"), "  ")).toEqual({code: "required"})
+    })
+
+    it("asks for at least one pick on a required list, and says so in its hint", () => {
+        const list = {type: "array", items: {type: "string", enum: ["a", "b"]}}
+        const {steps} = formOf(payload({must: list, may: list}, ["must"]))
+
+        expect(stepBy(steps, "must").hint).toBe("Pick one or more")
+        expect(stepBy(steps, "may").hint).toBe("Pick any")
+        expect(validateStep(stepBy(steps, "must"), [])).toEqual({code: "pick-some"})
+        expect(validateStep(stepBy(steps, "may"), [])).toBeNull()
     })
 
     it("checks the formats the dialect implies but never enforced", () => {
@@ -385,15 +395,13 @@ describe("validateStep", () => {
         )
 
         expect(validateStep(stepBy(steps, "who"), "ada@example.com")).toBeNull()
-        expect(validateStep(stepBy(steps, "who"), "ada@example")).toBe(
-            "Needs a valid email address",
-        )
+        expect(validateStep(stepBy(steps, "who"), "ada@example")).toEqual({code: "email"})
         // A uri is NOT checked: "agenta.ai" is a real address that only a standards reading calls
         // malformed, and blocking on it taught the user nothing they wanted to know.
         expect(validateStep(stepBy(steps, "where"), "https://agenta.ai")).toBeNull()
         expect(validateStep(stepBy(steps, "where"), "agenta.ai")).toBeNull()
         expect(validateStep(stepBy(steps, "due"), "2026-03-04")).toBeNull()
-        expect(validateStep(stepBy(steps, "due"), "the 4th")).toBe("That isn't a real date")
+        expect(validateStep(stepBy(steps, "due"), "the 4th")).toEqual({code: "date"})
     })
 
     it("leaves a cron expression to the agent — an odd one is a decision, not a typo", () => {
@@ -415,7 +423,7 @@ describe("validateStep", () => {
         "still enforces the ordinary pattern %s",
         (pattern) => {
             const {steps} = formOf(payload({code: {type: "string", pattern}}))
-            expect(validateStep(steps[0], "!!!")).toBe("That doesn't match the expected format")
+            expect(validateStep(steps[0], "!!!")).toEqual({code: "pattern"})
         },
     )
 
@@ -444,8 +452,8 @@ describe("validateStep", () => {
     it("enforces the numeric bounds the dialect carries", () => {
         const {steps} = formOf(payload({days: {type: "integer", minimum: 1, maximum: 90}}))
 
-        expect(validateStep(steps[0], 0)).toBe("Must be 1 or more")
-        expect(validateStep(steps[0], 91)).toBe("Must be 90 or less")
+        expect(validateStep(steps[0], 0)).toEqual({code: "min", limit: 1})
+        expect(validateStep(steps[0], 91)).toEqual({code: "max", limit: 90})
         expect(validateStep(steps[0], 30)).toBeNull()
     })
 
@@ -454,9 +462,9 @@ describe("validateStep", () => {
             payload({code: {type: "string", minLength: 3, maxLength: 4, pattern: "^[a-z]+$"}}),
         )
 
-        expect(validateStep(steps[0], "ab")).toBe("At least 3 characters")
-        expect(validateStep(steps[0], "abcde")).toBe("At most 4 characters")
-        expect(validateStep(steps[0], "AB3")).toBe("That doesn't match the expected format")
+        expect(validateStep(steps[0], "ab")).toEqual({code: "min-length", limit: 3})
+        expect(validateStep(steps[0], "abcde")).toEqual({code: "max-length", limit: 4})
+        expect(validateStep(steps[0], "AB3")).toEqual({code: "pattern"})
         expect(validateStep(steps[0], "abc")).toBeNull()
     })
 
@@ -470,7 +478,7 @@ describe("validateStep", () => {
 
         expect(isStepAnswered(steps[0], false)).toBe(true)
         expect(validateStep(steps[0], false)).toBeNull()
-        expect(validateStep(steps[0], undefined)).toBe("This one is required")
+        expect(validateStep(steps[0], undefined)).toEqual({code: "required"})
     })
 })
 

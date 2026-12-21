@@ -1,0 +1,18 @@
+{
+    "accessChecking": "回答できる人を確認中",
+    "accessUnknown": "回答できる人を確認できませんでした。",
+    "answerFailed": "回答が送信されなかったため、エージェントはまだ待機しています。もう一度お試しください。",
+    "bringForward": "前面に表示: {{name}} · {{status}}",
+    "more": "その他のオプション",
+    "outcome": "{{outcome}}: {{name}}",
+    "region": "{{status}}: {{name}}",
+    "statusApproval": "承認が必要",
+    "statusKey": "キーが必要",
+    "statusQuestion": "質問あり",
+    "statusQueue": "回答を待っています",
+    "statusSecret": "シークレットが必要",
+    "statusSession": "別のセッションから",
+    "statusSignIn": "サインインが必要",
+    "tryAgain": "もう一度試す",
+    "untitledSession": "無題のセッション"
+}

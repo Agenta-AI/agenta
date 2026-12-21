@@ -7,7 +7,7 @@
     "childUpdateCompleted": "Completed",
     "childUpdateFailed": "Failed",
     "childUpdateFrom": "Update from another session",
-    "childUpdateLost": "Lost",
+    "childUpdateLost": "Stopped responding",
     "childUpdatePaused": "Paused",
     "childUpdateRunning": "Still running",
     "edit": "Edit",
@@ -22,6 +22,5 @@
     "removeQueued": "Remove queued message",
     "sendBlocked": "Another message is being sent first",
     "sendNow": "Send now",
-    "sending": "Sending",
-    "waitsForAnswer": " · waits for your answer"
+    "sending": "Sending"
 }

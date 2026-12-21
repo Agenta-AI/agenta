@@ -28,3 +28,8 @@ export {
     mcpServerView,
     type McpServerViewParams,
 } from "../DrillInView/SchemaControls/agentTemplate/views/mcpServerView"
+export {
+    mcpFixView,
+    type McpFixViewParams,
+    type McpServerToFix,
+} from "../DrillInView/SchemaControls/agentTemplate/views/mcpFixView"

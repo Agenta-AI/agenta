@@ -363,6 +363,12 @@ export function McpConnectSheet({open, container = null, ...input}: McpConnectSh
                 contained={!!container}
                 className="max-w-[480px]"
                 showCloseButton={!screens.sealed}
+                // Runs when no field took the focus: the dialog does, not its first info icon.
+                onOpenAutoFocus={(e) => {
+                    if (!(e.currentTarget instanceof HTMLElement)) return
+                    e.preventDefault()
+                    e.currentTarget.focus()
+                }}
                 // Sealed: the grant exists server-side, so a close would orphan it (D29).
                 onEscapeKeyDown={(e) => {
                     if (screens.sealed) e.preventDefault()

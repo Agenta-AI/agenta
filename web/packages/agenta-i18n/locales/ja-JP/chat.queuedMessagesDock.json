@@ -7,7 +7,7 @@
     "childUpdateCompleted": "完了",
     "childUpdateFailed": "失敗",
     "childUpdateFrom": "別のセッションからの更新",
-    "childUpdateLost": "消失",
+    "childUpdateLost": "応答が止まりました",
     "childUpdatePaused": "一時停止中",
     "childUpdateRunning": "実行中",
     "edit": "編集",
@@ -20,6 +20,5 @@
     "removeQueued": "待機中のメッセージを削除",
     "sendBlocked": "別のメッセージが先に送信されています",
     "sendNow": "今すぐ送信",
-    "sending": "送信中",
-    "waitsForAnswer": " ・回答を待っています"
+    "sending": "送信中"
 }

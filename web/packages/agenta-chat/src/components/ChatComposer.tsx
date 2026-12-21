@@ -15,6 +15,7 @@ import {
 
 import type {PaletteSection} from "@agenta/editor/palette"
 import {
+    getQuotes,
     registerQuoteSubmit,
     removeQuote,
     revealQuote,
@@ -23,18 +24,8 @@ import {
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {isOverlayOpen, pushToTalkLabel} from "@agenta/shared/utils"
 import {useIsCompactWindow, useIsTouch} from "@agenta/ui/hooks"
-import {
-    Button,
-    cn,
-    Kbd,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@agenta/ui/ui"
-import {Microphone} from "@phosphor-icons/react"
+import {cn} from "@agenta/ui/ui"
 
 import {acceptAttrFor} from "../assets/attachmentRules"
 import {withStagedQuotes, type QuotedSend} from "../assets/quotedSubmit"
@@ -42,6 +33,7 @@ import type {useComposerAttachments} from "../hooks/useComposerAttachments"
 import {useComposerDictation} from "../hooks/useComposerDictation"
 import {useFilePalette} from "../hooks/useFilePalette"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
+import {useStopShortcut} from "../hooks/useStopShortcut"
 
 import {ComposerAgentChip, type ComposerAgent} from "./composer/ComposerAgentChip"
 import {ComposerError, type ComposerErrorState} from "./composer/ComposerError"
@@ -49,6 +41,7 @@ import {ComposerModelMenu, type ComposerModel} from "./composer/ComposerModelMen
 import {ComposerPlusMenu} from "./composer/ComposerPlusMenu"
 import {ComposerRecorder} from "./composer/ComposerRecorder"
 import {resolveComposerFeatures, type ComposerFeatures} from "./composer/features"
+import {MicButton} from "./composer/MicButton"
 import ComposerAttachments from "./ComposerAttachments"
 import ComposerQuotes from "./ComposerQuotes"
 import {useStagedFilesViewer} from "./useStagedFilesViewer"
@@ -83,6 +76,8 @@ export interface ChatComposerProps {
     placeholder?: string
     /** The run is parked on the user: new sends will queue. */
     waitingOnUser?: boolean
+    /** Requests of this chat a message skips: Send's tooltip counts them. */
+    skipRequests?: number
     initialMarkdown?: string
     onChange?: (markdown: string) => void
     sending?: boolean
@@ -90,14 +85,15 @@ export interface ChatComposerProps {
     streaming?: boolean
     stopping?: boolean
     onStop?: () => void
-    /** Only the active session owns the global Escape shortcut. */
-    stopShortcutEnabled?: boolean
+    /**
+     * Whether this composer owns the Escape that stops the run: two conversations can be on
+     * screen, and one key stops one of them. Omitted, a composer on screen owns it.
+     */
+    ownsStopShortcut?: (root: Element) => boolean
     /** Controls beside Stop while the session is busy (Queue, Steer). */
     busyActions?: {label: string; onSubmit: (text: string) => void}[]
     /** Read at event time: attachments are refused right now. */
     attachmentsBlocked?: () => boolean
-    /** Open a viewable file in the host's viewer; omitted, the app's media viewer. */
-    onViewAttachment?: (uid: string) => void
     /** Host content inside the shell, above the field (the builder's context chip). */
     header?: ReactNode
     /** After Send (onboarding actions). */
@@ -114,8 +110,6 @@ export interface ChatComposerProps {
     notice?: ReactNode
     /** A refused send: the banner inside the composer. The draft stays. */
     error?: ComposerErrorState | null
-    /** Suspense fallback while the editor chunk loads. */
-    fallback?: ReactNode
 }
 
 export const ChatComposer = ({
@@ -133,16 +127,16 @@ export const ChatComposer = ({
     agentName,
     placeholder,
     waitingOnUser,
+    skipRequests = 0,
     initialMarkdown,
     onChange,
     sending,
     streaming,
     stopping,
     onStop,
-    stopShortcutEnabled = true,
+    ownsStopShortcut,
     busyActions,
     attachmentsBlocked,
-    onViewAttachment,
     header,
     notice,
     trailing,
@@ -151,7 +145,6 @@ export const ChatComposer = ({
     modelMenuRef,
     agent,
     error,
-    fallback,
 }: ChatComposerProps) => {
     const t = useT(chatChatComposerCatalog)
     const features = resolveComposerFeatures(featureOverrides)
@@ -231,7 +224,9 @@ export const ChatComposer = ({
         const editor = editorRef.current
         if (!editor || disabled || sendHeld) return false
         const markdown = editor.getMarkdown()
-        if (!markdown.trim() && files.length === 0 && quotes.length === 0) return false
+        // From the store: the note stages its quote in this same event, before a render.
+        const quoted = getQuotes(quoteSessionId).some((quote) => quote.staged)
+        if (!markdown.trim() && files.length === 0 && !quoted) return false
         if (withQuotes(onSubmit)(markdown) === false) return false
         editor.clear()
         return true
@@ -241,17 +236,7 @@ export const ChatComposer = ({
         return registerQuoteSubmit(quoteSessionId, () => submitNowRef.current())
     }, [features.quotes, quoteSessionId])
 
-    useEffect(() => {
-        if (!streaming || !onStop || !stopShortcutEnabled) return
-        const stopOnEscape = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || isOverlayOpen()) return
-            if (event.key !== "Escape" || event.isComposing) return
-            event.preventDefault()
-            onStop()
-        }
-        document.addEventListener("keydown", stopOnEscape)
-        return () => document.removeEventListener("keydown", stopOnEscape)
-    }, [onStop, stopShortcutEnabled, streaming])
+    useStopShortcut({rootRef, streaming: Boolean(streaming), onStop, owns: ownsStopShortcut})
 
     const pickFiles = useCallback(() => fileInputRef.current?.click(), [])
     // A trigger must open a block or follow a space, or the field would not open its list.
@@ -336,7 +321,7 @@ export const ChatComposer = ({
                     rejections={rejections}
                     onRemove={removeFile}
                     onDismissRejection={dismissRejection}
-                    onView={uploadsEnabled ? (onViewAttachment ?? viewStaged) : undefined}
+                    onView={uploadsEnabled ? viewStaged : undefined}
                     onRetry={uploads.retry}
                     canRetry={uploads.canRetry}
                 />
@@ -362,7 +347,17 @@ export const ChatComposer = ({
     }
 
     return (
-        <Suspense fallback={fallback ?? null}>
+        <Suspense
+            // The empty box, so the chat above it does not move when the editor arrives.
+            fallback={
+                <div className={cn("relative", className)}>
+                    <div className="ag-composer-shell flex flex-col overflow-hidden rounded-lg bg-background">
+                        {shellHeader}
+                        <div className="h-20.5" />
+                    </div>
+                </div>
+            }
+        >
             {filePalette.subscribers}
             {features.attachments ? (
                 <>
@@ -423,6 +418,11 @@ export const ChatComposer = ({
                     sendForceEnabled={files.length > 0 || quotes.length > 0}
                     sendDisabled={sendHeld}
                     sendDisabledReason={sendHeldReason}
+                    sendLabel={
+                        skipRequests > 0
+                            ? t("chat.chatComposer.sendAndSkip", {count: skipRequests})
+                            : undefined
+                    }
                     sending={sending}
                     streaming={streaming}
                     stopping={stopping}
@@ -475,45 +475,5 @@ export const ChatComposer = ({
                 />
             </div>
         </Suspense>
-    )
-}
-
-function MicButton({
-    keyTip,
-    disabled,
-    label,
-    onStart,
-}: {
-    keyTip: boolean
-    disabled?: boolean
-    label: string
-    onStart: () => void
-}) {
-    const button = (
-        <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={disabled}
-            onClick={onStart}
-            aria-label={label}
-            aria-keyshortcuts="Control+Alt"
-            className="rounded-md text-muted-foreground"
-        >
-            <Microphone className="size-4" />
-        </Button>
-    )
-    if (!keyTip) return button
-    return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{button}</TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {label}
-                        <Kbd>{pushToTalkLabel()}</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
     )
 }

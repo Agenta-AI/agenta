@@ -13,7 +13,6 @@ import {useAtomValue} from "jotai"
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentPane} from "./AgentPane"
-import type {PaneTabRequest} from "./nextSteps"
 import {PaneNotice} from "./PaneNotice"
 import type {PaneSessionRequest} from "./paneSessionRequest"
 import {AgentListLoadError} from "./states/AgentListLoadError"
@@ -31,8 +30,6 @@ export const AgentTabContent = ({
     following,
     sessionRequest,
     onSessionRequestDone,
-    tabRequest,
-    onTabRequestDone,
 }: {
     agentId: string
     builderSaveToolCallId: string | null
@@ -45,9 +42,6 @@ export const AgentTabContent = ({
     following: boolean
     sessionRequest: PaneSessionRequest | null
     onSessionRequestDone: () => void
-    /** A pane tab the agent tab shows (a next steps row). */
-    tabRequest: PaneTabRequest | null
-    onTabRequestDone: () => void
 }) => {
     const t = useT(builderPageCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
@@ -71,8 +65,6 @@ export const AgentTabContent = ({
             following={following}
             sessionRequest={sessionRequest}
             onSessionRequestDone={onSessionRequestDone}
-            tabRequest={tabRequest}
-            onTabRequestDone={onTabRequestDone}
         />
     )
 }

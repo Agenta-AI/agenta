@@ -26,14 +26,31 @@ const calls = vi.hoisted(() => ({
 }))
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
 const modelSetup = vi.hoisted(() => ({blocked: false, loading: false, canFix: false}))
-const personalSetup = vi.hoisted(() => ({open: false}))
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
 
+vi.mock("@agenta/entities/secret", async (importOriginal) => {
+    const {atom} = await import("jotai")
+    return {
+        ...(await importOriginal<object>()),
+        personalAccountsAccessAtom: atom("on"),
+    }
+})
+vi.mock("@agenta/entity-ui/secret", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    secretAttachView: {},
+}))
+vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    useViewOpener: () => ({open: vi.fn(), drawer: null}),
+}))
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => ({
     useAgentConversation: () => ({
         messages: [],
-        turns: [{id: "t1", hidden: false, isUser: false, message: {}}],
+        turns: [{id: "t1", hidden: false, isUser: false, message: {}, status: {}}],
         isHydrating: false,
         isEmpty: false,
         queued: [{id: "q1", text: "queued text"}],
@@ -43,14 +60,12 @@ vi.mock("@agenta/chat/hooks", () => ({
         status: "ready",
         sendInFlight: false,
         approvals: {
-            open: true,
-            recoverable: false,
-            answered: false,
-            responding: false,
-            errorText: null,
+            approvals: [],
             settledIds: new Set(),
-            respond: calls.respond,
-            approveAll: calls.approveAll,
+            dismissedIds: new Set(),
+            respondOne: calls.respond,
+            respondAll: calls.approveAll,
+            dismiss: vi.fn(),
         },
         sendToolOutput: calls.sendToolOutput,
         removeQueued: calls.removeQueued,
@@ -66,7 +81,8 @@ vi.mock("@agenta/chat/hooks", () => ({
         interactionChanged: vi.fn(),
         rewind: calls.rewind,
         steer: vi.fn(),
-        keepRefusedSend: vi.fn(),
+        failedSends: [],
+        takeFailedSend: vi.fn(),
         commitEdit: vi.fn(),
         inputBusy: false,
         retryHistory: vi.fn(),
@@ -76,36 +92,36 @@ vi.mock("@agenta/chat/hooks", () => ({
     // The docks open only when the screen enables them, as the real hooks do.
     useElicitationDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
+        queue: enabled ? [{toolCallId: "question-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useConnectionDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        stack: enabled ? [{toolCallId: "connect-1"}] : [],
-        bringForward: vi.fn(),
-        shortcutsEnabled: true,
+        requests: enabled
+            ? [{kind: "app", meta: {toolCallId: "connect-1"}, position: {index: 0, total: 1}}]
+            : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
     useSecretDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
-        front: enabled ? {toolCallId: "secret-1"} : null,
+        requests: enabled ? [{toolCallId: "secret-1"}] : [],
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
     }),
+    partsToStagedFiles: () => [],
     useComposerAttachments: () => ({restoreAttachments: vi.fn(), setRejections: vi.fn()}),
 }))
 
 vi.mock("@agenta/chat/components", () => ({
+    QuoteReplyBox: () => null,
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
-    ConnectionWarningStrip: () => null,
-    ConnectionDock: () => <div data-testid="connection-dock" />,
     ConnectionPeek: () => null,
-    ElicitationDock: () => <div data-testid="elicitation-dock" />,
     QueuedMessagesDock: ({
         onRemove,
         onSendNow,
@@ -118,47 +134,35 @@ vi.mock("@agenta/chat/components", () => ({
             <button data-testid="queued-remove" onClick={() => onRemove("q1")} />
         </div>
     ),
-    // A card that answers whatever it is told to: the guard must not depend on it hiding buttons.
-    ApprovalCard: ({
-        readOnly,
-        onRespond,
-        onApproveAll,
-    }: {
-        readOnly?: boolean
-        onRespond: (input: {approvalId: string; approved: boolean}) => void
-        onApproveAll: () => void
-    }) => (
-        <div data-testid="approval-card" data-read-only={readOnly ? "true" : "false"}>
-            <button
-                data-testid="approve"
-                onClick={() => onRespond({approvalId: "gate-1", approved: true})}
-            />
-            <button data-testid="approve-all" onClick={() => onApproveAll()} />
-        </div>
-    ),
 }))
 
-vi.mock("@agenta/chat/model", () => ({
+vi.mock("@agenta/chat/model", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    IDLE_RUN: {kind: "idle"},
+    isRunOpen: () => false,
+    mergeAssistantRuns: (turns: unknown[]) => turns,
     getInteractionAvailability: () => ({approvals: true, parkedDocks: true}),
     getLivePendingApprovals: () => [approval],
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
 vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
-vi.mock("@agenta/chat/assets", () => ({
+vi.mock("@agenta/chat/assets", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
     shouldShowStopControl: () => false,
-    restoreRefusedSend: vi.fn(),
 }))
-vi.mock("@agenta/chat/state", () => ({
+vi.mock("@agenta/chat/state", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     getSessionTurnId: () => null,
     runKey: () => "",
     composerDraftBySession: new Map<string, string>(),
 }))
-vi.mock("@agenta/entities/session", async () => {
+vi.mock("@agenta/entities/session", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         cancelSessionExecution: vi.fn(),
         dropUnacceptedLocalSessionAtom: atom(null, () => undefined),
         markLocalSessionAcceptedAtom: atom(null, () => undefined),
@@ -166,45 +170,42 @@ vi.mock("@agenta/entities/session", async () => {
         isSessionFresh: () => false,
     }
 })
-vi.mock("@agenta/entities/workflow", async () => {
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const {atom} = await import("jotai")
     const ready = atom(true)
     const notPending = atom(false)
     const name = atom("Support triage")
     return {
+        ...(await importOriginal<object>()),
         invalidateAgentCommittedRevisionCache: vi.fn(),
         builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
-        workflowMolecule: {selectors: {artifactName: () => name}},
+        workflowMolecule: {selectors: {artifactName: () => name, artifactShared: () => ready}},
     }
 })
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
 vi.mock("@agenta/entity-ui/needs-setup", () => ({
     modelSetupPlaceholder: () => "Set up the model to send messages",
 }))
-vi.mock("@agenta/entity-ui/clientTools", () => ({
-    SecretRequestDock: () => <div data-testid="secret-dock" />,
+vi.mock("@agenta/shared/utils", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    isOnScreen: () => true,
+    isOverlayOpen: () => false,
 }))
-vi.mock("@agenta/entity-ui/onboarding", () => ({
-    PersonalAccountsCard: () => <div data-testid="personal-card" />,
-}))
-vi.mock("@/features/chat/usePersonalSetupStep", () => ({
-    usePersonalSetupStep: () => ({open: personalSetup.open, items: [], pendingKeys: new Set()}),
-}))
-vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
-vi.mock("@agenta/ui/app-message", () => ({
+vi.mock("@agenta/ui/app-message", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     message: {warning: vi.fn()},
     modal: dialog,
 }))
-vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
 vi.mock("@agenta/editor/quote-selection", () => ({
     QuoteSelectionLayer: () => <div data-testid="quote-layer" />,
 }))
-vi.mock("@agenta/ui/shortcuts", () => ({
-    isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
+vi.mock("@agenta/ui/ui", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    Button: () => null,
 }))
-vi.mock("@agenta/ui/ui", () => ({Button: () => null}))
-vi.mock("@tanstack/react-query", () => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useQueryClient: () => ({invalidateQueries: vi.fn()}),
 }))
 
@@ -233,9 +234,10 @@ vi.mock("@/components/ScreenScaffold", () => ({
     ),
 }))
 vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
-vi.mock("@/features/home/pendingTask", async () => {
+vi.mock("@/features/home/pendingTask", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         pendingTasksAtom: atom({
             "session-1": {text: "held task", delivery: "failed", parts: []},
         }),
@@ -257,24 +259,13 @@ vi.mock("@/features/wallet/useWalletSummary", () => ({
     useWalletSummary: () => ({data: undefined, isLoading: false}),
     walletSummaryKey: (projectId: string) => ["wallet", "summary", projectId],
 }))
+vi.mock("@agenta/chat/transcript", () => import("../support/transcriptStub"))
+vi.mock("@/features/chat/transcriptParts", () => ({TRANSCRIPT_PARTS: {}}))
+vi.mock("@/features/chat/useOpenMcpServers", () => ({useOpenMcpServers: () => undefined}))
 vi.mock("@/features/chat/buildKitWait", () => ({waitForBuildKit: async () => true}))
 vi.mock("@/features/chat/hasUnsavedConfigEdits", () => ({hasUnsavedConfigEdits: () => false}))
 vi.mock("@/features/chat/steer", () => ({isSteerEnabled: () => true}))
-vi.mock("@/features/chat/turnStatus", () => ({
-    deriveMobileRemoteTurnPresentation: () => ({showActivity: false}),
-    showTrailingWorkingPulse: () => false,
-}))
-vi.mock("@/features/chat/turnRowClass", () => ({mobileTurnRowClass: ""}))
 vi.mock("@/features/chat/states/ChatStates", () => ({ChatLoading: () => null}))
-vi.mock("@/features/chat/states/PendingTaskError", () => ({
-    PendingTaskError: ({onRetry, retryDisabled}: {onRetry: () => void; retryDisabled: boolean}) => (
-        <button
-            data-testid="task-retry"
-            data-disabled={retryDisabled ? "true" : "false"}
-            onClick={onRetry}
-        />
-    ),
-}))
 vi.mock("@/features/chat/ConnectModelStrip", () => ({ConnectModelStrip: () => null}))
 vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => null}))
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
@@ -296,39 +287,18 @@ vi.mock("@/features/chat/Composer", () => ({
         />
     ),
 }))
-vi.mock("@/features/chat/TranscriptTurns", () => ({
-    TranscriptTurns: ({
-        onClientToolOutput,
-        onRewind,
-    }: {
-        onClientToolOutput?: (output: unknown) => void
-        onRewind?: (turn: {message: object}) => void
-    }) => (
-        <div data-testid="transcript" data-rewind={onRewind ? "true" : "false"}>
-            {onRewind ? (
-                <button data-testid="rewind" onClick={() => onRewind({message: {}})} />
-            ) : null}
-            {onClientToolOutput ? (
-                <button data-testid="tool-answer" onClick={() => onClientToolOutput({})} />
-            ) : null}
-        </div>
-    ),
-}))
 vi.mock("@/features/chat/useApprovalActions", () => ({
     useApprovalActions: () => ({phase: "idle", errorText: null, respond: calls.steerRespond}),
 }))
 vi.mock("@/features/chat/useSessionWatch", () => ({useSessionWatch: () => ({connected: true})}))
 // No child session waits here; the child cards have their own test.
 vi.mock("@/features/chat/useChildApprovals", () => ({useChildApprovals: () => []}))
-vi.mock("@/features/chat/ChildSessionApproval", () => ({ChildSessionApproval: () => null}))
+vi.mock("@/features/chat/ChildApprovalDock", () => ({ChildApprovalDock: () => null}))
 // The builder follow reads `@agenta/playground/state`; it has its own test.
 vi.mock("@/features/builder/useBuilderCommitChecks", () => ({
     useBuilderCommitChecks: () => undefined,
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
-vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
-    useTranscriptAutoScroll: () => ({ref: {current: null}, onScroll: vi.fn(), edgeMask: ""}),
-}))
 
 import {LiveConversation} from "@/features/chat/LiveConversation"
 import type {SessionReadOnly} from "@/features/chat/sessionReadOnly"
@@ -391,16 +361,8 @@ const click = async (id: string) => {
     const node = byId(id)
     if (node) await act(async () => node.click())
 }
-const altG = async () =>
-    act(async () => {
-        document.dispatchEvent(
-            new KeyboardEvent("keydown", {key: "©", code: "KeyG", altKey: true, bubbles: true}),
-        )
-    })
-
 /** Everything a reader could press; returns how many writes went out. */
 const pressEverything = async () => {
-    await altG()
     await click("approve")
     await click("approve-all")
     await click("queued-send")
@@ -420,9 +382,10 @@ describe("the live chat for a reader who cannot send", () => {
         expect(byId("approval-card")?.dataset.readOnly).toBe("true")
         expect(byId("queued-dock")).toBeNull()
         expect(byId("tool-answer")).toBeNull()
-        expect(byId("elicitation-dock")).toBeNull()
-        expect(byId("connection-dock")).toBeNull()
-        expect(byId("secret-dock")).toBeNull()
+        // Every dock still shows, read-only: the reader sees what the agent waits on.
+        expect(byId("elicitation-dock")?.dataset.readOnly).toBe("true")
+        expect(byId("connection-dock")?.dataset.readOnly).toBe("true")
+        expect(byId("secret-dock")?.dataset.readOnly).toBe("true")
         expect(byId("transcript")?.dataset.rewind).toBe("false")
         expect(byId("task-retry")?.dataset.disabled).toBe("true")
         expect(await pressEverything()).toBe(0)
@@ -453,7 +416,7 @@ describe("a read-only run (F05)", () => {
 })
 
 describe("the live chat for a reader who can send", () => {
-    it("keeps the shortcut and every control", async () => {
+    it("keeps every control", async () => {
         await render({readOnly: null, canSend: true})
 
         expect(byId("approval-card")?.dataset.readOnly).toBe("false")
@@ -462,8 +425,12 @@ describe("the live chat for a reader who can send", () => {
         expect(byId("transcript")?.dataset.rewind).toBe("true")
         expect(byId("composer")?.dataset.disabled).toBe("false")
 
-        await altG()
-        expect(calls.respond).toHaveBeenCalledWith(true)
+        await click("approve")
+        expect(calls.respond).toHaveBeenCalledWith({
+            id: "gate-1",
+            approved: true,
+            reason: undefined,
+        })
         await click("queued-send")
         expect(calls.sendQueuedNow).toHaveBeenCalledWith("q1")
         await click("tool-answer")
@@ -471,41 +438,15 @@ describe("the live chat for a reader who can send", () => {
     })
 })
 
-describe("the Connect your accounts card", () => {
-    const card = () => host.querySelector('[data-testid="personal-card"]')
-
-    beforeEach(() => {
-        personalSetup.open = true
-    })
-    afterEach(() => {
-        personalSetup.open = false
-    })
-
-    it("shows on a reloaded chat with no row yet, where sending stays off", async () => {
-        await render({readOnly: null, canSend: false, accessPending: false})
-        expect(card()).not.toBeNull()
-    })
-
-    it("waits for the row read, so it does not flash for a read-only reader", async () => {
-        await render({readOnly: null, canSend: false, accessPending: true})
-        expect(card()).toBeNull()
-    })
-
-    it("stays hidden for a read-only reader", async () => {
-        await render({readOnly: viewer, canSend: false, accessPending: false})
-        expect(card()).toBeNull()
-    })
-
-    it("stays hidden in a view with no composer, such as an automation run", async () => {
-        await render({readOnly: null, canSend: true, hideComposer: true})
-        expect(card()).toBeNull()
-    })
-})
-
 describe("a rewind confirmation open when access goes", () => {
     it("its OK re-runs nothing", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         expect(dialog.confirm).toHaveBeenCalledTimes(1)
@@ -520,7 +461,12 @@ describe("a rewind confirmation open when access goes", () => {
 
     it("its OK re-runs nothing once the chat was taken away (the screen unmounted)", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         const {onOk} = dialog.confirm.mock.calls[0][0] as {onOk: () => void}
@@ -534,7 +480,12 @@ describe("a rewind confirmation open when access goes", () => {
 
     it("with access kept, its OK re-runs the turn", async () => {
         const confirm = vi.fn()
-        calls.rewind.mockReturnValue({confirm, sideEffects: ["send_email"], restoreText: undefined})
+        calls.rewind.mockReturnValue({
+            confirm,
+            sideEffects: ["send_email"],
+            restoreText: undefined,
+            removed: 0,
+        })
         await render({readOnly: null, canSend: true})
         await click("rewind")
         const {onOk} = dialog.confirm.mock.calls[0][0] as {onOk: () => void}

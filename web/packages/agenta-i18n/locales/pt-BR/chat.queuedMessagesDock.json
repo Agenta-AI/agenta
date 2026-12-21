@@ -7,7 +7,7 @@
     "childUpdateCompleted": "Concluída",
     "childUpdateFailed": "Falhou",
     "childUpdateFrom": "Atualização de outra sessão",
-    "childUpdateLost": "Perdida",
+    "childUpdateLost": "Parou de responder",
     "childUpdatePaused": "Pausada",
     "childUpdateRunning": "Ainda em execução",
     "edit": "Editar",
@@ -24,6 +24,5 @@
     "removeQueued": "Remover mensagem da fila",
     "sendBlocked": "Outra mensagem está sendo enviada primeiro",
     "sendNow": "Enviar agora",
-    "sending": "Enviando",
-    "waitsForAnswer": " · aguarda sua resposta"
+    "sending": "Enviando"
 }

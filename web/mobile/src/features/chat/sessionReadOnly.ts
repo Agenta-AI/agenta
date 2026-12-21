@@ -1,4 +1,3 @@
-import {refusedSendMessage, SendRefusedError} from "@agenta/chat/model"
 import type {SessionSharingState} from "@agenta/entities/sharing"
 
 import {sharingCopy} from "@/lib/sharingCopy"
@@ -92,18 +91,3 @@ export interface SessionReadOnly {
     /** Under a read-only approval card; null when no one is known to be able to answer. */
     approvalNote: string | null
 }
-
-/**
- * A send the server refused at admission: the sender may still read this chat but may no longer
- * run its agent (the agent went private, or its owner changed). The composer is only on screen
- * for someone the chat let send, so an access refusal here is about the agent.
- */
-export const isAgentAccessRefusal = (error: unknown): boolean =>
-    error instanceof SendRefusedError &&
-    (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
-
-/** The composer banner's sentence for a refused send; the sharing case has its own. */
-export const sendRefusalMessage = (error: unknown): string =>
-    isAgentAccessRefusal(error)
-        ? `${sharingCopy.refusedSubject} ${sharingCopy.refusedNoAgentAccess}`
-        : refusedSendMessage(error)

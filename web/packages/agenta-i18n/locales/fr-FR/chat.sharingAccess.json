@@ -12,14 +12,12 @@
     "composerOwnerLeft": "{{owner}} a quitté ce projet, donc personne ne peut envoyer de messages dans ce chat.",
     "composerPrivateAgent": "L’agent de ce chat est privé.",
     "composerPrivateAgentAsk": "Vous pouvez lire l’historique, mais pas envoyer de messages.",
-    "composerRevoked": "Votre accès a changé, votre brouillon n’a donc pas été envoyé.",
+    "composerRevoked": "Vous ne pouvez plus envoyer de messages ici. Votre brouillon est conservé ci-dessous.",
     "composerRoleAsk": "Demandez à un administrateur de l’espace de travail un rôle qui peut envoyer.",
     "composerViewer": "Demandez l’accès « Peut envoyer » à {{owner}}.",
     "copyDraft": "Copier le brouillon",
     "ownerFallback": "la personne propriétaire",
     "privateAgent": "Agent privé",
-    "refusedNoAgentAccess": "n’a pas été exécuté. Vous n’avez plus accès à l’agent de ce chat.",
-    "refusedSubject": "Ce message",
     "rowMenuNotOwner": "{{owner}} est la seule personne à pouvoir renommer, partager, archiver ou supprimer ce chat.",
     "tryAgain": "Réessayer"
 }

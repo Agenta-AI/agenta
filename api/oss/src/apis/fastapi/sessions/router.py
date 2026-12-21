@@ -86,7 +86,7 @@ from oss.src.dbs.redis.sessions.contract import (
     watch_channel,
 )
 from oss.src.dbs.redis.shared.engine import get_lock_engine, get_streams_engine
-from oss.src.dbs.redis.sessions.locks import get_running_owner
+from oss.src.dbs.redis.sessions.locks import get_alive_owner, get_running_owner
 from oss.src.apis.fastapi.sessions.watch import watch_event_stream
 from oss.src.apis.fastapi.sessions.live_events import live_event_stream
 
@@ -1879,8 +1879,40 @@ class InteractionsRouter:
                 meta=body.meta,
             ),
             envelope=request_run_envelope(request),
+            supersede_older_turns=(
+                body.kind == SessionInteractionKind.user_approval
+                and await self._is_session_current_turn(
+                    project_id=project_id,
+                    session_id=body.session_id,
+                    turn_id=body.turn_id,
+                )
+            ),
         )
         return SessionInteractionResponse(count=1, interaction=interaction)
+
+    async def _is_session_current_turn(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+        turn_id: Optional[str],
+    ) -> bool:
+        # A retried create from a turn a newer one replaced must not cancel the newer turn's
+        # gates: only the `alive` owner (or no owner) counts as current. A Redis error is "no".
+        if not turn_id:
+            return False
+        try:
+            owner = await get_alive_owner(
+                get_lock_engine(),
+                project_id=str(project_id),
+                session_id=session_id,
+            )
+        except Exception:
+            log.warning(
+                "Alive owner read failed for session=%s", session_id, exc_info=True
+            )
+            return False
+        return owner is None or owner == turn_id
 
     @intercept_exceptions()
     async def transition_interaction(

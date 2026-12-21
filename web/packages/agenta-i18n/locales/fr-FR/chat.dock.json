@@ -1,0 +1,18 @@
+{
+    "accessChecking": "Vérification de qui peut répondre",
+    "accessUnknown": "Impossible de vérifier qui peut répondre.",
+    "answerFailed": "Votre réponse n’a pas été transmise, donc l’agent attend toujours. Réessayez.",
+    "bringForward": "Mettre au premier plan : {{name}} · {{status}}",
+    "more": "Plus d’options",
+    "outcome": "{{outcome}} : {{name}}",
+    "region": "{{status}} : {{name}}",
+    "statusApproval": "Approbation requise",
+    "statusKey": "Clé requise",
+    "statusQuestion": "A une question",
+    "statusQueue": "Attend votre réponse",
+    "statusSecret": "Secret requis",
+    "statusSession": "D’une autre session",
+    "statusSignIn": "Connexion requise",
+    "tryAgain": "Réessayer",
+    "untitledSession": "Session sans titre"
+}

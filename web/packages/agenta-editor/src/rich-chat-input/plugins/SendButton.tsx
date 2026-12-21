@@ -17,6 +17,8 @@ interface SendButtonProps {
     disabled?: boolean
     /** Tooltip shown when a caller blocks submit. */
     disabledReason?: ReactNode
+    /** What Send does, when it does more than send ("Send and skip 2 requests in this chat"). */
+    label?: string
     /** A run is in flight: an empty composer shows Stop, a draft shows Send (which queues). */
     streaming?: boolean
     stopping?: boolean
@@ -37,6 +39,7 @@ export function SendButton({
     forceEnabled,
     disabled,
     disabledReason,
+    label,
     streaming,
     stopping,
     onStop,
@@ -149,7 +152,7 @@ export function SendButton({
             content={
                 blockedTip ?? (
                     <span className="flex items-center gap-1.5">
-                        {t("ui.chatInput.send")}
+                        {label ?? t("ui.chatInput.send")}
                         <Kbd>↵</Kbd>
                         <span className="opacity-60">{t("ui.chatInput.newline")}</span>
                         <Kbd>⇧</Kbd>

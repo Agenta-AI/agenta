@@ -7,7 +7,7 @@
     "childUpdateCompleted": "已完成",
     "childUpdateFailed": "失败",
     "childUpdateFrom": "来自另一个会话的更新",
-    "childUpdateLost": "已丢失",
+    "childUpdateLost": "已停止响应",
     "childUpdatePaused": "已暂停",
     "childUpdateRunning": "仍在运行",
     "edit": "编辑",
@@ -20,6 +20,5 @@
     "removeQueued": "移除排队中的消息",
     "sendBlocked": "另一条消息正在优先发送",
     "sendNow": "立即发送",
-    "sending": "正在发送",
-    "waitsForAnswer": " · 等待你的回答"
+    "sending": "正在发送"
 }

@@ -41,6 +41,13 @@ describe("detectValueShape", () => {
         expect(detectValueShape("Read [the docs](https://example.com)").shape).toBe("markdown")
     })
 
+    it("counts a code fence as markdown only when it closes", () => {
+        expect(detectValueShape("Run:\n\n```bash\npnpm add x\n```").shape).toBe("markdown")
+        expect(
+            detectValueShape("```\nPDF file read: a.pdf\n```[document: application/pdf]").shape,
+        ).not.toBe("markdown")
+    })
+
     it("names long markdown markdown, not long text", () => {
         expect(detectValueShape(`# Title\n${lines(40)}`).shape).toBe("markdown")
     })

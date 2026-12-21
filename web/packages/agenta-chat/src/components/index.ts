@@ -1,4 +1,3 @@
-export {ApprovalCard, type ApprovalCardProps} from "./ApprovalCard"
 export {ChatComposer, type ChatComposerProps} from "./ChatComposer"
 export {
     DEFAULT_COMPOSER_FEATURES,
@@ -14,27 +13,7 @@ export type {ComposerModel} from "./composer/ComposerModelMenu"
 export type {ComposerErrorState} from "./composer/ComposerError"
 export {default as ComposerAttachments} from "./ComposerAttachments"
 export {default as ComposerQuotes} from "./ComposerQuotes"
-export {
-    default as RunFailureCallout,
-    type RunFailureCalloutProps,
-    // The failure classes the callout recognises, so a host can enumerate what it must offer an
-    // escape for rather than keeping a second list that drifts.
-    BUY_CREDITS_CODES,
-    NOT_SENT_CODES,
-    OWN_KEY_CODES,
-    PLAN_LIMIT_TITLES,
-    planLimitTitle,
-    REFUSAL_TITLES,
-    refusalTitle,
-    RETRYABLE_CODES,
-    STARTER_CREDIT_CODES,
-    SUBSCRIPTION_LOGIN_CODES,
-} from "./RunFailureCallout"
-export {
-    default as AttachmentStrip,
-    type AttachmentStripFile,
-    type AttachmentStripProps,
-} from "./AttachmentStrip"
+export {QuoteReplyBox} from "./QuoteReplyBox"
 export {
     default as AttachmentDropOverlay,
     type AttachmentDropOverlayProps,
@@ -46,21 +25,8 @@ export {
     COLLAPSED_MESSAGE_MAX_PX,
     type CollapsibleMessageBodyProps,
 } from "./CollapsibleMessageBody"
-export {ToolIOBlock, type ToolIOBlockProps} from "./ToolIOBlock"
-export {TurnFooter} from "./TurnFooter"
-export {TurnMetrics} from "./TurnMetrics"
-export {TurnTimestamp} from "./TurnTimestamp"
-export {ConnectionWarningStrip} from "./ConnectionWarningStrip"
-export {McpServerNoticeCard, type McpServerNoticeCardProps} from "./McpServerNoticeCard"
-export {SessionHistoryNotice, type SessionHistoryNoticeState} from "./SessionHistoryNotice"
-export {StartupActivity, WaitingForInput, WorkingDots} from "./TurnActivity"
-export {ConnectionDock, ConnectionPeek, type ConnectionDockProps} from "./ConnectionDock"
-export {ElicitationDock, type ElicitationDockProps} from "./ElicitationDock"
 export {ConnectionFocusProvider, type ConnectionFocusProviderProps} from "./ConnectionFocusProvider"
 export {default as QueuedMessagesDock, type QueuedMessagesDockProps} from "./QueuedMessagesDock"
-export {ChildUpdateNotice} from "./ChildUpdateNotice"
-export {ResultMention} from "./ChangeResultRow"
-export {ResultMentionsProvider} from "./resultMentions"
 export {
     default as ChatMarkdown,
     CHAT_MARKDOWN_STRUCTURAL_CLASS,
@@ -68,16 +34,3 @@ export {
     type ChatMarkdownLinkResolver,
     type UseChatMarkdownLinkResolver,
 } from "./ChatMarkdown"
-export {
-    type ActivityFailure,
-    ActivityTimeline,
-    type ActivityTimelineProps,
-    ActivityNode,
-} from "./activity"
-export {
-    ChangeResultRow,
-    ChangeResultRows,
-    type ChangeResultActions,
-    type ChangeResultRowProps,
-    type ChangeVersionRef,
-} from "./ChangeResultRow"

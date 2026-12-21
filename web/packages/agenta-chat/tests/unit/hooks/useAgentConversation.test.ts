@@ -232,7 +232,7 @@ beforeEach(() => {
 })
 
 describe("useAgentConversation", () => {
-    it("keeps a Steer draft when durable admission is refused", async () => {
+    it("keeps a Steer that was refused as a message not sent", async () => {
         snapshotViaAtom.mockResolvedValue({
             session: {
                 id: "11111111-1111-4111-8111-111111111111",
@@ -253,12 +253,10 @@ describe("useAgentConversation", () => {
         await waitFor(() => expect(result.current.inputBusy).toBe(true))
 
         await act(async () => {
-            await expect(result.current.steer({text: "keep steering draft"})).rejects.toThrow(
-                "The input was not accepted (409).",
-            )
+            await result.current.steer({text: "keep steering draft"})
         })
 
-        expect(composerDraftBySession.get(sessionId)).toBe("keep steering draft")
+        expect(result.current.failedSends).toMatchObject([{text: "keep steering draft"}])
         expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
             on_busy: "steer",
         })
@@ -408,18 +406,18 @@ describe("useAgentConversation", () => {
         await act(async () => {
             await result.current.send({text: "needs approval"})
         })
-        await waitFor(() => expect(result.current.approvals.open).toBe(true), {timeout: 5000})
+        await waitFor(() => expect(result.current.approvals.approvals).toHaveLength(1), {
+            timeout: 5000,
+        })
+        const id = result.current.approvals.approvals[0].approvalId
 
-        await act(async () => result.current.approvals.respond(true))
-
-        await waitFor(() =>
-            expect(result.current.approvals.errorText).toBe(
-                "This approval was lost. Send a new message to continue.",
-            ),
-        )
-        expect(result.current.approvals.answered).toBe(false)
-        // Re-armed: the card stays until a new message supersedes the turn.
-        expect(result.current.approvals.responding).toBe(false)
+        // The dock reads the refusal and shows the request as answered elsewhere.
+        await act(async () => {
+            await expect(
+                result.current.approvals.respondOne({id, approved: true}),
+            ).rejects.toBeInstanceOf(ApprovalNotPendingError)
+        })
+        expect(result.current.approvals.settledIds.has(id)).toBe(false)
         expect(result.current.error).toBeUndefined()
         expect(result.current.turns.at(-1)?.status.showError).not.toBe(true)
         expect(result.current.runStatus).not.toBe("error")
@@ -578,27 +576,19 @@ describe("useAgentConversation", () => {
         expect(result.current.isEmpty).toBe(true)
     })
 
-    it("rejects a refused send with the stated reason and keeps the composer draft", async () => {
-        // A refused invoke never started a turn, so nothing is stamped on the transcript: the
-        // refusal goes back to the composer, which keeps the text for another try.
+    it("keeps a refused send with the stated reason, and starts no turn", async () => {
         fetchMock.mockResolvedValue(errorResponse())
         const store = createStore()
         const sessionId = nextSessionId()
         markSessionFresh(sessionId)
-        composerDraftBySession.set(sessionId, "explode")
         const {result} = mount(store, "rev-1", sessionId)
 
         await act(async () => {
-            await expect(result.current.send({text: "explode"})).rejects.toMatchObject({
-                name: "SendRefusedError",
-                status: 500,
-                statedReason: "boom",
-                message: "boom",
-            })
+            await result.current.send({text: "explode"})
         })
 
         expect(fetchMock).toHaveBeenCalledOnce()
-        expect(composerDraftBySession.get(sessionId)).toBe("explode")
+        expect(result.current.failedSends).toMatchObject([{text: "explode", reason: "boom"}])
         expect(result.current.messages).toHaveLength(0)
         expect(result.current.turns).toHaveLength(0)
     })

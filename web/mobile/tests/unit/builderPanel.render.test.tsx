@@ -30,7 +30,6 @@ interface SeenProps {
 }
 const seen = vi.hoisted(() => ({
     props: null as null | SeenProps,
-    testSessionCards: null as null | {onView: (test: never) => void},
     role: null as string | null,
     renders: 0,
     mounts: 0,
@@ -39,11 +38,9 @@ const seen = vi.hoisted(() => ({
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useEffect} = await import("react")
     const {ConversationRoleContext} = await import("@/features/chat/conversationRole")
-    const {TestSessionCardsContext} = await import("@/features/chat/testSessionCards")
     return {
         LiveConversation: (props: SeenProps) => {
             seen.props = props
-            seen.testSessionCards = useContext(TestSessionCardsContext)
             seen.role = useContext(ConversationRoleContext)
             seen.renders += 1
             useEffect(() => {
@@ -82,9 +79,10 @@ vi.mock("@/features/agent-layout/useAgentRow", () => ({
     useAgentRow: () => ({row: {id: "agent-1", name: "Support triage"}}),
 }))
 const panel = vi.hoisted(() => ({phone: false, closed: 0}))
-vi.mock("@agenta/entities/workflow", async () => {
+vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const {atom} = await import("jotai")
     return {
+        ...(await importOriginal<object>()),
         builderAgentRevisionIdQueryAtom: atom({
             data: "builder-rev",
             isPending: false,
@@ -96,13 +94,16 @@ vi.mock("@agenta/entities/workflow", async () => {
         // No workflow names an agent here: the agent list does.
         workflowMolecule: (() => {
             const none = atom(null)
-            return {selectors: {artifactName: () => none, artifactSlug: () => none}}
+            return {
+                selectors: {artifactName: () => none, artifactSlug: () => none},
+            }
         })(),
     }
 })
 // The context chip's agent tile reads workflow data this test does not seed; an empty tile is enough.
 vi.mock("@agenta/entity-ui/agent", () => ({
     AgentChip: () => <span data-testid="agent-mark" />,
+    useAgentIconChrome: () => ({className: "", style: undefined, glyph: null}),
 }))
 // The chat list: the stored ids it was asked for, answered from `list.rows`.
 const list = vi.hoisted(() => ({
@@ -110,7 +111,8 @@ const list = vi.hoisted(() => ({
     failed: false,
     asked: [] as {sessionIds?: string[]; search?: string; enabled?: boolean}[],
 }))
-vi.mock("@agenta/sessions/state", () => ({
+vi.mock("@agenta/sessions/state", async (importOriginal) => ({
+    ...(await importOriginal<object>()),
     useSessionList: (options: {sessionIds?: string[]; search?: string; enabled?: boolean}) => {
         list.asked.push(options)
         const ids = options.sessionIds ?? []
@@ -548,13 +550,15 @@ describe("BuilderPanel: page context", () => {
             return [...container.querySelectorAll("[data-testid=builder-context-divider]")]
         }
 
+        const nameOf = (divider: Element) => divider.querySelector("[data-part=name]")?.textContent
+
         it("shows one on the first message, as a labelled separator", async () => {
             const dividers = await renderDividers([message(onPage(configuration))])
             expect(dividers).toHaveLength(1)
             expect(dividers[0].getAttribute("role")).toBe("separator")
             // An agent is named alone: its page part changes under one divider.
             expect(dividers[0].getAttribute("aria-label")).toContain("Support triage")
-            expect(dividers[0].textContent).toBe("Support triage")
+            expect(nameOf(dividers[0])).toBe("About Support triage")
         })
 
         it("shows none for the same agent on another page part, and one for another agent", async () => {
@@ -564,10 +568,7 @@ describe("BuilderPanel: page context", () => {
                 message(onPage(session("s1"))),
                 message(onPage(configuration, {id: "agent-2", name: "Billing"})),
             ])
-            expect(dividers.map((divider) => divider.textContent)).toEqual([
-                "Support triage",
-                "Billing",
-            ])
+            expect(dividers.map(nameOf)).toEqual(["About Support triage", "About Billing"])
         })
 
         it("keys on ids: two agents of one name get one each, a late name none", async () => {
@@ -587,7 +588,7 @@ describe("BuilderPanel: page context", () => {
                 message(onPage(configuration)),
             ])
             expect(dividers).toHaveLength(3)
-            expect(dividers[1].textContent).toBe("No agent")
+            expect(nameOf(dividers[1])).toBe("No agent")
         })
 
         it("shows one on the first shown message whatever came before it", async () => {
@@ -689,22 +690,5 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(seen.props?.sessionId).toBe(sessionId)
         // The history's back arrow returns to the chat; it does not close the builder.
         expect(panel.closed).toBe(0)
-    })
-})
-
-describe("BuilderPanel: test session cards", () => {
-    it("opens the test session on the agent's session page, as the page's session", async () => {
-        await render()
-        nav.push.mockClear()
-        act(() =>
-            seen.testSessionCards!.onView({
-                toolCallId: "call-1",
-                agentRef: "email-summary",
-                agent: {id: "agent-email", name: "Email Summary"},
-                status: "completed",
-                session: {project_id: "p1", session_id: "s-test"},
-            } as never),
-        )
-        expect(nav.push).toHaveBeenCalledWith("/w/w1/p/p1/sessions/s-test?agent=agent-email")
     })
 })

@@ -7,7 +7,7 @@ import {
     type ReactNode,
 } from "react"
 
-import {canRestoreRefusedSend, describeAccepted, isComposerRunStoppable} from "@agenta/chat/assets"
+import {describeAccepted, isComposerRunStoppable} from "@agenta/chat/assets"
 import {
     AttachmentDropOverlay,
     ChatComposer,
@@ -18,7 +18,6 @@ import {
     stagedFilesToOutbound,
     useChatSlashCommands,
     useComposerDraft,
-    type ComposerAttachment,
     type useComposerAttachments,
 } from "@agenta/chat/hooks"
 import type {PaletteSection} from "@agenta/editor/palette"
@@ -37,8 +36,8 @@ import {cn} from "@/lib/utils"
 import {useProjectPermission} from "../context/useProjectPermission"
 
 import {useIsBuilderChat} from "./builderChat"
+import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
-import {sendRefusalMessage} from "./sessionReadOnly"
 import {useComposerPrefill} from "./useComposerPrefill"
 import {useManageModelProviders} from "./useManageModelProviders"
 
@@ -51,7 +50,6 @@ const ProvidersDrawer = dynamic(
 interface SendInput {
     text: string
     parts?: FileUIPart[]
-    stagedFiles?: ComposerAttachment[]
 }
 
 /**
@@ -63,11 +61,12 @@ export const Composer = ({
     sessionId,
     attachments,
     onSend,
-    onRefusedOverDraft,
     disabled = false,
     sendDisabled = false,
     sendDisabledReason,
     waitingOnUser = false,
+    skipRequests = 0,
+    onDraftChange,
     streaming = false,
     stopping = false,
     onStop,
@@ -83,24 +82,24 @@ export const Composer = ({
     features,
     slashSections,
     agent,
-    sendError,
-    onDismissSendError,
     className,
 }: {
     /** The agent revision the `/` list reads and writes (model, permissions, skills). */
     entityId: string
     sessionId: string
-    /** Owned by the screen: a refusal after the send resolved restores the tray from outside. */
+    /** Owned by the screen: editing a message that was not sent puts its files back. */
     attachments: ReturnType<typeof useComposerAttachments>
     onSend: (input: SendInput) => void | Promise<void>
-    /** A send refused after a newer draft was typed: the host keeps it so neither is lost. */
-    onRefusedOverDraft?: (input: {text: string; parts?: FileUIPart[]}) => void
     disabled?: boolean
     /** Typing stays on and Send is off: the agent's model needs setup. */
     sendDisabled?: boolean
     /** Why Send is off, for its tooltip. */
     sendDisabledReason?: string
     waitingOnUser?: boolean
+    /** This chat's open requests a message skips, for Send's tooltip. */
+    skipRequests?: number
+    /** Whether the draft has text: an approval's Approve yields to Send while it does. */
+    onDraftChange?: (hasText: boolean) => void
     streaming?: boolean
     stopping?: boolean
     onStop?: () => void
@@ -125,9 +124,6 @@ export const Composer = ({
     slashSections?: PaletteSection[]
     /** The Builder page's agent chip. */
     agent?: ComposerAgent
-    /** A send the session refused after it left: shown in the banner. */
-    sendError?: string | null
-    onDismissSendError?: () => void
     className?: string
 }) => {
     const t = useT(chatMobileComposerCatalog)
@@ -152,13 +148,8 @@ export const Composer = ({
     // A reader who cannot add a provider gets no "Add a model provider" row (model state).
     const canAddProvider = useProjectPermission(useAtomValue(projectIdAtom) ?? "", "edit_secret")
 
-    // A refused send the composer caught itself; the screen's late refusals arrive as `sendError`.
-    const [ownError, setOwnError] = useState<string | null>(null)
-    const errorMessage = ownError ?? sendError ?? null
-    const dismissError = () => {
-        setOwnError(null)
-        onDismissSendError?.()
-    }
+    // Only a save of a queued message can fail here; a message not sent stays in the transcript.
+    const [saveError, setSaveError] = useState<string | null>(null)
 
     // Held until the draft and tray leave the composer, not for the whole send.
     const sending = useRef(false)
@@ -169,8 +160,8 @@ export const Composer = ({
     })
 
     const submit = (text: string): false | Promise<boolean> => {
-        // Enter and Send can both fire while an upload is in flight; a second pass would resend.
-        if (sendDisabled || sending.current) return false
+        // Enter and Send can both fire; a second pass would resend.
+        if (sendDisabled || sending.current || !attachments.attachmentsSettled) return false
         sending.current = true
         let held = true
         const release = () => {
@@ -178,8 +169,7 @@ export const Composer = ({
             held = false
             sending.current = false
         }
-        setOwnError(null)
-        onDismissSendError?.()
+        setSaveError(null)
         // The reply is what you want to see next: close the on-screen keyboard after the clear.
         dismissSoftKeyboardAfterSend(() => richInputRef.current?.blur())
         return runSubmit(text, release).finally(release)
@@ -187,27 +177,16 @@ export const Composer = ({
 
     const runSubmit = async (text: string, release: () => void): Promise<boolean> => {
         const staged = attachments.files
-        let parts: FileUIPart[] | undefined
-        let sendText = text
-        let cleared = false
+        const outbound = stagedFilesToOutbound(text, staged, sessionId)
+        draft.clearDraft()
+        attachments.clearAttachments(staged.map((file) => file.uid))
+        release()
         try {
-            // Throws on a file whose upload has not settled (reachable through Enter).
-            ;({text: sendText, parts} = stagedFilesToOutbound(text, staged, sessionId))
-            // The message leaves the composer before the send can fail; every refusal puts it back.
-            draft.clearDraft()
-            attachments.clearAttachments(staged.map((file) => file.uid))
-            cleared = true
-            release()
-            await onSend({text: sendText, parts, stagedFiles: staged})
+            await onSend(outbound)
             return true
         } catch (error: unknown) {
-            setOwnError(sendRefusalMessage(error))
-            // Never over a draft typed while this send was pending: the host keeps it instead.
-            if (cleared && !canRestoreRefusedSend(richInputRef.current)) {
-                onRefusedOverDraft?.({text, parts})
-                return false
-            }
-            if (cleared) void richInputRef.current?.setMarkdown(text)
+            setSaveError(error instanceof Error ? error.message : String(error))
+            void richInputRef.current?.setMarkdown(text)
             attachments.restoreAttachments(staged)
             return false
         }
@@ -265,7 +244,10 @@ export const Composer = ({
                         attachments={attachments}
                         attachmentsBlocked={attachmentsBlocked}
                         initialMarkdown={draft.initialDraft}
-                        onChange={draft.handleComposerChange}
+                        onChange={(text) => {
+                            draft.handleComposerChange(text)
+                            onDraftChange?.(text.trim().length > 0)
+                        }}
                         slashCommands={slashSections ?? slash.sections}
                         header={header}
                         notice={notice}
@@ -279,8 +261,12 @@ export const Composer = ({
                         }}
                         modelMenuRef={modelMenuRef}
                         error={
-                            errorMessage
-                                ? {message: errorMessage, retry: true, onDismiss: dismissError}
+                            saveError
+                                ? {
+                                      message: saveError,
+                                      retry: true,
+                                      onDismiss: () => setSaveError(null),
+                                  }
                                 : null
                         }
                         disabled={disabled}
@@ -289,9 +275,11 @@ export const Composer = ({
                         placeholder={placeholder}
                         agentName={agentName}
                         waitingOnUser={waitingOnUser}
+                        skipRequests={skipRequests}
                         streaming={stoppable}
                         stopping={stopping}
                         onStop={onStop}
+                        ownsStopShortcut={ownsShortcutAt}
                     />
                 </div>
             </ContentRail>

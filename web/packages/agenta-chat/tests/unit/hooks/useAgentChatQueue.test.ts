@@ -9,6 +9,7 @@ import {
     type ServerQueueAdapter,
     type ServerQueueWriteResult,
 } from "../../../src/hooks/useAgentChatQueue"
+import {SendRefusedError, TRANSPORT_ERROR_MESSAGE} from "../../../src/model/error"
 
 // The pure predicates (`isHitlPending`, `approvalContinuationSettled`) are unit-tested in the
 // playground package; these tests cover the HOOK's behavior on top of them: durable admission,
@@ -122,12 +123,6 @@ interface HarnessProps {
     continuationExecutionId?: string | null
     /** Defaults to a fresh `durableServer()` held for the whole mount. */
     server?: ServerQueueAdapter
-    /**
-     * Taken from the hook rather than restated, so the harness cannot drift from the seam it is
-     * meant to exercise. It drifted once: the seam started accepting a host that answers later
-     * than the call, and this stayed synchronous.
-     */
-    restoreRefusedSend?: Parameters<typeof useAgentChatQueue>[0]["restoreRefusedSend"]
     onSendAccepted?: Parameters<typeof useAgentChatQueue>[0]["onSendAccepted"]
     onSendFailed?: Parameters<typeof useAgentChatQueue>[0]["onSendFailed"]
 }
@@ -219,36 +214,6 @@ describe("useAgentChatQueue", () => {
         )
     })
 
-    it("takes the steer echo back when the card dismissal fails, without a failed send", async () => {
-        const server: ServerQueueAdapter = {
-            busy: false,
-            queued: [],
-            viewSeq: 0,
-            submit: vi.fn().mockResolvedValue(undefined),
-            remove: vi.fn().mockResolvedValue(undefined),
-        }
-        const onSendFailed = vi.fn()
-        const {result} = setup({
-            messages: [userTurn("u1", "go"), assistantAwaitingQuestion("a1")],
-            stopped: false,
-            server,
-            onSendFailed,
-        })
-
-        await act(async () => {
-            await expect(
-                result.current.steer(
-                    {text: "use Gmail instead"},
-                    {after: Promise.reject(new Error("dismiss failed"))},
-                ),
-            ).rejects.toThrow("dismiss failed")
-        })
-
-        expect(result.current.pendingSendRows).toEqual([])
-        expect(server.submit).not.toHaveBeenCalled()
-        expect(onSendFailed).not.toHaveBeenCalled()
-    })
-
     it("admits Steer while the run is parked on a client tool, before the snapshot says busy", async () => {
         // A question dismissed from the composer resumes the run server-side, but the parked run
         // reads `idle` and the next poll is seconds out. The transcript already says the turn is
@@ -334,50 +299,6 @@ describe("useAgentChatQueue", () => {
         )
     })
 
-    it("never reports a failed durable admission as a client-only queued message", async () => {
-        const server: ServerQueueAdapter = {
-            busy: true,
-            queued: [],
-            viewSeq: 0,
-            submit: vi.fn().mockRejectedValue(new Error("admission unavailable")),
-            remove: vi.fn().mockResolvedValue(undefined),
-        }
-        const {result} = setup({...settledEmpty, server})
-
-        await act(async () => {
-            await expect(result.current.submit({text: "keep this draft"})).rejects.toThrow(
-                "admission unavailable",
-            )
-        })
-
-        expect(result.current.queued).toHaveLength(0)
-    })
-
-    // A host that showed the session the moment the message left needs to hear about every way
-    // that send can die (#6783 review): rejected before it left, or refused after the 200.
-    it("reports a rejected durable send as failed, once", async () => {
-        const onSendFailed = vi.fn()
-        const onSendAccepted = vi.fn()
-        const server: ServerQueueAdapter = {
-            busy: false,
-            queued: [],
-            viewSeq: 0,
-            submit: vi.fn().mockRejectedValue(new Error("not ready")),
-            remove: vi.fn().mockResolvedValue(undefined),
-        }
-        const {result} = setup({...settledEmpty, server, onSendFailed, onSendAccepted})
-
-        await act(async () => {
-            await expect(result.current.submit({text: "first message"})).rejects.toThrow(
-                "not ready",
-            )
-        })
-
-        expect(onSendFailed).toHaveBeenCalledOnce()
-        expect(onSendFailed.mock.calls[0][0]).toMatchObject({text: "first message"})
-        expect(onSendAccepted).not.toHaveBeenCalled()
-    })
-
     it("reports a late refusal as failed and an admitted turn as accepted", async () => {
         const onSendFailed = vi.fn()
         const onSendAccepted = vi.fn()
@@ -423,25 +344,6 @@ describe("useAgentChatQueue", () => {
         expect(onSendAccepted).toHaveBeenCalledOnce()
         expect(onSendAccepted.mock.calls[0][0]).toMatchObject({text: "behind the turn"})
         expect(onSendAccepted.mock.calls[0][1]).toBeNull()
-    })
-
-    it("propagates a refused Steer without inventing a client-only queued message", async () => {
-        const server: ServerQueueAdapter = {
-            busy: true,
-            queued: [],
-            viewSeq: 0,
-            submit: vi.fn().mockRejectedValue(new Error("steer refused")),
-            remove: vi.fn().mockResolvedValue(undefined),
-        }
-        const {result} = setup({...settledEmpty, server})
-
-        await act(async () => {
-            await expect(result.current.steer({text: "keep steering draft"})).rejects.toThrow(
-                "steer refused",
-            )
-        })
-
-        expect(result.current.queued).toHaveLength(0)
     })
 
     it("refuses Steer when the server has no running turn to steer", async () => {
@@ -686,31 +588,6 @@ describe("useAgentChatQueue", () => {
         )
         expect(restored).toBe("my displaced draft")
         expect(result.current.editingId).toBeNull()
-    })
-
-    it("keeps an edit and its displaced draft when a drained target cannot be readmitted", async () => {
-        const server: ServerQueueAdapter = {
-            busy: false,
-            queued: [],
-            viewSeq: 0,
-            submit: vi.fn().mockRejectedValue(new Error("unavailable")),
-            remove: vi.fn(),
-            edit: vi.fn(),
-        }
-        const {result} = setup({...settledEmpty, server})
-        act(() => result.current.beginEdit("already-drained", "my displaced draft"))
-        await act(async () => {
-            await expect(result.current.commitEdit({text: "edited answer"})).rejects.toThrow(
-                "unavailable",
-            )
-        })
-        expect(result.current.editingId).toBe("already-drained")
-        expect(server.edit).not.toHaveBeenCalled()
-        let restored: string | undefined
-        act(() => {
-            restored = result.current.cancelEdit()
-        })
-        expect(restored).toBe("my displaced draft")
     })
 })
 
@@ -1012,30 +889,7 @@ describe("durable queued edits", () => {
         })
     })
 
-    it("keeps the edit as a flagged row when the queued row left before it saved", async () => {
-        const server: ServerQueueAdapter = {
-            busy: true,
-            queued: [{id: "selected", text: "old", source: "server"}],
-            viewSeq: 1,
-            submit: vi.fn(),
-            remove: vi.fn(),
-            edit: vi.fn().mockResolvedValue({outcome: "conflict", settledSeq: 1}),
-        }
-        const {result, rerender} = setup({...settledEmpty, server})
-        act(() => result.current.beginEdit("selected", "draft"))
-        rerender({...settledEmpty, server: {...server, queued: []}})
-        let restored = ""
-        await act(async () => {
-            restored = await result.current.commitEdit({text: "new"})
-        })
-        expect(restored).toBe("draft")
-        // Never a second send: the text waits where the user can see and resend it.
-        expect(server.submit).not.toHaveBeenCalled()
-        await waitFor(() => expect(echoText(result)).toEqual(["new"]))
-    })
-
     it("keeps a refused edit on a row that is still queued, never in the composer", async () => {
-        const restoreRefusedSend = vi.fn().mockResolvedValue(true)
         const server: ServerQueueAdapter = {
             busy: true,
             queued: [{id: "selected", text: "old", source: "server"}],
@@ -1044,7 +898,7 @@ describe("durable queued edits", () => {
             remove: vi.fn(),
             edit: vi.fn().mockResolvedValue({outcome: "conflict", settledSeq: 1}),
         }
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
+        const {result} = setup({...settledEmpty, server})
         act(() => result.current.beginEdit("selected"))
         await act(async () => {
             await result.current.commitEdit({text: "new"})
@@ -1055,29 +909,6 @@ describe("durable queued edits", () => {
                 error: "This message is about to run and can't be edited.",
                 unsavedEdit: {text: "new"},
             }),
-        )
-        expect(restoreRefusedSend).not.toHaveBeenCalled()
-        expect(echoText(result)).toEqual([])
-    })
-
-    it("hands a refused edit to the composer once its row is gone", async () => {
-        const restoreRefusedSend = vi.fn().mockResolvedValue(true)
-        const server: ServerQueueAdapter = {
-            busy: true,
-            queued: [{id: "selected", text: "old", source: "server"}],
-            viewSeq: 1,
-            submit: vi.fn(),
-            remove: vi.fn(),
-            edit: vi.fn().mockResolvedValue({outcome: "not_found", settledSeq: 1}),
-        }
-        const {result, rerender} = setup({...settledEmpty, server, restoreRefusedSend})
-        act(() => result.current.beginEdit("selected"))
-        rerender({...settledEmpty, server: {...server, queued: []}, restoreRefusedSend})
-        await act(async () => {
-            await result.current.commitEdit({text: "new"})
-        })
-        await waitFor(() =>
-            expect(restoreRefusedSend).toHaveBeenCalledWith(expect.objectContaining({text: "new"})),
         )
         expect(echoText(result)).toEqual([])
     })
@@ -1132,7 +963,7 @@ const echoText = (result: {current: {pendingSendRows: UIMessage[]}}) =>
 describe("useAgentChatQueue durable send echoes", () => {
     it("keeps a steer as a transcript echo, never a dock row", async () => {
         // A steer is on its way INTO the running turn. Read as a held message it would flash up
-        // in the queue dock ("waits for your answer") between the 202 and the turn saving it as a
+        // in the queue dock between the 202 and the turn saving it as a
         // user row — the very seam the dismiss-then-steer over a parked question sits on.
         const {server, watchers} = durableServer("queued")
         server.busy = true
@@ -1268,55 +1099,9 @@ describe("useAgentChatQueue durable send echoes", () => {
         })
         expect(result.current.pendingSendRows).toHaveLength(0)
     })
-
-    it("keeps the row, flagged, when the run stream reports a failure", async () => {
-        // The composer cleared on submit, so deleting the row here would lose the user's text.
-        const {server, watchers} = durableServer()
-        const {result} = setup({...settledEmpty, server})
-
-        await act(async () => {
-            await result.current.submit({text: "refused late"})
-        })
-        expect(echoText(result)).toEqual(["refused late"])
-
-        await act(async () => watchers[0].onFailed?.())
-        expect(echoText(result)).toEqual(["refused late"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-    })
-
-    it("drops it when the send is refused, so the composer restore is not doubled", async () => {
-        const {server} = durableServer()
-        server.submit = vi.fn().mockRejectedValue(new Error("The input was not accepted (409)."))
-        const {result} = setup({...settledEmpty, server})
-
-        await act(async () => {
-            await expect(result.current.submit({text: "refused"})).rejects.toThrow(
-                "The input was not accepted (409).",
-            )
-        })
-
-        expect(result.current.pendingSendRows).toHaveLength(0)
-    })
 })
 
 describe("useAgentChatQueue echo settlement", () => {
-    it("stops waiting silently when the turn ends without saving the message", async () => {
-        const {server, watchers} = durableServer()
-        const {result} = setup({...settledEmpty, server})
-
-        await act(async () => {
-            await result.current.submit({text: "never persisted"})
-        })
-        await act(async () => watchers[0].onAccepted?.("turn-1"))
-        expect(result.current.pendingSendRows[0].metadata).not.toMatchObject({
-            pendingSendFailed: true,
-        })
-
-        await act(async () => watchers[0].onSettled?.())
-        expect(echoText(result)).toEqual(["never persisted"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-    })
-
     it("retires normally when the row lands after the turn settles", async () => {
         const {server, watchers} = durableServer()
         const props: HarnessProps = {...settledEmpty, server}
@@ -1343,204 +1128,152 @@ describe("useAgentChatQueue echo settlement", () => {
     })
 })
 
-describe("useAgentChatQueue late refusal recovery", () => {
-    it("hands the text back to the composer and drops the row", async () => {
-        // One event, one recovery: a refusal after the promise resolved lands in the composer
-        // exactly like one that rejected it.
-        const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => true)
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
+/** One home for a message that was not sent: `failedSends`, never the rows, the dock or a throw. */
+describe("a message that was not sent", () => {
+    const refused = new SendRefusedError({
+        status: 422,
+        statedReason: "That agent has no connection to GitHub.",
+        refusalCode: "missing_connection",
+    })
+    const texts = (result: {current: ReturnType<typeof useAgentChatQueue>}) =>
+        result.current.failedSends.map((item) => item.text)
 
-        await act(async () => {
-            await result.current.submit({text: "refused late"})
-        })
-        await act(async () => watchers[0].onFailed?.())
+    it.each<[string, unknown, string]>([
+        ["the server's reason", refused, "That agent has no connection to GitHub."],
+        ["a lost connection", new TypeError("Failed to fetch"), TRANSPORT_ERROR_MESSAGE],
+        ["no reason", new Error("boom"), "The message did not reach the agent. Try again."],
+    ])("keeps the text with %s", async (_, error, reason) => {
+        const {server} = durableServer()
+        server.submit = vi.fn().mockRejectedValue(error)
+        const onSendFailed = vi.fn()
+        const {result} = setup({...settledEmpty, server, onSendFailed})
+        await act(() => result.current.submit({text: "hello", executionText: "context, hello"}))
 
-        expect(restoreRefusedSend).toHaveBeenCalledWith(
-            expect.objectContaining({text: "refused late"}),
-        )
-        expect(result.current.pendingSendRows).toHaveLength(0)
+        expect(result.current.failedSends).toMatchObject([
+            {text: "hello", executionText: "context, hello", reason},
+        ])
+        expect(result.current.pendingSendRows).toEqual([])
+        expect(result.current.queued).toEqual([])
+        expect(result.current.sendInFlight).toBe(false)
+        expect(onSendFailed).toHaveBeenCalledOnce()
     })
 
-    it("keeps the flagged row when no composer can take the text", async () => {
+    it.each<[string, (watcher: CapturedWatcher) => void]>([
+        ["the run refuses it after the answer", (watcher) => watcher.onFailed?.()],
+        [
+            "its turn ends and never saved it",
+            (watcher) => {
+                watcher.onAccepted?.("turn-1")
+                watcher.onSettled?.()
+            },
+        ],
+    ])("keeps the text when %s", async (_, fail) => {
         const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => false)
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
-
-        await act(async () => {
-            await result.current.submit({text: "nowhere to go"})
-        })
-        await act(async () => watchers[0].onFailed?.())
-
-        expect(echoText(result)).toEqual(["nowhere to go"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-    })
-})
-
-describe("useAgentChatQueue late refusal recovery, asynchronous composer", () => {
-    // The live defect on staging at 66ed5a6c57: on /w, a refusal arriving as a 200 whose stream
-    // errors left the message in BOTH places, a flagged row AND the text in the composer, so it
-    // could be sent twice. The restorer places the text into Lexical, which commits on a later
-    // tick, so a restorer that can only answer on the next tick was read as a refusal to take it.
-    it("drops the row once a composer that answers LATE confirms it took the text", async () => {
-        const {server, watchers} = durableServer()
-        let settle: ((took: boolean) => void) | undefined
-        const restoreRefusedSend = vi.fn(
-            () =>
-                new Promise<boolean>((resolve) => {
-                    settle = resolve
-                }),
-        )
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
-
-        await act(async () => {
-            await result.current.submit({text: "refused late"})
-        })
-        await act(async () => watchers[0].onFailed?.())
-
-        // The row is up while the composer has not answered: the message must never be in
-        // NEITHER place, so the row is the safe side to fail to.
-        expect(echoText(result)).toEqual(["refused late"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-
-        await act(async () => {
-            settle!(true)
-            await Promise.resolve()
-        })
-
-        // ...and it comes down once the composer confirms, so the message ends in exactly one.
-        expect(result.current.pendingSendRows).toHaveLength(0)
+        const {result} = setup({...settledEmpty, server})
+        await act(() => result.current.submit({text: "late"}))
+        await act(async () => fail(watchers[0]))
+        expect(texts(result)).toEqual(["late"])
+        expect(result.current.pendingSendRows).toEqual([])
     })
 
-    it("keeps the row when a composer that answers LATE says it could not take the text", async () => {
+    it("brings back a message whose row the count had already retired", async () => {
         const {server, watchers} = durableServer()
-        let settle: ((took: boolean) => void) | undefined
-        const restoreRefusedSend = vi.fn(
-            () =>
-                new Promise<boolean>((resolve) => {
-                    settle = resolve
-                }),
-        )
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
-
-        await act(async () => {
-            await result.current.submit({text: "nowhere to go"})
-        })
-        await act(async () => watchers[0].onFailed?.())
-        await act(async () => {
-            settle!(false)
-            await Promise.resolve()
-        })
-
-        expect(echoText(result)).toEqual(["nowhere to go"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-    })
-
-    it("still drops the row for a composer that answers immediately", async () => {
-        // Both hosts' restorers may report synchronously; that path must not regress.
-        const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => true)
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
-
-        await act(async () => {
-            await result.current.submit({text: "taken at once"})
-        })
-        await act(async () => {
-            watchers[0].onFailed?.()
-            await Promise.resolve()
-        })
-
-        expect(result.current.pendingSendRows).toHaveLength(0)
-    })
-})
-
-describe("useAgentChatQueue settlement never touches the composer", () => {
-    it("does not restore a delivered message when its echo has already retired", async () => {
-        // The normal accepted path: row adopted, echo retired, stream ends. Restoring here wrote
-        // a delivered and answered message back into the input under "wasn't sent".
-        const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => true)
-        const props: HarnessProps = {...settledEmpty, server, restoreRefusedSend}
+        const props: HarnessProps = {...settledEmpty, server}
         const {result, rerender} = setup(props)
-
-        await act(async () => {
-            await result.current.submit({text: "delivered"})
-        })
-        await act(async () => watchers[0].onAccepted?.("turn-1"))
-
-        rerender({
-            ...props,
-            messages: [
-                {
-                    id: "record-1",
-                    role: "user",
-                    parts: [{type: "text", text: "delivered"}],
-                    metadata: {turnId: "turn-1"},
-                } as unknown as UIMessage,
-            ],
-        })
-        expect(result.current.pendingSendRows).toHaveLength(0)
-
-        await act(async () => watchers[0].onSettled?.())
-
-        expect(restoreRefusedSend).not.toHaveBeenCalled()
-        expect(result.current.pendingSendRows).toHaveLength(0)
-    })
-
-    it("still flags an echo that is genuinely still waiting when its turn settles", async () => {
-        const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => true)
-        const {result} = setup({...settledEmpty, server, restoreRefusedSend})
-
-        await act(async () => {
-            await result.current.submit({text: "never persisted"})
-        })
-        await act(async () => watchers[0].onAccepted?.("turn-1"))
-        await act(async () => watchers[0].onSettled?.())
-
-        expect(restoreRefusedSend).not.toHaveBeenCalled()
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
-    })
-})
-
-describe("useAgentChatQueue refusal after the echo has gone", () => {
-    it("re-creates the row when the count retired it and the composer declines", async () => {
-        // The pre-acknowledgement window can retire an echo before its refusal arrives. If the
-        // composer also declines, because the user has typed since, the message previously had
-        // neither a row nor a restored draft: it was gone.
-        const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => false)
-        const props: HarnessProps = {...settledEmpty, server, restoreRefusedSend}
-        const {result, rerender} = setup(props)
-
-        await act(async () => {
-            await result.current.submit({text: "refused after retirement"})
-        })
-
-        // A foreign row retires it on the count before any identity arrives.
+        await act(() => result.current.submit({text: "refused late"}))
         rerender({...props, messages: [userTurn("foreign-1", "someone else")]})
-        expect(result.current.pendingSendRows).toHaveLength(0)
-
         await act(async () => watchers[0].onFailed?.())
-
-        expect(echoText(result)).toEqual(["refused after retirement"])
-        expect(result.current.pendingSendRows[0].metadata).toMatchObject({pendingSendFailed: true})
+        expect(texts(result)).toEqual(["refused late"])
     })
 
-    it("does not re-create a row when the composer took the text", async () => {
+    it("says nothing about a delivered message when its turn settles", async () => {
         const {server, watchers} = durableServer()
-        const restoreRefusedSend = vi.fn(() => true)
-        const props: HarnessProps = {...settledEmpty, server, restoreRefusedSend}
+        const props: HarnessProps = {...settledEmpty, server}
         const {result, rerender} = setup(props)
+        await act(() => result.current.submit({text: "delivered"}))
+        await act(async () => watchers[0].onAccepted?.("turn-1"))
+        const saved = {...userTurn("record-1", "delivered"), metadata: {turnId: "turn-1"}}
+        rerender({...props, messages: [saved]})
+        await act(async () => watchers[0].onSettled?.())
+        expect(texts(result)).toEqual([])
+    })
 
-        await act(async () => {
-            await result.current.submit({text: "restored instead"})
+    it("keeps a steer whose card dismissal failed, and never sent it", async () => {
+        const {server} = durableServer()
+        const onSendFailed = vi.fn()
+        const {result} = setup({
+            messages: [userTurn("u1", "go"), assistantAwaitingQuestion("a1")],
+            stopped: false,
+            server,
+            onSendFailed,
         })
-        rerender({...props, messages: [userTurn("foreign-1", "someone else")]})
+        await act(() =>
+            result.current.steer(
+                {text: "use Gmail instead"},
+                {after: Promise.reject(new Error("dismiss failed"))},
+            ),
+        )
+        expect(texts(result)).toEqual(["use Gmail instead"])
+        expect(server.submit).not.toHaveBeenCalled()
+        expect(onSendFailed).not.toHaveBeenCalled()
+    })
 
+    it("keeps an edit that did not save once its queued row is gone, and gives the draft back", async () => {
+        const server: ServerQueueAdapter = {
+            busy: true,
+            queued: [{id: "selected", text: "old", source: "server"}],
+            viewSeq: 1,
+            submit: vi.fn(),
+            remove: vi.fn(),
+            edit: vi.fn().mockResolvedValue({outcome: "conflict", settledSeq: 1}),
+        }
+        const {result, rerender} = setup({...settledEmpty, server})
+        act(() => result.current.beginEdit("selected", "draft"))
+        rerender({...settledEmpty, server: {...server, queued: []}})
+        await act(async () => {
+            expect(await result.current.commitEdit({text: "new"})).toBe("draft")
+        })
+        await waitFor(() => expect(texts(result)).toEqual(["new"]))
+        expect(server.submit).not.toHaveBeenCalled()
+    })
+
+    it("does not hold back the next message, which retires on its own saved row", async () => {
+        const {server, watchers} = durableServer()
+        const props: HarnessProps = {...settledEmpty, server}
+        const {result, rerender} = setup(props)
+        await act(() => result.current.submit({text: "failed"}))
         await act(async () => watchers[0].onFailed?.())
+        await act(() => result.current.submit({text: "next"}))
+        rerender({...props, messages: [userTurn("u1", "next")]})
+        expect(result.current.pendingSendRows).toEqual([])
+        expect(texts(result)).toEqual(["failed"])
+    })
 
-        expect(result.current.pendingSendRows).toHaveLength(0)
+    it("is still there when the person comes back to the session", async () => {
+        const {server, watchers} = durableServer()
+        const open = () =>
+            renderHook(() => useAgentChatQueue({sessionId: "left", ...settledEmpty, server}))
+        const first = open()
+        await act(() => first.result.current.submit({text: "left behind"}))
+        first.unmount()
+        await act(async () => watchers[0].onFailed?.())
+        const second = open()
+        expect(texts(second.result)).toEqual(["left behind"])
+        act(
+            () =>
+                void second.result.current.takeFailedSend(second.result.current.failedSends[0].id),
+        )
+    })
+
+    it("hands the message over once, to send it again or to edit it", async () => {
+        const {server, watchers} = durableServer()
+        const {result} = setup({...settledEmpty, server})
+        await act(() => result.current.submit({text: "again"}))
+        await act(async () => watchers[0].onFailed?.())
+        const {id} = result.current.failedSends[0]
+        act(() => expect(result.current.takeFailedSend(id)).toMatchObject({text: "again"}))
+        expect(result.current.failedSends).toEqual([])
+        expect(result.current.takeFailedSend(id)).toBeNull()
     })
 })
 

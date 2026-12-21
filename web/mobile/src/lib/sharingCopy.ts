@@ -48,12 +48,6 @@ export const sharingCopy = {
 
     // A send refused because the sender lost access to the agent. The rejection row prints the
     // subject and the reason as one sentence.
-    get refusedSubject() {
-        return t("chat.sharingAccess.refusedSubject")
-    },
-    get refusedNoAgentAccess() {
-        return t("chat.sharingAccess.refusedNoAgentAccess")
-    },
 
     // The chat was readable and is not any more.
     get accessRemovedTitle() {

@@ -24,8 +24,6 @@
     "positionOfCount": "{{position}} of {{total}}",
     "close": "Close",
     "download": "Download",
-    "noPreview": "No preview",
-    "noPreviewSize": "No preview · {{size}}",
     "copyPath": "Copy path",
     "copyFilePath": "Copy file path",
     "fileDetails": "File details",
@@ -60,5 +58,10 @@
     "pageOf": "Page {{page}} of {{total}}",
     "layout": "Layout",
     "reflow": "Reflow",
-    "pages": "Pages"
+    "pages": "Pages",
+    "couldNotLoadPreview": "Could not load preview",
+    "tryAgain": "Try again",
+    "image": "Image",
+    "imageNotLoaded": "Could not load this image",
+    "openName": "Open {{name}}"
 }

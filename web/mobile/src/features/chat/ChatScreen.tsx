@@ -1,18 +1,38 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useEffect, useMemo, useRef, useState} from "react"
 
-import type {ChildUpdate} from "@agenta/chat/assets"
+import {hasOpenRequest, isClientToolPart} from "@agenta/chat/clientTools"
+import {
+    ApprovalDock,
+    DockStack,
+    useApprovalDockIdentity,
+    useApprovalDockKey,
+    type DockEntry,
+} from "@agenta/chat/dock"
 import {
     buildTurnViewModels,
     createExecutedToolIdentityCache,
     createTurnViewModelCache,
     getPendingApprovals,
+    IDLE_RUN,
+    isRunOpen,
+    mergeAssistantRuns,
+    type ConversationRun,
 } from "@agenta/chat/model"
 import {sessionStatusAtomFamily} from "@agenta/chat/state"
-import {fetchSessionRecordsAtom, isSessionFresh} from "@agenta/entities/session"
+import {
+    ChildSessionsContext,
+    FloatingRunBar,
+    Transcript,
+    TranscriptEmpty,
+    useTranscriptAutoScroll,
+    type TranscriptHost,
+} from "@agenta/chat/transcript"
+import {fetchSessionRecordsAtom, isSessionFresh, localSessionsAtom} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
+import chatDockCatalog from "@agenta/i18n/catalogs/chat.dock"
 import chatMobileScreenCatalog from "@agenta/i18n/catalogs/chat.mobileScreen"
 import {projectIdAtom} from "@agenta/shared/state"
-import {Badge} from "@agenta/ui/ui"
+import type {UIMessage} from "ai"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 
 import {ContentRail} from "@/components/ContentRail"
@@ -24,11 +44,11 @@ import {pendingTasksAtom} from "../home/pendingTask"
 import {AppShell} from "../nav/AppShell"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
-import {ApprovalDock} from "./ApprovalDock"
-import {ChildSessionLink} from "./ChildSessionLink"
 import {conversationKey} from "./conversationKey"
 import {ConversationRoleContext} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
+import {runningByNewerRead} from "./conversationRun"
+import {dockAccessFor} from "./dockAccess"
 import {LiveConversation} from "./LiveConversation"
 import {usePublishPageSessionId} from "./pageSessionId"
 import {ReadOnlyComposerNotice} from "./ReadOnlyComposerNotice"
@@ -36,19 +56,21 @@ import {heldCommitAtomFamily, selectedRevisionAtomFamily} from "./selectedRevisi
 import type {SessionReadOnly} from "./sessionReadOnly"
 import {SessionWorkspace} from "./SessionWorkspace"
 import {ChatNoAccess} from "./states/ChatNoAccess"
-import {ChatEmpty, ChatLoading} from "./states/ChatStates"
+import {ChatLoading} from "./states/ChatStates"
 import {ChatUnreachable} from "./states/ChatUnreachable"
-import {TranscriptTurns} from "./TranscriptTurns"
-import {mergeAssistantRuns} from "./turnRuns"
+import {TRANSCRIPT_PARTS} from "./transcriptParts"
 import {useAgentEntity} from "./useAgentEntity"
 import {useAgentVisibilityRecheck} from "./useAgentVisibilityRecheck"
 import {useApprovalActions} from "./useApprovalActions"
 import {useChatAccess} from "./useChatAccess"
+import {useChildSessionsView} from "./useChildSessionsView"
 import {useLeaveHeldTask} from "./useLeaveHeldTask"
 import {useReferenceToolDisplays} from "./useReferenceToolDisplays"
+import {useRunResuming} from "./useRunResuming"
+import {useSessionHeader} from "./useSessionHeader"
 import {useSessionTranscript} from "./useSessionTranscript"
 import {useSessionWatch} from "./useSessionWatch"
-import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
+import {useTranscriptTraces} from "./useTranscriptTraces"
 import {viewFormDirtyAtom} from "./viewFormDirty"
 import {watchAwarePollMs} from "./watchRelay"
 
@@ -89,9 +111,10 @@ export const ChatScreen = ({
     useLeaveHeldTask(sessionId, projectId)
     usePublishPageSessionId(sessionId)
     // A session the server does not list yet names its agent only in the route, and the rail's
-    // link does not carry it. A first message waiting here names it too.
+    // link does not carry it. A first message waiting here, or one not sent, names it too.
     const taskAgentId = useAtomValue(pendingTasksAtom)[sessionId]?.agentId
-    const routeAgentId = agentId ?? taskAgentId
+    const localAgentId = useAtomValue(localSessionsAtom)[sessionId]?.agentId
+    const routeAgentId = agentId ?? taskAgentId ?? localAgentId ?? undefined
     const {
         entityId: latestEntityId,
         agentId: resolvedAgentId,
@@ -171,7 +194,15 @@ export const ChatScreen = ({
     const showLoading = resolving && !heldEntityId
     const liveness = useLivenessPoll(projectId)
     const liveStream = liveness.data?.find((s) => s.session_id === sessionId)
+    // The sessions this chat started, as cards under the turn that started each.
+    const {view: childSessions, onMessagesChanged: onChildMessages} = useChildSessionsView({
+        projectId,
+        workspaceId,
+        chatId: sessionId,
+        agentId: heldAgentId,
+    })
     const running = Boolean(liveStream?.flags?.is_running)
+    const sessionRow = useSessionHeader(projectId, sessionId)
     const sharedReader = Boolean(liveStream?.capabilities?.shared_reader)
     // This tab's run state knows of a send or an approval wait before liveness does.
     const runStatus = useAtomValue(sessionStatusAtomFamily(sessionId))
@@ -227,6 +258,7 @@ export const ChatScreen = ({
             readOnly={access.readOnly}
             canSend={access.canSend}
             accessPending={access.accessPending}
+            onMessagesChanged={onChildMessages}
         />
     ) : (
         <ReplayScreen
@@ -238,10 +270,18 @@ export const ChatScreen = ({
             sessionId={sessionId}
             projectId={projectId}
             workspaceId={workspaceId}
-            running={running}
+            running={runningByNewerRead({
+                list: {running, readAt: liveness.dataUpdatedAt},
+                row: {
+                    running: Boolean(sessionRow.data?.flags?.is_running),
+                    readAt: sessionRow.dataUpdatedAt,
+                },
+            })}
+            checking={liveness.isLoading || sessionRow.isPending}
             agentId={heldAgentId}
             readOnly={access.readOnly}
             canSend={access.canSend}
+            onMessagesChanged={onChildMessages}
         />
     )
 
@@ -263,7 +303,9 @@ export const ChatScreen = ({
             // The session's own conversation. The builder panel gives its chat the role "embedded".
             chat={
                 <ConversationRoleContext.Provider value="page">
-                    {chat}
+                    <ChildSessionsContext.Provider value={childSessions}>
+                        {chat}
+                    </ChildSessionsContext.Provider>
                 </ConversationRoleContext.Provider>
             }
             deepLinks
@@ -277,15 +319,19 @@ const ReplayScreen = ({
     projectId,
     workspaceId,
     running,
+    checking,
     agentId,
     readOnly = null,
     canSend = true,
     embedded = false,
+    onMessagesChanged,
 }: {
     sessionId: string
     projectId: string
     workspaceId: string
     running: boolean
+    /** The server has not said yet whether a run goes on. */
+    checking: boolean
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** Why the reader cannot send, when the reason is sharing (a private agent, a Viewer). */
@@ -294,8 +340,11 @@ const ReplayScreen = ({
     canSend?: boolean
     /** Rendered inside a workspace pane — the shell belongs to the parent. */
     embedded?: boolean
+    /** Takes the transcript's messages, as the live conversation's prop does. */
+    onMessagesChanged?: (messages: UIMessage[]) => void
 }) => {
     const t = useT(chatMobileScreenCatalog)
+    const tDock = useT(chatDockCatalog)
     // Tightened records cadence only while this foregrounded screen shows a running or pending
     // turn; derived from the previous render's messages, so it settles one render behind.
     const [pollMs, setPollMs] = useState(0)
@@ -311,16 +360,16 @@ const ReplayScreen = ({
         onRecordsChanged: refresh,
         onInteractionChanged: interactionChanged,
     })
+    useEffect(() => onMessagesChanged?.(messages), [messages, onMessagesChanged])
     const pendingApprovals = useMemo(() => getPendingApprovals(messages), [messages])
     const pendingCount = pendingApprovals.length
-    const pendingApprovalIds = useMemo(
-        () => pendingApprovals.map((approval) => approval.approvalId),
-        [pendingApprovals],
+    const waiting = useMemo(
+        () => pendingCount > 0 || hasOpenRequest(messages),
+        [pendingCount, messages],
     )
-    const approvals = useApprovalActions({sessionId, projectId, pendingApprovalIds})
-    // ~4s while a fired decision settles (fire-and-forget — records carry the resume).
-    const basePollMs =
-        approvals.phase === "resuming" ? 4_000 : pendingCount > 0 || running ? 7_500 : 0
+    const approvals = useApprovalActions({sessionId, projectId})
+    const resuming = useRunResuming(waiting)
+    const basePollMs = waiting || resuming || running ? 7_500 : 0
     const nextPollMs = watchAwarePollMs(basePollMs, watch.connected)
     if (nextPollMs !== pollMs) setPollMs(nextPollMs)
     // One identity cache per session: the screen is mounted per session (`key` in `ChatScreen`).
@@ -328,48 +377,98 @@ const ReplayScreen = ({
     // Without this every view model is a fresh object per poll, so TurnRow's memo never hits.
     const [turnCache] = useState(createTurnViewModelCache)
     const turns = useMemo(
-        () => buildTurnViewModels(messages, {busy: false, executedFor, cache: turnCache}),
+        () =>
+            buildTurnViewModels(messages, {
+                busy: false,
+                isClientToolPart,
+                executedFor,
+                cache: turnCache,
+            }),
         [messages, executedFor, turnCache],
     )
     const visibleTurns = useMemo(
         () => mergeAssistantRuns(turns.filter((turn) => !turn.hidden)),
         [turns],
     )
+    // The run belongs to another client: this screen only reads it.
+    const run = useMemo<ConversationRun>(
+        () =>
+            waiting
+                ? {kind: "waiting"}
+                : running
+                  ? {kind: "running", elsewhere: true}
+                  : checking || resuming
+                    ? {kind: "checking"}
+                    : IDLE_RUN,
+        [checking, resuming, waiting, running],
+    )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
-    const autoScroll = useTranscriptAutoScroll(turns, sessionId)
-    const renderChildSession = useCallback(
-        (update: ChildUpdate) => (
-            <ChildSessionLink
-                sessionId={update.sessionId}
-                projectId={projectId}
-                base={`/w/${workspaceId}/p/${projectId}`}
-            />
-        ),
-        [projectId, workspaceId],
+    const autoScroll = useTranscriptAutoScroll({content: turns, sessionId, live: isRunOpen(run)})
+    const traces = useTranscriptTraces()
+    const transcriptHost = useMemo<TranscriptHost>(
+        () => ({
+            sessionId,
+            readsTurns: true,
+            parts: TRANSCRIPT_PARTS,
+            traces,
+            onReload: refresh,
+        }),
+        [sessionId, traces, refresh],
     )
 
     let body
     if (state === "loading") {
         body = <ChatLoading />
     } else if (state === "empty") {
-        body = <ChatEmpty />
+        body = <TranscriptEmpty />
     } else if (state === "failed") {
         body = <ChatUnreachable onRetry={retry} retrying={false} />
     } else {
         body = (
-            <ContentRail className="flex grow flex-col gap-3 p-4 pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                <TranscriptTurns
-                    turns={visibleTurns}
-                    scrollerRef={autoScroll.ref}
-                    sessionId={sessionId}
-                    remoteRunning={running}
-                    waitingOnUser={pendingCount > 0}
-                    pending={running && !!visibleTurns[visibleTurns.length - 1]?.isUser}
-                    renderChildSession={renderChildSession}
-                />
-            </ContentRail>
+            <div className="flex grow flex-col px-4">
+                <ContentRail className="flex grow flex-col pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+                    <Transcript
+                        turns={visibleTurns}
+                        run={run}
+                        host={transcriptHost}
+                        scrollerRef={autoScroll.ref}
+                    />
+                </ContentRail>
+            </div>
         )
     }
+
+    const approvalIdentity = useApprovalDockIdentity(pendingApprovals)
+
+    const approvalKey = useApprovalDockKey(pendingApprovals)
+    const approvalAccess = dockAccessFor({
+        readOnly,
+        accessPending: !readOnly && !canSend,
+        retry: () => undefined,
+    })
+    const approvalEntries: DockEntry[] =
+        pendingApprovals.length > 0
+            ? [
+                  {
+                      key: approvalKey,
+                      kind: "approval",
+                      name: approvalIdentity.name,
+                      mark: approvalIdentity.mark,
+                      status: tDock("chat.dock.statusApproval"),
+                      render: () => (
+                          <ApprovalDock
+                              approvals={pendingApprovals}
+                              respond={(id, approved, reason) =>
+                                  approvals.respondOne({id, approved, reason})
+                              }
+                              respondAll={(ids, approved) => approvals.respondAll({ids, approved})}
+                              access={approvalAccess}
+                              composerHasDraft={false}
+                          />
+                      ),
+                  },
+              ]
+            : []
 
     const scaffold = (
         <ScreenScaffold
@@ -378,58 +477,34 @@ const ReplayScreen = ({
             // Same edge fades the live conversation wears.
             scrollStyle={{maskImage: autoScroll.edgeMask, WebkitMaskImage: autoScroll.edgeMask}}
             embedded={embedded}
-            header={
-                <>
-                    {/* Why there is no composer. The session may still name an agent (the link
-                        carries it) and only be missing a revision — don't claim it has none. */}
-                    {readOnly ? null : (
-                        <p className="text-muted-foreground border-border-muted m-0 shrink-0 border-x-0 border-t-0 border-b border-solid px-4 py-1.5 text-meta">
-                            {agentId
-                                ? t("chat.mobileScreen.readOnlyNoRevision")
-                                : t("chat.mobileScreen.readOnlyNoAgent")}
-                        </p>
-                    )}
-                    {running ? (
-                        <div className="border-border shrink-0 border-b px-4 py-2">
-                            <ContentRail className="flex items-center justify-between">
-                                <Badge
-                                    variant="info"
-                                    icon={
-                                        <span
-                                            aria-hidden
-                                            className="size-1.5 rounded-round bg-current"
-                                        />
-                                    }
-                                >
-                                    {t("chat.mobileScreen.running")}
-                                </Badge>
+            footer={
+                <div className="relative">
+                    <FloatingRunBar
+                        turns={visibleTurns}
+                        run={run}
+                        host={transcriptHost}
+                        show={autoScroll.showJump}
+                        onJump={autoScroll.jumpToLatest}
+                    />
+                    {approvalEntries.length > 0 ? (
+                        <div className="shrink-0 px-4 pt-3">
+                            <ContentRail>
+                                <DockStack entries={approvalEntries} />
                             </ContentRail>
                         </div>
                     ) : null}
-                </>
-            }
-            // Only a rendering dock counts as a footer — it owns the safe-area inset, and
-            // ApprovalDock renders nothing when no gate is pending.
-            footer={
-                readOnly ? (
-                    // A sharing reason has its notice in the composer's place, under any gate.
-                    <>
-                        <ApprovalDock
-                            approvals={pendingApprovals}
-                            actions={approvals}
-                            bottomMost={false}
-                            readOnly
-                            readOnlyNote={readOnly.approvalNote}
-                        />
-                        <ReadOnlyComposerNotice text={readOnly.notice} />
-                    </>
-                ) : pendingApprovals.length > 0 ? (
-                    <ApprovalDock
-                        approvals={pendingApprovals}
-                        actions={approvals}
-                        readOnly={!canSend}
+                    {/* Why there is no composer, in its place. */}
+                    <ReadOnlyComposerNotice
+                        text={
+                            readOnly?.notice ??
+                            t(
+                                agentId
+                                    ? "chat.mobileScreen.readOnlyNoRevision"
+                                    : "chat.mobileScreen.readOnlyNoAgent",
+                            )
+                        }
                     />
-                ) : undefined
+                </div>
             }
         >
             {body}

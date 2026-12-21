@@ -27,6 +27,9 @@ export {
     // Lightweight summary query (root span + errored spans, flat)
     traceSummaryQueryAtomFamily,
     type TraceSummarySpans,
+    // How long each tool call took, by call id
+    traceToolTimesQueryAtomFamily,
+    type ToolCallTimes,
     // Trace-level derived atoms (convenience selectors)
     traceRootSpanAtomFamily,
     traceInputsAtomFamily,

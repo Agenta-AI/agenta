@@ -2,8 +2,8 @@
  * The docked message queue — what you have lined up, pinned above the composer.
  *
  * Sibling of `ApprovalDock` / `ElicitationDock` / `ConnectionDock` in form, but not in kind: those
- * are gates the run is blocked on, this is a list the run will drain on its own. It therefore keeps
- * its place ABOVE them, so the gate that actually wants an answer stays nearest the input.
+ * are gates the run is blocked on, this is a list the run will drain on its own. In a
+ * `DockStack` it therefore comes last, so the gate that actually wants an answer stands in front.
  *
  * Two properties are the point:
  *
@@ -14,13 +14,13 @@
  *    loads it into the input; this card only MARKS which row is under edit and offers the way out.
  *    See `useAgentChatQueue.commitEdit` for what the resulting send does.
  */
-import {memo, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {memo, useEffect, useMemo, useRef, useState, type ComponentType} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatQueuedMessagesDockCatalog from "@agenta/i18n/catalogs/chat.queuedMessagesDock"
 import {splitQuotedMessage, truncateQuoteText, type QuotedExcerpt} from "@agenta/shared/quotes"
 import {getCollapseLabel} from "@agenta/ui/components/presentational"
-import {SimpleTooltip} from "@agenta/ui/composed"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button, MenuGlide} from "@agenta/ui/ui"
 import {
@@ -35,14 +35,14 @@ import {
 } from "@phosphor-icons/react"
 import type {FileUIPart} from "ai"
 
-import {isServerInput, type ChildUpdate} from "../assets/childUpdate"
+import {isServerInput} from "../assets/childUpdate"
 import {fileKind, filePartName} from "../assets/files"
 import type {QueuedMessage} from "../hooks/useAgentChatQueue"
-
-import {ChildUpdateNotice} from "./ChildUpdateNotice"
+import {ChildUpdateLine} from "../transcript/ChildUpdateLine"
 
 /** The dock family's surface: the same border, ground and radius as the other dock cards. */
-const CARD_SURFACE = "rounded-lg border border-solid border-border-muted bg-background"
+const CARD_SURFACE =
+    "box-border flex flex-col justify-end overflow-hidden *:shrink-0 rounded-lg border border-solid border-border bg-background"
 
 /** Five rows at the design's 32px row height. Past that the body scrolls; the card does not grow. */
 const BODY_MAX_H = "max-h-40"
@@ -125,7 +125,7 @@ const Row = ({
     onRemove,
     onSendNow,
     sendNowBlocked,
-    renderChildSession,
+    SessionLink,
 }: {
     message: QueuedMessage
     editing: boolean
@@ -138,7 +138,7 @@ const Row = ({
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     sendNowBlocked: boolean
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
 }) => {
     const t = useT(chatQueuedMessagesDockCatalog)
     // A server input is read-only: remove is its only control (`editable` already hides edit).
@@ -161,11 +161,9 @@ const Row = ({
             }`}
         >
             {childUpdate ? (
-                <ChildUpdateNotice
-                    update={message.childUpdate}
-                    renderChildSession={renderChildSession}
-                    className="flex-1"
-                />
+                <span className="flex min-w-0 flex-1">
+                    <ChildUpdateLine update={message.childUpdate} SessionLink={SessionLink} />
+                </span>
             ) : (
                 <>
                     {files.length > 0 && <Attachments files={files} />}
@@ -290,8 +288,6 @@ const Row = ({
 export interface QueuedMessagesDockProps {
     /** Held messages in FIFO order — index 0 is released first. */
     queued: QueuedMessage[]
-    /** The run is parked on the user (HITL), so the queue is held rather than merely waiting. */
-    held?: boolean
     onRemove: (id: string) => void
     onSendNow?: (id: string) => void
     /** A stop is already carrying one message into the next turn, so Send Now waits for it. */
@@ -305,13 +301,12 @@ export interface QueuedMessagesDockProps {
     /** Invisibly extended tap area; the chrome stays identical. */
     touch?: boolean
     /** Names and links the child session of a child update row. Omitted: a plain label shows. */
-    renderChildSession?: (update: ChildUpdate) => ReactNode
+    SessionLink?: ComponentType<{sessionId: string}>
     className?: string
 }
 
 const QueuedMessagesDock = ({
     queued,
-    held = false,
     onRemove,
     onSendNow,
     sendNowBlocked = false,
@@ -319,7 +314,7 @@ const QueuedMessagesDock = ({
     onCancelEdit,
     editingId = null,
     touch = false,
-    renderChildSession,
+    SessionLink,
     className = "",
 }: QueuedMessagesDockProps) => {
     const t = useT(chatQueuedMessagesDockCatalog)
@@ -342,14 +337,16 @@ const QueuedMessagesDock = ({
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
-        <div className={`${CARD_SURFACE} ag-enter ${className}`}>
-            {/* px-3 so the icon starts on the same 13px line as the row text below it and the
-                composer's own text — the card reads as one left edge, not three. */}
-            <div className="flex items-center gap-2 px-3 py-1.5">
-                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+        <div data-dock-surface className={`${CARD_SURFACE} ${className}`}>
+            {/* The same header as `DockShell`, so the mark and name stay put when docks change. */}
+            <div
+                className={`flex min-h-11 items-center gap-2 px-3 pt-2.5 ${collapsed ? "pb-2.5" : "pb-1.5"}`}
+            >
+                <IconTile aria-hidden>
+                    <Hourglass />
+                </IconTile>
                 <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
-                    {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
                 </span>
                 <span className="flex-1" />
                 {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
@@ -399,7 +396,7 @@ const QueuedMessagesDock = ({
                             onRemove={onRemove}
                             onSendNow={onSendNow}
                             sendNowBlocked={sendNowBlocked}
-                            renderChildSession={renderChildSession}
+                            SessionLink={SessionLink}
                         />
                     ))}
                 </div>

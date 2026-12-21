@@ -13,16 +13,15 @@ import QueuedMessagesDock from "../../src/components/QueuedMessagesDock"
 import {stubWindow} from "./components/composer/media"
 
 describe("QueuedMessagesDock", () => {
-    it("explains that a held message waits for the open answer", () => {
+    it("counts the queued messages in its header", () => {
         const markup = renderToStaticMarkup(
             <QueuedMessagesDock
                 queued={[{id: "queued-1", text: "continue afterward"}]}
-                held
                 onRemove={() => undefined}
             />,
         )
 
-        expect(markup).toContain("1 queued message · waits for your answer")
+        expect(markup).toContain("1 queued message<")
         expect(markup).toContain("continue afterward")
     })
 })
@@ -120,7 +119,7 @@ it("shows a child update as a read-only notice that names the child session", ()
             onRemove={remove}
             onEdit={vi.fn()}
             onSendNow={vi.fn()}
-            renderChildSession={(update) => <a href={`/s/${update.sessionId}`}>Email writer</a>}
+            SessionLink={({sessionId}) => <a href={`/s/${sessionId}`}>Email writer</a>}
         />,
     )
     expect(screen.getByRole("link", {name: "Email writer"}).getAttribute("href")).toBe("/s/c2f1")
