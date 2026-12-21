@@ -7,10 +7,16 @@ from fastapi.responses import RedirectResponse
 
 from supertokens_python.recipe.session.asyncio import get_session
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
+from supertokens_python.framework.fastapi.fastapi_request import FastApiRequest
 
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.apis.fastapi.auth.models import DiscoverRequest, DiscoverResponse
+from oss.src.core.auth.rate_limit import (
+    ROUTE_DISCOVER,
+    enforce_auth_discover_rate_limit,
+    enforce_auth_route_total_limit,
+)
 from oss.src.core.auth.service import AuthService
 from oss.src.services import db_manager
 
@@ -48,7 +54,7 @@ class SessionIdentitiesUpdate(BaseModel):
     response_model=DiscoverResponse,
     operation_id="discover_access",
 )
-async def discover(request: DiscoverRequest):
+async def discover(request: DiscoverRequest, http_request: Request):
     """
     Discover authentication methods available for a given email.
 
@@ -59,6 +65,15 @@ async def discover(request: DiscoverRequest):
 
     Returns minimal information needed for authentication flow.
     """
+    # Refused above the limit per client IP, then above the limit over all client
+    # IPs, before any lookup. The answer does not depend on the e-mail address.
+    st_request = FastApiRequest(http_request)
+    await enforce_auth_discover_rate_limit(request=st_request)
+    await enforce_auth_route_total_limit(
+        route=ROUTE_DISCOVER,
+        api_name="discover",
+        request=st_request,
+    )
     try:
         return await auth_service.discover(request.email)
     except Exception:

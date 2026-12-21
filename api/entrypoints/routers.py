@@ -22,6 +22,7 @@ from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracin
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
     validate_private_port_keys,
+    validate_run_credential_deadline,
     validate_required_env_vars,
     warn_deprecated_env_vars,
 )
@@ -398,6 +399,7 @@ async def lifespan(*args, **kwargs):
     validate_required_env_vars()
     validate_platform_runtime_key()
     validate_private_port_keys()
+    validate_run_credential_deadline()
 
     await check_for_new_core_migrations()
     await check_for_new_tracing_migrations()

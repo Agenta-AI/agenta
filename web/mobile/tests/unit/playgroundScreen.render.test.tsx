@@ -92,6 +92,7 @@ vi.mock("@/features/playground/PlaygroundRunPane", () => ({
 vi.mock("@/features/chat/DrillInBridgeProvider", () => ({
     DrillInBridgeProvider: ({children}: {children: React.ReactNode}) => children,
 }))
+vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission: () => true}))
 vi.mock("@agenta/entity-ui/gatewayTool", () => ({CatalogDrawer: () => null}))
 vi.mock("@agenta/editor/editor", () => ({preloadEditorPlugins: vi.fn()}))
 vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))

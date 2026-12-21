@@ -26,9 +26,12 @@ from oss.src.core.auth.helper import (
     parse_auth_info,
 )
 from oss.src.core.auth.rate_limit import (
+    ROUTE_CODE_ENTRY,
+    ROUTE_CODE_REQUEST,
     enforce_auth_code_email_request_limit,
     enforce_auth_code_guess_limit,
     enforce_auth_code_resend_limit,
+    enforce_auth_route_total_limit,
 )
 from oss.src.utils.client_ip import get_client_ip
 from oss.src.utils.logging import get_module_logger
@@ -101,10 +104,18 @@ async def guard_resend_code(
     )
     email = device.email if device is not None else None
     if not email:
-        # SuperTokens answers RESTART_FLOW_ERROR for an unknown device.
-        return None
+        # The answer SuperTokens gives for an unknown device, given here so the
+        # request counts on no limit.
+        return ResendCodePostRestartFlowError()
 
     user_context[_TARGET_EMAIL_KEY] = email
+    # The shared limit runs before the device limit, so a request it refuses does not
+    # use a resend of the device.
+    await enforce_auth_route_total_limit(
+        route=ROUTE_CODE_REQUEST,
+        api_name="resend_code_post",
+        request=api_options.request,
+    )
     await enforce_auth_code_resend_limit(
         device_id=device_id,
         email=email,
@@ -149,6 +160,13 @@ async def guard_consume_code(
         user_context[_SSO_REQUIRED_KEY] = True
         return ConsumeCodePostRestartFlowError()
 
+    # The shared limit runs before the device limit, so a request it refuses does not
+    # use a guess of the device.
+    await enforce_auth_route_total_limit(
+        route=ROUTE_CODE_ENTRY,
+        api_name="consume_code_post",
+        request=api_options.request,
+    )
     await enforce_auth_code_guess_limit(
         pre_auth_session_id=pre_auth_session_id,
         email=email,

@@ -188,7 +188,12 @@ def test_discover_failure_returns_no_exception_text(client, monkeypatch, events)
     async def discover(email):
         raise RuntimeError(_SECRET_TEXT)
 
+    async def allow(**_):
+        return None
+
     monkeypatch.setattr(auth_router.auth_service, "discover", discover)
+    # The limit per client IP counts in Redis, which the unit env does not have.
+    monkeypatch.setattr(auth_router, "enforce_auth_discover_rate_limit", allow)
 
     response = client.post("/api/auth/discover", json={"email": "user@example.com"})
 

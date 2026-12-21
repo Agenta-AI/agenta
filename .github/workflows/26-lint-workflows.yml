@@ -128,4 +128,9 @@ jobs:
 
       - name: Run actionlint
         if: always() && steps.changed.outputs.workflows != '0'
-        run: xargs -d '\n' -a "$RUNNER_TEMP/workflows.txt" "$RUNNER_TEMP/actionlint" -color --
+        # actionlint 1.7.12 does not know the GitHub key cache-mode, which our
+        # workflows set to none. Ignore only that message. Remove the flag when
+        # an actionlint release knows the key.
+        run: |
+          xargs -d '\n' -a "$RUNNER_TEMP/workflows.txt" "$RUNNER_TEMP/actionlint" -color \
+            -ignore 'unexpected key "cache-mode" for "(workflow|job)" section' --

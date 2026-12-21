@@ -71,7 +71,11 @@ from supertokens_python.types import RecipeUserId, AccountInfo
 
 from oss.src.utils.common import is_cloud
 from oss.src.utils.env import env
-from oss.src.utils.exceptions import UnauthorizedException
+from oss.src.utils.exceptions import (
+    ServiceUnavailableException,
+    TooManyRequestsException,
+    UnauthorizedException,
+)
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
     email_domain,
@@ -96,8 +100,15 @@ from oss.src.core.gateways.egress import _pin_to_resolved_address
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
 from oss.src.core.auth.rate_limit import (
+    ROUTE_CODE_REQUEST,
+    SIGNUP_LIMIT_MESSAGE,
+    SIGNUP_UNAVAILABLE_MESSAGE,
     enforce_auth_code_consume_rate_limit,
     enforce_auth_code_rate_limit,
+    enforce_auth_route_total_limit,
+    enforce_signup_total_limit,
+    refuse_signup_unavailable,
+    signup_path,
 )
 from oss.src.core.auth.passwordless_guard import (
     guard_consume_code,
@@ -175,6 +186,13 @@ def _merge_session_identities(
 _SIGNED_IN_SESSION_KEY = "agenta_signed_in_session"
 
 _EXISTING_ACCOUNT_MESSAGE = "An account with this email already exists. Sign in with the method you used before."
+
+# The one answer for a provider address that the provider has not verified. It is the
+# same whether or not the address has an account.
+UNVERIFIED_PROVIDER_EMAIL_MESSAGE = (
+    "This sign-in provider has not confirmed your email address. "
+    "Confirm it with the provider, or continue with your email address instead."
+)
 
 # The web app matches this exact text to link "Contact sales" (SIGNUPS_PAUSED_MESSAGE in @agenta/auth).
 SIGNUPS_PAUSED_MESSAGE = (
@@ -675,6 +693,34 @@ async def _create_account(
             )
     log.info("[AUTH] _create_account done", email=auth_info.email, uid=uid)
     return True
+
+
+async def _enforce_new_account_limit(
+    email: str,
+    *,
+    method: str,
+    request: Optional[Any],
+) -> None:
+    """Count a new account on its sign-up path, over all client IPs. Call it only when
+    the sign-in will make a new Agenta user. Raises TooManyRequestsException above the
+    limit, and ServiceUnavailableException when the counter cannot be read."""
+    if not env.agenta.auth_total_limit.enabled:
+        return
+    try:
+        invited = await db_manager.has_pending_invitation(email)
+    except Exception:
+        # Without the answer the path is not known, so the sign-up is refused.
+        refuse_signup_unavailable(
+            reason="invitation_check_failed",
+            source=method,
+            email=email,
+            request=request,
+        )
+    await enforce_signup_total_limit(
+        path=signup_path(method, invited=invited),
+        email=email,
+        request=request,
+    )
 
 
 async def _create_identity_if_user_exists(
@@ -1190,12 +1236,18 @@ def override_passwordless_apis(
             user_context=user_context,
             auth_flow="passwordless_create_code",
         )
-
+        # The per-address limit runs first, so a request it refuses does not use the
+        # shared limit.
         guarded = await guard_create_code(
             email=email, api_options=api_options, user_context=user_context
         )
         if guarded is not None:
             return guarded
+        await enforce_auth_route_total_limit(
+            route=ROUTE_CODE_REQUEST,
+            api_name="create_code_post",
+            request=api_options.request,
+        )
 
         # Decide before a code is made, so a refused new user gets no e-mail.
         _prepare_code_email(
@@ -1458,15 +1510,11 @@ def override_thirdparty_functions(
 
         method = _thirdparty_method_name(third_party_id)
 
-        if await _is_signup_refused(
-            auth_info.email, method=method, request=request, via_org_sso=is_org_sso
-        ):
-            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
-
         # An org SSO email passed the verified-domain check above, so the org
         # vouches for it even when its identity provider sends no
-        # `email_verified` claim (Microsoft Entra ID, for example).
-        email_proven = bool(is_verified) or is_org_sso
+        # `email_verified` claim (Microsoft Entra ID, for example). For every
+        # other provider only an explicit true counts.
+        email_proven = is_verified is True or is_org_sso
 
         existing_agenta_user = await get_user_with_email(email=auth_info.email)
         existing_st_users = await list_users_by_account_info(
@@ -1474,17 +1522,18 @@ def override_thirdparty_functions(
             account_info=AccountInfo(email=auth_info.email),
         )
 
-        # Bound: an Agenta identity links this provider login to the account.
-        is_bound_to_account = False
-        if existing_agenta_user is not None:
-            existing_identity = await identities_dao.get_by_method_subject(
-                method=method,
-                subject=third_party_user_id,
-            )
-            if existing_identity is not None and str(existing_identity.user_id) == str(
-                existing_agenta_user.id
-            ):
-                is_bound_to_account = True
+        # Bound: an Agenta identity links this provider login to the account. The
+        # lookup runs for every sign-in, so a refusal below does the same work
+        # whether or not the address has an account.
+        existing_identity = await identities_dao.get_by_method_subject(
+            method=method,
+            subject=third_party_user_id,
+        )
+        is_bound_to_account = (
+            existing_agenta_user is not None
+            and existing_identity is not None
+            and str(existing_identity.user_id) == str(existing_agenta_user.id)
+        )
 
         is_returning_same_provider = is_bound_to_account
         if not is_returning_same_provider and _is_only_matching_thirdparty_login(
@@ -1494,19 +1543,37 @@ def override_thirdparty_functions(
         ):
             is_returning_same_provider = True
 
-        # Do not link an unverified third-party email onto an existing account.
         found_existing_account = existing_agenta_user is not None or bool(
             existing_st_users
         )
 
-        if not email_proven and found_existing_account:
-            if not is_returning_same_provider:
-                log.warning(
-                    "[AUTH] Refusing unverified third-party sign-in for existing user",
-                    third_party_id=third_party_id,
-                    email_domain=email_domain(auth_info.email),
-                )
-                return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
+        # An address the provider has not verified proves nothing about its owner:
+        # it makes no account and joins none. Only the provider login that an
+        # account already has may sign in again. This runs before the sign-up
+        # pause and the sign-up counters, so the answer does not depend on
+        # whether the address has an account.
+        if not email_proven and not (
+            existing_agenta_user is not None and is_returning_same_provider
+        ):
+            log.warning(
+                "[AUTH] Sign-in refused, the provider has not verified the address",
+                reason=(
+                    "unverified_address_of_existing_account"
+                    if existing_agenta_user is not None
+                    else "unverified_address_without_account"
+                ),
+                method=method,
+                tenant_id=tenant_id,
+                email_domain=email_domain(auth_info.email),
+                email_ref=email_log_ref(auth_info.email),
+                client_ip=get_client_ip(request) if request is not None else None,
+            )
+            return SignInUpNotAllowed(UNVERIFIED_PROVIDER_EMAIL_MESSAGE)
+
+        if await _is_signup_refused(
+            auth_info.email, method=method, request=request, via_org_sso=is_org_sso
+        ):
+            return SignInUpNotAllowed(SIGNUPS_PAUSED_MESSAGE)
 
         # Do not silently merge a verified third-party login onto an account whose
         # only login is an unverified email/password credential unless the caller
@@ -1540,6 +1607,20 @@ def override_thirdparty_functions(
             if is_bound_to_account or (email_proven and existing_agenta_user)
             else None
         )
+
+        # A sign-in that makes a new Agenta user counts on its sign-up path, before
+        # SuperTokens makes a login.
+        if existing_agenta_user is None:
+            try:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
+            except TooManyRequestsException:
+                return SignInUpNotAllowed(SIGNUP_LIMIT_MESSAGE)
+            except ServiceUnavailableException:
+                return SignInUpNotAllowed(SIGNUP_UNAVAILABLE_MESSAGE)
 
         internal_user = None
         # Call original implementation
@@ -1732,6 +1813,25 @@ def override_passwordless_functions(
         auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
         assert auth_info is not None
 
+        # A code that makes a new Agenta user counts on its sign-up path. The code
+        # was right, so the answer tells nothing to someone who does not hold the
+        # mailbox. A refusal removes the login SuperTokens just made.
+        if (
+            env.agenta.auth_total_limit.enabled
+            and not user_context.get("admin_managed")
+            and await get_user_with_email(email=auth_info.email) is None
+        ):
+            try:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
+            except (TooManyRequestsException, ServiceUnavailableException):
+                if result.created_new_recipe_user:
+                    await _remove_refused_login(result.recipe_user_id, user_id_str)
+                raise
+
         # When invoked by an admin-managed path (e.g. /admin/simple/accounts/),
         # skip _create_account: the admin caller has already provisioned the
         # internal user, org membership, project, and api-key. Running the
@@ -1853,6 +1953,13 @@ def override_emailpassword_functions(
 
         # If no internal user, create one (this can happen when ST user exists but internal doesn't)
         if not existing_user:
+            # This sign-in makes a new Agenta user, so it counts on its sign-up path.
+            if not user_context.get("admin_managed"):
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method=method,
+                    request=_request_from_user_context(user_context),
+                )
             # A refusal keeps this login: it existed before this sign-in. The API
             # override answers the not-allowed message.
             is_new_user = await _create_account(
@@ -1953,6 +2060,15 @@ def override_emailpassword_functions(
                         email_domain=email_domain(auth_info.email),
                     )
                     return EmailAlreadyExistsError()
+
+            # No login and no user has this address: the sign-up makes a new
+            # account. It counts on its sign-up path before SuperTokens makes a login.
+            if not linking_existing_user:
+                await _enforce_new_account_limit(
+                    auth_info.email,
+                    method="email:password",
+                    request=_request_from_user_context(user_context),
+                )
 
         # Call original implementation
         result = await original_sign_up(

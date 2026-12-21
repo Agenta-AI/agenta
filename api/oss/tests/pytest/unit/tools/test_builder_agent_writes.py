@@ -365,7 +365,7 @@ async def test_dispatch_hands_the_session_writes_to_the_trigger_creates(
 ):
     triggers = _Triggers()
 
-    async def caller_of(_access):
+    async def caller_of(_access, **_kwargs):
         return _caller()
 
     monkeypatch.setattr(platform_handlers, "session_caller_of", caller_of)
