@@ -1,6 +1,9 @@
 import pytest
 
-from oss.src.core.auth.turnstile import get_client_ip
+from starlette.requests import Request
+from supertokens_python.framework.fastapi.fastapi_request import FastApiRequest
+
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.utils.env import env
 
 
@@ -98,3 +101,28 @@ def test_a_value_that_is_not_an_ip_gives_none(monkeypatch):
 
     monkeypatch.setattr(env.agenta.access, "trust_cloudflare_ip", True)
     assert get_client_ip(_Request({"cf-connecting-ip": "<script>"})) is None
+
+
+def test_scoped_ipv6_address_is_not_a_client_ip(monkeypatch):
+    _hops(monkeypatch, 1)
+    request = _Request({"x-forwarded-for": "fe80::1%eth0 user_id=x"})
+
+    assert get_client_ip(request) is None
+
+
+def test_every_forwarded_line_counts_on_the_sign_in_path(monkeypatch):
+    _hops(monkeypatch, 1)
+    request = FastApiRequest(
+        Request(
+            {
+                "type": "http",
+                "headers": [
+                    (b"x-forwarded-for", b"203.0.113.50"),
+                    (b"x-forwarded-for", b"198.51.100.4"),
+                ],
+            }
+        )
+    )
+
+    # The proxy appended the last line; the first line is what the client sent.
+    assert get_client_ip(request) == "198.51.100.4"

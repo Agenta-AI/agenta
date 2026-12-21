@@ -86,6 +86,21 @@ agenta:
   runnerToken: "replace-me"
 
 # ================================================================== #
+# secrets — use a Secret that you create, not the chart-managed one.
+# Docs: https://docs.agenta.ai/self-host/deploy/deploy-to-kubernetes#secrets
+#
+# With `existingSecret` and the bundled SuperTokens core, `helm install` and
+# `helm upgrade` read that Secret from the cluster to check its
+# SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
+# that. Set `lookupEnabled: false` when it cannot read Secrets: the chart then
+# does not read the Secret, and the SuperTokens core pod checks the key when
+# it starts. The docs page above has the details.
+# ================================================================== #
+# secrets:
+#   existingSecret: ""
+#   lookupEnabled: true
+
+# ================================================================== #
 # Agenta — Gateways
 #
 # Values mirror hosting/docker-compose/{oss,ee}/env.*.gh.example, which
@@ -651,7 +666,7 @@ redisDurable:
 secretAccess:
   enforce: true
   keys:
-    api: &apiKeys
+    api:
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
       - REDIS_DURABLE_PASSWORD
@@ -752,7 +767,25 @@ secretAccess:
     # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true) it uses the model
     # provider keys of llm.* and secrets.llmProviders from its environment,
     # so they must stay on this list.
-    services: *apiKeys
+    services:
+      - AGENTA_RUNNER_TOKEN
+      - AGENTA_SERVICES_INTERNAL_KEY
+      - DAYTONA_API_KEY
+      - ALEPHALPHA_API_KEY
+      - ANTHROPIC_API_KEY
+      - ANYSCALE_API_KEY
+      - COHERE_API_KEY
+      - DEEPINFRA_API_KEY
+      - GEMINI_API_KEY
+      - GROQ_API_KEY
+      - MINIMAX_API_KEY
+      - MISTRAL_API_KEY
+      - OPENAI_API_KEY
+      - OPENROUTER_API_KEY
+      - PERPLEXITYAI_API_KEY
+      - TOGETHERAI_API_KEY
+      - XAI_API_KEY
+      - secrets.llmProviders
     webMobile:
       - AGENTA_AUTH_KEY
       - AGENTA_CRYPT_KEY

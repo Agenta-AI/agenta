@@ -1187,6 +1187,56 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The part of commonEnv that the services workload reads. It does not
+   get the whole block: no admin or sign-in keys,
+   no database, Redis or store credentials, no crypt key, no OAuth or
+   email secrets. The LLM provider keys stay, from llm.* and from
+   secrets.llmProviders. A name added to commonEnv that services needs
+   must also be added here.
+   ================================================================ */}}
+{{- define "agenta.servicesCommonEnv" -}}
+{{- $allowed := list
+  "AGENTA_LICENSE"
+  "AGENTA_API_URL"
+  "AGENTA_API_INTERNAL_URL"
+  "AGENTA_INSECURE_EGRESS_ALLOWED"
+  "AGENTA_SERVICES_CODE_SANDBOX_RUNNER"
+  "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED"
+  "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED"
+  "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
+  "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+  "DAYTONA_API_KEY"
+  "DAYTONA_API_URL"
+  "DAYTONA_SNAPSHOT"
+  "DAYTONA_TARGET"
+  "ALEPHALPHA_API_KEY"
+  "ANTHROPIC_API_KEY"
+  "ANYSCALE_API_KEY"
+  "COHERE_API_KEY"
+  "DEEPINFRA_API_KEY"
+  "GEMINI_API_KEY"
+  "GROQ_API_KEY"
+  "MINIMAX_API_KEY"
+  "MISTRAL_API_KEY"
+  "OPENAI_API_KEY"
+  "OPENROUTER_API_KEY"
+  "PERPLEXITYAI_API_KEY"
+  "TOGETHERAI_API_KEY"
+  "XAI_API_KEY"
+-}}
+{{- $allowed = concat $allowed (keys (default dict (default dict .Values.secrets).llmProviders)) -}}
+{{- $kept := list -}}
+{{- range (include "agenta.commonEnv" . | fromYamlArray) -}}
+{{- if has .name $allowed -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
    Common environment variables shared by api, workers, cron, alembic.
    Inlines the legacy `backendOptionalEnv` block.
    ================================================================ */}}
@@ -1481,6 +1531,11 @@ failureThreshold: 3
 {{- if hasKey $apiCaching "enabled" }}
 - name: AGENTA_API_CACHING_ENABLED
   value: {{ $apiCaching.enabled | quote }}
+{{- end }}
+{{- /* agenta.api.docsEnabled — interactive API docs pages */}}
+{{- if hasKey $agentaApi "docsEnabled" }}
+- name: AGENTA_API_DOCS_ENABLED
+  value: {{ $agentaApi.docsEnabled | quote }}
 {{- end }}
 {{- /* agenta.logging — log destination + levels */}}
 {{- if hasKey $logging "consoleEnabled" }}
@@ -2128,5 +2183,22 @@ POSTGRES_PASSWORD
 {{- fail (printf "%s reads %s from the Secret %s, but secretAccess.keys.%s does not list %s. Add the key to that list if this workload needs it." .setting (toString $ref.key) (toString $ref.name) .component $key) -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   A checksum of the whole rendered chart Secret, for the pod annotations
+   of the SuperTokens core and of the pods that call it. A change of the
+   core key (or of any other value in that Secret) changes the pod
+   templates, so helm upgrade restarts those pods with the new values. The
+   Secret also holds other random chart values, so the checksum does not
+   reveal the key. Empty with secrets.existingSecret: the chart does not
+   render that Secret, and the operator restarts the pods.
+   ================================================================ */}}
+{{- define "agenta.supertokensApiKeyChecksum" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- if not $secrets.existingSecret -}}
+{{- include (print .Template.BasePath "/secrets.yaml") . | sha256sum -}}
 {{- end -}}
 {{- end }}

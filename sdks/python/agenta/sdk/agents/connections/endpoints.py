@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
@@ -40,6 +41,8 @@ _NON_SECRET_ENV = {
 }
 # Endpoint-region environment fields; Google project remains environment-provided.
 _REGION_ENV = {"AWS_REGION", "AWS_DEFAULT_REGION", "GOOGLE_CLOUD_LOCATION"}
+# A region becomes part of the host, so it may hold nothing that ends the host name.
+_REGION = re.compile(r"[a-z0-9-]{1,32}")
 _LOCAL_USE_ENV = {
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",
@@ -80,6 +83,8 @@ def effective_endpoint(
         )
         if not region:
             raise ValueError("bedrock model connection requires an AWS region")
+        if not _REGION.fullmatch(region):
+            raise ValueError("bedrock model connection region is not an AWS region")
         resolved = Endpoint(
             base_url=f"https://bedrock-runtime.{region}.amazonaws.com", region=region
         )
@@ -89,6 +94,8 @@ def effective_endpoint(
         )
         if not location:
             raise ValueError("vertex model connection requires GOOGLE_CLOUD_LOCATION")
+        if not _REGION.fullmatch(location):
+            raise ValueError("vertex model connection location is not a location")
         resolved = Endpoint(
             base_url=f"https://{location}-aiplatform.googleapis.com", region=location
         )

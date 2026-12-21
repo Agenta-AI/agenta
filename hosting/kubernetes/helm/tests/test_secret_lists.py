@@ -115,34 +115,13 @@ EXPECTED: dict[str, set[str]] = {
 }
 
 EXPECTED["services"] = {
-    "AGENTA_AI_SERVICES_API_KEY",
-    "AGENTA_AI_SERVICES_REFINE_PROMPT_KEY",
-    "AGENTA_AUTH_KEY",
-    "AGENTA_CRYPT_KEY",
     "AGENTA_RUNNER_TOKEN",
     "AGENTA_SERVICES_INTERNAL_KEY",
-    "AGENTA_STORE_ACCESS_KEY",
-    "AGENTA_STORE_JWT_PRIVATE_KEY",
-    "AGENTA_STORE_SECRET_KEY",
-    "AGENTA_STORE_SIGNING_KEY",
     "ANTHROPIC_API_KEY",
-    "CLOUDFLARE_TURNSTILE_SECRET_KEY",
-    "COMPOSIO_API_KEY",
     "DAYTONA_API_KEY",
-    "GITHUB_OAUTH_CLIENT_ID",
-    "GITHUB_OAUTH_CLIENT_SECRET",
-    "GOOGLE_OAUTH_CLIENT_ID",
-    "GOOGLE_OAUTH_CLIENT_SECRET",
     "GROQ_API_KEY",
-    "LOOPS_API_KEY",
     "OPENAI_API_KEY",
-    "POSTGRES_PASSWORD",
-    "REDIS_DURABLE_PASSWORD",
-    "REDIS_VOLATILE_PASSWORD",
-    "SENDGRID_API_KEY",
-    "SMTP_PASSWORD",
-    "SUPERTOKENS_API_KEY",
-} | LEGACY_OAUTH
+}
 
 EXPECTED["web-mobile"] = {
     "AGENTA_AUTH_KEY",
@@ -171,7 +150,7 @@ CONNECTION_STRINGS = SHARED_URIS | {"POSTGRESQL_CONNECTION_URI", "POSTGRES_URI"}
 # it only when its list has the password key.
 EXPECTED_CONNECTION_STRINGS: dict[str, set[str]] = {
     "api": SHARED_URIS,
-    "services": SHARED_URIS,
+    "services": set(),
     "worker-streams": SHARED_URIS,
     "worker-queues": SHARED_URIS,
     # An EE data migration takes a lock in the volatile Redis.
@@ -197,7 +176,7 @@ WORKLOADS = {
 NARROWED_OUT = [
     {
         "api": "SMTP_PASSWORD",
-        "services": "AGENTA_CRYPT_KEY",
+        "services": "OPENAI_API_KEY",
         "workerStreams": "SMTP_PASSWORD",
         "workerQueues": "SMTP_PASSWORD",
         "webMobile": "AGENTA_CRYPT_KEY",
@@ -539,7 +518,7 @@ def collect_failures() -> list[str]:
         env = {e["name"]: e for e in workloads[component][0]["env"]}
         assert env["AGENTA_RUNNER_INTERNAL_URL"]["value"]
     for setting, name in [
-        ("supertokens.apiKey=short", "SUPERTOKENS_API_KEY"),
+        ("supertokens.apiKey=short", "supertokens.apiKey is not a valid"),
         ("api.env.AGENTA_CRYPT_KEY=override", "AGENTA_CRYPT_KEY"),
         (
             "supertokens.extraEnv[0].name=API_KEYS,supertokens.extraEnv[0].value=other",

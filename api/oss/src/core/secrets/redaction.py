@@ -153,6 +153,40 @@ def primary_credential_value(secret: SecretResponseDTO) -> Optional[Any]:
     return getattr(container, field, None) if container is not None else None
 
 
+def credential_material(kind: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    """Every credential value in a secret's stored data (the JSON form), keyed by where
+    it sits: the fields this module strips from a write-only response."""
+    material = {
+        field: data[field]
+        for field in DATA_CREDENTIAL_FIELDS.get(kind, ())
+        if data.get(field) not in (None, "")
+    }
+    container_name, fields = CREDENTIAL_FIELDS.get(kind, (None, ()))
+    container = data.get(container_name) if container_name else None
+    if not isinstance(container, dict):
+        return material
+    material.update(
+        {
+            field: container[field]
+            for field in fields
+            if container.get(field) not in (None, "")
+        }
+    )
+    keys = frozenset(CREDENTIAL_EXTRAS_KEYS) | frozenset(fields)
+    for attribute in CREDENTIAL_MAP_FIELDS:
+        extras = container.get(attribute)
+        if not isinstance(extras, dict):
+            continue
+        material.update(
+            {
+                f"{attribute}.{key}": extras[key]
+                for key in keys
+                if extras.get(key) not in (None, "")
+            }
+        )
+    return material
+
+
 def _credential_maps(container: Any) -> Tuple[Tuple[str, Dict[str, Any]], ...]:
     """The free-form maps present on this container, as (attribute, map) pairs."""
     found = []

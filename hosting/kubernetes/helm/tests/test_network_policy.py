@@ -29,9 +29,9 @@ BASE_ARGS = [
     "--set",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "--set",
-    "supertokens.apiKey=test-supertokens-api-key",
-    "--set",
     "agenta.authKey=test-auth-key",
+    "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",

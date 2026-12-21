@@ -1,10 +1,14 @@
-from typing import Any, Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
 from oss.src.utils.env import env
-from oss.src.core.access.context import clear_request_memo, get_request_memo
+from oss.src.core.access.context import (
+    clear_request_memo,
+    get_request_access,
+    get_request_memo,
+)
 from oss.src.utils.caching import (
     get_cache,
     invalidate_cache,
@@ -27,6 +31,10 @@ from oss.src.core.secrets.enums import (
 )
 from oss.src.core.events.types import EventType
 from oss.src.core.events.utils import _build_event, _safe_publish
+from agenta.sdk.agents.connections.credentials import (
+    config_extras,
+    credential_extras,
+)
 from oss.src.core.gateways.dtos import MIN_SCANNED_CREDENTIAL_LENGTH
 from oss.src.core.gateways.llms.registrar import custom_provider_deployment_kind
 from oss.src.core.gateways.llms.types import LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS
@@ -156,6 +164,108 @@ def _provider_family(data: Any) -> Optional[str]:
     return str(getattr(kind, "value", kind))
 
 
+def _normalized_url(url: Any) -> Optional[str]:
+    if not isinstance(url, str) or not url.strip():
+        return None
+    return url.strip().rstrip("/")
+
+
+def provider_url_changed(stored_url: Any, requested_url: Any) -> bool:
+    """Whether `requested_url` names another destination than `stored_url`.
+
+    A stored key is sent only to the URL it was saved with. Clearing the URL is a change
+    too: without a URL, the call goes to the provider's default endpoint.
+    """
+    return _normalized_url(requested_url) != _normalized_url(stored_url)
+
+
+def _provider_url(data: Any) -> Optional[str]:
+    """Where a provider's credential is sent: a connection's `url`, or the `issuer_url`
+    of an SSO or OAuth provider."""
+    container = getattr(data, "provider", None)
+    if container is None:
+        return None
+    return getattr(container, "url", None) or getattr(container, "issuer_url", None)
+
+
+# Provider settings that pick the host or the cloud project a credential is sent to.
+_HOST_PART_EXTRAS = (
+    "aws_region_name",
+    # Aliases the SDK maps to aws_region_name.
+    "aws_region",
+    "aws_default_region",
+    "vertex_ai_location",
+    "vertex_location",
+    "vertex_ai_project",
+    "vertex_project",
+    "AWS_REGION",
+    "AWS_DEFAULT_REGION",
+    "GOOGLE_CLOUD_LOCATION",
+    "GOOGLE_CLOUD_PROJECT",
+)
+
+
+def _host_parts(data: Any) -> Optional[Dict[str, str]]:
+    """The host-picking extras of a provider's settings; None when the extras are
+    omitted (an update that omits them keeps the stored ones)."""
+    container = getattr(data, "provider", None)
+    if container is None or not hasattr(container, "extras"):
+        return {}
+    extras = container.extras
+    if extras is None:
+        return None
+    return {
+        key: str(extras[key]).strip()
+        for key in _HOST_PART_EXTRAS
+        if extras.get(key) not in (None, "")
+    }
+
+
+def host_parts_changed(stored_extras: Any, typed_extras: Any) -> bool:
+    """Whether typed extras name another region or cloud project than the stored ones.
+    A key the caller leaves out keeps its stored value."""
+    stored = stored_extras or {}
+    return any(
+        key in (typed_extras or {})
+        and typed_extras[key] not in (None, "")
+        and str(typed_extras[key]).strip() != str(stored.get(key) or "").strip()
+        for key in _HOST_PART_EXTRAS
+    )
+
+
+def provider_destination_changed(stored_data: Any, requested_data: Any) -> bool:
+    """Whether `requested_data` sends the credential somewhere else than `stored_data`:
+    another URL, or another region or cloud project."""
+    if provider_url_changed(_provider_url(stored_data), _provider_url(requested_data)):
+        return True
+    requested_parts = _host_parts(requested_data)
+    return requested_parts is not None and requested_parts != (
+        _host_parts(stored_data) or {}
+    )
+
+
+def may_send_secret_to(
+    secret: SecretResponseDTO,
+    *,
+    url: Optional[str],
+    user_id: Optional[UUID],
+    can_view_secrets: bool,
+) -> bool:
+    """Whether a caller may make the platform send `secret` to `url`.
+
+    Sending a stored value to an address the caller chooses shows them the value. So it
+    is allowed only when the caller could know the value already: they may read it (a
+    readable secret and the permission to view secrets), they typed it (`value_set_by`),
+    or `url` is the address the secret was saved with.
+    """
+    if can_view_secrets and not secret.write_only:
+        return True
+    if user_id is not None and secret.value_set_by == user_id:
+        return True
+    saved_url = _provider_url(secret.data)
+    return saved_url is not None and not provider_url_changed(saved_url, url)
+
+
 def _secret_format(data: Any) -> Optional[str]:
     """A custom secret's stored format (`data.secret.format`); None for other kinds.
 
@@ -209,8 +319,8 @@ def _carry_over_saved_value(*, kind: str, stored_data: Any, update_data: Any) ->
     on the flag. An explicit empty string is invalid; replace-only forms must omit an
     unchanged credential field.
 
-    Only called when the update keeps the stored kind AND provider family — a credential
-    must never silently cross identities (see `update_secret`).
+    Only called when the update keeps the stored kind, provider family and provider URL;
+    a credential must never silently cross identities or destinations (see `update_secret`).
     """
     container_name, field = PRIMARY_CREDENTIAL_FIELDS.get(kind, (None, None))
 
@@ -308,25 +418,31 @@ def _revalidate_merged_secret(*, secret: Any) -> UpdateSecretPayloadDTO:
         ) from exc
 
 
-def _require_explicit_value(*, secret: Any) -> None:
-    """Reject a kind/family-changing update that carries no new credential value."""
+_URL_CHANGE_NEEDS_VALUE_MESSAGE = (
+    "Changing a connection's URL or region requires its API key; the saved key is "
+    "only sent to the saved URL and region."
+)
+
+
+def _has_explicit_value(secret: Any) -> bool:
+    """Whether a secret carries a credential value (key or credential extra)."""
     kind = str(secret.kind.value)
     container_name, field = PRIMARY_CREDENTIAL_FIELDS.get(kind, (None, None))
     if container_name is None:
-        return
+        return True
 
     container = getattr(secret.data, container_name, None)
     value = getattr(container, field, None) if container is not None else None
-    has_value = value is not None and value != ""
+    if value is not None and value != "":
+        return True
 
-    if not has_value and container is not None:
-        extras = getattr(container, "extras", None) or {}
-        has_value = any(
-            extras.get(extras_key) not in (None, "")
-            for extras_key in CREDENTIAL_EXTRAS_KEYS
-        )
+    extras = (getattr(container, "extras", None) or {}) if container is not None else {}
+    return bool(credential_extras(extras))
 
-    if not has_value:
+
+def _require_explicit_value(*, secret: Any) -> None:
+    """Reject a kind/family-changing update that carries no new credential value."""
+    if not _has_explicit_value(secret):
         raise SecretValueRequiredError()
 
 
@@ -449,12 +565,35 @@ def _merge_update(
     )
 
     if same_identity:
+        if provider_destination_changed(
+            stored_secret_dto.data, resolved_update.secret.data
+        ):
+            # A new URL needs a new key: no stored credential is carried to it, not even
+            # one in the extras. Stored configuration extras still carry over.
+            # A row with no stored credential has nothing to protect.
+            if _has_explicit_value(stored_secret_dto) and not _has_explicit_value(
+                resolved_update.secret
+            ):
+                access = get_request_access()
+                log.warning(
+                    "[secrets] update refused: a new provider URL needs a new key",
+                    secret_id=str(stored_secret_dto.id),
+                    user_id=str(access.acting_user_id) if access else None,
+                    credential_kind=str(access.credential_kind) if access else None,
+                    rule="url_change_needs_key",
+                )
+                raise SecretValueRequiredError(message=_URL_CHANGE_NEEDS_VALUE_MESSAGE)
+            _carry_over_saved_config_extras(
+                stored_data=stored_secret_dto.data,
+                update_data=resolved_update.secret.data,
+            )
+        else:
+            _carry_over_saved_value(
+                kind=str(stored_secret_dto.kind.value),
+                stored_data=stored_secret_dto.data,
+                update_data=resolved_update.secret.data,
+            )
         _carry_over_saved_policy(
-            stored_data=stored_secret_dto.data,
-            update_data=resolved_update.secret.data,
-        )
-        _carry_over_saved_value(
-            kind=str(stored_secret_dto.kind.value),
             stored_data=stored_secret_dto.data,
             update_data=resolved_update.secret.data,
         )
@@ -472,6 +611,19 @@ def _merge_update(
         _require_explicit_value(secret=resolved_update.secret)
 
     return UpdateSecretDTO.model_validate(resolved_update.model_dump(mode="python"))
+
+
+def _carry_over_saved_config_extras(*, stored_data: Any, update_data: Any) -> None:
+    """Fill omitted extras with the stored configuration extras (an allow-list)."""
+    update_container = getattr(update_data, "provider", None)
+    stored_container = getattr(stored_data, "provider", None)
+    if update_container is None or stored_container is None:
+        return
+    if not hasattr(update_container, "extras") or update_container.extras is not None:
+        return
+    config = config_extras(getattr(stored_container, "extras", None) or {})
+    if config:
+        update_container.extras = config
 
 
 def _carry_over_custom_secret_metadata(*, stored_data: Any, update_data: Any) -> None:
@@ -599,6 +751,7 @@ class VaultService:
                 owner=owner,
                 create_secret_dto=create_secret_dto,
                 management=management,
+                user_id=user_id,
             )
 
         if project_id is not None:

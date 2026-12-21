@@ -236,7 +236,8 @@ apply_ci_keys() {
     # internal calls while processing evaluation runs, so partial coverage
     # split-brains auth and evaluations finish with status "errors". web-mobile
     # carries AGENTA_AUTH_KEY in its runtime config, so it needs the CI key too.
-    for svc in web-mobile api services worker-queues worker-streams cron alembic; do
+    # services does not read either key and does not get them.
+    for svc in web-mobile api worker-queues worker-streams cron alembic; do
         svc_id="$(clone_service_id "$svc")"
         if [ -z "$svc_id" ]; then
             # A service the clone does not have yet (see OPTIONAL_SERVICES) is
@@ -328,6 +329,71 @@ apply_ci_runtime_key() {
     printf "CI runtime key applied to API and Services.\n"
 }
 
+# The API and the workers refuse to start without SUPERTOKENS_API_KEY, and the
+# SuperTokens core must hold the same value as API_KEYS. The live template can
+# lag template.json and hold no key, and a key copied from the template would be
+# the same in every clone. Give each clone its own key BEFORE anything deploys,
+# on the services configure.sh gives it to. A second run for the same clone
+# keeps the clone's key when the API and the core already agree on one that is
+# not the template's; any other state gets a new key, and the services that
+# read it are deployed again so that none keeps an old value.
+SUPERTOKENS_KEY_SERVICES=(api worker-streams worker-queues cron)
+FORCE_DEPLOY_SERVICES=""
+
+# service_var <environment-id> <service-id> <name>: print one variable's value,
+# or nothing when it is not set. The output must only go to a variable.
+service_var() {
+    rw_graphql \
+        'query($p: String!, $e: String!, $s: String!) { variables(projectId: $p, environmentId: $e, serviceId: $s) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$1" --arg s "$2" '{p: $p, e: $e, s: $s}')" \
+        | jq -r --arg n "$3" '.data.variables[$n] // ""'
+}
+
+apply_supertokens_core_key() {
+    local api_id core_id svc svc_id key core_key template_key reused=true
+    api_id="$(clone_service_id api)"
+    core_id="$(clone_service_id supertokens)"
+    [ -n "$api_id" ] && [ -n "$core_id" ] || return 1
+
+    key="$(service_var "$CLONE_ENV_ID" "$api_id" SUPERTOKENS_API_KEY)" || return 1
+    core_key="$(service_var "$CLONE_ENV_ID" "$core_id" API_KEYS)" || return 1
+    template_key="$(service_var "$TEMPLATE_ENV_ID" "$api_id" SUPERTOKENS_API_KEY)" || return 1
+    if [ -z "$key" ] || [ "$key" != "$core_key" ] || [ "$key" = "$template_key" ]; then
+        command -v openssl >/dev/null 2>&1 || {
+            printf "missing required command: openssl\n" >&2
+            return 1
+        }
+        key="$(openssl rand -hex 32)" || return 1
+        [ -n "$key" ] || return 1
+        reused=false
+    fi
+
+    for svc in "${SUPERTOKENS_KEY_SERVICES[@]}"; do
+        svc_id="$(clone_service_id "$svc")"
+        if [ -z "$svc_id" ]; then
+            skip_absent_service "$svc" || return 1
+            continue
+        fi
+        rw_graphql \
+            'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg v "$key" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {SUPERTOKENS_API_KEY: $v}}}')" \
+            >/dev/null || return 1
+    done
+    rw_graphql \
+        'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$core_id" --arg v "$key" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {API_KEYS: $v}}}')" \
+        >/dev/null || return 1
+
+    if [ "$reused" = true ]; then
+        printf "SuperTokens core key of the clone kept.\n"
+    else
+        FORCE_DEPLOY_SERVICES="supertokens ${SUPERTOKENS_KEY_SERVICES[*]}"
+        printf "New SuperTokens core key applied to the core and to every service that reads it.\n"
+    fi
+}
+
 # The clone copies the live template, which can lag template.json until
 # apply.sh runs on it (template/README.md step 4). The alembic service is the
 # one place where that lag breaks a deploy: the API image runs the EE code, so
@@ -358,6 +424,41 @@ apply_template_alembic_config() {
             >/dev/null || return 1
     done
     printf "Template alembic config applied to the clone.\n"
+}
+
+# The clone copies the live template, which can still give services settings that the
+# services program does not read (template.json no longer does). Remove them from the
+# clone's services before anything deploys, then check that none is left.
+SERVICES_REMOVED_VARS="AGENTA_AUTH_KEY AGENTA_CRYPT_KEY SUPERTOKENS_API_KEY POSTGRES_URI_CORE POSTGRES_URI_TRACING POSTGRES_URI_SUPERTOKENS AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY"
+
+services_var_names() {
+    rw_graphql \
+        'query($p: String!, $e: String!, $s: String!) { variables(projectId: $p, environmentId: $e, serviceId: $s) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$1" '{p: $p, e: $e, s: $s}')" \
+        | jq -er '.data.variables | keys[]'
+}
+
+remove_services_platform_vars() {
+    local svc_id live_vars name
+    svc_id="$(clone_service_id services)"
+    [ -n "$svc_id" ] || return 1
+    live_vars="$(services_var_names "$svc_id")" || return 1
+    for name in $SERVICES_REMOVED_VARS; do
+        grep -qx "$name" <<<"$live_vars" || continue
+        rw_graphql \
+            'mutation($in: VariableDeleteInput!) { variableDelete(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg n "$name" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, name: $n}}')" \
+            >/dev/null || return 1
+    done
+    live_vars="$(services_var_names "$svc_id")" || return 1
+    for name in $SERVICES_REMOVED_VARS; do
+        if grep -qx "$name" <<<"$live_vars"; then
+            printf "services in the clone still has %s\n" "$name" >&2
+            return 1
+        fi
+    done
+    printf "Settings that services does not read removed from the clone.\n"
 }
 
 clone_service_id() {
@@ -600,6 +701,8 @@ contains_word() {
 needs_explicit_deploy() {
     local svc="$1" st
     contains_word "$PATCHED_SERVICES" "$svc" && return 1
+    # A service whose SuperTokens core key just changed must start again.
+    contains_word "$FORCE_DEPLOY_SERVICES" "$svc" && return 0
     st="$(clone_service_status "$svc")"
     case "$st" in
         SUCCESS) return 1 ;;
@@ -716,9 +819,11 @@ main() {
         wait_clone_populated || die "environment '$ENV_NAME' never fully materialized"
         apply_ci_keys || die "could not apply the CI auth and crypt keys to the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
+        apply_supertokens_core_key || die "could not apply the SuperTokens core key to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
         apply_template_alembic_config || die "could not apply the template alembic config to the clone"
+        remove_services_platform_vars || die "could not remove the settings services does not read from the clone"
         t_created=$(( $(now) - t0 ))
 
         # Domain BEFORE app deploys: web-mobile/api render
@@ -754,4 +859,7 @@ main() {
     emit_output api_calls "$calls"
 }
 
-main
+# Run only when executed; a test sources this file to call one function.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main
+fi

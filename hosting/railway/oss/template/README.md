@@ -112,9 +112,12 @@ findings.md "deploy-mode findings"). `apply.sh` refuses both.
 ### Regenerating wrapper content tags
 
 The wrapper tags are content-addressed: `content-<12 hex>` derived from a
-deterministic hash of the image source directory. When a wrapper source
-changes (Dockerfile, nginx.conf, an entrypoint script), the tag changes with
-it and the pinned default here goes stale. To update:
+deterministic hash of the image source directory. Only a build of `main`
+pushes a content tag: a run of workflow 42 started by hand on `main`. Every
+other run of workflow 42 builds the wrapper images and pushes them only
+under the run's own image tag (`pr-<n>-<sha>` or `manual-<sha>`). When a
+wrapper source changes (Dockerfile, nginx.conf, an entrypoint script), the
+tag changes with it and the pinned default here goes stale. To update:
 
 1. Recompute the tag for the changed wrapper:
 
@@ -122,14 +125,16 @@ it and the pinned default here goes stale. To update:
    hosting/railway/oss/images/compute-tag.sh hosting/railway/oss/images/gateway
    ```
 
-2. Let CI build and push it: the `wrapper-images` job in workflow 42
-   (`.github/workflows/42-railway-build.yml`) computes the same tag, builds
-   the image when that tag does not exist in GHCR yet, and pushes it.
-3. Update the matching `*_tag` default in `template.json` (same PR as the
-   wrapper source change), then run `apply.sh` after merge as usual.
+2. Update the matching `*_tag` default in `template.json` in the same pull
+   request as the wrapper source change.
+3. After merge, start workflow 42 by hand on `main`
+   (`.github/workflows/42-railway-build.yml`; leave `source_sha` and
+   `image_tag` empty; the input `pr_number` is required, give `0`). It
+   builds the wrapper images from `main`, pushes the content tags, and prints
+   the digest of each image in the run summary.
+4. Run `apply.sh` as usual.
 
-Only the changed wrapper's tag moves; the other two stay pinned. Unchanged
-sources hash to the already-published tag, so re-running the flow is a no-op.
+Only the changed wrapper's tag moves; the other two stay pinned.
 
 ## Secrets and variable conventions
 

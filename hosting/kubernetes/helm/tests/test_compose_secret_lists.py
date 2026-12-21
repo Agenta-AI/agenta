@@ -95,7 +95,7 @@ WORKLOADS: dict[str, set[str]] = {
 }
 # These containers still load the env file; their entries move with the change that sets
 # their lists.
-KEEPS_ENV_FILE = {"services", "web-mobile"}
+KEEPS_ENV_FILE = {"web-mobile"}
 # Names a container must pass on from the env file. SuperTokens reads its own API key setting.
 REQUIRED_NAMES = {"supertokens": {"API_KEYS"}}
 # Quoted names in env.py that are not settings from the env file: log level words, and two

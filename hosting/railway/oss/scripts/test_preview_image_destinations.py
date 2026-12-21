@@ -87,6 +87,8 @@ class JobPermissionsTest(unittest.TestCase):
             "ssh:",
             "github-token:",
             "secret-files:",
+            "secret-envs:",
+            "env:",
         ]:
             with self.subTest(key=key):
                 self.assertNotIn(key, push)

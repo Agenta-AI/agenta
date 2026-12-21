@@ -1691,3 +1691,76 @@ async def test_a_failed_records_read_saves_and_dispatches_nothing_for_a_client_t
         )
     records_service.append_many.assert_not_awaited()
     dispatch_fn.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("origin", ["schedule", "subscription"])
+async def test_a_resume_of_a_trigger_turn_is_admitted_only_for_the_revision_it_ran(
+    origin, monkeypatch
+):
+    """The resume of a trigger's turn runs with the trigger's authority. Admission
+    rejects a different, unresolved or unnamed revision before the invoke, and accepts
+    the revision the gated turn ran."""
+
+    from oss.src.core.sessions.interactions.dtos import (
+        SessionInteraction,
+        SessionInteractionData,
+        SessionInteractionStatus,
+    )
+    from oss.src.core.shared.dtos import Reference
+    from oss.src.core.sharing.admission import RunAdmission
+    from oss.src.core.sharing.types import AdmissionDenied
+    from oss.src.core.workflows.dtos import ResolvedTarget
+    from oss.tests.pytest.utils.principals import AllowingAccessService
+    from oss.tests.pytest.utils.sharing import register_sharing_service_for_tests
+
+    register_sharing_service_for_tests(monkeypatch)
+    ran = ResolvedTarget(artifact_id=uuid4(), revision_id=uuid4())
+    envelope = make_envelope(origin=origin)
+
+    async def resume(target, references):
+        interaction = SessionInteraction(
+            run_envelope=envelope,
+            id=uuid4(),
+            project_id=uuid4(),
+            session_id="sess-test-1",
+            token="tok-abc",
+            kind=SessionInteractionKind.user_input,
+            status=SessionInteractionStatus.pending,
+            data=SessionInteractionData(references=references),
+        )
+        interactions_service = MagicMock()
+        interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
+        workflows_service = MagicMock()
+        workflows_service.resolve_request_target = AsyncMock(return_value=target)
+        workflows_service.invoke_workflow = AsyncMock(return_value=SimpleNamespace())
+        worker = InteractionsDispatcher(
+            run_admission=RunAdmission(
+                access_service=AllowingAccessService(),
+                workflows_service=workflows_service,
+            ),
+            workflows_service=workflows_service,
+            interactions_service=interactions_service,
+        )
+        try:
+            await worker.respond_many(
+                project_id=uuid4(),
+                user_id=uuid4(),
+                interaction_answers=[(interaction.id, {"approved": True})],
+                envelope=envelope,
+            )
+        except AdmissionDenied:
+            workflows_service.invoke_workflow.assert_not_awaited()
+            return False
+        workflows_service.invoke_workflow.assert_awaited_once()
+        return True
+
+    named = {
+        "workflow": Reference(slug="__ag__builder"),
+        "workflow_revision": Reference(id=ran.revision_id),
+    }
+    changed = ResolvedTarget(artifact_id=ran.artifact_id, revision_id=uuid4())
+    assert await resume(changed, named) is False
+    assert await resume(None, named) is False
+    assert await resume(ran, {"workflow": Reference(slug="__ag__builder")}) is False
+    assert await resume(ran, named) is True

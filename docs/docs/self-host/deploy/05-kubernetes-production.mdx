@@ -316,8 +316,9 @@ The default lists are in the `secretAccess` block of the chart's `values.yaml`. 
 
 | Workload (values key)           | Keys by default                                                                                                                                                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api`, `services`               | Every key the chart writes, including the model provider keys                                                                                                        |
-| `workerStreams`, `workerQueues` | The database and Redis passwords, `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, the store keys, `SENDGRID_API_KEY`, `SMTP_PASSWORD`                                         |
+| `api`                           | Every key the chart writes, including the model provider keys                                                                                                        |
+| `services`                      | `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and model provider keys |
+| `workerStreams`, `workerQueues` | `AGENTA_RUNNER_TOKEN`, the database and Redis passwords, `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, the store keys, `SENDGRID_API_KEY`, `SMTP_PASSWORD`                                         |
 | `cron`                          | `AGENTA_AUTH_KEY`                                                                                                                                                    |
 | `alembic` (the migration job)   | `POSTGRES_PASSWORD`, `REDIS_VOLATILE_PASSWORD`, `AGENTA_CRYPT_KEY`                                                                                                   |
 | `webMobile`                     | `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `SUPERTOKENS_API_KEY`, `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the keys of `secrets.oauth` |
@@ -356,7 +357,7 @@ The render fails when a workload would read a platform Secret key that is not on
 The render also fails when a list leaves out a key its workload cannot start without, whatever
 `secretAccess.enforce` says:
 
-- The runner token, on the lists of the runner (when it is on), the API and services (when a runner
+- The runner token, on the lists of the runner (when it is on), the API, both workers and services (when a runner
   is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
   the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
 - `POSTGRES_PASSWORD`, on the SuperTokens list.

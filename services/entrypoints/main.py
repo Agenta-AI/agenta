@@ -1,4 +1,3 @@
-import logging
 from os import getenv
 
 from fastapi import FastAPI, Request
@@ -10,8 +9,8 @@ import agenta as ag
 from agenta.sdk.utils.logging import (
     AGENTA_LOG_FORMAT,
     GOOGLE_CLOUD_PROJECT,
-    JsonFormatter,
     capture_warnings_as_json,
+    format_server_logs,
     get_module_logger,
 )
 from agenta.sdk.decorators.routing import (
@@ -30,6 +29,7 @@ from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowInspectRe
 from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.contexts.tracing import tracing_context_manager
 from agenta.sdk.engines.tracing.server import instrument_fastapi, setup_server_tracing
+from agenta.sdk.litellm.egress import require_litellm_egress_guard
 from agenta.sdk.litellm.literals import require_secret_references_restricted
 from agenta.sdk.litellm.mocks import MOCKS
 from agenta.sdk.middlewares.running.vault import (
@@ -74,16 +74,8 @@ ag.init()
 
 log = get_module_logger(__name__)
 
-# gunicorn and uvicorn log through their own stdlib handlers, outside structlog
+format_server_logs()
 if AGENTA_LOG_FORMAT == "json":
-    for name in (
-        "gunicorn.error",
-        "gunicorn.access",
-        "uvicorn.error",
-        "uvicorn.access",
-    ):
-        for handler in logging.getLogger(name).handlers:
-            handler.setFormatter(JsonFormatter(GOOGLE_CLOUD_PROJECT))
     capture_warnings_as_json(GOOGLE_CLOUD_PROJECT)
 
 # A call that carries no provider key of its own must not pick one up from this process's
@@ -125,6 +117,9 @@ if _dropped_host_azure_credentials:
 # Provider settings come from project data, so litellm must not read `os.environ/` or `oidc/`
 # names in them as references to this process's environment, files or identity tokens.
 require_secret_references_restricted()
+
+# litellm connects only to checked addresses and follows no redirect to another host.
+require_litellm_egress_guard()
 
 
 # ---------------------------------------------------------------------------

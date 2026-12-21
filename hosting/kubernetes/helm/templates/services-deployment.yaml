@@ -96,7 +96,7 @@ spec:
               protocol: TCP
           {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "services" "section" "services" "extraEnv" $services.extraEnv "envFrom" $services.envFrom) }}
           env:
-            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.servicesCommonEnv" .)) | nindent 12 }}
             {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "services" "env" (include "agenta.servicesInternalEnv" .)) | nindent 12 }}
             - name: SCRIPT_NAME
               value: "/services"

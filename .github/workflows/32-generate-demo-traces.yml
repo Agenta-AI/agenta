@@ -22,6 +22,8 @@ env:
 jobs:
   generate-traces:
     runs-on: ubuntu-latest
+    env:
+      COUNT: ${{ inputs.count || '12' }}
     defaults:
       run:
         working-directory: examples/python/RAG_QA_chatbot
@@ -39,6 +41,9 @@ jobs:
         uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
         with:
           version: ${{ env.UV_VERSION }}
+          # sha256 of uv-x86_64-unknown-linux-gnu.tar.gz for this version, from
+          # the uv release. Change it together with UV_VERSION.
+          checksum: f3b623eb0e6141a7053d571d59a0bdc341e0f238ea8f5f0b4815ddbec9a2a296
 
       - name: Install dependencies
         run: uv sync
@@ -55,12 +60,18 @@ jobs:
           TOP_K: '5'
           LLM_MODEL: gpt-4o-mini
         run: |
-          uv run python scripts/test_traces.py --count ${{ github.event.inputs.count || '12' }}
+          [[ "$COUNT" =~ ^[1-9][0-9]{0,2}$ ]] || {
+            echo "::error::Refused (repository=$GITHUB_REPOSITORY actor=$GITHUB_ACTOR event=$GITHUB_EVENT_NAME run=$GITHUB_RUN_ID): count must be a number from 1 to 999."
+            exit 1
+          }
+          uv run python scripts/test_traces.py --count "$COUNT"
 
       - name: Summary
         run: |
-          echo "## Demo Traces Generated" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "- **Count:** ${{ github.event.inputs.count || '12' }} traces" >> $GITHUB_STEP_SUMMARY
-          echo "- **Time:** $(date -u)" >> $GITHUB_STEP_SUMMARY
-          echo "- **View:** [Agenta Observability](https://cloud.agenta.ai/observability)" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "## Demo Traces Generated"
+            echo ""
+            echo "- **Count:** ${COUNT} traces"
+            echo "- **Time:** $(date -u)"
+            echo "- **View:** [Agenta Observability](https://cloud.agenta.ai/observability)"
+          } >> "$GITHUB_STEP_SUMMARY"

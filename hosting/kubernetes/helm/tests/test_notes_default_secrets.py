@@ -49,9 +49,9 @@ URL_ARGS = [
 # a case that wants to reach the banner has to satisfy them first.
 REAL_KEY_ARGS = [
     "--set",
-    "supertokens.apiKey=test-supertokens-api-key",
-    "--set",
     "agenta.authKey=0000000000000000000000000000000000000000000000000000000000000000",
+    "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set",
     "agenta.cryptKey=1111111111111111111111111111111111111111111111111111111111111111",
     "--set",

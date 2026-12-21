@@ -60,6 +60,20 @@ def get_supertokens_config() -> Dict[str, Any]:
     }
 
 
+def require_core_key() -> None:
+    """Stop the start when the API has no key for the SuperTokens core.
+
+    The core and the API need one shared key, so an empty, blank or missing key is a
+    configuration error, not a warning.
+    """
+
+    if not (env.supertokens.api_key or "").strip():
+        raise RuntimeError(
+            "SUPERTOKENS_API_KEY is empty or not set. Set one key on the API and on the "
+            "SuperTokens core, which reads it as API_KEYS (openssl rand -hex 32)."
+        )
+
+
 def get_app_info() -> InputAppInfo:
     """Get SuperTokens app info."""
     # Extract domain from full URL (e.g., "http://localhost/api" -> "http://localhost")
@@ -364,6 +378,8 @@ def init_supertokens():
     except ValueError:
         log.error("[AUTH]", exc_info=True)
         raise
+
+    require_core_key()
 
     # Build recipe list based on enabled auth methods
     recipe_list = []

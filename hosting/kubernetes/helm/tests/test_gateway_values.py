@@ -47,9 +47,9 @@ BASE_ARGS = [
     "--set",
     "agentRunner.enabled=true",
     "--set",
-    "supertokens.apiKey=test-supertokens-api-key",
-    "--set",
     "agenta.authKey=test-auth-key",
+    "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
@@ -70,7 +70,11 @@ API_SIDE = (
     "AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS",
 )
 
-COMMON_ENV_COMPONENTS = ("api", "services", "worker-streams", "worker-queues", "cron")
+COMMON_ENV_COMPONENTS = ("api", "worker-streams", "worker-queues", "cron")
+
+# These read none of the API-side switches, and their environment is narrow on purpose (see
+# test_runner_secret_absence.py and test_services_env.py).
+NARROW_COMPONENTS = ("runner", "services")
 
 INSECURE_HTTP = "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED"
 INTERNAL_URL = "AGENTA_API_INTERNAL_URL"
@@ -137,7 +141,8 @@ def collect_failures() -> list[str]:
     docs = render([])
     envs = {c: container_env(docs, c) for c in COMMON_ENV_COMPONENTS}
     envs["web-mobile"] = container_env(docs, "web-mobile")
-    envs["runner"] = container_env(docs, "runner")
+    for component in NARROW_COMPONENTS:
+        envs[component] = container_env(docs, component)
 
     for component in COMMON_ENV_COMPONENTS:
         expect(
@@ -175,12 +180,13 @@ def collect_failures() -> list[str]:
     expect_absent(failures, web_env, "web-mobile", INSECURE_HTTP)
 
     # The removed plain-http setting reaches no container.
-    for component in (*COMMON_ENV_COMPONENTS, "runner", "web-mobile"):
+    for component in (*COMMON_ENV_COMPONENTS, *NARROW_COMPONENTS, "web-mobile"):
         expect_absent(failures, envs[component], component, INSECURE_HTTP)
 
-    # The runner's environment stays narrow: none of the API-side switches reach it.
-    for name in API_SIDE:
-        expect_absent(failures, envs["runner"], "runner", name)
+    # The narrow environments stay narrow: none of the API-side switches reach them.
+    for component in NARROW_COMPONENTS:
+        for name in API_SIDE:
+            expect_absent(failures, envs[component], component, name)
 
     # --- 2. Every value set to a non-default. ---
     overrides = render(
@@ -222,8 +228,11 @@ def collect_failures() -> list[str]:
         "AGENTA_MCP_GATEWAY_ENABLED",
         "false",
     )
-    for name in API_SIDE:
-        expect_absent(failures, container_env(overrides, "runner"), "runner", name)
+    for component in NARROW_COMPONENTS:
+        for name in API_SIDE:
+            expect_absent(
+                failures, container_env(overrides, component), component, name
+            )
 
     # A comma-separated string is accepted where a list is, for a value pasted straight out
     # of the compose env file.

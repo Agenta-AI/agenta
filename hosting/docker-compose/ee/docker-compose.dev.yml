@@ -65,6 +65,7 @@ services:
         # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
         # The api and services routers use 2000.
         labels:
+            - "traefik.enable=true"
             - "traefik.http.routers.agenta-web-mobile.rule=PathPrefix(`/`)"
             - "traefik.http.routers.agenta-web-mobile.priority=1000"
             - "traefik.http.routers.agenta-web-mobile.entrypoints=web"
@@ -126,6 +127,8 @@ services:
             file: ../api-environment.yml
             service: .api-environment
         environment:
+            # The value the SuperTokens core gets as API_KEYS, from the same source.
+            SUPERTOKENS_API_KEY: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
             # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
             AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
@@ -159,6 +162,7 @@ services:
                 condition: service_healthy
         # === LABELS =============================================== #
         labels:
+            - "traefik.enable=true"
             - "traefik.http.routers.api.rule=PathPrefix(`/api/`)"
             - "traefik.http.routers.api.priority=2000"
             - "traefik.http.routers.api.entrypoints=web"
@@ -393,14 +397,139 @@ services:
             - ../../../sdks/python:/sdks/python
             - ../../../clients/python:/clients/python
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             AGENTA_RUNNER_INTERNAL_URL: ${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
             AGENTA_API_INTERNAL_URL: ${AGENTA_API_INTERNAL_URL:-http://api:8000}
             AGENTA_RUNNER_TOKEN: ${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
+            # Only the settings the services program reads. The env file is not loaded here.
+            # A name without a value is passed on from the env file or the shell when it is
+            # set there, and stays unset otherwise.
+            # Agenta settings the services program reads
+            AGENTA_LICENSE:
+            AGENTA_HOST:
+            AGENTA_API_URL:
+            AGENTA_SCOPE_TYPE:
+            AGENTA_SCOPE_ID:
+            AGENTA_REGION:
+            AGENTA_RUNTIME_PREFIX:
+            AGENTA_SERVICES_PATH_PREFIX:
+            AGENTA_SERVICES_ALLOWED_ORIGINS:
+            AGENTA_USE_CORS:
+            AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED:
+            AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED:
+            AGENTA_SERVICE_MIDDLEWARE_AUTH_ENABLED:
+            AGENTA_SERVICE_MIDDLEWARE_CACHE_ENABLED:
+            AGENTA_MIDDLEWARE_CACHE_CAPACITY:
+            AGENTA_MIDDLEWARE_CACHE_TTL:
+            AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED:
+            AGENTA_SERVICES_CODE_SANDBOX_RUNNER:
+            AGENTA_SERVICES_SANDBOX_RUNNER:
+            AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT:
+            AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT:
+            AGENTA_INSECURE_EGRESS_ALLOWED:
+            AGENTA_SERVICES_HOOK_ALLOW_INSECURE:
+            AGENTA_WEBHOOKS_ALLOW_INSECURE:
+            AGENTA_WEBHOOK_ALLOW_INSECURE:
+            AGENTA_CUSTOM_PROVIDER_ALLOW_INSECURE:
+            AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:
+            AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:
+            AGENTA_RUNNER_TIMEOUT_SECONDS:
+            AGENTA_RUNNER_DIR:
+            AGENTA_AGENT_TEMPLATE_DIR:
+            AGENTA_AGENT_CONTENT_CAPTURE_ENABLED:
+            AGENTA_AGENT_ENABLE_PLATFORM_HANDLERS:
+            AGENTA_AGENT_SESSION_CONTEXT_TIMEOUT:
+            AGENTA_AGENT_SSE_KEEPALIVE_SECONDS:
+            AGENTA_AGENT_TOOLS_TIMEOUT:
+            AGENTA_LOG_FORMAT:
+            AGENTA_LOG_CONSOLE_ENABLED:
+            AGENTA_LOG_CONSOLE_LEVEL:
+            GOOGLE_CLOUD_PROJECT:
+            AGENTA_OTLP_ASYNC_EXPORT:
+            AGENTA_SERVER_TRACING_ENDPOINT:
+            AGENTA_SERVER_TRACING_SAMPLE_RATIO:
+            OTEL_SERVICE_NAME:
+            AGENTA_REDACTION_MODE:
+            AGENTA_REDACTED_PREFIXES:
+            AGENTA_REDACTED_SUFFIXES:
+            AGENTA_REDACTED_BLOCKLIST:
+            AGENTA_REDACTED_ALLOWLIST:
+            AGENTA_SDK_ERRORS_INCLUDE_STACKTRACE:
+            AGENTA_LITELLM_MOCK:
+            # Daytona code runner
+            DAYTONA_API_KEY:
+            DAYTONA_API_URL:
+            DAYTONA_TARGET:
+            DAYTONA_SNAPSHOT:
+            DAYTONA_SNAPSHOT_CODE:
+            # LLM provider keys (see AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED)
+            OPENAI_API_KEY:
+            ANTHROPIC_API_KEY:
+            GEMINI_API_KEY:
+            MISTRAL_API_KEY:
+            MISTRALAI_API_KEY:
+            COHERE_API_KEY:
+            ANYSCALE_API_KEY:
+            DEEPINFRA_API_KEY:
+            ALEPHALPHA_API_KEY:
+            GROQ_API_KEY:
+            MINIMAX_API_KEY:
+            PERPLEXITYAI_API_KEY:
+            TOGETHERAI_API_KEY:
+            TOGETHER_API_KEY:
+            TOGETHER_AI_API_KEY:
+            OPENROUTER_API_KEY:
+            XAI_API_KEY:
+            AZURE_API_KEY:
+            AZURE_OPENAI_API_KEY:
+            AZURE_AI_API_KEY:
+            AZURE_AD_TOKEN:
+            AZURE_OPENAI_AD_TOKEN:
+            AZURE_API_BASE:
+            AZURE_API_VERSION:
+            AZURE_API_TYPE:
+            AZURE_AI_API_BASE:
+            AZURE_AI_API_VERSION:
+            VERTEXAI_CREDENTIALS:
+            VERTEX_CREDENTIALS:
+            GOOGLE_APPLICATION_CREDENTIALS:
+            AWS_BEARER_TOKEN_BEDROCK:
+            BEDROCK_MANTLE_API_KEY:
+            # AWS identity and region for Bedrock and SageMaker
+            AWS_ACCESS_KEY_ID:
+            AWS_SECRET_ACCESS_KEY:
+            AWS_SESSION_TOKEN:
+            AWS_SECURITY_TOKEN:
+            AWS_SESSION_NAME:
+            AWS_ROLE_NAME:
+            AWS_ROLE_ARN:
+            AWS_PROFILE:
+            AWS_PROFILE_NAME:
+            AWS_WEB_IDENTITY_TOKEN:
+            AWS_WEB_IDENTITY_TOKEN_FILE:
+            AWS_STS_ENDPOINT:
+            AWS_EXTERNAL_ID:
+            AWS_CONTAINER_CREDENTIALS_FULL_URI:
+            AWS_CONTAINER_CREDENTIALS_RELATIVE_URI:
+            AWS_CONTAINER_AUTHORIZATION_TOKEN:
+            AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE:
+            AWS_SHARED_CREDENTIALS_FILE:
+            AWS_CONFIG_FILE:
+            AWS_REGION:
+            AWS_DEFAULT_REGION:
+            AWS_REGION_NAME:
+            # Outbound proxy and certificate authorities
+            HTTP_PROXY:
+            HTTPS_PROXY:
+            NO_PROXY:
+            http_proxy:
+            https_proxy:
+            no_proxy:
+            SSL_CERT_FILE:
+            SSL_CERT_DIR:
+            REQUESTS_CA_BUNDLE:
         # === NETWORK ============================================== #
         networks:
             - agenta-network
@@ -412,6 +541,7 @@ services:
                 condition: service_healthy
         # === LABELS =============================================== #
         labels:
+            - "traefik.enable=true"
             - "traefik.http.routers.services.rule=PathPrefix(`/services/`)"
             - "traefik.http.routers.services.priority=2000"
             - "traefik.http.routers.services.entrypoints=web"
@@ -784,6 +914,7 @@ services:
             - --api.dashboard=true
             - --api.insecure=true
             - --providers.docker
+            - --providers.docker.exposedbydefault=false
             - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME:-agenta-ee-dev}`)
             - --entrypoints.web.address=:80
             - --ping=true
@@ -812,6 +943,9 @@ services:
         # === CONFIGURATION ======================================== #
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
+            # The core reads its key from API_KEYS. The API reads the same value
+            # as SUPERTOKENS_API_KEY. Compose stops when it is unset or empty.
+            API_KEYS: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
             # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
             # password with URI reserved characters (@ : /) working.
             POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-${POSTGRESQL_CONNECTION_URI:-}}
@@ -820,8 +954,6 @@ services:
             POSTGRESQL_USER: ${POSTGRES_USER:-username}
             POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
             POSTGRESQL_DATABASE_NAME: agenta_ee_supertokens
-            # Use the same key as the API.
-            API_KEYS: ${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
         # === NETWORK ============================================== #
         networks:
             - agenta-network

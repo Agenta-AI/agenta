@@ -64,6 +64,9 @@ spec:
       {{- if and (hasKey $api "safeToEvict") (not $api.safeToEvict) }}
       {{- $annotations = merge $annotations (dict "cluster-autoscaler.kubernetes.io/safe-to-evict" "false") }}
       {{- end }}
+      {{- with include "agenta.supertokensApiKeyChecksum" . }}
+      {{- $annotations = merge $annotations (dict "checksum/supertokens-api-key" .) }}
+      {{- end }}
       {{- with $annotations }}
       annotations:
         {{- toYaml . | nindent 8 }}

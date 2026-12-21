@@ -186,6 +186,13 @@
                   "description": "AGENTA_API_CACHING_ENABLED."
                 }
               }
+            },
+            "docsEnabled": {
+              "type": [
+                "boolean",
+                "string"
+              ],
+              "description": "AGENTA_API_DOCS_ENABLED \u2014 default true. False turns off the interactive API docs pages (/api/docs, /api/redoc); /api/openapi.json stays served."
             }
           }
         },
@@ -370,14 +377,14 @@
     "supertokens": {
       "type": "object",
       "additionalProperties": true,
-      "description": "SuperTokens config consumed by api/web/services. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
+      "description": "SuperTokens config consumed by api/web. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
       "properties": {
         "enabled": {
           "type": "boolean"
         },
         "apiKey": {
           "type": "string",
-          "description": "SUPERTOKENS_API_KEY via Secret."
+          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API and web pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
         },
         "env": {
           "type": "object",
@@ -455,6 +462,11 @@
         "existingSecret": {
           "type": "string",
           "description": "Name of a pre-created Secret to use instead of the chart-managed one. If using bundled PostgreSQL, also set global.postgresql.auth.existingSecret to the same name."
+        },
+        "lookupEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Read secrets.existingSecret from the cluster during helm install and helm upgrade, and stop when it has no valid SUPERTOKENS_API_KEY. Set to false when the identity that runs helm cannot read Secrets. Only this read is turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
         },
         "oauth": {
           "type": "object",

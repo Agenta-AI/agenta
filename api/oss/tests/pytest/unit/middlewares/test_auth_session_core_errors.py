@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
-from oss.src.core.access.dtos import RequestCredentialKind
+from oss.src.core.access.dtos import RefusalReason, RequestCredentialKind
 from oss.src.middlewares import auth
 
 CORE_ERRORS = [
@@ -83,13 +83,13 @@ async def test_policy_check_refuses_a_session_request_when_the_session_check_rai
     monkeypatch, error
 ):
     monkeypatch.setattr(auth, "get_session", _raising_get_session(error))
+    request = _session_request(RequestCredentialKind.BEARER_SESSION)
 
     with pytest.raises(HTTPException) as refused:
-        await auth._check_organization_policy(
-            _session_request(RequestCredentialKind.BEARER_SESSION)
-        )
+        await auth._check_organization_policy(request)
 
     assert refused.value.status_code == 401
+    assert request.state.refusal_reason == RefusalReason.SESSION_UNREADABLE
 
 
 async def test_policy_check_logs_the_refusal_with_its_cause(monkeypatch):

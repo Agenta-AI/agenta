@@ -85,6 +85,7 @@ The web app runs in the `web-mobile` service. Its labels in `docker-compose.gh.s
 ```yaml
 web-mobile:
   labels:
+    - "traefik.enable=true"
     - "traefik.http.routers.web-mobile.rule=Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/`)"
     - "traefik.http.routers.web-mobile.priority=1000"
     - "traefik.http.routers.web-mobile.entrypoints=web,web-secure"
@@ -94,6 +95,8 @@ web-mobile:
 ```
 
 The priority of `1000` keeps a leftover `web` container from an older install from answering `/`.
+
+Traefik routes only to services with the label `traefik.enable=true`: `web-mobile`, `api` and `services`, and the store when `AGENTA_STORE_TRAEFIK_ENABLE=true`. Internal services such as the database and the SuperTokens core get no route. If you add your own service behind Traefik, give it this label next to its router labels.
 
 ## Step 5: Deploy Your SSL Configuration
 

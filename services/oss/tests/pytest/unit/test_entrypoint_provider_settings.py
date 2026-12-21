@@ -82,3 +82,7 @@ def test_this_litellm_matches_the_reviewed_fingerprint():
     from agenta.sdk.litellm.literals import REVIEWED_LITELLM, litellm_fingerprint
 
     assert litellm_fingerprint() == REVIEWED_LITELLM
+
+
+def test_entrypoint_guards_litellm_egress_at_startup():
+    assert "require_litellm_egress_guard" in _module_level_calls()

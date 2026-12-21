@@ -1,6 +1,6 @@
 {
   "name": "@agentaai/api-client",
-  "version": "0.133.4",
+  "version": "0.133.8",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",

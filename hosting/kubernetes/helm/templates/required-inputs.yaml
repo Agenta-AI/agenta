@@ -128,7 +128,7 @@
       {{- end -}}
       {{- $previous := "" -}}
       {{- range $name := $secretNames -}}
-        {{- if and (not (hasKey $sources $name)) ($.Capabilities.APIVersions.Has "v1/Secret") -}}
+        {{- if and (ne (default dict $values.secrets).lookupEnabled false) (not (hasKey $sources $name)) ($.Capabilities.APIVersions.Has "v1/Secret") -}}
           {{- $live := lookup "v1" "Secret" $.Release.Namespace $name -}}
           {{- $data := dict -}}
           {{- range $key, $encoded := $live.data -}}

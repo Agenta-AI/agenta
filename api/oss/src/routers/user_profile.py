@@ -9,7 +9,7 @@ from oss.src.middlewares.auth import is_interactive_session
 from oss.src.utils.common import APIRouter
 from supertokens_python.framework.fastapi.fastapi_request import FastApiRequest
 
-from oss.src.core.auth.turnstile import get_client_ip
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.models.api.user_models import User
 from oss.src.models.api.user_models import UserUpdate
 from oss.src.services import db_manager, user_service

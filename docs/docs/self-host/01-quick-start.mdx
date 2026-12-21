@@ -36,7 +36,7 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. Generate a distinct value for each key:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first four to `replace-me`. The API refuses to start while any of the first three is unset or still `replace-me`. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY
 openssl rand -hex 32  # AGENTA_CRYPT_KEY

@@ -1,15 +1,25 @@
-"""AGENTA_ACCESS_SIGNUPS_PAUSED refuses new accounts and lets existing users sign in."""
+"""On Agenta cloud, AGENTA_ACCESS_SIGNUPS_PAUSED refuses new accounts and lets existing
+users sign in. Other installs ignore it."""
 
 import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 from supertokens_python.recipe.emailpassword.interfaces import (
+    SignInOkResult as EmailPasswordSignInOkResult,
+    SignInPostNotAllowedResponse,
+    SignUpOkResult as EmailPasswordSignUpOkResult,
     SignUpPostNotAllowedResponse,
 )
 from supertokens_python.recipe.emailpassword.types import FormField
+from supertokens_python.recipe.passwordless.interfaces import (
+    ConsumeCodeOkResult,
+    SignInUpPostNotAllowedResponse,
+)
 from supertokens_python.recipe.thirdparty.interfaces import (
     SignInUpNotAllowed,
     SignInUpOkResult,
@@ -18,6 +28,12 @@ from supertokens_python.types import RecipeUserId
 
 from oss.src.core.auth.supertokens import overrides
 from oss.src.services.commoners import create_accounts
+from oss.src.services import db_manager
+from oss.src.services.db_manager import (
+    has_pending_invitation as real_has_pending_invitation,
+)
+from oss.src.services.db_manager import pending_invitation_query
+from oss.src.utils.env import _parse_fail_closed_bool_env
 from oss.src.utils.exceptions import UnauthorizedException
 
 NEW_EMAIL = "new@example.com"
@@ -27,6 +43,7 @@ EXISTING_EMAIL = "existing@example.com"
 @pytest.fixture
 def paused(monkeypatch):
     monkeypatch.setattr(overrides.env.agenta.access, "signups_paused", True)
+    monkeypatch.setattr(overrides, "is_cloud", lambda: True)
     monkeypatch.setattr(
         overrides, "enforce_auth_code_rate_limit", AsyncMock(return_value=None)
     )
@@ -35,6 +52,10 @@ def paused(monkeypatch):
     )
     monkeypatch.setattr(overrides, "guard_create_code", AsyncMock(return_value=None))
     monkeypatch.setattr(overrides, "guard_resend_code", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        overrides, "enforce_auth_code_consume_rate_limit", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(overrides, "guard_consume_code", AsyncMock(return_value=None))
     monkeypatch.setattr(
         overrides, "is_auth_info_blocked", AsyncMock(return_value=False)
     )
@@ -60,6 +81,18 @@ def _api_options():
     return SimpleNamespace(request=SimpleNamespace(get_header=lambda _name: None))
 
 
+def _emailpassword_api(**handlers):
+    """A stand-in for the SuperTokens email-password API, with the given handlers."""
+    return SimpleNamespace(
+        **{
+            "sign_up_post": AsyncMock(),
+            "sign_in_post": AsyncMock(),
+            "generate_password_reset_token_post": AsyncMock(),
+            **handlers,
+        }
+    )
+
+
 def _passwordless_api():
     original = AsyncMock(return_value=SimpleNamespace(status="OK"))
     resend = AsyncMock(return_value=SimpleNamespace(status="OK"))
@@ -79,6 +112,46 @@ async def _create_code(impl, email):
         email, None, None, None, "public", _api_options(), user_context
     )
     return user_context
+
+
+# ---------------------------------------------------------------------------
+# Edition
+# ---------------------------------------------------------------------------
+
+
+def test_pause_is_off_outside_cloud_with_the_variable_set(paused, monkeypatch):
+    monkeypatch.setattr(overrides, "is_cloud", lambda: False)
+
+    assert overrides.env.agenta.access.signups_paused is True
+    assert overrides._signups_paused() is False
+
+
+def test_pause_is_on_in_cloud_with_the_variable_set(paused):
+    assert overrides._signups_paused() is True
+
+
+@pytest.mark.asyncio
+async def test_email_code_lets_new_user_in_outside_cloud(paused, monkeypatch):
+    monkeypatch.setattr(overrides, "is_cloud", lambda: False)
+    impl, original = _passwordless_api()
+
+    await _create_code(impl, NEW_EMAIL)
+
+    original.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_create_account_creates_new_user_outside_cloud(paused, monkeypatch):
+    monkeypatch.setattr(overrides, "is_cloud", lambda: False)
+    create = AsyncMock(return_value=SimpleNamespace(id=uuid4()))
+    monkeypatch.setattr(overrides, "create_accounts", create)
+    monkeypatch.setattr(overrides, "_load_posthog", AsyncMock(return_value=None))
+
+    assert (
+        await overrides._create_account(NEW_EMAIL, "st-uid", method="email:otp") is True
+    )
+    assert create.await_args.kwargs["create_personal_organization"] is True
+    paused.invited.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +178,11 @@ async def test_email_code_resend_sends_no_email_to_new_user(paused):
     impl, _original = _passwordless_api()
     options = _api_options()
     options.recipe_implementation = SimpleNamespace(
-        list_codes_by_device_id=AsyncMock(return_value=SimpleNamespace(email=NEW_EMAIL))
+        list_codes_by_device_id=AsyncMock(
+            return_value=SimpleNamespace(
+                email=NEW_EMAIL, pre_auth_session_id="pre-auth"
+            )
+        )
     )
     user_context = {}
 
@@ -124,7 +201,9 @@ async def test_email_code_resend_sends_email_to_existing_user(paused):
     options = _api_options()
     options.recipe_implementation = SimpleNamespace(
         list_codes_by_device_id=AsyncMock(
-            return_value=SimpleNamespace(email=EXISTING_EMAIL)
+            return_value=SimpleNamespace(
+                email=EXISTING_EMAIL, pre_auth_session_id="pre-auth"
+            )
         )
     )
     user_context = {}
@@ -458,7 +537,7 @@ async def test_create_account_refuses_new_user(paused, monkeypatch):
     monkeypatch.setattr(overrides, "create_accounts", create)
 
     with pytest.raises(UnauthorizedException) as raised:
-        await overrides._create_account(NEW_EMAIL, "st-uid")
+        await overrides._create_account(NEW_EMAIL, "st-uid", method="email:otp")
 
     assert raised.value.detail["message"] == overrides.SIGNUPS_PAUSED_MESSAGE
     create.assert_not_awaited()
@@ -469,7 +548,10 @@ async def test_create_account_skips_existing_user(paused, monkeypatch):
     create = AsyncMock()
     monkeypatch.setattr(overrides, "create_accounts", create)
 
-    assert await overrides._create_account(EXISTING_EMAIL, "st-uid") is False
+    assert (
+        await overrides._create_account(EXISTING_EMAIL, "st-uid", method="email:otp")
+        is False
+    )
     create.assert_not_awaited()
 
 
@@ -484,7 +566,9 @@ async def test_create_account_admits_invited_or_sso_user_without_personal_org(
     monkeypatch.setattr(overrides, "_load_posthog", AsyncMock(return_value=None))
 
     assert (
-        await overrides._create_account(NEW_EMAIL, "st-uid", via_org_sso=via_org_sso)
+        await overrides._create_account(
+            NEW_EMAIL, "st-uid", method="email:otp", via_org_sso=via_org_sso
+        )
         is True
     )
     assert create.await_args.kwargs["create_personal_organization"] is False
@@ -697,8 +781,8 @@ async def test_code_email_log_lines_name_the_caller_and_never_the_address_or_cod
 
     # paused sign-up: skipped
     skip_context = {}
-    await overrides._prepare_code_email(
-        email=NEW_EMAIL,
+    overrides._prepare_code_email(
+        refused=True,
         api_name="create_code_post",
         tenant_id="public",
         api_options=options,
@@ -707,8 +791,8 @@ async def test_code_email_log_lines_name_the_caller_and_never_the_address_or_cod
     # failure, timeout and cancel
     for send in (failing, held, held):
         context = {}
-        await overrides._prepare_code_email(
-            email=EXISTING_EMAIL,
+        overrides._prepare_code_email(
+            refused=False,
             api_name="create_code_post",
             tenant_id="public",
             api_options=options,
@@ -743,3 +827,807 @@ async def test_code_email_log_lines_name_the_caller_and_never_the_address_or_cod
         text = " ".join([message, *map(str, args), *map(str, fields.values())])
         for secret in (EXISTING_EMAIL, NEW_EMAIL, _CODE, _PRE_AUTH):
             assert secret not in text
+
+
+# ---------------------------------------------------------------------------
+# The rule: an address without one valid domain part is refused
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("email", ["alice", "a@b@example.com", "alice@", None])
+async def test_rule_refuses_address_without_a_domain(paused, email):
+    assert await overrides._is_signup_refused(email, method="email:otp") is True
+
+
+@pytest.mark.asyncio
+async def test_rule_admits_any_address_when_not_paused(paused, monkeypatch):
+    monkeypatch.setattr(overrides.env.agenta.access, "signups_paused", False)
+
+    assert await overrides._is_signup_refused("alice", method="email:otp") is False
+    assert await overrides._is_signup_refused(NEW_EMAIL, method="email:otp") is False
+
+
+@pytest.mark.asyncio
+async def test_password_sign_up_refuses_address_without_a_domain(paused):
+    original = AsyncMock()
+    impl = _emailpassword_api(sign_up_post=original)
+    overrides.override_emailpassword_apis(impl)
+
+    result = await impl.sign_up_post(
+        [FormField("email", "alice"), FormField("password", "Pass12345!")],
+        "public",
+        None,
+        None,
+        _api_options(),
+        {},
+    )
+
+    assert isinstance(result, SignUpPostNotAllowedResponse)
+    original.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# One log line per refusal, with the domain only
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_refusal_writes_one_log_line_without_the_full_address(
+    paused, monkeypatch
+):
+    log = MagicMock()
+    monkeypatch.setattr(overrides, "log", log)
+    impl, _original = _passwordless_api()
+    options = SimpleNamespace(
+        request=SimpleNamespace(
+            get_header=lambda name: "203.0.113.7" if name == "x-forwarded-for" else None
+        )
+    )
+
+    await impl.create_code_post(NEW_EMAIL, None, None, None, "public", options, {})
+
+    refusals = [
+        call
+        for call in log.warning.call_args_list
+        if "rule=signups_paused" in call.args[0]
+    ]
+    assert len(refusals) == 1
+    args = refusals[0].args
+    assert args[1:] == ("email:otp", "example.com", "203.0.113.7", False)
+    assert all(NEW_EMAIL not in str(arg) for arg in args)
+
+
+# ---------------------------------------------------------------------------
+# A refused sign-up leaves no login behind
+# ---------------------------------------------------------------------------
+
+
+def _consume_api(device_email, device_pre_auth_session_id="pre-auth"):
+    original = AsyncMock(return_value=SimpleNamespace(status="OK"))
+    device = (
+        SimpleNamespace(
+            email=device_email, pre_auth_session_id=device_pre_auth_session_id
+        )
+        if device_email
+        else None
+    )
+    list_codes = AsyncMock(return_value=device)
+    list_codes_by_device = AsyncMock(return_value=device)
+    impl = SimpleNamespace(
+        create_code_post=AsyncMock(),
+        resend_code_post=AsyncMock(return_value=SimpleNamespace(status="OK")),
+        consume_code_post=original,
+    )
+    impl.original_resend = impl.resend_code_post
+    overrides.override_passwordless_apis(impl)
+    options = SimpleNamespace(
+        request=SimpleNamespace(get_header=lambda _name: None),
+        recipe_implementation=SimpleNamespace(
+            list_codes_by_pre_auth_session_id=list_codes,
+            list_codes_by_device_id=list_codes_by_device,
+        ),
+    )
+    return impl, original, options, list_codes
+
+
+async def _consume(impl, options):
+    return await impl.consume_code_post(
+        "pre-auth", "123456", "device", None, None, None, "public", options, {}
+    )
+
+
+@pytest.mark.asyncio
+async def test_code_of_a_refused_address_goes_to_the_code_check(paused):
+    # No pause check before the code check: a wrong code gets the answer of the
+    # code check, as for every other address.
+    impl, original, options, _ = _consume_api(NEW_EMAIL)
+    original.return_value = SimpleNamespace(status="INCORRECT_USER_INPUT_CODE_ERROR")
+
+    result = await _consume(impl, options)
+
+    assert result.status == "INCORRECT_USER_INPUT_CODE_ERROR"
+    original.assert_awaited_once()
+    paused.invited.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_code_of_existing_user_is_consumed(paused):
+    impl, original, options, _ = _consume_api(EXISTING_EMAIL)
+
+    await _consume(impl, options)
+
+    original.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_resend_reads_no_code_for_the_pause_when_not_paused(paused, monkeypatch):
+    monkeypatch.setattr(overrides.env.agenta.access, "signups_paused", False)
+    impl, _original, options, _ = _consume_api(NEW_EMAIL)
+
+    _result, user_context = await _resend(impl, options)
+
+    options.recipe_implementation.list_codes_by_device_id.assert_not_awaited()
+    impl.original_resend.assert_awaited_once()
+    assert overrides._SKIP_CODE_EMAIL_KEY not in user_context
+
+
+@pytest.mark.asyncio
+async def test_consume_answers_not_allowed_when_the_account_step_refuses(paused):
+    # A correct code of an address the pause refuses: a code sent before the pause,
+    # or to an invitation that ended since. The account step raises.
+    impl, original, options, _ = _consume_api(NEW_EMAIL)
+    original.side_effect = overrides.SignupsPausedError()
+
+    result = await _consume(impl, options)
+
+    assert isinstance(result, SignInUpPostNotAllowedResponse)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+
+
+def _consume_result(created_new_recipe_user: bool):
+    return ConsumeCodeOkResult(
+        created_new_recipe_user=created_new_recipe_user,
+        user=SimpleNamespace(id="st-uid", emails=[NEW_EMAIL]),
+        recipe_user_id=RecipeUserId("st-recipe-uid"),
+        consumed_device=SimpleNamespace(),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("created_new_recipe_user", [True, False])
+async def test_recipe_consume_removes_only_a_new_login_on_refusal(
+    paused, monkeypatch, created_new_recipe_user
+):
+    remove = AsyncMock()
+    monkeypatch.setattr(overrides, "_remove_refused_login", remove)
+    impl = SimpleNamespace(
+        create_code=AsyncMock(),
+        consume_code=AsyncMock(return_value=_consume_result(created_new_recipe_user)),
+    )
+    overrides.override_passwordless_functions(impl)
+
+    with pytest.raises(overrides.SignupsPausedError):
+        await impl.consume_code(
+            "pre-auth", "123456", "device", None, None, None, "public", {}
+        )
+
+    if created_new_recipe_user:
+        remove.assert_awaited_once()
+        assert remove.await_args.args[0].get_as_string() == "st-recipe-uid"
+    else:
+        remove.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_recipe_password_sign_up_removes_the_new_login_on_refusal(
+    paused, monkeypatch
+):
+    remove = AsyncMock()
+    monkeypatch.setattr(overrides, "_remove_refused_login", remove)
+    monkeypatch.setattr(
+        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
+    )
+    original_sign_up = AsyncMock(
+        return_value=EmailPasswordSignUpOkResult(
+            user=SimpleNamespace(id="st-uid"),
+            recipe_user_id=RecipeUserId("st-recipe-uid"),
+        )
+    )
+    impl = SimpleNamespace(
+        sign_in=AsyncMock(),
+        sign_up=original_sign_up,
+        consume_password_reset_token=AsyncMock(),
+    )
+    overrides.override_emailpassword_functions(impl)
+
+    with pytest.raises(overrides.SignupsPausedError):
+        await impl.sign_up("alice", "Pass12345!", "public", None, None, {})
+
+    original_sign_up.assert_awaited_once()
+    remove.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_recipe_password_sign_in_keeps_the_existing_login_on_refusal(
+    paused, monkeypatch
+):
+    remove = AsyncMock()
+    monkeypatch.setattr(overrides, "_remove_refused_login", remove)
+    impl = SimpleNamespace(
+        sign_in=AsyncMock(
+            return_value=EmailPasswordSignInOkResult(
+                user=SimpleNamespace(id="st-uid", login_methods=[]),
+                recipe_user_id=RecipeUserId("st-recipe-uid"),
+            )
+        ),
+        sign_up=AsyncMock(),
+        consume_password_reset_token=AsyncMock(),
+    )
+    overrides.override_emailpassword_functions(impl)
+
+    with pytest.raises(overrides.SignupsPausedError):
+        await impl.sign_in(NEW_EMAIL, "Pass12345!", "public", None, None, {})
+
+    remove.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_password_sign_in_answers_not_allowed_on_refusal(paused):
+    original = AsyncMock(side_effect=overrides.SignupsPausedError())
+    impl = _emailpassword_api(sign_in_post=original)
+    overrides.override_emailpassword_apis(impl)
+
+    result = await impl.sign_in_post(
+        [FormField("email", "alice"), FormField("password", "Pass12345!")],
+        "public",
+        None,
+        None,
+        _api_options(),
+        {},
+    )
+
+    assert isinstance(result, SignInPostNotAllowedResponse)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+
+
+@pytest.mark.asyncio
+async def test_password_sign_up_answers_not_allowed_when_the_account_step_refuses(
+    paused,
+):
+    paused.invited.return_value = True
+    original = AsyncMock(side_effect=overrides.SignupsPausedError())
+    impl = _emailpassword_api(sign_up_post=original)
+    overrides.override_emailpassword_apis(impl)
+
+    result = await impl.sign_up_post(
+        [FormField("email", NEW_EMAIL), FormField("password", "Pass12345!")],
+        "public",
+        None,
+        None,
+        _api_options(),
+        {},
+    )
+
+    assert isinstance(result, SignUpPostNotAllowedResponse)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("created_new_recipe_user", [True, False])
+async def test_thirdparty_removes_only_a_new_login_on_refusal(
+    paused, thirdparty_mocks, monkeypatch, created_new_recipe_user
+):
+    paused.invited.return_value = True
+    thirdparty_mocks.side_effect = overrides.SignupsPausedError()
+    remove = AsyncMock()
+    monkeypatch.setattr(overrides, "_remove_refused_login", remove)
+    impl, original = _thirdparty(NEW_EMAIL, "google")
+    original.return_value.created_new_recipe_user = created_new_recipe_user
+
+    result = await _sign_in_up(impl, NEW_EMAIL, "google")
+
+    assert isinstance(result, SignInUpNotAllowed)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+    if created_new_recipe_user:
+        remove.assert_awaited_once()
+    else:
+        remove.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# The pending invitation query
+# ---------------------------------------------------------------------------
+
+
+def test_pending_invitation_query_filters_email_used_and_expiry():
+    from sqlalchemy.dialects import postgresql
+
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    compiled = pending_invitation_query("  New@Example.COM ", now).compile(
+        dialect=postgresql.dialect()
+    )
+    sql = " ".join(str(compiled).split())
+
+    assert "lower(project_invitations.email) = %(lower_1)s" in sql
+    assert compiled.params["lower_1"] == "new@example.com"
+    assert "project_invitations.used IS NOT true" in sql
+    assert (
+        "(project_invitations.expiration_date IS NULL OR "
+        "project_invitations.expiration_date > %(expiration_date_1)s)"
+    ) in sql
+    assert compiled.params["expiration_date_1"] == now
+
+
+# ---------------------------------------------------------------------------
+# Resending a code
+# ---------------------------------------------------------------------------
+
+
+async def _resend(impl, options):
+    user_context = {}
+    result = await impl.resend_code_post(
+        "device", "pre-auth", None, None, "public", options, user_context
+    )
+    return result, user_context
+
+
+def _assert_normal_resend_without_email(impl, result, user_context):
+    # The answer of the SuperTokens resend, as for every other address, and no e-mail.
+    impl.original_resend.assert_awaited_once()
+    assert result is impl.original_resend.return_value
+    assert user_context.get(overrides._SKIP_CODE_EMAIL_KEY) is True
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_no_email_for_a_code_sent_before_the_pause(paused):
+    impl, _original, options, _ = _consume_api(NEW_EMAIL)
+
+    result, user_context = await _resend(impl, options)
+
+    _assert_normal_resend_without_email(impl, result, user_context)
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_no_email_for_a_code_whose_invitation_ended(paused):
+    # The invitation was pending when the code was sent; it has expired since.
+    paused.invited.return_value = False
+    impl, _original, options, _ = _consume_api("invited@example.com")
+
+    result, user_context = await _resend(impl, options)
+
+    _assert_normal_resend_without_email(impl, result, user_context)
+    paused.invited.assert_awaited_once_with("invited@example.com")
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_the_code_of_an_invited_user(paused):
+    paused.invited.return_value = True
+    impl, _original, options, _ = _consume_api(NEW_EMAIL)
+
+    _result, user_context = await _resend(impl, options)
+
+    impl.original_resend.assert_awaited_once()
+    assert overrides._SKIP_CODE_EMAIL_KEY not in user_context
+
+
+# ---------------------------------------------------------------------------
+# A failed invitation check refuses
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_create_account_refuses_when_the_invitation_check_fails(
+    paused, monkeypatch
+):
+    paused.invited.side_effect = RuntimeError("database unavailable")
+    create = AsyncMock()
+    monkeypatch.setattr(overrides, "create_accounts", create)
+
+    with pytest.raises(overrides.SignupsPausedError):
+        await overrides._create_account(NEW_EMAIL, "st-uid", method="email:otp")
+
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_recipe_consume_removes_the_new_login_when_the_check_fails(
+    paused, monkeypatch
+):
+    paused.invited.side_effect = RuntimeError("database unavailable")
+    remove = AsyncMock()
+    monkeypatch.setattr(overrides, "_remove_refused_login", remove)
+    impl = SimpleNamespace(
+        create_code=AsyncMock(),
+        consume_code=AsyncMock(return_value=_consume_result(True)),
+    )
+    overrides.override_passwordless_functions(impl)
+
+    with pytest.raises(overrides.SignupsPausedError):
+        await impl.consume_code(
+            "pre-auth", "123456", "device", None, None, None, "public", {}
+        )
+
+    remove.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# The real invitation reader
+# ---------------------------------------------------------------------------
+
+
+def _engine_returning(row):
+    statements = []
+
+    class _Result:
+        def scalars(self):
+            return SimpleNamespace(first=lambda: row)
+
+    class _Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return False
+
+        async def execute(self, statement):
+            statements.append(statement)
+            return _Result()
+
+    engine = SimpleNamespace(session=lambda: _Session())
+    return engine, statements
+
+
+def _sql(statement):
+    from sqlalchemy.dialects import postgresql
+
+    return " ".join(str(statement.compile(dialect=postgresql.dialect())).split())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row,expected", [(None, False), (uuid4(), True)])
+async def test_has_pending_invitation_runs_the_query_and_maps_rows(
+    monkeypatch, row, expected
+):
+    engine, statements = _engine_returning(row)
+    monkeypatch.setattr(db_manager, "get_transactions_engine", lambda: engine)
+
+    assert await real_has_pending_invitation(" New@Example.com ") is expected
+
+    assert len(statements) == 1
+    expected_sql = _sql(
+        pending_invitation_query(" New@Example.com ", datetime.now(timezone.utc))
+    )
+    assert _sql(statements[0]) == expected_sql
+    params = statements[0].compile().params
+    assert "new@example.com" in params.values()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row,refused", [(None, True), (uuid4(), False)])
+async def test_rule_uses_the_real_invitation_reader(paused, monkeypatch, row, refused):
+    engine, _statements = _engine_returning(row)
+    monkeypatch.setattr(db_manager, "get_transactions_engine", lambda: engine)
+    monkeypatch.setattr(
+        overrides.db_manager, "has_pending_invitation", real_has_pending_invitation
+    )
+
+    assert await overrides._is_signup_refused(NEW_EMAIL, method="email:otp") is refused
+
+
+# ---------------------------------------------------------------------------
+# The setting fails closed
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("raw", [None, "", "  ", "false", "0", "no", "off", "FALSE"])
+def test_setting_is_off_for_unset_empty_and_false_words(monkeypatch, raw, recwarn):
+    if raw is None:
+        monkeypatch.delenv("AGENTA_ACCESS_SIGNUPS_PAUSED", raising=False)
+    else:
+        monkeypatch.setenv("AGENTA_ACCESS_SIGNUPS_PAUSED", raw)
+
+    assert _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED") is False
+    assert not [w for w in recwarn if "AGENTA_ACCESS_SIGNUPS_PAUSED" in str(w.message)]
+
+
+@pytest.mark.parametrize("raw", ["true", "1", "yes", "on", "True"])
+def test_setting_is_on_for_true_words(monkeypatch, raw, recwarn):
+    monkeypatch.setenv("AGENTA_ACCESS_SIGNUPS_PAUSED", raw)
+
+    assert _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED") is True
+    assert not [w for w in recwarn if "AGENTA_ACCESS_SIGNUPS_PAUSED" in str(w.message)]
+
+
+def test_setting_is_on_and_warns_for_an_unknown_value(monkeypatch):
+    monkeypatch.setenv("AGENTA_ACCESS_SIGNUPS_PAUSED", "ture")
+
+    with pytest.warns(UserWarning) as warned:
+        assert _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED") is True
+
+    messages = [str(w.message) for w in warned]
+    assert len(messages) == 1
+    assert "AGENTA_ACCESS_SIGNUPS_PAUSED" in messages[0]
+    assert "ture" not in messages[0]
+
+
+# ---------------------------------------------------------------------------
+# End to end: an invitation that ends between the two checks
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def invitation_ends_between_checks(paused, monkeypatch):
+    # Pending at the API check, ended at the account step.
+    paused.invited.side_effect = [True, False]
+    rows = AsyncMock()
+    monkeypatch.setattr(overrides, "create_accounts", rows)
+    deleted = []
+
+    async def delete_login(recipe_user_id, remove_all_linked_accounts):
+        deleted.append(recipe_user_id)
+
+    monkeypatch.setattr(overrides, "delete_supertokens_user", delete_login)
+    return SimpleNamespace(rows=rows, deleted=deleted)
+
+
+@pytest.mark.asyncio
+async def test_e2e_email_code_consume_leaves_no_user_login_or_session(
+    paused, invitation_ends_between_checks
+):
+    # Code consume has one pause check, at the account step: a correct code of an
+    # address without a pending invitation there.
+    paused.invited.side_effect = [False]
+    created, sessions = [], []
+
+    async def recipe_consume_code(**_kwargs):
+        created.append("st-recipe-uid")
+        return _consume_result(True)
+
+    recipe = SimpleNamespace(create_code=AsyncMock(), consume_code=recipe_consume_code)
+    overrides.override_passwordless_functions(recipe)
+
+    async def supertokens_consume_code_post(
+        pre_auth_session_id,
+        user_input_code,
+        device_id,
+        link_code,
+        session,
+        should_try_linking_with_session_user,
+        tenant_id,
+        api_options,
+        user_context,
+    ):
+        await recipe.consume_code(
+            pre_auth_session_id=pre_auth_session_id,
+            user_input_code=user_input_code,
+            device_id=device_id,
+            link_code=link_code,
+            session=session,
+            should_try_linking_with_session_user=should_try_linking_with_session_user,
+            tenant_id=tenant_id,
+            user_context=user_context,
+        )
+        sessions.append("session")
+        return SimpleNamespace(status="OK")
+
+    api = SimpleNamespace(
+        create_code_post=AsyncMock(),
+        resend_code_post=AsyncMock(),
+        consume_code_post=supertokens_consume_code_post,
+    )
+    overrides.override_passwordless_apis(api)
+    options = SimpleNamespace(
+        request=SimpleNamespace(get_header=lambda _name: None),
+        recipe_implementation=SimpleNamespace(
+            list_codes_by_pre_auth_session_id=AsyncMock(
+                return_value=SimpleNamespace(email=NEW_EMAIL)
+            )
+        ),
+    )
+
+    result = await _consume(api, options)
+
+    assert isinstance(result, SignInUpPostNotAllowedResponse)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+    assert created == ["st-recipe-uid"]
+    assert invitation_ends_between_checks.deleted == ["st-recipe-uid"]
+    invitation_ends_between_checks.rows.assert_not_awaited()
+    assert sessions == []
+
+
+@pytest.mark.asyncio
+async def test_e2e_password_sign_up_leaves_no_user_login_or_session(
+    invitation_ends_between_checks, monkeypatch
+):
+    monkeypatch.setattr(
+        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
+    )
+    created, sessions = [], []
+
+    async def recipe_sign_up(**_kwargs):
+        created.append("st-recipe-uid")
+        return EmailPasswordSignUpOkResult(
+            user=SimpleNamespace(id="st-uid"),
+            recipe_user_id=RecipeUserId("st-recipe-uid"),
+        )
+
+    recipe = SimpleNamespace(
+        sign_in=AsyncMock(),
+        sign_up=recipe_sign_up,
+        consume_password_reset_token=AsyncMock(),
+    )
+    overrides.override_emailpassword_functions(recipe)
+
+    async def supertokens_sign_up_post(
+        form_fields,
+        tenant_id,
+        session,
+        should_try_linking_with_session_user,
+        api_options,
+        user_context,
+    ):
+        values = {field.id: field.value for field in form_fields}
+        await recipe.sign_up(
+            email=values["email"],
+            password=values["password"],
+            tenant_id=tenant_id,
+            session=session,
+            should_try_linking_with_session_user=should_try_linking_with_session_user,
+            user_context=user_context,
+        )
+        sessions.append("session")
+        return SimpleNamespace(status="OK")
+
+    api = _emailpassword_api(sign_up_post=supertokens_sign_up_post)
+    overrides.override_emailpassword_apis(api)
+
+    result = await api.sign_up_post(
+        [FormField("email", NEW_EMAIL), FormField("password", "Pass12345!")],
+        "public",
+        None,
+        None,
+        _api_options(),
+        {},
+    )
+
+    assert isinstance(result, SignUpPostNotAllowedResponse)
+    assert result.reason == overrides.SIGNUPS_PAUSED_MESSAGE
+    assert created == ["st-recipe-uid"]
+    assert invitation_ends_between_checks.deleted == ["st-recipe-uid"]
+    invitation_ends_between_checks.rows.assert_not_awaited()
+    assert sessions == []
+
+
+# ---------------------------------------------------------------------------
+# The stored code must match the request
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_resend_reads_the_code_by_device_id(paused):
+    paused.invited.return_value = True
+    impl, _original, options, _ = _consume_api(NEW_EMAIL)
+
+    await _resend(impl, options)
+
+    options.recipe_implementation.list_codes_by_device_id.assert_awaited_once()
+    assert (
+        options.recipe_implementation.list_codes_by_device_id.await_args.kwargs[
+            "device_id"
+        ]
+        == "device"
+    )
+    impl.original_resend.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_no_email_for_a_device_of_another_attempt(paused):
+    # The device belongs to an existing user's attempt; the request names another.
+    impl, _original, options, _ = _consume_api(EXISTING_EMAIL, "other-pre-auth")
+
+    result, user_context = await _resend(impl, options)
+
+    _assert_normal_resend_without_email(impl, result, user_context)
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_no_email_when_no_code_is_found(paused):
+    impl, _original, options, _ = _consume_api(None)
+
+    result, user_context = await _resend(impl, options)
+
+    _assert_normal_resend_without_email(impl, result, user_context)
+
+
+@pytest.fixture
+def real_consume_guard(monkeypatch):
+    from oss.src.core.auth import passwordless_guard
+
+    monkeypatch.setattr(
+        passwordless_guard,
+        "enforce_auth_code_guess_limit",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        overrides, "guard_consume_code", passwordless_guard.guard_consume_code
+    )
+
+
+@pytest.mark.asyncio
+async def test_consume_does_not_check_a_code_when_none_is_found(
+    paused, real_consume_guard
+):
+    impl, original, options, _ = _consume_api(None)
+
+    result = await _consume(impl, options)
+
+    assert result.status == "RESTART_FLOW_ERROR"
+    original.assert_not_awaited()
+
+
+# ---------------------------------------------------------------------------
+# A failed preliminary check sends no e-mail
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failing", ["user", "invitation"])
+async def test_code_request_sends_no_email_when_a_check_fails(
+    paused, monkeypatch, failing
+):
+    log = MagicMock()
+    monkeypatch.setattr(overrides, "log", log)
+    error = AsyncMock(side_effect=RuntimeError("database unavailable"))
+    if failing == "user":
+        monkeypatch.setattr(overrides, "get_user_with_email", error)
+    else:
+        monkeypatch.setattr(overrides.db_manager, "has_pending_invitation", error)
+    impl, original = _passwordless_api()
+
+    user_context = await _create_code(impl, NEW_EMAIL)
+
+    # The normal answer, and no e-mail.
+    original.assert_awaited_once()
+    assert user_context.get(overrides._SKIP_CODE_EMAIL_KEY) is True
+    refusals = [
+        call
+        for call in log.warning.call_args_list
+        if "rule=signups_paused" in call.args[0]
+    ]
+    assert len(refusals) == 1
+    assert refusals[0].args[-1] is True
+
+
+@pytest.mark.asyncio
+async def test_consume_does_not_check_a_code_when_the_lookup_fails(
+    paused, real_consume_guard
+):
+    impl, original, options, list_codes = _consume_api(NEW_EMAIL)
+    list_codes.side_effect = RuntimeError("core unavailable")
+
+    with pytest.raises(RuntimeError):
+        await _consume(impl, options)
+
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resend_sends_no_email_when_the_code_lookup_fails(paused, monkeypatch):
+    log = MagicMock()
+    monkeypatch.setattr(overrides, "log", log)
+    impl, _original, options, _ = _consume_api(NEW_EMAIL)
+    options.recipe_implementation.list_codes_by_device_id.side_effect = RuntimeError(
+        "core unavailable"
+    )
+
+    result, user_context = await _resend(impl, options)
+
+    _assert_normal_resend_without_email(impl, result, user_context)
+    refusals = [
+        call
+        for call in log.warning.call_args_list
+        if "rule=signups_paused" in call.args[0]
+    ]
+    assert len(refusals) == 1
+    assert refusals[0].args[-1] is True

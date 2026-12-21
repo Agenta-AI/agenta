@@ -74,6 +74,17 @@ class TriggerScheduleInvalid(TriggersError):
         super().__init__(message)
 
 
+class OwnerConfirmationRequired(TriggersError):
+    """Raised when someone other than a trigger's owner turns it on while the
+    revision it would run waits for the owner's confirmation."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Only the trigger's owner can turn it on again, because someone else "
+            "changed the workflow it runs."
+        )
+
+
 class ConnectionNotFoundError(TriggersError):
     """Raised when a subscription references a connection that does not exist."""
 
