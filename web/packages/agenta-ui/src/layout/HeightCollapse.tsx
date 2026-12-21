@@ -138,6 +138,7 @@ export function HeightCollapse({
 
     return (
         <div
+            data-slot="height-collapse"
             className={clsx((!open || moving) && "overflow-hidden", className)}
             style={outerStyle}
             onTransitionEnd={(event) => {
