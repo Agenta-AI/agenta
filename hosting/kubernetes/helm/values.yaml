@@ -789,7 +789,6 @@ secretAccess:
     webMobile:
       - AGENTA_AUTH_KEY
       - AGENTA_CRYPT_KEY
-      - SUPERTOKENS_API_KEY
       - SENDGRID_API_KEY
       - COMPOSIO_API_KEY
       - CLOUDFLARE_TURNSTILE_SECRET_KEY

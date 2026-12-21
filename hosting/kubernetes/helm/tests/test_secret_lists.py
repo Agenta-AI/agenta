@@ -129,7 +129,6 @@ EXPECTED["web-mobile"] = {
     "CLOUDFLARE_TURNSTILE_SECRET_KEY",
     "COMPOSIO_API_KEY",
     "SENDGRID_API_KEY",
-    "SUPERTOKENS_API_KEY",
 } | LEGACY_OAUTH
 
 WORKLOAD_KINDS = {"Deployment", "StatefulSet", "Job"}
