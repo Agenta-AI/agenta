@@ -1153,6 +1153,7 @@ failureThreshold: 3
 {{- define "agenta.commonEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
+{{- $authTotalLimit := default dict $agenta.authTotalLimit -}}
 {{- $access := default dict $agenta.access -}}
 {{- $aiServices := default dict $agenta.aiServices -}}
 {{- $agentaApi := default dict $agenta.api -}}
@@ -1328,6 +1329,58 @@ failureThreshold: 3
 {{- if hasKey $access "emailDisabled" }}
 - name: AGENTA_ACCESS_EMAIL_DISABLED
   value: {{ $access.emailDisabled | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "enabled" }}
+- name: AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  value: {{ $authTotalLimit.enabled | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "routeWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  value: {{ $authTotalLimit.routeWindowSeconds | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "discoverPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  value: {{ $authTotalLimit.discoverPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeRequestsPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  value: {{ $authTotalLimit.codeRequestsPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeEntriesPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  value: {{ $authTotalLimit.codeEntriesPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  value: {{ $authTotalLimit.signupWindowSeconds | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailOtpPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailOtpPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailPasswordPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailPasswordPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSocialPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSocialPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSsoPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSsoPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsInvitationPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  value: {{ $authTotalLimit.signupsInvitationPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsAdminPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  value: {{ $authTotalLimit.signupsAdminPerWindow | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsOpenPerDay" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  value: {{ $authTotalLimit.signupsOpenPerDay | quote }}
 {{- end }}
 {{- if hasKey $access "personalAccountsEnabled" }}
 - name: AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED

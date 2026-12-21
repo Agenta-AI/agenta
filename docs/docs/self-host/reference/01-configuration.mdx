@@ -146,6 +146,27 @@ writes and account choices, and a run leaves every `user` item out. During an up
 `false` until every API pod, services pod and runner runs a release that supports personal accounts.
 On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is `true`, and the chart renders it into the API, worker, cron, services and alembic pods. To keep the old behavior during an upgrade, set it to `false`, and set it back to `true` once every pod runs the release.
 
+### Sign-up and sign-in rate limits
+
+These limits apply across all IP addresses and email addresses in the deployment.
+Set a request or sign-up count to `0` to block all requests or sign-ups in that group.
+
+| Env var | env.py path | values.yaml path | Default | Description |
+|---|---|---|---|---|
+| `AGENTA_AUTH_TOTAL_LIMIT_ENABLED` | `agenta.auth_total_limit.enabled` | `agenta.authTotalLimit.enabled` | `true` | Enable sign-up and sign-in rate limits across the deployment. |
+| `AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS` | `agenta.auth_total_limit.route_window_seconds` | `agenta.authTotalLimit.routeWindowSeconds` | `60` | Sign-in request window in seconds. |
+| `AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW` | `agenta.auth_total_limit.discover_per_window` | `agenta.authTotalLimit.discoverPerWindow` | `60` | Maximum requests to look up sign-in methods per window. |
+| `AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW` | `agenta.auth_total_limit.code_requests_per_window` | `agenta.authTotalLimit.codeRequestsPerWindow` | `30` | Maximum sign-in code requests per window, including resends. |
+| `AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW` | `agenta.auth_total_limit.code_entries_per_window` | `agenta.authTotalLimit.codeEntriesPerWindow` | `60` | Maximum sign-in code submissions per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS` | `agenta.auth_total_limit.signup_window_seconds` | `agenta.authTotalLimit.signupWindowSeconds` | `3600` | Sign-up window in seconds. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW` | `agenta.auth_total_limit.signups_email_otp_per_window` | `agenta.authTotalLimit.signupsEmailOtpPerWindow` | `20` | Maximum sign-ups with an email code per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW` | `agenta.auth_total_limit.signups_email_password_per_window` | `agenta.authTotalLimit.signupsEmailPasswordPerWindow` | `20` | Maximum sign-ups with an email and password per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW` | `agenta.auth_total_limit.signups_social_per_window` | `agenta.authTotalLimit.signupsSocialPerWindow` | `20` | Maximum sign-ups per social provider per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW` | `agenta.auth_total_limit.signups_sso_per_window` | `agenta.authTotalLimit.signupsSsoPerWindow` | `50` | Maximum sign-ups through organization SSO per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW` | `agenta.auth_total_limit.signups_invitation_per_window` | `agenta.authTotalLimit.signupsInvitationPerWindow` | `30` | Maximum sign-ups with a pending invitation per window, regardless of sign-in method. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW` | `agenta.auth_total_limit.signups_admin_per_window` | `agenta.authTotalLimit.signupsAdminPerWindow` | `1000` | Maximum accounts that admins can create per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY` | `agenta.auth_total_limit.signups_open_per_day` | `agenta.authTotalLimit.signupsOpenPerDay` | `200` | Maximum sign-ups per day across email codes, email and password, and all social providers combined. |
+
 ## Agenta AI services
 
 | Env var | env.py path | values.yaml path |
