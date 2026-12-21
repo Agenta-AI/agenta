@@ -190,3 +190,12 @@ def _allow_resource_checks(request, monkeypatch):
         _write_allowed,
         raising=False,
     )
+
+
+@pytest.fixture(autouse=True)
+def _disable_auth_total_limits(monkeypatch):
+    """The sign-in tests that are not about the limits over all client IPs run
+    without them: those limits count in Redis, which the unit env does not have, and
+    the sign-up limits refuse when Redis does not answer. The tests of these limits
+    turn them on."""
+    monkeypatch.setattr(env.agenta.auth_total_limit, "enabled", False)

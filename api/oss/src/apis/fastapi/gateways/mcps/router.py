@@ -59,6 +59,7 @@ from oss.src.middlewares.auth import (
     GATEWAY_TOKEN_AUDIENCE,
     resolve_session_user_id,
     request_run_envelope,
+    run_deadline_at_of_request,
     run_session_id_of_request,
     sign_secret_token,
 )
@@ -404,6 +405,7 @@ class MCPGatewayRouter:
             # This credential reaches `/tools/call` through the builtin MCP relay, so
             # it names the caller's session as a renewal does: copied, never chosen.
             run_session_id=run_session_id_of_request(request),
+            run_deadline_at=run_deadline_at_of_request(request),
         )
         return MCPAgentaCredentialResponse(credentials=f"Secret {token}")
 

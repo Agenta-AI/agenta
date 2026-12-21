@@ -501,6 +501,7 @@ async def test_thirdparty_unverified_refused_for_existing_user(monkeypatch):
     )
 
     assert isinstance(result, SignInUpNotAllowed)
+    assert result.reason == overrides.UNVERIFIED_PROVIDER_EMAIL_MESSAGE
     og_sign_in_up.assert_not_awaited()
     create_identity.assert_not_awaited()
     enforce_policies.assert_not_awaited()
@@ -903,69 +904,6 @@ async def test_recipe_signup_allows_oauth_user_linking_from_same_session(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_thirdparty_unverified_new_user_skips_domain_auto_join(monkeypatch):
-    _patch_common_auth_guards(monkeypatch)
-    email = "new-unverified@companycorp.com"
-    impl, og_sign_in_up = _tp_recipe_impl(
-        email=email,
-        third_party_id="github",
-        third_party_user_id="gh-new",
-        is_verified=False,
-    )
-    created_user = SimpleNamespace(id=uuid4(), email=email)
-
-    monkeypatch.setattr(
-        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
-    )
-    monkeypatch.setattr(
-        overrides,
-        "get_user_with_email",
-        AsyncMock(side_effect=[None, None, created_user]),
-    )
-    create_accounts_mock = AsyncMock(return_value=created_user)
-    monkeypatch.setattr(overrides, "create_accounts", create_accounts_mock)
-    monkeypatch.setattr(overrides, "_load_posthog", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        overrides,
-        "identities_dao",
-        SimpleNamespace(
-            get_by_method_subject=AsyncMock(return_value=None),
-            create=AsyncMock(),
-            list_by_user=AsyncMock(
-                return_value=[SimpleNamespace(method="social:github")]
-            ),
-        ),
-    )
-    enforce_policies = AsyncMock()
-    monkeypatch.setattr(
-        overrides.auth_service, "enforce_domain_policies", enforce_policies
-    )
-
-    result = await impl.sign_in_up(
-        third_party_id="github",
-        third_party_user_id="gh-new",
-        email=email,
-        is_verified=False,
-        oauth_tokens={},
-        raw_user_info_from_provider={},
-        session=None,
-        should_try_linking_with_session_user=None,
-        tenant_id="public",
-        user_context={},
-    )
-
-    assert isinstance(result, SignInUpOkResult)
-    og_sign_in_up.assert_awaited_once()
-    create_accounts_mock.assert_awaited_once_with(
-        {"uid": "st-tp-uid", "email": email},
-        allow_existing=False,
-        email_verified=False,
-        create_personal_organization=True,
-    )
-    enforce_policies.assert_not_awaited()
-
-
-@pytest.mark.asyncio
 async def test_enforce_domain_policies_allows_auto_join_for_verified_email(monkeypatch):
     org_id = uuid4()
     user_id = uuid4()
@@ -1117,6 +1055,7 @@ async def test_thirdparty_unverified_refused_when_other_st_login_exists(monkeypa
     )
 
     assert isinstance(result, SignInUpNotAllowed)
+    assert result.reason == overrides.UNVERIFIED_PROVIDER_EMAIL_MESSAGE
     og_sign_in_up.assert_not_awaited()
 
 

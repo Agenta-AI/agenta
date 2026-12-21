@@ -156,6 +156,11 @@ async def test_social_sign_in_skips_sso_domain_check(monkeypatch):
     monkeypatch.setattr(
         overrides, "list_users_by_account_info", AsyncMock(return_value=[])
     )
+    monkeypatch.setattr(
+        overrides,
+        "identities_dao",
+        SimpleNamespace(get_by_method_subject=AsyncMock(return_value=None)),
+    )
     is_allowed = AsyncMock(return_value=False)
     monkeypatch.setattr(overrides.auth_service, "is_sso_email_allowed", is_allowed)
 
