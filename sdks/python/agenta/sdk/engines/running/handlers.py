@@ -2478,8 +2478,11 @@ def _execute_match_regex(
     """mode=regex: apply the reference as a regex pattern against the actual value."""
     actual_str = _coerce_to_str(actual)
 
-    # Reference is the regex pattern (after resolution)
-    if not isinstance(reference, str):
+    # Reference is the regex pattern (after resolution). A boolean is written
+    # as JSON text, the same as the target, so True matches True.
+    if isinstance(reference, bool):
+        pattern_str = json.dumps(reference)
+    elif not isinstance(reference, str):
         pattern_str = str(reference) if reference is not None else ""
     else:
         pattern_str = reference

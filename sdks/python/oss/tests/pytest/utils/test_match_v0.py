@@ -892,6 +892,24 @@ class TestMatchJsonBooleans:
         )
         assert r["success"] is True
 
+    @pytest.mark.parametrize("value", [True, False])
+    def test_boolean_target_and_boolean_regex_reference(self, value):
+        r = first_result(
+            [
+                {
+                    "key": "k",
+                    "target": "$.outputs.approved",
+                    "mode": "text",
+                    "match": "regex",
+                    "reference": "$.inputs.approved",
+                }
+            ],
+            inputs={"approved": value},
+            outputs={"approved": value},
+        )
+        assert r["success"] is True
+        assert r["score"] == 1.0
+
     def test_boolean_target_case_insensitive(self):
         r = first_result(
             [
