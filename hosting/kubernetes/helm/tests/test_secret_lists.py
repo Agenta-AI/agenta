@@ -494,6 +494,14 @@ def check_required_inputs(docs: list[dict]) -> None:
             "api.extraEnv[0].valueFrom.secretKeyRef.key=uri",
         ]
         check(["api.env.POSTGRES_URI_CORE=postgresql://db/core"])
+        check(["api.env.POSTGRES_URI_TRACING=$(POSTGRES_URI_CORE)"])
+        check(
+            [
+                "api.env.DB_HOST=db",
+                "api.env.POSTGRES_URI_CORE=postgresql://$$(DB_HOST)/core",
+            ],
+            "POSTGRES_URI_CORE",
+        )
         check(["api.env.POSTGRES_URI_CORE=!s3n!"], "POSTGRES_URI_CORE")
         check(
             [
@@ -604,7 +612,11 @@ def collect_failures() -> list[str]:
             assert all(
                 e["name"] != "POSTGRES_PASSWORD" for e in container.get("env", [])
             )
-    for token in ("$(UNRESOLVED)", "${DB_PASSWORD}"):
+    render(
+        operator_uris
+        + ["--set", "postgresql.external.uriCore=postgresql://user:pa${ss@db/core"]
+    )
+    for token in ("$(UNRESOLVED)", "${DB_PASSWORD}", "$$(POSTGRES_PASSWORD)"):
         failures += render_must_fail(
             operator_uris
             + ["--set", f"postgresql.external.uriCore=postgresql://{token}@db/core"],

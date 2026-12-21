@@ -1,6 +1,20 @@
+{{- /* Expand once. Kubernetes never scans escaped dollars or substituted values again. */ -}}
+{{- define "agenta.expandEnvValue" -}}
+{{- range $token := regexFindAll `\$\$|\$\([A-Za-z_][A-Za-z0-9_]*\)|[^$]+|\$` .value -1 -}}
+  {{- $name := trimSuffix ")" (trimPrefix "$(" $token) -}}
+  {{- if eq $token "$$" -}}
+    {{- "$" -}}
+  {{- else if and (hasPrefix "$(" $token) (hasKey $.resolved $name) -}}
+    {{- get $.resolved $name -}}
+  {{- else -}}
+    {{- $token -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "agenta.validateConnectionUri" -}}
 {{- $scheme := ternary "redis(s)?" "postgres(ql)?(\\+asyncpg)?" (hasPrefix "REDIS_" .name) -}}
-{{- if or (contains "$(" .value) (contains "${" .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
+{{- if or (contains "$(" .value) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
   {{- fail (printf "%s invalid %s" .component .name) -}}
 {{- end -}}
 {{- end -}}
@@ -28,7 +42,8 @@
     "redisDurableUri" "REDIS_DURABLE_PASSWORD" -}}
   {{- $uri := include (printf "agenta.%s" $helper) $ -}}
   {{- $component := printf "$(%s)" $password -}}
-  {{- if or (contains "$(" (replace $component "" $uri)) (contains "${" $uri) -}}
+  {{- $expanded := include "agenta.expandEnvValue" (dict "value" $uri "resolved" (dict $password "value")) -}}
+  {{- if or (contains "$(" $expanded) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` $expanded) -}}
     {{- fail (printf "Unresolved component in %s" $helper) -}}
   {{- end -}}
   {{- if contains $component $uri -}}
@@ -97,27 +112,22 @@
     {{- /* Kubernetes expands only earlier env entries, in declaration order.
            Use a stand-in for required valueFrom entries so no secret is interpolated. */ -}}
     {{- $resolved := dict -}}
+    {{- $base := list -}}
     {{- if and $entries (has $component (list "api" "workerStreams" "workerQueues" "alembic" "supertokens")) -}}
       {{- $helper := ternary "agenta.supertokens.secretEnv" "agenta.commonEnv" (eq $component "supertokens") -}}
-      {{- $base := include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include $helper $)) | fromYamlArray -}}
-      {{- range $entry := $base -}}
-        {{- $_ := set $resolved $entry.name (ternary "value" (default "" $entry.value) (hasKey $entry "valueFrom")) -}}
-      {{- end -}}
+      {{- $base = include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include $helper $)) | fromYamlArray -}}
     {{- end -}}
-    {{- range $entry := $entries -}}
+    {{- range $index, $entry := concat $base $entries -}}
       {{- $from := default dict $entry.valueFrom -}}
+      {{- $value := include "agenta.expandEnvValue" (dict "value" (default "" $entry.value) "resolved" $resolved) -}}
+      {{- $_ := set $resolved $entry.name (ternary "value" $value (and (not (empty $from)) (not (default dict $from.secretKeyRef).optional) (not (default dict $from.configMapKeyRef).optional))) -}}
+      {{- if lt $index (len $base) -}}
+        {{- continue -}}
+      {{- end -}}
       {{- $uri := has (get $uris $entry.name) $keys -}}
       {{- if and $uri (or (hasKey $overrides $entry.name) (hasKey $inputs $entry.name)) -}}
         {{- fail (printf "%s duplicate %s" $component $entry.name) -}}
       {{- end -}}
-      {{- $value := default "" $entry.value -}}
-      {{- range $token := regexFindAll "\\$\\([A-Za-z_][A-Za-z0-9_]*\\)" $value -1 -}}
-        {{- $dep := trimSuffix ")" (trimPrefix "$(" $token) -}}
-        {{- if hasKey $resolved $dep -}}
-          {{- $value = replace $token (get $resolved $dep) $value -}}
-        {{- end -}}
-      {{- end -}}
-      {{- $_ := set $resolved $entry.name (ternary "value" $value (and (not (empty $from)) (not (default dict $from.secretKeyRef).optional) (not (default dict $from.configMapKeyRef).optional))) -}}
       {{- if and $uri $from.secretKeyRef -}}
         {{- $_ := set $inputs $entry.name $from.secretKeyRef -}}
         {{- $keys = append $keys $entry.name -}}
