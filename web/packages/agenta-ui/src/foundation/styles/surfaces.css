@@ -548,6 +548,10 @@
 /* A long list: edge fades only where more rows hide; the top fade starts under a sticky label. */
 .ag-list-fade {
     --ag-fade-label: 28px;
+    /* `useScrollEdges` sets these: each fade grows with the distance scrolled, up to its full size. */
+    --ag-fade-top: 20px;
+    --ag-fade-bottom: 24px;
+    --ag-scrollbar: 0px;
     scroll-padding-top: var(--ag-fade-label);
     /* The arrow keys stop the active row above the 24px bottom fade. */
     scroll-padding-bottom: 24px;
@@ -555,28 +559,45 @@
     overscroll-behavior: contain;
 }
 
+/* The fade covers the rows only; the scrollbar strip on the right stays whole. */
+.ag-list-fade:is([data-fade="top"], [data-fade="bottom"], [data-fade="both"]) {
+    mask-size:
+        calc(100% - max(var(--ag-scrollbar), 10px)) 100%,
+        max(var(--ag-scrollbar), 10px) 100%;
+    mask-position:
+        left top,
+        right top;
+    mask-repeat: no-repeat;
+}
+
 .ag-list-fade[data-fade="bottom"] {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    mask-image:
+        linear-gradient(to bottom, #000 calc(100% - var(--ag-fade-bottom)), transparent),
+        linear-gradient(#000, #000);
 }
 
 .ag-list-fade[data-fade="top"] {
-    mask-image: linear-gradient(
-        to bottom,
-        #000 var(--ag-fade-label),
-        transparent var(--ag-fade-label),
-        #000 calc(var(--ag-fade-label) + 20px)
-    );
+    mask-image:
+        linear-gradient(
+            to bottom,
+            #000 var(--ag-fade-label),
+            transparent var(--ag-fade-label),
+            #000 calc(var(--ag-fade-label) + var(--ag-fade-top))
+        ),
+        linear-gradient(#000, #000);
 }
 
 .ag-list-fade[data-fade="both"] {
-    mask-image: linear-gradient(
-        to bottom,
-        #000 var(--ag-fade-label),
-        transparent var(--ag-fade-label),
-        #000 calc(var(--ag-fade-label) + 20px),
-        #000 calc(100% - 24px),
-        transparent
-    );
+    mask-image:
+        linear-gradient(
+            to bottom,
+            #000 var(--ag-fade-label),
+            transparent var(--ag-fade-label),
+            #000 calc(var(--ag-fade-label) + var(--ag-fade-top)),
+            #000 calc(100% - var(--ag-fade-bottom)),
+            transparent
+        ),
+        linear-gradient(#000, #000);
 }
 
 /* The composer shell (FORM-03): a 1px edge that darkens to 28% ink on focus, then a 3px 5% halo. */
