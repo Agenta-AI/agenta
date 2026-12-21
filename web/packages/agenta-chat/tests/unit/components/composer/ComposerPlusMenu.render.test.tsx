@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {createRef} from "react"
 
-import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -52,7 +52,7 @@ describe("the + menu", () => {
         await act(async () =>
             fireEvent.click(screen.getByRole("menuitem", {name: /Mention a file/})),
         )
-        expect(actions.onMention).toHaveBeenCalledTimes(1)
+        await waitFor(() => expect(actions.onMention).toHaveBeenCalledTimes(1))
         expect(screen.queryByRole("menu")).toBeNull()
     })
 
@@ -147,5 +147,63 @@ describe("the + menu", () => {
         })
         expect(screen.queryByRole("menuitem")).toBeNull()
         expect(document.activeElement).toBe(field)
+    })
+
+    const openDesktop = async (actions: ComposerPlusActions) => {
+        stubWindow()
+        render(
+            <>
+                <ComposerPlusMenu
+                    actions={actions}
+                    anchorRef={createRef()}
+                    compact={false}
+                    touch={false}
+                    keyHints
+                />
+                <textarea aria-label="field" />
+            </>,
+        )
+        const trigger = screen.getByRole("button", {name: "Add files and more"})
+        await act(async () => {
+            trigger.focus()
+            fireEvent.keyDown(trigger, {key: "Enter"})
+        })
+        return screen.getByRole("textbox", {name: "field"})
+    }
+
+    it("types @ and / only once the menu has closed, so the field keeps focus and its list stays open", async () => {
+        let menuOpenWhenTyped: boolean | null = null
+        const onCommands = vi.fn(() => {
+            menuOpenWhenTyped = screen.queryByRole("menu") !== null
+            screen.getByRole("textbox", {name: "field"}).focus()
+        })
+        const field = await openDesktop({...allActions(), onCommands})
+        await act(async () =>
+            fireEvent.keyDown(screen.getByRole("menuitem", {name: /Commands and skills/}), {
+                key: "Enter",
+            }),
+        )
+        await waitFor(() => expect(onCommands).toHaveBeenCalledTimes(1))
+        expect(menuOpenWhenTyped).toBe(false)
+        expect(document.activeElement).toBe(field)
+    })
+
+    it("keeps the hovered row active when the pointer leaves the menu", async () => {
+        // jsdom has no PointerEvent, so Radix would see no mouse pointerType.
+        class MousePointerEvent extends MouseEvent {
+            pointerType = "mouse"
+        }
+        vi.stubGlobal("PointerEvent", MousePointerEvent)
+        await openDesktop(allActions())
+        const commands = screen.getByRole("menuitem", {name: /Commands and skills/})
+        await act(async () => {
+            fireEvent.pointerMove(commands)
+        })
+        expect(commands.hasAttribute("data-highlighted")).toBe(true)
+        await act(async () => {
+            fireEvent.pointerLeave(commands)
+        })
+        expect(commands.hasAttribute("data-highlighted")).toBe(true)
+        vi.unstubAllGlobals()
     })
 })

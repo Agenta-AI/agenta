@@ -68,6 +68,8 @@ interface Row {
     keys?: string
     disabled?: boolean
     onSelect: () => void
+    /** It types into the field, so it runs once the menu has closed and let go of focus. */
+    afterClose?: boolean
 }
 
 /** The `+` in the bar: add files or a folder, mention a file, or open the commands. */
@@ -107,9 +109,19 @@ export function ComposerPlusMenu({
     const triggerRef = useRef<HTMLButtonElement>(null)
     // A picked row put focus where it acts (the field, a file dialog); closing must not take it back.
     const pickedRef = useRef(false)
+    // A row that types `@` or `/`: run while the menu still holds focus, its list would close at once.
+    const pendingRef = useRef<(() => void) | null>(null)
+    const pickRow = (row: Row) => {
+        pickedRef.current = true
+        if (row.afterClose) pendingRef.current = row.onSelect
+        else row.onSelect()
+    }
     const returnFocus = (event: Event) => {
         event.preventDefault()
-        if (!pickedRef.current) returnFocusTo(triggerRef.current)
+        const pending = pendingRef.current
+        pendingRef.current = null
+        if (pending) pending()
+        else if (!pickedRef.current) returnFocusTo(triggerRef.current)
         pickedRef.current = false
     }
     // The menu spans the composer and sits 6px above it: offsets from the `+` to the shell's edges.
@@ -144,6 +156,7 @@ export function ComposerPlusMenu({
             description: t("chat.chatComposer.mentionFileHint"),
             keys: "@",
             onSelect: actions.onMention,
+            afterClose: true,
         })
     if (actions.onCommands)
         field.push({
@@ -153,6 +166,7 @@ export function ComposerPlusMenu({
             description: t("chat.chatComposer.commandsSkillsHint"),
             keys: "/",
             onSelect: actions.onCommands,
+            afterClose: true,
         })
     const groups = [files, field].filter((group) => group.length > 0)
 
@@ -201,9 +215,8 @@ export function ComposerPlusMenu({
 
     if (compact) {
         const pick = (row: Row) => {
-            pickedRef.current = true
             setOpen(false)
-            row.onSelect()
+            pickRow(row)
         }
         return (
             <>
@@ -301,10 +314,9 @@ export function ComposerPlusMenu({
                                 <DropdownMenuItem
                                     key={row.key}
                                     disabled={row.disabled}
-                                    onSelect={() => {
-                                        pickedRef.current = true
-                                        row.onSelect()
-                                    }}
+                                    onSelect={() => pickRow(row)}
+                                    // The pointer leaving keeps the row active, so the fill, ↑ ↓ and ↵ agree.
+                                    onPointerLeave={(event) => event.preventDefault()}
                                     className={rowClass}
                                 >
                                     {rowBody(row)}
