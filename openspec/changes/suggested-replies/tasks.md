@@ -25,8 +25,8 @@
 
 ## 5. Web: card and settings
 
-- [x] 5.1 Add `SuggestedRepliesCard` (quiet `MENU_ITEM` rows, dismiss with tooltip, theme tokens) and its i18n strings in all supported languages; verify with `pnpm i18n:check` and a render test.
-- [ ] 5.2 Add `TurnSuggestedReplies` in `web/mobile` and render it in `TurnRow`; verify in a real `/m` session: card shows, a tap sends the reply, dismiss sends nothing.
+- [x] 5.1 Use the composer redesign's `SuggestedReplies` card in `@agenta/chat/transcript` and its i18n strings; this change adds no card code.
+- [ ] 5.2 Verify in a real `/m` session: the card shows, a tap sends the reply, dismiss sends nothing.
 - [x] 5.3 Show the Agenta tools settings row for this tool as on/off only and leave it out of the preset match; verify that "Always ask" still reads as "Always ask".
 
 ## 6. Integration checks
