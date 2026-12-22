@@ -17,6 +17,8 @@ from oss.src.dbs.postgres.access.api_keys import (
     delete_api_keys_of_scopes,
     delete_api_keys_of_user,
 )
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
+from oss.src.services import db_manager
 from oss.tests.pytest.utils.membership_seed import (
     delete_seeded_organization,
     rolled_back_connection,
@@ -220,3 +222,27 @@ async def test_no_key_can_be_added_to_a_scope_until_its_delete_commits(organizat
                     created_by_id=first.owner_id,
                     is_personal=True,
                 )
+
+
+async def test_an_account_delete_refuses_the_keys_of_its_scopes_and_its_user(
+    organizations, monkeypatch
+):
+    first, second = organizations
+    async with get_transactions_engine().transaction() as connection:
+        keys = await _seed_keys(connection, first, second)
+    refused = []
+
+    async def _deny(*, hashed_keys):
+        refused.extend(hashed_keys)
+        return True
+
+    monkeypatch.setattr(db_manager, "deny_api_key_states", _deny)
+
+    await db_manager.admin_delete_accounts_batch(
+        org_ids=[first.organization_id], project_ids=[], user_ids=[first.owner_id]
+    )
+
+    async with get_transactions_engine().transaction() as connection:
+        assert await _remaining(connection, keys) == {"owner_elsewhere", "second_owner"}
+    expected = {key_id.hex for label, key_id in keys.items() if label != "second_owner"}
+    assert {hashed_key.split(".")[1] for hashed_key in refused} == expected

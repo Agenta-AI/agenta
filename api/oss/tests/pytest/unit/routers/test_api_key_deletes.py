@@ -513,6 +513,34 @@ async def test_a_failed_refusal_write_keeps_the_scope_and_its_keys(
     assert await _request_with_key() == 200
 
 
+async def _delete_account_batch():
+    await db_manager.admin_delete_accounts_batch(
+        org_ids=[uuid4()], project_ids=[], user_ids=[]
+    )
+
+
+async def test_a_key_of_a_deleted_account_fails_on_the_next_request(scope_world):
+    assert await _request_with_key() == 200
+    assert scope_world.reads == 1  # the valid state is cached
+
+    await _delete_account_batch()
+
+    assert await _request_with_key() == 401
+    assert scope_world.reads == 1  # refused from the cache, without a database read
+
+
+async def test_a_failed_refusal_write_does_not_stop_an_account_delete(
+    scope_world, monkeypatch
+):
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
+    scope_world.cache.fail = True
+
+    await _delete_account_batch()
+
+    assert scope_world.session.committed
+    assert HASHED_KEY not in scope_world.keys
+
+
 async def test_the_project_route_answers_503_and_logs_the_refusal(
     scope_world, monkeypatch
 ):

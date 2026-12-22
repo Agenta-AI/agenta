@@ -49,7 +49,7 @@ from oss.src.models.db_models import (
     ProjectMemberDB,
 )
 from oss.src.dbs.postgres.webhooks.dbes import WebhookSubscriptionDBE
-from oss.src.core.access.api_keys import commit_key_delete
+from oss.src.core.access.api_keys import commit_key_delete, deny_api_key_states
 from oss.src.dbs.postgres.access.api_keys import delete_api_keys_of_scopes
 from oss.src.core.access.permissions.types import (
     Permission,
@@ -1559,10 +1559,14 @@ async def admin_delete_accounts_batch(
     project_ids: List[uuid.UUID],
     user_ids: List[uuid.UUID],
 ) -> None:
-    """Delete a batch of entities atomically, in dependency order."""
+    """Delete a batch of entities atomically, in dependency order, with every key of the
+    scopes, then refuse the cached state of the keys (`_refuse_deleted_account_keys`)."""
     engine = get_transactions_engine()
 
     async with engine.session() as session:
+        hashed_keys = await delete_api_keys_of_scopes(
+            session, organization_ids=org_ids, project_ids=project_ids
+        )
         for proj_id in project_ids:
             await session.execute(delete(ProjectDB).where(ProjectDB.id == proj_id))
         for org_id in org_ids:
@@ -1573,6 +1577,40 @@ async def admin_delete_accounts_batch(
         for uid in user_ids:
             await session.execute(delete(UserDB).where(UserDB.id == uid))
         await session.commit()
+
+    await _refuse_deleted_account_keys(hashed_keys=hashed_keys, user_ids=user_ids)
+
+
+async def _refuse_deleted_account_keys(
+    *, hashed_keys: List[str], user_ids: List[uuid.UUID]
+) -> None:
+    """After an account delete committed: refuse the deleted keys, and the keys that act
+    as a deleted user in a surviving project. Those are read after the commit, so none is
+    missed: a key made later has no user and is never accepted.
+
+    A failure is logged and never fails the delete: a user who deletes their account has
+    no login left to try again. A cached state then expires with its TTL."""
+
+    complete = True
+    if user_ids:
+        try:
+            async with get_transactions_engine().session() as session:
+                result = await session.execute(
+                    select(APIKeyDB.hashed_key).where(
+                        APIKeyDB.created_by_id.in_(user_ids),
+                        APIKeyDB.service_account_id.is_(None),
+                    )
+                )
+                hashed_keys = [*hashed_keys, *result.scalars()]
+        except Exception:  # pylint: disable=broad-exception-caught
+            complete = False
+    if not await deny_api_key_states(hashed_keys=hashed_keys):
+        complete = False
+    if not complete:
+        log.warning(
+            "[access] api key state refusals incomplete after an account delete",
+            api_key_count=len(hashed_keys),
+        )
 
 
 async def admin_delete_user_with_cascade(user_id: uuid.UUID) -> List[uuid.UUID]:

@@ -1382,7 +1382,12 @@ class PlatformAdminAccountsService:
         for _ref, entry in dto.accounts.items():
             user_ref = entry.user
             if user_ref.id:
-                await self.delete_user(user_id=user_ref.id)
+                try:
+                    await self.delete_user(user_id=user_ref.id)
+                except AdminUserNotFoundError:
+                    # Each account commits on its own: a repeat of a batch that failed
+                    # partway skips the accounts that are already deleted.
+                    continue
             elif user_ref.email:
                 user = await _db_get_user_by_email(user_ref.email)
                 if user:

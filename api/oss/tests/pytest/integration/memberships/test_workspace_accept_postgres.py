@@ -1078,7 +1078,8 @@ async def test_batch_organization_delete_takes_its_own_projects_in_one_statement
             await db_manager.admin_delete_accounts_batch(
                 org_ids=[other], project_ids=[], user_ids=[]
             )
-        assert len(statements) == 1, statements
+        # Lock the organization, lock its projects, delete their keys, cascade.
+        assert len(statements) == 4, statements
         # Step 2b: a project of another organization in its workspace stays.
         assert await _project_exists(cross.project_ids[0])
         for project_id in own:
