@@ -1088,7 +1088,6 @@ class PlatformAdminAccountsService:
         workspaces, projects, memberships, and API keys), then
         delete the user records.
         """
-        dry_run = bool(dto.dry_run)
         deleted = AdminDeletedEntities()
 
         target = dto.target
@@ -1141,7 +1140,7 @@ class PlatformAdminAccountsService:
                 raise AdminWorkspaceIsOrganizationError(str(wid))
         project_ids: List[UUID] = [UUID(pid) for pid in (target.project_ids or [])]
 
-        if dry_run:
+        if dto.dry_run:
             # Report what would be deleted without writing
             deleted.organizations = [AdminDeletedEntity(id=str(oid)) for oid in org_ids]
             deleted.projects = [AdminDeletedEntity(id=str(pid)) for pid in project_ids]

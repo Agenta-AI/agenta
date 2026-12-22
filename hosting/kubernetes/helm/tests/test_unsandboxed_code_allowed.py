@@ -49,6 +49,10 @@ BASE_ARGS = [
     "--set",
     "agentRunner.enabled=true",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.authKey=test-auth-key",
     "--set",
     "agenta.cryptKey=test-crypt-key",

@@ -11,6 +11,7 @@ from starlette.requests import Request
 from starlette.routing import Match
 
 import oss.src.middlewares.auth as auth_module
+import oss.src.middlewares.private_port as private_port_module
 from oss.src.utils.logging import colored_console_renderer
 from entrypoints.routers import app
 
@@ -233,7 +234,9 @@ def test_admin_routes_refuse_on_their_own_without_the_middleware(monkeypatch, pa
     monkeypatch.setattr(auth_module, "_check_organization_policy", _pass)
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     client = TestClient(app, raise_server_exceptions=False)
 
@@ -272,7 +275,9 @@ async def test_require_admin_passes_with_admin_state():
 def test_admin_refusal_is_logged_with_path_and_reason(client, monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     warnings = []
     monkeypatch.setattr(
@@ -297,7 +302,9 @@ def test_admin_refusal_is_logged_with_path_and_reason(client, monkeypatch):
 def test_admin_refusal_log_escapes_the_caller_path(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = "/admin/x\nnext\x1b[31m" + "\u00e9" * 500
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
@@ -321,7 +328,9 @@ def test_admin_refusal_log_escapes_the_caller_path(monkeypatch):
 def test_admin_refusal_log_path_cannot_add_a_field(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = '/admin/x reason=ok method="GET"'
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})
@@ -342,7 +351,9 @@ def test_admin_refusal_log_path_cannot_add_a_field(monkeypatch):
 def test_admin_refusal_log_keeps_the_quotes_of_a_long_path(monkeypatch):
     events = []
     monkeypatch.setattr(
-        auth_module.log, "info", lambda event, **fields: events.append((event, fields))
+        private_port_module.log,
+        "info",
+        lambda event, **fields: events.append((event, fields)),
     )
     path = "/admin/x y" + "\u00e9" * 600
     request = Request({"type": "http", "method": "POST", "path": path, "headers": []})

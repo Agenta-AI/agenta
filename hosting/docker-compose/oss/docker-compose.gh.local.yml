@@ -51,6 +51,7 @@ services:
         command: >
             gunicorn entrypoints.routers:app
             --bind 0.0.0.0:8000
+            --bind 0.0.0.0:${AGENTA_API_PRIVATE_PORT:-8001}
             --worker-class entrypoints.uvicorn_worker.DrainingUvicornWorker
             --workers 2
             --worker-connections 1000
@@ -70,6 +71,11 @@ services:
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             - SUPERTOKENS_API_KEY=${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
+            # The private port serves the admin and maintenance routes. It is not
+            # published and no proxy routes to it; each key opens one class of routes.
+            - AGENTA_API_PRIVATE_PORT=${AGENTA_API_PRIVATE_PORT:-8001}
+            - AGENTA_ADMIN_KEY=${AGENTA_ADMIN_KEY:?AGENTA_ADMIN_KEY is required}
+            - AGENTA_MAINTENANCE_KEY=${AGENTA_MAINTENANCE_KEY:?AGENTA_MAINTENANCE_KEY is required}
             # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
             - AGENTA_DEPLOYMENT_METHOD=${AGENTA_DEPLOYMENT_METHOD:-compose}
             - AGENTA_SERVICES_INTERNAL_KEY=${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}

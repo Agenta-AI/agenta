@@ -31,9 +31,11 @@ def selected_inputs(path):
     )
     names.update(
         {
+            "AGENTA_ADMIN_KEY",
             "AGENTA_LICENSE",
             "AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64",
             "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
+            "AGENTA_MAINTENANCE_KEY",
             "ACTIVE_DIRECTORY_OAUTH_CLIENT_ID",
             "ACTIVE_DIRECTORY_DIRECTORY_ID",
             "POSTGRES_DB_PREFIX",
@@ -66,7 +68,13 @@ def selected_inputs(path):
         env={k: v for k, v in os.environ.items() if k not in names},
     )["probe"]["environment"]
     errors = {k for k in names if k in os.environ and os.environ[k] != data.get(k)}
-    for key in ("AGENTA_AUTH_KEY", "AGENTA_CRYPT_KEY", "AGENTA_SERVICES_INTERNAL_KEY"):
+    for key in (
+        "AGENTA_AUTH_KEY",
+        "AGENTA_ADMIN_KEY",
+        "AGENTA_MAINTENANCE_KEY",
+        "AGENTA_CRYPT_KEY",
+        "AGENTA_SERVICES_INTERNAL_KEY",
+    ):
         if (data.get(key) or "").strip() in ("", "replace-me"):
             errors.add(key)
     if not re.fullmatch(r"[A-Za-z0-9=-]{20,}", data.get("SUPERTOKENS_API_KEY") or ""):

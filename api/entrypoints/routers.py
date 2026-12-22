@@ -20,6 +20,7 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracing
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
+    validate_private_port_keys,
     validate_run_credential_deadline,
     validate_required_env_vars,
     validate_unsandboxed_code_setting,
@@ -55,6 +56,7 @@ from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.gzip import ConditionalGZipMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
+from oss.src.middlewares.private_port import ListenerDispatchMiddleware, PrivateApp
 from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
@@ -400,6 +402,7 @@ async def lifespan(*args, **kwargs):
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+    validate_private_port_keys()
     validate_run_credential_deadline()
 
     await check_for_new_core_migrations()
@@ -2301,7 +2304,7 @@ app.include_router(
 )
 
 app.include_router(
-    router=triggers.admin_router,
+    router=triggers.maintenance_router,
     prefix="/admin/triggers",
     dependencies=[Depends(require_admin)],
     tags=["Triggers", "Admin"],
@@ -2339,7 +2342,7 @@ app.include_router(
     include_in_schema=False,
 )
 app.include_router(
-    router=mcp_gateway_router.admin_router,
+    router=mcp_gateway_router.maintenance_router,
     prefix="/admin/gateways",
     dependencies=[Depends(require_admin)],
     tags=["Gateway: MCP", "Admin"],
@@ -2354,7 +2357,7 @@ app.include_router(
 
 
 app.include_router(
-    router=evaluations.admin_router,
+    router=evaluations.maintenance_router,
     prefix="/admin/evaluations",
     dependencies=[Depends(require_admin)],
     tags=["Evaluations", "Admin"],
@@ -2370,7 +2373,7 @@ app.include_router(
 )
 
 app.include_router(
-    router=telemetry.admin_router,
+    router=telemetry.maintenance_router,
     prefix="/admin/telemetry",
     dependencies=[Depends(require_admin)],
     tags=["Instance", "Admin"],
@@ -2453,7 +2456,7 @@ app.include_router(
 )
 
 app.include_router(
-    router=platform_admin_accounts.router,
+    router=platform_admin_accounts.admin_router,
     prefix="/admin",
     dependencies=[Depends(require_admin)],
     tags=["Admin"],
@@ -2556,6 +2559,20 @@ _t_mount_routers_done = time.perf_counter() - _t_mount_routers
 _startup(f"[STARTUP] Router mounting completed (+{_t_mount_routers_done:.3f}s)")
 
 app = ee.extend_app_schema(app)
+
+# THE PRIVATE PORT -------------------------------------------------------------
+
+private_app = PrivateApp()
+
+private_app.mount_admin_routes(platform_admin_accounts, "/admin")
+private_app.mount_maintenance_routes(triggers, "/admin/triggers")
+private_app.mount_maintenance_routes(mcp_gateway_router, "/admin/gateways")
+private_app.mount_maintenance_routes(evaluations, "/admin/evaluations")
+private_app.mount_maintenance_routes(telemetry, "/admin/telemetry")
+ee.mount_private_routes(private_app)
+
+# Added last => outermost: picks the public or the private app before anything else.
+app.add_middleware(ListenerDispatchMiddleware, private_app=private_app)
 
 _total_startup = time.perf_counter() - _startup_t0
 _startup(f"[STARTUP] module initialization completed in {_total_startup:.3f}s")

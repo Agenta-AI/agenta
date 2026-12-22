@@ -15,6 +15,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[4]
 COMPOSE = ROOT / "hosting/docker-compose"
 KEYS = {
+    "AGENTA_ADMIN_KEY": "dummy-admin-key-0123456789-0123456789",
+    "AGENTA_MAINTENANCE_KEY": "dummy-maintenance-key-0123456789-01234",  # gitleaks:allow
     "AGENTA_AUTH_KEY": "a" * 64,
     "AGENTA_CRYPT_KEY": "b" * 64,
     "AGENTA_RUNNER_TOKEN": "c" * 64,
@@ -101,6 +103,8 @@ def test_preflight():
         for destination in (
             "api.AGENTA_CRYPT_KEY",
             "worker-streams.AGENTA_CRYPT_KEY",
+            "worker-streams.AGENTA_ADMIN_KEY",
+            "cron.AGENTA_MAINTENANCE_KEY",
             "worker-queues.AGENTA_CRYPT_KEY",
             "alembic.AGENTA_CRYPT_KEY",
             "alembic.POSTGRES_URI_CORE",
@@ -162,7 +166,13 @@ def test_preflight():
         ):
             run(KEYS, {name: "!s3n!"}, name)
             run(KEYS | {name: "other"}, {name: "!s3n!"}, name)
-        for name in (key, "AGENTA_AUTH_KEY", "AGENTA_SERVICES_INTERNAL_KEY"):
+        private_port_keys = ("AGENTA_ADMIN_KEY", "AGENTA_MAINTENANCE_KEY")
+        for name in (
+            key,
+            "AGENTA_AUTH_KEY",
+            "AGENTA_SERVICES_INTERNAL_KEY",
+            *private_port_keys,
+        ):
             for value in ("   ", " replace-me "):
                 run(KEYS | {name: value}, {}, name)
         for name in ("POSTGRES_URI_SUPERTOKENS", "POSTGRESQL_CONNECTION_URI"):
@@ -171,7 +181,12 @@ def test_preflight():
                 {},
                 "POSTGRESQL_CONNECTION_URI",
             )
-        for name in (key, "AGENTA_AUTH_KEY", "SUPERTOKENS_API_KEY"):
+        for name in (
+            key,
+            "AGENTA_AUTH_KEY",
+            "SUPERTOKENS_API_KEY",
+            *private_port_keys,
+        ):
             missing = {k: v for k, v in KEYS.items() if k != name}
             run(missing, {}, name)
             run(missing, {name: KEYS[name]}, name)

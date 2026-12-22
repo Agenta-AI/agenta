@@ -111,7 +111,10 @@ CRON_NAMES = {
 }
 # Quoted names in env.py that are not settings from the env file: log level words, and two
 # names that the platform sets.
-NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}
+NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"} | {
+    "AGENTA_TEST_STACK_ENABLED",
+    "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED",
+}
 
 # Top-level Compose features that can carry a value into a container and that this check does
 # not read.

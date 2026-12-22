@@ -149,6 +149,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Ports (defaults).
    ================================================================ */}}
 {{- define "agenta.api.port" -}}{{ default 8000 (default dict .Values.api).port }}{{- end }}
+{{- /* The private port: the api's second listener, for the admin and maintenance routes.
+       The Ingress never names it. One value feeds the gunicorn bind, the container port,
+       the api-private Service, the NetworkPolicy and AGENTA_API_PRIVATE_PORT. */ -}}
+{{- define "agenta.api.privatePort" -}}{{ default 8001 (default dict .Values.api).privatePort }}{{- end }}
 {{- define "agenta.webMobile.port" -}}{{ default 3000 (default dict .Values.webMobile).port }}{{- end }}
 {{- define "agenta.services.port" -}}{{ default 80 (default dict .Values.services).port }}{{- end }}
 {{- define "agenta.agentRunner.port" -}}{{ default 8765 (default dict .Values.agentRunner).port }}{{- end }}
@@ -1250,6 +1254,44 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   The Secret that holds AGENTA_ADMIN_KEY. It is a Secret of its own, so a
+   workload or a person that can read the shared Secret does not get the
+   admin key. Only the api Deployment references it.
+   ================================================================ */}}
+{{- define "agenta.adminKeySecretName" -}}
+{{- $secrets := default dict .Values.secrets -}}
+{{- if $secrets.existingSecret -}}
+{{- $secrets.existingAdminKeySecret -}}
+{{- else -}}
+{{- include "agenta.fullname" . }}-admin-key
+{{- end -}}
+{{- end }}
+
+{{/* ================================================================
+   The private port settings of the api container: the port number and
+   the two keys. Rendered into the api Deployment ONLY.
+   ================================================================ */}}
+{{- define "agenta.privatePortEnv" -}}
+- name: AGENTA_API_PRIVATE_PORT
+  value: {{ include "agenta.api.privatePort" . | quote }}
+{{- /* Set here, so that a ConfigMap or Secret loaded with api.envFrom cannot turn it
+       on: an explicit env entry wins over envFrom. agenta.validatePrivatePort refuses
+       the same name in api.env and api.extraEnv. */}}
+- name: AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED
+  value: "false"
+- name: AGENTA_ADMIN_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.adminKeySecretName" . }}
+      key: AGENTA_ADMIN_KEY
+- name: AGENTA_MAINTENANCE_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: AGENTA_MAINTENANCE_KEY
+{{- end }}
+
+{{/* ================================================================
    Common environment variables shared by api, workers, cron, alembic.
    Inlines the legacy `backendOptionalEnv` block.
    ================================================================ */}}
@@ -2072,7 +2114,8 @@ failureThreshold: 3
 
    The bundled database's own Secret (agenta.pgauthSecretName) holds the
    same POSTGRES_PASSWORD, so every helper treats a read of it as a read of
-   that key.
+   that key. The admin key's own Secret (agenta.adminKeySecretName) counts as
+   AGENTA_ADMIN_KEY in the same way.
 
    secretAccess.enforce: false turns the validate and validateRef failures
    off. The filter and required input checks always apply.
@@ -2120,7 +2163,8 @@ failureThreshold: 3
 {{- define "agenta.secretAccess.chartKeys" -}}
 {{- dict
   "core" (list
-    "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
+    "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY"
+    "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_RUNNER_TOKEN"
     "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" "SUPERTOKENS_API_KEY"
     "AGENTA_STORE_ACCESS_KEY" "AGENTA_STORE_SECRET_KEY" "AGENTA_STORE_SIGNING_KEY"
     "AGENTA_STORE_JWT_PRIVATE_KEY" "AGENTA_AI_SERVICES_API_KEY"
@@ -2161,12 +2205,13 @@ failureThreshold: 3
   | toJson -}}
 {{- end }}
 
-{{- /* The two Secrets the lists cover: the platform Secret, and the bundled database's own
-       Secret (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password. */ -}}
+{{- /* The Secrets the lists cover: the platform Secret, the bundled database's own Secret
+       (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password, and the
+       Secret that holds AGENTA_ADMIN_KEY (agenta.adminKeySecretName). */ -}}
 {{- define "agenta.secretAccess.secretNames" -}}
 {{- $platform := include "agenta.secretName" . | toString -}}
 {{- $pgauth := include "agenta.pgauthSecretName" . | toString -}}
-{{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) | toJson -}}
+{{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) "admin" (include "agenta.adminKeySecretName" . | toString) | toJson -}}
 {{- end }}
 
 {{- /* The platform key a Secret reference reads, or "" when the reference is to another
@@ -2177,6 +2222,8 @@ failureThreshold: 3
 {{- toString (get .ref "key") -}}
 {{- else if and $refName (eq $refName .secretNames.pgauth) -}}
 POSTGRES_PASSWORD
+{{- else if and $refName (eq $refName .secretNames.admin) -}}
+AGENTA_ADMIN_KEY
 {{- end -}}
 {{- end }}
 
@@ -2233,6 +2280,9 @@ POSTGRES_PASSWORD
 {{- end -}}
 {{- if and $refName (eq $refName $secretNames.pgauth) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
 {{- fail (printf "%s.envFrom pulls the Secret %s, which holds POSTGRES_PASSWORD, but secretAccess.keys.%s does not list POSTGRES_PASSWORD." $.section $refName $.component) -}}
+{{- end -}}
+{{- if and $refName (eq $refName $secretNames.admin) (not (has "AGENTA_ADMIN_KEY" $allowed)) -}}
+{{- fail (printf "%s.envFrom pulls the Secret %s, which holds AGENTA_ADMIN_KEY, but secretAccess.keys.%s does not list AGENTA_ADMIN_KEY." $.section $refName $.component) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -341,7 +341,9 @@ stands for a platform or model provider key such as `AGENTA_AUTH_KEY` or `OPENAI
 `secrets.llmProviders` never for a platform or sign-in key.
 
 The bundled database's own Secret (`<release>-pgauth`) holds the same `POSTGRES_PASSWORD`. A read of
-that Secret counts as a read of `POSTGRES_PASSWORD`.
+that Secret counts as a read of `POSTGRES_PASSWORD`. `AGENTA_ADMIN_KEY` also has its own Secret
+(`<fullname>-admin-key`, or the one you name in `secrets.existingAdminKeySecret`). A read of that
+Secret counts as a read of `AGENTA_ADMIN_KEY`.
 
 A connection string follows its password key. A workload gets `POSTGRES_URI`, `POSTGRES_URI_CORE`,
 `POSTGRES_URI_TRACING`, `POSTGRES_URI_SUPERTOKENS` (and, for the SuperTokens core,
@@ -359,7 +361,8 @@ The render fails when a workload would read a platform Secret key that is not on
 - `<workload>.env` or `<workload>.extraEnv` sets one of the connection strings above, and the
   workload's list does not have its password key.
 - `<workload>.envFrom` loads the bundled database's Secret, and the list does not have
-  `POSTGRES_PASSWORD`.
+  `POSTGRES_PASSWORD`, or it loads the admin key's Secret, and the list does not have
+  `AGENTA_ADMIN_KEY`.
 - `agentRunner.providers.daytona.apiKeySecretRef` names a key of the platform Secret that is not on
   the runner's list. If you point it at the platform Secret, add its key to
   `secretAccess.keys.agentRunner`.
@@ -370,6 +373,7 @@ The render also fails when a list leaves out a key its workload cannot start wit
 - The runner token, on the lists of the runner (when it is on), the API, both workers and services (when a runner
   is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
   the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
+- `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, on the API list.
 - `POSTGRES_PASSWORD`, on the SuperTokens list.
 - `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile.secretKey` is set.
 
@@ -395,8 +399,8 @@ secretAccess:
       - SLACK_SIGNING_SECRET
 ```
 
-The lists apply only to the platform Secret and the bundled database's Secret. A key that `extraEnv`
-reads from another Secret is not checked.
+The lists apply only to the platform Secret, the bundled database's Secret and the admin key's
+Secret. A key that `extraEnv` reads from another Secret is not checked.
 
 ### Turn the check off for one release
 

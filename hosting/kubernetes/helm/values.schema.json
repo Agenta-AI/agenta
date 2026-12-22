@@ -38,6 +38,16 @@
           "minLength": 1,
           "description": "Authorization key. Required: `helm install` fails while this is unset or still 'replace-me' (see agenta.validateRequiredSecrets), unless secrets.existingSecret is set. Emitted as AGENTA_AUTH_KEY via Secret."
         },
+        "adminKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the admin routes on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set (then secrets.existingAdminKeySecret holds it). Emitted as AGENTA_ADMIN_KEY via its own Secret, which only the api Deployment reads."
+        },
+        "maintenanceKey": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Key of the maintenance routes (the routes of the scheduled jobs) on the API's private port. Required: `helm install` fails while this is unset or still 'replace-me', unless secrets.existingSecret is set. Emitted as AGENTA_MAINTENANCE_KEY via Secret."
+        },
         "cryptKey": {
           "type": "string",
           "minLength": 1,
@@ -571,6 +581,10 @@
           "type": "boolean",
           "default": true,
           "description": "Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during helm install and helm upgrade, and stop when a required value is missing or invalid. Set to false when the identity that runs helm cannot read them. Only these reads are turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
+        },
+        "existingAdminKeySecret": {
+          "type": "string",
+          "description": "Name of a pre-created Secret that holds AGENTA_ADMIN_KEY. Required with secrets.existingSecret. Use a Secret of its own, so that a read of the shared Secret does not give the admin key."
         },
         "oauth": {
           "type": "object",

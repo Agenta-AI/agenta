@@ -410,6 +410,28 @@ apply_supertokens_core_key() {
     fi
 }
 
+# The API refuses to start without the keys of its admin and maintenance routes.
+# Each preview gets its own two values, on the api service only, so no preview
+# shares them with the template or with another preview.
+apply_ci_private_port_keys() {
+    command -v openssl >/dev/null 2>&1 || {
+        printf "missing required command: openssl\n" >&2
+        return 1
+    }
+    local admin_key maintenance_key svc_id
+    admin_key="$(openssl rand -hex 32)" || return 1
+    maintenance_key="$(openssl rand -hex 32)" || return 1
+
+    svc_id="$(clone_service_id api)"
+    [ -n "$svc_id" ] || return 1
+    rw_graphql \
+        'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg a "$admin_key" --arg m "$maintenance_key" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_API_PRIVATE_PORT: "8001", AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m}}}')" \
+        >/dev/null || return 1
+    printf "Admin and maintenance keys applied to the API.\n"
+}
+
 # The clone copies the live template, which can lag template.json until
 # apply.sh runs on it (template/README.md step 4). The alembic service is the
 # one place where that lag breaks a deploy: the API image runs the EE code, so
@@ -836,6 +858,7 @@ main() {
         apply_ci_keys || die "could not apply the CI auth and crypt keys to the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
         apply_supertokens_core_key || die "could not apply the SuperTokens core key to the clone"
+        apply_ci_private_port_keys || die "could not apply the admin and maintenance keys to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
         apply_preview_signup_limit || die "could not apply the admin sign-up limit to the clone"

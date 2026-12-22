@@ -18,6 +18,9 @@ agenta:
 
   # --- Secrets (REPLACE in production!) ---
   authKey: "replace-me"
+  # The two keys of the API's private port (admin routes, routes of the scheduled jobs).
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"

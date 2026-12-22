@@ -16,6 +16,8 @@ import pytest
 from jwt import decode
 from starlette.requests import Request
 
+import oss.src.utils.helpers as helpers_module
+
 import oss.src.middlewares.auth as auth_module
 import oss.src.utils.env as env_module
 from oss.src.apis.fastapi.access import router as access_router_module
@@ -33,6 +35,7 @@ from oss.src.utils.context import (
 from oss.src.utils.env import env
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
+    validate_private_port_keys,
     validate_required_env_vars,
     validate_run_credential_deadline,
 )
@@ -277,6 +280,199 @@ def test_unset_auth_and_crypt_keys_do_not_default_to_placeholder():
         check=False,
     )
     assert result.returncode == 0, result.stderr or result.stdout
+
+
+# THE KEYS OF THE PRIVATE PORT --------------------------------------------------
+
+_ADMIN_KEY = "admin-key-0123456789abcdef0123456789"  # gitleaks:allow
+_MAINTENANCE_KEY = "maintenance-key-0123456789abcdef0123"  # gitleaks:allow
+_OTHER_KEYS = {
+    "AGENTA_AUTH_KEY": (env.agenta, "auth_key"),
+    "AGENTA_CRYPT_KEY": (env.agenta, "crypt_key"),
+    "AGENTA_SERVICES_INTERNAL_KEY": (env.agenta, "services_internal_key"),
+    "AGENTA_RUNNER_TOKEN": (env.runner, "token"),
+}
+
+
+def _configure_private_port_keys(
+    monkeypatch,
+    *,
+    admin_key: str = _ADMIN_KEY,
+    maintenance_key: str = _MAINTENANCE_KEY,
+    on_public_port: bool = False,
+    test_stack: bool = False,
+    stripe_key: str | None = None,
+):
+    monkeypatch.setattr(env.agenta, "admin_key", admin_key)
+    monkeypatch.setattr(env.agenta, "maintenance_key", maintenance_key)
+    for index, (config, field) in enumerate(_OTHER_KEYS.values()):
+        monkeypatch.setattr(config, field, f"another-key-{index}-0123456789abcdef0123")
+    monkeypatch.setattr(
+        env.agenta.api, "private_routes_on_public_port_enabled", on_public_port
+    )
+    monkeypatch.setattr(env.agenta.api, "test_stack_enabled", test_stack)
+    monkeypatch.setattr(env.stripe, "api_key", stripe_key)
+
+
+def test_private_port_keys_pass_with_two_strong_distinct_values(monkeypatch):
+    _configure_private_port_keys(monkeypatch)
+
+    validate_private_port_keys()
+
+
+def test_private_port_keys_pass_when_the_optional_keys_are_unset(monkeypatch):
+    _configure_private_port_keys(monkeypatch)
+    monkeypatch.setattr(env.agenta, "services_internal_key", None)
+    monkeypatch.setattr(env.runner, "token", None)
+
+    validate_private_port_keys()
+
+
+@pytest.mark.parametrize("field", ["admin_key", "maintenance_key"])
+@pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
+def test_private_port_key_must_be_set(monkeypatch, field, bad_key):
+    _configure_private_port_keys(monkeypatch, **{field: bad_key})
+
+    with pytest.raises(RuntimeError, match=f"AGENTA_{field.upper()} is required"):
+        validate_private_port_keys()
+
+
+@pytest.mark.parametrize("field", ["admin_key", "maintenance_key"])
+def test_private_port_key_must_have_32_characters(monkeypatch, field):
+    _configure_private_port_keys(monkeypatch, **{field: "k" * 31})
+
+    with pytest.raises(
+        RuntimeError, match=f"AGENTA_{field.upper()} must have at least 32"
+    ):
+        validate_private_port_keys()
+
+    _configure_private_port_keys(monkeypatch, **{field: "k" * 32})
+    validate_private_port_keys()
+
+
+@pytest.mark.parametrize("field", ["admin_key", "maintenance_key"])
+@pytest.mark.parametrize("padding", [(" ", ""), ("", " "), ("", "\n"), ("\t", "")])
+def test_private_port_key_must_not_have_surrounding_white_space(
+    monkeypatch, field, padding
+):
+    _configure_private_port_keys(
+        monkeypatch, **{field: f"{padding[0]}{'k' * 40}{padding[1]}"}
+    )
+
+    with pytest.raises(
+        RuntimeError, match=f"AGENTA_{field.upper()} must not start or end with"
+    ):
+        validate_private_port_keys()
+
+
+def test_private_port_keys_must_differ_from_each_other(monkeypatch):
+    _configure_private_port_keys(
+        monkeypatch, admin_key=_ADMIN_KEY, maintenance_key=_ADMIN_KEY
+    )
+
+    with pytest.raises(RuntimeError, match="must be different values"):
+        validate_private_port_keys()
+
+
+@pytest.mark.parametrize("field", ["admin_key", "maintenance_key"])
+@pytest.mark.parametrize("other_name", list(_OTHER_KEYS))
+def test_private_port_key_must_not_reuse_another_key(monkeypatch, field, other_name):
+    _configure_private_port_keys(monkeypatch)
+    config, other_field = _OTHER_KEYS[other_name]
+    reused = getattr(env.agenta, field)
+    monkeypatch.setattr(config, other_field, reused)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        validate_private_port_keys()
+
+    message = str(exc_info.value)
+    assert f"AGENTA_{field.upper()} must not have the value of {other_name}" in message
+    assert reused not in message
+    assert "openssl rand -hex 32" in message
+
+
+def test_public_private_routes_require_test_stack_marker(monkeypatch):
+    _configure_private_port_keys(monkeypatch, on_public_port=True)
+    with pytest.raises(RuntimeError) as error:
+        validate_private_port_keys()
+    assert (
+        "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks only "
+        "and needs AGENTA_TEST_STACK_ENABLED=true."
+    ) in str(error.value)
+
+
+@pytest.mark.parametrize("stripe_key", ["sk_live_abc", "rk_live_abc"])
+def test_private_routes_on_the_public_port_are_refused_with_a_live_stripe_key(
+    monkeypatch, stripe_key
+):
+    _configure_private_port_keys(
+        monkeypatch, on_public_port=True, test_stack=True, stripe_key=stripe_key
+    )
+
+    with pytest.raises(RuntimeError, match="STRIPE_API_KEY is a live key"):
+        validate_private_port_keys()
+
+
+@pytest.mark.parametrize(
+    ("on_public_port", "stripe_key"),
+    [(True, None), (True, ""), (True, "sk_test_abc"), (False, "sk_live_abc")],
+)
+def test_private_routes_on_the_public_port_are_allowed_otherwise(
+    monkeypatch, on_public_port, stripe_key
+):
+    _configure_private_port_keys(
+        monkeypatch,
+        on_public_port=on_public_port,
+        test_stack=on_public_port,
+        stripe_key=stripe_key,
+    )
+    warnings = []
+    monkeypatch.setattr(
+        helpers_module.log, "warning", lambda message: warnings.append(message)
+    )
+
+    validate_private_port_keys()
+
+    # The start log says so whenever the setting is on.
+    assert len(warnings) == (1 if on_public_port else 0)
+
+
+def test_private_port_settings_are_read_from_the_environment():
+    script = (
+        "from oss.src.utils.env import env; "
+        "print([env.agenta.admin_key, env.agenta.maintenance_key, "
+        "env.agenta.api.private_port, "
+        "env.agenta.api.private_routes_on_public_port_enabled, env.agenta.api.test_stack_enabled])"
+    )
+
+    def _read(extra):
+        clean_env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("AGENTA_")
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env={**clean_env, **extra},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return result.stdout.strip().splitlines()[-1]
+
+    assert _read({}) == "['', '', 8001, False, False]"
+    assert (
+        _read(
+            {
+                "AGENTA_ADMIN_KEY": "a",
+                "AGENTA_MAINTENANCE_KEY": "m",
+                "AGENTA_API_PRIVATE_PORT": "9001",
+                "AGENTA_TEST_STACK_ENABLED": "true",
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED": "true",
+            }
+        )
+        == "['a', 'm', 9001, True, True]"
+    )
 
 
 # --- the run credential deadline ---------------------------------------------------------

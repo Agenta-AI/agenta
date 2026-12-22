@@ -73,6 +73,7 @@ from oss.src.core.access.principals import (
 from oss.src.core.account_choices.claims import run_accounts_from_claim
 from oss.src.core.access.types import InvalidRunClaims
 from oss.src.core.memberships.service import get_memberships_service
+from oss.src.middlewares.private_port import log_refused_admin_call
 
 log = get_module_logger(__name__)
 
@@ -960,14 +961,10 @@ async def verify_access_token(
 
 
 def _refuse_admin(request: Request, reason: str) -> HTTPException:
-    """Log a refused admin call and return the standard 404 of a path no route claims.
-    `reason` is a fixed literal; the event never carries the credential."""
+    """Log a refused admin call and return the standard 404 of a path no route claims."""
 
-    # The path comes from the request: `client_text` reads at most 256 characters of
-    # it and writes them so that they cannot add a field or a line.
-    log.info(
-        "[auth] admin call refused",
-        path=client_text(request.url.path, 256),
+    log_refused_admin_call(
+        path=request.url.path,
         method=request.method,
         reason=reason,
     )
