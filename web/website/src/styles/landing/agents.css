@@ -59,7 +59,7 @@
 .sx-share .lc-wcol { position:relative; z-index:1; width:min(340px, 72%); margin:56px 0 0 auto; display:flex; flex-direction:column; align-items:flex-end; gap:12px; }
 .sx-share .lc-wcol .lc-front { align-self:stretch; }
 .sx-share .lc-launch { display:grid; place-items:center; width:46px; height:46px; border-radius:50%; background:var(--lp-ink-bg); box-shadow:var(--fg-lift); }
-.sx-share .lc-launch svg path { stroke:#fff; }
+.sx-share .lc-launch svg path { stroke:var(--lp-on-ink); }
 
 /* Motion. Each loop keeps the length of the figure it replaces: 12 s in the workspace,
    12 s for the three threads (4 s each: Slack, Teams, Discord), 10 s on the phone and
@@ -89,12 +89,17 @@
   .sx-share .lc-t2, .sx-share .lc-t3 { opacity:0.55; }
   .sx-share .lc-t1 { box-shadow:var(--fg-lift); }
 }
-@media (max-width: 860px) {
-  .sx-share .lc-st { padding:4px 16px 0; }
-  .sx-share .lc-ws .lc-front { width:100%; }
+/* the front card is too narrow for the name and the pill on one line; the margin keeps
+   the taller card clear of the name on the card behind */
+@media (max-width: 1100px) {
+  .sx-share .lc-ws .lc-front { margin-top:62px; }
   .sx-share .lc-ws .lc-front .fg-h { flex-wrap:wrap; row-gap:10px; }
   .sx-share .lc-ws .lc-front .fg-h b { white-space:nowrap; }
   .sx-share .lc-ws .lc-front .fg-h .fg-end { margin-left:0; }
+}
+@media (max-width: 860px) {
+  .sx-share .lc-st { padding:4px 16px 0; }
+  .sx-share .lc-ws .lc-front { width:100%; margin-top:40px; }
   .sx-share .lc-wd .lc-back p { display:none; }
   .sx-share .lc-ws .lc-back { right:16px; width:70%; }
   .sx-share .lc-gl, .sx-share .lc-gr { display:none; }
