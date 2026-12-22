@@ -85,6 +85,8 @@ if isinstance(body, dict) and "__http_error__" in body:
         print("X-Github-Request-Id: ABCD:1234")
         print("X-Accepted-Github-Permissions: contents=write; workflows=write")
         print("X-Other-Header: hidden")
+        print()
+        print('{"message": "Resource not accessible by integration"}')
     sys.stderr.write(f"gh: Server Error (HTTP {body['__http_error__']})\n"); sys.exit(1)
 if slurp:
     assert paginate, args
@@ -722,6 +724,7 @@ class PublishStepsTest(FakeGhCase):
             "X-Accepted-Github-Permissions: contents=write; workflows=write", text
         )
         self.assertNotIn("X-Other-Header", text)
+        self.assertNotIn("Resource not accessible", text)
 
     def test_latest_tag_without_v_is_not_compared(self):
         self.fixtures[f"repos/{REPO}/releases/latest"] = {"tag_name": "0.135.0"}
