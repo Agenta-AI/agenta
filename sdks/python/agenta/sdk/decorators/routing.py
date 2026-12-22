@@ -1,17 +1,35 @@
 # /agenta/sdk/decorators/routing.py
 
+import asyncio
 import warnings
 import httpx
-from typing import Any, AsyncGenerator, Callable, Dict, List, Optional, Tuple, Union
+from http.cookiejar import CookieJar
+from os import getenv
+from typing import (
+    Any,
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Union,
+)
 from hashlib import sha256
-from json import dumps
+from json import dumps, loads
 from uuid import UUID
 from traceback import format_exception
 
-from fastapi import FastAPI, APIRouter, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse, Response
+from starlette.datastructures import Headers
 from starlette.routing import Mount
+from starlette.types import Receive, Scope, Send
 
+import agenta as ag
 from agenta.sdk.utils.exceptions import suppress
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.models.workflows import (
@@ -44,7 +62,17 @@ from agenta.sdk.agents.adapters.vercel.sse import (
     vercel_sse_stream as _vercel_sse_stream,
 )
 from agenta.sdk.middlewares.routing.cors import CORSMiddleware
-from agenta.sdk.middlewares.routing.auth import AuthMiddleware
+from agenta.sdk.middlewares.routing.auth import (
+    AuthMiddleware,
+    MAX_INBAND_APPROVAL_ANSWERS as MAX_INBAND_APPROVAL_ANSWERS,
+    _inband_approval_answers,
+    credential_request_kwargs,
+    select_request_credential,
+)
+from agenta.sdk.middlewares.routing.forwarding import (
+    ForwardStreamErrorMiddleware,
+    mark_forward_stream_failed,
+)
 from agenta.sdk.middlewares.routing.otel import OTelMiddleware
 from agenta.sdk.middlewares.running.vault import invalidate_secrets_cache
 from agenta.sdk.engines.tracing.server import RouteSpanNameMiddleware
@@ -83,17 +111,20 @@ def _validate_path(path: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def create_app(**kwargs: Any) -> FastAPI:
+def create_app(forward_user_runs: bool = False, **kwargs: Any) -> FastAPI:
     kwargs.setdefault("openapi_url", None)
     kwargs.setdefault("docs_url", None)
     kwargs.setdefault("redoc_url", None)
 
     app = FastAPI(**kwargs)
+    app.state.forward_user_runs = bool(forward_user_runs)
 
     app.add_middleware(CORSMiddleware)
-    app.add_middleware(AuthMiddleware)
+    app.add_middleware(AuthMiddleware, forward_user_runs=bool(forward_user_runs))
     app.add_middleware(OTelMiddleware)
     app.add_middleware(RouteSpanNameMiddleware)
+    if forward_user_runs:
+        app.add_middleware(ForwardStreamErrorMiddleware)
 
     @app.get("/health")
     async def health():
@@ -244,63 +275,6 @@ def apply_invoke_prelude(req: Request, request: WorkflowInvokeRequest) -> None:
             }
 
 
-#: The most approval answers one request records: the newest ones. A turn that pauses on more
-#: gates than this shows the older cards again.
-MAX_INBAND_APPROVAL_ANSWERS = 32
-
-
-def _inband_approval_answers(
-    messages: Any,
-) -> List[Tuple[str, bool, str]]:
-    """The approval answers this turn carries in its messages, as ``(token, approved,
-    tool_call_id)``.
-
-    An answer is a ``tool_result`` block with a ``toolCallId`` whose output is
-    ``{approved, interactionToken}``: what the Vercel adapter makes of a
-    ``tool-approval-response`` part or an answered tool part. Only the current turn counts
-    (from the last ``user`` message on, or the whole list when it has no ``user`` message):
-    earlier answers are history whose rows are already settled. An answer with no
-    ``interactionToken`` names no row.
-
-    The scan reads only the fields it needs, so it accepts any message shape that a
-    workflow takes (a chat message with ``content: null``, for example) and never raises.
-    """
-    if not isinstance(messages, list):
-        return []
-    turn = [message for message in messages if isinstance(message, dict)]
-    start = 0
-    for index in range(len(turn) - 1, -1, -1):
-        if turn[index].get("role") == "user":
-            start = index
-            break
-    answers: List[Tuple[str, bool, str]] = []
-    seen = set()
-    for message in turn[start:]:
-        content = message.get("content")
-        if not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "tool_result":
-                continue
-            output = block.get("output")
-            if not isinstance(output, dict):
-                continue
-            approved = output.get("approved")
-            token = output.get("interactionToken")
-            tool_call_id = block.get("toolCallId") or block.get("tool_call_id")
-            if not isinstance(approved, bool):
-                continue
-            if not isinstance(token, str) or not token or token in seen:
-                continue
-            if not isinstance(tool_call_id, str) or not tool_call_id:
-                continue
-            seen.add(token)
-            answers.append((token, approved, tool_call_id))
-    # The newest answers come last. A client that resends the turn keeps its settled
-    # answers in front, so the newest ones must not fall outside the bound.
-    return answers[-MAX_INBAND_APPROVAL_ANSWERS:]
-
-
 async def record_inband_approval_answers(
     req: Request,
     request: WorkflowInvokeRequest,
@@ -340,14 +314,10 @@ async def record_inband_approval_answers(
     if not answers:
         return False
 
-    headers: Dict[str, str] = {"Content-Type": "application/json"}
-    authorization = req.headers.get("authorization")
-    if authorization:
-        headers["Authorization"] = authorization
-    access_token = req.cookies.get("sAccessToken")
-    cookies = {"sAccessToken": access_token} if access_token else None
-    if not authorization and not cookies:
+    cred_headers, cookies = credential_request_kwargs(req)
+    if not cred_headers and not cookies:
         return False
+    headers: Dict[str, str] = {"Content-Type": "application/json", **cred_headers}
     otel = getattr(req.state, "otel", None) or {}
     project_id = (otel.get("baggage") or {}).get("project_id") or req.query_params.get(
         "project_id"
@@ -555,6 +525,397 @@ def get_request_tracing_context(req: Request) -> TracingContext:
         context.baggage = otel["baggage"]
 
     return context
+
+
+# ---------------------------------------------------------------------------
+# User-run forwarding (services -> POST /api/services/invoke/{services_path})
+# ---------------------------------------------------------------------------
+
+_PENDING_CLEANUP_TASKS: Set["asyncio.Task[Any]"] = set()
+
+
+def _log_cleanup_failure(task: "asyncio.Task[Any]") -> None:
+    _PENDING_CLEANUP_TASKS.discard(task)
+    if task.cancelled():
+        return
+    error = task.exception()
+    if error is not None:
+        log.warning("Forwarding cleanup failed after cancellation", exc_info=error)
+
+
+async def run_shielded(awaitable: Awaitable[Any]) -> None:
+    """Await `awaitable` so cancellation of the caller cannot stop cleanup."""
+    task = asyncio.ensure_future(awaitable)
+    _PENDING_CLEANUP_TASKS.add(task)
+    cancelled = False
+    try:
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        cancelled = True
+        raise
+    finally:
+        task.add_done_callback(
+            _log_cleanup_failure if cancelled else _PENDING_CLEANUP_TASKS.discard
+        )
+
+
+class _NoCookieJar(CookieJar):
+    def extract_cookies(self, response, request) -> None:  # noqa: ARG002
+        return None
+
+    def add_cookie_header(self, request) -> None:  # noqa: ARG002
+        return None
+
+
+def _default_forward_client_factory() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0),
+        follow_redirects=False,
+        cookies=_NoCookieJar(),
+    )
+
+
+_HOP_BY_HOP_HEADERS: frozenset[bytes] = frozenset(
+    {
+        b"connection",
+        b"keep-alive",
+        b"proxy-authenticate",
+        b"proxy-authorization",
+        b"te",
+        b"trailer",
+        b"transfer-encoding",
+        b"upgrade",
+    }
+)
+
+_STRIPPED_FORWARD_REQUEST_HEADERS: frozenset[bytes] = _HOP_BY_HOP_HEADERS | frozenset(
+    {
+        b"authorization",
+        b"x-ag-credentials",
+        b"cookie",
+        b"x-agenta-runtime-key",
+        b"host",
+        b"content-length",
+        b"accept-encoding",
+    }
+)
+
+_STRIPPED_FORWARD_RESPONSE_HEADERS: frozenset[bytes] = _HOP_BY_HOP_HEADERS | frozenset(
+    {
+        b"content-length",
+        b"content-encoding",
+    }
+)
+
+
+def _connection_nominated_headers(
+    raw_headers: Sequence[Tuple[bytes, bytes]],
+) -> Set[bytes]:
+    nominated: Set[bytes] = set()
+    for name, value in raw_headers:
+        if name.lower() == b"connection":
+            for token in value.split(b","):
+                cleaned = token.strip().lower()
+                if cleaned:
+                    nominated.add(cleaned)
+    return nominated
+
+
+def forward_request_headers(
+    req: Request,
+) -> List[Tuple[bytes, bytes]]:
+    raw_headers = req.headers.raw
+    stripped = _STRIPPED_FORWARD_REQUEST_HEADERS | _connection_nominated_headers(
+        raw_headers
+    )
+
+    outbound: List[Tuple[bytes, bytes]] = []
+    for name, value in raw_headers:
+        if name.lower() in stripped:
+            continue
+        outbound.append((name, value))
+
+    header_value, cookie_value = select_request_credential(req, forward_user_runs=True)
+    if header_value:
+        outbound.append((b"Authorization", header_value.encode("latin-1")))
+    elif cookie_value:
+        outbound.append((b"Cookie", f"sAccessToken={cookie_value}".encode("latin-1")))
+
+    outbound.append((b"Accept-Encoding", b"identity"))
+    return outbound
+
+
+def forward_response_headers(
+    headers: Union[Headers, httpx.Headers],
+) -> List[Tuple[bytes, bytes]]:
+    raw_headers = headers.raw
+    stripped = _STRIPPED_FORWARD_RESPONSE_HEADERS | _connection_nominated_headers(
+        raw_headers
+    )
+
+    outbound: List[Tuple[bytes, bytes]] = []
+    for name, value in raw_headers:
+        lower_name = name.lower()
+        if lower_name in stripped:
+            continue
+        outbound.append((lower_name, value))
+
+    return outbound
+
+
+def _services_path_from_request(req: Request) -> str:
+    raw_prefix = getenv("AGENTA_SERVICES_PATH_PREFIX")
+    if raw_prefix is None:
+        raw_prefix = "/services"
+    prefix = raw_prefix.rstrip("/")
+    if prefix and not prefix.startswith("/"):
+        prefix = f"/{prefix}"
+
+    path = req.url.path
+    if prefix:
+        while path == prefix or path.startswith(f"{prefix}/"):
+            path = path[len(prefix) :] or "/"
+
+    return path.lstrip("/")
+
+
+async def _wait_for_disconnect(request: Request) -> None:
+    while True:
+        message = await request.receive()
+        if message.get("type") == "http.disconnect":
+            return
+
+
+async def _close_upstream(
+    upstream_response: Optional[httpx.Response],
+    client: httpx.AsyncClient,
+    *,
+    tasks: Tuple[Optional[asyncio.Task[Any]], ...] = (),
+) -> None:
+    for task in tasks:
+        if task is not None and not task.done():
+            task.cancel()
+
+    async def _close() -> None:
+        response_to_close = upstream_response
+        try:
+            for task in tasks:
+                if task is not None:
+                    try:
+                        result = await task
+                    except (asyncio.CancelledError, Exception):
+                        pass
+                    else:
+                        if response_to_close is None and callable(
+                            getattr(result, "aclose", None)
+                        ):
+                            response_to_close = result
+        finally:
+            try:
+                if response_to_close is not None:
+                    await response_to_close.aclose()
+            finally:
+                await client.aclose()
+
+    await run_shielded(_close())
+
+
+def _shield_response_aclose(upstream_response: httpx.Response) -> None:
+    original_aclose = upstream_response.aclose
+    close_task: Optional[asyncio.Task[None]] = None
+    error_propagated = False
+
+    async def _shielded_aclose() -> None:
+        nonlocal close_task, error_propagated
+        if close_task is None:
+            close_task = asyncio.create_task(original_aclose())
+        try:
+            await run_shielded(close_task)
+        except Exception:
+            if error_propagated:
+                return
+            error_propagated = True
+            raise
+
+    upstream_response.aclose = _shielded_aclose  # type: ignore[method-assign]
+
+
+class _ForwardStreamingResponse(Response):
+    def __init__(
+        self,
+        *,
+        upstream_response: httpx.Response,
+        client: httpx.AsyncClient,
+        disconnect_task: asyncio.Task[None],
+        services_path: str,
+    ) -> None:
+        _shield_response_aclose(upstream_response)
+        self.status_code = upstream_response.status_code
+        self.raw_headers = forward_response_headers(upstream_response.headers)
+        self.body = b""
+        self.background = None
+        self._upstream_response = upstream_response
+        self._client = client
+        self._disconnect_task = disconnect_task
+        self._services_path = services_path
+
+    async def _stream_body(self, scope: Scope, send: Send) -> None:
+        try:
+            async for chunk in self._upstream_response.aiter_bytes():
+                if chunk:
+                    await send(
+                        {
+                            "type": "http.response.body",
+                            "body": chunk,
+                            "more_body": True,
+                        }
+                    )
+        except Exception as exc:
+            mark_forward_stream_failed(scope)
+            if isinstance(exc, httpx.HTTPError):
+                log.warning(
+                    "Forwarded services upstream stream failed",
+                    path=self._services_path,
+                    error=type(exc).__name__,
+                )
+            raise
+
+        await send(
+            {
+                "type": "http.response.body",
+                "body": b"",
+                "more_body": False,
+            }
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        stream_task: Optional[asyncio.Task[None]] = None
+        try:
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": self.status_code,
+                    "headers": self.raw_headers,
+                }
+            )
+            stream_task = asyncio.create_task(self._stream_body(scope, send))
+            done, _ = await asyncio.wait(
+                {stream_task, self._disconnect_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if stream_task in done:
+                stream_task.result()
+        finally:
+            await _close_upstream(
+                self._upstream_response,
+                self._client,
+                tasks=(stream_task, self._disconnect_task),
+            )
+
+
+async def forward_user_invoke(
+    req: Request,
+    parsed_request: WorkflowInvokeRequest,
+    *,
+    client_factory: Optional[Callable[[], httpx.AsyncClient]] = None,
+) -> Response:
+    raw_body = await req.body()
+    parsed_copy = parsed_request.model_copy(deep=True)
+    apply_invoke_prelude(req, parsed_copy)
+    accepted = await record_inband_approval_answers(req, parsed_copy)
+
+    forward_body = raw_body
+    if accepted:
+        raw_dict = loads(raw_body) if raw_body else {}
+        if isinstance(raw_dict, dict):
+            raw_meta = (
+                dict(raw_dict["meta"]) if isinstance(raw_dict.get("meta"), dict) else {}
+            )
+            if isinstance(parsed_copy.meta, dict) and parsed_copy.meta.get(
+                "control_command_id"
+            ):
+                if parsed_copy.meta.get("run_id"):
+                    raw_meta["run_id"] = parsed_copy.meta["run_id"]
+                raw_meta["control_command_id"] = parsed_copy.meta["control_command_id"]
+                if parsed_copy.meta.get("session_turn_id"):
+                    raw_meta["session_turn_id"] = parsed_copy.meta["session_turn_id"]
+            else:
+                raw_meta["inband_answers_recorded"] = True
+            raw_dict["meta"] = raw_meta
+            forward_body = dumps(raw_dict).encode("utf-8")
+
+    auth_state = getattr(req.state, "auth", None)
+    auth_dict = auth_state if isinstance(auth_state, dict) else {}
+    api_host = (
+        auth_dict.get("api_host") or ag.DEFAULT_AGENTA_SINGLETON_INSTANCE.host or ""
+    ).rstrip("/")
+    if not api_host:
+        raise HTTPException(status_code=502, detail="Services request failed.")
+
+    services_path = _services_path_from_request(req)
+    target_url = f"{api_host}/api/services/invoke/{services_path}"
+    forward_query = auth_dict.get("forward_query")
+    if forward_query is None:
+        forward_query = req.url.query
+    url = f"{target_url}?{forward_query}" if forward_query else target_url
+
+    outbound_headers = forward_request_headers(req)
+    factory = client_factory or _default_forward_client_factory
+    client = factory()
+
+    handed_off = False
+    upstream_response: Optional[httpx.Response] = None
+    send_task: Optional[asyncio.Task[httpx.Response]] = None
+    disconnect_task: Optional[asyncio.Task[None]] = None
+    try:
+        upstream_request = client.build_request(
+            "POST",
+            url,
+            content=forward_body,
+            headers=outbound_headers,
+        )
+        send_task = asyncio.create_task(client.send(upstream_request, stream=True))
+        disconnect_task = asyncio.create_task(_wait_for_disconnect(req))
+        done, _ = await asyncio.wait(
+            {send_task, disconnect_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        if disconnect_task in done:
+            return Response(status_code=499)
+
+        try:
+            upstream_response = send_task.result()
+        except httpx.TimeoutException as exc:
+            raise HTTPException(
+                status_code=504,
+                detail="Services request timed out.",
+            ) from exc
+        except httpx.NetworkError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Services unavailable.",
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Services request failed.",
+            ) from exc
+
+        response = _ForwardStreamingResponse(
+            upstream_response=upstream_response,
+            client=client,
+            disconnect_task=disconnect_task,
+            services_path=services_path,
+        )
+        handed_off = True
+        return response
+    finally:
+        if not handed_off:
+            await _close_upstream(
+                upstream_response,
+                client,
+                tasks=(send_task, disconnect_task),
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -968,6 +1329,10 @@ class route:
         # ------------------------------------------------------------------
 
         async def invoke_endpoint(req: Request, request: WorkflowInvokeRequest):
+            auth_state = getattr(req.state, "auth", None)
+            if isinstance(auth_state, dict) and auth_state.get("forward") is True:
+                return await forward_user_invoke(req, request)
+
             credentials = req.state.auth.get("credentials")
 
             apply_invoke_prelude(req, request)
@@ -1108,7 +1473,11 @@ class route:
 
             return foo
 
-        sub_app = create_app()
+        sub_app = create_app(
+            forward_user_runs=bool(
+                getattr(self.mount_root.state, "forward_user_runs", False)
+            )
+        )
 
         sub_app.add_api_route(
             "/invoke",
