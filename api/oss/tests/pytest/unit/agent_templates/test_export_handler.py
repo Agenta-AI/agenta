@@ -83,7 +83,7 @@ async def test_dispatch_hands_the_exporter_to_the_handler(monkeypatch):
         seen.update(kwargs)
         return platform_handlers.PlatformHandlerResult(content={"ok": True})
 
-    async def fake_caller(access):
+    async def fake_caller(access, **_):
         return "caller"
 
     registration = platform_handlers.PLATFORM_TOOL_HANDLERS[

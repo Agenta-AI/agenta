@@ -52,6 +52,7 @@ from oss.tests.pytest.unit.agent_templates.export_fakes import (
     INSTRUCTIONS,
     FakeAccess,
     build_world,
+    schedule,
 )
 
 MIB = 1024 * 1024
@@ -659,6 +660,30 @@ async def test_directory_export_writes_the_validated_package_into_a_new_folder()
         ("openai_api_key", "ai.agenta/agents/seo-assistant/AGENTS.md")
     }
     assert any(item.kind == "mcp_server" for item in result.excluded)
+
+
+@pytest.mark.asyncio
+async def test_a_key_in_automation_inputs_is_reported_in_preview_and_directory_export():
+    world = await build_world()
+    world.triggers.schedules.append(
+        schedule(
+            artifact_id=world.agent_id,
+            name="With key",
+            cron="0 9 * * *",
+            inputs_fields={"token": "sk-" + "proj-" + "a1B2" * 8},
+        )
+    )
+    mount = await world.session_mount()
+    world.suffixes = ["7f3a9c12"]
+
+    preview = await _preview(world)
+    result = await _to_dir(world, mount)
+
+    for found in (preview.possible_secrets, result.possible_secrets):
+        assert ("openai_api_key", "ai.agenta/agents.json") in {
+            (item.code, item.path) for item in found
+        }
+        assert all("a1B2" not in item.excerpt for item in found)
 
 
 @pytest.mark.asyncio
