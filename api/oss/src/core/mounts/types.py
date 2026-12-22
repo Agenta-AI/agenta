@@ -175,7 +175,12 @@ class MountFileTooLarge(MountError):
         self.max_bytes = max_bytes
 
 
-class MountStorageUnavailable(MountError):
+class MountStorageError(MountError):
+    def __init__(self, message: str = "Mount storage request failed."):
+        super().__init__(message)
+
+
+class MountStorageUnavailable(MountStorageError):
     def __init__(self, message: str = "Mount storage backend is not configured."):
         super().__init__(message)
 

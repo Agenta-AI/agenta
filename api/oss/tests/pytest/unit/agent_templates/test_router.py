@@ -26,6 +26,7 @@ from oss.src.core.agent_templates.exceptions import (
     TemplateSourceNotFound,
     TemplateSourceUnavailable,
 )
+from oss.src.core.mounts.types import MountStorageError, MountStorageUnavailable
 from oss.src.core.sessions.inputs.types import SessionInputIdempotencyConflict
 from oss.src.core.sessions.starts.types import SessionStartNotDurable
 from oss.src.core.workflows.types import AgentReferenceUnresolved
@@ -333,6 +334,30 @@ async def test_internal_path_error_is_not_exposed(monkeypatch):
     assert (
         response.json()["message"] == "The template contains an invalid workspace path."
     )
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "code", "retryable"),
+    [
+        (MountStorageUnavailable, 503, "template_load_incomplete", True),
+        (MountStorageError, 502, "template_workspace_storage_failed", False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_workspace_storage_error_keeps_template_error_contract(
+    monkeypatch, error, status_code, code, retryable
+):
+    loader = AsyncMock()
+    loader.load.side_effect = error()
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader))
+
+    assert response.status_code == status_code
+    assert response.json()["code"] == code
+    assert response.json()["retryable"] is retryable
 
 
 async def _request(app, method, path, **kwargs):

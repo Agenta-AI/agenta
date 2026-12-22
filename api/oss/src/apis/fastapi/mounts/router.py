@@ -54,6 +54,7 @@ from oss.src.core.mounts.types import (
     MountPreconditionFailed,
     MountSlugConflict,
     MountSlugReserved,
+    MountStorageError,
     MountStorageUnavailable,
 )
 
@@ -169,6 +170,11 @@ def handle_mount_exceptions():
             except MountStorageUnavailable as e:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=e.message,
+                ) from e
+            except MountStorageError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
                     detail=e.message,
                 ) from e
 
