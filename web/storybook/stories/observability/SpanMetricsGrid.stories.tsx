@@ -80,9 +80,16 @@ export const AgentRoot: Story = {
     },
     play: async ({canvasElement}) => {
         await userEvent.hover(within(canvasElement).getByTestId("span-model"))
-        const body = within(canvasElement.ownerDocument.body)
-        await waitFor(() => expect(body.getByText("Claude Code")).toBeVisible())
-        await expect(body.getByText("high")).toBeVisible()
+        // The same text is also in the trigger's screen reader description, so read the open card.
+        const card = await waitFor(() => {
+            const open = canvasElement.ownerDocument.querySelector<HTMLElement>(
+                '[data-slot="hover-card-content"]',
+            )
+            if (!open) throw new Error("The model card did not open")
+            return open
+        })
+        await expect(within(card).getByText("Claude Code")).toBeVisible()
+        await expect(within(card).getByText("high")).toBeVisible()
     },
 }
 
