@@ -48,6 +48,12 @@ export const TURN_SLOT_HEARTBEAT_MS = 60_000;
 
 export const WALLET_BALANCE_EXHAUSTED_CODE: RunErrorCode = "wallet_balance_exhausted";
 export const CONCURRENT_TURNS_LIMIT_CODE: RunErrorCode = "concurrent_turns_limit";
+/** The user or the organization started as many sandbox turns as the platform allows in its window. */
+export const RATE_LIMITED_CODE: RunErrorCode = "rate_limited";
+/** The code and sentence of a turn the platform could not be asked about: nothing ran. */
+export const ADMISSION_UNAVAILABLE_CODE: RunErrorCode = "sandbox_capacity";
+export const ADMISSION_UNAVAILABLE_MESSAGE =
+  "We couldn't start this request right now and didn't charge you. Try again in a moment.";
 /** Used only when a refusal states no message of its own. */
 export const WALLET_BALANCE_EXHAUSTED_MESSAGE =
   "You've used all your organization's credits, so we didn't start this request and didn't charge you. Add credits to keep going.";
@@ -129,7 +135,11 @@ export type SandboxTurnAdmission =
 
 const ADMITTED: SandboxTurnAdmission = { admitted: true };
 
-const REFUSAL_CODES = new Set<RunErrorCode>([WALLET_BALANCE_EXHAUSTED_CODE, CONCURRENT_TURNS_LIMIT_CODE]);
+const REFUSAL_CODES = new Set<RunErrorCode>([
+  WALLET_BALANCE_EXHAUSTED_CODE,
+  CONCURRENT_TURNS_LIMIT_CODE,
+  RATE_LIMITED_CODE,
+]);
 
 interface AdmissionBody {
   allowed?: unknown;
@@ -139,7 +149,19 @@ interface AdmissionBody {
   slot_held?: unknown;
 }
 
+const UNAVAILABLE: SandboxTurnAdmission = {
+  admitted: false,
+  code: ADMISSION_UNAVAILABLE_CODE,
+  message: ADMISSION_UNAVAILABLE_MESSAGE,
+};
+const LIMITED: SandboxTurnAdmission = {
+  admitted: false,
+  code: RATE_LIMITED_CODE,
+  message: "Too many requests right now, so we didn't start this one and didn't charge you. Try again later.",
+};
+
 function readAdmission(body: AdmissionBody): SandboxTurnAdmission {
+  if (body.allowed !== true && body.allowed !== false) return UNAVAILABLE;
   if (body.allowed === false) {
     const code = REFUSAL_CODES.has(body.code as RunErrorCode)
       ? (body.code as RunErrorCode)
@@ -164,9 +186,13 @@ function readAdmission(body: AdmissionBody): SandboxTurnAdmission {
 }
 
 /**
- * Whether the platform admits a turn that may run a platform sandbox: the caller's wallet can
- * still spend, and its organization runs fewer turns at once than its plan allows. Only a clear
- * "no" refuses; anything else admits, because a metering outage must not stop agents.
+ * Whether the platform admits a turn that may run a platform sandbox: the caller and its
+ * organization are under the platform's limits on turns started, the caller's wallet can still
+ * spend, and its organization runs fewer turns at once than its plan allows. Only a clear "yes"
+ * admits. An API that serves no admission route (404: no wallet and no limits there) admits, as
+ * does a turn without a credential, unless this runner meters sandboxes. Any other answer, an
+ * error or no answer refuses, so the limits hold while the platform cannot be asked. Every
+ * refusal is logged once with the turn id and a fixed reason.
  */
 export async function admitSandboxTurn(
   authorization: string,
@@ -177,7 +203,13 @@ export async function admitSandboxTurn(
   deps: { fetch?: Fetch; baseUrl?: string; log?: Log } = {},
 ): Promise<SandboxTurnAdmission> {
   const log = deps.log ?? defaultLog;
-  if (!authorization) return ADMITTED;
+  const refuse = (reason: string, admission: SandboxTurnAdmission = UNAVAILABLE): SandboxTurnAdmission => {
+    log(`turn ${turnId} refused: ${reason}`);
+    return admission;
+  };
+  // Without a credential there is no one to count. Where the runner meters, the platform must
+  // admit every turn, so that refuses; elsewhere the turn runs as it did before the limits.
+  if (!authorization) return sandboxMeteringEnabled() ? refuse("no_credential") : ADMITTED;
   const baseUrl = deps.baseUrl ?? apiBase();
   try {
     const res = await (deps.fetch ?? fetch)(
@@ -189,15 +221,16 @@ export async function admitSandboxTurn(
         body: JSON.stringify({ turn_id: turnId, ...(sessionId ? { session_id: sessionId } : {}) }),
       },
     );
-    if (res.status === 404) return ADMITTED;
-    if (!res.ok) {
-      log(`admission HTTP ${res.status}; admitting`);
-      return ADMITTED;
-    }
-    return readAdmission((await res.json()) as AdmissionBody);
-  } catch (err) {
-    log(`admission failed; admitting: ${String(err instanceof Error ? err.message : err).slice(0, 120)}`);
-    return ADMITTED;
+    // An API that serves no admission route has no limit to apply, unless this runner meters:
+    // the platform then always serves it, so a 404 is a fault.
+    if (res.status === 404) return sandboxMeteringEnabled() ? refuse("http_404") : ADMITTED;
+    if (res.status === 429) return refuse("http_429", LIMITED);
+    if (!res.ok) return refuse(`http_${res.status}`);
+    const admission = readAdmission((await res.json()) as AdmissionBody);
+    if (!admission.admitted) return refuse(`platform_${admission.code}`, admission);
+    return admission;
+  } catch {
+    return refuse("unanswered");
   }
 }
 

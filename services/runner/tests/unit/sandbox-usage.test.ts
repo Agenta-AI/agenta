@@ -75,6 +75,22 @@ describe("admitSandboxTurn", () => {
     });
   });
 
+  it("a limit on turns started keeps its code, so the chat does not offer credits", async () => {
+    const admission = await admitSandboxTurn("ApiKey k", "t-1", undefined, {
+      ...deps,
+      fetch: answer(200, {
+        allowed: false,
+        code: "rate_limited",
+        message: "You have reached your usage limit for this action. Try again later.",
+      }),
+    });
+    expect(admission).toEqual({
+      admitted: false,
+      code: "rate_limited",
+      message: "You have reached your usage limit for this action. Try again later.",
+    });
+  });
+
   it("an unknown refusal code is still a refusal, never a raw code in the chat", async () => {
     const admission = await admitSandboxTurn("ApiKey k", "t-1", undefined, {
       ...deps,
@@ -140,18 +156,83 @@ describe("admitSandboxTurn", () => {
     ]);
   });
 
-  it("admits when the platform does not meter sandboxes, fails, or cannot be asked", async () => {
-    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(404) })).toEqual({ admitted: true });
-    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(500) })).toEqual({ admitted: true });
-    const down = (async () => {
-      throw new Error("ECONNREFUSED");
-    }) as unknown as typeof fetch;
-    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: down })).toEqual({ admitted: true });
-    const never = vi.fn();
-    expect(await admitSandboxTurn("", "t-1", undefined, { ...deps, fetch: never as unknown as typeof fetch })).toEqual({
-      admitted: true,
+  it("where the runner does not meter, admits when the API serves no admission route or without a credential", async () => {
+    vi.stubEnv("AGENTA_WALLETS_ENABLED", "false");
+    try {
+      expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(404) })).toEqual({
+        admitted: true,
+      });
+      const never = vi.fn();
+      expect(await admitSandboxTurn("", "t-1", undefined, { ...deps, fetch: never as unknown as typeof fetch })).toEqual({
+        admitted: true,
+      });
+      expect(never).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("where the runner meters, refuses a 404 and a turn without a credential, and logs each", async () => {
+    vi.stubEnv("AGENTA_WALLETS_ENABLED", "true");
+    try {
+      const log = vi.fn();
+      expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: answer(404) })).toMatchObject({
+        admitted: false,
+        code: "sandbox_capacity",
+      });
+      const never = vi.fn();
+      expect(
+        await admitSandboxTurn("", "t-2", undefined, { ...deps, log, fetch: never as unknown as typeof fetch }),
+      ).toMatchObject({ admitted: false, code: "sandbox_capacity" });
+      expect(never).not.toHaveBeenCalled();
+      expect(log.mock.calls).toEqual([["turn t-1 refused: http_404"], ["turn t-2 refused: no_credential"]]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("refuses a platform that does not answer in time", async () => {
+    // Waits for the abort the admission's own timeout sends, as a hung API would.
+    const hung = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as unknown as typeof fetch;
+    const log = vi.fn();
+    const started = Date.now();
+
+    const admission = await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: hung });
+
+    expect(admission).toMatchObject({ admitted: false, code: "sandbox_capacity" });
+    expect(log).toHaveBeenCalledWith("turn t-1 refused: unanswered");
+    expect(Date.now() - started).toBeLessThan(8_000);
+  }, 10_000);
+
+  it("refuses when the platform fails, cannot be asked, or answers without a decision", async () => {
+    const unavailable = {
+      admitted: false,
+      code: "sandbox_capacity",
+      message: "We couldn't start this request right now and didn't charge you. Try again in a moment.",
+    };
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(429) })).toMatchObject({
+      admitted: false,
+      code: "rate_limited",
     });
-    expect(never).not.toHaveBeenCalled();
+    for (const status of [401, 500, 503]) {
+      expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(status) })).toEqual(unavailable);
+    }
+    const down = (async () => {
+      throw new Error("ECONNREFUSED secret-detail");
+    }) as unknown as typeof fetch;
+    const log = vi.fn();
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: down })).toEqual(unavailable);
+    // A fixed reason: no error text, no body and no credential reach the log.
+    expect(log).toHaveBeenCalledWith("turn t-1 refused: unanswered");
+    const notJson = (async () => new Response("<html>secret-body</html>", { status: 200 })) as unknown as typeof fetch;
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: notJson })).toEqual(unavailable);
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret|ApiKey/);
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(200, {}) })).toEqual(
+      unavailable,
+    );
   });
 });
 
@@ -549,20 +630,12 @@ describe("the wallet switch", () => {
     expect(sandboxMeteringEnabled({ AGENTA_WALLETS_ENABLED: "1" })).toBe(true);
   });
 
-  it("off, a run with a platform credential makes no admission call and holds no meter or lease", async () => {
+  it("off, a run still asks for admission but holds no meter or lease", async () => {
     vi.stubEnv("AGENTA_WALLETS_ENABLED", "false");
-    const fetch = vi.fn();
 
-    // The same calls server.ts and environment.ts make.
-    const admission = await admitSandboxTurn(meteringCredentialForRequest(RUN), "t-1", undefined, {
-      fetch: fetch as unknown as typeof globalThis.fetch,
-      baseUrl: BASE,
-      log: () => {},
-    });
+    expect(meteringCredentialForRequest(RUN)).toBe("");
     const usage = sandboxUsageContext(RUN, "conv-1");
 
-    expect(admission).toEqual({ admitted: true });
-    expect(fetch).not.toHaveBeenCalled();
     // No usage context: environment.ts starts no leased meter, and a command sandbox is never
     // handed one, so it starts no lease or meter either.
     expect(usage).toBeUndefined();

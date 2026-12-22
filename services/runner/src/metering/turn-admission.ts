@@ -8,6 +8,10 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { sandboxProviderTraits } from "../config/runner-config.ts";
+import { resolveSandboxProviderId } from "../engines/sandbox_agent/run-plan.ts";
+import { platformCredentialForRequest } from "../engines/sandbox_agent/runtime-policy.ts";
+
 import { runWithTurnLimit } from "../engines/sandbox_agent/run-limits.ts";
 import type { AgentRunRequest, AgentRunResult, EmitEvent } from "../protocol.ts";
 import {
@@ -15,8 +19,29 @@ import {
   beginMeteredTurn,
   holdTurnSlot,
   meteredTurnKey,
-  meteringCredentialForRequest,
+  sandboxMeteringEnabled,
 } from "./sandbox-usage.ts";
+
+/**
+ * Run a turn on its sandbox provider. A turn that may run a sandbox on the platform's provider
+ * account starts only once the platform admits it: the caller and its organization are under the
+ * platform's limits on turns admitted, and, with the wallet on, the caller's wallet can spend and
+ * its organization runs fewer turns than its plan allows. The result names the provider that ran,
+ * so the caller's trace shows it.
+ */
+export async function runOnSandboxProvider(
+  request: AgentRunRequest,
+  turnId: () => string,
+  emit: EmitEvent | undefined,
+  dispatch: () => Promise<AgentRunResult>,
+  deps: { admit?: typeof admitSandboxTurn; holdSlot?: typeof holdTurnSlot } = {},
+): Promise<AgentRunResult & { sandbox: string }> {
+  const sandbox = resolveSandboxProviderId(request);
+  if (!sandboxProviderTraits(sandbox).commandsInRemoteSandbox) {
+    return { ...(await dispatch()), sandbox };
+  }
+  return { ...(await runAdmittedTurn(request, turnId(), emit, dispatch, deps)), sandbox };
+}
 
 export async function runAdmittedTurn(
   request: AgentRunRequest,
@@ -25,8 +50,10 @@ export async function runAdmittedTurn(
   run: () => Promise<AgentRunResult>,
   deps: { admit?: typeof admitSandboxTurn; holdSlot?: typeof holdTurnSlot } = {},
 ): Promise<AgentRunResult> {
-  const authorization = meteringCredentialForRequest(request);
   const sessionId = request.sessionId?.trim() || undefined;
+  // Not tied to the wallet switch: the platform's limits on turns admitted per user and per
+  // organization apply whether or not it meters sandboxes.
+  const authorization = platformCredentialForRequest(request);
   const admission = await (deps.admit ?? admitSandboxTurn)(authorization, turnId, sessionId);
   if (!admission.admitted) {
     emit?.({ type: "error", message: admission.message, code: admission.code });
@@ -35,7 +62,9 @@ export async function runAdmittedTurn(
   // A turn that holds a slot beats until it ends; a session turn without one still releases at the
   // end, which ends the gateway's hold on its session.
   const slot =
-    admission.slotHeld || sessionId
+    // A held slot is given back with the credential that took it. A session turn without one
+    // releases only where this runner meters, so a wallet-off deployment posts nothing.
+    admission.slotHeld || (sessionId && sandboxMeteringEnabled())
       ? (deps.holdSlot ?? holdTurnSlot)(authorization, turnId, sessionId, { heartbeat: admission.slotHeld === true })
       : undefined;
   const turn: AdmittedTurn = { sessionId };
