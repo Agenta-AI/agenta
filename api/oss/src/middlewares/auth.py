@@ -22,7 +22,7 @@ from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.middlewares.access_log import client_text
 from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
-from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.caching import delete_cache_many_if_equal, get_cache, set_cache
 from oss.src.utils.context import (
     AuthContext,
     AuthScope,
@@ -40,6 +40,7 @@ from oss.src.utils.exceptions import (
 )
 
 from oss.src.core.auth.service import AuthService
+from oss.src.core.auth.api_key_refusals import refuse_api_key
 from oss.src.core.access.api_keys import (
     API_KEY_STATE_NAMESPACE,
     api_key_state_cache_key,
@@ -499,7 +500,9 @@ async def auth_middleware(request: Request, call_next):
         return JSONResponse(status_code=400, content={"detail": exc.errors()})
 
     except HTTPException as exc:
-        if exc.status_code == 401:
+        # A 429 raised before the auth checks pass is the limit on refused API keys: the
+        # key is not valid, and the status of the access line shows the limit.
+        if exc.status_code in (401, 429):
             _refuse(request, RefusalReason.INVALID_CREDENTIAL)
         elif exc.status_code == 403:
             _refuse(request, RefusalReason.FORBIDDEN)
@@ -511,7 +514,8 @@ async def auth_middleware(request: Request, call_next):
         if exc.status_code >= 500:
             log.error("%s: %s", exc.status_code, exc.detail)
         elif 400 <= exc.status_code < 500:
-            if exc.status_code in [401]:
+            # A 429 here is the refused-key limit, logged once per refusal already.
+            if exc.status_code in [401, 429]:
                 log.debug(
                     "[auth] unauthorized",
                     status_code=exc.status_code,
@@ -527,7 +531,11 @@ async def auth_middleware(request: Request, call_next):
                 # An admin refusal is logged where it is raised (`_refuse_admin`).
                 log.warn("%s: %s", exc.status_code, exc.detail)
 
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )
 
     except ValueError as exc:
         _refuse(request, RefusalReason.BAD_REQUEST)
@@ -1589,12 +1597,13 @@ async def verify_apikey_token(
     creator.
 
     The state is cached under the key's stored hash (`core.access.api_keys`), so a key
-    delete clears it: neither principal record goes away with the key."""
+    delete replaces it with a refusal: neither principal record goes away with the key.
+    A refused key is counted and logged by `refuse_api_key`."""
 
     try:
         hashed_key = hashed_key_of_token(apikey_token)
         if hashed_key is None:
-            raise UnauthorizedException()
+            await refuse_api_key(request, token=apikey_token)
         cache_key = api_key_state_cache_key(hashed_key)
 
         state = await get_cache(
@@ -1607,11 +1616,25 @@ async def verify_apikey_token(
             and not state.get("deny")
             and _principal_from_state(state.get("principal")) is None
         ):
+            # An entry of an older pod. Remove it, or the write below, which only fills
+            # an empty entry, never replaces it.
+            await delete_cache_many_if_equal(
+                namespace=API_KEY_STATE_NAMESPACE, keys=[cache_key], value=state
+            )
+            state = None
+
+        if state is not None and state.get("deny") and state.get("attempt"):
+            # A delete that has not reported its commit. The database says whether the
+            # key still exists. The entry stays, so a valid state is not cached here.
             state = None
 
         if state is not None:
             if state.get("deny") or _api_key_expired(state.get("expires_at")):
-                raise UnauthorizedException()
+                await refuse_api_key(
+                    request,
+                    token=apikey_token,
+                    project_id=state.get("project_id"),
+                )
 
             _set_api_key_request_state(request, state)
             return
@@ -1627,7 +1650,7 @@ async def verify_apikey_token(
                 value={"deny": True},
             )
 
-            raise UnauthorizedException()
+            await refuse_api_key(request, token=apikey_token)
 
         apikey_project_db = await db_manager.get_project_by_id(
             project_id=str(api_key_obj.project_id),
@@ -1661,10 +1684,13 @@ async def verify_apikey_token(
             "expires_at": expires_at.isoformat() if expires_at else None,
         }
 
+        # Only where no entry exists: a key delete that committed after the read above
+        # wrote a refusal there, and this state must not replace it.
         await set_cache(
             namespace=API_KEY_STATE_NAMESPACE,
             key=cache_key,
             value=state,
+            nx=True,
         )
 
         _set_api_key_request_state(request, state)
@@ -1686,6 +1712,10 @@ async def verify_apikey_token(
                 is_active=api_key_obj.created_by_id is not None,
                 expires_at=expires_at,
             )
+
+    except HTTPException:
+        # A refusal (`refuse_api_key` logs its own), not an error.
+        raise
 
     except Exception as exc:
         log.error(exc)

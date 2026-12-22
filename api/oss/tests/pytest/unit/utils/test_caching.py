@@ -97,3 +97,49 @@ async def test_miss_lock_lives_lock_ttl_seconds(monkeypatch):
     # The lock must live `lock_ttl` seconds, whichever unit Redis is given.
     assert "ex" not in kwargs
     assert kwargs["px"] == 2000
+
+
+async def test_a_redis_failure_never_logs_the_cache_key(monkeypatch):
+    """The API key state is cached under the stored key hash: a failure line names the
+    field names of the key only."""
+
+    from oss.src.utils.env import env
+
+    stored_hash = "AbCd1234." + "e" * 64
+    key = {"hashed_key": stored_hash}
+
+    class _Down:
+        def __getattr__(self, name):
+            async def fail(*args, **kwargs):
+                raise ConnectionError("redis down")
+
+            return fail
+
+    lines = []
+
+    class _Log:
+        def __getattr__(self, level):
+            def write(*args, **fields):
+                lines.append((args, fields))
+
+            return write
+
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
+    monkeypatch.setattr(caching, "_cache_engine", _Down())
+    monkeypatch.setattr(caching, "log", _Log())
+
+    assert (
+        await caching.set_cache(namespace="verify_api_key", key=key, value={}) is None
+    )
+    assert (
+        await caching.get_cache(namespace="verify_api_key", key=key, retry=False)
+        is None
+    )
+    assert await caching.invalidate_cache(namespace="verify_api_key", key=key) is None
+
+    assert len(lines) >= 3
+    for args, fields in lines:
+        assert stored_hash not in repr(args) + repr(fields)
+        assert "e" * 64 not in repr(args) + repr(fields)
+    warned = [fields for _, fields in lines if fields]
+    assert {fields.get("key_kind") for fields in warned} == {"hashed_key"}
