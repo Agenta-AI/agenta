@@ -234,6 +234,25 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "agenta.deprecated" . -}}
 {{- end }}
 
+{{/* "true" when agenta.sandboxRequired is on, else empty. */}}
+{{- define "agenta.sandboxRequired" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if eq (toString $agenta.sandboxRequired) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* The value of AGENTA_UNSANDBOXED_CODE_ALLOWED: "false" when agenta.sandboxRequired is on,
+   else agenta.unsandboxedCodeAllowed when it is set, else empty (the code default then applies:
+   allowed). One definition for the common env and the runner, so every container reads the
+   same. */}}
+{{- define "agenta.unsandboxedCodeAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if include "agenta.sandboxRequired" . -}}
+false
+{{- else if and (hasKey $agenta "unsandboxedCodeAllowed") (not (kindIs "invalid" $agenta.unsandboxedCodeAllowed)) -}}
+{{- if eq (toString $agenta.unsandboxedCodeAllowed) "true" -}}true{{- else -}}false{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{/* The value of AGENTA_INSECURE_EGRESS_ALLOWED, or empty when no key sets it (the code
    default then applies: the outbound address guard is on). The canonical
    agenta.insecureEgressAllowed wins; the deprecated agenta.webhooks.allowInsecure and
@@ -1129,6 +1148,7 @@ failureThreshold: 3
   "AGENTA_API_INTERNAL_URL"
   "AGENTA_INSECURE_EGRESS_ALLOWED"
   "AGENTA_SERVICES_CODE_SANDBOX_RUNNER"
+  "AGENTA_UNSANDBOXED_CODE_ALLOWED"
   "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED"
   "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED"
   "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
@@ -1547,6 +1567,14 @@ failureThreshold: 3
 {{- if $otlp.maxBatchBytes }}
 - name: AGENTA_OTLP_MAX_BATCH_BYTES
   value: {{ $otlp.maxBatchBytes | quote }}
+{{- end }}
+{{- /* Whether user code may run outside a sandbox. See the agenta.unsandboxedCodeAllowed
+     helper above; the runner renders the same value, and agenta.validateUnsandboxedCode
+     refuses a per-component override. */}}
+{{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+{{- if $unsandboxedCode }}
+- name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+  value: {{ $unsandboxedCode | quote }}
 {{- end }}
 {{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
      the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}

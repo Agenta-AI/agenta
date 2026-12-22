@@ -29,8 +29,10 @@ from agenta.sdk.agents.handler import (
     make_agent_handler,
 )
 from agenta.sdk.agents.platform import resolve_connection
+from agenta.sdk.agents.sandbox_providers import SANDBOXED_PROVIDERS
 
 from agenta.sdk.decorators.tracing import instrument
+from agenta.sdk.engines.running.runners.registry import unsandboxed_code_allowed
 from agenta.sdk.engines.running.utils import (
     register_handler,
     register_interface,
@@ -82,10 +84,27 @@ def select_backend(agent_template: AgentTemplate) -> Backend:
     A sandbox provider not in ``AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`` is refused here:
     ``local`` is unconfined host bash, not a tenant boundary, on a shared deployment. This is
     the producer-side gate; the runner's own enabled-provider check is a second, independent
-    layer and the final authority.
+    layer and the final authority. With ``AGENTA_UNSANDBOXED_CODE_ALLOWED`` turned off, an
+    enabled provider that runs commands outside a sandbox is refused too.
     """
     if not sandbox_provider_enabled(agent_template.sandbox):
         raise SandboxNotAllowedError(sandbox=agent_template.sandbox)
+    if (
+        agent_template.sandbox.strip().lower() not in SANDBOXED_PROVIDERS
+        and not unsandboxed_code_allowed()
+    ):
+        log.warning(
+            "Agent run refused: AGENTA_UNSANDBOXED_CODE_ALLOWED is off and the sandbox "
+            "provider runs commands outside a sandbox.",
+            sandbox=agent_template.sandbox,
+        )
+        raise SandboxNotAllowedError(
+            sandbox=agent_template.sandbox,
+            message=(
+                "This agent cannot run on this deployment. Ask your deployment operator "
+                "to check the sandbox settings."
+            ),
+        )
     return SandboxAgentBackend(
         sandbox=agent_template.sandbox,
         url=runner_url(),

@@ -60,6 +60,14 @@
           ],
           "description": "AGENTA_INSECURE_EGRESS_ALLOWED \u2014 unset by default, so the code default applies: the outbound address guard is on and refuses http and private, loopback, link-local and metadata addresses for webhooks, workflow hooks, custom provider checks and user MCP servers in the runner. Set true only on a trusted single-team deployment that must reach private addresses. Rendered into the API, services, workers, cron, alembic and runner containers."
         },
+        "unsandboxedCodeAllowed": {
+          "type": "boolean",
+          "description": "AGENTA_UNSANDBOXED_CODE_ALLOWED \u2014 unset by default, so the code default applies: allowed. False: the services container refuses to start with the local or restricted code runner, and the runner refuses to start with the local provider, so user code runs only in a Daytona sandbox. True is refused with agenta.sandboxRequired. An env or extraEnv entry of this name on any component is refused; set it here. Read by the API, services and runner containers."
+        },
+        "sandboxRequired": {
+          "type": "boolean",
+          "description": "False by default. True makes the install strict: the chart renders AGENTA_UNSANDBOXED_CODE_ALLOWED=false into the API, services, workers, cron, alembic and runner containers and refuses agenta.unsandboxedCodeAllowed: true. The services container and the runner then refuse to start with a code runner or a provider that runs user code outside a sandbox. Agenta Cloud sets it."
+        },
         "runCredential": {
           "type": "object",
           "additionalProperties": false,
