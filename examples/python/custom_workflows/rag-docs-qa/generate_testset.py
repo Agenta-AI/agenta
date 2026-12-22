@@ -46,7 +46,7 @@ def generate_questions(title, content):
 
     try:
         response = completion(
-            model="gpt-6.2-sol",  # Supports JSON mode
+            model="openai/gpt-6.2-sol",  # Supports JSON mode
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
