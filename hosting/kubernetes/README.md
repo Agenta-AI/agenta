@@ -67,7 +67,14 @@ global:
   postgresql:
     auth:
       existingSecret: agenta
+postgresql:
+  auth:
+    usePasswordFiles: false
 ```
+
+By default the PostgreSQL pod mounts the whole Secret as files. With
+`usePasswordFiles: false` it reads only `POSTGRES_PASSWORD`. Changing this setting
+restarts the PostgreSQL pod.
 
 ## An external PostgreSQL
 
