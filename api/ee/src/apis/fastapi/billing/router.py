@@ -845,18 +845,19 @@ class BillingRouter:
         plan: str,
         success_url: str,
     ):
+        # Without a secret no payment event can be verified, so no payment starts.
+        if env.stripe.enabled and not (env.stripe.webhook_secret or "").strip():
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "error", "message": "Webhook not configured"},
+            )
+
         # No-op if Stripe is unavailable (disabled or failed to load)
         stripe = _load_stripe()
         if stripe is None:
             return JSONResponse(
                 status_code=status.HTTP_200_OK,
                 content={"status": "ok", "message": "Stripe not configured"},
-            )
-
-        if not (env.stripe.webhook_secret or "").strip():
-            return JSONResponse(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                content={"status": "error", "message": "Webhook not configured"},
             )
 
         if plan not in get_plans():

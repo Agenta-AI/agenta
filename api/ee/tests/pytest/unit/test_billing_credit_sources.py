@@ -533,6 +533,7 @@ def _subscription(plan, subscription_id="sub_123", customer_id="cus_123"):
 @pytest.fixture
 def top_up_ready(monkeypatch):
     monkeypatch.setattr(billing_router_module.env.wallets, "enabled", True)
+    monkeypatch.setattr(billing_router_module.env.stripe, "api_key", "sk_test_123")
     monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", "whsec_x")
     monkeypatch.setattr(billing_router_module, "get_free_plan", lambda: HOBBY)
     stripe = _stripe_for_checkout()
@@ -822,3 +823,35 @@ async def test_checkout_needs_a_webhook_secret(top_up_ready, monkeypatch, secret
     assert response.status_code == 503
     assert (await router._top_up_status(ORGANIZATION_ID))[0] == "unavailable"
     top_up_ready.checkout.Session.create.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_checkout_without_a_secret_is_refused_when_stripe_cannot_load(
+    top_up_ready, monkeypatch
+):
+    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
+    monkeypatch.setattr(billing_router_module, "_load_stripe", lambda: None)
+
+    response = await _router().create_checkout(
+        organization_id=ORGANIZATION_ID,
+        plan=PRO,
+        success_url="https://app.example/billing",
+    )
+
+    assert response.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_checkout_with_stripe_off_does_nothing(monkeypatch):
+    monkeypatch.setattr(billing_router_module.env.stripe, "api_key", None)
+    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
+    monkeypatch.setattr(billing_router_module, "_load_stripe", lambda: None)
+
+    response = await _router().create_checkout(
+        organization_id=ORGANIZATION_ID,
+        plan=PRO,
+        success_url="https://app.example/billing",
+    )
+
+    assert response.status_code == 200
+    assert b"Stripe not configured" in response.body
