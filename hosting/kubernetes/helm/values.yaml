@@ -88,7 +88,7 @@ agenta:
   #
   # The API does not start if the deadline is shorter than the runner's total run time,
   # which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. If you change that
-  # variable on the runner, set the same value on the API with api.env.
+  # variable on the runner, set the same value on the API with api.env, as a quoted string.
   #
   # runCredential:
   #   deadlineSeconds: 43200             # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS

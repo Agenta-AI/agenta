@@ -15,7 +15,9 @@ Requires the `helm` binary on PATH.
 
 from __future__ import annotations
 
+import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -110,6 +112,15 @@ def main() -> int:
     env = env_of(api_container([*ENV_FROM, *args]))
     for path, name in SETTINGS.items():
         assert env.get(name) == values[path], (path, name, env.get(name))
+
+    # --- A large number from a values file stays a plain integer, not 2.592e+06. ---
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as values_file:
+        json.dump(
+            {"agenta": {"runCredential": {"deadlineSeconds": 2592000}}}, values_file
+        )
+        values_file.flush()
+        env = env_of(api_container(["--values", values_file.name]))
+    assert env["AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS"] == "2592000", env
 
     # --- One set value leaves the others to envFrom. ---
     env = env_of(

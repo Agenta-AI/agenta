@@ -178,7 +178,10 @@ with `api.envFrom` keeps its value until you set that path.
 Set the deadline to at least the runner's total run time (`AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS`, in milliseconds).
 If the deadline is shorter, the API does not start. The API reads the run time from its own environment, so when you
 change `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` on the runner, set the same value on the API. On Kubernetes, set it in both
-`agentRunner.env` and `api.env`.
+`agentRunner.env` and `api.env`, as a quoted string such as `"39600000"`.
+
+The queue worker also signs run credentials. `agenta.runCredential.deadlineSeconds` reaches both the API and the worker.
+If you load the deadline with `envFrom` instead, load it in both `api.envFrom` and `workerQueues.envFrom`.
 
 ## Agenta AI services
 
@@ -765,7 +768,7 @@ provider.
 
 | Variable | Role | Default | Secret | Helm |
 |---|---|---|---|---|
-| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `2700000` (45 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
+| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `39600000` (11 hours) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` | Longest gap between two progress events before the run is abandoned | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` | Longest wait for the first response after the run starts | `480000` (8 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` |
 | `AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` | Longest a single tool call may take. Also the longest a shell command may run | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` |
