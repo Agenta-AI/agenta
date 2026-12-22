@@ -803,7 +803,11 @@ a.ag-mega__head:focus-visible svg {
 /* Product menu: three balanced groups (Build, Use and share, Platform), preview on the right. */
 .ag-mega--product {
   width: 900px;
-  grid-template-columns: minmax(0, 1fr) 260px;
+}
+@media (min-width: 1101px) {
+  .ag-mega--product {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
 }
 .ag-mega--product .ag-mega__cols {
   gap: 24px 28px;

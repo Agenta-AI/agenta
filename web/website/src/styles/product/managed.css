@@ -191,9 +191,6 @@
   gap: 8px;
   padding: 22px 24px;
 }
-.pm .pm-pane-tx .pp-tag {
-  margin-bottom: 4px;
-}
 .pm .pm-pane-tx h3 {
   margin: 0;
   font:
@@ -238,202 +235,14 @@
   line-height: 18px;
 }
 
-/* config: key / value rows */
-.pm .pm-kv {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-.pm .pm-kv > div {
-  align-self: stretch;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font: 400 12px / 17px var(--font-mono);
-}
-.pm .pm-kv > div > span {
-  flex: none;
-  min-width: 76px;
-  color: var(--lp-dim);
-}
-.pm .pm-kv > div > b {
-  min-width: 0;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.pm .pm-kv > .pp-tag {
-  margin-top: 4px;
-}
-
-/* config: timeline */
-.pm .pm-tl {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.pm .pm-tl li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
-  gap: 10px;
-  padding: 5px 0 5px 20px;
-}
-.pm .pm-tl li::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 11px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1.5px var(--lp-line-strong);
-}
-.pm .pm-tl li + li::after {
-  content: "";
-  position: absolute;
-  left: 6px;
-  top: -6px;
-  height: 17px;
-  border-left: 1.5px solid var(--lp-line);
-}
-.pm .pm-tl li.ok::before {
-  background: var(--pp-good);
-  box-shadow: none;
-}
-.pm .pm-tl span {
-  font: 400 11.5px / 18px var(--font-mono);
-  color: var(--lp-dim);
-}
-.pm .pm-tl b {
-  font-weight: 500;
-}
-.pm .pm-tl li.ok b {
-  color: var(--pp-good);
-}
-
-/* config: flows and the subagent tree */
-.pm .pm-flow-w {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-}
-.pm .pm-flow {
-  align-self: stretch;
-  padding: 0;
-}
-.pm .pm-flow .pp-node {
-  background: var(--lp-surface);
-}
-.pm .pm-via {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 26px;
-  padding: 0 4px;
-}
-.pm .pm-via em {
-  font: 400 10.5px / 13px var(--font-sans);
-  font-style: normal;
-  color: var(--lp-dim);
-  text-align: center;
-  max-width: 80px;
-}
-.pm .pm-via .pp-flow-ln {
-  align-self: stretch;
-  flex: none;
-}
-.pm .pm-tree {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-}
-.pm .pm-tree > .pp-node {
-  flex: none;
-  position: relative;
-  padding: 9px 16px;
-}
-.pm .pm-tree-subs {
-  position: relative;
-  align-self: stretch;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.pm .pm-tree-subs::before {
-  content: "";
-  position: absolute;
-  left: 25%;
-  right: 25%;
-  top: -10px;
-  height: 10px;
-  border: 1.5px solid var(--lp-line-strong);
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-}
-.pm .pm-tree > .pp-node::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -9px;
-  height: 8px;
-  border-left: 1.5px solid var(--lp-line-strong);
-}
-.pm .pm-tree-subs .pp-node {
-  align-items: center;
-  padding: 9px 12px;
-  background: var(--lp-surface);
-}
-
 /* config: approval card, chips, options, segmented rule */
-.pm .pm-appr {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 12px 14px 14px;
-  border-radius: 10px;
-  background: var(--lp-surface);
-  box-shadow:
-    0 0 0 1px var(--lp-line),
-    0 1px 3px rgba(63, 70, 75, 0.1);
-}
-.pm .pm-appr .wt {
-  margin-left: 0;
-}
-.pm .pm-appr b {
-  font-weight: 500;
-  font-size: 13px;
-}
 .pm .acts span {
   gap: 5px;
-}
-.pm .pm-chips .pp-chip {
-  background: var(--lp-surface);
 }
 .pm .pp-chip.on {
   background: var(--yellow-400);
   box-shadow: inset 0 0 0 1px var(--yellow-border);
   color: var(--ink-900);
-}
-.pm .pm-opts {
-  padding: 0;
-}
-.pm .pm-opts .pp-row {
-  background: var(--lp-surface);
 }
 .pm .pm-seg {
   align-self: flex-start;
@@ -461,104 +270,6 @@
 .pm .pm-why {
   background: var(--lp-surface);
 }
-.pm .pm-vs-g {
-  max-width: 1040px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
-  grid-template-rows: auto repeat(4, auto);
-}
-.pm .pm-vs-c {
-  grid-row: 1 / span 5;
-  display: grid;
-  grid-template-rows: subgrid;
-  font-size: 13px;
-}
-.pm .pm-vs-c .ch2 {
-  padding: 12px 16px;
-}
-.pm .pm-vs-c .ch2 b {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 13.5px;
-}
-.pm .pm-vs-ic {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
-.pm .pm-vs-ic.y {
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-  color: var(--ink-900);
-}
-.pm .pm-vs-l,
-.pm .pm-vs-arrows {
-  grid-row: 2 / span 4;
-  display: grid;
-  grid-template-rows: subgrid;
-  row-gap: 8px;
-  margin: 0;
-  padding: 14px;
-  list-style: none;
-}
-.pm .pm-vs-arrows {
-  padding: 14px 0;
-  place-items: center;
-}
-.pm .pm-vs-l .pp-step {
-  flex-direction: row;
-  align-items: center;
-  gap: 11px;
-  min-height: 52px;
-  padding: 10px 14px 10px 12px;
-}
-.pm .pm-vs-l .pp-step b {
-  font-size: 13px;
-  line-height: 19px;
-}
-.pm .pm-vs-l .no b {
-  font-weight: 400;
-  color: var(--lp-mut);
-}
-.pm .pm-vs-l .yes {
-  background: var(--lp-surface);
-}
-.pm .pm-vs-x {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--pp-bad-bg);
-  color: var(--pp-bad);
-}
-.pm .pm-vs-l .pp-ck {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-}
-.pm .pm-vs-arrows .pp-arr {
-  width: 26px;
-  height: 26px;
-  justify-content: center;
-  border-radius: 50%;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
 
 /* ── managed runtime (dark band) ────────────────────────────── */
 .pm .pm-run .ngrid {
@@ -578,171 +289,8 @@
 .pm .ctlx .pp-more {
   margin-top: 8px;
 }
-.pm .pm-life {
-  list-style: none;
-  margin: 0;
-  padding: 14px 16px 10px;
-  display: flex;
-  flex-direction: column;
-}
-.pm .pm-life li {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-}
-.pm .pm-life li + li::before {
-  content: "";
-  position: absolute;
-  left: 11.25px;
-  top: -9px;
-  height: 18px;
-  border-left: 1.5px dashed var(--lp-line-strong);
-}
-.pm .pm-life-ic {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
-.pm .pm-life li.ok .pm-life-ic {
-  background: var(--pp-good-bg);
-  box-shadow: none;
-  color: var(--pp-good);
-}
-.pm .pm-life b {
-  font-weight: 500;
-}
-.pm .pm-life li.ok b {
-  color: var(--pp-good);
-}
-.pm .pm-life li > span:last-child {
-  font: 400 11px / 1 var(--font-mono);
-  color: var(--lp-dim);
-}
-.pm .pm-api {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--lp-line-soft);
-}
-.pm .pm-api code {
-  margin-right: auto;
-  padding: 0;
-  background: none;
-  font-size: 11.5px;
-}
-
-/* brain and hands */
-.pm .pm-bh {
-  flex: 1 1 auto;
-  align-items: center;
-  padding: 18px 14px 6px;
-}
-.pm .pm-bh .pm-via {
-  min-width: 70px;
-}
-.pm .pm-lanes {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: auto;
-  padding: 12px 14px 14px;
-}
-.pm .pm-lanes > div {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-}
-.pm .pm-lanes span {
-  font: 500 10.5px / 1 var(--font-sans);
-  color: var(--lp-dim);
-}
-.pm .pm-lanes i {
-  position: relative;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--lp-surface-3);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.pm .pm-lanes i.full {
-  background: var(--lp-surface-6);
-}
-.pm .pm-lanes em {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: 3px;
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-}
-
-/* sharing and approvals */
-.pm .pm-share {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.pm .pm-avs {
-  display: inline-flex;
-}
-.pm .pm-avs i {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--lp-avatar);
-  box-shadow: 0 0 0 2px var(--lp-surface);
-}
-.pm .pm-avs i + i {
-  margin-left: -5px;
-}
-.pm .pm-avs i.y {
-  background: var(--yellow-400);
-}
-.pm .pm-roles {
-  display: flex;
-  gap: 6px;
-}
-.pm .pm-ask {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-.pm .pm-ask .wt {
-  margin-left: 0;
-}
-.pm .pm-ask b {
-  font-weight: 500;
-  color: var(--lp-text);
-}
-.pm .pm-ch .pp-chip {
-  height: 24px;
-  font-size: 11px;
-}
 
 /* tool rules and secrets */
-.pm .pm-rule {
-  min-height: 40px;
-}
-.pm .pm-rule .pp-ic {
-  min-width: 24px;
-  height: 24px;
-  padding: 0;
-}
 .pm .pm-seg.sm {
   padding: 2px;
   border-radius: 7px;
@@ -751,15 +299,6 @@
   padding: 3px 9px;
   border-radius: 5px;
   font-size: 11px;
-}
-.pm .pm-sub-h {
-  border-top: 1px solid var(--lp-line-soft);
-}
-.pm .pm-sec {
-  padding: 14px;
-}
-.pm .pm-sec .pp-node b {
-  line-height: 17px;
 }
 
 /* ── open building blocks ───────────────────────────────────── */
@@ -772,143 +311,15 @@
   flex-wrap: wrap;
   gap: 4px 20px;
 }
-.pm .pm-attach,
-.pm .pm-trig {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--lp-line-soft);
-}
-.pm .pm-attach .pp-chip > span,
-.pm .pm-trig .pp-chip > span:first-child {
-  display: inline-flex;
-}
 .pm .pp-chip code {
   padding: 0;
   background: none;
   font-size: 11px;
 }
-.pm .pm-trig .pp-tag {
-  height: 16px;
-  margin-left: 2px;
-  padding: 0 5px;
-}
-.pm .pm-prov {
-  padding: 4px 12px 4px;
-}
-.pm .pm-logo {
-  display: inline-flex;
-  width: 13px;
-  height: 13px;
-}
-.pm .pm-local {
-  padding-bottom: 12px;
-}
 .pm .pm-gh {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-}
-.pm .pm-skills {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.pm .pm-skills > span {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font: 500 12px / 1 var(--font-mono);
-}
-.pm .pm-skills > span > span {
-  display: inline-flex;
-  color: var(--lp-dim);
-}
-.pm .pm-exec {
-  align-self: flex-start;
-}
-.pm .pm-blocks .pm-skills-c > .apb {
-  flex: 1 1 auto;
-}
-.pm .pm-blocks .pm-skills-c .pm-skills {
-  flex: 1 1 auto;
-}
-.pm .pm-blocks .pm-skills-c .pm-skills > span {
-  flex: 1 1 32px;
-  height: auto;
-  min-height: 32px;
-}
-.pm .pm-skills .pm-agentsmd > i {
-  font-style: normal;
-}
-.pm .pm-skills .pm-agentsmd > i:first-of-type {
-  margin-left: auto;
-}
-.pm .pm-def {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
-  gap: 12px;
-  padding: 12px 14px;
-}
-.pm .pm-json {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font: 400 11.5px / 18px var(--font-mono);
-  color: var(--lp-text-2);
-  white-space: pre;
-  overflow: hidden;
-}
-.pm .pm-json code {
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-}
-.pm .pm-json .k {
-  color: var(--lp-text);
-}
-.pm .pm-json .v {
-  color: var(--lp-dim);
-}
-.pm .pm-revs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.pm .pm-revs li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font: 500 11.5px / 1 var(--font-mono);
-  color: var(--lp-mut);
-}
-.pm .pm-revs li.on {
-  background: var(--pp-hl);
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-  color: var(--lp-text);
-}
-.pm .pm-revs li span {
-  font: 400 10.5px / 1 var(--font-sans);
-}
-.pm .pm-code-t {
-  font-weight: 500;
 }
 
 /* ── what you can build ─────────────────────────────────────── */
@@ -919,28 +330,11 @@
   display: inline-flex;
   gap: 4px;
 }
-.pm .pm-marks .pp-ic {
-  min-width: 24px;
-  height: 24px;
-  padding: 0;
-}
-.pm .pm-kvrow {
-  min-height: 40px;
-}
 .pm .pm-k {
   flex: none;
   min-width: 92px;
   font: 400 11.5px / 1 var(--font-mono);
   color: var(--lp-dim);
-}
-.pm .pm-kvrow > b {
-  flex: 1;
-  justify-content: flex-end;
-  text-align: right;
-}
-.pm .pp-panel-card .pm-more {
-  align-self: flex-start;
-  margin-top: 2px;
 }
 
 /* Dark theme: the landing card shadow is too faint on the dark surfaces. */
@@ -987,33 +381,6 @@
   .pm .pm-core-g {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
-  /* The cards stack; one arrow points from the first to the second. */
-  .pm .pm-vs-g {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    gap: 10px;
-  }
-  .pm .pm-vs-c {
-    grid-row: auto;
-    display: block;
-  }
-  .pm .pm-vs-l {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .pm .pm-vs-arrows {
-    grid-row: auto;
-    display: flex;
-    justify-content: center;
-    padding: 0;
-  }
-  .pm .pm-vs-arrows .pp-arr + .pp-arr {
-    display: none;
   }
 }
 
@@ -1076,46 +443,6 @@
     justify-content: flex-start;
     padding: 14px 16px 16px;
     box-shadow: inset 0 1px 0 var(--lp-line-soft);
-  }
-  .pm .pm-flow {
-    flex-direction: column;
-  }
-  /* These nodes have no icon tile, so they keep the flex layout of wider screens. */
-  .pm .pm-flow .pp-node,
-  .pm .pm-tree .pp-node {
-    flex: none;
-    display: flex;
-  }
-  .pm .pm-via {
-    flex-direction: row;
-    justify-content: flex-start;
-    padding: 2px 0 2px 16px;
-  }
-  .pm .pm-via .pp-flow-ln {
-    align-self: auto;
-    width: 1.5px;
-    height: 14px;
-    margin: 0 0 5px;
-  }
-  .pm .pm-via .pp-flow-ln::after {
-    right: auto;
-    left: -3.25px;
-    top: auto;
-    bottom: -5px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid var(--lp-line-strong);
-    border-bottom: 0;
-  }
-  .pm .pm-via em {
-    order: 2;
-    max-width: none;
-  }
-  .pm .pm-tl li {
-    grid-template-columns: 92px minmax(0, 1fr);
-  }
-  .pm .pm-bh {
-    align-items: stretch;
   }
 }
 

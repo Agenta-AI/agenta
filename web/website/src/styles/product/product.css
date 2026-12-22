@@ -24,7 +24,8 @@
    page carries them, so they run from the hero to the closing band without a gap. */
 html body .lp.pp section.nsec.nsec {
   --lp-rail: var(--lp-line);
-  background-image: linear-gradient(var(--lp-rail), var(--lp-rail)),
+  background-image:
+    linear-gradient(var(--lp-rail), var(--lp-rail)),
     linear-gradient(var(--lp-rail), var(--lp-rail)) !important;
   background-size: 1px 100% !important;
   background-repeat: no-repeat !important;
@@ -83,85 +84,6 @@ html body .lp.pp .ctlx .nhd p {
 }
 .pp .pp-vis .ncard {
   font-size: 12.5px;
-}
-
-/* tags: the mono meta chip, yellow and green variants, with an optional dot */
-.pp .pp-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  background: var(--lp-surface-4);
-  font: 500 11.5px / 1 var(--font-sans);
-  color: var(--lp-body);
-  white-space: nowrap;
-}
-/* only real code or data (a config key, a version, a wire format) stays mono */
-.pp .pp-tag.mono {
-  font: 500 10.5px / 1 var(--font-mono);
-}
-.pp .pp-tag.y {
-  background: var(--yellow-400);
-  color: var(--ink-900);
-}
-.pp .pp-tag.ok {
-  background: var(--pp-good-bg);
-  color: var(--pp-good);
-}
-.pp .pp-good {
-  color: var(--pp-good);
-}
-
-/* a caption over a card's rows, and the rows */
-.pp .pp-cap {
-  padding: 12px 14px 4px;
-  font: 500 10.5px / 14px var(--font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--lp-dim);
-}
-.pp .pp-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 12px;
-}
-.pp .apb .pp-rows {
-  padding: 0;
-}
-.pp .pp-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.pp .pp-row.on {
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-  background: var(--lp-surface);
-}
-.pp .pp-row b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-weight: 500;
-}
-.pp .pp-row > span {
-  flex: none;
-  font-size: 11px;
-  color: var(--lp-dim);
-}
-.pp .pp-row > span.pp-good {
-  color: var(--pp-good);
-  font-weight: 500;
 }
 
 /* ── CategoryFilter pills (the blog's filter island) ───────── */
@@ -226,45 +148,6 @@ html body .lp.pp .ctlx .nhd p {
 }
 
 /* ── mock rows, icons, checks and chips ───────────────────── */
-.pp .pp-row2 {
-  gap: 10px;
-  min-height: 46px;
-  padding: 8px 10px;
-}
-.pp .pp-row-l {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.pp .pp-row-l b {
-  font-size: 12.5px;
-  line-height: 17px;
-}
-.pp .pp-row-l span {
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--lp-dim);
-}
-.pp .pp-row-l span.mono {
-  font: 400 10.5px / 15px var(--font-mono);
-}
-.pp .pp-ic,
-.pp .pp-row > .pp-ic {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 7px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
 .pp .pp-mask {
   display: inline-block;
   flex: none;
@@ -282,11 +165,6 @@ html body .lp.pp .ctlx .nhd p {
   border-radius: 50%;
   background: var(--pp-good-bg);
   color: var(--pp-good);
-}
-.pp .pp-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 .pp .pp-chip {
   display: inline-flex;
@@ -367,15 +245,6 @@ html body .lp.pp .ctlx .nhd p {
   background: var(--lp-surface-3);
   box-shadow: inset 1px 0 0 var(--lp-line-soft);
 }
-.pp .pp-panel-card .ch2 > b {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pp .pp-panel-card .ch2 {
-  gap: 12px;
-}
 
 /* ── a link under a cell's text: underlined in yellow; the dark band recolors it ── */
 .pp .pp-more {
@@ -418,75 +287,6 @@ html body .lp.pp .ctlx .nhd p {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
-}
-
-/* ── node flow: boxes joined by arrows; .hl marks the key node, .iso an isolated run ── */
-.pp .pp-flow {
-  display: flex;
-  align-items: stretch;
-  padding: 18px 14px;
-}
-.pp .pp-node {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px 11px 11px;
-  border-radius: 9px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.pp .pp-node b {
-  font-weight: 500;
-}
-.pp .pp-node > span:last-child {
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--lp-dim);
-}
-.pp .pp-node-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 8px;
-  border-radius: 7px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
-.pp .pp-node.hl {
-  background: var(--pp-hl);
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-}
-.pp .pp-node.hl .pp-node-ic {
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-  color: var(--ink-900);
-}
-.pp .pp-node.iso {
-  outline: 1.5px dashed var(--lp-line-strong);
-  outline-offset: 4px;
-}
-.pp .pp-flow-ln {
-  position: relative;
-  flex: 0 0 22px;
-  align-self: center;
-  height: 1.5px;
-  margin-right: 5px;
-  background: var(--lp-line-strong);
-}
-.pp .pp-flow-ln::after {
-  content: "";
-  position: absolute;
-  right: -5px;
-  top: -3.25px;
-  border-left: 5px solid var(--lp-line-strong);
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
 }
 
 /* ── without / with: two cards, the "with" card ringed (.on) ── */
@@ -532,18 +332,6 @@ html body .lp.pp .ctlx .nhd p {
   align-items: center;
   color: var(--lp-dim);
 }
-.pp .pp-okline {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  margin: 0;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--lp-line-soft);
-  color: var(--pp-good);
-}
-.pp .pp-okline svg {
-  margin-top: 3px;
-}
 
 /* ── shared rows, panels, flows and without / with on smaller screens ── */
 @media (max-width: 1100px) {
@@ -569,39 +357,6 @@ html body .lp.pp .ctlx .nhd p {
     box-shadow: inset 0 1px 0 var(--lp-line-soft);
   }
 }
-@media (max-width: 600px) {
-  .pp .pp-flow {
-    flex-direction: column;
-  }
-  .pp .pp-node {
-    flex: none;
-    display: grid;
-    grid-template-columns: 28px minmax(0, 1fr);
-    column-gap: 10px;
-    align-items: center;
-  }
-  .pp .pp-node-ic {
-    grid-row: span 2;
-    margin: 0;
-  }
-  .pp .pp-flow-ln {
-    flex: none;
-    align-self: flex-start;
-    width: 1.5px;
-    height: 16px;
-    margin: 0 0 5px 24px;
-  }
-  .pp .pp-flow-ln::after {
-    right: auto;
-    left: -3.25px;
-    top: auto;
-    bottom: -5px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid var(--lp-line-strong);
-    border-bottom: 0;
-  }
-}
 @media (max-width: 860px) {
   .pp .pp-steps {
     flex-direction: column;
@@ -616,113 +371,3 @@ html body .lp.pp .ctlx .nhd p {
 }
 
 /* ── a process board: one card, one column per step (Agent builder, AI automations) ── */
-.pp .pp-sys-h {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 18px 22px;
-  border-bottom: 1px solid var(--lp-line-soft);
-}
-.pp .pp-sys-h > b {
-  font:
-    400 22px / 1.2 "GT Alpina",
-    serif;
-}
-.pp .pp-sys-sub {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  color: var(--lp-mut);
-}
-.pp .pp-sys-g {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-}
-.pp .pp-sys-g li {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 18px 16px;
-  border-left: 1px solid var(--lp-line-soft);
-  background: var(--lp-surface-2);
-}
-.pp .pp-sys-g li:first-child {
-  border-left: 0;
-}
-.pp .pp-sys-n {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 20px;
-  font: 500 11.5px / 1 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  color: var(--lp-dim);
-}
-.pp .pp-sys-n .wt {
-  margin-left: 0;
-}
-.pp .pp-sys-g b {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 500;
-}
-.pp .pp-sys-g p {
-  flex: 1;
-  margin: 0;
-  font-size: 13px;
-  line-height: 19px;
-  color: var(--lp-mut);
-}
-.pp .pp-sys-w {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--lp-line-soft);
-  font-size: 11.5px;
-  color: var(--lp-dim);
-}
-@media (max-width: 860px) {
-  .pp .pp-sys-h {
-    flex-wrap: wrap;
-  }
-  .pp .pp-sys-g {
-    grid-auto-flow: row;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pp .pp-sys-g li,
-  .pp .pp-sys-g li:first-child {
-    border-left: 0;
-  }
-  .pp .pp-sys-g li + li {
-    border-top: 1px solid var(--lp-line-soft);
-  }
-}
-
-/* ── a failed run: red note with a dot ─────────────────────── */
-.pp .pp-err {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--pp-bad-bg);
-  color: var(--pp-bad);
-}
-.pp .pp-err b {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-}
-.pp .pp-err b i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.pp .pp-err span {
-  padding-left: 14px;
-}

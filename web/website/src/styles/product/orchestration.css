@@ -927,12 +927,6 @@
   font: 500 14px var(--font-sans);
   fill: var(--lp-text);
 }
-.por .or-iso-art .ab {
-  fill: none;
-  stroke: rgb(72 70 68 / 0.42);
-  stroke-width: 1.2;
-  vector-effect: non-scaling-stroke;
-}
 .por .or-iso-art .bt {
   color: rgb(72 70 68 / 0.8);
 }

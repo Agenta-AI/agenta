@@ -35,10 +35,11 @@ const canonicalHref =
   })();
 
 // Markdown twin of this page (src/pages/*.md.ts), advertised to agents. The 404
-// page has no twin — the worker builds that body itself.
+// page has no twin (the worker builds that body itself), and neither do the product pages.
 const canonicalPath = new URL(canonicalHref).pathname.replace(/\/$/, "");
-const markdownHref =
-  canonicalPath === "/404" ? null : `${canonicalPath || "/index"}.md`;
+const hasMarkdownTwin =
+  canonicalPath !== "/404" && !canonicalPath.startsWith("/product/");
+const markdownHref = hasMarkdownTwin ? `${canonicalPath || "/index"}.md` : null;
 
 // Share image: page-specific ogImage (resolved to an absolute URL) or the site
 // default. Both must be absolute for crawlers/social cards.

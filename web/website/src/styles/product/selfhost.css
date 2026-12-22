@@ -233,71 +233,6 @@ html body .lp.sh section.nsec.sh-proof {
   flex-direction: column;
   justify-content: center;
 }
-.sh .pp-vis > .ncard > .sh-parity {
-  display: grid;
-  align-content: center;
-}
-.sh .pp-vis > .ncard > .sh-deploy {
-  display: grid;
-}
-.sh .pp-vis > .ncard > .pp-flow {
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: stretch;
-}
-
-.sh .pp-ic.sh-docker {
-  color: #1d63ed;
-}
-[data-theme="dark"] .sh .pp-ic.sh-docker {
-  color: #4b8bf5;
-}
-.sh .sh-host {
-  font: 500 12px / 1 var(--font-mono);
-}
-
-/* parity list */
-.sh .sh-parity {
-  list-style: none;
-  margin: 0;
-  padding: 14px 14px 16px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.sh .sh-parity li {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 38px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font-weight: 500;
-}
-
-/* shared workspace */
-.sh .sh-avs {
-  display: inline-flex;
-}
-.sh .sh-avs .nav {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--lp-avatar);
-  box-shadow: 0 0 0 2px var(--lp-surface);
-  font-size: 9px;
-  letter-spacing: -0.02em;
-  color: var(--lp-text);
-}
-.sh .sh-avs .nav + .nav {
-  margin-left: -4px;
-}
-.sh .sh-avs .nav.y {
-  background: var(--yellow-400);
-  color: var(--ink-900);
-}
 
 /* ── who it is for ──────────────────────────────────────────── */
 .sh .sh-who {
@@ -332,132 +267,6 @@ html body .lp.sh section.nsec.sh-proof {
 
 .sh .sh-runs .ch2 {
   gap: 12px;
-}
-
-/* deployment methods: two tiles */
-.sh .sh-deploy {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 14px;
-}
-.sh .sh-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 12px 12px 13px;
-  border-radius: 9px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.sh .sh-tile-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  align-self: stretch;
-  margin-bottom: 10px;
-}
-.sh .sh-tile b {
-  font-weight: 500;
-}
-.sh .sh-tile-d {
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--lp-dim);
-}
-/* One host with its containers; a cluster of replicated nodes. */
-.sh .sh-fig {
-  align-self: stretch;
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.sh .sh-tile-d {
-  margin-bottom: 14px;
-}
-.sh .sh-fig.one,
-.sh .sh-fig.many > span {
-  gap: 6px;
-  padding: 8px;
-  border-radius: 7px;
-  outline: 1.5px dashed var(--lp-line-strong);
-  outline-offset: -1.5px;
-}
-.sh .sh-fig.many {
-  gap: 8px;
-}
-.sh .sh-fig.many > span {
-  display: grid;
-}
-.sh .sh-fig i {
-  height: 22px;
-  border-radius: 4px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.sh .sh-fig.many > span > i:first-child {
-  background: var(--pp-hl);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-}
-
-/* stack layers */
-.sh .sh-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-}
-.sh .sh-layer {
-  position: relative;
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 9px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.sh .sh-layer + .sh-layer::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: -11px;
-  width: 1.5px;
-  height: 10px;
-  background: var(--lp-line-strong);
-}
-.sh .sh-layer.hl {
-  background: var(--pp-hl);
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-}
-.sh .sh-layer-n {
-  font: 500 10.5px / 14px var(--font-sans);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--lp-dim);
-}
-.sh .sh-layer.hl .sh-layer-n {
-  color: var(--lp-text);
-}
-.sh .sh-layer-p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.sh .sh-layer-p span {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--lp-text-2);
-  white-space: nowrap;
 }
 
 /* ── editions: the pricing plan-card recipe (PlanCard.astro) ── */
@@ -730,8 +539,7 @@ html body .lp.sh section.nsec.sh-proof {
   .sh .sh-proof-g b {
     font-size: 30px;
   }
-  
-  
+
   .sh .sh-ind {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -755,18 +563,17 @@ html body .lp.sh section.nsec.sh-proof {
     font-size: 13px;
     line-height: 19px;
   }
-  
+
   /* Card headers wrap their tag under the title instead of overflowing. */
   .sh .ncard .ch2 {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  
-  
+
   .sh .sh-ind {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  
+
   .sh .sh-ed-g {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
@@ -828,30 +635,11 @@ html body .lp.sh section.nsec.sh-proof {
   .sh .sh-ind {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sh .sh-parity {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sh .sh-ed-acts .ag-btn,
   .sh .sh-repo-acts .ag-btn {
     flex: 1 1 auto;
   }
   /* The flow turns vertical; flex: none keeps the nodes from collapsing. */
-  
-  
-  
-  
-  
-  .sh .sh-layer {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  .sh .pp-vis > .ncard > .pp-flow {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .sh .sh-deploy {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .sh .sh-term {
     margin-top: 4px;
   }
@@ -892,7 +680,11 @@ html body .lp.sh section.nsec.sh-proof {
     overflow-x: auto;
     padding: 0 28px 0 16px;
     /* A soft right edge says the lines go on. */
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 28px),
+      transparent
+    );
     mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
     font-size: 12px;
     gap: 6px;
