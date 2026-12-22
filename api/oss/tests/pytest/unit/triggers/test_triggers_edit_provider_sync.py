@@ -54,6 +54,8 @@ def _service(existing, *, upserted_trigger_id=None):
 
     def _record(name, result=None):
         def _side_effect(**kwargs):
+            # The scope is checked by the provider tests; these compare the rest.
+            kwargs.pop("scope", None)
             calls.append((name, kwargs))
             return result
 

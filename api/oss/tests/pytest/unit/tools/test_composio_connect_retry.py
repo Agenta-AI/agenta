@@ -16,6 +16,8 @@ from typing import Iterator, List
 
 import pytest
 
+from oss.src.core.gateway.scope import ProviderScope
+from oss.tests.pytest.utils.composio import TEST_ORGANIZATION_ID, projects_for
 from oss.src.core.gateway.catalog.providers.composio.adapter import (
     ComposioCatalogAdapter,
 )
@@ -90,14 +92,15 @@ def dns_fails_once(monkeypatch) -> List[str]:
 
 @pytest.mark.asyncio
 async def test_connect_survives_one_dns_failure(composio_url, dns_fails_once):
-    adapter = ComposioConnectionsAdapter(api_key="k", api_url=composio_url)
+    adapter = ComposioConnectionsAdapter(projects=projects_for(), api_url=composio_url)
     try:
         response = await adapter.initiate_connection(
             request=ConnectionRequest(
-                user_id="u",
+                user_id="00000000-0000-7000-8000-0000000000aa",
                 integration_key="facebook",
                 auth_scheme="oauth",
-            )
+            ),
+            scope=ProviderScope(organization_id=TEST_ORGANIZATION_ID),
         )
     finally:
         await adapter.close()
@@ -119,7 +122,13 @@ async def test_connect_survives_one_dns_failure(composio_url, dns_fails_once):
 async def test_every_composio_client_survives_one_dns_failure(
     adapter_cls, composio_url, dns_fails_once
 ):
-    adapter = adapter_cls(api_key="k", api_url=composio_url)
+    kwargs = {
+        ComposioConnectionsAdapter: dict(projects=projects_for()),
+        ComposioToolsAdapter: dict(api_key="k", projects=projects_for()),
+        ComposioCatalogAdapter: dict(api_key="k"),
+        ComposioTriggersAdapter: dict(api_key="k", projects=projects_for()),
+    }[adapter_cls]
+    adapter = adapter_cls(api_url=composio_url, **kwargs)
     try:
         resp = await adapter._client.get(f"{adapter.api_url}/toolkits/facebook")
     finally:
@@ -133,7 +142,7 @@ async def test_every_composio_client_survives_one_dns_failure(
 async def test_composio_client_goes_through_the_env_proxy(composio_url, monkeypatch):
     port = composio_url.split(":")[2].split("/")[0]
     monkeypatch.setenv("HTTP_PROXY", f"http://127.0.0.1:{port}")
-    adapter = ComposioConnectionsAdapter(api_key="k", api_url=composio_url)
+    adapter = ComposioConnectionsAdapter(projects=projects_for(), api_url=composio_url)
     try:
         resp = await adapter._client.get(f"{adapter.api_url}/toolkits/facebook")
     finally:
@@ -149,7 +158,7 @@ async def test_composio_client_skips_the_proxy_for_no_proxy_hosts(
 ):
     monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
     monkeypatch.setenv("NO_PROXY", _HOST)
-    adapter = ComposioConnectionsAdapter(api_key="k", api_url=composio_url)
+    adapter = ComposioConnectionsAdapter(projects=projects_for(), api_url=composio_url)
     try:
         resp = await adapter._client.get(f"{adapter.api_url}/toolkits/facebook")
     finally:

@@ -4,11 +4,18 @@ import asyncio
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
+from uuid import UUID
 from urllib.parse import urlparse
 
 import httpx
 
 from oss.src.core.gateway.connections.dtos import Connection
+from oss.src.core.gateway.providers.composio.projects import (
+    ComposioCredentials,
+    ComposioProjectSetupError,
+    ComposioProjects,
+)
+from oss.src.core.gateway.scope import ProviderScope, ProviderScopeRefused
 from oss.src.core.gateways.egress import (
     EgressRefusedError,
     classify_transport_error,
@@ -48,19 +55,19 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
     created for the same project identifier used when the connection was linked,
     restricted to exactly one integration and, when applicable, one connected
     account.  Its hosted MCP URL is an internal capability URL: it is never
-    returned to the caller and the deployment ``COMPOSIO_API_KEY`` is sent only
-    to Composio's control-plane API.
+    returned to the caller, and the Composio key of the connection's project is sent
+    only to Composio's control-plane API.
     """
 
     def __init__(
         self,
         *,
-        api_key: str,
+        projects: ComposioProjects,
         api_url: Optional[str] = None,
         transport: Optional[httpx.BaseTransport] = None,
         session_ttl_seconds: float = _SESSION_TTL_SECONDS,
     ) -> None:
-        self.api_key = api_key
+        self.projects = projects
         self.api_url = (api_url or env.composio.api_url).rstrip("/")
         self._transport = transport
         self._session_ttl_seconds = session_ttl_seconds
@@ -89,7 +96,7 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
             )
 
         connection = auth.connection
-        session = await self._session(connection)
+        session = await self._session(connection, organization_id=auth.organization_id)
         timeout = _DEFAULT_TIMEOUT_SECONDS
         # The session's own capability headers win over anything the caller sent, in any
         # casing; only allowlisted caller headers travel at all. `mcp_url` came back in
@@ -139,8 +146,24 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
             body=response.content,
         )
 
-    async def _session(self, connection: Connection) -> _CachedSession:
-        cache_key = str(connection.id)
+    async def _session(
+        self, connection: Connection, *, organization_id: UUID
+    ) -> _CachedSession:
+        # Checked on every call, a cached session included: the cache must never answer
+        # for a connection the organization may not use.
+        credentials = await self._credentials(
+            connection, organization_id=organization_id
+        )
+        # The session belongs to one account in one provider project. A reconnect that
+        # moves the connection makes a new session, never reuses the old one.
+        cache_key = ":".join(
+            (
+                str(organization_id),
+                str(connection.id),
+                credentials.provider_project_id or "shared",
+                connection.provider_connection_id or "",
+            )
+        )
         cached = self._sessions.get(cache_key)
         if cached is not None and cached.expires_at > time.monotonic():
             return cached
@@ -151,7 +174,7 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
             if cached is not None and cached.expires_at > time.monotonic():
                 return cached
 
-            session = await self._create_session(connection)
+            session = await self._create_session(connection, credentials=credentials)
             cached = _CachedSession(
                 mcp_url=session[0],
                 mcp_headers=session[1],
@@ -160,9 +183,9 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
             self._sessions[cache_key] = cached
             return cached
 
-    async def _create_session(
-        self, connection: Connection
-    ) -> tuple[str, Dict[str, str]]:
+    async def _credentials(
+        self, connection: Connection, *, organization_id: UUID
+    ) -> ComposioCredentials:
         data = connection.data if isinstance(connection.data, dict) else {}
         project_id = data.get("project_id")
         if not isinstance(project_id, str) or not project_id:
@@ -170,6 +193,32 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
                 target="composio",
                 detail="connection is missing its project-scoped Composio user id",
             )
+        try:
+            return await self.projects.credentials(
+                scope=ProviderScope.for_connection(
+                    organization_id=organization_id, data=data
+                ),
+                provider_user_id=project_id,
+            )
+        except ProviderScopeRefused as exc:
+            # Logged where it was refused; the gateway records it as a 403 outcome.
+            raise MCPUpstreamError(
+                target="composio",
+                status_code=403,
+                detail="the connection is outside this organization",
+            ) from exc
+        except ComposioProjectSetupError as exc:
+            raise MCPUpstreamError(
+                target="composio",
+                status_code=503,
+                detail="the organization's Composio project is not available",
+            ) from exc
+
+    async def _create_session(
+        self, connection: Connection, *, credentials: ComposioCredentials
+    ) -> tuple[str, Dict[str, str]]:
+        data = connection.data if isinstance(connection.data, dict) else {}
+        project_id = data.get("project_id")
 
         integration = connection.integration_key
         payload: Dict[str, Any] = {
@@ -187,7 +236,7 @@ class ComposioMCPAdapter(MCPUpstreamInterface):
             target = await open_egress(
                 f"{self.api_url}/tool_router/session",
                 above_caller={
-                    "x-api-key": self.api_key,
+                    "x-api-key": credentials.api_key,
                     "Content-Type": "application/json",
                 },
             )

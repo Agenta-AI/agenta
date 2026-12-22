@@ -2,7 +2,8 @@ from typing import List, Optional
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import func, select, delete, update
+from sqlalchemy import cast, delete, func, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -15,8 +16,11 @@ from oss.src.core.shared.exceptions import EntityCreationConflict
 from oss.src.core.gateway.connections.interfaces import ConnectionsDAOInterface
 from oss.src.core.gateway.connections.dtos import (
     Connection,
+    ConnectionActivation,
     ConnectionCreate,
+    ConnectionProviderKind,
 )
+from oss.src.core.gateway.scope import PROVIDER_PROJECT_ID_KEY
 
 from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
@@ -207,6 +211,7 @@ class ConnectionsDAO(ConnectionsDAOInterface):
         is_active: Optional[bool] = None,
         provider_connection_id: Optional[str] = None,
         data_update: Optional[dict] = None,
+        needs_reconnect: bool = False,
     ) -> Optional[Connection]:
         """Partially update flags and/or data for a connection. Returns updated DTO or None."""
         async with self.engine.session() as session:
@@ -224,12 +229,16 @@ class ConnectionsDAO(ConnectionsDAOInterface):
                 return None
 
             # Update flags
-            if is_valid is not None or is_active is not None:
+            if is_valid is not None or is_active is not None or needs_reconnect:
                 flags = {**(dbe.flags or {})}
                 if is_valid is not None:
                     flags["is_valid"] = is_valid
+                    if is_valid:
+                        flags.pop("needs_reconnect", None)
                 if is_active is not None:
                     flags["is_active"] = is_active
+                if needs_reconnect:
+                    flags["needs_reconnect"] = True
                 dbe.flags = flags
                 flag_modified(dbe, "flags")
 
@@ -316,8 +325,12 @@ class ConnectionsDAO(ConnectionsDAOInterface):
         project_id: Optional[UUID],
         provider_connection_id: str,
         owner: Optional[SecretOwner] = None,
-    ) -> Optional[Connection]:
+        require_provider_project: bool = False,
+    ) -> Optional[ConnectionActivation]:
         """Set is_valid=True and is_active=True for the connection matching the provider ID.
+
+        With `require_provider_project`, an account in the shared provider project is
+        marked for reconnect instead of made valid.
 
         A person's connection then becomes their default for the integration unless
         another valid connection already is. An invalid default, such as an abandoned
@@ -332,6 +345,8 @@ class ConnectionsDAO(ConnectionsDAOInterface):
                 )
                 .limit(1)
             )
+            if owner is None:
+                stmt = stmt.with_for_update()
 
             result = await session.execute(stmt)
             dbe = result.scalars().first()
@@ -341,14 +356,38 @@ class ConnectionsDAO(ConnectionsDAOInterface):
 
             if owner is not None:
                 # The default moves in this same transaction, so the sign-in never stores
-                # a valid connection without settling the default.
-                await self._lock_integration_rows(
+                # a valid connection without settling the default. The person's rows are
+                # locked together in one order, and `dbe` is read again under the lock.
+                locked = await self._lock_integration_rows(
                     session, owner=owner, connection_id=dbe.id
+                )
+                if (
+                    dbe not in locked
+                    or (dbe.data or {}).get("connected_account_id")
+                    != provider_connection_id
+                ):
+                    return None
+
+            if require_provider_project and not (dbe.data or {}).get(
+                PROVIDER_PROJECT_ID_KEY
+            ):
+                dbe.flags = {
+                    **(dbe.flags or {}),
+                    "is_valid": False,
+                    "needs_reconnect": True,
+                }
+                flag_modified(dbe, "flags")
+                dbe.updated_at = datetime.now(timezone.utc)
+                await session.commit()
+                await session.refresh(dbe)
+                return ConnectionActivation(
+                    connection=map_connection_dbe_to_dto(dbe=dbe)
                 )
 
             flags = {**(dbe.flags or {})}
             flags["is_valid"] = True
             flags["is_active"] = True
+            reconnected = bool(flags.pop("needs_reconnect", False))
             dbe.flags = flags
             flag_modified(dbe, "flags")
 
@@ -360,7 +399,10 @@ class ConnectionsDAO(ConnectionsDAOInterface):
             await session.commit()
             await session.refresh(dbe)
 
-            return map_connection_dbe_to_dto(dbe=dbe)
+            return ConnectionActivation(
+                connection=map_connection_dbe_to_dto(dbe=dbe),
+                reconnected=reconnected,
+            )
 
     @suppress_exceptions(default=None)
     async def find_connection_by_provider_id(
@@ -496,3 +538,38 @@ class ConnectionsDAO(ConnectionsDAOInterface):
         dbe.is_default = True
         dbe.updated_at = datetime.now(timezone.utc)
         dbe.updated_by_id = owner.id
+
+    async def mark_shared_connections_for_reconnect(self) -> int:
+        """Mark Composio connections that have an account and no provider project as
+        invalid and needing reconnect, already invalid ones too, so that their
+        automations are restored as well. Idempotent: a second run updates no rows."""
+        async with self.engine.session() as session:
+            stmt = (
+                update(self.ConnectionDBE)
+                .where(
+                    self.ConnectionDBE.provider_key
+                    == ConnectionProviderKind.COMPOSIO.value,
+                    func.coalesce(
+                        self.ConnectionDBE.data["connected_account_id"].astext, ""
+                    )
+                    != "",
+                    func.coalesce(
+                        self.ConnectionDBE.data[PROVIDER_PROJECT_ID_KEY].astext, ""
+                    )
+                    == "",
+                    func.coalesce(
+                        self.ConnectionDBE.flags["needs_reconnect"].astext, "false"
+                    )
+                    != "true",
+                )
+                .values(
+                    flags=func.coalesce(self.ConnectionDBE.flags, cast({}, JSONB)).op(
+                        "||"
+                    )(cast({"is_valid": False, "needs_reconnect": True}, JSONB)),
+                    updated_at=datetime.now(timezone.utc),
+                )
+                .execution_options(synchronize_session=False)
+            )
+            result = await session.execute(stmt)
+            await session.commit()
+            return result.rowcount or 0

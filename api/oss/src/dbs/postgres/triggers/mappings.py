@@ -1,3 +1,4 @@
+from typing import Any, Dict, Optional
 from uuid import UUID
 
 from oss.src.core.shared.dtos import Status
@@ -39,6 +40,7 @@ def map_subscription_dto_to_dbe_create(
     subscription: TriggerSubscriptionCreate,
     #
     trigger_id: str,
+    provider_account_id: Optional[str] = None,
 ) -> TriggerSubscriptionDBE:
     return TriggerSubscriptionDBE(
         project_id=project_id,
@@ -51,12 +53,40 @@ def map_subscription_dto_to_dbe_create(
         name=subscription.name,
         description=subscription.description,
         tags=subscription.tags,
-        meta=subscription.meta,
+        meta=subscription_meta_column(
+            subscription.meta, provider_account_id=provider_account_id
+        ),
         #
         flags=subscription.flags.model_dump(),
         #
         data=subscription.data.model_dump(mode="json", exclude_none=True),
     )
+
+
+# The key of the `meta` column that holds the provider account of the stored trigger. It
+# is written only together with a trigger id and never leaves the storage layer in `meta`,
+# which a workflow can read.
+_PROVIDER_ACCOUNT_KEY = "provider_account_id"
+
+
+def subscription_meta_column(
+    meta: Optional[Dict[str, Any]], *, provider_account_id: Optional[str]
+) -> Optional[Dict[str, Any]]:
+    """`meta` as stored. An account that a client sent in `meta` is never kept."""
+    if provider_account_id is None and _PROVIDER_ACCOUNT_KEY not in (meta or {}):
+        return meta
+    rest = {k: v for k, v in (meta or {}).items() if k != _PROVIDER_ACCOUNT_KEY}
+    if provider_account_id is not None:
+        rest[_PROVIDER_ACCOUNT_KEY] = provider_account_id
+    return rest
+
+
+def stored_provider_account_id(
+    subscription_dbe: TriggerSubscriptionDBE,
+) -> Optional[str]:
+    # A row from before this key existed can hold any value a client sent under it.
+    value = (subscription_dbe.meta or {}).get(_PROVIDER_ACCOUNT_KEY)
+    return value if isinstance(value, str) else None
 
 
 def map_subscription_dbe_to_dto(
@@ -75,12 +105,13 @@ def map_subscription_dbe_to_dto(
         #
         connection_id=subscription_dbe.connection_id,
         trigger_id=subscription_dbe.trigger_id,
+        provider_account_id=stored_provider_account_id(subscription_dbe),
         #
         name=subscription_dbe.name,
         description=subscription_dbe.description,
         #
         tags=subscription_dbe.tags,
-        meta=subscription_dbe.meta,
+        meta=subscription_meta_column(subscription_dbe.meta, provider_account_id=None),
         #
         data=TriggerSubscriptionData.model_validate(subscription_dbe.data),
         #
@@ -109,7 +140,10 @@ def map_subscription_dto_to_dbe_edit(
     subscription_dbe.description = subscription.description
 
     subscription_dbe.tags = subscription.tags
-    subscription_dbe.meta = subscription.meta
+    subscription_dbe.meta = subscription_meta_column(
+        subscription.meta,
+        provider_account_id=stored_provider_account_id(subscription_dbe),
+    )
 
     subscription_dbe.data = subscription.data.model_dump(mode="json", exclude_none=True)
 

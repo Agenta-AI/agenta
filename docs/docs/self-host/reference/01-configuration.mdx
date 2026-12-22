@@ -1840,6 +1840,12 @@ set, the check runs whatever the value of this setting.
 |---|---|---|
 | `COMPOSIO_API_KEY` | `composio.api_key` | `composio.apiKey` |
 | `COMPOSIO_API_URL` | `composio.api_url` | `composio.apiUrl` |
+| `COMPOSIO_ORG_API_KEY` | `composio.org_api_key` | none |
+| `COMPOSIO_PROJECT_KEY_ALLOWED_IPS` | `composio.project_key_allowed_ips` | none |
+
+`COMPOSIO_ORG_API_KEY` is optional. When you set it, each organization gets its own Composio project, and people must connect their existing apps again. Give it to the API service only. The Docker Compose files do this: they pass it from your env file to the `api` container and to no other one. Without it, all organizations use the project of `COMPOSIO_API_KEY`.
+
+`COMPOSIO_PROJECT_KEY_ALLOWED_IPS` is an optional comma-separated list of outbound addresses. New project keys work only from these addresses.
 
 ## crisp
 
