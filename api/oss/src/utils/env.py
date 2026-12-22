@@ -690,7 +690,7 @@ class WebhooksConfig(BaseModel):
         os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
         or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
         or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "true"
+        or "false"
     ).lower() in _TRUTHY
 
     model_config = ConfigDict(extra="ignore")
@@ -701,8 +701,8 @@ class WebhooksConfig(BaseModel):
         if self.allow_insecure and not _EGRESS_INSECURE_WARNED:
             _EGRESS_INSECURE_WARNED = True
             warnings.warn(
-                "AGENTA_INSECURE_EGRESS_ALLOWED is on (default): webhook/egress targets may "
-                "include http and private/loopback/metadata hosts. Set it to false to harden "
+                "AGENTA_INSECURE_EGRESS_ALLOWED is on: webhook/egress targets may include "
+                "http and private/loopback/metadata hosts. Unset it, or set it to false, on "
                 "a shared/multi-tenant deployment.",
                 stacklevel=2,
             )
@@ -1126,6 +1126,37 @@ class AuthTotalLimitConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class ApiKeyRefusalLimitConfig(BaseModel):
+    """Limit on refused API keys, counted in Redis over all client addresses.
+
+    Each refused key counts once in three fixed windows: all refused keys, the refused
+    keys with one key prefix, and the refused keys for one project (the key's project
+    when known, else the project the request names). When a counter is above its limit,
+    a refused key gets 429 instead of 401. A valid key is never counted and never
+    refused by this limit. Above `total`, no new prefix or project counter is made, so
+    a client cannot fill Redis with counters.
+    """
+
+    enabled: bool = _parse_bool_env("AGENTA_API_KEY_REFUSAL_LIMIT_ENABLED", True)
+    window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_WINDOW_SECONDS")
+        or 600
+    )
+    per_prefix: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PREFIX")
+        or 20
+    )
+    per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PROJECT")
+        or 200
+    )
+    total: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_TOTAL") or 2000
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class AgentaConfig(BaseModel):
     """Agenta core configuration"""
 
@@ -1160,6 +1191,7 @@ class AgentaConfig(BaseModel):
     accounts: AccountsConfig = AccountsConfig()
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
+    api_key_refusal_limit: ApiKeyRefusalLimitConfig = ApiKeyRefusalLimitConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
     auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
@@ -1510,8 +1542,8 @@ class GatewayEgressConfig(BaseModel):
     """Whether the gateway's outbound boundary (`core/gateways/egress.py`) enforces.
 
     Separate from `AGENTA_INSECURE_EGRESS_ALLOWED`, which governs webhook delivery, OIDC
-    issuer probes and provider-endpoint checks and defaults to permissive so a zero-config
-    self-host works. The gateway cannot inherit that default: its targets are tenant data
+    issuer probes and provider-endpoint checks. The gateway does not inherit that switch: its
+    targets are tenant data
     and upstream-supplied URLs reached with a provider credential attached, so the range
     check and the https requirement are on unless an operator turns them off deliberately.
 

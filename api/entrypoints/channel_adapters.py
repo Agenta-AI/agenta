@@ -20,6 +20,7 @@ from oss.src.core.access.service import get_access_service
 from oss.src.core.access.permissions.types import Permission
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
 from oss.src.services.api_key_service import principal_of_api_key, use_api_key
+from oss.src.core.auth.api_key_refusals import count_api_key_refusal
 
 
 async def _resolve_agenta_api_key_project(raw_key: str) -> Optional[str]:
@@ -32,6 +33,13 @@ async def _resolve_agenta_api_key_project(raw_key: str) -> Optional[str]:
 
     api_key = await use_api_key(key=raw_key)
     if not api_key:
+        # Counted and logged like a refusal in the auth middleware. The answer stays the
+        # adapter's own refusal.
+        await count_api_key_refusal(
+            token=raw_key,
+            source="channel_agenta",
+            status_when_limited=401,
+        )
         return None
 
     project_id = str(api_key.project_id)
