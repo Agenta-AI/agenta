@@ -21,6 +21,8 @@ from oss.src.middlewares.private_port import (
 from oss.src.utils.env import env
 from entrypoints.routers import app, private_app
 
+pytestmark = pytest.mark.usefixtures("supertokens_initialized")
+
 _ADMIN_KEY = "unit-test-admin-key-0123456789abcdef"  # gitleaks:allow
 _MAINTENANCE_KEY = "unit-test-maintenance-key-0123456789"  # gitleaks:allow
 _OLD_KEY = "unit-test-old-auth-key-0123456789abc"  # gitleaks:allow
