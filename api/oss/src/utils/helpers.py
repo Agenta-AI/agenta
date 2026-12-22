@@ -189,24 +189,14 @@ def warn_deprecated_env_vars():
 
 
 def validate_platform_runtime_key():
-    """Stop startup when nothing can read a write-only secret.
-
-    A run reads a write-only secret only through a credential the platform runtime is
-    issued, and the runtime is recognized by a dedicated shared key. If that key is unset
-    or still uses the public placeholder from an example env file, platform runs cannot
-    read their write-only connections. The failure surfaces as "provide the provider key
-    in this run's environment", which is true for a standalone run and useless here, so
-    the cause has to be said where an operator will see it.
-    """
+    """Warn at startup when the platform runtime key is unset or placeholder."""
     if not is_unconfigured_key(env.agenta.services_internal_key):
         return
 
-    raise RuntimeError(
-        "AGENTA_SERVICES_INTERNAL_KEY is required and must not use the placeholder. "
-        "Without it, platform runs cannot receive the short-lived grant needed to read "
-        "write-only secrets. "
-        "Set AGENTA_SERVICES_INTERNAL_KEY to the same value on the API and the services "
-        "container, for example a value created with `openssl rand -hex 32`."
+    log.warning(
+        "AGENTA_SERVICES_INTERNAL_KEY is unset or uses the placeholder; "
+        "it is no longer needed to run user calls when services forwarding is on, "
+        "but the old direct-exchange path still needs it."
     )
 
 

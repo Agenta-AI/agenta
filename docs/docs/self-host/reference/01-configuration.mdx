@@ -102,9 +102,9 @@ generate it the same way as the other keys:
 openssl rand -hex 32
 ```
 
-There is no fallback to `AGENTA_AUTH_KEY` — the API refuses to start (`AGENTA_SERVICES_INTERNAL_KEY
-is required and must not use the placeholder. ...`) while this is unset or still `replace-me`. It
-is never sent to the runner or into a sandbox.
+There is no fallback to `AGENTA_AUTH_KEY`. The API logs a warning at start while this is unset or
+still `replace-me`. The services container uses the key when `AGENTA_SERVICES_FORWARD_USER_RUNS` is
+`false`. It is never sent to the runner or into a sandbox.
 
 ## Agenta access
 
@@ -393,6 +393,7 @@ people can reach.
 | `AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT` | n/a (SDK-side) | n/a |
 | `AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT` | n/a (SDK-side) | n/a |
 | `AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` | n/a (SDK-side) | `services.env.AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED` |
+| `AGENTA_SERVICES_FORWARD_USER_RUNS` | n/a (read by the services container) | `services.env.AGENTA_SERVICES_FORWARD_USER_RUNS` |
 | `AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED` | n/a (SDK-side) | `agenta.services.middleware.authEnabled` |
 | `AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED` | `agenta.services.middleware.caching_enabled` | `agenta.services.middleware.cachingEnabled` |
 | `AGENTA_SERVICES_PATH_PREFIX` | n/a (read by the services entrypoint) | `services.env.AGENTA_SERVICES_PATH_PREFIX` |
@@ -407,6 +408,12 @@ sign-in and email secrets. In Docker Compose, the `services` service lists these
 To give the container another variable, add it to that list. In Helm, set the Azure settings
 and any other variable with `services.env` or `services.extraEnv`. On Railway, the services
 service gets the same settings, and the configure script removes the others.
+
+`AGENTA_SERVICES_FORWARD_USER_RUNS` controls how the services container handles a run that a user
+starts on the services address, with an API key or a browser session. With `true`, the default, it
+sends the run to the API route `POST /api/services/invoke/...`, and the API checks the user and
+starts the run. With `false`, it checks the user with the API and runs the request itself. The
+container reads the value once, at start, so recreate it after a change.
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly
