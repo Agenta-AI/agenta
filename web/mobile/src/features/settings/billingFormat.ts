@@ -22,10 +22,7 @@ export const planPrice = (plan?: BillingPlanOption | null): string | null => {
 export const periodEnd = (subscription?: BillingSubscription | null): Date | null =>
     subscription?.period_end ? new Date(subscription.period_end * 1000) : null
 
-/**
- * The current plan's monthly credits. The wallet's grant keeps the old plan's amount until the
- * renewal, so it counts only when the API does not send the plan's own amount.
- */
+/** The plan's own monthly credits; the wallet's grant can still hold the old plan's amount. */
 export const planMonthlyCreditsMusd = (
     subscription?: BillingSubscription | null,
     grant?: {amount_musd: number} | null,

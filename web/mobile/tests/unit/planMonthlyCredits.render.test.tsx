@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The plan card's monthly credits come from the current plan. The wallet's grant keeps the old
- * plan's amount until the renewal, so it must not win after a change in the middle of a period.
- */
+// The wallet's grant keeps the old plan's amount until the renewal, so the plan's own must win.
 import type {BillingPlanOption, BillingSubscription} from "@agenta/settings-ui"
 import {cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
