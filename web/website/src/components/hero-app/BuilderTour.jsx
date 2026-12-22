@@ -370,7 +370,7 @@ export function TourChat({ step }) {
 
 const ITEMS = {
   scope: [
-    [HardDrives, "Shared drives", true],
+    [HardDrives, "Shared volumes", true],
     [Robot, "Sales inbox", false],
   ],
   configure: [[Robot, ORDER_AGENT, true]],
@@ -418,12 +418,12 @@ function ScopePane() {
         <div className="hx-frow">
           <span className="hx-mini success">CSV</span>
           <span className="cut grow">2026-price-list.csv</span>
-          <span className="xs t3">Shared drives · 412 SKUs</span>
+          <span className="xs t3">Shared volumes · 412 SKUs</span>
         </div>
         <div className="hx-frow">
           <span className="hx-mini info">MD</span>
           <span className="cut grow">approval-matrix.md</span>
-          <span className="xs t3">Shared drives · Finance</span>
+          <span className="xs t3">Shared volumes · Finance</span>
         </div>
         <div className="hx-frow">
           <span className="hx-logos">
@@ -526,7 +526,7 @@ function ConfigurePane() {
       >
         <Irow
           icon={<HardDrives size={16} />}
-          name="Shared drives / Price list"
+          name="Shared volumes / Price list"
         />
       </Acc>
     </div>

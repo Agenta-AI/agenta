@@ -51,12 +51,17 @@ export const DEPLOY_TABS: TermTab[] = [
     lines: [
       {
         kind: "comment",
-        text: "# Clone hosting files, set AGENTA_SERVICES_INTERNAL_KEY, start the stack",
+        text: "# Clone hosting files, set the four keys in .env.oss.gh, start the stack",
       },
       {
         kind: "command",
         prompt: "$",
         text: "git clone --depth 1 --filter=blob:none --sparse https://github.com/Agenta-AI/agenta",
+      },
+      {
+        kind: "command",
+        prompt: "$",
+        text: "cd agenta && git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee/databases/postgres",
       },
       {
         kind: "command",
@@ -79,6 +84,16 @@ export const DEPLOY_TABS: TermTab[] = [
       {
         kind: "comment",
         text: "# Official Helm chart with automatic database migrations",
+      },
+      {
+        kind: "command",
+        prompt: "$",
+        text: "git clone --depth 1 --filter=blob:none --sparse https://github.com/Agenta-AI/agenta",
+      },
+      {
+        kind: "command",
+        prompt: "$",
+        text: "cd agenta && git sparse-checkout set hosting/kubernetes",
       },
       {
         kind: "command",
@@ -314,7 +329,7 @@ export const SELF_HOST_FAQS: { question: string; answer: string }[] = [
     question:
       "How is open-source Agenta different from Agenta Cloud and Enterprise?",
     answer:
-      "Open-source Agenta includes every product feature: AI Builder, agents, automations, shared workspace, channels, integrations, MCP gateway, tracing, and evaluations. Agenta Cloud runs the platform for you. Self-hosted Enterprise runs on your servers and adds governance controls (advanced roles, per-organization SSO, audit logs, multiple organizations), custom domains, deployment help, and a custom SLA.",
+      "Open-source Agenta includes every product feature: AI Builder, agents, automations, shared workspace, channels, integrations, MCP gateway, tracing, and evaluations. It has one project per organization until you add a free registration key. Agenta Cloud runs the platform for you. Self-hosted Enterprise runs on your servers and adds governance controls (advanced roles, per-organization SSO, audit logs, multiple organizations), custom domains, deployment help, and a custom SLA.",
   },
   {
     question: "How is self-hosted Agenta different from n8n or OpenClaw?",
@@ -344,12 +359,12 @@ export const SELF_HOST_FAQS: { question: string; answer: string }[] = [
   {
     question: "Does a self-hosted instance send data back to Agenta?",
     answer:
-      "Your prompts, chats, agent files, traces, secrets, and user details stay on your servers and are never sent to Agenta. By default, instances send anonymous health heartbeats and check for new releases. Turn both off in your environment file with <code>AGENTA_TELEMETRY_ENABLED=false</code> and <code>AGENTA_UPDATE_CHECK_ENABLED=false</code>.",
+      "Your prompts, chats, agent files, traces, secrets, and the names and email addresses of your users stay on your servers and are never sent to Agenta. By default, instances send usage and health data (such as the host name, counts, and the email domains of your users) and check for new releases. Turn both off in your environment file with <code>AGENTA_TELEMETRY_ENABLED=false</code> and <code>AGENTA_UPDATE_CHECK_ENABLED=false</code>. A new instance still sends one install ping, and a paid license key keeps telemetry on.",
   },
   {
     question:
       "Can I use self-hosted models like Ollama or my AI subscriptions?",
     answer:
-      "Yes. Connect local or on-prem models through Ollama or any OpenAI-compatible endpoint, bring API keys from supported providers, or connect the Claude and ChatGPT subscriptions you already pay for.",
+      "Yes. Connect local or on-prem models through Ollama or any OpenAI-compatible endpoint, bring API keys from supported providers, or connect the Claude and ChatGPT subscriptions you already pay for. ChatGPT needs a deployment that can run the Codex harness.",
   },
 ];

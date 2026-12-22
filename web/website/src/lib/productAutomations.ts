@@ -366,7 +366,7 @@ export const AUTOMATION_FAQS: { question: string; answer: string }[] = [
   {
     question: "Can I use my Claude or ChatGPT subscription for automations?",
     answer:
-      "Yes. Connect your ChatGPT subscription (on Agenta Cloud) or your Claude Pro or Max subscription (on Cloud and self-hosted) so automations run without paying model token markups. You can also connect API keys from 13+ providers, AWS Bedrock, Google Vertex AI, Azure OpenAI, or self-hosted models.",
+      "Yes. Connect your ChatGPT subscription (on Cloud, and self-hosted where the Codex harness can run) or your Claude Pro or Max subscription (on Cloud and self-hosted) so automations run without paying model token markups. You can also connect API keys from 13+ providers, AWS Bedrock, Google Vertex AI, Azure OpenAI, or self-hosted models.",
   },
   {
     question: "Can I self-host automations on our servers or a client's?",

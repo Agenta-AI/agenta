@@ -479,7 +479,7 @@ export const managedFaqs = (
   {
     question: "Can I run agents on my Claude or ChatGPT subscription?",
     answer:
-      "Yes. Connect a Claude Pro or Max plan for Claude Code agents (on Agenta Cloud or self-hosted), or sign in with your ChatGPT plan for Pi agents on Agenta Cloud. Model calls on your own plan or API key do not spend Agenta model credits.",
+      "Yes. Connect a Claude Pro or Max plan for Claude Code agents (on Agenta Cloud or self-hosted), or sign in with your ChatGPT plan for Pi agents (on Agenta Cloud, or self-hosted where the Codex harness can run). Model calls on your own plan or API key do not spend Agenta model credits.",
   },
   {
     question:

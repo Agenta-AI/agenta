@@ -92,6 +92,6 @@ export const INTEGRATION_FAQS: IntegrationFaq[] = [
     question:
       "How do personal accounts work in Slack or scheduled automations?",
     answer:
-      "When a connection is set to each person's own account, teammates sign in inside the Agenta workspace and the agent acts with their permissions. Runs started from Slack, other messaging channels, or scheduled automations do not carry a personal login, so use a shared project connection for those.",
+      "When a connection is set to each person's own account, teammates sign in inside the Agenta workspace and the agent acts with their permissions. Runs started from Slack or other messaging channels do not carry a personal login, so use a shared project connection for those. Scheduled automations use the login of the person who last saved them.",
   },
 ];

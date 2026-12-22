@@ -49,7 +49,7 @@ export const PAIN_PAIRS: PainPair[] = [
       "Shared logins let agents reach data and tools the requester is not allowed to use.",
     fixTitle: "User-scoped access and roles",
     fixDesc:
-      "Every run follows workspace roles, SSO, and each user's own app permissions.",
+      "Every run follows workspace roles and SSO, and can use each user's own app permissions.",
   },
   {
     riskTitle: "No view or limit on cost and usage",
@@ -74,7 +74,7 @@ export const SECURITY_FAQS = [
     question:
       "Can an agent access data or take actions a user is not allowed to?",
     answer:
-      "No. You pick per connection whether an agent uses a shared team account or each user's own account, and every message runs with the sender's access. Per-tool rules let you allow, pause for approval, or block any action.",
+      "Not when you connect each user's own account. You pick per connection whether an agent uses a shared team account or each user's own account, and with own accounts every message sent in Agenta runs with the sender's access. Per-tool rules let you allow, pause for approval, or block any action.",
   },
   {
     question: "How do approvals work in Slack, Teams, and scheduled runs?",

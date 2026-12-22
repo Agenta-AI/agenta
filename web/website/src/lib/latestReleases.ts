@@ -23,7 +23,7 @@ export const RELEASES_FALLBACK: ReleaseRow[] = [
   {
     version: "v0.133.0",
     date: "Dec 2, 2026",
-    title: "Shared drives and builder setup",
+    title: "Shared volumes and builder setup",
     summary:
       "Test session cards inside chat, single-form builder questions, and instant swap between builder and agent views.",
   },
@@ -37,7 +37,7 @@ export const RELEASES_FALLBACK: ReleaseRow[] = [
   {
     version: "v0.131.1",
     date: "Nov 26, 2026",
-    title: "Easier upgrades for self-hosted Agenta",
+    title: "Easier upgrades and a free plan for self-hosted Agenta",
     summary:
       "One public image for every edition, in-app release and security notices, and longer Helm migration windows.",
   },

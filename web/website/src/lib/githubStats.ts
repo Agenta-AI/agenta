@@ -7,12 +7,12 @@ const REPO = "Agenta-AI/agenta";
 const TIMEOUT_MS = 4000;
 
 /** Shown when GitHub does not answer. */
-export const GITHUB_FALLBACK = { stars: "5k", contributors: "150+" };
+export const GITHUB_FALLBACK = { stars: "5k", contributors: "140+" };
 
 export interface GitHubStats {
   /** GitHub's short style: "980", "5k", "5.1k". */
   stars: string;
-  /** Rounded to ten, with a plus: "150+". */
+  /** Rounded down to ten, with a plus: "140+". */
   contributors: string;
 }
 
@@ -23,9 +23,9 @@ export function formatStars(count: number): string {
   return `${String(thousands).replace(/\.0$/, "")}k`;
 }
 
-/** 146 -> "150+". */
+/** 146 -> "140+". */
 export function formatContributors(count: number): string {
-  return `${Math.round(count / 10) * 10}+`;
+  return `${Math.floor(count / 10) * 10}+`;
 }
 
 const get = (path: string) =>
