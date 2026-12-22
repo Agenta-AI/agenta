@@ -244,6 +244,40 @@ class TestTokenUsageStreamText:
 
         assert features.metrics["unit.tokens.cached"] == 10
 
+    def test_maps_v6_input_token_details_cache_counts(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.usage.inputTokens": 10000,
+                "ai.usage.outputTokens": 500,
+                "ai.usage.cachedInputTokens": 2000,
+                "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+                "ai.usage.inputTokenDetails.cacheReadTokens": 2000,
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.cache_creation"] == 3000
+        assert features.metrics["unit.tokens.cache_read"] == 2000
+        assert "usage.input_tokens_includes_cache" not in features.meta
+
+    def test_ignores_non_anthropic_provider_metadata(self, adapter):
+        bag = _make_bag(
+            {
+                "ai.usage.inputTokens": 1000,
+                "ai.usage.cachedInputTokens": 200,
+                "ai.response.providerMetadata": dumps(
+                    {"openai": {"cachedPromptTokens": 200}}
+                ),
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert "unit.tokens.cache_read" not in features.metrics
+        assert "unit.tokens.cache_creation" not in features.metrics
+        assert "usage.input_tokens_includes_cache" not in features.meta
+
 
 # ── Settings Mapping ─────────────────────────────────────────────────
 

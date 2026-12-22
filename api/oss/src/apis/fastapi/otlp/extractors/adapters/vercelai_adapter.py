@@ -70,6 +70,15 @@ VERCELAI_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
     ("ai.usage.inputTokens", "ag.metrics.unit.tokens.prompt"),
     ("ai.usage.outputTokens", "ag.metrics.unit.tokens.completion"),
     ("ai.usage.totalTokens", "ag.metrics.unit.tokens.total"),
+    # Token usage — v6 inputTokenDetails
+    (
+        "ai.usage.inputTokenDetails.cacheWriteTokens",
+        "ag.metrics.unit.tokens.cache_creation",
+    ),
+    (
+        "ai.usage.inputTokenDetails.cacheReadTokens",
+        "ag.metrics.unit.tokens.cache_read",
+    ),
     # Extra token fields
     ("ai.usage.reasoningTokens", "ag.metrics.unit.tokens.reasoning"),
     ("ai.usage.cachedInputTokens", "ag.metrics.unit.tokens.cached"),
@@ -77,6 +86,88 @@ VERCELAI_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
     ("ai.response.text", "ag.data.outputs"),
     ("ai.response.reasoning", "ag.data.outputs.reasoning"),
 ]
+
+
+def _first_non_negative_int(*values: Any) -> Optional[int]:
+    for value in values:
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value >= 0
+        ):
+            return int(value)
+    return None
+
+
+def _extract_anthropic_cache_metadata(
+    raw_metadata: Any,
+    transformed: Dict[str, Any],
+    span_attributes: Dict[str, Any],
+    features: SpanFeatures,
+) -> bool:
+    """Fill Anthropic cache counts and exclusivity marker from `ai.response.providerMetadata`.
+
+    Vercel AI SDK v5 omits cache-write counts (and in `generateText`, cache-read counts
+    too) from `ai.usage.*` and keeps them in `ai.response.providerMetadata.anthropic`.
+    Its `promptTokens` / `inputTokens` are Anthropic's raw exclusive input count, unlike
+    v6 where `ai.usage.inputTokens` includes cache and `ai.usage.inputTokenDetails.*`
+    is emitted.
+    """
+    provider_meta = _try_parse_json(raw_metadata)
+    anthropic = (
+        provider_meta.get("anthropic") if isinstance(provider_meta, dict) else None
+    )
+    if not isinstance(anthropic, dict):
+        return False
+
+    anthropic_usage = (
+        anthropic.get("usage") if isinstance(anthropic.get("usage"), dict) else {}
+    )
+    cache_read = _first_non_negative_int(
+        anthropic.get("cacheReadInputTokens"),
+        anthropic_usage.get("cache_read_input_tokens"),
+    )
+    cache_write = _first_non_negative_int(
+        anthropic.get("cacheCreationInputTokens"),
+        anthropic_usage.get("cache_creation_input_tokens"),
+    )
+
+    changed = False
+    if (
+        cache_read is not None
+        and "ag.metrics.unit.tokens.cache_read" not in transformed
+        and "unit.tokens.cache_read" not in features.metrics
+    ):
+        transformed["ag.metrics.unit.tokens.cache_read"] = cache_read
+        changed = True
+    if (
+        cache_write is not None
+        and "ag.metrics.unit.tokens.cache_creation" not in transformed
+        and "unit.tokens.cache_creation" not in features.metrics
+    ):
+        transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
+        changed = True
+
+    has_v6_details = any(
+        k.startswith("ai.usage.inputTokenDetails.") for k in span_attributes
+    )
+    if (
+        has_v6_details
+        or (cache_read in (None, 0) and cache_write in (None, 0))
+        or "usage.input_tokens_includes_cache" in features.meta
+    ):
+        return changed
+
+    raw_input = _first_non_negative_int(anthropic_usage.get("input_tokens"))
+    prompt = _first_non_negative_int(
+        transformed.get("ag.metrics.unit.tokens.prompt"),
+        features.metrics.get("unit.tokens.prompt"),
+    )
+    if raw_input is not None and prompt is not None and prompt != raw_input:
+        return changed
+
+    transformed["ag.meta.usage.input_tokens_includes_cache"] = False
+    return True
 
 # ──────────────────────────────────────────────────────────────────────
 # Dynamic mappings  (source_key → transform(value) -> (ag_key, ag_value))
@@ -186,6 +277,15 @@ class VercelAIAdapter(BaseAdapter):
                     log.warning(
                         f"VercelAIAdapter: Error in dynamic transform for {key}: {e}"
                     )
+
+        if "ai.response.providerMetadata" in bag.span_attributes:
+            if _extract_anthropic_cache_metadata(
+                bag.span_attributes["ai.response.providerMetadata"],
+                transformed_attributes,
+                bag.span_attributes,
+                features,
+            ):
+                has_vercelai_data = True
 
         if not has_vercelai_data:
             return

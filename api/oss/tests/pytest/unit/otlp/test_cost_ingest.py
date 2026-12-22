@@ -220,3 +220,85 @@ def test_provider_billed_cost_keeps_its_source():
     assert span.attributes["ag"]["meta"]["usage"]["cost_source"] == "provider"
     # The billed charge is kept as reported, not replaced by a price-list estimate.
     assert _costs(span) == {"total": 0.0123}
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        # Vercel AI SDK v5 generateText: exclusive promptTokens, cache only in providerMetadata (camelCase).
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.promptTokens": 5000,
+            "ai.usage.completionTokens": 500,
+            "ai.response.providerMetadata": (
+                '{"anthropic":{"cacheReadInputTokens":2000,'
+                '"cacheCreationInputTokens":3000}}'
+            ),
+        },
+        # Vercel AI SDK v5 generateText: raw snake_case anthropic.usage shape.
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.promptTokens": 5000,
+            "ai.usage.completionTokens": 500,
+            "ai.response.providerMetadata": (
+                '{"anthropic":{"usage":{"input_tokens":5000,"output_tokens":500,'
+                '"cache_read_input_tokens":2000,"cache_creation_input_tokens":3000}}}'
+            ),
+        },
+        # Vercel AI SDK v5 streamText: exclusive inputTokens, cache write only in providerMetadata.
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.inputTokens": 5000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": 2000,
+            "ai.response.providerMetadata": (
+                '{"anthropic":{"cacheReadInputTokens":2000,'
+                '"cacheCreationInputTokens":3000}}'
+            ),
+        },
+        # Vercel AI SDK v6 generateText / streamText: inclusive inputTokens + inputTokenDetails.
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+        },
+        # Vercel AI SDK v6 with providerMetadata present too: must stay inclusive (no double-count).
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+            "ai.response.providerMetadata": (
+                '{"anthropic":{"cacheReadInputTokens":2000,'
+                '"cacheCreationInputTokens":3000}}'
+            ),
+        },
+        # Inclusive inputTokens without inputTokenDetails, distinguished by raw anthropic.usage.input_tokens.
+        {
+            "gen_ai.operation.name": "chat",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.cachedInputTokens": 2000,
+            "ai.response.providerMetadata": (
+                '{"anthropic":{"usage":{"input_tokens":5000,"output_tokens":500,'
+                '"cache_read_input_tokens":2000,"cache_creation_input_tokens":3000}}}'
+            ),
+        },
+    ],
+)
+def test_vercelai_anthropic_prompt_caching_matches_bill(attributes):
+    # claude-sonnet-4-5: 5000 * 3e-6 + 2000 * 0.3e-6 + 3000 * 3.75e-6 + 500 * 15e-6 = 0.03435
+    span = _ingest(attributes)
+
+    assert _costs(span)["prompt"] == pytest.approx(0.02685)
+    assert _costs(span)["completion"] == pytest.approx(0.0075)
+    assert _costs(span)["total"] == pytest.approx(0.03435)
