@@ -141,11 +141,14 @@ class TemplateRepositoryScan(BaseModel):
     templates: list[TemplateRepositoryEntry]
 
 
+_SHA256_DIGEST_PATTERN = r"^sha256:[0-9a-f]{64}$"
+
+
 class TemplateSourcePin(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: str = Field(min_length=1, max_length=128)
-    digest: str = Field(pattern=r"^sha256:[0-9a-f]{64}$")
+    digest: str = Field(pattern=_SHA256_DIGEST_PATTERN)
 
 
 class UploadTemplateSource(BaseModel):
@@ -418,6 +421,8 @@ class AgentTemplateExportFileEntry(BaseModel):
     size: int = 0
     is_selectable: bool = True
     reason: str | None = None
+    # Of the bytes the preview scanned; null when the file was not scanned.
+    digest: str | None = None
 
 
 class AgentTemplateExportContents(BaseModel):
@@ -474,7 +479,22 @@ class AgentTemplateExportPreviewResult(BaseModel):
     )
     is_scan_incomplete: bool = False
     possible_secrets_note: str | None = None
+    # Of every scanned part except the agent files, which carry their own.
+    content_digest: str
     limits: AgentTemplateExportLimits
+
+
+class AgentTemplateExportPin(BaseModel):
+    """The digests a preview returned. An export with a pin is refused when the agent or
+    a pinned file changed since, so the package holds the content that was scanned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content_digest: str = Field(pattern=_SHA256_DIGEST_PATTERN)
+    # By leaf file path. A selected file the preview did not scan has no entry.
+    agent_file_digests: dict[
+        str, Annotated[str, Field(pattern=_SHA256_DIGEST_PATTERN)]
+    ] = Field(default_factory=dict, max_length=256)
 
 
 class AgentTemplateExportArchive(BaseModel):
