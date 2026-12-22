@@ -19,6 +19,7 @@ Paste this into Claude Code (or your coding agent) and it will walk you through 
 
 ## Before you start
 
+- Bash and Python 3
 - Docker and Docker Compose installed ([Download Docker](https://docs.docker.com/get-docker/))
 
 ## Install and start Agenta
@@ -35,20 +36,21 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first five to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example file leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first six to `replace-me`. The API refuses to start while `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`, and logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. `run.sh` stops before it starts anything while any of these three is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY
 openssl rand -hex 32  # AGENTA_ADMIN_KEY
 openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
 openssl rand -hex 32  # AGENTA_CRYPT_KEY
 openssl rand -hex 32  # AGENTA_SERVICES_INTERNAL_KEY
+openssl rand -hex 32  # AGENTA_RUNNER_TOKEN
 openssl rand -hex 32  # SUPERTOKENS_API_KEY
 ```
 See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable.
 
 4. Start Agenta:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 5. Access Agenta at `http://localhost`.
@@ -71,7 +73,7 @@ AGENTA_WEB_URL=http://localhost:90
 
 2. Run the start command again. Docker Compose recreates the containers whose settings changed:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 3. Open Agenta at `http://localhost:90`.
@@ -87,7 +89,7 @@ git pull
 
 2. Pull the latest version:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans --pull always
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up --pull always
 ```
 
 Consult the [upgrading guide](/self-host/upgrade-and-migrate/upgrading) for more details.

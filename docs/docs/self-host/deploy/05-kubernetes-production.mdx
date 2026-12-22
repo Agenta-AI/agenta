@@ -305,6 +305,112 @@ postgresql:
 `<release>-postgresql-client: "true"`, which the Agenta workloads do not carry. The `extraIngress`
 entry above lets them back in.
 
+## Secret keys per workload
+
+The chart reads credentials from one Kubernetes Secret, the platform Secret. That is the Secret the
+chart creates, or the one you name in `secrets.existingSecret`. Each workload gets only the keys of
+the platform Secret that its list in `secretAccess.keys` names. The chart leaves out every other
+key, also a key it would add by default.
+
+The default lists are in the `secretAccess` block of the chart's `values.yaml`. In short:
+
+| Workload (values key)           | Keys by default                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api`                           | Every key the chart writes, except the model provider keys                                                                                                           |
+| `services`                      | `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and model provider keys |
+| `workerStreams`, `workerQueues` | `AGENTA_RUNNER_TOKEN`, the database and Redis passwords, `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, the store keys, `SENDGRID_API_KEY`, `SMTP_PASSWORD`                                         |
+| `cron`                          | `AGENTA_AUTH_KEY`                                                                                                                                                    |
+| `alembic` (the migration job)   | `POSTGRES_PASSWORD`, `REDIS_VOLATILE_PASSWORD`, `AGENTA_CRYPT_KEY`                                                                                                   |
+| `webMobile`                     | `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the sign-in provider keys, the keys of `secrets.oauth`                                    |
+| `agentRunner`                   | `AGENTA_RUNNER_TOKEN`                                                                                                                                                |
+| `supertokens`                   | `POSTGRES_PASSWORD`, `SUPERTOKENS_API_KEY`                                                                                                                           |
+
+Only services gets the model provider keys, because services runs the model calls that use them. The
+web app only tests whether the secrets on its list are set, to turn features on, and puts the sign-in
+client ids into the page. To turn on a sign-in button for a provider under `identity.*`, read its client id and
+secret with `webMobile.extraEnv`. Some providers need more keys:
+
+- Okta: `OKTA_DOMAIN`
+- Azure AD: `AZURE_AD_DIRECTORY_ID`
+- Boxy SAML: `BOXY_SAML_URL`
+- Apple without a client secret: `APPLE_KEY_ID`, `APPLE_TEAM_ID` and `APPLE_PRIVATE_KEY`
+
+In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps. A map key
+with the name of a key the chart writes for another purpose does not count: `secrets.oauth` never
+stands for a platform or model provider key such as `AGENTA_AUTH_KEY` or `OPENAI_API_KEY`, and
+`secrets.llmProviders` never for a platform or sign-in key.
+
+The bundled database's own Secret (`<release>-pgauth`) holds the same `POSTGRES_PASSWORD`. A read of
+that Secret counts as a read of `POSTGRES_PASSWORD`.
+
+A connection string follows its password key. A workload gets `POSTGRES_URI`, `POSTGRES_URI_CORE`,
+`POSTGRES_URI_TRACING`, `POSTGRES_URI_SUPERTOKENS` (and, for the SuperTokens core,
+`POSTGRESQL_CONNECTION_URI`) only when its list has `POSTGRES_PASSWORD`.
+It gets `REDIS_URI` and `REDIS_URI_VOLATILE` only with `REDIS_VOLATILE_PASSWORD`, and
+`REDIS_URI_DURABLE` only with `REDIS_DURABLE_PASSWORD`. This also applies to a URI you set
+yourself, such as `postgresql.external.uriCore`, and when your database or Redis has no password.
+
+### Give a workload another key
+
+The render fails when a workload would read a platform Secret key that is not on its list:
+
+- `<workload>.extraEnv` reads the key with `valueFrom.secretKeyRef`.
+- `<workload>.envFrom` loads the whole platform Secret. Read single keys with `extraEnv` instead.
+- `<workload>.env` or `<workload>.extraEnv` sets one of the connection strings above, and the
+  workload's list does not have its password key.
+- `<workload>.envFrom` loads the bundled database's Secret, and the list does not have
+  `POSTGRES_PASSWORD`.
+- `agentRunner.providers.daytona.apiKeySecretRef` names a key of the platform Secret that is not on
+  the runner's list. If you point it at the platform Secret, add its key to
+  `secretAccess.keys.agentRunner`.
+
+The render also fails when a list leaves out a key its workload cannot start without, whatever
+`secretAccess.enforce` says:
+
+- The runner token, on the lists of the runner (when it is on), the API, both workers and services (when a runner
+  is set, in the chart or with `agentRunner.externalUrl`). The token is `AGENTA_RUNNER_TOKEN`, or
+  the key that `agentRunner.auth.tokenSecretRef` names in the platform Secret.
+- `POSTGRES_PASSWORD`, on the SuperTokens list.
+- `CLOUDFLARE_TURNSTILE_SECRET_KEY`, on the API list, when `cloudflare.turnstile.secretKey` is set.
+
+The error names the setting, the key and the list. To give the workload the key, add it to the
+workload's list. A list you set replaces the default list, so copy the default list from
+`values.yaml` and add the key. For example, to give the queue worker a Slack signing secret that is
+in the platform Secret:
+
+```yaml
+workerQueues:
+  extraEnv:
+    - name: SLACK_SIGNING_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: agenta # the platform Secret
+          key: SLACK_SIGNING_SECRET
+
+secretAccess:
+  keys:
+    workerQueues:
+      - POSTGRES_PASSWORD
+      # ... the rest of the default workerQueues list ...
+      - SLACK_SIGNING_SECRET
+```
+
+The lists apply only to the platform Secret and the bundled database's Secret. A key that `extraEnv`
+reads from another Secret is not checked.
+
+### Turn the check off for one release
+
+```yaml
+secretAccess:
+  enforce: false
+```
+
+With `enforce: false` the render no longer fails for the cases in the first list above, and the
+install notes print a warning. A missing required key still fails the render. The lists still apply to what the chart adds: it still leaves out each key that is not on a
+list, also the keys that the two `...SecretRef` settings name, and the connection-string rule still
+holds. Your own `env`, `extraEnv` and `envFrom` entries are rendered as you wrote them. Move your
+keys to the lists, then remove the setting.
+
 ## Settings that are required on Google Kubernetes Engine
 
 These are not optional on GKE. Without them the Ingress never gets an address.

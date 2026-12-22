@@ -38,7 +38,7 @@ One admin request check is stricter, on both ports. The API refuses a `null` wit
 ### Docker Compose {#upgrading-private-port-keys-docker-compose}
 
 1. Add both keys to your env file (`.env.oss.gh` or `.env.ee.gh`).
-2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, gives both keys to the `api` container only, and blanks them in every other container. If you keep your own copy of the Compose file, copy these changes from the new file.
+2. Use the Compose file of the new release. It starts the API with a second `--bind` for the private port, and gives both keys to the `api` container only. If you keep your own copy of the Compose file, copy these changes from the new file.
 3. Recreate the containers as in [Standard Upgrade Process](#standard-upgrade-process) below.
 
 The private port is not published on the host, and no proxy routes to it.
@@ -58,6 +58,104 @@ See [Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-po
 ### Railway {#upgrading-private-port-keys-railway}
 
 `configure.sh` creates both keys on the `api` service when the environment has none, and keeps the values it finds. Railway installs start the API with one port in this release, so the admin routes stay where they are.
+
+## Upgrading past 0.133.8: the outbound address guard is on by default {#upgrading-outbound-address-guard}
+
+From this release, an unset `AGENTA_INSECURE_EGRESS_ALLOWED` means `false` in the API and in the runner. With the guard on, Agenta refuses plain HTTP and refuses private, loopback, link-local, shared (`100.64.0.0/10`) and cloud metadata addresses, also in their IPv4-mapped IPv6 form such as `::ffff:10.0.0.1`. The guard applies to webhooks, workflow hooks, saving and testing a custom provider in **Settings**, organization single sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner.
+
+If an organization signs in through an OIDC provider on a private address or over plain HTTP, set the value to `true` before you upgrade. Otherwise its members cannot sign in through that provider.
+
+If you set `AGENTA_INSECURE_EGRESS_ALLOWED` already, the API keeps its behavior. The runner now follows the same value. With `false`, the runner accepts an MCP server that it calls directly only over HTTPS and on a public address, unless its host is in `AGENTA_AGENT_MCPS_HOST_ALLOWLIST`. The Docker Compose `.gh` templates and the Helm example values files set it to `false`. The Docker Compose `.dev` templates set it to `true`.
+
+If your deployment must reach a private address, such as a webhook receiver, a sign-in provider or an MCP server on your network, set the value on purpose:
+
+- **Docker Compose:** set `AGENTA_INSECURE_EGRESS_ALLOWED=true` in your env file and recreate the containers. The Compose files pass only `AGENTA_INSECURE_EGRESS_ALLOWED` to the runner, so a deprecated name in the env file does not turn the runner guard off.
+- **Helm:** set `agenta.insecureEgressAllowed: true` in your values file. The chart renders this value into the runner too. An `agentRunner.env` or `agentRunner.extraEnv` entry named `AGENTA_INSECURE_EGRESS_ALLOWED` still wins for the runner.
+
+Set it to `true` only on a deployment where you trust every user who can configure webhooks, workflow hooks or MCP servers.
+
+This setting does not control the calls that the Agenta gateway makes to a custom model provider or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
+
+The Docker Compose `.gh` templates and the Helm example values files now also set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` to `false` (before: `true`). If you copied one of them and a custom provider or an MCP server sits on a private address or answers over plain HTTP, list its hostname in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`), or set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` (`gatewayEgress.insecureAllowed: true`) when you trust every user who can create those connections. Saving and testing a custom provider follow `AGENTA_INSECURE_EGRESS_ALLOWED` instead. A provider that you saved before stays in the list, and you can delete it. Your own env file or values file does not change when you upgrade; this affects only new copies of the templates.
+
+## Upgrading past 0.133.8: a setting to keep user code in a sandbox {#upgrading-unsandboxed-code}
+
+This release adds `AGENTA_UNSANDBOXED_CODE_ALLOWED`. Your install keeps working without it: when the setting is unset, custom-code evaluators and agent commands run as before, also with the `local` defaults. You don't need to do anything.
+
+Set it to `false` when people you do not fully trust can create evaluators or agents. The services container and the runner then refuse to start unless that code runs in Daytona.
+
+- **Docker Compose:** set `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` in your env file, together with the Daytona settings, and recreate the containers.
+- **Helm:** set `agenta.sandboxRequired: true` in your values file. The chart renders `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` into every Agenta container and refuses a different value on one component.
+
+Agenta Cloud always runs this code in a sandbox. See [User code outside a sandbox](/self-host/reference/configuration#unsandboxed-code).
+
+## Upgrading past 0.133.8 with Helm: each workload reads only its listed Secret keys {#upgrading-helm-secret-access-lists}
+
+This applies to Helm installs. For Docker Compose, see the next section.
+
+The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
+The cron jobs, the migration job and the two workers lose keys that their code does not read. The
+API loses the model provider keys, because services runs the model calls that use them. The web app
+loses `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY` and `SUPERTOKENS_API_KEY`. Services now gets only the
+settings it reads. If `agentRunner.providers.daytona.apiKeySecretRef`
+points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. When you enable `daytona` or `inprocess`, the runner requires a Daytona key even with `secretAccess.enforce: false`.
+
+The upgrade fails at render time when your values give a workload a platform Secret key that is not
+on its list, through `env`, `extraEnv`, `envFrom` or `agentRunner.providers.daytona.apiKeySecretRef`.
+To find out before you upgrade, render the new chart with your values:
+
+```bash
+helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
+```
+
+`hosting/kubernetes/run.sh` adds the default lists when the installed release has no `secretAccess`
+values of its own. It keeps the ones that you saved. If you run `helm upgrade --reuse-values` yourself, copy the
+`secretAccess` block from the chart's `values.yaml` into your values file first. `--reuse-values`
+leaves out the new default lists, and the render fails without them.
+
+If it fails, the error names the setting, the key and the list. Add the key to that list in your
+values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
+for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-production#secret-keys-per-workload).
+
+## Upgrading past 0.133.8 with Docker Compose: containers get only the names they list {#upgrading-compose-environment-lists}
+
+No container loads the env file whole any more. Each container lists the names it
+reads, and takes their values from the file you pass with `--env-file`. Pass `--env-file` as the
+commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
+in its Secret) or a connection string only when the key is on its workload's list
+(`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
+`AGENTA_AUTH_KEY`, the internal API address and the heartbeat file path, and no other setting of the API image,
+`api` gets no model provider key, and `web-mobile` gets neither `AGENTA_AUTH_KEY` nor
+`AGENTA_CRYPT_KEY`. Other settings that the API image
+reads, including other credentials such as Stripe, Slack or Telegram settings, still reach `api`,
+both workers and `alembic`.
+
+Use `run.sh` with Bash and Python 3 for starts and migrations. Direct Compose commands skip the checks.
+Remove conflicting shell exports before you start.
+
+For bundled SuperTokens, copy the existing API key from `API_KEYS` to `SUPERTOKENS_API_KEY`.
+Use one key with at least 20 characters from `A-Z`, `a-z`, `0-9`, `=` and `-`.
+If the core had no key or the key fails this check, generate one with `openssl rand -hex 32`.
+Compose sets the core's `API_KEYS` from this same key. For Helm, set `supertokens.apiKey`
+or supply `SUPERTOKENS_API_KEY` in the existing Secret. Before you switch traffic,
+verify that the API can sign in a test user through the core. A client-only
+`helm template` cannot verify existing Secret values.
+
+If you set a variable that Agenta does not list, for example `HTTPS_PROXY`, `NO_PROXY` or
+`SSL_CERT_FILE`, add it to the `environment` of each container that needs it in an override file. For OSS with `--gh`, `run.sh` automatically loads
+`hosting/docker-compose/oss/docker-compose.gh.proxy.local.yml`.
+
+```yaml
+services:
+    api:
+        environment:
+            - HTTPS_PROXY
+            - NO_PROXY
+    worker-queues:
+        environment:
+            - HTTPS_PROXY
+            - NO_PROXY
+```
 
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
@@ -129,7 +227,7 @@ Check each item that applies to your deployment:
 - **Daytona:** set `AGENTA_API_URL` to an address that a Daytona sandbox can reach, such as `https://agenta.example.com/api`. A `localhost` address stops every Daytona run before the sandbox starts. See [Make the Agenta API reachable from the sandbox](/self-host/agents/daytona#5-make-the-agenta-api-reachable-from-the-sandbox).
 - **Plain HTTP installs:** delete `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` from your env file; it is removed. Plain HTTP to the deployment's own `AGENTA_API_URL` needs no setting. Deploy the new runner image together with the new services image: an older runner refuses a plain HTTP gateway address on a LAN host.
 - **Helm:** delete `gatewayEgress.insecureHttpAllowed` from your values file. The schema refuses the key, so `helm upgrade` fails while it is there.
-- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses. The example values files set it to `true`. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` already.
+- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true` for the model calls, and `agenta.insecureEgressAllowed: true` to save the provider and test its connection. Without these settings, both refuse private addresses and plain HTTP. Set them only when you trust every user who can create connections.
 - **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/deploy/deploy-to-kubernetes#long-model-calls-through-an-ingress).
 - **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
 - **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.
@@ -187,7 +285,7 @@ If you deploy with the compose files or the Helm chart from this repository, and
 `run.sh` removes the old `web` container on its own. If you start the stack with `docker compose` directly, add `--remove-orphans` once so the old container stops:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 Without `--remove-orphans`, the old `web` container keeps running, because the new compose file no longer lists it. The bundled Traefik still sends `/` and `/m` to `web-mobile`, so the new app opens. The old container uses memory, and with your own Traefik rules it can answer `/` and `/m` with the old app. To remove it, run the command above again, or remove the container by name. For example, on the open source compose file:
@@ -567,9 +665,7 @@ On a deployment where people you do not trust can create MCP connections, leave 
 Containers read the env file at start, so recreate them after editing it:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 For Helm, set `gatewayEgress.insecureAllowed` in your values file. The chart leaves it unset, so an upgrade that touches no values file keeps the code default and the guard stays on. The chart renders the key you set into the containers that read it. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
@@ -637,7 +733,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Restart all services with the updated images:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
 :::info
@@ -665,7 +761,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Before updating services, apply any database schema changes. This runs the `alembic` migration job once, from the image you just pulled:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --migrate
 ```
 
 Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.
@@ -782,7 +878,7 @@ docker volume rm "$POSTGRES_VOLUME"
 Do not remove the backup volume until the upgrade is verified. Start the new Postgres version and restore the dump:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans postgres
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up postgres
 
 cat agenta-postgres-17-backup.sql | docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh exec -T postgres \
   psql -U username -d postgres
@@ -801,7 +897,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 Start the full stack. The `alembic` job runs the migrations at start. Check its log:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh logs alembic
 ```
@@ -896,7 +992,7 @@ Check the release notes to see if a version requires database migrations. Not al
 Apply all pending migrations by running the `alembic` migration job once, from the image in your compose file:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --migrate
 ```
 
 Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.

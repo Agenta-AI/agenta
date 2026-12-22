@@ -189,24 +189,48 @@ def warn_deprecated_env_vars():
 
 
 def validate_platform_runtime_key():
-    """Stop startup when nothing can read a write-only secret.
-
-    A run reads a write-only secret only through a credential the platform runtime is
-    issued, and the runtime is recognized by a dedicated shared key. If that key is unset
-    or still uses the public placeholder from an example env file, platform runs cannot
-    read their write-only connections. The failure surfaces as "provide the provider key
-    in this run's environment", which is true for a standalone run and useless here, so
-    the cause has to be said where an operator will see it.
-    """
+    """Warn at startup when the platform runtime key is unset or placeholder."""
     if not is_unconfigured_key(env.agenta.services_internal_key):
         return
 
+    log.warning(
+        "AGENTA_SERVICES_INTERNAL_KEY is unset or uses the placeholder; "
+        "it is no longer needed to run user calls when services forwarding is on, "
+        "but the old direct-exchange path still needs it."
+    )
+
+
+def validate_unsandboxed_code_setting():
+    """Stop startup on Agenta cloud unless user code is limited to a sandbox.
+
+    `AGENTA_UNSANDBOXED_CODE_ALLOWED` lets the services container and the runner run user
+    code inside their own containers. It is allowed when unset, which suits a self-hosted
+    install whose users are all trusted. Agenta cloud (a cloud license key) must turn it
+    off. Only the API can tell that an install is Agenta cloud, so the API refuses both an
+    explicit true value and a missing one: a cloud deploy that forgot the setting stops
+    here instead of running with the default.
+    """
+    if not env.agenta.unsandboxed_code_allowed:
+        return
+
+    from oss.src.utils.common import is_cloud  # noqa: PLC0415
+
+    if not is_cloud():
+        return
+
+    log.error(
+        "Refusing to start: user code may run outside a sandbox on a cloud install.",
+        component="api",
+        setting="AGENTA_UNSANDBOXED_CODE_ALLOWED",
+    )
     raise RuntimeError(
-        "AGENTA_SERVICES_INTERNAL_KEY is required and must not use the placeholder. "
-        "Without it, platform runs cannot receive the short-lived grant needed to read "
-        "write-only secrets. "
-        "Set AGENTA_SERVICES_INTERNAL_KEY to the same value on the API and the services "
-        "container, for example a value created with `openssl rand -hex 32`."
+        "This install has a cloud license key, and AGENTA_UNSANDBOXED_CODE_ALLOWED is not "
+        "false. On Agenta cloud, evaluator code and agent commands must run in a sandbox. "
+        "Set AGENTA_UNSANDBOXED_CODE_ALLOWED=false on the API, the services container and "
+        "the runner (Helm: agenta.sandboxRequired: true), and set "
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona, "
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and "
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona."
     )
 
 

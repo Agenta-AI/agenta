@@ -30,7 +30,6 @@ _ADMIN_SPELLINGS = [
     ("POST", "/api/admin/accounts/"),
     ("POST", "/api/admin/simple/accounts/reset-password"),
     ("POST", "/api/%61dmin/simple/accounts/"),
-    ("POST", "/api/admin%2Fsimple%2Faccounts/"),
     ("POST", "/%61pi/admin/simple/accounts/"),
     ("POST", "/api/api/admin/simple/accounts/"),
     ("GET", "/api/admin/triggers/"),
@@ -136,6 +135,16 @@ def test_admin_path_without_valid_key_answers_like_an_unknown_route(
     assert response.content == expected.content
     assert response.headers.get("content-type") == expected.headers.get("content-type")
     assert "www-authenticate" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/admin%2Fsimple%2Faccounts/", "/api/admin%5csimple/accounts/"]
+)
+@pytest.mark.parametrize("headers", _BAD_CREDENTIALS)
+def test_auth_rejects_encoded_separators_after_prefix_strip(client, path, headers):
+    response = client.post(path, headers=headers)
+
+    assert response.status_code == 400
 
 
 def test_admin_path_answers_not_found_when_no_admin_key_is_configured(monkeypatch):

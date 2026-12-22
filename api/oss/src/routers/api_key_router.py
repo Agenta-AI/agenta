@@ -3,13 +3,21 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import NoResultFound
 
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.common import APIRouter
 from oss.src.services import api_key_service
-from oss.src.models.api.api_models import ListAPIKeysResponse
+from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
+from oss.src.models.api.api_models import ListAPIKeysResponse, RevokedAPIKeysResponse
+from oss.src.apis.fastapi.shared.api_key_audit import (
+    log_api_key_delete_refused,
+    log_api_keys_revoke_refused,
+    log_api_keys_revoked,
+)
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.personal import require_person_principal
+from oss.src.core.auth.helper import api_key_prefix_log_ref
 
 
 router = APIRouter()
@@ -117,6 +125,7 @@ async def create_api_key(
     operation_id="delete_api_key",
     response_model=dict,
 )
+@finishes_before_cancel()
 async def delete_api_key(
     request: Request,
     key_prefix: str,
@@ -158,3 +167,58 @@ async def delete_api_key(
         raise HTTPException(
             status_code=404, detail="API key not found or does not belong to the user."
         )
+    except ApiKeyStatesUnavailable:
+        log_api_key_delete_refused(
+            request,
+            target_kind="api_key_prefix_ref",
+            target_id=api_key_prefix_log_ref(key_prefix),
+            project_id=request.state.project_id,
+        )
+        return JSONResponse(
+            {"detail": "The key could not be deleted right now. Try again later."},
+            status_code=503,
+        )
+
+
+@router.post(
+    "/keys/revoke-all",
+    operation_id="revoke_all_api_keys",
+    response_model=RevokedAPIKeysResponse,
+)
+@finishes_before_cancel()
+async def revoke_all_api_keys(
+    request: Request,
+) -> RevokedAPIKeysResponse:
+    """
+    Delete every API key that acts as the authenticated user, in every project: their
+    personal keys and their legacy keys. Service keys are not included. A key used to
+    call this route is deleted too.
+
+    Answers 503, and deletes nothing, when the cached key states cannot be updated.
+
+    Returns:
+        RevokedAPIKeysResponse: How many keys were deleted.
+    """
+
+    try:
+        require_person_principal(request)
+    except HTTPException:
+        log_api_keys_revoke_refused(request, owner_kind="user", refusal="not_a_person")
+        raise
+
+    try:
+        count = await api_key_service.revoke_api_keys_of_user(
+            user_id=str(request.state.user_id)
+        )
+    except ApiKeyStatesUnavailable:
+        log_api_keys_revoke_refused(
+            request, owner_kind="user", refusal="cache_unavailable"
+        )
+        return JSONResponse(
+            {"detail": "The keys could not be revoked right now. Try again later."},
+            status_code=503,
+        )
+
+    log_api_keys_revoked(request, owner_kind="user", revoked_count=count)
+
+    return RevokedAPIKeysResponse(count=count)

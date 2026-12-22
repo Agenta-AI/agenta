@@ -7,9 +7,14 @@ convert HTTP models to service calls and map domain errors to
 HTTP responses.
 """
 
-from fastapi import APIRouter, status
+from typing import NoReturn, Optional
+
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse, Response
 
+from oss.src.apis.fastapi.shared.api_key_audit import log_api_key_delete_refused
+from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.exceptions import (
     BadRequestException,
     ConflictException,
@@ -55,6 +60,26 @@ from oss.src.apis.fastapi.accounts.models import (
     AdminSimpleAccountsWorkspacesCreate,
     AdminSimpleAccountsWorkspacesMembershipsCreate,
 )
+
+
+def _key_states_unavailable(
+    request: Request,
+    exc: ApiKeyStatesUnavailable,
+    *,
+    target_kind: str,
+    target_id: Optional[str],
+    target_ids: Optional[dict] = None,
+) -> NoReturn:
+    """A delete that deleted nothing, because the refusals of its keys could not be
+    written into the cache."""
+
+    log_api_key_delete_refused(
+        request, target_kind=target_kind, target_id=target_id, target_ids=target_ids
+    )
+    raise HTTPException(
+        status_code=503,
+        detail="The delete could not be completed right now. Try again later.",
+    ) from exc
 
 
 def _handle_admin_error(exc: AdminError) -> None:
@@ -399,6 +424,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_accounts(
         self,
@@ -427,6 +453,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_simple_accounts(
         self,
@@ -452,6 +479,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_user(
         self,
@@ -512,9 +540,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_organization(
         self,
+        request: Request,
         organization_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -524,6 +554,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="organization", target_id=organization_id
+            )
 
     # ------------------------------------------------------------------
     # Simple organization memberships
@@ -632,9 +666,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_project(
         self,
+        request: Request,
         project_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -642,6 +678,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="project", target_id=project_id
+            )
 
     # ------------------------------------------------------------------
     # Simple project memberships
@@ -690,9 +730,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_api_key(
         self,
+        request: Request,
         api_key_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -700,6 +742,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="api_key", target_id=api_key_id
+            )
 
     # ------------------------------------------------------------------
     # RPC actions

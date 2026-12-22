@@ -195,7 +195,7 @@ keys, if any of the three resolves to empty.
 | Value | Purpose | Default |
 |-------|---------|---------|
 | `secrets.existingSecret` | Name of an existing Secret to use instead of the chart-managed one | `""` |
-| `secrets.lookupEnabled` | Read `secrets.existingSecret` from the cluster during `helm install` and `helm upgrade` to check its `SUPERTOKENS_API_KEY`. Set to `false` when the identity that runs Helm cannot read Secrets | `true` |
+| `secrets.lookupEnabled` | Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during `helm install` and `helm upgrade` to check the values. Set to `false` when the identity that runs Helm cannot read them | `true` |
 | `secrets.existingAdminKeySecret` | Name of an existing Secret that holds only `AGENTA_ADMIN_KEY` (**required** with `secrets.existingSecret`) | `""` |
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.adminKey` | Key of the admin routes on the [private port](#the-private-port) (**required**) | `""` |
@@ -235,12 +235,12 @@ By default the Bitnami subchart mounts the whole Secret as files in the PostgreS
 :::caution
 With the bundled SuperTokens core and a chart-managed Secret, the chart refuses to render while `supertokens.apiKey` is unset or `replace-me`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to the Secret: the bundled core does not start from a Secret without it, and `helm upgrade` stops when it finds the Secret without a valid key. If you render the chart with `helm template` or a GitOps tool such as Argo CD, this check cannot run: check that your Secret holds the key before the upgrade, and check afterwards that the rollout finished with `kubectl -n <namespace> rollout status deployment/<release>-agenta-supertokens`. The core container and the API also check the key when they start: they stop while the key is empty or only whitespace, and the core logs `SUPERTOKENS_API_KEY is empty or not set`. During an upgrade the running pods stay in service until the new pods are ready, so the upgrade is not complete until the key is set and the rollout has finished.
 
-To read the Secret, the identity that runs `helm upgrade` needs `get` on Secrets in the release namespace. Without that permission, Helm stops with `error calling lookup: secrets "<name>" is forbidden`. If your deployer cannot read Secrets by design, set `secrets.lookupEnabled: false`. The chart then does not read the Secret, so `helm upgrade` does not check the key. The core pod checks it when it starts: with a missing or invalid key the pod does not become ready, the rollout does not finish, and `helm upgrade --wait` or `--atomic` fails. `secrets.lookupEnabled` stops only the Agenta chart from reading the Secret. The bundled PostgreSQL chart also reads the Secret named in `global.postgresql.auth.existingSecret`, so a deployer without Secret access also needs an external PostgreSQL (`postgresql.enabled=false`).
+To read the Secret, the identity that runs `helm upgrade` needs `get` on Secrets in the release namespace. Without that permission, Helm stops with `error calling lookup: secrets "<name>" is forbidden`. If your deployer cannot read Secrets by design, set `secrets.lookupEnabled: false`. The chart then does not read any Secret or ConfigMap from the cluster, so `helm upgrade` does not check their values. The core pod checks it when it starts: with a missing or invalid key the pod does not become ready, the rollout does not finish, and `helm upgrade --wait` or `--atomic` fails. `secrets.lookupEnabled` stops only the Agenta chart from reading the Secret. The bundled PostgreSQL chart also reads the Secret named in `global.postgresql.auth.existingSecret`, so a deployer without Secret access also needs an external PostgreSQL (`postgresql.enabled=false`).
 :::
 
 #### SuperTokens API key
 
-The chart stores `supertokens.apiKey` in the Secret under the key `SUPERTOKENS_API_KEY`. The API, web, and worker pods read it as `SUPERTOKENS_API_KEY`. The bundled SuperTokens core reads the same Secret key as `API_KEYS`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to your Secret.
+The chart stores `supertokens.apiKey` in the Secret under the key `SUPERTOKENS_API_KEY`. The API and web pods read it as `SUPERTOKENS_API_KEY`. The bundled SuperTokens core reads the same Secret key as `API_KEYS`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to your Secret.
 
 The API and the core must use the same key, and pods read the Secret only when they start.
 
@@ -805,7 +805,7 @@ supertokens:
 
 ### Add LLM Provider Keys and OAuth
 
-Pass LLM API keys under `llm.<provider>` and OAuth/OIDC credentials under `identity.<provider>`. The chart renders these into the Kubernetes Secret and injects them into the application pods as `<PROVIDER>_API_KEY` and `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars. LLM keys are used as fallback when end users don't provide their own.
+Pass LLM API keys under `llm.<provider>` and OAuth/OIDC credentials under `identity.<provider>`. The chart renders these into the Kubernetes Secret. The services pods get the LLM keys as `<PROVIDER>_API_KEY` env vars. The API pods get the sign-in credentials as `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars. To show the sign-in buttons, also [give the web app these keys](/self-host/deploy/kubernetes-production#secret-keys-per-workload). LLM keys are used as fallback when end users don't provide their own.
 
 ```yaml
 llm:

@@ -1,18 +1,37 @@
-"""Startup validation for a misconfiguration the runtime cannot report itself.
+"""Startup validation for environment configuration helpers.
 
-A deployment using write-only secrets needs a platform runtime key, or runs cannot read
-the secrets they were authorized to use. That failure surfaces as advice about provider
-keys, which is right for a standalone run and useless here, so it has to be said at boot.
+`AGENTA_SERVICES_INTERNAL_KEY` is not required at startup when services forwarding is
+enabled: an unset or placeholder key logs a warning instead of stopping startup, while a
+configured key is still honored by the direct exchange path.
 """
 
+import json
+import logging
 import os
 import subprocess
 import sys
+from uuid import uuid4
 
 import pytest
-import oss.src.utils.env as env_module
+from jwt import decode
+from starlette.requests import Request
+
 import oss.src.utils.helpers as helpers_module
 
+import oss.src.middlewares.auth as auth_module
+import oss.src.utils.env as env_module
+from oss.src.apis.fastapi.access import router as access_router_module
+from oss.src.apis.fastapi.access.router import AccessRouter
+from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT
+from oss.src.utils.context import (
+    AuthContext,
+    AuthScope,
+    SecretCredentials,
+    reset_auth_context,
+    set_auth_context,
+)
 from oss.src.utils.env import env
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
@@ -20,31 +39,132 @@ from oss.src.utils.helpers import (
     validate_required_env_vars,
     validate_run_credential_deadline,
 )
+from oss.tests.pytest.utils.principals import envelope_for_claims, make_request_access
 
 
 def _configure(monkeypatch, *, runtime_key):
     monkeypatch.setattr(env.agenta, "services_internal_key", runtime_key)
 
 
-@pytest.mark.parametrize("runtime_key", ["", "replace-me"])
-def test_deployments_without_a_runtime_key_fail_startup(monkeypatch, runtime_key):
+@pytest.mark.parametrize("runtime_key", [None, "", "   ", "replace-me"])
+def test_deployments_without_a_runtime_key_warn_and_do_not_fail_startup(
+    monkeypatch, caplog, runtime_key
+):
+    _configure(monkeypatch, runtime_key=runtime_key)
+    monkeypatch.setattr(logging.getLogger("agenta_console"), "propagate", True)
+
+    with caplog.at_level(logging.WARNING):
+        validate_platform_runtime_key()
+
+    warning_messages = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING
+    ]
+    assert any(
+        "AGENTA_SERVICES_INTERNAL_KEY is unset or uses the placeholder" in message
+        and "services forwarding" in message
+        for message in warning_messages
+    )
+
+
+def test_a_configured_deployment_passes_validation_without_warning(monkeypatch, caplog):
+    _configure(monkeypatch, runtime_key="a-real-runtime-key")
+    monkeypatch.setattr(logging.getLogger("agenta_console"), "propagate", True)
+
+    with caplog.at_level(logging.WARNING):
+        validate_platform_runtime_key()
+
+    warnings = [
+        record for record in caplog.records if record.levelno == logging.WARNING
+    ]
+    assert warnings == []
+
+
+@pytest.mark.asyncio
+async def test_access_exchange_still_honors_a_configured_runtime_key(monkeypatch):
+    secret_key = "unit-test-secret-key-with-32-bytes"
+    runtime_key = "a-real-runtime-key"
+    organization_id = uuid4()
+    workspace_id = uuid4()
+    project_id = uuid4()
+    user_id = uuid4()
+
+    monkeypatch.setattr(auth_module, "_SECRET_KEY", secret_key)
     _configure(monkeypatch, runtime_key=runtime_key)
 
-    with pytest.raises(RuntimeError, match="AGENTA_SERVICES_INTERNAL_KEY"):
-        validate_platform_runtime_key()
+    class _Access:
+        async def check_request(self, **_kwargs):
+            return Decision(allowed=True, reason=DecisionReason.ROLE)
 
+    async def _allow_resource(**_kwargs):
+        return True
 
-def test_a_configured_deployment_passes_validation(monkeypatch):
-    _configure(monkeypatch, runtime_key="a-real-runtime-key")
+    monkeypatch.setattr(access_router_module, "get_access_service", lambda: _Access())
+    monkeypatch.setattr(access_router_module, "_check_resource_access", _allow_resource)
 
-    validate_platform_runtime_key()
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/access/permissions/check",
+            "headers": [(b"x-agenta-runtime-key", runtime_key.encode())],
+            "query_string": b"",
+            "scheme": "http",
+            "server": ("testserver", 80),
+            "root_path": "",
+        }
+    )
+    request.state.token_grants = ()
+    request.state.token_audience = None
+    request.state.run_envelope = envelope_for_claims(
+        user_id=user_id, project_id=project_id, organization_id=organization_id
+    )
+    access_token = set_request_access(
+        make_request_access(
+            envelope=request.state.run_envelope,
+            credential_kind="bearer_session",
+            acting_user_id=user_id,
+        )
+    )
+    auth_token = set_auth_context(
+        AuthContext(
+            credentials=SecretCredentials(value="caller-token"),
+            scope=AuthScope(
+                organization_id=organization_id,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                user_id=user_id,
+            ),
+        )
+    )
+    try:
+        response = await AccessRouter().check_permissions(
+            request,
+            action="run_service",
+            scope_type=None,
+            scope_id=None,
+            resource_type="service",
+            resource_id=None,
+            without_grants=False,
+            workflow_id=None,
+            item_keys=None,
+            session_id=None,
+        )
+    finally:
+        reset_auth_context(auth_token)
+        reset_request_access(access_token)
 
-
-def test_the_validation_does_not_depend_on_a_feature_gate(monkeypatch):
-    _configure(monkeypatch, runtime_key="")
-
-    with pytest.raises(RuntimeError, match="AGENTA_SERVICES_INTERNAL_KEY"):
-        validate_platform_runtime_key()
+    body = json.loads(response.body)
+    assert body["effect"] == "allow"
+    assert body["credentials"].startswith("Secret ")
+    claims = decode(
+        jwt=body["credentials"][len("Secret ") :],
+        key=secret_key,
+        algorithms=["HS256"],
+        options={"verify_exp": False, "verify_aud": False},
+    )
+    assert claims["grants"] == [SECRET_RESOLVE_GRANT]
 
 
 def test_runtime_key_does_not_fall_back_to_the_admin_key(monkeypatch):

@@ -1,0 +1,104 @@
+---
+// "What you can build": one panel per kind of agent, picked with the blog's
+// CategoryFilter pills, as on the Self-host page (product.css: .pp-pills, .pp-panels,
+// .pp-panel). The island flips [data-filter] on #pm-build; the rules below hide the
+// other panels. The panels share one grid cell, so switching never moves the page.
+// Without JavaScript the first panel shows.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+import { USE_CASES } from "../../../lib/productManagedAgents";
+
+const names = USE_CASES.map((u) => u.tab);
+const css = names
+  .map(
+    (n) =>
+      `#pm-build[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#pm-build[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+  )
+  .join("\n");
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+---
+
+<section class="nsec pm-build" data-screen-label="What you can build">
+  <header class="nhd">
+    <Badge>What you can build</Badge>
+    <h2>One runtime for coworkers, automations, products, and software factories</h2>
+    <p class="pp-sub">
+      Start with one private assistant on your subscription, or run multi-agent crews across
+      company operations and client workspaces.
+    </p>
+  </header>
+  <div class="pp-pills">
+    <CategoryFilter
+      categories={names}
+      targetId="pm-build"
+      label="Kinds of agents"
+      idPrefix="pm-build"
+      client:visible
+    />
+  </div>
+  <div id="pm-build" class="pp-panels" data-filter={names[0]}>
+    {
+      USE_CASES.map((u, i) => (
+        <div
+          class="ncard pp-panel"
+          data-category={u.tab}
+          role="tabpanel"
+          id={`pm-build-panel-${i}`}
+          aria-labelledby={`pm-build-tab-${i}`}
+        >
+          <div class="pp-panel-tx">
+            <h3>{u.title}</h3>
+            <p>{u.body}</p>
+          </div>
+          <div class="pp-panel-stage">
+            <div class="fg fg-card lift pm-uc">
+              <div class="fg-h">
+                <b>{u.card.title}</b>
+                {u.card.meta && <span class="fg-lbl fg-end">{u.card.meta}</span>}
+                {u.card.marks && (
+                  <span class="pm-marks fg-end">
+                    {u.card.marks.map((m) => (
+                      <span class="fg-ic sq"><Mark name={m} size={13} /></span>
+                    ))}
+                  </span>
+                )}
+              </div>
+              <div class="fg-box fg-rows">
+                {u.card.rows.map((r) => (
+                  <div class="fg-row">
+                    <span class="pm-k">{r.key}</span>
+                    {r.tone ? (
+                      <span class="fg-pill fg-end">{r.value}</span>
+                    ) : (
+                      <b class="fg-end">
+                        {r.mark && <Mark name={r.mark} size={13} />}
+                        {r.value}
+                      </b>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {u.card.approval && (
+                <div class="fg-act pm-act2">
+                  <span class="pm-need"><span class="fg-lbl">Needs approval</span>{u.card.approval}</span>
+                  <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+                </div>
+              )}
+              {u.card.link && (
+                <a class="pm-more" href={u.card.link.href}>
+                  {u.card.link.label}
+                  <Fragment set:html={arrow} />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      ))
+    }
+  </div>
+  <style set:html={css}></style>
+</section>

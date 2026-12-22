@@ -189,3 +189,11 @@ Then install with:
   helm install agenta hosting/kubernetes/helm \
     -f hosting/kubernetes/oss/values.oss.example.yaml
 {{- end }}
+{{- $secretAccess := default dict $values.secretAccess }}
+{{- if eq (toString $secretAccess.enforce) "false" }}
+
+WARNING: secretAccess.enforce is false. The chart does not stop a render in which
+env, extraEnv, envFrom or the runner's Daytona key setting gives a workload a platform Secret key
+that is not on its list in secretAccess.keys. Move those keys to the lists and remove
+secretAccess.enforce. The switch is meant for one release.
+{{- end }}

@@ -23,7 +23,7 @@ from oss.src.core.access.types import MissingPrincipal
 from oss.src.core.account_choices.claims import sign_run_accounts
 from oss.src.core.account_choices.items import user_items_of_revision
 from oss.src.core.git.dtos import RevisionGrouping
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from uuid import UUID, uuid4
 
 import httpx
@@ -49,6 +49,7 @@ from agenta.sdk.engines.running.utils import (
     infer_url_from_uri,
     infer_outputs_schema,
     is_code_execution_uri,
+    is_managed_key,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
@@ -252,6 +253,7 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
+    WorkflowSandboxRefused,
     service_failure_status,
     answered_by_service,
     detached_start_never_sent,
@@ -511,6 +513,37 @@ def _validate_persisted_shape(data: dict) -> list[str]:
     ]
     result = coerce_tool_configs(connections, on_error="collect")
     return [diagnostic.message for diagnostic in result.diagnostics]
+
+
+def _platform_sandbox_kind(service_url: str, uri: Optional[str]) -> Optional[str]:
+    """What a call to the platform's own services container runs: "agent", "code", None for
+    a workflow that runs no user code, or "unknown" when the target cannot be told."""
+    base = urlparse(parse_url(env.agenta.services_url)).path.rstrip("/")
+    path = unquote(urlparse(service_url).path.removeprefix(base)).rstrip("/")
+    # The services container removes its public prefix in a loop, so a repeated one still routes.
+    while path == "/services" or path.startswith("/services/"):
+        path = path.removeprefix("/services")
+
+    # Explicit URLs and URI aliases reach the same /{key}/{version} mounts. The root picks the
+    # handler from the URI.
+    key: Optional[str] = path.lstrip("/").partition("/")[0]
+    if not key:
+        provider, _, uri_key, _ = parse_uri(uri or "")
+        key = uri_key if provider == "agenta" else None
+
+    if key == "agent":
+        return "agent"
+    if is_code_execution_uri(f"custom:{key}") or is_code_execution_uri(
+        f"builtin:{key}"
+    ):
+        return "code"
+    return None if is_managed_key(key) else "unknown"
+
+
+def _is_embed(value: Any) -> bool:
+    return (isinstance(value, dict) and "@ag.embed" in value) or (
+        isinstance(value, str) and "@ag.embed" in value
+    )
 
 
 def _effective_port(parsed) -> Optional[int]:
@@ -5125,6 +5158,51 @@ class WorkflowsService:
         revision_data = self._get_revision_data(request=request)
         service_url = self._get_service_url(revision_data=revision_data)
 
+        is_platform_service = self._is_platform_service_url(service_url)
+        if (
+            not env.agenta.unsandboxed_code_allowed
+            and is_platform_service
+            and service_url
+            and revision_data is not None
+        ):
+            target_kind = _platform_sandbox_kind(service_url, revision_data.uri)
+            refusal = None
+            if target_kind == "agent":
+                parameters = (
+                    (request.data and request.data.parameters)
+                    or revision_data.parameters
+                    or {}
+                )
+                agent = parameters.get("agent")
+                template = agent if isinstance(agent, dict) else parameters
+                sandbox = template.get("sandbox")
+                kind = sandbox.get("kind") if isinstance(sandbox, dict) else None
+                provider = str(kind or env.runner.default_sandbox_provider).lower()
+                # The SDK resolves embeds after this check. Only ancestors of
+                # sandbox.kind can replace it (skill embeds are independent).
+                if any(
+                    _is_embed(value) for value in (parameters, agent, sandbox, kind)
+                ):
+                    refusal = "unresolved embed in agent sandbox configuration"
+                elif provider not in ("daytona", "inprocess"):
+                    refusal = (
+                        f"agent sandbox.kind={provider!r} "
+                        f"(AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER={env.runner.default_sandbox_provider!r})"
+                    )
+            elif target_kind == "code":
+                runner = env.agenta.services.code.sandbox_runner
+                if runner.lower() != "daytona":
+                    refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
+            elif target_kind == "unknown":
+                refusal = "neither the service URL nor the URI names a known workflow"
+
+            if refusal:
+                log.warning(
+                    "Invoke refused with AGENTA_UNSANDBOXED_CODE_ALLOWED=false: %s",
+                    refusal,
+                )
+                raise WorkflowSandboxRefused()
+
         # The grant lets the run's vault reads receive write-only secret values in
         # plaintext. It normally rides the credential `/access/permissions/check` re-mints,
         # but a service running with auth middleware disabled uses this token directly.
@@ -5164,8 +5242,6 @@ class WorkflowsService:
             await self.ensure_static_agent_drive(
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
-
-        is_platform_service = self._is_platform_service_url(service_url)
 
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),

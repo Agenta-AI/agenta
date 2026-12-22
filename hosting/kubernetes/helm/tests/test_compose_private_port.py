@@ -79,10 +79,15 @@ def test_no_other_container_gets_a_key() -> None:
         for name, service in services(path).items():
             if name == "api":
                 continue
-            assert "extends" not in service, (
-                f"{path} {name}: this test does not follow `extends`; extend it first"
-            )
             env = environment(service)
+            base, parent_path = service.get("extends"), path
+            while base:
+                parent_path = parent_path.parent / base.get("file", parent_path.name)
+                parent = services(parent_path)[base["service"]]
+                assert "env_file" not in parent, (path, name)
+                for key in KEYS:
+                    assert key not in environment(parent), (path, name, key)
+                base = parent.get("extends")
             if "env_file" in service:
                 # The env file holds the keys, so the container must blank them.
                 for key in KEYS:

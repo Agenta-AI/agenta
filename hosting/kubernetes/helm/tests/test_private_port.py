@@ -58,10 +58,10 @@ EXISTING_SECRET_ARGS = [
 ]
 
 
-def helm(*sets: str, keys: dict[str, str] | None = None):
+def helm(*sets: str, keys: dict[str, str] | None = None, flags: tuple[str, ...] = ()):
     keys = KEY_ARGS if keys is None else keys
     args = [*URL_ARGS, *(f"{name}={value}" for name, value in keys.items()), *sets]
-    command = ["helm", "template", RELEASE, str(CHART_DIR)]
+    command = ["helm", "template", RELEASE, str(CHART_DIR), *flags]
     for arg in args:
         command += ["--set", arg]
     return subprocess.run(command, capture_output=True, text=True, check=False)
@@ -230,6 +230,17 @@ def test_admin_key_has_a_secret_of_its_own() -> None:
     for doc in docs:
         if doc["kind"] == "Secret" and doc["metadata"]["name"] != ADMIN_KEY_SECRET:
             assert KEY_ARGS["agenta.adminKey"] not in yaml.safe_dump(doc)
+
+
+def test_the_install_check_reads_every_planned_secret() -> None:
+    """secrets.yaml holds two Secrets. With the Secret API available, as in a real
+    install, required-inputs.yaml must find the keys of both, and still refuse a bad one."""
+    connected = ("--api-versions", "v1/Secret")
+    result = helm(flags=connected)
+    assert result.returncode == 0, result.stderr
+    bad = helm(keys=KEY_ARGS | {"agenta.authKey": " replace-me "}, flags=connected)
+    assert bad.returncode != 0
+    assert "invalid AGENTA_AUTH_KEY" in bad.stderr, bad.stderr
 
 
 def test_existing_secret_needs_a_separate_admin_key_secret() -> None:

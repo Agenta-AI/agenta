@@ -21,12 +21,10 @@ services:
         # === EXECUTION ============================================ #
         command: sh -c "node ./mobile/server.js"
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../web-mobile-environment.yml
+            service: .web-mobile-environment
         environment:
-            - AGENTA_ADMIN_KEY=
-            - AGENTA_MAINTENANCE_KEY=
-            - AGENTA_SERVICES_INTERNAL_KEY=
             # The embed page fetches its config from the server side, where AGENTA_API_URL
             # (often http://localhost/api) points at this container, not at the API.
             - AGENTA_API_INTERNAL_URL=${AGENTA_API_INTERNAL_URL:-http://api:8000}
@@ -75,8 +73,9 @@ services:
             --access-logfile -
             --error-logfile -
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../api-environment.yml
+            service: .api-environment
         environment:
             # The value the SuperTokens core gets as API_KEYS, from the same source.
             - SUPERTOKENS_API_KEY=${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
@@ -145,13 +144,10 @@ services:
                 "entrypoints.worker_streams",
             ]
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-streams-environment
         environment:
-            # The value the SuperTokens core gets as API_KEYS, from the same source.
-            - SUPERTOKENS_API_KEY=${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
-            - AGENTA_ADMIN_KEY=
-            - AGENTA_MAINTENANCE_KEY=
             - AGENTA_SERVICES_INTERNAL_KEY=
             - DOCKER_NETWORK_MODE=${DOCKER_NETWORK_MODE:-bridge}
             # empty ⇒ all stream loops; see docs/design/workers-sprawl/specs.md
@@ -191,13 +187,10 @@ services:
                 "entrypoints.worker_queues",
             ]
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../api-environment.yml
+            service: .worker-queues-environment
         environment:
-            # The value the SuperTokens core gets as API_KEYS, from the same source.
-            - SUPERTOKENS_API_KEY=${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
-            - AGENTA_ADMIN_KEY=
-            - AGENTA_MAINTENANCE_KEY=
             - AGENTA_SERVICES_INTERNAL_KEY=
             - DOCKER_NETWORK_MODE=${DOCKER_NETWORK_MODE:-bridge}
             # empty ⇒ all queue loops; see docs/design/workers-sprawl/specs.md
@@ -233,13 +226,10 @@ services:
         init: true
         command: supercronic /app/crontab
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../api-environment.yml
+            service: .cron-environment
         environment:
-            # The value the SuperTokens core gets as API_KEYS, from the same source.
-            - SUPERTOKENS_API_KEY=${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}
-            - AGENTA_ADMIN_KEY=
-            - AGENTA_MAINTENANCE_KEY=
             - AGENTA_SERVICES_INTERNAL_KEY=
             - DOCKER_NETWORK_MODE=${DOCKER_NETWORK_MODE:-bridge}
         # === NETWORK ============================================== #
@@ -260,11 +250,10 @@ services:
         # === EXECUTION ============================================ #
         command: sh -c "python -m ee.databases.postgres.migrations.runner"
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../api-environment.yml
+            service: .alembic-environment
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
         # === NETWORK ============================================== #
         networks:
@@ -323,6 +312,7 @@ services:
             - AGENTA_USE_CORS
             - AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED
             - AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED
+            - AGENTA_SERVICES_FORWARD_USER_RUNS
             - AGENTA_SERVICE_MIDDLEWARE_AUTH_ENABLED
             - AGENTA_SERVICE_MIDDLEWARE_CACHE_ENABLED
             - AGENTA_MIDDLEWARE_CACHE_CAPACITY
@@ -332,6 +322,7 @@ services:
             - AGENTA_SERVICES_SANDBOX_RUNNER
             - AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT
             - AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT
+            - AGENTA_UNSANDBOXED_CODE_ALLOWED
             - AGENTA_INSECURE_EGRESS_ALLOWED
             - AGENTA_SERVICES_HOOK_ALLOW_INSECURE
             - AGENTA_WEBHOOKS_ALLOW_INSECURE
@@ -467,6 +458,9 @@ services:
         # === CONFIGURATION ======================================== #
         environment:
             AGENTA_RUNNER_PORT: "8765"
+            # The outbound address guard for user MCP servers. The same value as the api, so one
+            # line in the env file opens or closes both. Unset means false: the guard is on.
+            AGENTA_INSECURE_EGRESS_ALLOWED: ${AGENTA_INSECURE_EGRESS_ALLOWED:-false}
             AGENTA_RUNNER_HOST: ${AGENTA_RUNNER_HOST:-0.0.0.0}
             # The API binds each turn to one runner by this id, so two runners must never share
             # it. A fixed default is safe because compose runs a single runner.
@@ -480,6 +474,7 @@ services:
             AGENTA_RUNNER_STATE_DIR: /var/lib/agenta/runner-state
             AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS: ${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}
             AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER: ${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}
+            AGENTA_UNSANDBOXED_CODE_ALLOWED: ${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}
             # Worst-case turn duration. Keep AGENTA_MOUNTS_CREDENTIALS_TTL_SECONDS (API) above it
             # plus 60s of skew, or every dispatch rebuilds the environment cold.
             AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS: ${AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS:-}
@@ -499,7 +494,7 @@ services:
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
-            # turn and reports its sandbox seconds; off, it makes neither call.
+            # turn and reports its sandbox seconds; off, it only asks for admission.
             AGENTA_WALLETS_ENABLED: ${AGENTA_WALLETS_ENABLED:-}
         # === SUBSCRIPTION MOUNTS (opt-in) ========================= #
         # Use your own harness subscription for LOCAL runs instead of a managed API
@@ -548,11 +543,7 @@ services:
             - postgres-data:/var/lib/postgresql/data/
             - ../../../api/ee/databases/postgres/init-db-ee.sql:/docker-entrypoint-initdb.d/init-db.sql
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             POSTGRES_USER: ${POSTGRES_USER:-username}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
@@ -656,11 +647,7 @@ services:
               EOF
               exec weed server -dir=/data -ip=seaweedfs -volume.max=64 -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -s3.iam.config=/etc/seaweedfs/iam.json
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The entrypoint bakes these into s3.json/iam.json via raw shell expansion, so they must
             # be present in this service's env (defaults here are for the bundled store, the same way
@@ -717,11 +704,7 @@ services:
         volumes:
             - /var/run/docker.sock:/var/run/docker.sock
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
         # === NETWORK ============================================== #
         networks:
@@ -736,11 +719,7 @@ services:
         # === IMAGE ================================================ #
         image: supertokens/supertokens-postgresql:11
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
             AGENTA_SERVICES_INTERNAL_KEY: ""
             # The core reads its key from API_KEYS. The API reads the same value
             # as SUPERTOKENS_API_KEY. Compose stops when it is unset or empty.
@@ -787,11 +766,9 @@ services:
         volumes:
             - ../../../api/entrypoints/dispatcher_composio.py:/app/dispatcher_composio.py:ro
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
         environment:
-            AGENTA_ADMIN_KEY: ""
-            AGENTA_MAINTENANCE_KEY: ""
+            COMPOSIO_API_KEY:
+            COMPOSIO_API_URL:
             AGENTA_SERVICES_INTERNAL_KEY: ""
             AGENTA_INGRESS_URL: http://api:8000/triggers/composio/events/
             PYTHONUNBUFFERED: "1"

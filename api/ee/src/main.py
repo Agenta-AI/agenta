@@ -5,6 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from oss.src.utils.env import env
+from oss.src.core.cost_limits.service import cost_limits_enabled
 from oss.src.utils.logging import get_module_logger
 from oss.src.middlewares.auth import require_admin
 from oss.src.middlewares.private_port import PrivateApp
@@ -232,6 +233,15 @@ def extend_main(app: FastAPI):
         tags=["Admin"],
         include_in_schema=False,
     )
+
+    # Served while either the wallet or the cost limits are on. With both off there is no
+    # limit to apply: the runner gets a 404 and runs the turn.
+    if env.wallets.enabled or cost_limits_enabled():
+        app.include_router(
+            router=wallets_router.admission_router,
+            prefix="/wallets",
+            tags=["Wallets"],
+        )
 
     app.include_router(
         router=billing_router.maintenance_router,

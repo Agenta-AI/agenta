@@ -1,0 +1,192 @@
+---
+// S4 "Safety": light landing grid on white, two by two, covering isolated sandboxes,
+// vaulted secrets, deterministic approval gates, and agent autonomy levels.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+const run = [
+  ["sandbox", "Environment", "Dedicated cloud sandbox"],
+  ["volumes", "Mounted volume", "Finance docs · Read-only"],
+  ["globe", "Network policy", "Allowlisted hosts only"],
+] as const;
+
+const flow = [
+  ["secrets", "Secret vault", "Encrypted at rest", false],
+  ["sandbox", "Sandbox", "Placeholder only", false],
+  ["shield", "Target app", "Verified request", true],
+] as const;
+
+const tiles = [
+  ["agenta", "Agenta workspace"],
+  ["slack", "Slack"],
+  ["teams", "Microsoft Teams"],
+  ["whatsapp", "WhatsApp"],
+  ["telegram", "Telegram"],
+] as const;
+
+const autonomyLevels = [
+  ["Deny all", "No tool calls allowed", false],
+  ["Ask every time", "Approve every action", false],
+  ["Allow reads", "Reads run, writes ask", true],
+  ["Allow all", "Full autonomy", false],
+] as const;
+---
+
+<section class="nsec ps-white" data-screen-label="Safety">
+  <header class="nhd">
+    <Badge>Safety</Badge>
+    <h2>Keep every agent inside hard safety boundaries.</h2>
+    <p class="pp-sub">
+      Isolate every run, keep credentials out of the sandbox, and enforce deterministic gates the
+      model cannot talk its way around.
+    </p>
+  </header>
+
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Run every task in an isolated sandbox.</b>
+        <p>
+          Each run gets its own isolated sandbox with access only to the shared volumes and
+          network hosts you allow. Team and client workloads never mix.
+        </p>
+        <a class="pp-more" href="/product/managed-ai-agents">
+          Explore Managed AI agents <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h">
+            <b>Isolated run</b>
+            <span class="fg-pill ink fg-end">Per task</span>
+          </div>
+          <div class="fg-rows">
+            {
+              run.map(([ic, title, sub]) => (
+                <div class="fg-row">
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <div>
+                    <b>{title}</b>
+                    <span>{sub}</span>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Keep secrets away from models and agents.</b>
+        <p>
+          API keys and tool credentials stay encrypted in your vault, never in prompts or agent
+          files. On Agenta Cloud, sandboxes only see placeholders.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-tray">
+          <div class="fg-tray-h">
+            <h3>Credential isolation</h3>
+            <span class="fg-lbl">Cloud sandbox</span>
+          </div>
+          <div class="fg-flow ps-flow">
+            {
+              flow.map(([ic, title, sub, on]) => (
+                <div class:list={["fg-card", on && "lift"]}>
+                  <span class="fg-ic sq" set:html={icon(ic, 14)} />
+                  <b>{title}</b>
+                  <span>{sub}</span>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Approve sensitive actions behind deterministic gates.</b>
+        <p>
+          Approval gates run in the platform, not in the prompt, so an agent cannot bypass them.
+          Teammates approve or deny in Agenta, Slack, Teams, WhatsApp, or Telegram.
+        </p>
+        <a class="pp-more" href="/product/channels">
+          Explore Channels <Fragment set:html={arrow} />
+        </a>
+      </div>
+      <div class="pp-vis">
+        <div class="fg ps-stack">
+          <div
+            class="ps-tiles"
+            aria-label="Agenta workspace, Slack, Microsoft Teams, WhatsApp, Telegram"
+          >
+            {
+              tiles.map(([mark, name]) => (
+                <span class="fg-card" title={name}>
+                  <Mark name={mark} size={20} />
+                </span>
+              ))
+            }
+          </div>
+          <div class="fg-card lift">
+            <div class="fg-h">
+              <span class="fg-ic sq" set:html={icon("shield", 14)} />
+              <b>Deterministic gate</b>
+              <span class="fg-pill ink fg-end">Paused</span>
+            </div>
+            <p class="ps-q">Post bill for Acme Supply · $6,420</p>
+            <div class="fg-act ps-act2">
+              <span class="fg-lbl">PO #4812 · Xero</span>
+              <span class="fg-btn"><Fragment set:html={check} />Approve</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Control the level of autonomy.</b>
+        <p>
+          Choose how much freedom each agent gets, from approval on every call to autonomous reads
+          with human review on writes, and override any single tool.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="fg fg-card lift">
+          <div class="fg-h">
+            <span class="fg-ic sq" set:html={icon("permissions", 14)} />
+            <b>Autonomy level</b>
+            <span class="fg-pill fg-end">Per-tool overrides</span>
+          </div>
+          <div class="ps-meter-steps" aria-hidden="true">
+            <i class="on"></i>
+            <i class="on"></i>
+            <i class="on"></i>
+            <i></i>
+          </div>
+          <ul class="fg-list ps-auto-list">
+            {
+              autonomyLevels.map(([title, desc, on]) => (
+                <li class:list={["fg-li", on && "on"]}>
+                  <div class="ps-auto-txt">
+                    <b>{title}</b>
+                    <span class="fg-lbl">{desc}</span>
+                  </div>
+                  {on && <span class="fg-end" set:html={check} />}
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

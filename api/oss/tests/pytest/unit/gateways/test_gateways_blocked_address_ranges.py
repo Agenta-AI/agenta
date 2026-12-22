@@ -19,6 +19,7 @@ import pytest
 
 from oss.src.core.gateways.mcps.oauth import registration
 from oss.src.core.webhooks import utils as webhook_utils
+from oss.tests.pytest.unit.gateways.conftest import PUBLIC_ADDRESS
 
 
 _VECTORS = (
@@ -98,3 +99,64 @@ def test_the_opt_out_still_admits_it():
     ip = ipaddress.ip_address("100.64.0.1")
 
     assert webhook_utils._is_blocked_ip(ip, allow_insecure=True) is False
+
+
+def _ipv4_vectors() -> list:
+    return [
+        (vector["host"], vector["blocked"])
+        for vector in _vectors()
+        if ipaddress.ip_address(vector["host"]).version == 4
+    ]
+
+
+@pytest.mark.parametrize("host,blocked", _ipv4_vectors())
+def test_an_ipv4_mapped_address_gets_the_answer_of_the_address_it_carries(
+    host, blocked
+):
+    """`::ffff:a.b.c.d` reaches `a.b.c.d`, so every copy judges it as that address.
+
+    Python versions disagree on `::ffff:` addresses: some mark every one reserved (a public
+    address is then refused), and some do not mark `::ffff:127.0.0.1` as loopback. The
+    answer must not depend on the interpreter the API runs on."""
+    from agenta.sdk.utils import net as sdk_net
+
+    mapped = ipaddress.ip_address(f"::ffff:{host}")
+
+    assert webhook_utils._is_blocked_ip(mapped, allow_insecure=False) is blocked
+    assert registration._is_public_ip(mapped) is not blocked
+    assert sdk_net._is_blocked_ip(mapped, allow_insecure=False) is blocked
+
+
+class _MappedAsOldPythons(ipaddress.IPv6Address):
+    """An IPv4-mapped address with the predicate answers some Python versions give: every
+    `::ffff:` address reserved and none of them loopback, link-local or private. The test
+    then does not depend on the interpreter that runs it."""
+
+    is_reserved = True
+    is_private = False
+    is_loopback = False
+    is_link_local = False
+    is_multicast = False
+    is_unspecified = False
+
+
+@pytest.mark.parametrize(
+    "host,blocked",
+    [
+        (f"::ffff:{PUBLIC_ADDRESS}", False),
+        ("::ffff:127.0.0.1", True),
+        ("::ffff:169.254.169.254", True),
+        ("::ffff:10.0.0.1", True),
+        ("::ffff:100.64.0.1", True),
+    ],
+)
+def test_the_answer_for_a_mapped_address_comes_from_the_address_it_carries(
+    host, blocked
+):
+    from agenta.sdk.utils import net as sdk_net
+
+    mapped = _MappedAsOldPythons(host)
+
+    assert webhook_utils._is_blocked_ip(mapped, allow_insecure=False) is blocked
+    assert registration._is_public_ip(mapped) is not blocked
+    assert sdk_net._is_blocked_ip(mapped, allow_insecure=False) is blocked

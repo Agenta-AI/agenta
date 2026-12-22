@@ -304,6 +304,22 @@ apply_ci_license_key() {
     printf "CI license key applied to every service that runs API code.\n"
 }
 
+# The acceptance suites create about 1000 accounts per run through the admin
+# route, which is also the default hourly limit of that route, and two runs can
+# share one preview. Raise the limit in the clone only; the limit stays on.
+# Only the API serves the admin route.
+apply_preview_signup_limit() {
+    local svc_id
+    svc_id="$(clone_service_id api)"
+    [ -n "$svc_id" ] || return 1
+    rw_graphql \
+        'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW: "10000"}}}')" \
+        >/dev/null || return 1
+    printf "Admin sign-up limit for test runs applied to the API.\n"
+}
+
 # A write-only vault connection can be resolved only by the trusted platform
 # runtime. Give API and Services one ephemeral shared proof before deploy; do
 # not reuse the admin key and do not expose this proof to any other service.
@@ -845,6 +861,7 @@ main() {
         apply_ci_private_port_keys || die "could not apply the admin and maintenance keys to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
+        apply_preview_signup_limit || die "could not apply the admin sign-up limit to the clone"
         apply_template_alembic_config || die "could not apply the template alembic config to the clone"
         remove_services_platform_vars || die "could not remove the settings services does not read from the clone"
         t_created=$(( $(now) - t0 ))

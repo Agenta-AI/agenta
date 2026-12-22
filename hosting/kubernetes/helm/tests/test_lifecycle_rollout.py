@@ -267,6 +267,10 @@ def main() -> int:
     override_docs = render(
         [
             "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
+            "--set",
             "agentRunner.providers.enabled={daytona}",
             "--set",
             "agentRunner.providers.default=daytona",

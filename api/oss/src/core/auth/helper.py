@@ -52,22 +52,33 @@ def parse_auth_info(email: Optional[str]) -> Optional[AuthInfo]:
     return AuthInfo(email=normalized_email, domain=email_domain(normalized_email))
 
 
-# Purpose label of the sub-key that email_log_ref derives from AGENTA_CRYPT_KEY, so the
-# log references do not use the key that also signs and encrypts other values.
+# Purpose labels of the sub-keys that the log references derive from AGENTA_CRYPT_KEY, so
+# they do not use the key that also signs and encrypts other values, and one kind of
+# reference cannot be matched against another.
 _EMAIL_LOG_REF_PURPOSE = b"auth-log-email-ref"
+_API_KEY_PREFIX_LOG_REF_PURPOSE = b"auth-log-api-key-prefix-ref"
+
+
+def keyed_log_ref(value: str, *, purpose: bytes) -> str:
+    """A keyed hash of `value` (HMAC-SHA256, 16 hex characters), with a sub-key derived
+    from AGENTA_CRYPT_KEY for `purpose`. Log lines use it to name one value without the
+    value."""
+    sub_key = hmac.new(env.agenta.crypt_key.encode(), purpose, hashlib.sha256).digest()
+    return hmac.new(sub_key, value.encode(), hashlib.sha256).hexdigest()[:16]
 
 
 def email_log_ref(email: Optional[str]) -> Optional[str]:
-    """A keyed hash of the normalized address (HMAC-SHA256, 16 hex characters), with a
-    sub-key derived from AGENTA_CRYPT_KEY. Log lines use it to name one address without
-    the address."""
+    """The keyed hash of the normalized address."""
     auth_info = parse_auth_info(email)
     if auth_info is None:
         return None
-    sub_key = hmac.new(
-        env.agenta.crypt_key.encode(), _EMAIL_LOG_REF_PURPOSE, hashlib.sha256
-    ).digest()
-    return hmac.new(sub_key, auth_info.email.encode(), hashlib.sha256).hexdigest()[:16]
+    return keyed_log_ref(auth_info.email, purpose=_EMAIL_LOG_REF_PURPOSE)
+
+
+def api_key_prefix_log_ref(prefix: str) -> str:
+    """The keyed hash of an API key prefix. The prefix is not a secret, but it names one
+    key, so log lines and Redis counters hold this instead."""
+    return keyed_log_ref(prefix, purpose=_API_KEY_PREFIX_LOG_REF_PURPOSE)
 
 
 def _normalize_string_set(values: Any) -> Set[str]:
@@ -175,12 +186,12 @@ def matches_exact_or_subdomain(
     )
 
 
-async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+async def _blocking_rule(auth_info: AuthInfo) -> Optional[str]:
     # Folded on both sides: one blocked Gmail inbox also blocks its dot and `+tag`
     # variants, which Gmail delivers to the same mailbox. Other domains match exactly.
     blocked_emails = {fold_gmail_variant(email) for email in await get_blocked_emails()}
     if fold_gmail_variant(auth_info.email) in blocked_emails:
-        return True
+        return "blocked_email"
 
     domain = auth_info.domain or ""
 
@@ -189,16 +200,31 @@ async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
         domain, allowed_domains
     )
     if allowed_domains:
-        return not is_domain_allowed
+        return None if is_domain_allowed else "domain_not_allowed"
 
     blocked_domains = await get_blocked_domains()
     is_domain_blocked = bool(domain and blocked_domains) and matches_exact_or_subdomain(
         domain, blocked_domains
     )
     if blocked_domains:
-        return is_domain_blocked
+        return "blocked_domain" if is_domain_blocked else None
 
-    return False
+    return None
+
+
+async def is_auth_info_blocked(auth_info: AuthInfo) -> bool:
+    """True when the access lists refuse the address. Logs each refusal with the rule,
+    the domain and the keyed hash of the address, never the address."""
+    rule = await _blocking_rule(auth_info)
+    if rule is None:
+        return False
+    log.warning(
+        "[AUTH] Access refused by the access lists",
+        rule=rule,
+        email_domain=auth_info.domain,
+        email_ref=email_log_ref(auth_info.email),
+    )
+    return True
 
 
 async def ensure_auth_info_not_blocked(

@@ -511,6 +511,16 @@ class WorkflowDetachedStartNeverSent(WorkflowDetachedStartFailed):
     """
 
 
+class WorkflowSandboxRefused(WorkflowDetachedStartNeverSent):
+    """The deployment sandbox policy blocked the invoke before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            "This cannot run on this deployment. "
+            "Ask your deployment operator to check the sandbox settings."
+        )
+
+
 class WorkflowDetachedStartRejected(WorkflowDetachedStartFailed):
     """The service itself answered the start with a failure: a stamped non-2xx response, or a
     failure as the first record. The stamp proves who answered, not that nothing ran. For an

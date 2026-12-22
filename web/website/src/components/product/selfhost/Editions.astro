@@ -1,0 +1,65 @@
+---
+// "Editions": two plan cards with the pricing page's card recipe (PlanCard.astro):
+// name, price, actions, a divider, then the yellow-check list. The cards are subgrid
+// children, so the divider lands at the same height in both.
+import Badge from "../../Badge.astro";
+import Button from "../../Button.astro";
+import { EDITIONS, GITHUB_REPO, SELF_HOST_DOCS } from "../../../lib/productSelfHost";
+
+const { oss, enterprise } = EDITIONS;
+const tick = `<svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--yellow-400)"></circle><path d="M5 9.2 7.6 11.8 13 6.4" stroke="var(--ink-900)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
+---
+
+<section class="nsec sh-eds" data-screen-label="Editions">
+  <header class="nhd">
+    <Badge>Editions</Badge>
+    <h2>Same product. Enterprise adds governance and support.</h2>
+    <p class="pp-sub">
+      Open-source Agenta includes every product capability. Add a license key only when you
+      need enterprise governance or a support SLA.
+    </p>
+  </header>
+  <div class="sh-ed-g">
+    <div class="sh-ed">
+      <div class="sh-ed-h">
+        <h3>{oss.name}</h3>
+        <p>{oss.sub}</p>
+      </div>
+      <div class="sh-ed-price">{oss.price}</div>
+      <div class="sh-ed-acts">
+        <Button variant="primary" href={SELF_HOST_DOCS} external>Read self-hosting docs</Button>
+        <Button variant="outline" href={GITHUB_REPO} external>View on GitHub</Button>
+      </div>
+      <ul class="sh-ed-list">
+        {
+          oss.features.map((f) => (
+            <li>
+              <span set:html={tick} />
+              <span>{f}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div class="sh-ed ent">
+      <div class="sh-ed-h">
+        <h3>{enterprise.name}</h3>
+        <p>{enterprise.sub}</p>
+      </div>
+      <div class="sh-ed-price">{enterprise.price}</div>
+      <div class="sh-ed-acts">
+        <Button variant="outline" href="/pricing" class="sh-ed-ghost">Talk to us about Enterprise</Button>
+      </div>
+      <ul class="sh-ed-list">
+        {
+          enterprise.features.map((f) => (
+            <li>
+              <span set:html={tick} />
+              <span set:html={f} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

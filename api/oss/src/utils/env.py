@@ -388,6 +388,78 @@ class ApiThrottlingConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CostLimitConfig(BaseModel):
+    """At most `user` requests by one user and `organization` requests by one
+    organization in each fixed window of `window_seconds`. 0 refuses every request."""
+
+    user: int = Field(ge=0)
+    organization: int = Field(ge=0)
+    window_seconds: int = Field(gt=0)
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+_HOUR_SECONDS = 3600
+_DAY_SECONDS = 86400
+
+# The defaults; `AGENTA_API_COST_LIMITS` overrides them.
+_COST_LIMIT_DEFAULTS: dict[str, CostLimitConfig] = {
+    "model_calls": CostLimitConfig(
+        user=1500, organization=6000, window_seconds=_HOUR_SECONDS
+    ),
+    "sandbox_turns": CostLimitConfig(
+        user=120, organization=600, window_seconds=_HOUR_SECONDS
+    ),
+    "ai_services": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "evaluations": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "emails": CostLimitConfig(user=50, organization=200, window_seconds=_DAY_SECONDS),
+    "uploads": CostLimitConfig(
+        user=1000, organization=5000, window_seconds=_HOUR_SECONDS
+    ),
+    "tools": CostLimitConfig(
+        user=3000, organization=15000, window_seconds=_HOUR_SECONDS
+    ),
+}
+
+
+def _parse_cost_limits_enabled() -> bool | None:
+    """None when unset or empty: the limits then follow Stripe billing (the cloud).
+    Off only for a clear "off" value; any other value, a typo included, turns them on."""
+    value = (os.getenv("AGENTA_API_COST_LIMITS_ENABLED") or "").strip().lower()
+    if not value:
+        return None
+    return value not in _FALSY
+
+
+def _parse_cost_limits() -> dict[str, CostLimitConfig]:
+    """The defaults, with the fields `AGENTA_API_COST_LIMITS` sets, for example
+    `{"model_calls": {"user": 3000}}`. An unknown group or a bad value stops the start."""
+    overrides = _load_json_env_dict("AGENTA_API_COST_LIMITS") or {}
+    unknown = sorted(set(overrides) - set(_COST_LIMIT_DEFAULTS))
+    if unknown:
+        raise ValueError(f"AGENTA_API_COST_LIMITS names unknown groups: {unknown}")
+    limits = dict(_COST_LIMIT_DEFAULTS)
+    for name, fields in overrides.items():
+        if not isinstance(fields, dict):
+            raise ValueError(f"AGENTA_API_COST_LIMITS.{name} must be a JSON object")
+        limits[name] = CostLimitConfig(**{**limits[name].model_dump(), **fields})
+    return limits
+
+
+class ApiCostLimitsConfig(BaseModel):
+    """Limits per user and per organization on routes that make the platform pay a
+    vendor. The groups and their routes: `oss/src/core/cost_limits/types.py`."""
+
+    enabled: bool | None = _parse_cost_limits_enabled()
+    limits: dict[str, CostLimitConfig] = _parse_cost_limits()
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ApiTracingConfig(BaseModel):
     """Bounds on span and trace list queries: `POST /spans/query`, `POST /traces/query`
     and the legacy `POST /tracing/spans/query`. With focus=trace, the limit counts traces.
@@ -416,6 +488,7 @@ class ApiConfig(BaseModel):
     docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
 
     caching: ApiCachingConfig = ApiCachingConfig()
+    cost_limits: ApiCostLimitsConfig = ApiCostLimitsConfig()
     skills_import: SkillsImportConfig = SkillsImportConfig()
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()
     tracing: ApiTracingConfig = ApiTracingConfig()
@@ -635,7 +708,7 @@ class WebhooksConfig(BaseModel):
         os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
         or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
         or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "true"
+        or "false"
     ).lower() in _TRUTHY
 
     model_config = ConfigDict(extra="ignore")
@@ -646,8 +719,8 @@ class WebhooksConfig(BaseModel):
         if self.allow_insecure and not _EGRESS_INSECURE_WARNED:
             _EGRESS_INSECURE_WARNED = True
             warnings.warn(
-                "AGENTA_INSECURE_EGRESS_ALLOWED is on (default): webhook/egress targets may "
-                "include http and private/loopback/metadata hosts. Set it to false to harden "
+                "AGENTA_INSECURE_EGRESS_ALLOWED is on: webhook/egress targets may include "
+                "http and private/loopback/metadata hosts. Unset it, or set it to false, on "
                 "a shared/multi-tenant deployment.",
                 stacklevel=2,
             )
@@ -1071,6 +1144,37 @@ class AuthTotalLimitConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class ApiKeyRefusalLimitConfig(BaseModel):
+    """Limit on refused API keys, counted in Redis over all client addresses.
+
+    Each refused key counts once in three fixed windows: all refused keys, the refused
+    keys with one key prefix, and the refused keys for one project (the key's project
+    when known, else the project the request names). When a counter is above its limit,
+    a refused key gets 429 instead of 401. A valid key is never counted and never
+    refused by this limit. Above `total`, no new prefix or project counter is made, so
+    a client cannot fill Redis with counters.
+    """
+
+    enabled: bool = _parse_bool_env("AGENTA_API_KEY_REFUSAL_LIMIT_ENABLED", True)
+    window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_WINDOW_SECONDS")
+        or 600
+    )
+    per_prefix: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PREFIX")
+        or 20
+    )
+    per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PROJECT")
+        or 200
+    )
+    total: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_TOTAL") or 2000
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class AgentaConfig(BaseModel):
     """Agenta core configuration"""
 
@@ -1105,11 +1209,25 @@ class AgentaConfig(BaseModel):
     # by configuring the same dedicated value on the API and platform services. NEVER
     # sent to the runner or into a sandbox.
     services_internal_key: str | None = _services_internal_key_from_environment()
+    # Lets the services container run evaluator code with the `local` or `restricted` runner
+    # and the runner enable the `local` provider: user code then runs inside a platform
+    # container with no sandbox. Allowed when unset, so an install without a sandbox vendor
+    # keeps working. Any value that is not a true value turns it off: those processes then
+    # refuse to start with such a runner or provider. Agenta cloud must turn it off: the API
+    # refuses to start there while it is allowed (`validate_unsandboxed_code_setting`).
+    # The same parsing as the services container and the runner: only a missing or exactly
+    # empty value takes the default, and the value is compared as it is, with no trimming
+    # (Python and JavaScript trim different characters). So spaces or any other typo turn
+    # it off in every reader.
+    unsandboxed_code_allowed: bool = (
+        os.getenv("AGENTA_UNSANDBOXED_CODE_ALLOWED") or "true"
+    ).lower() in {"true", "1", "yes", "on"}
 
     access: AccessConfig = AccessConfig()
     accounts: AccountsConfig = AccountsConfig()
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
+    api_key_refusal_limit: ApiKeyRefusalLimitConfig = ApiKeyRefusalLimitConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
     auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
@@ -1302,6 +1420,10 @@ class CloudflareTurnstileConfig(BaseModel):
     )
     # Turnstile `action` values the API accepts. Empty accepts any action.
     allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
+    # On, the bot check never turns itself off: missing keys refuse every check. Any
+    # value other than unset, empty or a false word (`_FALSY`) turns it on,
+    # so a typo cannot turn the requirement off.
+    required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1309,6 +1431,14 @@ class CloudflareTurnstileConfig(BaseModel):
     def enabled(self) -> bool:
         """Turnstile enabled if both site and secret keys are configured."""
         return bool(self.site_key and self.secret_key)
+
+    @property
+    def misconfigured(self) -> bool:
+        """Turnstile is required, or only one of its two keys is set, and it cannot
+        run. The bot check then refuses instead of turning itself off."""
+        if self.enabled:
+            return False
+        return self.required or bool(self.site_key or self.secret_key)
 
     @property
     def allowed_hostnames(self) -> set[str]:
@@ -1448,8 +1578,8 @@ class GatewayEgressConfig(BaseModel):
     """Whether the gateway's outbound boundary (`core/gateways/egress.py`) enforces.
 
     Separate from `AGENTA_INSECURE_EGRESS_ALLOWED`, which governs webhook delivery, OIDC
-    issuer probes and provider-endpoint checks and defaults to permissive so a zero-config
-    self-host works. The gateway cannot inherit that default: its targets are tenant data
+    issuer probes and provider-endpoint checks. The gateway does not inherit that switch: its
+    targets are tenant data
     and upstream-supplied URLs reached with a provider credential attached, so the range
     check and the https requirement are on unless an operator turns them off deliberately.
 
