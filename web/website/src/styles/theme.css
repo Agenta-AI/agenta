@@ -122,6 +122,34 @@
   --th-scrollbar: rgba(36, 36, 36, 0.18);
   --th-scrollbar-hover: rgba(36, 36, 36, 0.3);
   --th-scrim: rgba(0, 0, 0, 0.4);
+
+  /* ── landing palette (styles/landing/tokens.css aliases these as --lp-*) ── */
+  /* The landing design board's own ladder; dark values from tokens-dark.css. */
+  --th-lp-text: var(--ink-900);
+  --th-lp-text-2: var(--ink-650);
+  --th-lp-body: var(--ink-600);
+  --th-lp-mut: var(--ink-400);
+  --th-lp-dim: var(--ink-350);
+  --th-lp-on-ink: var(--paper-0);
+  --th-lp-surface: var(--paper-0);
+  --th-lp-surface-2: var(--paper-50);
+  --th-lp-surface-3: var(--paper-100);
+  --th-lp-surface-5: var(--paper-80);
+  --th-lp-surface-6: var(--paper-200);
+  --th-lp-ink-bg: var(--ink-900);
+  --th-lp-glass: rgba(255, 255, 255, 0.5);
+  --th-lp-glass-strong: rgba(255, 255, 255, 0.7);
+  --th-lp-key-glow: #fff;
+  --th-lp-line: var(--paper-200);
+  --th-lp-line-soft: var(--paper-150);
+  --th-lp-line-2: var(--paper-250);
+  --th-lp-line-strong: var(--paper-300);
+  /* Hairline round the landing's outline buttons. Band borders use <Section>. */
+  --th-lp-frame: var(--paper-line);
+  /* Opaque grey for stacked avatars; a translucent fill shows the one below. */
+  --th-lp-avatar: var(--paper-300);
+  /* Ink as channels, for tints: rgb(var(--th-lp-ink-rgb) / 0.04). */
+  --th-lp-ink-rgb: 36 36 36;
 }
 
 [data-theme="dark"] {
@@ -192,6 +220,32 @@
   --th-scrollbar: rgba(255, 255, 255, 0.2);
   --th-scrollbar-hover: rgba(255, 255, 255, 0.26);
   --th-scrim: rgba(0, 0, 0, 0.6);
+
+  /* ── landing palette ── */
+  --th-lp-text: var(--ag-d-text-hi);
+  --th-lp-text-2: rgba(248, 245, 239, 0.82);
+  --th-lp-body: var(--ag-d-text);
+  /* Raised from 50% so small labels on raised chips stay readable. */
+  --th-lp-mut: rgba(248, 245, 239, 0.62);
+  --th-lp-dim: rgba(248, 245, 239, 0.56);
+  --th-lp-on-ink: var(--ag-d-bg-0);
+  --th-lp-surface: var(--ag-d-bg-2);
+  --th-lp-surface-2: var(--ag-d-bg-3);
+  --th-lp-surface-3: var(--ag-d-bg-1);
+  --th-lp-surface-5: var(--ag-d-bg-1);
+  --th-lp-surface-6: var(--ag-d-bg-4);
+  --th-lp-ink-bg: var(--ag-d-text-hi);
+  --th-lp-glass: rgba(255, 255, 255, 0.04);
+  --th-lp-glass-strong: rgba(255, 255, 255, 0.06);
+  --th-lp-key-glow: rgba(255, 255, 255, 0.06);
+  --th-lp-line: var(--ag-d-border);
+  --th-lp-line-soft: var(--ag-d-border-subtle);
+  --th-lp-line-2: var(--ag-d-border);
+  --th-lp-line-strong: var(--ag-d-border-strong);
+  --th-lp-frame: rgba(255, 255, 255, 0.07);
+  /* --th-lp-line-strong composited onto the card, so it is opaque. */
+  --th-lp-avatar: color-mix(in srgb, rgb(252, 248, 240) 16%, var(--ag-d-bg-2));
+  --th-lp-ink-rgb: 247 244 238;
 }
 
 /* Theme-conditional visibility (e.g. the light/dark logo variants).

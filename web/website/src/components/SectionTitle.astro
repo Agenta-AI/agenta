@@ -10,6 +10,8 @@ interface Props {
   align?: "center" | "left";
   size?: "lg" | "xl";
   width?: string; // maps to the DC hint-size width (677px center, 392px left)
+  class?: string; // a page's own layout hook (outer margins), never colours or type
+  wrap?: "pretty" | "balance" | "wrap"; // the title's text-wrap
 }
 const {
   badge,
@@ -19,6 +21,8 @@ const {
   align = "center",
   size = "lg",
   width = "677px",
+  class: className,
+  wrap = "pretty",
 } = Astro.props;
 
 const titleFont =
@@ -26,13 +30,13 @@ const titleFont =
 ---
 
 <header
-  class="ag-sechead"
+  class:list={["ag-sechead", className]}
   style={`display:flex;flex-direction:column;gap:16px;align-items:${align === "center" ? "center" : "flex-start"};text-align:${align};max-width:${width};`}
 >
   {badge && <Badge variant={dark ? "dark" : "default"}>{badge}</Badge>}
   <h2
     class={size === "xl" ? "ag-sectitle ag-sectitle-xl" : "ag-sectitle"}
-    style={`margin:0;font:${titleFont};color:${dark ? "var(--text-on-dark)" : "var(--st-title)"};text-wrap:pretty;`}
+    style={`margin:0;font:${titleFont};color:${dark ? "var(--text-on-dark)" : "var(--st-title)"};text-wrap:${wrap};`}
   >
     {title}
   </h2>

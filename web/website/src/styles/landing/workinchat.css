@@ -4,15 +4,15 @@
 .sx-hiw .fg * { box-sizing:border-box; }
 .sx-hiw .fg img, .sx-hiw .fg svg { display:block; flex:0 0 auto; }
 .sx-hiw .fg-hd { max-width:720px; margin:0px auto 72px; text-align:center; display:flex; flex-direction:column; gap:16px; align-items:center; }
-.sx-hiw .fg-hd h2 { margin:0px; font:400 52px / 1.06 "GT Alpina", serif; letter-spacing:-0.01em; }
-.sx-hiw .fg-hd p { margin:0px; max-width:540px; font-size:16px; line-height:25px; color:var(--lp-body); }
+.sx-hiw .fg-hd p { max-width:540px; }
 html body .lp section.fg { background:var(--lp-surface-4) !important; }
 html body .lp .sx-hiw section.hw { view-timeline-name:--hw; padding:0px 24px !important; height:2600px !important; max-height:none !important; overflow:visible !important; }
 html body .lp .sx-hiw section.hw .hw-stage { position:sticky; top:0px; height:1000px; display:flex; flex-direction:column; justify-content:center; }
 html body .lp, html body .lp .sx-hiw { overflow:visible !important; }
 .sx-hiw .hw * { box-sizing:border-box; }
 .sx-hiw .hw svg { display:block; flex:0 0 auto; }
-.sx-hiw .hw .hw-hd { max-width:600px; margin:0px auto 56px; gap:12px; }
+/* !important beats SectionTitle's inline gap and max-width. */
+.sx-hiw .hw .hw-hd { margin:0px auto 56px; gap:12px !important; }
 .sx-hiw .hw .hw-grid { display:grid; grid-template-columns:minmax(240px, 340px) minmax(0px, 1fr); gap:56px; width:min(1072px, 100%); margin:0px auto; align-items:center; }
 .sx-hiw .hw .hw-acc { display:flex; flex-direction:column; text-align:left; }
 .sx-hiw .hw .hw-beat { position:relative; padding:24px 2px; border-top:1px solid var(--lp-line); }
