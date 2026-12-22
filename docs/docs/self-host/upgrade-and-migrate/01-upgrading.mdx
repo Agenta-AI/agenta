@@ -34,8 +34,10 @@ To find out before you upgrade, render the new chart with your values:
 helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
 ```
 
-If you upgrade with `--reuse-values`, use `--reset-then-reuse-values` (Helm v3.14 or newer) instead.
-`--reuse-values` alone leaves out the new default lists, and the render fails.
+`hosting/kubernetes/run.sh` passes the default lists on every upgrade. Keep your own lists in a values
+file, which `run.sh` applies after them. If you run `helm upgrade --reuse-values` yourself, copy the
+`secretAccess` block from the chart's `values.yaml` into your values file first. `--reuse-values`
+leaves out the new default lists, and the render fails without them.
 
 If it fails, the error names the setting, the key and the list. Add the key to that list in your
 values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
