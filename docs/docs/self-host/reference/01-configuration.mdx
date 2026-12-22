@@ -1244,7 +1244,7 @@ own network, set `AGENTA_INSECURE_EGRESS_ALLOWED=true` (Helm: `agenta.insecureEg
 true`, which the chart also renders into the runner). Do this only on a deployment where you
 trust every user who can configure webhooks, workflow hooks or MCP servers. The deployment logs
 a warning while the guard is off. See
-[Upgrading past 0.133.7](/self-host/upgrade-and-migrate/upgrading#upgrading-outbound-address-guard).
+[Upgrading past 0.133.8](/self-host/upgrade-and-migrate/upgrading#upgrading-outbound-address-guard).
 
 While the guard is off, a webhook delivery to a non-public address keeps only the HTTP
 status code. Agenta does not store, return or log the response body for it.
