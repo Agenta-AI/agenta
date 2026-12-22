@@ -1,0 +1,128 @@
+---
+// "Maintenance & optimization": the dark governance band of the landing page
+// (control.css: .ctlx, .nsec, .ngrid, .nc, .ntx, .ncard, .ch2, .acts), two by two.
+import Badge from "../../Badge.astro";
+
+const warn = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M5.64 2.2c.62-1 2.1-1 2.72 0l4.02 6.5c.66 1.07-.1 2.45-1.36 2.45H2.98c-1.26 0-2.02-1.38-1.36-2.45l4.02-6.5ZM7 4.6c.3 0 .55.25.55.55v2.1a.55.55 0 1 1-1.1 0v-2.1c0-.3.25-.55.55-.55Zm.7 4.4a.7.7 0 1 1-1.4 0 .7.7 0 0 1 1.4 0Z"/></svg>`;
+const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+const arrow = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>`;
+---
+
+<div class="ctlx pbx">
+  <section class="nsec pb-maint" data-screen-label="Maintenance">
+    <header class="nhd">
+      <Badge variant="dark">Maintenance &amp; optimization</Badge>
+      <h2>Building an agent is easy. Keeping automations running is the hard part.</h2>
+      <p class="pp-sub">
+        Most AI agents and automations break silently a week after launch. Ask the
+        Builder to debug failures, cut model costs, improve from real runs, and keep
+        your whole system working.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Debugs broken agents and automations</b>
+          <p>
+            Instead of digging through raw logs, ask why an automation failed. The
+            Builder inspects the last 7 days of sessions, finds the root cause, and
+            proposes the fix for your approval.
+          </p>
+          <a class="pp-more" href="/product/automations">
+            Explore AI automations <Fragment set:html={arrow} />
+          </a>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><span class="fg-ic alert" set:html={warn} /><b>Order intake failed</b></div>
+              <div class="fg-box fg-kv">
+                <div><span class="fg-lbl">Cause</span><p>The supplier PDF moved the VAT column.</p></div>
+                <div><span class="fg-lbl">Fix from our AI Builder</span><p>Read the VAT column by its header name, not its position.</p></div>
+              </div>
+              <div class="fg-act"><span class="fg-btn"><Fragment set:html={check} />Approve fix</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Optimizes cost without losing quality</b>
+          <p>
+            Replay recent real requests on faster, cheaper models. Compare accuracy
+            and cost per run side by side before switching, and revert to any earlier
+            version in one click.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:112px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Order intake agent</b></div>
+              <div class="fg-meter">
+                <div><span class="fg-lbl">Claude Opus 5.5</span><b>$0.18 per run</b><i style="width:100%"></i></div>
+                <div class="on"><span class="fg-lbl">Claude Sonnet 5.5</span><b>$0.04 per run</b><i style="width:22%"></i></div>
+              </div>
+              <div class="fg-act pb-act2"><span class="fg-lbl">3 of 3 past orders passed</span><span class="fg-btn">Switch to Sonnet</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Improves from how your team actually uses it</b>
+          <p>
+            Ask the Builder to review recent chats across your workspace. It spots
+            where colleagues keep correcting an agent and proposes tighter
+            instructions, new skills or missing tools.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:118px">
+            <span class="fg-ghost b2" aria-hidden="true"></span>
+            <span class="fg-ghost b1" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <span class="fg-lbl pb-lbl">Suggested after 3 repeated corrections</span>
+              <ol class="fg-text">
+                <li><del>Draft a polite reminder for overdue invoices.</del></li>
+                <li>Include PO number, due date and EU bank ref.</li>
+                <li>CC account manager when balance exceeds €10k.</li>
+              </ol>
+              <div class="fg-act"><span class="fg-btn"><Fragment set:html={check} />Approve</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Updates the whole system in one pass</b>
+          <p>
+            When a price list, approval rule or schedule changes, you do not have to
+            hunt through five agents by hand. The Builder updates every affected
+            agent and retests the handoffs.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="fg fg-stage fg-band" style="--fg-band-h:124px">
+            <span class="fg-ghost l" aria-hidden="true"></span>
+            <span class="fg-ghost r" aria-hidden="true"></span>
+            <div class="fg-card lift">
+              <div class="fg-h"><b>Q2 EU price list</b></div>
+              <div class="fg-box fg-rows">
+                <div class="fg-row"><b>RFQ quote drafter</b><span class="fg-pill fg-end">Updated</span></div>
+                <div class="fg-row"><b>Order intake agent</b><span class="fg-pill fg-end">Updated</span></div>
+                <div class="fg-row"><b>Collections chaser</b><span class="fg-end">No change needed</span></div>
+              </div>
+              <div class="fg-act"><span class="fg-btn"><Fragment set:html={check} />Apply across system</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
