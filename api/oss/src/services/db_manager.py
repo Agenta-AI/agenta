@@ -49,6 +49,8 @@ from oss.src.models.db_models import (
     ProjectMemberDB,
 )
 from oss.src.dbs.postgres.webhooks.dbes import WebhookSubscriptionDBE
+from oss.src.core.access.api_keys import commit_key_delete
+from oss.src.dbs.postgres.access.api_keys import delete_api_keys_of_scopes
 from oss.src.core.access.permissions.types import (
     Permission,
 )
@@ -706,10 +708,13 @@ async def delete_organization(organization_id: str) -> bool:
         if not organization:
             raise NoResultFound(f"Organization with id {organization_id} not found")
 
+        hashed_keys = await delete_api_keys_of_scopes(
+            session, organization_ids=[organization.id]
+        )
         await session.execute(
             delete(OrganizationDB).where(OrganizationDB.id == organization.id)
         )
-        await session.commit()
+        await commit_key_delete(session, hashed_keys=hashed_keys)
         return True
 
 
@@ -903,9 +908,11 @@ async def delete_project(project_id: str) -> None:
         if project.is_default:
             raise ValueError("Default project cannot be deleted")
 
-        # this should cascade delete all related entities
+        # The keys go first, with a refusal in their cached states before the commit;
+        # the rest cascades.
+        hashed_keys = await delete_api_keys_of_scopes(session, project_ids=[project.id])
         await session.delete(project)
-        await session.commit()
+        await commit_key_delete(session, hashed_keys=hashed_keys)
 
         log.info(
             "[scopes] project deleted",
@@ -1490,24 +1497,34 @@ async def admin_delete_organization(org_id: uuid.UUID) -> None:
     engine = get_transactions_engine()
 
     async with engine.session() as session:
+        hashed_keys = await delete_api_keys_of_scopes(
+            session, organization_ids=[org_id]
+        )
         await session.execute(delete(OrganizationDB).where(OrganizationDB.id == org_id))
-        await session.commit()
+        await commit_key_delete(session, hashed_keys=hashed_keys)
 
 
 async def admin_delete_project(proj_id: uuid.UUID) -> None:
     engine = get_transactions_engine()
 
     async with engine.session() as session:
+        hashed_keys = await delete_api_keys_of_scopes(session, project_ids=[proj_id])
         await session.execute(delete(ProjectDB).where(ProjectDB.id == proj_id))
-        await session.commit()
+        await commit_key_delete(session, hashed_keys=hashed_keys)
 
 
 async def admin_delete_api_key(key_id: uuid.UUID) -> None:
+    """Delete one key, with a refusal in its cached state before the commit
+    (`commit_key_delete`; raises `ApiKeyStatesUnavailable` and keeps the key when the
+    refusal cannot be written)."""
+
     engine = get_transactions_engine()
 
     async with engine.session() as session:
-        await session.execute(delete(APIKeyDB).where(APIKeyDB.id == key_id))
-        await session.commit()
+        result = await session.execute(
+            delete(APIKeyDB).where(APIKeyDB.id == key_id).returning(APIKeyDB.hashed_key)
+        )
+        await commit_key_delete(session, hashed_keys=list(result.scalars()))
 
 
 async def _admin_detach_user_references(

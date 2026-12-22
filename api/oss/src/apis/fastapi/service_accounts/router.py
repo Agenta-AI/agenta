@@ -11,6 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
 
+from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
 from oss.src.apis.fastapi.service_accounts.models import (
     ServiceAccountCreateRequest,
     ServiceAccountEditRequest,
@@ -21,6 +22,7 @@ from oss.src.apis.fastapi.service_accounts.models import (
     ServiceAccountResponse,
     ServiceAccountsResponse,
 )
+from oss.src.apis.fastapi.shared.api_key_audit import log_api_key_delete_refused
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 from oss.src.apis.fastapi.shared.personal import require_person_principal
 from oss.src.core.access.permissions.service import check_action_access
@@ -46,6 +48,21 @@ def handle_service_account_exceptions():
                 raise HTTPException(status_code=400, detail=e.message) from e
             except RbacEntitlementUnavailable as e:
                 raise HTTPException(status_code=503, detail=e.message) from e
+            except ApiKeyStatesUnavailable as e:
+                key_id = kwargs.get("key_id")
+                request = kwargs.get("request")
+                log_api_key_delete_refused(
+                    request,
+                    target_kind="api_key" if key_id else "service_account",
+                    target_id=str(key_id or kwargs.get("service_account_id")),
+                    project_id=getattr(request.state, "project_id", None)
+                    if request is not None
+                    else None,
+                )
+                raise HTTPException(
+                    status_code=503,
+                    detail="The delete could not be completed right now. Try again later.",
+                ) from e
 
         return wrapper
 

@@ -10,9 +10,16 @@ from sqlalchemy.orm import joinedload
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.models.db_models import APIKeyDB, UserDB
-from oss.src.core.access.api_keys import hashed_key_of_token
-from oss.src.core.access.service import invalidate_deleted_api_keys
-from oss.src.dbs.postgres.access.api_keys import insert_api_key
+from oss.src.core.access.api_keys import commit_key_delete, hashed_key_of_token
+from oss.src.core.access.service import (
+    invalidate_deleted_api_keys,
+    invalidate_principals_after_write,
+)
+from oss.src.dbs.postgres.access.api_keys import (
+    delete_api_keys_of_organization,
+    delete_api_keys_of_user,
+    insert_api_key,
+)
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 
@@ -162,7 +169,9 @@ async def delete_api_key(user_id: str, key_prefix: str):
         key (str): The API key to be deleted.
 
     Raises:
-        KeyError: If the API key does not exist or does not belong to the user.
+        NoResultFound: If the API key does not exist or does not belong to the user.
+        ApiKeyStatesUnavailable: If the cached key state could not be updated; the key
+            is not deleted.
     """
 
     engine = get_transactions_engine()
@@ -181,10 +190,52 @@ async def delete_api_key(user_id: str, key_prefix: str):
 
         deleted = (existing_key.id, existing_key.hashed_key)
         await session.delete(existing_key)
-        await session.commit()
+        await session.flush()
+        await commit_key_delete(session, hashed_keys=[existing_key.hashed_key])
 
     await invalidate_deleted_api_keys(
         keys=[deleted], source="api_key_service.delete_api_key"
+    )
+
+
+async def _revoke(delete, *, source: str, **scope) -> int:
+    """Delete the keys, with a refusal in the cached state of each before the commit
+    (`commit_key_delete`)."""
+
+    engine = get_transactions_engine()
+
+    async with engine.session() as session:
+        deleted = await delete(session, **scope)
+        await commit_key_delete(session, hashed_keys=[hashed for _, hashed in deleted])
+
+    await invalidate_principals_after_write(
+        principals=[
+            PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id) for key_id, _ in deleted
+        ],
+        source=source,
+    )
+    return len(deleted)
+
+
+async def revoke_api_keys_of_user(user_id: str) -> int:
+    """Delete every key that acts as the user, in every project (personal and legacy
+    keys). Returns how many keys were deleted."""
+
+    return await _revoke(
+        delete_api_keys_of_user,
+        source="api_key_service.revoke_api_keys_of_user",
+        user_id=uuid.UUID(user_id),
+    )
+
+
+async def revoke_api_keys_of_organization(organization_id: str) -> int:
+    """Delete every key of every project of the organization (personal, legacy and
+    service keys). Returns how many keys were deleted."""
+
+    return await _revoke(
+        delete_api_keys_of_organization,
+        source="api_key_service.revoke_api_keys_of_organization",
+        organization_id=uuid.UUID(organization_id),
     )
 
 
