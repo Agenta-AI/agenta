@@ -31,7 +31,7 @@ FRAUD_FLAG_KEYS = frozenset({NO_GRANTS_FLAG, VERDICT_FLAG})
 # the check allows. The Jev call has its own, shorter timeout inside this budget.
 DECISION_TIMEOUT_SECONDS = 3.0
 # The `fraud-check` flag read inside that budget. A slower read counts as a failed read
-# and gives the last known settings, so the decision keeps time for Jev.
+# and gives the last known settings, which leaves more of the budget for Jev.
 FLAG_READ_TIMEOUT_SECONDS = 0.8
 # The writes after a flagged decision (the marker, then the hold). Past it the check
 # gives up, so a stuck row lock cannot stall signup or key creation either.
@@ -42,8 +42,8 @@ ACTION_TIMEOUT_SECONDS = 2.0
 PAID_CREDIT_KINDS = frozenset({PURCHASE_CREDIT_KIND, PLAN_ALLOWANCE_CREDIT_KIND})
 
 # The policy and the thresholds that production uses live in the `fraud-check` flag
-# payload, not here. These defaults keep the check on when the flag or a field is
-# missing or invalid, or when the flag cannot be read and no earlier read succeeded.
+# payload, not here. These defaults keep the check on when a field is missing or
+# invalid, or when the flag gives no valid settings and no last known ones exist.
 # The default policy stays generic on purpose.
 DEFAULT_POLICY = (
     "Agenta is a developer platform. New accounts get free credits. Judge whether the "
@@ -62,9 +62,9 @@ class FraudCheckMode(str, Enum):
 
 
 class FraudCheckConfig(BaseModel):
-    """The `fraud-check` flag payload. The defaults apply when the flag is missing: the
-    check is on from the first deploy. A `policy` that is not a non-empty string, or a
-    threshold that is not a number from 0 to 1, falls back to its default."""
+    """The `fraud-check` flag payload. The defaults apply when no last known settings
+    exist: the check is on from the first deploy. A `policy` that is not a non-empty
+    string, or a threshold that is not a number from 0 to 1, falls back to its default."""
 
     mode: FraudCheckMode = FraudCheckMode.ENFORCE
     signup_threshold: float = Field(default=DEFAULT_SIGNUP_THRESHOLD, ge=0.0, le=1.0)

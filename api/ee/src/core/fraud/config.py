@@ -101,9 +101,9 @@ def _config_from_payload(payload: dict) -> Optional[FraudCheckConfig]:
 
 
 async def _fall_back(*, cache_key: dict, reason: Optional[str]) -> FraudCheckConfig:
-    """The last payload read with success, else the defaults. `reason` is None for a
-    flag that PostHog reports as missing; any other reason logs an error. The result is
-    cached, so a failing PostHog is asked again only when the cache expires."""
+    """The last payload read with success, else the defaults. `reason` is None when
+    PostHog returns no payload; any other reason logs an error. While the cached
+    marker lives, PostHog is not asked again."""
     last = await get_cache(namespace=_CACHE_NAMESPACE, key=_LAST_KNOWN_KEY, retry=False)
     payload = last if isinstance(last, dict) else {}
     config = _config_from_payload(payload)
@@ -172,11 +172,14 @@ async def read_fraud_check_config() -> FraudCheckConfig:
     if config is None:
         return await _fall_back(cache_key=cache_key, reason="invalid_mode")
 
-    await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=payload)
-    await set_cache(
+    # Settings are cached only once their last known copy is stored. Else the next request
+    # reads the flag again and retries the copy.
+    stored = await set_cache(
         namespace=_CACHE_NAMESPACE,
         key=_LAST_KNOWN_KEY,
         value=payload,
         ttl=_LAST_KNOWN_TTL_SECONDS,
     )
+    if stored:
+        await set_cache(namespace=_CACHE_NAMESPACE, key=cache_key, value=payload)
     return config

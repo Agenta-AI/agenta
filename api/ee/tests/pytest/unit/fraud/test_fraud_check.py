@@ -227,6 +227,7 @@ def cache(monkeypatch):
 
     async def _set_cache(*, namespace, key, value, **kwargs):
         store[json.dumps(key, sort_keys=True)] = value
+        return True
 
     monkeypatch.setattr(fraud_config, "get_cache", _get_cache)
     monkeypatch.setattr(fraud_config, "set_cache", _set_cache)
@@ -316,6 +317,35 @@ async def test_flag_lookup_failure_keeps_a_deliberate_off(flag, cache, error_log
 
 
 @pytest.mark.asyncio
+async def test_settings_that_could_not_be_kept_are_read_again(flag, cache, monkeypatch):
+    """When the last known copy cannot be stored, the settings are not cached either, so
+    the next request reads the flag again and stores both."""
+    flag({"mode": "off"})
+    await fraud_config.read_fraud_check_config()
+    _expire_short_cache(cache)
+
+    store_in_cache = fraud_config.set_cache
+
+    async def _fail_last_known(*, key, **kwargs):
+        if key == fraud_config._LAST_KNOWN_KEY:
+            return None
+        return await store_in_cache(key=key, **kwargs)
+
+    monkeypatch.setattr(fraud_config, "set_cache", _fail_last_known)
+    flag({"mode": "enforce", "signup_threshold": 0.6})
+    assert (await fraud_config.read_fraud_check_config()).signup_threshold == 0.6
+
+    monkeypatch.setattr(fraud_config, "set_cache", store_in_cache)
+    await fraud_config.read_fraud_check_config()
+
+    _expire_short_cache(cache)
+    flag(RuntimeError("posthog down"))
+    config = await fraud_config.read_fraud_check_config()
+    assert config.mode == FraudCheckMode.ENFORCE
+    assert config.signup_threshold == 0.6
+
+
+@pytest.mark.asyncio
 async def test_flag_with_an_invalid_mode_is_never_kept_as_last_known(
     flag, cache, error_log
 ):
@@ -361,6 +391,7 @@ async def test_a_kept_off_expires_with_the_last_known_payload(
 
     async def _set_cache(*, namespace, key, value, ttl=AGENTA_CACHE_TTL, **kwargs):
         store[json.dumps(key, sort_keys=True)] = (value, clock[0] + ttl)
+        return True
 
     monkeypatch.setattr(fraud_config, "get_cache", _get_cache)
     monkeypatch.setattr(fraud_config, "set_cache", _set_cache)
@@ -562,7 +593,7 @@ async def test_flag_read_returning_none_keeps_the_last_known_payload(flag, cache
     """The PostHog client returns None both for a missing flag and for a failed
     request. After one good read, a None keeps that payload instead of the defaults."""
 
-    # Never seen: defaults, and the empty payload is cached.
+    # Never seen: the defaults, and the fallback marker is cached.
     flag(None)
     assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.ENFORCE
 
