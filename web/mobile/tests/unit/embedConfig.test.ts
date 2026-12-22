@@ -77,22 +77,13 @@ describe("frameAncestorsPolicy", () => {
         expect(frameAncestorsPolicy(null, "https://cloud.agenta.ai")).toBe("frame-ancestors *")
     })
 
-    it("frames an embed with no listed site only in the Agenta preview", () => {
-        expect(
-            frameAncestorsPolicy(
-                parseEmbedConfig({allowed_origins: []}),
-                "https://cloud.agenta.ai",
-            ),
-        ).toBe("frame-ancestors https://cloud.agenta.ai")
-    })
-
-    it("never lets any page frame an embed, even when the answer carries a star", () => {
+    it("lets any page frame an embed that allows any site", () => {
         expect(
             frameAncestorsPolicy(
                 parseEmbedConfig({allowed_origins: ["*"]}),
                 "https://cloud.agenta.ai",
             ),
-        ).toBe("frame-ancestors https://cloud.agenta.ai")
+        ).toBe("frame-ancestors *")
     })
 
     it("keeps a wildcard origin as it is", () => {

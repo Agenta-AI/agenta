@@ -48,8 +48,9 @@ export interface EmbedAppearance {
 export interface EmbedSettings {
     id: string
     name: string
-    /** One origin per line, as the owner typed them. Only these sites may show the chat; empty
-     *  means no site yet, so only the preview inside Agenta shows it. */
+    /** Only `origins` may embed the agent; off means any site. Stored as an empty origin list. */
+    restricted: boolean
+    /** One origin per line, as the owner typed them. Kept while `restricted` is off, never saved then. */
     origins: string
     appearance: EmbedAppearance
 }
@@ -70,6 +71,7 @@ export const ACCENT = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 /** The typed domains as a list, or an error for the first one that is not a domain. */
 export const parseOrigins = (text: string): {origins: string[]; error: string | null} => {
     const origins = text.split(/\s+/).filter(Boolean)
+    if (!origins.length) return {origins, error: t("publish.domainsRequired")}
     const bad = origins.find((origin) => !ORIGIN.test(origin))
     return bad
         ? {
@@ -79,14 +81,19 @@ export const parseOrigins = (text: string): {origins: string[]; error: string | 
         : {origins, error: null}
 }
 
-/** An error for the first typed entry that is not a domain, or null. An empty list is allowed. */
-export const originsError = ({origins}: {origins: string}) => parseOrigins(origins).error
+/** An error for the domain list when the embed is restricted, or null. */
+export const originsError = ({restricted, origins}: {restricted: boolean; origins: string}) =>
+    restricted ? parseOrigins(origins).error : null
 
-/** The closed "Specific domains" section's value: "No website yet" or "2 domains". */
-export const domainsSummary = ({origins}: {origins: string}) => {
-    const count = parseOrigins(origins).origins.length
-    return count ? t("publish.domainCount", {count}) : t("publish.noWebsiteYet")
-}
+/** What `allowed_origins` stores: the typed list, or nothing for any site. */
+const storedOrigins = ({restricted, origins}: {restricted: boolean; origins: string}) =>
+    restricted ? origins : ""
+
+/** The closed "Specific domains" section's value: "Any website" or "2 domains". */
+export const domainsSummary = ({restricted, origins}: {restricted: boolean; origins: string}) =>
+    restricted
+        ? t("publish.domainCount", {count: parseOrigins(origins).origins.length})
+        : t("publish.anyWebsite")
 
 /** The closed "Appearance" section's value, such as "System theme, 2 starter prompts". */
 export const appearanceSummary = ({theme, starters}: EmbedAppearance) => {
@@ -125,6 +132,8 @@ export const mapEmbedRow = (row: Row): Embed | null => {
         id,
         embedId,
         name: asText(row.name),
+        // The API's rule: only no value, blank text or [] means any site.
+        restricted: Array.isArray(rawOrigins) ? rawOrigins.length > 0 : origins.trim() !== "",
         origins,
         appearance: {
             avatarUrl: asText(appearance.avatar_url),
@@ -163,7 +172,7 @@ export const listAgentEmbeds = async (
     return embeds.filter((_, index) => answering[index] === appId)
 }
 
-/** Create an embed with no site yet and point it at the agent. A failed bind archives it again. */
+/** Create an embed open to any site and point it at the agent. A failed bind archives it again. */
 export const createEmbed = async (
     client: EmbedClient,
     scope: Scope,
@@ -208,7 +217,7 @@ export const saveEmbed = async (
                     id,
                     name: name.trim() || null,
                     data: {
-                        allowed_origins: settings.origins.trim(),
+                        allowed_origins: storedOrigins(settings),
                         appearance: {
                             avatar_url: appearance.avatarUrl.trim() || null,
                             greeting: appearance.greeting.trim() || null,
@@ -250,7 +259,7 @@ export const embedAssistantPrompt = (snippet: string): string =>
         "2. Keep the snippet exactly as given. The embed ID in the iframe URL identifies the agent.",
         "3. Optional: pass a visitor key, a display name and page context with the `agenta:init` and `agenta:context` messages shown in the snippet's script. The visitor key must be a random secret of at least 128 bits that you store for each logged-in user. Never use a user ID or an email as the visitor key.",
         "4. After you deploy, load the page and confirm that the chat appears.",
-        "5. If the chat does not load, add the site's domain in Agenta under Publish > Embed > Specific domains.",
+        "5. If the chat does not load and domain checks are on, add the site's domain in Agenta under Publish > Embed.",
         "",
         "The snippet:",
         "",
