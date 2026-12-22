@@ -255,30 +255,35 @@ The chart refuses to render a `supertokens.apiKey` shorter than 20 characters or
 
 The API pod listens on a second port, the private port, for its admin routes and for the routes that the scheduled jobs call. See [the private port](/self-host/reference/configuration#the-private-port) for the two classes of routes and their keys.
 
+In this section, `<fullname>` is the name that the chart gives its resources: the release name when it contains `agenta`, and `<release>-agenta` when it does not. For a release named `prod`, the Service is `prod-agenta-api-private`. `fullnameOverride` replaces this name.
+
 | Value | Purpose | Default |
 |-------|---------|---------|
-| `api.privatePort` | The private port of the API container and of the Service `<release>-api-private`. Must differ from `api.port`. | `8001` |
+| `api.privatePort` | The private port of the API container and of the Service `<fullname>-api-private`. Must differ from `api.port`. | `8001` |
 | `networkPolicy.enabled` | Also renders a NetworkPolicy for the API pods: the public port stays open, and only the cron pods of the release reach the private port. | `false` |
 
 The chart keeps the private port away from the internet in three ways:
 
-- The Ingress routes only to the Service `<release>-api`. It never names `<release>-api-private`.
-- The chart stores `agenta.adminKey` in a Secret of its own, `<release>-admin-key`, and only the API Deployment reads it. The other workloads do not get the admin key or the maintenance key.
+- The Ingress never names the Service `<fullname>-api-private`.
+- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The other workloads do not get the admin key or the maintenance key.
 - The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` or `AGENTA_TEST_STACK_ENABLED` in `api.env` or `api.extraEnv`. These settings are for test stacks.
 
 To call an admin route, forward the private port to your machine and send the admin key:
 
 ```bash
-kubectl port-forward svc/<release>-api-private 8001:8001 -n <namespace>
+kubectl port-forward svc/<fullname>-api-private 8001:8001 -n <namespace>
 ```
 
 ```bash
 read -rs AGENTA_ADMIN_KEY   # paste the key; it does not appear on screen
 curl -X POST -H @- http://localhost:8001/admin/simple/accounts/ \
-  -H "Content-Type: application/json" -d @accounts.json \
+  -H "Content-Type: application/json" \
+  -d '{"accounts": {"alice": {"user": {"email": "alice@example.com", "username": "alice"}}}}' \
   <<<"Authorization: Access $AGENTA_ADMIN_KEY"
 unset AGENTA_ADMIN_KEY
 ```
+
+This example creates a user with an organization and a project. See the [Platform Administration API](/administration/access-control/platform-administration-api) for the other fields and endpoints.
 
 `kubectl port-forward` does not pass through the pod network, so the NetworkPolicy does not block it. Who may port-forward is decided by your cluster's access rules. Without `networkPolicy.enabled`, or in a cluster that does not enforce NetworkPolicy, every pod in the cluster can connect to the private port, and the two keys are the only gate.
 

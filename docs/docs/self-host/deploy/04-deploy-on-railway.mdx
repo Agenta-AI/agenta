@@ -181,6 +181,8 @@ These environment variables control the deployment scripts. All have sensible de
 | `AGENTA_CRYPT_KEY` | placeholder | Required encryption key for stored secrets (API refuses to start while unset or `replace-me`) |
 | `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required; no fallback to `AGENTA_AUTH_KEY`) |
 
+The API needs `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` to start, but on Railway they do not open a route yet: Railway starts the API with one port, without [the private port](/self-host/reference/configuration#the-private-port). Send `AGENTA_AUTH_KEY` to call the admin routes. The scheduled jobs send it too.
+
 ### Optional Integrations
 
 | Variable | Default | Description |

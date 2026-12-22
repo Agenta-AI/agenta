@@ -475,7 +475,7 @@ With `networkPolicy.enabled` the chart also renders a policy for the api pods. T
 api's public port stays open to every source. Its private port (`api.privatePort`,
 default 8001), which serves the admin routes and the routes of the scheduled jobs,
 takes connections only from the cron pods of this release. `extraIngressFrom` does
-not apply to that port. `kubectl port-forward` to the Service `<release>-api-private`
+not apply to that port. `kubectl port-forward` to the Service `<fullname>-api-private`
 does not pass through the pod network, so the policy does not block it.
 
 Read the policies back before you trust them. A cluster whose CNI does not

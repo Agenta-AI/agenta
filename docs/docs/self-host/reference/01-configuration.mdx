@@ -213,8 +213,8 @@ A key opens only its own class. A request to the private port without a valid ke
 `Authorization: Access <key>`.
 
 No proxy and no Ingress routes to the private port. In Kubernetes, use `kubectl port-forward` to
-the Service `<release>-api-private`; see
-[Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port). In Docker Compose
+the Service `<fullname>-api-private`; see
+[Deploy to Kubernetes](/self-host/deploy/deploy-to-kubernetes#the-private-port) for `<fullname>`. In Docker Compose
 the port is not published on the host. Call it from inside the `api` container, which has `curl`
 and holds both keys:
 

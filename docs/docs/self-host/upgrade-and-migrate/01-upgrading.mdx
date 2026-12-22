@@ -15,7 +15,7 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading past 0.133.7: the private port and its two keys {#upgrading-private-port-keys}
+## Upgrading past 0.133.8: the private port and its two keys {#upgrading-private-port-keys}
 
 From this release, the API serves its admin and maintenance routes on a second port, the private port (`8001`). It needs two new keys, and it does not start without them:
 
@@ -46,8 +46,8 @@ If your own setup already serves the public API on port `8001`, set `AGENTA_API_
 ### Helm {#upgrading-private-port-keys-helm}
 
 1. Set `agenta.adminKey` and `agenta.maintenanceKey` in your values.
-2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it.
-3. Upgrade the release. The chart adds the Service `<release>-api-private`, which the Ingress never names.
+2. If you use `secrets.existingSecret`, add the key `AGENTA_MAINTENANCE_KEY` to that Secret. Create a second Secret with the key `AGENTA_ADMIN_KEY` only, and set `secrets.existingAdminKeySecret` to its name. The chart refuses to render without it. With the bundled PostgreSQL, also set `postgresql.auth.usePasswordFiles=false`. By default its pod mounts every key of the shared Secret as files; with this setting it reads only `POSTGRES_PASSWORD`. Changing the setting restarts the PostgreSQL pod.
+3. Upgrade the release. The chart adds the Service `<fullname>-api-private`, which the Ingress never names. `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
 
 If you use `secrets.existingSecret` or `secrets.existingAdminKeySecret`, restart the API pods after you rotate either key because the chart cannot read the contents of the Secret.
 

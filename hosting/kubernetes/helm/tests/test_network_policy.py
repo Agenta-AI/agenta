@@ -88,6 +88,17 @@ def policies(docs: list[dict]) -> dict[str, dict]:
     return found
 
 
+def api_policies(docs: list[dict]) -> list[dict]:
+    """The chart's NetworkPolicies for the api, which `policies` leaves out."""
+    return [
+        doc
+        for doc in docs
+        if doc.get("kind") == "NetworkPolicy"
+        and doc["metadata"].get("labels", {}).get("app.kubernetes.io/component")
+        == "api"
+    ]
+
+
 def pod_labels(docs: list[dict], component: str) -> dict:
     for doc in docs:
         labels = doc.get("metadata", {}).get("labels", {})
@@ -106,8 +117,9 @@ NETPOL_ON = ["--set", "networkPolicy.enabled=true"]
 
 def main() -> int:
     # --- Off by default, and off even with the stores deployed. ---
-    assert policies(render()) == {}
-    assert policies(render(STORE_ON)) == {}
+    for docs in (render(), render(STORE_ON)):
+        assert policies(docs) == {}
+        assert api_policies(docs) == []
 
     # --- One policy per bundled store that is deployed. ---
     docs = render(STORE_ON + NETPOL_ON)
