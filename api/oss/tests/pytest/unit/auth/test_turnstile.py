@@ -185,6 +185,7 @@ async def test_one_missing_key_refuses_instead_of_skipping(
 ):
     monkeypatch.setattr(env.cloudflare.turnstile, "site_key", site_key)
     monkeypatch.setattr(env.cloudflare.turnstile, "secret_key", secret_key)
+    monkeypatch.setattr(env.cloudflare.turnstile, "required", False)
     _no_network(monkeypatch)
 
     with pytest.raises(UnauthorizedException) as exc_info:
