@@ -9,7 +9,7 @@ from oss.src.core.channels.adapters.normalise import normalise_capabilities
 from oss.src.core.channels.dtos import ChannelCapabilities
 from oss.src.utils.env import env
 
-# None (no website yet: only the preview inside Agenta), or http(s) origins separated by spaces or new
+# None (any site may embed), or http(s) origins separated by spaces or new
 # lines; a host may start with one `*.` label. Checked on create only: an edit
 # skips it, so readers sanitize again at use time.
 _ORIGIN = r"https?://(\*\.)?[A-Za-z0-9.-]+(:[0-9]{1,5})?"
@@ -33,7 +33,7 @@ EMBED_CAPABILITIES.update(
         },
         "setup": {
             "instructions": [
-                "List the websites that may show the chat.",
+                "Optionally, list the websites that may show the chat.",
                 "Copy the snippet into a page on your website.",
             ],
             "fields": [
@@ -42,8 +42,8 @@ EMBED_CAPABILITIES.update(
                     "label": "Specific domains",
                     "secret": False,
                     "required": False,
-                    "help": "Enter each domain in a new line. The chat shows only on "
-                    "these domains and in the preview inside Agenta.",
+                    "help": "Enter each domain in a new line. Leave empty to allow "
+                    "embedding the agent on any site.",
                     "pattern": ALLOWED_ORIGINS_PATTERN,
                     "pattern_error": "Enter domains like https://example.com or "
                     "https://*.example.com, one per line, with no path.",

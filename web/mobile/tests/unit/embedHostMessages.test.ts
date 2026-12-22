@@ -28,9 +28,9 @@ describe("originAllowed", () => {
         expect(originAllowed("https://a.example.com.evil.test", WILDCARD)).toBe(false)
     })
 
-    it("matches no origin for a bare *", () => {
-        expect(originAllowed("https://anything.test", ["*"])).toBe(false)
-        expect(originAllowed("http://localhost:8791", ["*"])).toBe(false)
+    it("matches every origin for *", () => {
+        expect(originAllowed("https://anything.test", ["*"])).toBe(true)
+        expect(originAllowed("http://localhost:8791", ["*"])).toBe(true)
     })
 })
 
@@ -52,8 +52,10 @@ describe("allowedParentOrigin", () => {
         expect(allowedParentOrigin({referrer: "not a url"}, ALLOWED)).toBe(null)
     })
 
-    it("is null for any parent when the list is a bare *", () => {
-        expect(allowedParentOrigin({referrer: "https://any.test/page"}, ["*"])).toBe(null)
+    it("is the parent's own origin when any site may embed", () => {
+        expect(allowedParentOrigin({referrer: "https://any.test/page"}, ["*"])).toBe(
+            "https://any.test",
+        )
         expect(allowedParentOrigin({referrer: ""}, ["*"])).toBe(null)
     })
 })
@@ -87,7 +89,7 @@ describe("readHostMessage", () => {
         expect(from({type: "agenta:init"}, "https://tool.example.com", {})).toBe(null)
     })
 
-    it("does not hear the parent on any origin for a bare *", () => {
+    it("hears the parent on any origin when any site may embed, but never another window", () => {
         const read = (origin: string, source: unknown) =>
             readHostMessage(
                 {data: {type: "agenta:context", context: {}}, origin, source} as MessageEvent,
@@ -96,7 +98,7 @@ describe("readHostMessage", () => {
                     allowedOrigins: ["*"],
                 },
             )
-        expect(read("https://any.test", parent)).toBe(null)
+        expect(read("https://any.test", parent)).toEqual({type: "context", context: {}})
         expect(read("https://any.test", {})).toBe(null)
     })
 

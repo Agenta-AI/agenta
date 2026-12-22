@@ -169,12 +169,9 @@ export const EmbedSettingsForm = ({
                 ) : (
                     <span className={HINT}>{t("publish.loading")}</span>
                 )}
-                {/* The line names allowed domains: show it only when one is saved. */}
-                {saved.origins.trim() ? (
-                    <span className={HINT} data-testid="agent-embed-snippet-hint">
-                        {t("publish.pasteRestricted")}
-                    </span>
-                ) : null}
+                <span className={HINT} data-testid="agent-embed-snippet-hint">
+                    {draft.restricted ? t("publish.pasteRestricted") : t("publish.pasteAny")}
+                </span>
             </EmbedSection>
 
             <EmbedSection
@@ -186,11 +183,11 @@ export const EmbedSettingsForm = ({
             >
                 <EmbedDomainsField
                     id={ids.origins}
-                    value={draft.origins}
+                    value={draft}
                     error={domainsError}
-                    onChange={(origins) => {
+                    onChange={(patch) => {
                         // An edit makes the last refusal stale.
-                        set({origins})
+                        set(patch)
                         setDomainsError(null)
                     }}
                 />

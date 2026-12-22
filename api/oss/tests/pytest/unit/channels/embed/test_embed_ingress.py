@@ -265,13 +265,13 @@ def test_config_returns_name_sanitized_origins_and_appearance(client):
     }
 
 
-def test_config_of_an_embed_with_no_origins_allows_no_site(client, service):
+def test_config_of_an_embed_with_no_origins_allows_any_site(client, service):
     service.connection.data["allowed_origins"] = ""
 
     response = client.get(f"/channels/embed/{EMBED_ID}/config")
 
     assert response.status_code == 200
-    assert response.json()["allowed_origins"] == []
+    assert response.json()["allowed_origins"] == ["*"]
 
 
 def test_config_keeps_a_wildcard_origin(client, service):

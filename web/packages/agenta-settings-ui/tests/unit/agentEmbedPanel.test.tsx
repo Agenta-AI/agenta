@@ -185,6 +185,7 @@ describe("embedApi", () => {
         expect(embeds[0]).toMatchObject({
             embedId: "pub-e1",
             name: "Widget e1",
+            restricted: true,
             origins: "https://a.example\nhttps://b.example",
             appearance: {greeting: "Hi", starters: ["One"], theme: "dark", accent: "#123456"},
         })
@@ -199,20 +200,25 @@ describe("embedApi", () => {
         expect(embed?.appearance.theme).toBe("system")
     })
 
-    it("reads an embed with no origins as one with no website yet", () => {
-        for (const allowed_origins of [undefined, "", "  ", [], [""]]) {
+    it("reads an embed with no origins as open to any site", () => {
+        for (const allowed_origins of [undefined, "", "  ", []]) {
             const embed = mapEmbedRow({
                 id: "x",
                 data: {connection_locator: {embed: "p"}, allowed_origins},
             })
-            expect(embed?.origins.trim()).toBe("")
-            expect(domainsSummary({origins: embed?.origins ?? ""})).toBe("No website yet")
+            expect(embed?.restricted).toBe(false)
         }
+        const blankList = mapEmbedRow({
+            id: "x",
+            data: {connection_locator: {embed: "p"}, allowed_origins: [""]},
+        })
+        expect(blankList?.restricted).toBe(true)
     })
 
     it("checks origins like the API does", () => {
-        expect(parseOrigins("").error).toBe(null)
-        expect(parseOrigins("*").error).toContain("is not a domain")
+        expect(parseOrigins("").error).toBe(
+            "Add at least one domain, or turn off Specific domains.",
+        )
         expect(parseOrigins("https://a.example/path").error).toContain("is not a domain")
         expect(parseOrigins("https://a.*.example").error).toContain("is not a domain")
         expect(
@@ -223,15 +229,21 @@ describe("embedApi", () => {
         })
     })
 
-    it("always checks the domains, and allows an empty list", () => {
-        expect(originsError({origins: "not a domain"})).toContain("is not a domain")
-        expect(originsError({origins: ""})).toBe(null)
+    it("checks the domains only when the embed is restricted", () => {
+        expect(originsError({restricted: false, origins: "not a domain"})).toBe(null)
+        expect(originsError({restricted: true, origins: ""})).toBe(
+            "Add at least one domain, or turn off Specific domains.",
+        )
     })
 
     it("summarizes the domains and the appearance for closed sections", () => {
-        expect(domainsSummary({origins: ""})).toBe("No website yet")
-        expect(domainsSummary({origins: "https://a\nhttps://b"})).toBe("2 domains")
-        expect(domainsSummary({origins: "https://a"})).toBe("1 domain")
+        expect(domainsSummary({restricted: false, origins: "https://a.example"})).toBe(
+            "Any website",
+        )
+        expect(domainsSummary({restricted: true, origins: "https://a\nhttps://b"})).toBe(
+            "2 domains",
+        )
+        expect(domainsSummary({restricted: true, origins: "https://a"})).toBe("1 domain")
         const appearance = {avatarUrl: "", greeting: "", accent: "", theme: "system" as const}
         expect(appearanceSummary({...appearance, starters: ["A", " ", "B", ""]})).toBe(
             "System theme, 2 starter prompts",
@@ -244,7 +256,7 @@ describe("embedApi", () => {
         )
     })
 
-    it("creates an embed with no website yet and points it at the agent", async () => {
+    it("creates an embed open to any site and points it at the agent", async () => {
         const client = makeClient({queryChannelAgents: vi.fn(async () => ({agents: []}))})
         const id = await createEmbed(client, SCOPE, "agent-1", " Help ")
         expect(id).toBe("new-1")
@@ -282,6 +294,7 @@ describe("embedApi", () => {
         await saveEmbed(client, SCOPE, {
             id: "e1",
             name: "Help",
+            restricted: true,
             origins: "https://a.example",
             appearance: {
                 avatarUrl: "",
@@ -387,7 +400,7 @@ describe("AgentEmbedPanel", () => {
         expect(byTestId("agent-embed-e1")?.textContent).toContain(
             "https://a.example, https://b.example",
         )
-        expect(byTestId("agent-embed-e3")?.textContent).toContain("No website yet")
+        expect(byTestId("agent-embed-e3")?.textContent).toContain("Any website")
         expect(byTestId("agent-embed-create")?.textContent).toBe("Create embed")
         expect(byTestId("agent-embed-origins")).toBeNull()
         await click(byTestId("agent-embed-e1"))
@@ -430,8 +443,10 @@ describe("AgentEmbedPanel", () => {
         await openSection("domains")
         expect(byTestId("agent-embed-domains-section-summary")).toBeNull()
         expect(hidden("agent-embed-origins")).toBe(false)
-        // No switch opens the embed to any website.
-        expect(byTestId("agent-embed-restricted")).toBeNull()
+        await click(byTestId("agent-embed-restricted"))
+        expect(byTestId("agent-embed-snippet-hint")?.textContent).toBe(
+            "Paste it into any page of your website.",
+        )
     })
 
     it("copies a prompt for a coding assistant that carries the exact snippet", async () => {
@@ -481,18 +496,14 @@ describe("AgentEmbedPanel", () => {
         )
     })
 
-    it("saves an empty domain list, which leaves the chat only in the preview", async () => {
+    it("saves an empty origin list when the toggle is turned off, keeping the typed domains", async () => {
         const client = makeClient()
         await render(panel(client, {connectionId: "e1"}))
-        expect(byTestId("agent-embed-snippet-hint")).not.toBeNull()
         await openSection("domains")
-        await type(byTestId("agent-embed-origins"), " ")
-        // The saved list still has domains until the save.
-        expect(byTestId("agent-embed-snippet-hint")).not.toBeNull()
+        expect(byTestId("agent-embed-restricted")?.getAttribute("aria-checked")).toBe("true")
+        await click(byTestId("agent-embed-restricted"))
+        expect(byTestId("agent-embed-origins")).toBeNull()
         await click(byTestId("agent-embed-save"))
-        expect(byTestId("agent-embed-origins-error")).toBeNull()
-        // No allowed domain is left, so the line about allowed domains is gone.
-        expect(byTestId("agent-embed-snippet-hint")).toBeNull()
         expect(client.editChannelConnection).toHaveBeenCalledWith(
             expect.objectContaining({
                 connection: expect.objectContaining({
@@ -501,12 +512,21 @@ describe("AgentEmbedPanel", () => {
             }),
             SCOPE,
         )
+        await click(byTestId("agent-embed-restricted"))
+        expect((byTestId("agent-embed-origins") as HTMLTextAreaElement).value).toBe(
+            "https://a.example\nhttps://b.example",
+        )
     })
 
-    it("refuses a bad domain list under the text area", async () => {
+    it("refuses an empty or a bad domain list under the text area", async () => {
         const client = makeClient()
         await render(panel(client, {connectionId: "e1"}))
         await openSection("domains")
+        await type(byTestId("agent-embed-origins"), " ")
+        await click(byTestId("agent-embed-save"))
+        expect(byTestId("agent-embed-origins-error")?.textContent).toBe(
+            "Add at least one domain, or turn off Specific domains.",
+        )
         await type(byTestId("agent-embed-origins"), "https://ok.example\nacme.dev/support")
         await click(byTestId("agent-embed-save"))
         expect(byTestId("agent-embed-origins-error")?.textContent).toBe(

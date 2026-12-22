@@ -45,12 +45,6 @@ Set it to `false` when people you do not fully trust can create evaluators or ag
 
 Agenta Cloud always runs this code in a sandbox. See [User code outside a sandbox](/self-host/reference/configuration#unsandboxed-code).
 
-## Upgrading past 0.133.7: only the listed domains can show an embedded chat {#upgrading-embed-allowed-domains}
-
-From this release, a website can show an embedded agent chat in a frame only when the owner of the embed lists its domain in **Publish > Embed > Specific domains**. The preview inside Agenta still works. An embed with no listed domain shows on no outside website. The list limits framing only: the embed link itself stays public.
-
-Open each embed and add the domains of the websites that show it, such as `https://example.com` or `https://*.example.com`.
-
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
 From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
