@@ -61,7 +61,7 @@
   {{- $migration = append $migration "REDIS_VOLATILE_PASSWORD" -}}
 {{- end -}}
 {{- $matrix := dict
-  "api" (append $backend "AGENTA_SERVICES_INTERNAL_KEY")
+  "api" (concat $backend (list "AGENTA_SERVICES_INTERNAL_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY"))
   "workerStreams" $backend "workerQueues" $backend
   "services" (list "AGENTA_SERVICES_INTERNAL_KEY")
   "cron" (list "AGENTA_AUTH_KEY")
@@ -82,7 +82,7 @@
 {{- end -}}
 {{- $runner := default dict $values.agentRunner -}}
 {{- $providers := default dict $runner.providers -}}
-{{- $refs := dict -}}
+{{- $refs := dict "AGENTA_ADMIN_KEY" (dict "name" (include "agenta.adminKeySecretName" .) "key" "AGENTA_ADMIN_KEY") -}}
 {{- if include "agenta.agentRunner.url" . -}}
   {{- with (default dict $runner.auth).tokenSecretRef -}}
     {{- $_ := set $refs "AGENTA_RUNNER_TOKEN" . -}}
@@ -200,7 +200,7 @@
           {{- if or (not (trim $value)) (and $previous (ne $previous $value)) -}}
             {{- fail (printf "%s missing or inconsistent Secret %s key %s" $component $name $ref.key) -}}
           {{- end -}}
-          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
+          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_ADMIN_KEY" "AGENTA_MAINTENANCE_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
             {{- fail (printf "%s invalid %s" $component $var) -}}
           {{- end -}}
           {{- if hasKey $uris $var -}}

@@ -2114,7 +2114,8 @@ failureThreshold: 3
 
    The bundled database's own Secret (agenta.pgauthSecretName) holds the
    same POSTGRES_PASSWORD, so every helper treats a read of it as a read of
-   that key.
+   that key. The admin key's own Secret (agenta.adminKeySecretName) counts as
+   AGENTA_ADMIN_KEY in the same way.
 
    secretAccess.enforce: false turns the validate and validateRef failures
    off. The filter and required input checks always apply.
@@ -2204,12 +2205,13 @@ failureThreshold: 3
   | toJson -}}
 {{- end }}
 
-{{- /* The two Secrets the lists cover: the platform Secret, and the bundled database's own
-       Secret (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password. */ -}}
+{{- /* The Secrets the lists cover: the platform Secret, the bundled database's own Secret
+       (agenta.pgauthSecretName), whose POSTGRES_PASSWORD is the same password, and the
+       Secret that holds AGENTA_ADMIN_KEY (agenta.adminKeySecretName). */ -}}
 {{- define "agenta.secretAccess.secretNames" -}}
 {{- $platform := include "agenta.secretName" . | toString -}}
 {{- $pgauth := include "agenta.pgauthSecretName" . | toString -}}
-{{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) | toJson -}}
+{{- dict "platform" $platform "pgauth" (ternary "" $pgauth (eq $pgauth $platform)) "admin" (include "agenta.adminKeySecretName" . | toString) | toJson -}}
 {{- end }}
 
 {{- /* The platform key a Secret reference reads, or "" when the reference is to another
@@ -2220,6 +2222,8 @@ failureThreshold: 3
 {{- toString (get .ref "key") -}}
 {{- else if and $refName (eq $refName .secretNames.pgauth) -}}
 POSTGRES_PASSWORD
+{{- else if and $refName (eq $refName .secretNames.admin) -}}
+AGENTA_ADMIN_KEY
 {{- end -}}
 {{- end }}
 
@@ -2276,6 +2280,9 @@ POSTGRES_PASSWORD
 {{- end -}}
 {{- if and $refName (eq $refName $secretNames.pgauth) (not (has "POSTGRES_PASSWORD" $allowed)) -}}
 {{- fail (printf "%s.envFrom pulls the Secret %s, which holds POSTGRES_PASSWORD, but secretAccess.keys.%s does not list POSTGRES_PASSWORD." $.section $refName $.component) -}}
+{{- end -}}
+{{- if and $refName (eq $refName $secretNames.admin) (not (has "AGENTA_ADMIN_KEY" $allowed)) -}}
+{{- fail (printf "%s.envFrom pulls the Secret %s, which holds AGENTA_ADMIN_KEY, but secretAccess.keys.%s does not list AGENTA_ADMIN_KEY." $.section $refName $.component) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

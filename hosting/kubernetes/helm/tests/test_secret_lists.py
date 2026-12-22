@@ -254,6 +254,8 @@ REQUIRED_KEYS = {
     "api": BACKEND
     + [
         "AGENTA_SERVICES_INTERNAL_KEY",
+        "AGENTA_ADMIN_KEY",
+        "AGENTA_MAINTENANCE_KEY",
         "SUPERTOKENS_API_KEY",
         "CLOUDFLARE_TURNSTILE_SECRET_KEY",
     ],
@@ -461,8 +463,18 @@ def check_required_inputs(docs: list[dict]) -> None:
             )
         )
 
-        def check(settings, error=None, *, existing=None, connection=None, config=None):
-            secrets = {"connection": connection or {}}
+        admin_key = {"AGENTA_ADMIN_KEY": "a" * 40}
+
+        def check(
+            settings,
+            error=None,
+            *,
+            existing=None,
+            connection=None,
+            config=None,
+            admin=admin_key,
+        ):
+            secrets = {"connection": connection or {}, "admin-key": admin}
             if existing is not None:
                 secrets[platform] = existing
                 settings += [
@@ -532,6 +544,15 @@ def check_required_inputs(docs: list[dict]) -> None:
             for value in ("   ", " replace-me "):
                 check([f"agenta.{field}={value}"], key)
                 check([], key, existing=data | {key: value})
+        # The API does not start without the two keys of its private port.
+        maintenance = "AGENTA_MAINTENANCE_KEY"
+        without_key = {k: v for k, v in data.items() if k != maintenance}
+        check([], f"key {maintenance}", existing=without_key)
+        placeholder = data | {maintenance: "replace-me"}
+        check([], f"invalid {maintenance}", existing=placeholder)
+        check([], "admin-key key AGENTA_ADMIN_KEY", existing=data, admin={})
+        placeholder = {"AGENTA_ADMIN_KEY": "replace-me"}
+        check([], "invalid AGENTA_ADMIN_KEY", existing=data, admin=placeholder)
         cf = "CLOUDFLARE_TURNSTILE_SECRET_KEY"
         check([], cf, existing={k: v for k, v in data.items() if k != cf})
         disabled = ["cloudflare.turnstile.siteKey=", "cloudflare.turnstile.secretKey="]
@@ -922,6 +943,26 @@ def collect_failures() -> list[str]:
         ["--set", "cron.envFrom[0].secretRef.name=secret-lists-test-pgauth"],
         "cron.envFrom pulls the Secret secret-lists-test-pgauth",
         "envFrom of the bundled database's Secret",
+    )
+
+    # The admin key's own Secret is a read of AGENTA_ADMIN_KEY.
+    admin_secret = "secret-lists-test-agenta-admin-key"
+    failures += render_must_fail(
+        ["--set", f"workerStreams.envFrom[0].secretRef.name={admin_secret}"],
+        f"workerStreams.envFrom pulls the Secret {admin_secret}",
+        "envFrom of the admin key's Secret",
+    )
+    failures += render_must_fail(
+        [
+            "--set",
+            "workerStreams.extraEnv[0].name=OTHER_NAME",
+            "--set",
+            f"workerStreams.extraEnv[0].valueFrom.secretKeyRef.name={admin_secret}",
+            "--set",
+            "workerStreams.extraEnv[0].valueFrom.secretKeyRef.key=AGENTA_ADMIN_KEY",
+        ],
+        f"workerStreams.extraEnv reads AGENTA_ADMIN_KEY from the Secret {admin_secret}",
+        "admin key in extraEnv",
     )
     pgauth_ref = [
         "--set",
