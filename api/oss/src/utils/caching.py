@@ -781,13 +781,8 @@ async def invalidate_cache_entries(entries: list) -> Optional[bool]:
             )
             for entry in entries
         ]
-        batch_size = AGENTA_CACHE_DELETE_BATCH_SIZE * AGENTA_CACHE_WRITE_BATCH_SIZE
-        for start in range(0, len(names), batch_size):
-            batch = names[start : start + batch_size]
-            async with _cache_engine.pipeline(transaction=False) as pipe:
-                for i in range(0, len(batch), AGENTA_CACHE_DELETE_BATCH_SIZE):
-                    pipe.delete(*batch[i : i + AGENTA_CACHE_DELETE_BATCH_SIZE])
-                await pipe.execute()
+        for i in range(0, len(names), AGENTA_CACHE_DELETE_BATCH_SIZE):
+            await _cache_engine.delete(*names[i : i + AGENTA_CACHE_DELETE_BATCH_SIZE])
         return True
     except Exception as e:  # pylint: disable=broad-except
         log.warn("[cache] DEL MANY", count=len(entries))
