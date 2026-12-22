@@ -831,6 +831,6 @@
   }
 }
 .fg-ic.ink {
-  background: #242424;
+  background: var(--lp-fixed-ink);
   box-shadow: none;
 }

@@ -23,8 +23,8 @@
 .sx-share .lc-st .fg-card { padding:18px 20px 20px; }
 .sx-share .lc-st .fg-h { margin-bottom:16px; }
 .sx-share .lc-st .fg-h img, .sx-share .lc-st .fg-h svg { flex:none; }
-.sx-share .lc-st .fg-ic.ink svg path { fill:#fff; }
-.sx-share .lc-st .fg-ic.ink svg[stroke] path { fill:none; stroke:#fff; }
+.sx-share .lc-st .fg-ic.ink svg path { fill:var(--lp-fixed-white); }
+.sx-share .lc-st .fg-ic.ink svg[stroke] path { fill:none; stroke:var(--lp-fixed-white); }
 .sx-share .lc-talk .fg-reply { margin-top:12px; }
 .sx-share .lc-talk { display:flex; flex-direction:column; }
 .sx-share .lc-file { display:flex; align-items:center; gap:10px; margin-top:14px; padding:10px 12px; border-radius:12px; box-shadow:inset 0 0 0 1px var(--fg-line); }
