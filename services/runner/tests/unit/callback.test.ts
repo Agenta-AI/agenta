@@ -326,6 +326,8 @@ describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
             ),
           (err: Error) => {
             assert.deepEqual(JSON.parse(err.message), envelope);
+            // A 503 also means a provider that is not configured: no retry fixes it.
+            assert.equal(JSON.parse(err.message).retryable, status === 429);
             return true;
           },
         );

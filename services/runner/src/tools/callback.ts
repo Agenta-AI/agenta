@@ -39,12 +39,15 @@ export const TOOL_CALL_LIMITED_ERROR = {
     "Wait, then retry once. If it fails again, tell the user that a usage limit is reached.",
 } as const;
 
-/** The platform refused a tool call with 503: it cannot run it now. */
+/**
+ * The platform refused a tool call with 503. Not retryable: the status also covers a provider
+ * that is not configured, which no retry fixes.
+ */
 export const TOOL_CALL_UNAVAILABLE_ERROR = {
   code: "tool_call_unavailable",
   message: "The platform cannot run this tool call right now.",
-  retryable: true,
-  next_step: "Wait, check that the call had no effect, then retry once.",
+  retryable: false,
+  next_step: "Tell the user that this tool is not available right now, and stop retrying.",
 } as const;
 
 /** Permissive default when a resolved tool has no input schema. */
@@ -346,7 +349,7 @@ export async function callAgentaTool(
     if (isExpiredSignatureResponse(response.status, bodyText)) {
       throw new RunCredentialExpiredError();
     }
-    // The platform's own refusals to run the call now: the model must know that waiting helps.
+    // The platform refused to run the call now: the model must know what to do next.
     if (response.status === 429 || response.status === 503) {
       throw new Error(
         JSON.stringify(
