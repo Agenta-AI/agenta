@@ -2,9 +2,12 @@ import asyncio
 import hashlib
 import time
 from typing import Callable, Dict, Any, List, Optional, Union
+from socket import gaierror
+from traceback import extract_tb
 from urllib.parse import urlparse
 
 import httpx
+from fastapi import HTTPException
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.lazy import _load_posthog
@@ -76,6 +79,7 @@ from oss.src.utils.exceptions import (
     TooManyRequestsException,
     UnauthorizedException,
 )
+from oss.src.utils.request_text import loggable_text
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
     email_domain,
@@ -1392,6 +1396,55 @@ def override_passwordless_apis(
     return original_implementation
 
 
+SIGN_IN_FAILED_DETAIL = "Sign-in failed. Please try again."
+_PROVIDER_STEPS = ("exchange_auth_code_for_oauth_tokens", "get_user_info")
+_PROVIDER_UNREACHABLE = (
+    httpx.TimeoutException,
+    httpx.NetworkError,
+    httpx.RemoteProtocolError,
+)
+
+
+def _answer_failed_provider_steps(provider: Provider) -> None:
+    """Answer a failed exchange with the identity provider with a fixed text.
+
+    The provider can refuse the code or the tokens of the request, for example because
+    they expired. SuperTokens then raises a plain exception, and the answer is 400. When
+    the provider cannot be reached, the answer is 502. The log gets the error type and
+    the place in the code, not the message, which can hold a token of the request.
+    SuperTokens builds the provider object for each request.
+    """
+
+    def _wrap(step_name: str):
+        original_step = getattr(provider, step_name)
+
+        async def step(*args, **kwargs):
+            try:
+                return await original_step(*args, **kwargs)
+            except Exception as exc:
+                failed_at = extract_tb(exc.__traceback__)[-1]
+                # The address check of a provider URL wraps a DNS failure in a ValueError.
+                unreachable = isinstance(exc, _PROVIDER_UNREACHABLE) or isinstance(
+                    exc.__cause__, gaierror
+                )
+                log.warning(
+                    "[AUTH] thirdparty sign-in failed at the provider",
+                    provider_id=loggable_text(str(provider.id), 128),
+                    step=step_name,
+                    error_type=type(exc).__name__,
+                    failed_at=f"{failed_at.name}:{failed_at.lineno}",
+                )
+                raise HTTPException(
+                    status_code=502 if unreachable else 400,
+                    detail=SIGN_IN_FAILED_DETAIL,
+                ) from exc
+
+        return step
+
+    for step_name in _PROVIDER_STEPS:
+        setattr(provider, step_name, _wrap(step_name))
+
+
 def override_thirdparty_apis(
     original_implementation: ThirdPartyAPIInterface,
 ):
@@ -1436,6 +1489,7 @@ def override_thirdparty_apis(
                 signed_in_session = None
         user_context[_SIGNED_IN_SESSION_KEY] = signed_in_session
 
+        _answer_failed_provider_steps(provider)
         response = await original_sign_in_up(
             provider,
             redirect_uri_info,
