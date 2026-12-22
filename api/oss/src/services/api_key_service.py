@@ -190,7 +190,6 @@ async def delete_api_key(user_id: str, key_prefix: str):
 
         deleted = (existing_key.id, existing_key.hashed_key)
         await session.delete(existing_key)
-        await session.flush()
         await commit_key_delete(session, hashed_keys=[existing_key.hashed_key])
 
     await invalidate_deleted_api_keys(

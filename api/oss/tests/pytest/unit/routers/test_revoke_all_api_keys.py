@@ -6,6 +6,7 @@ commits, so the keys stop working at once, and writes one audit line, also when 
 refused. When the refusals cannot be written, nothing is deleted.
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4
@@ -20,12 +21,15 @@ from oss.src.core.access.dtos import (
     PrincipalRef,
     RequestCredentialKind,
 )
+from oss.src.apis.fastapi.accounts.router import PlatformAdminAccountsRouter
+from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.shared import api_key_audit
 from oss.src.core.access import api_keys as api_keys_module, service as access_service
 from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
-from oss.src.routers import api_key_router
+from oss.src.routers import api_key_router, projects_router
 from oss.src.services import api_key_service
 from oss.src.utils import caching
+from oss.src.utils.cancellation import finishes_before_cancel
 
 
 class _Log:
@@ -235,6 +239,9 @@ class _Session:
     async def __aexit__(self, *exc):
         return False
 
+    async def flush(self):
+        pass
+
     async def commit(self):
         self.committed = True
 
@@ -426,3 +433,90 @@ async def test_bulk_refusals_use_checked_bounded_pipelines(monkeypatch, failure)
         assert session.committed
         sizes = [size] * (len(keys) // size) + [len(keys) % size]
         assert batches == [(committed, n) for committed in (False, True) for n in sizes]
+
+
+# --- a rollback that fails, and a cancelled request --------------------------- #
+
+
+async def test_a_failed_rollback_still_removes_the_refusals(monkeypatch):
+    session = _Session()
+    undone = []
+
+    async def _not_written(*, hashed_keys, attempt=None):
+        return False
+
+    async def _failed_rollback():
+        raise RuntimeError("connection lost")
+
+    async def _undo(*, hashed_keys, attempt):
+        undone.extend(hashed_keys)
+
+    session.rollback = _failed_rollback
+    monkeypatch.setattr(api_keys_module, "deny_api_key_states", _not_written)
+    monkeypatch.setattr(api_keys_module, "undo_api_key_refusals", _undo)
+
+    with pytest.raises(RuntimeError, match="connection lost"):
+        await api_keys_module.commit_key_delete(session, hashed_keys=["a.1", "b.2"])
+
+    assert undone == ["a.1", "b.2"]
+
+
+@pytest.mark.parametrize("unavailable", [False, True])
+@pytest.mark.parametrize("owner_kind", ["user", "organization"])
+async def test_a_cancelled_revoke_ends_first_and_writes_its_audit_line(
+    owner_kind, unavailable, log, organization, monkeypatch
+):
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def _slow_revoke(**kwargs):
+        started.set()
+        await release.wait()
+        if unavailable:
+            raise ApiKeyStatesUnavailable()
+        return 3
+
+    monkeypatch.setattr(
+        api_key_service, f"revoke_api_keys_of_{owner_kind}", _slow_revoke
+    )
+    request = _request(user_id=organization.owner_id)
+    call = asyncio.create_task(
+        api_key_router.revoke_all_api_keys(request)
+        if owner_kind == "user"
+        else organization_router.revoke_all_organization_api_keys(
+            request=request, organization_id=organization.id
+        )
+    )
+    await started.wait()
+    for _ in range(2):
+        call.cancel()
+        await asyncio.sleep(0)
+    assert not call.done()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+
+    [(_, message, fields)] = log.lines
+    assert fields["owner_kind"] == owner_kind
+    if unavailable:
+        assert message == "[access] api keys revoke refused"
+        assert fields["refusal"] == "cache_unavailable"
+    else:
+        assert message == "[access] api keys revoked"
+        assert fields["revoked_count"] == 3
+
+
+def test_every_route_that_deletes_keys_ends_before_a_cancellation():
+    marker = finishes_before_cancel()(_request).__code__
+    for route in (
+        api_key_router.delete_api_key,
+        api_key_router.revoke_all_api_keys,
+        organization_router.delete_organization,
+        organization_router.revoke_all_organization_api_keys,
+        projects_router.delete_project,
+        PlatformAdminAccountsRouter.delete_organization,
+        PlatformAdminAccountsRouter.delete_project,
+        PlatformAdminAccountsRouter.delete_api_key,
+        ServiceAccountsRouter.delete_service_account,
+        ServiceAccountsRouter.delete_service_account_key,
+    ):
+        assert route.__code__ is marker, route

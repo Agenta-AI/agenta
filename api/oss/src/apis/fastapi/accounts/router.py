@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, Response
 
 from oss.src.apis.fastapi.shared.api_key_audit import log_api_key_delete_refused
 from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.exceptions import (
     BadRequestException,
     ConflictException,
@@ -536,6 +537,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_organization(
         self,
@@ -661,6 +663,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_project(
         self,
@@ -724,6 +727,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_api_key(
         self,

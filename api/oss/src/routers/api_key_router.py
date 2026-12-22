@@ -3,6 +3,7 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import NoResultFound
 
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.common import APIRouter
 from oss.src.services import api_key_service
 from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
@@ -124,6 +125,7 @@ async def create_api_key(
     operation_id="delete_api_key",
     response_model=dict,
 )
+@finishes_before_cancel()
 async def delete_api_key(
     request: Request,
     key_prefix: str,
@@ -183,6 +185,7 @@ async def delete_api_key(
     operation_id="revoke_all_api_keys",
     response_model=RevokedAPIKeysResponse,
 )
+@finishes_before_cancel()
 async def revoke_all_api_keys(
     request: Request,
 ) -> RevokedAPIKeysResponse:

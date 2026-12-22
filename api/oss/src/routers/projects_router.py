@@ -15,6 +15,7 @@ from oss.src.core.access.service import (
     invalidate_scope_after_delete,
     read_scope_principals_before_delete,
 )
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.common import APIRouter
 from oss.src.services import db_manager
 from oss.src.core.memberships.dtos import ProjectListing
@@ -276,6 +277,7 @@ async def create_project(
     "/{project_id}",
     operation_id="delete_project",
 )
+@finishes_before_cancel()
 async def delete_project(
     project_id: UUID,
     request: Request,

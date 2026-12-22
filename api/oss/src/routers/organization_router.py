@@ -6,6 +6,7 @@ from fastapi import HTTPException, Request
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.services import db_manager
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.common import APIRouter
 from oss.src.models.api.organization_models import (
     Organization,
@@ -546,6 +547,7 @@ async def transfer_organization_ownership(
 
 
 @router.delete("/{organization_id}", operation_id="delete_organization")
+@finishes_before_cancel()
 async def delete_organization(
     request: Request,
     organization_id: str,
@@ -609,6 +611,7 @@ async def delete_organization(
     operation_id="revoke_all_organization_api_keys",
     response_model=RevokedAPIKeysResponse,
 )
+@finishes_before_cancel()
 async def revoke_all_organization_api_keys(
     request: Request,
     organization_id: UUID,

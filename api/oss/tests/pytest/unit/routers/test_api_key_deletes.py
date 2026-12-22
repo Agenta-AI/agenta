@@ -6,7 +6,7 @@
 Each delete writes a refusal into the cached state of the key before the commit, so the
 key fails on the next request although a valid state was cached. When that write fails,
 the delete rolls back, logs one audit line and the route answers 503: the key is not
-deleted. A refusal that Redis stored stays until the cache TTL: the delete fails closed.
+deleted, and its refusal is removed.
 """
 
 from types import SimpleNamespace
@@ -320,16 +320,20 @@ async def test_a_failed_refusal_write_keeps_the_key_and_answers_503(
     assert await _request_with_key() == 200
 
 
+@pytest.mark.parametrize("other_delete", [False, True])
 @pytest.mark.parametrize("delete", _DELETES)
-async def test_a_refusal_stored_before_a_failure_stays(delete, world, monkeypatch):
-    """Redis stores the refusal, then the call reports a failure: the delete rolls back
-    and answers 503, and the key stays refused, because a delete that runs at the same
-    time may own that refusal."""
+async def test_a_rollback_removes_only_the_refusal_of_this_delete(
+    delete, other_delete, world, monkeypatch
+):
+    """Redis stores the refusal, then the call reports a failure: the delete rolls back,
+    answers 503 and removes its refusal. The refusal of another delete stays."""
 
     monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     assert await _request_with_key() == 200
 
     async def _stored_then_failed(**kwargs):
+        if other_delete:
+            kwargs["value"] = {"deny": True, "attempt": "other"}
         await world.cache.set_cache(**kwargs)
         return None
 
@@ -337,7 +341,7 @@ async def test_a_refusal_stored_before_a_failure_stays(delete, world, monkeypatc
     assert await _status(delete, world, monkeypatch) == 503
 
     assert HASHED_KEY in world.keys
-    assert await _request_with_key() == 401
+    assert await _request_with_key() == (401 if other_delete else 200)
 
 
 @pytest.mark.parametrize("delete", _DELETES)
@@ -358,6 +362,24 @@ async def test_a_failed_commit_keeps_the_refusal(delete, world, monkeypatch):
     assert status == 500
     assert world.session.rolled_back
     assert await _request_with_key() == 401
+
+
+@pytest.mark.parametrize("delete", _DELETES)
+async def test_a_delete_that_the_database_refuses_leaves_the_key_valid(
+    delete, world, monkeypatch
+):
+    async def _failed_flush(self):
+        raise RuntimeError("flush failed")
+
+    monkeypatch.setattr(_Session, "flush", _failed_flush)
+    try:
+        status = await _status(delete, world, monkeypatch)
+    except RuntimeError:
+        status = 500
+
+    assert status == 500
+    assert not world.session.committed
+    assert await _request_with_key() == 200
 
 
 # -- scope deletes: a project or an organization goes with its keys --------------------
@@ -409,6 +431,9 @@ class _ScopeSession:
         # The database cascades the scope delete to its keys.
         self.scope_deleted = True
         self.pending.update(self.world.keys)
+
+    async def flush(self):
+        pass
 
     async def commit(self):
         for hashed_key in self.pending:
@@ -647,6 +672,9 @@ async def test_the_refusals_are_written_again_after_the_commit(monkeypatch):
     events = []
 
     class _Session:
+        async def flush(self):
+            events.append("flush")
+
         async def commit(self):
             events.append("commit")
 
@@ -668,6 +696,7 @@ async def test_the_refusals_are_written_again_after_the_commit(monkeypatch):
     await commit_key_delete(_Session(), hashed_keys=["aaaa.hash", None, "bbbb.hash"])
 
     assert events == [
+        "flush",
         ("deny", ["aaaa.hash", "bbbb.hash"]),
         "commit",
         ("deny", ["aaaa.hash", "bbbb.hash"]),

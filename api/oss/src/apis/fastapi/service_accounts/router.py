@@ -33,6 +33,7 @@ from oss.src.core.service_accounts.types import (
     ServiceAccountKeyNotFound,
     ServiceAccountNotFound,
 )
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.exceptions import intercept_exceptions
 
 
@@ -243,6 +244,7 @@ class ServiceAccountsRouter:
         return ServiceAccountResponse(count=1, service_account=service_account)
 
     # DELETE /service-accounts/{service_account_id}
+    @finishes_before_cancel()
     @intercept_exceptions()
     @handle_service_account_exceptions()
     async def delete_service_account(
@@ -302,6 +304,7 @@ class ServiceAccountsRouter:
         return ServiceAccountKeysResponse(count=len(api_keys), api_keys=api_keys)
 
     # DELETE /service-accounts/{service_account_id}/keys/{key_id}
+    @finishes_before_cancel()
     @intercept_exceptions()
     @handle_service_account_exceptions()
     async def delete_service_account_key(

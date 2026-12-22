@@ -138,9 +138,15 @@ async def commit_key_delete(
     The commit must come within `_REFUSAL_COMMIT_BUDGET_SECONDS` of the first refusal;
     a slower delete rolls back and raises `ApiKeyStatesUnavailable`. After the commit the
     refusals are written once more, so each lives a full TTL from the commit for a
-    request that read its key before the commit. A failure of that write is logged."""
+    request that read its key before the commit. A failure of that write is logged.
+
+    A stop halfway could leave refusals on keys that were not deleted, so each route
+    that ends here carries `finishes_before_cancel`."""
 
     hashed_keys = [hashed_key for hashed_key in hashed_keys if hashed_key]
+    # A delete that the database refuses fails here, before any refusal is written.
+    await session.flush()
+
     attempt = secrets.token_hex(16)
     committing = False
     started = time.monotonic()
@@ -152,9 +158,12 @@ async def commit_key_delete(
         committing = True
         await session.commit()
     except BaseException:
-        await session.rollback()
-        if not committing:
-            await undo_api_key_refusals(hashed_keys=hashed_keys, attempt=attempt)
+        try:
+            await session.rollback()
+        finally:
+            # Also when the rollback fails: nothing was committed.
+            if not committing:
+                await undo_api_key_refusals(hashed_keys=hashed_keys, attempt=attempt)
         raise
     if not await deny_api_key_states(hashed_keys=hashed_keys):
         log.warning(
