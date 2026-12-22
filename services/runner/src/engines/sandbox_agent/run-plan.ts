@@ -41,6 +41,9 @@ import {
   sandboxProviderTraits,
   loadRunnerConfig,
   providerNotEnabledMessage,
+  isSandboxedProvider,
+  unsandboxedProvidersMessage,
+  UNSANDBOXED_RUN_REFUSED_MESSAGE,
   type SandboxProviderId,
 } from "../../config/runner-config.ts";
 import {
@@ -718,6 +721,25 @@ export function materializeModelEnvironment(
   };
 }
 
+/**
+ * One record for every refusal of a provider that would run agent commands on the runner host.
+ * The provider, session and project come from the request: they are JSON-quoted, so they cannot
+ * break the line. No credential is written. The record ends with the operator's fix, which the
+ * run's own error does not carry.
+ */
+function logUnsandboxedRefusal(
+  log: Log,
+  request: Pick<AgentRunRequest, "sessionId" | "projectId">,
+  sandboxId: string,
+): void {
+  log(
+    `run refused: event=unsandboxed_provider_refused provider=${JSON.stringify(sandboxId)} ` +
+      `project=${JSON.stringify(request.projectId ?? null)} ` +
+      `session=${JSON.stringify(request.sessionId ?? null)} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED ` +
+      `detail=${JSON.stringify(unsandboxedProvidersMessage([sandboxId]))}`,
+  );
+}
+
 export function buildRunPlan(
   request: AgentRunRequest,
   {
@@ -771,9 +793,27 @@ export function buildRunPlan(
     (KNOWN_SANDBOX_PROVIDER_IDS as readonly string[]).includes(sandboxId) &&
     !enabled.includes(sandboxId as SandboxProviderId)
   ) {
+    if (!isSandboxedProvider(sandboxId) && !runnerConfig.providers.unsandboxedCodeAllowed) {
+      logUnsandboxedRefusal(log, request, sandboxId);
+    }
     return {
       ok: false,
       error: providerNotEnabledMessage(sandboxId, enabled),
+    };
+  }
+
+  // The same posture gate for host execution: a provider outside the sandboxed set runs agent
+  // commands on the runner host, so it is refused when the operator turned
+  // AGENTA_UNSANDBOXED_CODE_ALLOWED off. Refused here, before any mount or file is created;
+  // `buildSandboxProvider` repeats the check for callers that build a provider without a plan.
+  if (!isSandboxedProvider(sandboxId) && !runnerConfig.providers.unsandboxedCodeAllowed) {
+    const known = (KNOWN_SANDBOX_PROVIDER_IDS as readonly string[]).includes(sandboxId);
+    logUnsandboxedRefusal(log, request, sandboxId);
+    return {
+      ok: false,
+      error: known
+        ? UNSANDBOXED_RUN_REFUSED_MESSAGE
+        : `Unknown sandbox id ${JSON.stringify(sandboxId)}; expected one of ${KNOWN_SANDBOX_PROVIDER_IDS.join(", ")}`,
     };
   }
 

@@ -27,6 +27,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentHarnessError,
     InvalidAgentInstructionsError,
     AgentaToolNotAllowedError,
+    WorkflowSandboxRefused,
 )
 
 
@@ -134,6 +135,12 @@ def template_load_error_response(
             message=str(exc),
             details={"field": "Idempotency-Key"},
             next_step="Send a key that does not start with 'ag:'.",
+        )
+    if isinstance(exc, WorkflowSandboxRefused):
+        return _response(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code="workflow_sandbox_refused",
+            message=exc.message,
         )
     if isinstance(exc, SessionStartNotDurable):
         return _response(

@@ -34,6 +34,17 @@ This setting does not control the calls that the Agenta gateway makes to a custo
 
 The Docker Compose `.gh` templates and the Helm example values files now also set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` to `false` (before: `true`). If you copied one of them and a custom provider or an MCP server sits on a private address or answers over plain HTTP, list its hostname in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`), or set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` (`gatewayEgress.insecureAllowed: true`) when you trust every user who can create those connections. Saving and testing a custom provider follow `AGENTA_INSECURE_EGRESS_ALLOWED` instead. A provider that you saved before stays in the list, and you can delete it. Your own env file or values file does not change when you upgrade; this affects only new copies of the templates.
 
+## Upgrading past 0.133.8: a setting to keep user code in a sandbox {#upgrading-unsandboxed-code}
+
+This release adds `AGENTA_UNSANDBOXED_CODE_ALLOWED`. Your install keeps working without it: when the setting is unset, custom-code evaluators and agent commands run as before, also with the `local` defaults. You don't need to do anything.
+
+Set it to `false` when people you do not fully trust can create evaluators or agents. The services container and the runner then refuse to start unless that code runs in Daytona.
+
+- **Docker Compose:** set `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` in your env file, together with the Daytona settings, and recreate the containers.
+- **Helm:** set `agenta.sandboxRequired: true` in your values file. The chart renders `AGENTA_UNSANDBOXED_CODE_ALLOWED=false` into every Agenta container and refuses a different value on one component.
+
+Agenta Cloud always runs this code in a sandbox. See [User code outside a sandbox](/self-host/reference/configuration#unsandboxed-code).
+
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
 From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.

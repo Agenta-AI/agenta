@@ -200,6 +200,40 @@ def validate_platform_runtime_key():
     )
 
 
+def validate_unsandboxed_code_setting():
+    """Stop startup on Agenta cloud unless user code is limited to a sandbox.
+
+    `AGENTA_UNSANDBOXED_CODE_ALLOWED` lets the services container and the runner run user
+    code inside their own containers. It is allowed when unset, which suits a self-hosted
+    install whose users are all trusted. Agenta cloud (a cloud license key) must turn it
+    off. Only the API can tell that an install is Agenta cloud, so the API refuses both an
+    explicit true value and a missing one: a cloud deploy that forgot the setting stops
+    here instead of running with the default.
+    """
+    if not env.agenta.unsandboxed_code_allowed:
+        return
+
+    from oss.src.utils.common import is_cloud  # noqa: PLC0415
+
+    if not is_cloud():
+        return
+
+    log.error(
+        "Refusing to start: user code may run outside a sandbox on a cloud install.",
+        component="api",
+        setting="AGENTA_UNSANDBOXED_CODE_ALLOWED",
+    )
+    raise RuntimeError(
+        "This install has a cloud license key, and AGENTA_UNSANDBOXED_CODE_ALLOWED is not "
+        "false. On Agenta cloud, evaluator code and agent commands must run in a sandbox. "
+        "Set AGENTA_UNSANDBOXED_CODE_ALLOWED=false on the API, the services container and "
+        "the runner (Helm: agenta.sandboxRequired: true), and set "
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona, "
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and "
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona."
+    )
+
+
 def validate_run_credential_deadline():
     """Stop startup when the run credential deadline is below the runner's total run
     deadline: a run's credential would stop working while the runner lets it continue."""
