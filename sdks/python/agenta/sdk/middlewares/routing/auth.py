@@ -96,6 +96,37 @@ _cache = TTLLRUCache()
 _SERVES_REQUESTS = False
 
 
+_INVALID_CREDENTIALS = (
+    "Invalid credentials. Please check your credentials or login again."
+)
+_INVALID_REQUEST = "This request is not valid."
+_CHECK_FAILED = "Could not verify credentials. Please try again later."
+
+# The API answers these when it refuses a value the caller sent with the check (for
+# example a project id that is not an id).
+_REFUSED_VALUE_STATUSES = (400, 422)
+
+
+def _is_sendable(value: Optional[str]) -> bool:
+    """Whether a credential can go into a request header: printable ASCII with no
+    space at either end. Every credential the API issues is. Any other text is not
+    one of them."""
+    return value is None or (
+        value.isascii() and value.isprintable() and value == value.strip()
+    )
+
+
+def _access_token_cookie(
+    request: Request, authorization: Optional[str]
+) -> Optional[str]:
+    """The session cookie to forward. The API reads it only when there is no
+    authorization header, so one that cannot be sent does not block a valid header."""
+    access_token = request.cookies.get("sAccessToken", None)
+    if authorization and not _is_sendable(access_token):
+        return None
+    return access_token
+
+
 class DenyResponse(JSONResponse):
     def __init__(
         self,
@@ -276,7 +307,7 @@ def select_request_credential(
         or request.headers.get("Authorization")
         or None
     )
-    cookie_value = request.cookies.get("sAccessToken") or None
+    cookie_value = _access_token_cookie(request, header_value) or None
     return header_value, cookie_value
 
 
@@ -481,6 +512,14 @@ async def get_credentials(
             else:
                 _warn_once_about_the_missing_runtime_key()
 
+        access_token = (cookies or {}).get("sAccessToken")
+        if not _is_sendable(header_value) or not _is_sendable(access_token):
+            log.info(
+                "Credential check: credential refused",
+                reason="credential_not_sendable",
+            )
+            raise DenyException(status_code=401, content=_INVALID_CREDENTIALS)
+
         # PARAMS
         params = await build_exchange_params(
             request,
@@ -530,32 +569,27 @@ async def get_credentials(
                         params=params,
                         timeout=30.0,
                     )
+                except httpx.InvalidURL as exc:
+                    # The values of this request do not fit into a request to the
+                    # API (for example a session id of many kilobytes).
+                    raise DenyException(
+                        status_code=400, content=_INVALID_REQUEST
+                    ) from exc
                 except httpx.TimeoutException as exc:
-                    raise DenyException(
-                        status_code=504,
-                        content=f"Could not verify credentials: connection to {host} timed out. Please check your network connection.",
-                    ) from exc
-                except httpx.ConnectError as exc:
-                    raise DenyException(
-                        status_code=503,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check if agenta is available.",
-                    ) from exc
+                    raise DenyException(status_code=504, content=_CHECK_FAILED) from exc
                 except httpx.NetworkError as exc:
-                    raise DenyException(
-                        status_code=503,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check your network connection.",
-                    ) from exc
+                    raise DenyException(status_code=503, content=_CHECK_FAILED) from exc
                 except httpx.HTTPError as exc:
-                    raise DenyException(
-                        status_code=502,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check if agenta is available.",
-                    ) from exc
+                    raise DenyException(status_code=502, content=_CHECK_FAILED) from exc
 
                 if response.status_code == 401:
-                    raise DenyException(
-                        status_code=401,
-                        content="Invalid credentials. Please check your credentials or login again.",
+                    raise DenyException(status_code=401, content=_INVALID_CREDENTIALS)
+                elif response.status_code in _REFUSED_VALUE_STATUSES:
+                    log.warning(
+                        "Credential check: the API refused the request values",
+                        status_code=response.status_code,
                     )
+                    raise DenyException(status_code=400, content=_INVALID_REQUEST)
                 elif response.status_code == 403:
                     raise DenyException(
                         status_code=403,
@@ -582,9 +616,13 @@ async def get_credentials(
                         headers=resp_headers or None,
                     )
                 elif response.status_code != 200:
+                    log.error(
+                        "Credential check: unexpected answer from the API",
+                        status_code=response.status_code,
+                    )
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected status code {response.status_code}. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     )
 
                 try:
@@ -592,13 +630,13 @@ async def get_credentials(
                 except ValueError as exc:
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected invalid JSON response. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     ) from exc
 
                 if not isinstance(auth, dict):
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected invalid response format. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     )
 
                 effect = auth.get("effect")
@@ -620,7 +658,7 @@ async def get_credentials(
         except Exception as exc:
             raise DenyException(
                 status_code=500,
-                content=f"Could not verify credentials: unexpected error - {str(exc)}. Please try again later or contact support if the issue persists.",
+                content=_CHECK_FAILED,
             ) from exc
 
     except DenyException as deny:
@@ -628,7 +666,7 @@ async def get_credentials(
     except Exception as exc:
         raise DenyException(
             status_code=500,
-            content=f"Could not verify credentials: unexpected error - {str(exc)}. Please try again later or contact support if the issue persists.",
+            content=_CHECK_FAILED,
         ) from exc
 
 
@@ -688,7 +726,7 @@ async def check_permission(
         log.warning(
             "Permission check failed closed",
             action=action,
-            error=str(exc),
+            error_type=type(exc).__name__,
         )
         return False
 
@@ -803,7 +841,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 return await call_next(request)
 
         except DenyException as deny:
-            display_exception("Auth Middleware Exception")
+            log.warning(
+                "Auth request denied",
+                status_code=deny.status_code,
+                error_type=type(deny.__cause__ or deny).__name__,
+            )
 
             return DenyResponse(
                 status_code=deny.status_code,
