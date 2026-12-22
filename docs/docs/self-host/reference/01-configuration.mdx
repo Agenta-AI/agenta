@@ -343,7 +343,8 @@ Only `daytona` (code runner) and `daytona` or `inprocess` (runner providers) cou
 sandboxed: the code runs in a Daytona sandbox. So configure Daytona before you turn the setting
 off: set `AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona`,
 `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona` and
-`AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona`. See
+`AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona`. The services container also needs
+`DAYTONA_API_KEY`, and the runner needs `AGENTA_RUNNER_DAYTONA_API_KEY`. See
 [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
 
 Set the same value for the API, the services container and the runner. In Docker Compose, put
