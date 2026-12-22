@@ -56,7 +56,6 @@ def _install_event(
         "_load_stripe",
         lambda: SimpleNamespace(
             api_key="sk_test_123",
-            Event=SimpleNamespace(construct_from=lambda payload, api_key: event),
             Webhook=SimpleNamespace(construct_event=lambda payload, sig, secret: event),
             error=SimpleNamespace(SignatureVerificationError=ValueError),
         ),
@@ -238,27 +237,20 @@ async def test_the_grant_reads_the_new_webhook_invoice_shape(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "invoice,signed",
+    "invoice",
     [
-        (_invoice(billing_reason="subscription_cycle", lines=[]), True),
-        (
-            _invoice(
-                billing_reason="subscription_cycle",
-                lines=[_line(OCT_1, OCT_1)],
-            ),
-            True,
-        ),
-        (_invoice(billing_reason="subscription_cycle", plan="no_such_plan"), True),
-        (_invoice(billing_reason="subscription_cycle", plan=None), True),
-        (_invoice(billing_reason="subscription_cycle"), False),
+        _invoice(billing_reason="subscription_cycle", lines=[]),
+        _invoice(billing_reason="subscription_cycle", lines=[_line(OCT_1, OCT_1)]),
+        _invoice(billing_reason="subscription_cycle", plan="no_such_plan"),
+        _invoice(billing_reason="subscription_cycle", plan=None),
     ],
-    ids=["no-lines", "empty-period", "unknown-plan", "no-plan", "unsigned"],
+    ids=["no-lines", "empty-period", "unknown-plan", "no-plan"],
 )
 async def test_a_paid_period_that_cannot_be_resolved_fails_the_webhook(
-    monkeypatch, invoice, signed
+    monkeypatch, invoice
 ):
     router = _router()
-    _install_event(monkeypatch, "invoice.payment_succeeded", invoice, signed=signed)
+    _install_event(monkeypatch, "invoice.payment_succeeded", invoice)
 
     with pytest.raises(HTTPException) as error:
         await router.handle_events(DummyRequest())
@@ -296,23 +288,21 @@ async def test_invoices_that_open_no_paid_period_grant_nothing(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "invoice,signed",
+    "invoice",
     [
-        (_invoice(billing_reason="subscription_cycle"), False),
-        (_invoice(billing_reason="subscription_cycle", plan="unknown"), True),
-        (_invoice(billing_reason="subscription_cycle", lines=[]), True),
+        _invoice(billing_reason="subscription_cycle", plan="unknown"),
+        _invoice(billing_reason="subscription_cycle", lines=[]),
     ],
-    ids=["unsigned", "unknown-plan", "no-lines"],
+    ids=["unknown-plan", "no-lines"],
 )
 async def test_with_the_wallet_off_a_renewal_resumes_without_reading_credits(
-    monkeypatch, invoice, signed
+    monkeypatch, invoice
 ):
     router = _router()
     _install_event(
         monkeypatch,
         "invoice.payment_succeeded",
         invoice,
-        signed=signed,
         wallets_enabled=False,
     )
 
@@ -491,7 +481,7 @@ async def test_an_unsigned_top_up_event_grants_nothing(monkeypatch):
 
     response = await router.handle_events(DummyRequest())
 
-    assert response.status_code == 400
+    assert response.status_code == 503
     wallets.grant_purchase.assert_not_awaited()
 
 
@@ -817,3 +807,18 @@ async def test_a_top_up_invoice_is_acknowledged_without_touching_the_subscriptio
     router.subscription_service.process_event.assert_not_awaited()
     grant_period_credits.assert_not_awaited()
     router.wallets_service.grant_purchase.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("secret", [None, "", "   "])
+async def test_checkout_needs_a_webhook_secret(top_up_ready, monkeypatch, secret):
+    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", secret)
+    router = _router(subscription_service=SimpleNamespace())
+    response = await router.create_checkout(
+        organization_id=ORGANIZATION_ID,
+        plan=PRO,
+        success_url="https://app.example/billing",
+    )
+    assert response.status_code == 503
+    assert (await router._top_up_status(ORGANIZATION_ID))[0] == "unavailable"
+    top_up_ready.checkout.Session.create.assert_not_called()
