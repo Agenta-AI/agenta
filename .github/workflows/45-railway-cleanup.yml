@@ -1,8 +1,9 @@
 name: "45 - railway cleanup"
 
+# Schedule and workflow_run run the workflow file and the scripts from main.
+# A manual start from another branch is refused by the railway environment.
+# A closed or draft pull request is cleaned by the next scheduled sweep.
 on:
-  pull_request:
-    types: [closed, converted_to_draft]
   workflow_run:
     workflows: ["14 - check PR preview", "46 - railway preview comment"]
     types: [completed]
@@ -17,11 +18,8 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  actions: write
 
 env:
-  RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
   RAILWAY_TEMPLATE_PROJECT: ${{ vars.RAILWAY_TEMPLATE_PROJECT || 'agenta-oss-clone-spike' }}
   RAILWAY_TEMPLATE_ENV: ${{ vars.RAILWAY_TEMPLATE_ENV || 'pr-template' }}
 
@@ -29,11 +27,14 @@ jobs:
   legacy-tests:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    environment: railway
+    env:
+      RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     concurrency:
       group: railway-clone-preview-test
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
@@ -42,10 +43,15 @@ jobs:
 
   inventory:
     runs-on: ubuntu-latest
+    # A manual start from another branch fails here, because railway accepts
+    # only main, so no later job runs branch code.
+    environment: railway
+    env:
+      RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     outputs:
       prs: ${{ steps.list.outputs.prs }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # workflow_run must never execute code from the completed PR run.
           ref: ${{ github.workflow_sha }}
@@ -54,7 +60,7 @@ jobs:
         id: list
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           if [ -n "$PR_NUMBER" ]; then
             python3 - <<'PY'
@@ -77,8 +83,13 @@ jobs:
       max-parallel: 2
       matrix:
         pr: ${{ fromJSON(needs.inventory.outputs.prs) }}
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
     uses: ./.github/workflows/49-railway-lifecycle.yml
     with:
       operation: sweep
       pr_number: ${{ format('{0}', matrix.pr) }}
+      environment: railway
     secrets: inherit

@@ -34,7 +34,6 @@ export type { FetchChannelSetupRequest } from "./FetchChannelSetupRequest.js";
 export type { FetchChannelSpaceRequest } from "./FetchChannelSpaceRequest.js";
 export type { FetchEmbedConfigRequest } from "./FetchEmbedConfigRequest.js";
 export type { IngestEmbedEventRequest } from "./IngestEmbedEventRequest.js";
-export type { IngestTelegramEventRequest } from "./IngestTelegramEventRequest.js";
 export type { ListEmbedConversationsRequest } from "./ListEmbedConversationsRequest.js";
 export type { ListTelegramHostedBindingsRequest } from "./ListTelegramHostedBindingsRequest.js";
 export type { ReadAgentaConversationRequest } from "./ReadAgentaConversationRequest.js";
@@ -42,7 +41,6 @@ export type { ReadEmbedConversationRequest } from "./ReadEmbedConversationReques
 export type { RefreshChannelPeopleRequest } from "./RefreshChannelPeopleRequest.js";
 export type { SetChannelAgentDefaultRequest } from "./SetChannelAgentDefaultRequest.js";
 export type { SetChannelGrantDefaultRequest } from "./SetChannelGrantDefaultRequest.js";
-export type { SlackInstallCallbackRequest } from "./SlackInstallCallbackRequest.js";
 export type { StreamEmbedConversationRequest } from "./StreamEmbedConversationRequest.js";
 export type { TelegramHostedBindLinkRequest } from "./TelegramHostedBindLinkRequest.js";
 export type { UnarchiveChannelConnectionRequest } from "./UnarchiveChannelConnectionRequest.js";

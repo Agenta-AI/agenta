@@ -30,6 +30,7 @@ from oss.src.apis.fastapi.mounts.utils import _content_disposition_attachment
 from oss.src.apis.fastapi.sessions.live_events import live_event_stream
 from oss.src.dbs.redis.sessions.contract import live_events_channel
 from oss.src.dbs.redis.shared.engine import get_streams_engine
+from oss.src.core.access.dtos import RefusalReason
 from oss.src.core.sessions.attachments.types import AttachmentNotFound
 
 from oss.src.core.channels.dtos import (
@@ -53,6 +54,7 @@ from oss.src.core.channels.adapters.embed.adapter import (
     allowed_origins,
     parse_body,
     visitor_key,
+    visitor_id,
     visitor_key_hash,
     visitor_locator,
 )
@@ -109,6 +111,12 @@ def handle_channel_adapter_exceptions():
                     detail=str(e),
                 ) from e
             except ChannelSignatureInvalid:
+                request = next(
+                    (a for a in (*args, *kwargs.values()) if isinstance(a, Request)),
+                    None,
+                )
+                if request is not None:
+                    request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
                 return JSONResponse(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     content={"status": "error"},
@@ -128,6 +136,15 @@ def handle_channel_adapter_exceptions():
         return wrapper
 
     return decorator
+
+
+def _record_channel_scope(request: Request, project_id, connection_id) -> None:
+    """The project and connection a channel request was verified against, for the
+    access log. Written only after the connection resolved and the request passed
+    its check, never from request parameters alone."""
+
+    request.state.channel_project_id = str(project_id)
+    request.state.channel_connection_id = str(connection_id)
 
 
 class ChannelsIngressRouter:
@@ -162,6 +179,7 @@ class ChannelsIngressRouter:
             self.ingest_slack_event,
             methods=["POST"],
             operation_id="ingest_slack_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -175,6 +193,7 @@ class ChannelsIngressRouter:
             self.ingest_telegram_event,
             methods=["POST"],
             operation_id="ingest_telegram_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -186,6 +205,7 @@ class ChannelsIngressRouter:
             self.verify_whatsapp_webhook,
             methods=["GET"],
             operation_id="verify_whatsapp_webhook",
+            include_in_schema=False,
             response_class=PlainTextResponse,
         )
         self.router.add_api_route(
@@ -193,6 +213,7 @@ class ChannelsIngressRouter:
             self.ingest_whatsapp_event,
             methods=["POST"],
             operation_id="ingest_whatsapp_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -204,6 +225,7 @@ class ChannelsIngressRouter:
             self.ingest_teams_event,
             methods=["POST"],
             operation_id="ingest_teams_event",
+            include_in_schema=False,
             response_model=ChannelEventAck,
             status_code=status.HTTP_202_ACCEPTED,
         )
@@ -326,7 +348,9 @@ class ChannelsIngressRouter:
         if refused is not None:
             return refused
 
-        return await self._ingest(channel="embed", request=request)
+        return await self._ingest(
+            channel="embed", request=request, embed_visitor_id=visitor_id(key)
+        )
 
     @intercept_exceptions()
     async def fetch_embed_config(self, embed_id: str) -> Any:
@@ -382,6 +406,9 @@ class ChannelsIngressRouter:
         if resolved is None:
             raise ChannelSignatureInvalid(channel="embed")
         project_id, connection_id, _ = resolved
+        # The access log names the visitor by this id once the key is accepted.
+        request.state.embed_visitor_id = visitor_id(key)
+        _record_channel_scope(request, project_id, connection_id)
         space_key = compose_external_key(
             await self.adapter_registry.get("embed").fetch_capabilities(
                 connection=None
@@ -594,6 +621,7 @@ class ChannelsIngressRouter:
                 token.encode("utf-8"), expected.encode("utf-8")
             ):
                 return PlainTextResponse(challenge)
+        request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
         return PlainTextResponse("", status_code=status.HTTP_403_FORBIDDEN)
 
     @intercept_exceptions()
@@ -686,11 +714,13 @@ class ChannelsIngressRouter:
         channel: str,
         request: Request,
         locator: Optional[Dict[str, Any]] = None,
+        embed_visitor_id: Optional[str] = None,
     ) -> ChannelEventAck:
         """The shared body. Both handlers are one line calling this with their
         channel; the split exists for the route table and the SDK. `locator`
         overrides the adapter's own claim, for a body that speaks for several
-        installations (WhatsApp)."""
+        installations (WhatsApp). `embed_visitor_id` names the visitor in the
+        access log once the request is verified against the embed's connection."""
 
         body = await request.body()
 
@@ -742,6 +772,10 @@ class ChannelsIngressRouter:
         # recorded data, never against the (already-used) unverified locator.
         if not _connection_owns_identity(connection, external_id):
             raise ChannelSignatureInvalid(channel=channel)
+
+        _record_channel_scope(request, project_id, connection_id)
+        if embed_visitor_id is not None:
+            request.state.embed_visitor_id = embed_visitor_id
 
         # An installation-stopped signal (Slack's app_uninstalled /
         # tokens_revoked), not a message to route. Deactivate and stop --
@@ -809,6 +843,7 @@ class ChannelsIngressRouter:
         start_token = _start_command_token(text)
         if start_token is not None:
             await self._complete_hosted_bind(
+                request=request,
                 adapter=adapter,
                 token=start_token,
                 bot_id=bot_id,
@@ -833,6 +868,7 @@ class ChannelsIngressRouter:
         )
         if connection is None:
             return ChannelEventAck(status="accepted")
+        _record_channel_scope(request, binding.project_id, binding.connection_id)
 
         inbound = await adapter.parse_event(body=body, connection=connection)
         if inbound is None:
@@ -847,7 +883,14 @@ class ChannelsIngressRouter:
         return ChannelEventAck(status="accepted")
 
     async def _complete_hosted_bind(
-        self, *, adapter, token: str, bot_id: str, chat_id: str, sender_id: str
+        self,
+        *,
+        request: Request,
+        adapter,
+        token: str,
+        bot_id: str,
+        chat_id: str,
+        sender_id: str,
     ) -> None:
         try:
             binding = await self.telegram_binding_service.consume_bind_token(
@@ -885,6 +928,7 @@ class ChannelsIngressRouter:
         )
         greeting = "You are connected. Send a message and your agent will reply."
         if connection is not None:
+            _record_channel_scope(request, binding.project_id, binding.connection_id)
             await self._hosted_say(adapter, chat_id, greeting, connection=connection)
 
     async def _hosted_say(

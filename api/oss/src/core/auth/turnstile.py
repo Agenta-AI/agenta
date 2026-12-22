@@ -1,10 +1,9 @@
-import ipaddress
-
 import httpx
 
 from supertokens_python.framework.request import BaseRequest
 
 from oss.src.utils.exceptions import UnauthorizedException
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
@@ -20,60 +19,12 @@ def is_turnstile_enabled() -> bool:
     return env.cloudflare.turnstile.enabled
 
 
-def _normalize_ip(value: str) -> str | None:
-    """Return the canonical spelling of an IP address, or None when it is not one."""
-    try:
-        return str(ipaddress.ip_address(value.strip()))
-    except ValueError:
-        return None
-
-
-def get_client_ip(request: BaseRequest) -> str | None:
-    """Return the client IP as the trusted proxies in front of the API saw it.
-
-    `CF-Connecting-IP` counts only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is on. With
-    `AGENTA_ACCESS_TRUSTED_PROXY_HOPS` set to N, the IP is the Nth X-Forwarded-For entry
-    from the right, because the trusted proxies append there and a client can only add
-    entries on the left. A header shorter than N falls back to its first entry, which is
-    the client when it sent no X-Forwarded-For of its own, so a hop count set too high
-    does not put every client behind one proxy address. Unset, the first entry is used.
-    A value that is not an IP address gives None.
-    """
-    access = env.agenta.access
-
-    if access.trust_cloudflare_ip:
-        cf_ip = (request.get_header("cf-connecting-ip") or "").strip()
-        if cf_ip:
-            return _normalize_ip(cf_ip)
-
-    forwarded = [
-        entry.strip()
-        for entry in (request.get_header("x-forwarded-for") or "").split(",")
-        if entry.strip()
-    ]
-    if forwarded:
-        hops = access.trusted_proxy_hops
-        if hops and len(forwarded) >= hops:
-            return _normalize_ip(forwarded[-hops])
-        return _normalize_ip(forwarded[0])
-
-    real_ip = (request.get_header("x-real-ip") or "").strip()
-    return _normalize_ip(real_ip) if real_ip else None
-
-
 def has_turnstile_token(request: BaseRequest) -> bool:
     return bool((request.get_header(TURNSTILE_TOKEN_HEADER) or "").strip())
 
 
 def _normalize_hostname(hostname: str | None) -> str:
     return (hostname or "").strip().lower()
-
-
-def _get_turnstile_disabled_reason() -> str | None:
-    if not env.cloudflare.turnstile.enabled:
-        return "missing_keys"
-
-    return None
 
 
 async def verify_turnstile_or_raise(
@@ -83,13 +34,21 @@ async def verify_turnstile_or_raise(
 ) -> None:
     global _turnstile_disabled_reason_logged
 
-    disabled_reason = _get_turnstile_disabled_reason()
-    if disabled_reason:
+    config = env.cloudflare.turnstile
+
+    # Required, or set up with one key only: the check cannot run, so it refuses.
+    if config.misconfigured:
+        log.error(
+            "[AUTH] Turnstile refused: the check is required or half configured "
+            "but its site key or secret key is missing auth_flow=%s",
+            auth_flow,
+        )
+        raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
+    # Not configured at all (no key, not required): the bot check is off.
+    if not config.enabled:
         if not _turnstile_disabled_reason_logged:
-            log.info(
-                "[AUTH] Turnstile verification skipped reason=%s",
-                disabled_reason,
-            )
+            log.info("[AUTH] Turnstile verification skipped reason=not_configured")
             _turnstile_disabled_reason_logged = True
         return
 
@@ -135,6 +94,19 @@ async def verify_turnstile_or_raise(
                 auth_flow,
                 actual_hostname or None,
                 sorted(expected_hostnames),
+                remote_ip,
+            )
+            raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)
+
+        actual_action = (verification_result.get("action") or "").strip().lower()
+        expected_actions = env.cloudflare.turnstile.allowed_actions
+
+        if expected_actions and actual_action not in expected_actions:
+            log.warning(
+                "[AUTH] Turnstile verification rejected auth_flow=%s action=%s expected_actions=%s client_ip=%s",
+                auth_flow,
+                actual_action or None,
+                sorted(expected_actions),
                 remote_ip,
             )
             raise UnauthorizedException(message=TURNSTILE_FAILURE_MESSAGE)

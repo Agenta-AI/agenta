@@ -95,7 +95,7 @@ spec:
               containerPort: {{ include "agenta.services.port" . }}
               protocol: TCP
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.servicesCommonEnv" . | nindent 12 }}
             {{- include "agenta.servicesInternalEnv" . | nindent 12 }}
             - name: SCRIPT_NAME
               value: "/services"

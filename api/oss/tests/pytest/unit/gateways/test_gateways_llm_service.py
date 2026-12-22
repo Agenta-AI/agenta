@@ -17,6 +17,8 @@ from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import (
     LLMDeploymentKind,
     LLMEndpoint,
+    LLMEndpointCreate,
+    LLMEndpointEdit,
     LLMEndpointData,
     LLMEndpointSettings,
     LLMModelFilter,
@@ -253,10 +255,18 @@ async def test_create_endpoint_delegates_to_dao_unchanged():
     dao = _MockLlmEndpointsDAO()
     dao.create_result = _custom_row()
     project_id, user_id = uuid4(), uuid4()
-    endpoint_create = object()
+    endpoint_create = LLMEndpointCreate(
+        slug="acme",
+        provider_key="openai",
+        deployment_kind=LLMDeploymentKind.CUSTOM,
+    )
 
     result = await _service(dao=dao).create_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=endpoint_create
+        project_id=project_id,
+        user_id=user_id,
+        scope=_scope(),
+        can_view_secrets=False,
+        endpoint=endpoint_create,
     )
 
     assert result is dao.create_result
@@ -278,18 +288,33 @@ async def test_fetch_endpoint_delegates_to_dao_unchanged():
 
 
 @pytest.mark.asyncio
-async def test_edit_endpoint_delegates_to_dao_unchanged():
+async def test_edit_endpoint_delegates_to_dao_with_the_checked_provider():
     dao = _MockLlmEndpointsDAO()
     dao.edit_result = _custom_row()
+    dao.fetch_result = dao.edit_result
     project_id, user_id = uuid4(), uuid4()
-    endpoint_edit = object()
+    endpoint_edit = LLMEndpointEdit(id=dao.edit_result.id)
 
     result = await _service(dao=dao).edit_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=endpoint_edit
+        project_id=project_id,
+        user_id=user_id,
+        scope=_scope(),
+        can_view_secrets=False,
+        endpoint=endpoint_edit,
     )
 
     assert result is dao.edit_result
-    assert dao.calls == [("edit_endpoint", project_id, user_id, endpoint_edit)]
+    assert dao.calls == [
+        ("fetch_endpoint", project_id, endpoint_edit.id),
+        (
+            "edit_endpoint",
+            project_id,
+            user_id,
+            endpoint_edit.model_copy(
+                update={"provider_key": dao.fetch_result.provider_key}
+            ),
+        ),
+    ]
 
 
 @pytest.mark.asyncio

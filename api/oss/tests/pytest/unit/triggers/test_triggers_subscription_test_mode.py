@@ -84,6 +84,7 @@ def _make_service():
     )
     service._require_connection = AsyncMock(return_value=connection)
     service._validate_references = AsyncMock()
+    service._current_target = AsyncMock(return_value=None)
     return service
 
 

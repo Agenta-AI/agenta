@@ -1,13 +1,20 @@
 import asyncio
+from types import SimpleNamespace
+
 import pytest
 
 from oss.src.core.auth import rate_limit
 from oss.src.core.auth.rate_limit import (
     AUTH_CODE_RATE_LIMIT_MESSAGE,
+    AUTH_CODE_UNAVAILABLE_MESSAGE,
+    enforce_auth_code_consume_rate_limit,
     enforce_auth_code_rate_limit,
 )
 from oss.src.utils.env import env
-from oss.src.utils.exceptions import TooManyRequestsException
+from oss.src.utils.exceptions import (
+    ServiceUnavailableException,
+    TooManyRequestsException,
+)
 
 
 class _Request:
@@ -184,3 +191,102 @@ async def test_disabled_limit_never_touches_redis(monkeypatch):
     monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: _DownRedis())
 
     await enforce_auth_code_rate_limit(request=_request(), api_name="create_code_post")
+
+
+# ---------------------------------------------------------------------------
+# Code entry: its own counter, and it refuses when Redis does not answer
+# ---------------------------------------------------------------------------
+
+
+async def test_consume_limit_refuses_when_redis_is_down(monkeypatch):
+    monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: _DownRedis())
+    monkeypatch.setattr(rate_limit, "log", SimpleNamespace(error=lambda *a, **k: None))
+
+    with pytest.raises(ServiceUnavailableException) as excinfo:
+        await enforce_auth_code_consume_rate_limit(
+            request=_request(), api_name="consume_code_post"
+        )
+
+    assert excinfo.value.status_code == 503
+    assert excinfo.value.detail == {"message": AUTH_CODE_UNAVAILABLE_MESSAGE}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"X-Forwarded-For": "not-an-ip"}, {"X-Real-IP": "not-an-ip"}],
+    ids=["no_header", "invalid_forwarded", "invalid_real_ip"],
+)
+async def test_consume_requests_without_a_client_ip_share_one_counter(
+    monkeypatch, headers
+):
+    redis = _FakeRedis()
+    monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: redis)
+    monkeypatch.setattr(
+        env.agenta.auth_code_rate_limit, "consume_requests_per_window", 2
+    )
+    monkeypatch.setattr(rate_limit, "log", _Log())
+
+    for _ in range(2):
+        await enforce_auth_code_consume_rate_limit(
+            request=_Request(headers), api_name="consume_code_post"
+        )
+    with pytest.raises(TooManyRequestsException):
+        await enforce_auth_code_consume_rate_limit(
+            request=_Request({}), api_name="consume_code_post"
+        )
+
+
+def _peer_request(headers: dict[str, str], peer: str) -> _Request:
+    request = _Request(headers)
+    request.request = SimpleNamespace(client=SimpleNamespace(host=peer))
+    return request
+
+
+async def test_consume_without_a_forwarded_ip_counts_the_connection_peer(monkeypatch):
+    redis = _FakeRedis()
+    monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: redis)
+    monkeypatch.setattr(
+        env.agenta.auth_code_rate_limit, "consume_requests_per_window", 2
+    )
+    monkeypatch.setattr(rate_limit, "log", _Log())
+
+    for _ in range(2):
+        await enforce_auth_code_consume_rate_limit(
+            request=_peer_request({"X-Forwarded-For": "not-an-ip"}, "192.0.2.10"),
+            api_name="consume_code_post",
+        )
+    # Another peer, and requests without any address, have counters of their own.
+    await enforce_auth_code_consume_rate_limit(
+        request=_peer_request({}, "192.0.2.11"), api_name="consume_code_post"
+    )
+    await enforce_auth_code_consume_rate_limit(
+        request=_Request({}), api_name="consume_code_post"
+    )
+    with pytest.raises(TooManyRequestsException):
+        await enforce_auth_code_consume_rate_limit(
+            request=_peer_request({}, "192.0.2.10"), api_name="consume_code_post"
+        )
+
+
+async def test_consume_without_a_client_ip_refuses_when_redis_is_down(monkeypatch):
+    monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: _DownRedis())
+    monkeypatch.setattr(rate_limit, "log", SimpleNamespace(error=lambda *a, **k: None))
+
+    with pytest.raises(ServiceUnavailableException):
+        await enforce_auth_code_consume_rate_limit(
+            request=_Request({}), api_name="consume_code_post"
+        )
+
+
+async def test_consume_limit_refuses_when_redis_is_slow(monkeypatch):
+    monkeypatch.setattr(rate_limit, "get_cache_engine", lambda: _SlowRedis())
+    monkeypatch.setattr(rate_limit, "_REDIS_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(rate_limit, "log", SimpleNamespace(error=lambda *a, **k: None))
+
+    with pytest.raises(ServiceUnavailableException):
+        await asyncio.wait_for(
+            enforce_auth_code_consume_rate_limit(
+                request=_request(), api_name="consume_code_post"
+            ),
+            timeout=1,
+        )
