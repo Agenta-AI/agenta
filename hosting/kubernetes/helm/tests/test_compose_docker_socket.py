@@ -7,6 +7,7 @@
 Traefik reads the socket to find its routes. No other container uses it.
 """
 
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -18,23 +19,65 @@ SOCKET_PARENTS = {"/", "/var", "/var/run", "/run"}
 ALLOWED_SERVICES = {"traefik"}
 
 
-def socket_mounts(compose: dict) -> list[str]:
-    """Names of the services that mount the Docker socket, or could: a mount of a
-    folder that holds it, the volumes of another container, or a definition taken
-    from another file."""
-    services = []
-    for name, service in (compose.get("services") or {}).items():
-        service = service or {}
-        if "volumes_from" in service or "extends" in service:
-            services.append(name)
-            continue
-        for volume in service.get("volumes") or []:
-            source = volume if isinstance(volume, str) else str(volume.get("source"))
-            host_path = source.split(":", 1)[0].rstrip("/") or "/"
-            if SOCKET in source or host_path in SOCKET_PARENTS:
-                services.append(name)
-                break
-    return services
+def holds_socket(volume: str | dict) -> bool:
+    source = volume if isinstance(volume, str) else str(volume.get("source"))
+    host_path = source.split(":", 1)[0].rstrip("/") or "/"
+    return SOCKET in source or host_path in SOCKET_PARENTS
+
+
+def mounts_socket(path: Path, name: str) -> bool:
+    """Whether the service mounts the Docker socket, or could: a mount of a folder
+    that holds it, the volumes of another container, or a mount of the service it
+    extends."""
+    service = yaml.safe_load(path.read_text())["services"][name] or {}
+    if "volumes_from" in service:
+        return True
+    if any(holds_socket(volume) for volume in service.get("volumes") or []):
+        return True
+    parent = service.get("extends")
+    if not parent:
+        return False
+    if isinstance(parent, str):
+        parent = {"service": parent}
+    parent_path = path.parent / parent["file"] if "file" in parent else path
+    return mounts_socket(parent_path, parent["service"])
+
+
+def socket_mounts(path: Path) -> list[str]:
+    compose = yaml.safe_load(path.read_text()) or {}
+    return [name for name in compose.get("services") or {} if mounts_socket(path, name)]
+
+
+def check_probes(folder: Path) -> None:
+    """The check finds a socket in every form, and accepts a service without one."""
+    (folder / "base.yml").write_text(
+        yaml.safe_dump(
+            {
+                "services": {
+                    "socket": {"volumes": ["/var/run/docker.sock:/x"]},
+                    "plain": {"volumes": ["data:/var/run/x"]},
+                }
+            }
+        )
+    )
+    path = folder / "probe.yml"
+    for service, expected in (
+        ({"volumes": ["/var/run/docker.sock:/x"]}, True),
+        ({"volumes": [{"type": "bind", "source": "/run/docker.sock"}]}, True),
+        ({"volumes": ["/var/run:/host-run"]}, True),
+        ({"volumes": ["/:/host:ro"]}, True),
+        ({"volumes_from": ["traefik"]}, True),
+        ({"extends": "traefik"}, True),
+        ({"extends": {"service": "traefik"}}, True),
+        ({"extends": {"file": "base.yml", "service": "socket"}}, True),
+        ({"extends": {"file": "base.yml", "service": "plain"}}, False),
+        ({"volumes": ["data:/var/run/x"]}, False),
+    ):
+        traefik = {"volumes": ["/var/run/docker.sock:/var/run/docker.sock"]}
+        path.write_text(
+            yaml.safe_dump({"services": {"traefik": traefik, "api": service}})
+        )
+        assert ("api" in socket_mounts(path)) is expected, service
 
 
 def main() -> int:
@@ -43,31 +86,15 @@ def main() -> int:
 
     seen = set()
     for path in files:
-        compose = yaml.safe_load(path.read_text()) or {}
-        mounts = socket_mounts(compose)
+        mounts = socket_mounts(path)
         seen.update(mounts)
         extra = sorted(set(mounts) - ALLOWED_SERVICES)
         assert not extra, f"{path}: {extra} must not mount the Docker socket"
     # The check reads the mounts it is meant to read.
     assert seen == ALLOWED_SERVICES, seen
 
-    probe = {"services": {"api": {"volumes": ["/var/run/docker.sock:/x"]}}}
-    assert socket_mounts(probe) == ["api"]
-    probe = {
-        "services": {
-            "api": {"volumes": [{"type": "bind", "source": "/run/docker.sock"}]}
-        }
-    }
-    assert socket_mounts(probe) == ["api"]
-
-    for service in (
-        {"volumes": ["/var/run:/host-run"]},
-        {"volumes": ["/:/host:ro"]},
-        {"volumes_from": ["traefik"]},
-        {"extends": {"file": "other.yml", "service": "traefik"}},
-    ):
-        assert socket_mounts({"services": {"api": service}}) == ["api"], service
-    assert socket_mounts({"services": {"api": {"volumes": ["data:/var/run/x"]}}}) == []
+    with tempfile.TemporaryDirectory() as folder:
+        check_probes(Path(folder))
 
     print(
         f"OK: only {sorted(ALLOWED_SERVICES)} mount the Docker socket ({len(files)} files)."
