@@ -90,10 +90,12 @@ async def test_above_the_total_no_new_counter_is_made(redis, limits):
 @pytest.fixture
 async def cache_client():
     """The production cache client is made on first use and belongs to the event loop
-    of that test. Close it after the test, so the next test makes its own."""
+    of that test. Drop a client that an earlier test left behind, whose loop is closed.
+    Close this test's client after it, so the next test makes its own."""
 
     from oss.src.dbs.redis.shared.engine import get_cache_engine
 
+    get_cache_engine()._r = None
     yield
     await get_cache_engine().close()
 
