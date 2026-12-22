@@ -59,6 +59,7 @@ from oss.src.middlewares.auth import (
     GATEWAY_TOKEN_AUDIENCE,
     resolve_session_user_id,
     request_run_envelope,
+    run_deadline_at_of_request,
     run_session_id_of_request,
     sign_secret_token,
 )
@@ -330,6 +331,13 @@ class MCPGatewayRouter:
         if not has_permission:
             raise FORBIDDEN_EXCEPTION
 
+    async def _can_view_secrets(self, scope: AuthScope) -> bool:
+        return await check_action_access(
+            user_uid=str(scope.user_id),
+            project_id=str(scope.project_id),
+            permission=Permission.VIEW_SECRET,
+        )
+
     @intercept_exceptions()
     @handle_gateway_exceptions()
     async def issue_agenta_credential(
@@ -397,6 +405,7 @@ class MCPGatewayRouter:
             # This credential reaches `/tools/call` through the builtin MCP relay, so
             # it names the caller's session as a renewal does: copied, never chosen.
             run_session_id=run_session_id_of_request(request),
+            run_deadline_at=run_deadline_at_of_request(request),
         )
         return MCPAgentaCredentialResponse(credentials=f"Secret {token}")
 
@@ -416,6 +425,8 @@ class MCPGatewayRouter:
         endpoint = await self.service.create_endpoint(
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )
@@ -527,6 +538,8 @@ class MCPGatewayRouter:
             organization_id=scope.organization_id,
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )
@@ -608,7 +621,10 @@ class MCPGatewayRouter:
         secret = None
         if body.secret_id:
             secret = await self.service.probe_secret_value(
-                scope=scope, secret_id=body.secret_id
+                scope=scope,
+                secret_id=body.secret_id,
+                url=body.url,
+                can_view_secrets=await self._can_view_secrets(scope),
             )
             if not secret:
                 raise HTTPException(

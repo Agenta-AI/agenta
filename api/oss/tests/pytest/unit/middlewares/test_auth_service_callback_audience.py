@@ -230,7 +230,7 @@ async def test_non_platform_invoke_issues_service_callback_token_and_blocks_sens
     admin_response = api_client.get(
         "/admin/accounts", headers={"Authorization": credentials}
     )
-    assert admin_response.status_code == 401
+    assert admin_response.status_code == 404
 
     gateway_response = api_client.post(
         "/gateways/llms/builtin/v1/chat/completions",
@@ -333,6 +333,7 @@ async def test_platform_invoke_still_issues_general_purpose_token_with_secret_re
 )
 async def test_service_callback_token_verifies_on_allowed_paths(path):
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
         organization_id=str(ORGANIZATION_ID),
@@ -368,6 +369,7 @@ async def test_service_callback_token_verifies_on_allowed_paths(path):
 )
 async def test_service_callback_token_is_refused_on_disallowed_paths(path):
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=str(USER_ID),
         project_id=str(PROJECT_ID),
         organization_id=str(ORGANIZATION_ID),

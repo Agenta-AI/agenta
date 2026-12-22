@@ -149,6 +149,9 @@ _SNAKE_EXTRA_ENV_ALIASES: Dict[str, str] = {
     "vertex_ai_project": "GOOGLE_CLOUD_PROJECT",
     "vertex_ai_location": "GOOGLE_CLOUD_LOCATION",
     "vertex_ai_credentials": "GOOGLE_APPLICATION_CREDENTIALS",
+    "vertex_credentials": "GOOGLE_APPLICATION_CREDENTIALS",
+    "vertex_project": "GOOGLE_CLOUD_PROJECT",
+    "vertex_location": "GOOGLE_CLOUD_LOCATION",
 }
 
 _ALLOWED_EXTRA_ENV_KEYS: Set[str] = {

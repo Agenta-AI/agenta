@@ -86,6 +86,21 @@ agenta:
   runnerToken: "replace-me"
 
 # ================================================================== #
+# secrets — use a Secret that you create, not the chart-managed one.
+# Docs: https://docs.agenta.ai/self-host/deploy/deploy-to-kubernetes#secrets
+#
+# With `existingSecret` and the bundled SuperTokens core, `helm install` and
+# `helm upgrade` read that Secret from the cluster to check its
+# SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
+# that. Set `lookupEnabled: false` when it cannot read Secrets: the chart then
+# does not read the Secret, and the SuperTokens core pod checks the key when
+# it starts. The docs page above has the details.
+# ================================================================== #
+# secrets:
+#   existingSecret: ""
+#   lookupEnabled: true
+
+# ================================================================== #
 # Agenta — Gateways
 #
 # Values mirror hosting/docker-compose/{oss,ee}/env.*.gh.example, which

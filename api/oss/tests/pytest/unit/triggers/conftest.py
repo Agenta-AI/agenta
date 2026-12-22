@@ -49,7 +49,8 @@ def _registered_sharing_service(monkeypatch):
 def _mock_workflows_resolve_a_target(monkeypatch):
     """The dispatcher resolves the request target before the claim (M2). Tests that
     pass a bare `MagicMock` workflows service get a target that resolves to a live
-    agent; tests about the resolution configure `resolve_request_target` themselves."""
+    agent; tests about the resolution configure `resolve_request_target` themselves.
+    The default target is static, so it needs no owner confirmation."""
 
     from unittest.mock import AsyncMock, Mock
     from uuid import uuid4
@@ -65,7 +66,9 @@ def _mock_workflows_resolve_a_target(monkeypatch):
             workflows.__dict__.get("resolve_request_target"), AsyncMock
         ):
             workflows.resolve_request_target = AsyncMock(
-                return_value=ResolvedTarget(artifact_id=uuid4(), revision_id=uuid4())
+                return_value=ResolvedTarget(
+                    artifact_id=uuid4(), revision_id=uuid4(), is_static=True
+                )
             )
         original(self, *args, **kwargs)
 

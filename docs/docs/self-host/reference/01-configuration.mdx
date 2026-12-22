@@ -134,7 +134,7 @@ for how they behave. The plan and role variables are Enterprise-only; see
 The API limits sign-in code and sign-up requests per client IP, and sends the client IP to
 Turnstile. Set `AGENTA_ACCESS_TRUSTED_PROXY_HOPS` to the number of proxies in front of the API
 that append to `X-Forwarded-For`, so the API reads the IP those proxies saw and ignores entries a
-client adds itself. The bundled Traefik and nginx setups need `1`. When it is unset, the API
+client adds itself. When it is set, the access log uses the same rule for `client_ip`. The bundled Traefik and nginx setups need `1`. When it is unset, the API
 uses the first `X-Forwarded-For` entry, which a client can set. The API reads `CF-Connecting-IP`
 only when `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP` is `true`. Turn it on only when Cloudflare proxies
 every request to the API.
@@ -167,10 +167,19 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `AGENTA_API_CACHING_ENABLED` | `agenta.api.caching.enabled` | `agenta.api.caching.enabled` |
+| `AGENTA_API_DOCS_ENABLED` | `agenta.api.docs_enabled` | `agenta.api.docsEnabled` |
+| `AGENTA_API_COST_LIMITS_ENABLED` | `agenta.api.cost_limits.enabled` | Not mapped; set it in the API's environment |
+| `AGENTA_API_COST_LIMITS` | `agenta.api.cost_limits.limits` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_CAPACITY` | `agenta.api.throttling.bookkeeping_capacity` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_RATE` | `agenta.api.throttling.bookkeeping_rate` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_MAX_LIMIT` | `agenta.api.tracing.query_max_limit` | Not mapped; set it in the API's environment |
+
+`AGENTA_API_DOCS_ENABLED` controls the interactive API docs pages that the API serves at
+`/api/docs` and `/api/redoc`. The default is `true`. Set it to `false` to turn the pages off.
+The API then answers these paths like any path that does not exist: `404` for `/api/docs`, and
+`401` for `/api/redoc` when the request has no credential. The API description at
+`/api/openapi.json` stays available in both cases.
 
 The two throttling variables apply to Enterprise Edition deployments, which throttle API requests
 per organization and plan. They size a separate budget for the agent runtime's own calls: the
@@ -180,6 +189,46 @@ minute per organization, and the default for both is `60000`. When an organizati
 more for these requests, the plan's larger budget applies. The routes that count as these calls are listed in `api/ee/src/middlewares/throttling.py`
 (`_BOOKKEEPING_ROUTES`). Every other request, including tool calls the model makes, spends the
 plan's budget.
+
+The two cost limit variables cap the actions that make the deployment pay a vendor. Each group of
+actions has one limit per user and one per organization, counted in a fixed window. A request above
+a limit gets `429` with a `Retry-After` header. The counters live in the durable Redis
+(`REDIS_URI_DURABLE`), which does not evict keys. When it cannot count, the request gets `503`.
+A request refused for its user does not count against its organization. The sandbox admission check is
+different: in both cases it answers `200` with `allowed: false`, and the runner refuses the turn with a message.
+
+`AGENTA_API_COST_LIMITS_ENABLED` turns the limits on or off. When it is unset or empty, the limits are on
+only where Stripe billing is on (`STRIPE_API_KEY` is set). A clear off value (`false`, `0`, `no`,
+`off`, `f`, `n`, `disable`, `disabled`) turns them off. Any other value turns them on.
+
+Each group counts requests. A request that acts on several items, such as several evaluation
+runs, counts once. Sandbox admission requests count even when the wallet or a concurrency limit later refuses the turn.
+
+`AGENTA_API_COST_LIMITS` is a JSON object that changes the values of one or more groups. Each group
+takes integer values for `user`, `organization` and `window_seconds`. A field you leave out keeps its default. A user or organization limit
+of `0` refuses every action of the group. The window must be positive. An unknown group or an invalid value stops the API at
+start. For example, `{"model_calls": {"user": 3000}}` allows each user 3000 built-in model calls an
+hour.
+
+| Group | What it counts | User | Organization | Window |
+|---|---|---|---|---|
+| `model_calls` | Calls to built-in models through the LLM gateway | 1500 | 6000 | 1 hour |
+| `sandbox_turns` | Sandbox admission requests on the platform's provider account | 120 | 600 | 1 hour |
+| `ai_services` | AI services such as refine prompt | 60 | 300 | 1 hour |
+| `evaluations` | Evaluation runs created, started, processed or reopened, and items added to evaluation queues | 60 | 300 | 1 hour |
+| `emails` | Invitations, invitation resends and password resets sent by a member. Invitations count against the organization they invite to. | 50 | 200 | 1 day |
+| `uploads` | Files uploaded to drives and session attachments | 1000 | 5000 | 1 hour |
+| `tools` | Tool calls, tool and trigger connections, trigger subscriptions and built-in MCP calls | 3000 | 15000 | 1 hour |
+
+The routes of each group are listed in `api/oss/src/core/cost_limits/types.py`
+(`COST_LIMIT_ROUTES`).
+
+The runner asks the API to admit every turn that runs a sandbox on the platform's provider
+account. The API serves this check while `AGENTA_WALLETS_ENABLED` or the cost limits are on.
+When the API answers with an error or does not answer, the runner does not start the turn. When
+the API does not serve the check, the runner starts the turn, unless `AGENTA_WALLETS_ENABLED` is
+on for the runner. The same applies to a turn that carries no platform credential: the runner cannot
+ask for it, so the turn does not count. Set `AGENTA_WALLETS_ENABLED` to the same value for the API and the runner.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no
@@ -201,6 +250,43 @@ memory: agent run spans can be hundreds of KB each.
 | `AGENTA_LOGGING_FILE_PATH` | `agenta.logging.file_path` | `agenta.logging.filePath` |
 | `AGENTA_LOGGING_OTLP_ENABLED` | `agenta.logging.otlp_enabled` | `agenta.logging.otlpEnabled` |
 | `AGENTA_LOGGING_OTLP_LEVEL` | `agenta.logging.otlp_level` | `agenta.logging.otlpLevel` |
+| `AGENTA_LOGGING_ACCESS_ENABLED` | `agenta.logging.access_enabled` | _(not mapped)_ |
+
+`AGENTA_LOGGING_ACCESS_ENABLED` defaults to `true`. The API then writes one `[access]` line at
+`INFO` for each request, except `/health`. The line has:
+
+- the method, and the route template. When no route matches, such as for the SuperTokens
+  `/auth` routes, the line has the path without the query string instead.
+- the status and the duration.
+- the user, organization and project ids. The organization and project are set only when the
+  request got access to them. When a check after the session check refuses the request, the
+  line has the verified user and no organization or project.
+- for a channel route (such as an embed), the project and the connection
+  (`channel_connection_id`) that the request was verified against. A WhatsApp request can
+  carry messages for several connections. Its line names the last connection it verified,
+  and the inbox record of each message names its own project and connection. The hosted
+  Telegram bot checks one webhook secret for the whole deployment. Its line names the
+  project and connection bound to the chat in the update.
+- the credential kind (`session`, `api_key`, `service_key`, `run_credential`, `embed_visitor`,
+  `admin` or `none`) and the credential id (session handle, API key id, run id, or a hash
+  prefix of an accepted embed visitor key).
+- the client address (`client_ip`), the address of the direct peer (`peer_ip`), the
+  `X-Forwarded-For` header and the user agent.
+
+When `AGENTA_ACCESS_TRUSTED_PROXY_HOPS` is set, `client_ip` follows the same rule as the
+sign-in rate limit, with `AGENTA_ACCESS_TRUST_CLOUDFLARE_IP`. When it is unset, or the request
+has no forwarding header, `client_ip` is the direct peer. A `client_ip` that is not an IP
+address, or is a scoped IPv6 address, is written as `invalid`.
+
+When the auth middleware refuses a request, `refusal_reason` has one code: `invalid_credential`,
+`session_expired`, `session_unreadable`, `unknown_user`, `unknown_project`, `no_membership`,
+`no_access`, `policy_denied`, `forbidden`, `bad_request`, `auth_unavailable` or
+`internal_error`. The organization and project appear only after every check, the
+organization policy included, passed.
+
+Values that the client sends are escaped, so they cannot add a field or a line. Each word
+with an `@` in it becomes `[email]`. The line never has a credential value, a request body or
+a query string.
 
 ## Agenta OTLP
 
@@ -273,6 +359,17 @@ people can reach.
 | `AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED` | n/a (SDK-side) | `agenta.services.middleware.authEnabled` |
 | `AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED` | `agenta.services.middleware.caching_enabled` | `agenta.services.middleware.cachingEnabled` |
 | `AGENTA_SERVICES_PATH_PREFIX` | n/a (read by the services entrypoint) | `services.env.AGENTA_SERVICES_PATH_PREFIX` |
+
+The services container gets only the settings it reads: the settings in this section, the
+[provider keys](#llm-provider-api-keys), the Azure endpoint, API version and API type settings,
+the AWS settings, the Daytona settings, the runner locator, logging, tracing and redaction
+settings, and the outbound proxy settings. It does not get `AGENTA_AUTH_KEY`,
+`SUPERTOKENS_API_KEY`, `AGENTA_CRYPT_KEY`, the database, Redis and store settings, or the
+sign-in and email secrets. In Docker Compose, the `services` service lists these names in its
+`environment` and takes their values from your env file. It does not load the whole env file.
+To give the container another variable, add it to that list. In Helm, set the Azure settings
+and any other variable with `services.env` or `services.extraEnv`. On Railway, the services
+service gets the same settings, and the configure script removes the others.
 
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly
@@ -1682,6 +1779,8 @@ cloud license key.
 | `SUPERTOKENS_PASSWORD_REGEX` | `supertokens.password_regex` | `supertokens.passwordRegex` |
 | `SUPERTOKENS_TENANT` | `supertokens.tenant` | `supertokens.tenant` |
 | `SUPERTOKENS_URI_CORE` | `supertokens.uri_core` | `supertokens.uriCore` |
+
+The bundled SuperTokens core reads the key from `API_KEYS`, not from `SUPERTOKENS_API_KEY`. The Helm chart and the Compose files pass the `SUPERTOKENS_API_KEY` value to the core as `API_KEYS`. The Compose files require the key. The Helm chart requires `supertokens.apiKey` when it runs the bundled core and manages the Secret, and with `secrets.existingSecret` the bundled core does not start until the Secret holds `SUPERTOKENS_API_KEY`. The core needs at least 20 characters, with only letters, digits, `=` and `-`, and does not start with a shorter key. The API and the bundled core in the Helm chart do not start while the key is unset, empty or only whitespace.
 
 ## telemetry
 

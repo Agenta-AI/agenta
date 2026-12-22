@@ -1277,3 +1277,57 @@ async def test_a_failed_remove_of_the_still_running_update_still_sends_the_updat
     assert _state(harness, stale.id) == PendingInputState.pending
     assert len(harness.starts.calls) == 1
     assert harness.part()["status"] == "completed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("origin", [RunOrigin.SCHEDULE, RunOrigin.SUBSCRIPTION])
+async def test_an_update_into_a_trigger_turn_is_admitted_only_for_the_revision_it_ran(
+    origin, monkeypatch
+):
+    """The update into a trigger's turn runs with the trigger's authority. Admission of
+    the queued update rejects a different or unresolved revision, and accepts the
+    revision of the calling turn."""
+
+    from unittest.mock import MagicMock
+
+    from agenta.sdk.decorators.running import WorkflowServiceRequest
+
+    from oss.src.core.sharing.admission import QUEUED_DISPATCH_BOUNDARY, RunAdmission
+    from oss.src.core.sharing.types import AdmissionDenied
+    from oss.src.core.workflows.dtos import ResolvedTarget
+    from oss.tests.pytest.utils.principals import AllowingAccessService
+    from oss.tests.pytest.utils.sharing import register_sharing_service_for_tests
+
+    register_sharing_service_for_tests(monkeypatch)
+    harness = _Harness()
+    turn = str(uuid4())
+    harness.turns.add(CALLING, turn, origin=origin, origin_id=str(uuid4()))
+    harness.inputs.add_child_input(calling_turn_id=turn)
+    _completed(harness)
+
+    await harness.ended()
+
+    [call] = harness.starts.calls
+    stored = call["content"]
+
+    async def admit(target):
+        workflows = MagicMock()
+        workflows.resolve_request_target = AsyncMock(return_value=target)
+        admission = RunAdmission(
+            access_service=AllowingAccessService(), workflows_service=workflows
+        )
+        return await admission.admit_request(
+            envelope=call["run_envelope"],
+            session_id=CALLING,
+            project_id=PROJECT_ID,
+            request=WorkflowServiceRequest.model_validate(stored),
+            boundary=QUEUED_DISPATCH_BOUNDARY,
+        )
+
+    changed = ResolvedTarget(artifact_id=WORKFLOW_ID, revision_id=uuid4())
+    with pytest.raises(AdmissionDenied):
+        await admit(changed)
+    with pytest.raises(AdmissionDenied):
+        await admit(None)
+    ran = ResolvedTarget(artifact_id=WORKFLOW_ID, revision_id=REVISION_ID)
+    assert await admit(ran) == WORKFLOW_ID

@@ -336,6 +336,31 @@ async def test_a_channel_with_no_credentials_verifies_trivially_and_writes_no_se
     assert vault.create_calls == []
 
 
+async def test_a_create_cannot_name_a_stored_credential():
+    dao = _fake_dao()
+    adapter = _FakeAdapter(discovered={})
+    vault = _FakeVaultService()
+    service = _service(dao=dao, adapter=adapter, vault=vault)
+
+    connection = ChannelConnectionCreate(
+        channel="slack",
+        external_key=uuid4(),
+        slug="acme",
+        data={
+            "api_app_id": "A1",
+            "enterprise_id": "",
+            "team_id": "T1",
+            "credential_secret_id": "22222222-2222-4222-8222-222222222222",
+        },
+    )
+
+    result = await service.create_connection(
+        project_id=uuid4(), user_id=uuid4(), guard_user_id=None, connection=connection
+    )
+
+    assert "credential_secret_id" not in result.data
+
+
 async def test_no_response_body_contains_a_secret_value():
     dao = _fake_dao()
     adapter = _FakeAdapter(discovered={"team_id": "T1"})

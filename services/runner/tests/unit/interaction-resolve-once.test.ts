@@ -80,17 +80,18 @@ beforeEach(() => {
 describe("a row the caller already claimed", () => {
   it("is not transitioned again by the turn", async () => {
     const { deps } = fakeHarness();
+    const logs: string[] = [];
 
     const result = await runSandboxAgent(
       resumeRequest(),
       undefined,
       undefined,
-      deps,
+      { ...deps, log: (message) => logs.push(message) },
       {
         // What `TurnApprovalRows.claimAll` hands in AFTER it has resolved the row.
         seededDecisions: [
           {
-            key: "Write#{}",
+            key: 'Write#{"text":"private words"}',
             decision: { decision: "allow", interactionToken: TOKEN },
             token: TOKEN,
           },
@@ -99,6 +100,10 @@ describe("a row the caller already claimed", () => {
     );
 
     assert.equal(result.ok, true);
+    // The key holds the call's arguments, so the log names it by its digest.
+    const resumeLine = logs.find((line) => line.includes("resume state"));
+    assert.match(resumeLine ?? "", /decisions=\["[0-9a-f]{12}"\]/);
+    assert.ok(!logs.join("\n").includes("private words"));
     assert.deepEqual(
       transitions.filter((t) => t.token === TOKEN),
       [],

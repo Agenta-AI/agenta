@@ -250,6 +250,8 @@ async def test_passwordless_create_code_checks_turnstile(monkeypatch):
         verify_turnstile_or_raise,
     )
 
+    monkeypatch.setattr(overrides, "guard_create_code", AsyncMock(return_value=None))
+
     overrides.override_passwordless_apis(implementation)
 
     await implementation.create_code_post(
@@ -287,6 +289,11 @@ async def test_passwordless_consume_code_does_not_check_turnstile(monkeypatch):
         overrides,
         "verify_turnstile_or_raise",
         verify_turnstile_or_raise,
+    )
+
+    monkeypatch.setattr(overrides, "guard_consume_code", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        overrides, "enforce_auth_code_consume_rate_limit", AsyncMock(return_value=None)
     )
 
     overrides.override_passwordless_apis(implementation)
@@ -332,7 +339,7 @@ async def test_signup_on_blocked_domain_or_subdomain_creates_no_account(
     monkeypatch.setattr(overrides, "get_user_with_email", AsyncMock(return_value=None))
 
     with pytest.raises(UnauthorizedException, match="Access Denied."):
-        await overrides._create_account(email, "uid")
+        await overrides._create_account(email, "uid", method="email:otp")
 
     create_accounts.assert_not_awaited()
 
@@ -349,7 +356,7 @@ async def test_signup_on_lookalike_domain_is_not_blocked(
     monkeypatch.setattr(overrides, "get_user_with_email", AsyncMock(return_value=None))
     monkeypatch.setattr(overrides, "_load_posthog", AsyncMock(side_effect=lambda: None))
 
-    assert await overrides._create_account(email, "uid") is True
+    assert await overrides._create_account(email, "uid", method="email:otp") is True
 
     create_accounts.assert_awaited_once()
 

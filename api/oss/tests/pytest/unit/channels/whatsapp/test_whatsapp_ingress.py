@@ -274,3 +274,35 @@ def test_status_only_bodies_are_acknowledged_and_route_nothing(client, service):
 
     assert _post(client, payload).status_code == 202
     assert service.recorded == []
+
+
+def test_a_refused_verify_token_is_named_in_the_access_line(
+    service, dispatch, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from oss.src.middlewares import access_log
+    from oss.src.middlewares.access_log import AccessLogMiddleware
+
+    lines = []
+    monkeypatch.setattr(
+        access_log,
+        "log",
+        SimpleNamespace(
+            info=lambda event, **fields: lines.append(fields),
+            warning=lambda *a, **k: None,
+        ),
+    )
+    service.connect(p.PHONE_NUMBER_ID)
+    registry = ChannelAdapterRegistry(adapters={"whatsapp": WhatsAppAdapter()})
+    router = ChannelsIngressRouter(channels_service=service, adapter_registry=registry)
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    client = TestClient(AccessLogMiddleware(app))
+
+    assert _verify(client).status_code == 200
+    assert _verify(client, **{"hub.verify_token": "garbage"}).status_code == 403
+
+    accepted, refused = lines
+    assert accepted["refusal_reason"] is None
+    assert refused["refusal_reason"] == "invalid_credential"

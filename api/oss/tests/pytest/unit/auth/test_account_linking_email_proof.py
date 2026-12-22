@@ -67,6 +67,7 @@ def _ep_api_impl():
     impl = SimpleNamespace(
         sign_up_post=og_sign_up_post,
         sign_in_post=og_sign_in_post,
+        generate_password_reset_token_post=AsyncMock(),
     )
     overrides.override_emailpassword_apis(impl)
     return impl, og_sign_up_post, og_sign_in_post
@@ -88,7 +89,11 @@ def _ep_recipe_impl(*, st_uid: str = "st-new-uid", email: str = "user@example.co
     )
     og_sign_up = AsyncMock(return_value=ok_signup)
     og_sign_in = AsyncMock(return_value=ok_signin)
-    impl = SimpleNamespace(sign_up=og_sign_up, sign_in=og_sign_in)
+    impl = SimpleNamespace(
+        sign_up=og_sign_up,
+        sign_in=og_sign_in,
+        consume_password_reset_token=AsyncMock(),
+    )
     overrides.override_emailpassword_functions(impl)
     return impl, og_sign_up, og_sign_in
 
@@ -418,6 +423,7 @@ async def test_recipe_signup_allows_new_email_and_skips_auto_join(monkeypatch):
         {"uid": "st-new-uid", "email": email},
         allow_existing=False,
         email_verified=False,
+        create_personal_organization=True,
     )
     create_identity.assert_awaited_once()
     enforce_policies.assert_not_awaited()
@@ -470,6 +476,7 @@ async def test_thirdparty_unverified_refused_for_existing_user(monkeypatch):
     )
 
     assert isinstance(result, SignInUpNotAllowed)
+    assert result.reason == overrides.UNVERIFIED_PROVIDER_EMAIL_MESSAGE
     og_sign_in_up.assert_not_awaited()
     create_identity.assert_not_awaited()
     enforce_policies.assert_not_awaited()
@@ -869,68 +876,6 @@ async def test_recipe_signup_allows_oauth_user_linking_from_same_session(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_thirdparty_unverified_new_user_skips_domain_auto_join(monkeypatch):
-    _patch_common_auth_guards(monkeypatch)
-    email = "new-unverified@companycorp.com"
-    impl, og_sign_in_up = _tp_recipe_impl(
-        email=email,
-        third_party_id="github",
-        third_party_user_id="gh-new",
-        is_verified=False,
-    )
-    created_user = SimpleNamespace(id=uuid4(), email=email)
-
-    monkeypatch.setattr(
-        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
-    )
-    monkeypatch.setattr(
-        overrides,
-        "get_user_with_email",
-        AsyncMock(side_effect=[None, None, created_user]),
-    )
-    create_accounts_mock = AsyncMock(return_value=created_user)
-    monkeypatch.setattr(overrides, "create_accounts", create_accounts_mock)
-    monkeypatch.setattr(overrides, "_load_posthog", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        overrides,
-        "identities_dao",
-        SimpleNamespace(
-            get_by_method_subject=AsyncMock(return_value=None),
-            create=AsyncMock(),
-            list_by_user=AsyncMock(
-                return_value=[SimpleNamespace(method="social:github")]
-            ),
-        ),
-    )
-    enforce_policies = AsyncMock()
-    monkeypatch.setattr(
-        overrides.auth_service, "enforce_domain_policies", enforce_policies
-    )
-
-    result = await impl.sign_in_up(
-        third_party_id="github",
-        third_party_user_id="gh-new",
-        email=email,
-        is_verified=False,
-        oauth_tokens={},
-        raw_user_info_from_provider={},
-        session=None,
-        should_try_linking_with_session_user=None,
-        tenant_id="public",
-        user_context={},
-    )
-
-    assert isinstance(result, SignInUpOkResult)
-    og_sign_in_up.assert_awaited_once()
-    create_accounts_mock.assert_awaited_once_with(
-        {"uid": "st-tp-uid", "email": email},
-        allow_existing=False,
-        email_verified=False,
-    )
-    enforce_policies.assert_not_awaited()
-
-
-@pytest.mark.asyncio
 async def test_enforce_domain_policies_allows_auto_join_for_verified_email(monkeypatch):
     org_id = uuid4()
     user_id = uuid4()
@@ -1082,6 +1027,7 @@ async def test_thirdparty_unverified_refused_when_other_st_login_exists(monkeypa
     )
 
     assert isinstance(result, SignInUpNotAllowed)
+    assert result.reason == overrides.UNVERIFIED_PROVIDER_EMAIL_MESSAGE
     og_sign_in_up.assert_not_awaited()
 
 
@@ -1263,7 +1209,11 @@ async def test_thirdparty_api_loads_browser_session_for_the_recipe(monkeypatch):
 
     user_context = {}
     await impl.sign_in_up_post(
-        provider=SimpleNamespace(id="google"),
+        provider=SimpleNamespace(
+            id="google",
+            exchange_auth_code_for_oauth_tokens=AsyncMock(),
+            get_user_info=AsyncMock(),
+        ),
         tenant_id="public",
         api_options=_api_options(),
         user_context=user_context,

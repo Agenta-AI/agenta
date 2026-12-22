@@ -4,7 +4,12 @@ vi.unmock("../../src/metering/sandbox-usage.ts");
 
 import { resolveRunLimits } from "../../src/engines/sandbox_agent/run-limits.ts";
 import { startSandboxMeter, type SandboxTurnAdmission } from "../../src/metering/sandbox-usage.ts";
-import { endAbandonedTurn, noteTurnScope, runAdmittedTurn } from "../../src/metering/turn-admission.ts";
+import {
+  endAbandonedTurn,
+  noteTurnScope,
+  runAdmittedTurn,
+  runOnSandboxProvider,
+} from "../../src/metering/turn-admission.ts";
 import type { AgentEvent, AgentRunRequest } from "../../src/protocol.ts";
 
 const RUN = {
@@ -112,20 +117,47 @@ describe("runAdmittedTurn", () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("with the wallet switch off, a session turn posts no release: it holds nothing to give back", async () => {
-    // Release finding F4 (v0.122.4): a wallet-off deployment admitted every session turn without a
-    // call, then posted its release with an empty credential, which the API refused with a 401.
+  it("with the wallet switch off, a turn is still admitted but posts no release: it holds nothing", async () => {
+    // Release finding F4 (v0.122.4): a wallet-off deployment posted its release with an empty
+    // credential, which the API refused with a 401. The limits on turns started still apply.
     vi.stubEnv("AGENTA_WALLETS_ENABLED", "false");
+    const admit = admitting({ admitted: true });
     const fetch = vi.fn(async () => new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetch);
     try {
-      const result = await runAdmittedTurn(RUN, "t-1", undefined, async () => ({ ok: true }) as never);
+      const result = await runAdmittedTurn(RUN, "t-1", undefined, async () => ({ ok: true }) as never, { admit });
       expect(result).toMatchObject({ ok: true });
+      expect(admit).toHaveBeenCalledWith("Access run-token", "t-1", "conv-1");
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(fetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("a turn refused without a clear answer gives back a slot the platform may hold", async () => {
+    vi.stubEnv("AGENTA_WALLETS_ENABLED", "true");
+    const release = vi.fn();
+    const holdSlot = vi.fn(() => ({ release }));
+    const run = vi.fn();
+    const admit = admitting({ admitted: false, code: "sandbox_capacity", message: "m", outcomeUnknown: true });
+
+    const result = await runAdmittedTurn(RUN, "t-1", undefined, run, { admit, holdSlot });
+
+    expect(result).toEqual({ ok: false, error: "m" });
+    expect(run).not.toHaveBeenCalled();
+    expect(holdSlot).toHaveBeenCalledWith("Access run-token", "t-1", "conv-1", { heartbeat: false });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("with the wallet switch off, a refused turn never runs", async () => {
+    vi.stubEnv("AGENTA_WALLETS_ENABLED", "false");
+    const run = vi.fn();
+    const result = await runAdmittedTurn(RUN, "t-1", undefined, run, {
+      admit: admitting({ admitted: false, code: "rate_limited", message: "Try again later." }),
+    });
+    expect(result).toMatchObject({ ok: false, error: "Try again later." });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("a turn the runner abandons gives its slot back although its run never settles", async () => {
@@ -186,5 +218,50 @@ describe("runAdmittedTurn", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("runOnSandboxProvider", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const onDaytona = { ...RUN, sandbox: "daytona", harness: "claude_code" } as unknown as AgentRunRequest;
+  const onLocal = { ...RUN, sandbox: "local" } as unknown as AgentRunRequest;
+  const refusing = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ allowed: false, code: "rate_limited", message: "Try again later." }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+  );
+
+  for (const wallet of ["true", "false"]) {
+    it(`a refused platform sandbox turn never dispatches, wallet ${wallet}`, async () => {
+      vi.stubEnv("AGENTA_WALLETS_ENABLED", wallet);
+      vi.stubEnv("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS", "local,daytona");
+      vi.stubEnv("AGENTA_RUNNER_DAYTONA_API_KEY", "k");
+      vi.stubEnv("AGENTA_API_INTERNAL_URL", "http://api.test/api");
+      vi.stubGlobal("fetch", refusing);
+      const dispatch = vi.fn();
+
+      const result = await runOnSandboxProvider(onDaytona, () => "t-1", undefined, dispatch);
+
+      expect(result).toMatchObject({ ok: false, error: "Try again later." });
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(refusing).toHaveBeenCalled();
+    });
+  }
+
+  it("a local turn runs without asking for admission", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const dispatch = vi.fn(async () => ({ ok: true }) as never);
+
+    const result = await runOnSandboxProvider(onLocal, () => "t-1", undefined, dispatch);
+
+    expect(result).toMatchObject({ ok: true, sandbox: "local" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

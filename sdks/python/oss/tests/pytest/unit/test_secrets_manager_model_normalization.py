@@ -307,7 +307,15 @@ CUSTOM_VERTEX = _custom_provider(
     slug="myvertex",
     kind="vertex_ai",
     models=["gemini-2.5-pro"],
-    extras={"vertex_project": "proj", "vertex_location": "us-central1"},
+    extras={
+        "vertex_project": "proj",
+        "vertex_location": "us-central1",
+        "vertex_ai_credentials": {
+            "type": "service_account",
+            "project_id": "proj",
+            "token_uri": "https://oauth2.googleapis.com/token",
+        },
+    },
 )
 
 # The collision case: a custom connection whose kind is also a standard family, and one of the

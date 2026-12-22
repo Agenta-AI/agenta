@@ -49,7 +49,8 @@ async def create_api_key(user_id: str, project_id: str, expiration_date=None):
 
 async def is_valid_api_key(key: str):
     """
-    Checks if an API key is valid by verifying that it is not blacklisted and not expired.
+    Checks if an API key is valid: it exists, it is not marked deleted, and it is not
+    expired.
 
     Args:
     - key: The API key to be checked.
@@ -61,11 +62,10 @@ async def is_valid_api_key(key: str):
     engine = get_transactions_engine()
 
     async with engine.session() as session:
-        # Check if the API key is valid (not blacklisted and not expired)
         result = await session.execute(
             select(APIKeyDB)
             .options(joinedload(APIKeyDB.user).load_only(UserDB.id, UserDB.email))
-            .filter_by(hashed_key=key)
+            .filter_by(hashed_key=key, deleted_at=None)
         )
 
         api_key = result.scalars().first()

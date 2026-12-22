@@ -3141,6 +3141,8 @@ def _compose_connection_data(
         key: value for key, value in locator_input.items() if key not in key_fields
     }
 
+    # The credential reference is the server's to set, never the caller's.
+    extra.pop("credential_secret_id", None)
     data: Dict[str, Any] = {"connection_locator": connection_locator, **extra}
     if credential_secret_id is not None:
         data["credential_secret_id"] = str(credential_secret_id)
@@ -3455,6 +3457,17 @@ def _filter_thread_events(
     return kept
 
 
+def _with_stored_credential_reference(
+    data: Dict[str, Any], existing_data: Dict[str, Any]
+) -> Dict[str, Any]:
+    """`data` with the stored credential reference: only a credential rotation sets
+    it, never a caller's `data`."""
+    data.pop("credential_secret_id", None)
+    if existing_data.get("credential_secret_id"):
+        data["credential_secret_id"] = existing_data["credential_secret_id"]
+    return data
+
+
 def _layer_connection_edit(
     *, existing: ChannelConnection, edit: ChannelConnectionEdit
 ) -> ChannelConnectionEdit:
@@ -3470,7 +3483,9 @@ def _layer_connection_edit(
         "description": existing.description,
         "tags": existing.tags,
         "meta": existing.meta,
-        "data": {**existing_data, **(edit.data or {})}
+        "data": _with_stored_credential_reference(
+            {**existing_data, **(edit.data or {})}, existing_data
+        )
         if "data" in sent
         else dict(existing_data),
         "credentials": edit.credentials,
