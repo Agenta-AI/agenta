@@ -410,7 +410,7 @@ async def _enforce(
     response = await call_next(request)
 
     # Add rate limit header to successful responses
-    if min_remaining is not None:
+    if min_remaining is not None and "x-ratelimit-remaining" not in response.headers:
         response.headers["X-RateLimit-Remaining"] = str(min_remaining)
 
     return response
