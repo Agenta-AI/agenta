@@ -20,4 +20,5 @@ export interface AgentTemplateExportRequest {
     agent_id: string;
     metadata: AgentaApi.AgentTemplateExportMetadata;
     selection: AgentaApi.AgentTemplateExportSelection;
+    pin?: AgentaApi.AgentTemplateExportPin | null;
 }

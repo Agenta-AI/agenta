@@ -20,6 +20,7 @@ import {
     type AgentExportActionError,
     type AgentExportSubmit,
 } from "./AgentExportForm"
+import {exportPin} from "./agentExportSelection"
 import {agentExportPreviewQueryAtomFamily, type AgentExportRequest} from "./agentExportState"
 import {AgentExportError} from "./states/AgentExportError"
 import {AgentExportSkeleton} from "./states/AgentExportSkeleton"
@@ -49,6 +50,7 @@ export const AgentExportModal = ({
     const errorSentence = (caught: unknown): string => {
         const text = exportErrorText(caught)
         if (text.kind === "server") return text.message
+        if (text.kind === "changed") return t("agents.export.errorChanged")
         if (text.kind === "notFound") return t("agents.export.errorNotFound")
         if (text.kind === "forbidden") return t("agents.export.errorForbidden")
         if (text.kind === "invalidRequest") return t("agents.export.errorInvalidRequest")
@@ -56,7 +58,7 @@ export const AgentExportModal = ({
     }
 
     const exportZip = async ({metadata, selection}: AgentExportSubmit) => {
-        if (!projectId || busy) return
+        if (!projectId || busy || !preview.data) return
         setBusy("export")
         setError(null)
         try {
@@ -64,16 +66,25 @@ export const AgentExportModal = ({
                 agent_id: request.agentId,
                 metadata,
                 selection,
+                pin: exportPin(preview.data, selection.include_agent_file_paths),
             })
             downloadBlob([archive.blob], archive.filename, "application/zip")
             message.success(t("agents.export.downloaded", {filename: archive.filename}))
             onClose()
         } catch (caught) {
             // The modal stays open with the choices, so the person can fix what the server named.
-            setError({
-                title: t("agents.export.exportFailed"),
-                detail: errorSentence(await toAgentTemplateExportError(caught)),
-            })
+            const failure = await toAgentTemplateExportError(caught)
+            // A failed read keeps the old preview, whose digests the server refuses again.
+            const refreshed =
+                exportErrorText(failure).kind === "changed" && (await preview.refetch()).isSuccess
+            setError(
+                refreshed
+                    ? {
+                          title: t("agents.export.changedTitle"),
+                          detail: t("agents.export.changedBody"),
+                      }
+                    : {title: t("agents.export.exportFailed"), detail: errorSentence(failure)},
+            )
             setBusy(null)
         }
     }

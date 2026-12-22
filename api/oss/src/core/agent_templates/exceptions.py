@@ -101,6 +101,15 @@ class TemplateExportInvalid(AgentTemplateError):
         super().__init__(message, details=details)
 
 
+class TemplateExportChanged(AgentTemplateError):
+    """The agent or a selected file is not what the pinned preview scanned."""
+
+    code = "template_export_changed"
+
+    def __init__(self) -> None:
+        super().__init__("The agent changed after the preview.")
+
+
 class TemplateExportSelectionDenied(TemplateExportInvalid):
     """The selection names a part of a section the caller may not read."""
 

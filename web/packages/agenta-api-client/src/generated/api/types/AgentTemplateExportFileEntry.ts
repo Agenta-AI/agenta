@@ -9,4 +9,5 @@ export interface AgentTemplateExportFileEntry {
     size?: number | undefined;
     is_selectable?: boolean | undefined;
     reason?: (string | null) | undefined;
+    digest?: (string | null) | undefined;
 }

@@ -152,6 +152,8 @@ const exportFileEntrySchema = z.object({
     size: z.number().default(0),
     is_selectable: z.boolean().default(true),
     reason: z.string().nullable().default(null),
+    /** Of the bytes the preview scanned; null when the file was not scanned. */
+    digest: z.string().nullable().default(null),
 })
 
 const exportPreviewSchema = z.object({
@@ -257,6 +259,7 @@ const exportPreviewSchema = z.object({
         .default([]),
     is_scan_incomplete: z.boolean().default(false),
     possible_secrets_note: z.string().nullable().default(null),
+    content_digest: z.string(),
     limits: z.object({
         max_files: z.number(),
         max_file_bytes: z.number(),
@@ -272,6 +275,7 @@ export type AgentTemplateExportPossibleSecret =
 export type AgentTemplateExportExcludedItem = AgentTemplateExportPreviewResult["excluded"][number]
 export type AgentTemplateExportMetadata = AgentaApi.AgentTemplateExportMetadata
 export type AgentTemplateExportSelection = AgentaApi.AgentTemplateExportSelection
+export type AgentTemplateExportPin = AgentaApi.AgentTemplateExportPin
 
 /** A refused preview or export, with the server's `code` and sentence when it sent them. */
 export class AgentTemplateExportError extends Error {
@@ -418,6 +422,8 @@ export async function exportAgentTemplate(
         agent_id: string
         metadata: AgentTemplateExportMetadata
         selection: AgentTemplateExportSelection
+        /** Refuses the export when the agent is not what this preview scanned. */
+        pin: AgentTemplateExportPin
     },
 ): Promise<AgentTemplateExportArchive> {
     try {

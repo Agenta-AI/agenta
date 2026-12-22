@@ -81,6 +81,7 @@ export {
     type AgentTemplateExportExcludedItem,
     type AgentTemplateExportFileEntry,
     type AgentTemplateExportMetadata,
+    type AgentTemplateExportPin,
     type AgentTemplateExportPossibleSecret,
     type AgentTemplateExportPreviewResult,
     type AgentTemplateExportSelection,

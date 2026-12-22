@@ -23,6 +23,7 @@ import {
 const minimalPreview = {
     metadata: {key: "seo", name: "SEO", version: "1.0.0", description: "Plans articles."},
     contents: {instructions: {content: "Be brief.", size: 9}},
+    content_digest: "sha256:content",
     limits: {max_files: 256, max_file_bytes: 1, max_total_bytes: 2, max_archive_bytes: 3},
 }
 
@@ -36,6 +37,10 @@ const request = {
         include_mcp_server_names: [],
         include_automation_keys: [],
         include_agent_file_paths: ["guides/tone.md"],
+    },
+    pin: {
+        content_digest: "sha256:content",
+        agent_file_digests: {"guides/tone.md": "sha256:tone"},
     },
 }
 

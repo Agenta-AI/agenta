@@ -9,5 +9,6 @@ export interface AgentTemplateExportPreviewResult {
     possible_secrets?: AgentaApi.AgentTemplateExportPossibleSecret[] | undefined;
     is_scan_incomplete?: boolean | undefined;
     possible_secrets_note?: (string | null) | undefined;
+    content_digest: string;
     limits: AgentaApi.AgentTemplateExportLimits;
 }

@@ -22,6 +22,7 @@ import {
     buildExportFileTree,
     exportSelection,
     initialChoices,
+    keepChoices,
     missingServers,
     packageBudget,
     placeSecrets,
@@ -64,6 +65,12 @@ export const AgentExportForm = ({
     const t = useT(agentsExport)
     const [choices, setChoices] = useState<AgentExportChoices>(() => initialChoices(preview))
     const [tried, setTried] = useState(false)
+    // The modal reads the preview again when the agent changed; the choices carry over.
+    const [shownPreview, setShownPreview] = useState(preview)
+    if (preview !== shownPreview) {
+        setShownPreview(preview)
+        setChoices(keepChoices(choices, preview))
+    }
     const {contents, limits} = preview
     const tree = useMemo(() => buildExportFileTree(contents.agent_files), [contents.agent_files])
     const secrets = useMemo(

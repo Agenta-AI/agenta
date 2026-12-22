@@ -35,6 +35,7 @@ export * from "./AgentTemplateExportLimits.js";
 export * from "./AgentTemplateExportMcpServerPreview.js";
 export * from "./AgentTemplateExportMetadata.js";
 export * from "./AgentTemplateExportPermissions.js";
+export * from "./AgentTemplateExportPin.js";
 export * from "./AgentTemplateExportPossibleSecret.js";
 export * from "./AgentTemplateExportPreviewResult.js";
 export * from "./AgentTemplateExportSelection.js";

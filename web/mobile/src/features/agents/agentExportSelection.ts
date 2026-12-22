@@ -2,6 +2,7 @@ import {buildDriveTree, compareFoldersFirstByName, type DriveTreeNode} from "@ag
 import type {
     AgentTemplateExportFileEntry,
     AgentTemplateExportMetadata,
+    AgentTemplateExportPin,
     AgentTemplateExportPossibleSecret,
     AgentTemplateExportPreviewResult,
     AgentTemplateExportSelection,
@@ -33,6 +34,41 @@ export const initialChoices = (preview: AgentTemplateExportPreviewResult): Agent
         mcpServers: picked(contents.mcp_servers, (server) => server.name),
         automations: picked(contents.automations, (automation) => automation.key),
         files: new Set(),
+    }
+}
+
+/** The choices that still exist in a newer preview of the same agent. Parts that are new in it
+ * stay unchecked, so nothing enters the package without a click. */
+export const keepChoices = (
+    choices: AgentExportChoices,
+    {contents}: AgentTemplateExportPreviewResult,
+): AgentExportChoices => {
+    const kept = (chosen: ReadonlySet<string>, names: string[]) =>
+        new Set(names.filter((name) => chosen.has(name)))
+    return {
+        ...choices,
+        skills: kept(
+            choices.skills,
+            contents.skills.map((skill) => skill.name),
+        ),
+        connections: kept(
+            choices.connections,
+            contents.connections.map((connection) => connection.key),
+        ),
+        mcpServers: kept(
+            choices.mcpServers,
+            contents.mcp_servers.map((server) => server.name),
+        ),
+        automations: kept(
+            choices.automations,
+            contents.automations.map((automation) => automation.key),
+        ),
+        files: kept(
+            choices.files,
+            contents.agent_files
+                .filter((file) => !file.is_folder && file.is_selectable)
+                .map((file) => file.path),
+        ),
     }
 }
 
@@ -250,5 +286,21 @@ export const exportSelection = (
         include_mcp_server_names: sorted(choices.mcpServers),
         include_automation_keys: sorted(choices.automations),
         include_agent_file_paths: sorted(choices.files),
+    }
+}
+
+/** What the preview scanned, for the selected files: the server refuses to export anything else. */
+export const exportPin = (
+    preview: AgentTemplateExportPreviewResult,
+    filePaths: readonly string[],
+): Required<AgentTemplateExportPin> => {
+    const selected = new Set(filePaths)
+    return {
+        content_digest: preview.content_digest,
+        agent_file_digests: Object.fromEntries(
+            preview.contents.agent_files.flatMap((file) =>
+                file.digest && selected.has(file.path) ? [[file.path, file.digest]] : [],
+            ),
+        ),
     }
 }

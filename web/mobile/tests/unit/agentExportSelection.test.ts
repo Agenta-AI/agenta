@@ -50,6 +50,7 @@ describe("the agent files tree", () => {
             is_folder: false,
             is_selectable: true,
             reason: null,
+            digest: null,
         }
         const tree = buildExportFileTree([license])
         expect(tree.nodes).toHaveLength(1)
@@ -186,6 +187,7 @@ describe("the package budget", () => {
             size: 1024 * 1024,
             is_selectable: true,
             reason: null,
+            digest: null,
         }))
         const full = {
             ...preview,
@@ -216,6 +218,7 @@ describe("the package budget", () => {
                 size: 1,
                 is_selectable: true,
                 reason: null,
+                digest: null,
             }))
             const base = {
                 ...preview,

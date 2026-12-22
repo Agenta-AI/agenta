@@ -71,14 +71,23 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
                 size: 0,
                 is_selectable: false,
                 reason: "Internal tools folder.",
+                digest: null,
             },
-            {path: "guides", is_folder: true, size: 0, is_selectable: true, reason: null},
+            {
+                path: "guides",
+                is_folder: true,
+                size: 0,
+                is_selectable: true,
+                reason: null,
+                digest: null,
+            },
             {
                 path: "guides/style-guide.md",
                 is_folder: false,
                 size: 4120,
                 is_selectable: true,
                 reason: null,
+                digest: "sha256:guides/style-guide.md",
             },
             {
                 path: "guides/tone.md",
@@ -86,6 +95,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
                 size: 900,
                 is_selectable: true,
                 reason: null,
+                digest: "sha256:guides/tone.md",
             },
             {
                 path: "guides/logo.png",
@@ -93,6 +103,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
                 size: 2000,
                 is_selectable: false,
                 reason: "Binary or non-UTF-8 file.",
+                digest: null,
             },
             {
                 path: "docs/AGENTS.md",
@@ -100,6 +111,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
                 size: 300,
                 is_selectable: true,
                 reason: null,
+                digest: "sha256:docs/AGENTS.md",
             },
             {
                 path: "reports/q1.pdf",
@@ -107,6 +119,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
                 size: 2400000,
                 is_selectable: false,
                 reason: "Larger than the 1 MiB per-file limit.",
+                digest: null,
             },
         ],
         is_agent_files_truncated: false,
@@ -152,6 +165,7 @@ export const exportPreviewFixture = (): AgentTemplateExportPreviewResult => ({
     is_scan_incomplete: true,
     possible_secrets_note:
         "Some agent files were not scanned because the preview read limit was reached.",
+    content_digest: "sha256:content",
     limits: {
         max_files: 256,
         max_file_bytes: 1048576,

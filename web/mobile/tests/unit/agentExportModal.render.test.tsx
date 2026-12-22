@@ -158,6 +158,13 @@ describe("AgentExportModal", () => {
                 include_automation_keys: ["weekly-plan"],
                 include_agent_file_paths: ["guides/style-guide.md", "guides/tone.md"],
             },
+            pin: {
+                content_digest: "sha256:content",
+                agent_file_digests: {
+                    "guides/style-guide.md": "sha256:guides/style-guide.md",
+                    "guides/tone.md": "sha256:guides/tone.md",
+                },
+            },
         })
         await waitFor(() =>
             expect(api.download).toHaveBeenCalledWith(
@@ -237,6 +244,66 @@ describe("AgentExportModal", () => {
         expect(onClose).not.toHaveBeenCalled()
         expect(api.download).not.toHaveBeenCalled()
         expect(exportButton().hasAttribute("disabled")).toBe(false)
+    })
+
+    const changedAgent = Object.assign(new Error("The agent changed after the preview."), {
+        status: 409,
+        code: "template_export_changed",
+    })
+
+    it("shows the new content with its warnings when the agent changed, and keeps the choices", async () => {
+        const next = exportPreviewFixture()
+        next.content_digest = "sha256:new-content"
+        next.contents.skills = next.contents.skills
+            .filter((skill) => skill.name !== "style-check")
+            .concat({...next.contents.skills[0], name: "new-skill"})
+        next.possible_secrets.push({
+            code: "github_token",
+            path: "ai.agenta/agents/seo-assistant/files/guides/tone.md",
+            line: 7,
+            excerpt: "ghp_zz****",
+            message: "Looks like a GitHub token.",
+        })
+        api.preview.mockReset().mockResolvedValueOnce(exportPreviewFixture())
+        api.preview.mockResolvedValueOnce(next)
+        api.exportZip.mockReset().mockRejectedValueOnce(changedAgent)
+        api.exportZip.mockResolvedValueOnce({blob: new Blob(["PK"]), filename: "a.zip"})
+        await renderModal()
+        fireEvent.change(screen.getByRole("textbox", {name: "Name"}), {target: {value: "SEO kit"}})
+        click(checkbox("guides/tone.md"))
+        click(exportButton())
+
+        const notice = await screen.findByTestId("export-action-error")
+        expect(
+            within(notice).getByText("The agent changed, so nothing was downloaded."),
+        ).toBeTruthy()
+        expect(api.download).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
+        const file = checkbox("guides/tone.md").closest("li")!
+        expect(within(file).getByText(/Line 7: Looks like a GitHub token/)).toBeTruthy()
+
+        click(exportButton())
+        await waitFor(() => expect(api.download).toHaveBeenCalledOnce())
+        const second = api.exportZip.mock.calls[1][1]
+        expect(second.pin.content_digest).toBe("sha256:new-content")
+        expect(second.metadata.name).toBe("SEO kit")
+        expect(second.selection.include_agent_file_paths).toEqual(["guides/tone.md"])
+        // The removed skill is gone and the new one waits for a click.
+        expect(second.selection.include_skill_names).toEqual(["article-brief"])
+    })
+
+    it("does not claim to show the new content when it could not be read", async () => {
+        api.preview.mockReset().mockResolvedValueOnce(exportPreviewFixture())
+        api.preview.mockRejectedValueOnce({status: 503, code: null, message: "x"})
+        api.exportZip.mockReset().mockRejectedValue(changedAgent)
+        await renderModal()
+        click(exportButton())
+        const error = await screen.findByTestId("export-action-error")
+        expect(within(error).getByText("Could not export the agent.")).toBeTruthy()
+        expect(
+            within(error).getByText("The agent changed after you opened this window. Try again."),
+        ).toBeTruthy()
+        expect(api.download).not.toHaveBeenCalled()
     })
 
     it("does not send metadata the server would refuse", async () => {

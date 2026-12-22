@@ -1,6 +1,6 @@
 /** Which sentence the modal shows for a failed preview or export. */
 export type ExportErrorText =
-    | {kind: "notFound" | "forbidden" | "invalidRequest" | "unexpected"}
+    | {kind: "changed" | "notFound" | "forbidden" | "invalidRequest" | "unexpected"}
     /** A structured refusal whose message the API words for people. */
     | {kind: "server"; message: string}
 
@@ -23,6 +23,7 @@ export const exportErrorText = (error: unknown): ExportErrorText => {
             return {kind: "server", message: serverMessage}
         return {kind: "invalidRequest"}
     }
+    if (code === "template_export_changed") return {kind: "changed"}
     if (status === 404) return {kind: "notFound"}
     if (status === 403) return {kind: "forbidden"}
     if (status === 422) return {kind: "invalidRequest"}
