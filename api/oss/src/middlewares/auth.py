@@ -801,21 +801,24 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+_MAX_PATH_DECODE_PASSES = 8
+
+
 def _path_is_ambiguous(request: Request) -> bool:
     if AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b""):
         return True
 
     path = request.scope.get("path") or ""
-    if any(segment in (".", "..") for segment in path.split("/")):
-        return True
-    for _ in range(2):
+    for _ in range(_MAX_PATH_DECODE_PASSES):
+        if any(segment in (".", "..") for segment in path.split("/")):
+            return True
         if AMBIGUOUS_RAW_PATH.search(path.encode("utf-8", "surrogateescape")):
             return True
         decoded = unquote(path)
         if decoded == path:
             return False
         path = decoded
-    return re.search(r"%[0-9a-fA-F]{2}", path) is not None
+    return True
 
 
 async def _check_authentication_token(request: Request):

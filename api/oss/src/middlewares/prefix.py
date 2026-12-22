@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from starlette.routing import BaseRoute, Match
 
 API_PREFIX = "/api"
-AMBIGUOUS_RAW_PATH = re.compile(rb"\\|%(?:2f|5c|2e)", re.IGNORECASE)
+AMBIGUOUS_RAW_PATH = re.compile(rb"\\|%(?:2f|5c)", re.IGNORECASE)
 
 
 class ApiPrefixStripMiddleware:

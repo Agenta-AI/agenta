@@ -78,7 +78,7 @@ async def test_dot_segment_path_answers_400(path, raw_path):
         ("/api/channels/embed/a\\b", b"/api/channels/embed/a%5Cb"),
         ("/api/channels/embed/a%2Fz", b"/api/channels/embed/a%252Fz"),
         ("/api/channels/embed/a%5cz", b"/api/channels/embed/a%255cz"),
-        ("/api/channels/embed/a%2ez", b"/api/channels/embed/a%252ez"),
+        ("/api/channels/embed/%2e", b"/api/channels/embed/%252e"),
         ("/api/channels/embed/a/b", rb"/api/channels/embed/a\b"),
     ],
 )
@@ -143,26 +143,26 @@ def _encode_character(character: str, depth: int) -> str:
 
 def _ambiguous_path_cases(*, with_raw_path: bool):
     for character in ("/", "\\", "."):
-        for depth in range(1, 4):
+        for depth in range(1, 5):
             encoded = _encode_character(character, depth)
-            yield f"a{encoded}z"
+            if character == ".":
+                yield encoded
+                yield f".{encoded}/admin"
+            else:
+                yield f"a{encoded}z"
         if with_raw_path:
             escaped = "".join(
                 _encode_character(c, 1) for c in _encode_character(character, 1)
             )
-            yield f"a{escaped}z"
             if character == ".":
                 yield f"{escaped * 2}/admin"
+            else:
+                yield f"a{escaped}z"
 
+    yield f"a{_encode_character('/', 1).upper()}z"
     if with_raw_path:
-        for character in ("/", "A"):
-            yield f"a{quote(_encode_character(character, 3))}z"
         separator = _encode_character("/", 2)
         yield f"a{separator[:-1]}{_encode_character(separator[-1], 1)}z"
-        yield f"a{_encode_character('.', 1).upper()}z"
-    else:
-        yield f"a{_encode_character('/', 1).upper()}z"
-        yield f"a{_encode_character('A', 3)}z"
 
 
 @pytest.mark.asyncio
@@ -186,9 +186,21 @@ async def test_ambiguous_paths_without_raw_bytes_are_refused(suffix, raw):
 
 
 @pytest.mark.asyncio
-async def test_ordinary_encoded_paths_pass():
-    encoded = _encode_character("A", 2)
-    await _check_authentication_token(_request(f"/api/channels/embed/a{encoded}z"))
+@pytest.mark.parametrize("depth", range(1, 5))
+@pytest.mark.parametrize("character", ["A", "."])
+async def test_ordinary_encoded_paths_pass(character, depth):
+    encoded = _encode_character(character, depth)
+    path = f"/api/channels/embed/a{encoded}z"
+    await _check_authentication_token(_request(path))
+    request = _raw_request(unquote(path), path.encode())
+    scope = ApiPrefixStripMiddleware(None)._normalize(request.scope)
+    await _check_authentication_token(Request(scope))
+
+
+@pytest.mark.asyncio
+async def test_path_still_changing_at_decode_limit_is_refused():
+    encoded = _encode_character("A", 8)
+    await _assert_invalid_path(_request(f"/api/channels/embed/a{encoded}z"))
 
 
 @pytest.mark.asyncio
