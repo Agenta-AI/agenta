@@ -187,7 +187,7 @@ function readAdmission(body: AdmissionBody): SandboxTurnAdmission {
 
 /**
  * Whether the platform admits a turn that may run a platform sandbox: the caller and its
- * organization are under the platform's limits on turns started, the caller's wallet can still
+ * organization are under the platform's limits on admission requests, the caller's wallet can still
  * spend, and its organization runs fewer turns at once than its plan allows. Only a clear "yes"
  * admits. An API that serves no admission route (404: no wallet and no limits there) admits, as
  * does a turn without a credential, unless this runner meters sandboxes. Any other answer, an

@@ -1,4 +1,4 @@
-"""The limit on sandbox turns started per user and per organization, at turn admission."""
+"""The limit on sandbox admission requests per user and per organization, at turn admission."""
 
 from uuid import uuid4
 
@@ -13,6 +13,7 @@ from oss.src.utils.env import CostLimitConfig, env
 
 from ee.src.core.measurements.sandboxes import (
     COST_LIMIT_REFUSED_CODE,
+    WALLET_BALANCE_EXHAUSTED_CODE,
     SandboxUsageService,
 )
 from ee.tests.pytest.utils.wallets.switch import set_wallets_enabled
@@ -58,6 +59,26 @@ def limited(monkeypatch):
         "sandbox_turns",
         CostLimitConfig(user=2, organization=3, window_seconds=3600),
     )
+
+
+@pytest.mark.asyncio
+async def test_wallet_refusals_count_as_admission_requests(limited, monkeypatch):
+    set_wallets_enabled(monkeypatch, True)
+    service = _service()
+    scope = _scope(uuid4())
+
+    async def no_balance(*, organization_id):
+        return False
+
+    monkeypatch.setattr(service.wallet, "check", no_balance)
+    for turn in ("t-1", "t-2"):
+        refused = await service.admit(scope=scope, turn_id=turn)
+        assert not refused.allowed
+        assert refused.code == WALLET_BALANCE_EXHAUSTED_CODE
+
+    refused = await service.admit(scope=scope, turn_id="t-3")
+    assert not refused.allowed
+    assert refused.code == COST_LIMIT_REFUSED_CODE
 
 
 @pytest.mark.asyncio

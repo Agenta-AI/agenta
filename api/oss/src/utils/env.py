@@ -396,7 +396,7 @@ class CostLimitConfig(BaseModel):
     organization: int = Field(ge=0)
     window_seconds: int = Field(gt=0)
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
 
 _HOUR_SECONDS = 3600

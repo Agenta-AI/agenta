@@ -309,6 +309,11 @@ def test_unset_follows_stripe_billing(monkeypatch, stripe):
         ("false", False),
         ("off", False),
         ("0", False),
+        ("no", False),
+        ("n", False),
+        ("f", False),
+        ("disable", False),
+        ("disabled", False),
     ],
 )
 def test_the_switch_is_off_only_for_a_clear_off_value(monkeypatch, raw, expected):
@@ -341,6 +346,9 @@ def test_the_setting_replaces_only_the_fields_it_names(monkeypatch):
         '{"model_calls": {"user": -1}}',
         '{"model_calls": {"window_seconds": 0}}',
         '{"model_calls": {"users": 7}}',
+        '{"model_calls": {"user": true}}',
+        '{"emails": {"organization": false}}',
+        '{"uploads": {"window_seconds": true}}',
         "not json",
     ],
 )
@@ -351,7 +359,20 @@ def test_a_bad_setting_stops_the_start(monkeypatch, raw):
 
 
 def test_every_group_has_a_default():
-    assert set(env_module._COST_LIMIT_DEFAULTS) == {g.value for g in CostLimitGroup}
+    defaults = env_module._COST_LIMIT_DEFAULTS
+    assert set(defaults) == {g.value for g in CostLimitGroup}
+    assert {
+        group: (limit.user, limit.organization, limit.window_seconds)
+        for group, limit in defaults.items()
+    } == {
+        "model_calls": (1500, 6000, 3600),
+        "sandbox_turns": (120, 600, 3600),
+        "ai_services": (60, 300, 3600),
+        "evaluations": (60, 300, 3600),
+        "emails": (50, 200, 86400),
+        "uploads": (1000, 5000, 3600),
+        "tools": (3000, 15000, 3600),
+    }
 
 
 # --------------------------------------------------------------------------- routes

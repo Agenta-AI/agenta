@@ -186,13 +186,13 @@ class SandboxUsageService:
         and a turn already running is never stopped for its balance. Its plan caps how
         many such turns the organization runs at once and how long each runs.
 
-        The limit on turn admissions per user and per organization comes first and has its
+        The limit on admission requests per user and per organization comes first and has its
         own switch; it refuses when its store is down. Nothing else is capped while the
         wallet is off. A plan or slot store that cannot answer admits uncapped: a metering
         outage must not stop agents.
         """
         organization_id = scope.organization_id
-        # Before the wallet switch: the limit on turns started has its own switch.
+        # Before the wallet switch: the limit on admission requests has its own switch.
         try:
             await enforce_cost_limit(
                 group=CostLimitGroup.SANDBOX_TURNS,

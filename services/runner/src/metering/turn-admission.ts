@@ -25,7 +25,7 @@ import {
 /**
  * Run a turn on its sandbox provider. A turn that may run a sandbox on the platform's provider
  * account starts only once the platform admits it: the caller and its organization are under the
- * platform's limits on turns admitted, and, with the wallet on, the caller's wallet can spend and
+ * platform's limits on admission requests, and, with the wallet on, the caller's wallet can spend and
  * its organization runs fewer turns than its plan allows. The result names the provider that ran,
  * so the caller's trace shows it.
  */
@@ -51,7 +51,7 @@ export async function runAdmittedTurn(
   deps: { admit?: typeof admitSandboxTurn; holdSlot?: typeof holdTurnSlot } = {},
 ): Promise<AgentRunResult> {
   const sessionId = request.sessionId?.trim() || undefined;
-  // Not tied to the wallet switch: the platform's limits on turns admitted per user and per
+  // Not tied to the wallet switch: the platform's limits on admission requests per user and per
   // organization apply whether or not it meters sandboxes.
   const authorization = platformCredentialForRequest(request);
   const admission = await (deps.admit ?? admitSandboxTurn)(authorization, turnId, sessionId);
