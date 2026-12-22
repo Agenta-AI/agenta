@@ -20,10 +20,11 @@ write methods are what every write path has in common.
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from oss.src.core.gateways.policy.types import SecretInvalidError
+from oss.src.core.secrets.enums import PLATFORM_SECRET_KINDS
 from oss.src.dbs.postgres.secrets.dbes import SecretsDBE
 
 
@@ -48,6 +49,12 @@ async def check_secret_is_owned_by_project(
         select(SecretsDBE.id)
         .where(SecretsDBE.id == bound_secret)
         .where(SecretsDBE.project_id == project_id)
+        .where(
+            or_(
+                SecretsDBE.kind.is_(None),
+                SecretsDBE.kind.not_in(sorted(PLATFORM_SECRET_KINDS)),
+            )
+        )
         .limit(1)
     )
 

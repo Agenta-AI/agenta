@@ -1,0 +1,504 @@
+"""Platform secrets in `SecretsDAO`, against Postgres."""
+
+import asyncio
+import traceback
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+
+from oss.src.core.gateways.policy.types import SecretInvalidError
+from oss.src.core.secrets.context import set_data_encryption_key
+from oss.src.core.secrets.dtos import SecretOwner, UpdateSecretDTO
+from oss.src.core.secrets.enums import (
+    SecretAvailability,
+    SecretKind,
+    SecretOwnerKind,
+)
+from oss.src.core.secrets.types import SecretStorageError
+from oss.src.dbs.postgres.account_choices.dao import AccountChoicesDAO
+from oss.src.dbs.postgres.gateways.tenancy import check_secret_is_owned_by_project
+from oss.src.dbs.postgres.secrets import dao as dao_module
+from oss.src.dbs.postgres.secrets.dao import SecretsDAO
+from oss.src.dbs.postgres.shared.engine import get_transactions_engine
+from oss.src.utils.env import env
+from oss.tests.pytest.utils.membership_seed import (
+    delete_seeded_organization,
+    seed_organization,
+)
+from oss.tests.pytest.utils.organization_secrets import SENTINEL_KEY
+
+
+pytestmark = pytest.mark.integration
+
+
+def _project(project_id):
+    return SecretOwner(kind=SecretOwnerKind.PROJECT, id=project_id)
+
+
+def _organization(organization_id):
+    return SecretOwner(kind=SecretOwnerKind.ORGANIZATION, id=organization_id)
+
+
+def _user(organization_id, user_id):
+    return SecretOwner.for_user(organization_id=organization_id, user_id=user_id)
+
+
+@pytest.fixture(autouse=True)
+def _key():
+    with set_data_encryption_key(data_encryption_key=env.agenta.crypt_key):
+        yield
+
+
+@pytest.fixture
+async def org():
+    seeded = await seed_organization(
+        members={"owner": "owner"}, projects_per_workspace=2
+    )
+    other = await seed_organization(members={"owner": "owner"})
+    yield seeded, other
+    await delete_seeded_organization(seeded)
+    await delete_seeded_organization(other)
+
+
+async def _rows(sql, params):
+    async with get_transactions_engine().session() as session:
+        return (await session.execute(text(sql), params)).all()
+
+
+async def _seed_platform_secret(dao: SecretsDAO, organization_id):
+    payload = {"project_id": "prj_org_1", "api_key": SENTINEL_KEY}
+
+    async def _create():
+        return payload
+
+    stored = await dao.create_platform_secret_once(
+        organization_id=organization_id,
+        kind=SecretKind.COMPOSIO_PROJECT,
+        create=_create,
+    )
+    assert stored == payload
+    rows = await _rows(
+        "SELECT id, data, name, availability FROM secrets "
+        "WHERE organization_id = :o AND kind = 'COMPOSIO_PROJECT'",
+        {"o": organization_id},
+    )
+    assert len(rows) == 1
+    return rows[0][0], rows, payload
+
+
+async def _op_get_by_id(dao, org_id, project_id, user_id, secret_id, *, shareable):
+    for owner in (
+        (_organization(org_id),)
+        if shareable
+        else (_organization(org_id), _project(project_id), _user(org_id, user_id))
+    ):
+        assert (
+            await dao.get_by_id(owner=owner, secret_id=secret_id, shareable=shareable)
+            is None
+        )
+
+
+async def _op_get_by_slug(dao, org_id, project_id, user_id, secret_id):
+    for owner in (
+        _organization(org_id),
+        _project(project_id),
+        _user(org_id, user_id),
+    ):
+        assert await dao.get_by_slug(owner=owner, secret_slug="") is None
+
+
+async def _op_list(dao, org_id, project_id, user_id, secret_id, *, shareable):
+    for owner in (
+        (_organization(org_id),)
+        if shareable
+        else (_organization(org_id), _project(project_id), _user(org_id, user_id))
+    ):
+        assert secret_id not in {
+            s.id for s in await dao.list(owner=owner, shareable=shareable)
+        }
+
+
+async def _op_list_by_ids(dao, org_id, project_id, user_id, secret_id):
+    for owner in (
+        _organization(org_id),
+        _project(project_id),
+        _user(org_id, user_id),
+    ):
+        assert await dao.list_by_ids(owner=owner, secret_ids=[secret_id]) == []
+
+
+async def _op_list_sign_ins(dao, org_id, project_id, user_id, secret_id):
+    for owner in (
+        _organization(org_id),
+        _project(project_id),
+        _user(org_id, user_id),
+    ):
+        assert await dao.list_sign_ins(owner=owner, slugs=[""]) == []
+
+
+async def _op_delete_sign_ins(dao, org_id, project_id, user_id, secret_id):
+    assert (
+        await dao.delete_sign_ins(
+            organization_id=org_id, project_id=project_id, slugs=[""]
+        )
+        == 0
+    )
+
+
+async def _op_has_personal_sign_ins(dao, org_id, project_id, user_id, secret_id):
+    assert await dao.has_personal_sign_ins(organization_id=org_id, slugs=[""]) is False
+
+
+async def _op_delete_by_owner(dao, org_id, project_id, user_id, secret_id):
+    assert await dao.delete_by_owner(owner=_user(org_id, user_id)) == 0
+
+
+async def _op_load_effective(dao, org_id, project_id, user_id, secret_id):
+    entry = await dao.load_effective(project_id=project_id)
+    assert secret_id not in {s.id for s in entry.secrets}
+    assert secret_id not in {s.id for s in entry.organization}
+
+
+async def _op_update(dao, org_id, project_id, user_id, secret_id, *, shareable):
+    update_dto = UpdateSecretDTO.model_validate({"header": {"name": "changed"}})
+    for owner in (
+        (_organization(org_id),)
+        if shareable
+        else (_organization(org_id), _project(project_id), _user(org_id, user_id))
+    ):
+        assert (
+            await dao.update(
+                owner=owner,
+                secret_id=secret_id,
+                update_secret_dto=update_dto,
+                user_id=user_id,
+                resolve_update=lambda stored, update: update,
+                shareable=shareable,
+            )
+            is None
+        )
+
+
+async def _op_delete(dao, org_id, project_id, user_id, secret_id, *, shareable):
+    for owner in (
+        (_organization(org_id),)
+        if shareable
+        else (_organization(org_id), _project(project_id), _user(org_id, user_id))
+    ):
+        assert (
+            await dao.delete(owner=owner, secret_id=secret_id, shareable=shareable)
+            is None
+        )
+
+
+async def _op_set_availability(dao, org_id, project_id, user_id, secret_id):
+    assert (
+        await dao.set_availability(
+            owner=_organization(org_id),
+            secret_id=secret_id,
+            availability=SecretAvailability.SELECTED_PROJECTS,
+            project_ids=[project_id],
+            user_id=user_id,
+        )
+        is None
+    )
+
+
+async def _op_tenancy_check(dao, org_id, project_id, user_id, secret_id):
+    async with get_transactions_engine().session() as session:
+        with pytest.raises(SecretInvalidError):
+            await check_secret_is_owned_by_project(
+                session,
+                project_id=project_id,
+                bound_secret=secret_id,
+                target="endpoint",
+            )
+
+
+_DAO_READER_CASES = [
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_get_by_id(dao, o, p, u, sid, shareable=False),
+        id="get_by_id",
+    ),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_get_by_id(dao, o, p, u, sid, shareable=True),
+        id="get_by_id_shareable",
+    ),
+    pytest.param(_op_get_by_slug, id="get_by_slug"),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_list(dao, o, p, u, sid, shareable=False),
+        id="list",
+    ),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_list(dao, o, p, u, sid, shareable=True),
+        id="list_shareable",
+    ),
+    pytest.param(_op_list_by_ids, id="list_by_ids"),
+    pytest.param(_op_list_sign_ins, id="list_sign_ins"),
+    pytest.param(_op_delete_sign_ins, id="delete_sign_ins"),
+    pytest.param(_op_has_personal_sign_ins, id="has_personal_sign_ins"),
+    pytest.param(_op_delete_by_owner, id="delete_by_owner"),
+    pytest.param(_op_load_effective, id="load_effective"),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_update(dao, o, p, u, sid, shareable=False),
+        id="update",
+    ),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_update(dao, o, p, u, sid, shareable=True),
+        id="update_shareable",
+    ),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_delete(dao, o, p, u, sid, shareable=False),
+        id="delete",
+    ),
+    pytest.param(
+        lambda dao, o, p, u, sid: _op_delete(dao, o, p, u, sid, shareable=True),
+        id="delete_shareable",
+    ),
+    pytest.param(_op_set_availability, id="set_availability"),
+    pytest.param(_op_tenancy_check, id="tenancy_check"),
+]
+
+
+@pytest.mark.parametrize("operation", _DAO_READER_CASES)
+async def test_no_vault_operation_reads_changes_or_deletes_platform_secret(
+    org, operation
+):
+    seeded, _ = org
+    dao = SecretsDAO()
+    secret_id, before, payload = await _seed_platform_secret(
+        dao, seeded.organization_id
+    )
+
+    await operation(
+        dao,
+        seeded.organization_id,
+        seeded.project_ids[0],
+        seeded.owner_id,
+        secret_id,
+    )
+
+    after = await _rows(
+        "SELECT id, data, name, availability FROM secrets WHERE id = :id",
+        {"id": secret_id},
+    )
+    assert after == before
+    assert (
+        await dao.get_platform_secret(
+            organization_id=seeded.organization_id,
+            kind=SecretKind.COMPOSIO_PROJECT,
+        )
+        == payload
+    )
+
+
+async def test_tenancy_check_refuses_project_owned_platform_kind_row(org):
+    seeded, _ = org
+    project_id = seeded.project_ids[0]
+    row_id = uuid4()
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            text(
+                "INSERT INTO secrets (id, project_id, kind, data) VALUES "
+                "(:id, :p, 'COMPOSIO_PROJECT', pgp_sym_encrypt(:data, :key))"
+            ),
+            {
+                "id": row_id,
+                "p": project_id,
+                "data": '{"project_id":"p","api_key":"k"}',
+                "key": env.agenta.crypt_key,
+            },
+        )
+        with pytest.raises(SecretInvalidError):
+            await check_secret_is_owned_by_project(
+                session,
+                project_id=project_id,
+                bound_secret=row_id,
+                target="endpoint",
+            )
+
+
+async def test_concurrent_create_platform_secret_once_creates_one_row(org):
+    seeded, _ = org
+    dao = SecretsDAO()
+    calls = 0
+
+    async def _create():
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return {"project_id": f"prj_{calls}", "api_key": SENTINEL_KEY}
+
+    results = await asyncio.gather(
+        *[
+            dao.create_platform_secret_once(
+                organization_id=seeded.organization_id,
+                kind=SecretKind.COMPOSIO_PROJECT,
+                create=_create,
+            )
+            for _ in range(4)
+        ]
+    )
+
+    assert calls == 1
+    assert all(result == results[0] for result in results)
+    rows = await _rows(
+        "SELECT id FROM secrets WHERE organization_id = :o AND kind = 'COMPOSIO_PROJECT'",
+        {"o": seeded.organization_id},
+    )
+    assert len(rows) == 1
+    assert (
+        await dao.get_platform_secret(
+            organization_id=seeded.organization_id,
+            kind=SecretKind.COMPOSIO_PROJECT,
+        )
+        == results[0]
+    )
+
+
+async def test_platform_secret_is_encrypted_at_rest(org):
+    seeded, _ = org
+    dao = SecretsDAO()
+    await _seed_platform_secret(dao, seeded.organization_id)
+
+    rows = await _rows(
+        "SELECT data FROM secrets WHERE organization_id = :o AND kind = 'COMPOSIO_PROJECT'",
+        {"o": seeded.organization_id},
+    )
+    assert len(rows) == 1
+    raw = bytes(rows[0][0])
+    assert SENTINEL_KEY.encode("utf-8") not in raw
+
+
+async def test_other_organization_reads_none(org):
+    seeded, other = org
+    dao = SecretsDAO()
+    await _seed_platform_secret(dao, seeded.organization_id)
+
+    assert (
+        await dao.get_platform_secret(
+            organization_id=other.organization_id,
+            kind=SecretKind.COMPOSIO_PROJECT,
+        )
+        is None
+    )
+
+
+async def test_bounded_lock_wait_raises_storage_error_and_leaves_no_row(
+    org, monkeypatch
+):
+    seeded, _ = org
+    dao = SecretsDAO()
+    monkeypatch.setattr(dao_module, "PLATFORM_LOCK_TIMEOUT", "100ms")
+    lock_key = (
+        f"platform_secret:{SecretKind.COMPOSIO_PROJECT.value}:{seeded.organization_id}"
+    )
+    called = False
+
+    async def _create():
+        nonlocal called
+        called = True
+        return {"project_id": "prj_never", "api_key": SENTINEL_KEY}
+
+    async with get_transactions_engine().transaction() as conn:
+        await conn.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": lock_key},
+        )
+        with pytest.raises(SecretStorageError) as excinfo:
+            await dao.create_platform_secret_once(
+                organization_id=seeded.organization_id,
+                kind=SecretKind.COMPOSIO_PROJECT,
+                create=_create,
+            )
+
+    error = excinfo.value
+    assert error.__cause__ is None and error.__suppress_context__ is True
+    assert called is False
+    rows = await _rows(
+        "SELECT 1 FROM secrets WHERE organization_id = :o AND kind = 'COMPOSIO_PROJECT'",
+        {"o": seeded.organization_id},
+    )
+    assert rows == []
+
+
+async def test_create_failure_passes_through_and_leaves_no_row(org):
+    seeded, _ = org
+    dao = SecretsDAO()
+
+    async def _boom():
+        raise RuntimeError("upstream create failed")
+
+    with pytest.raises(RuntimeError, match="upstream create failed"):
+        await dao.create_platform_secret_once(
+            organization_id=seeded.organization_id,
+            kind=SecretKind.COMPOSIO_PROJECT,
+            create=_boom,
+        )
+
+    rows = await _rows(
+        "SELECT 1 FROM secrets WHERE organization_id = :o AND kind = 'COMPOSIO_PROJECT'",
+        {"o": seeded.organization_id},
+    )
+    assert rows == []
+
+
+async def test_platform_secret_db_error_does_not_carry_key_text(org):
+    seeded, _ = org
+    dao = SecretsDAO()
+
+    async def _create():
+        return {"project_id": "prj_bad_org", "api_key": SENTINEL_KEY}
+
+    # Unknown organization_id fails the foreign key on insert, where the plaintext key is
+    # a bind parameter of pgp_sym_encrypt.
+    with pytest.raises(SecretStorageError) as excinfo:
+        await dao.create_platform_secret_once(
+            organization_id=uuid4(),
+            kind=SecretKind.COMPOSIO_PROJECT,
+            create=_create,
+        )
+    error = excinfo.value
+    assert error.__cause__ is None and error.__suppress_context__ is True
+    rendered = "".join(
+        traceback.format_exception(type(error), error, error.__traceback__)
+    )
+    for text_ in (str(error), repr(error), rendered):
+        assert SENTINEL_KEY not in text_
+
+    # A stored value that cannot be decrypted fails the read the same way.
+    await _seed_platform_secret(dao, seeded.organization_id)
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            text("UPDATE secrets SET data = '\\x00' WHERE organization_id = :id"),
+            {"id": seeded.organization_id},
+        )
+        await session.commit()
+    with pytest.raises(SecretStorageError) as read_excinfo:
+        await dao.get_platform_secret(
+            organization_id=seeded.organization_id,
+            kind=SecretKind.COMPOSIO_PROJECT,
+        )
+    read_error = read_excinfo.value
+    assert read_error.__cause__ is None and read_error.__suppress_context__ is True
+
+
+async def test_an_account_choice_never_names_a_platform_secret(org):
+    seeded, _ = org
+    await _seed_platform_secret(SecretsDAO(), seeded.organization_id)
+    ((secret_id, user_id),) = await _rows(
+        "SELECT s.id, o.owner_id FROM secrets s "
+        "JOIN organizations o ON o.id = s.organization_id "
+        "WHERE s.organization_id = :id",
+        {"id": seeded.organization_id},
+    )
+
+    chosen = await AccountChoicesDAO().fetch_chosen_account(
+        organization_id=seeded.organization_id,
+        user_id=user_id,
+        secret_id=secret_id,
+        gateway_connection_id=None,
+    )
+
+    assert chosen is None

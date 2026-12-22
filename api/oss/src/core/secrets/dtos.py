@@ -26,6 +26,7 @@ from oss.src.core.secrets.enums import (
     SecretKind,
     SecretOwnerKind,
     is_always_write_only,
+    is_platform_kind,
     LLMEndpointProtocol,
     LLMStandardProviderKind,
     MCPStandardProviderKind,
@@ -389,6 +390,8 @@ def _validate_secret_data_based_on_kind(
         values = values.model_dump(mode="python")
 
     kind = values.get("kind")
+    if is_platform_kind(kind):
+        raise ValueError("Platform secret kinds cannot be represented as secret DTOs")
     if isinstance(kind, SecretKind):
         kind = kind.value
     data = values.get("data", {})
