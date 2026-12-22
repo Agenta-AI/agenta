@@ -316,14 +316,24 @@ The default lists are in the `secretAccess` block of the chart's `values.yaml`. 
 
 | Workload (values key)           | Keys by default                                                                                                                                                      |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api`                           | Every key the chart writes, including the model provider keys                                                                                                        |
+| `api`                           | Every key the chart writes, except the model provider keys                                                                                                           |
 | `services`                      | `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `DAYTONA_API_KEY` and model provider keys |
 | `workerStreams`, `workerQueues` | `AGENTA_RUNNER_TOKEN`, the database and Redis passwords, `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, the store keys, `SENDGRID_API_KEY`, `SMTP_PASSWORD`                                         |
 | `cron`                          | `AGENTA_AUTH_KEY`                                                                                                                                                    |
 | `alembic` (the migration job)   | `POSTGRES_PASSWORD`, `REDIS_VOLATILE_PASSWORD`, `AGENTA_CRYPT_KEY`                                                                                                   |
-| `webMobile`                     | `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `SUPERTOKENS_API_KEY`, `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the keys of `secrets.oauth` |
+| `webMobile`                     | `SENDGRID_API_KEY`, `COMPOSIO_API_KEY`, `CLOUDFLARE_TURNSTILE_SECRET_KEY`, the sign-in provider keys, the keys of `secrets.oauth`                                    |
 | `agentRunner`                   | `AGENTA_RUNNER_TOKEN`                                                                                                                                                |
 | `supertokens`                   | `POSTGRES_PASSWORD`, `SUPERTOKENS_API_KEY`                                                                                                                           |
+
+Only services gets the model provider keys, because services runs the model calls that use them. The
+web app only tests whether the secrets on its list are set, to turn features on, and puts the sign-in
+client ids into the page. To turn on a sign-in button for a provider under `identity.*`, read its client id and
+secret with `webMobile.extraEnv`. Some providers need more keys:
+
+- Okta: `OKTA_DOMAIN`
+- Azure AD: `AZURE_AD_DIRECTORY_ID`
+- Boxy SAML: `BOXY_SAML_URL`
+- Apple without a client secret: `APPLE_KEY_ID`, `APPLE_TEAM_ID` and `APPLE_PRIVATE_KEY`
 
 In a list, `secrets.oauth` and `secrets.llmProviders` stand for all keys of those maps. A map key
 with the name of a key the chart writes for another purpose does not count: `secrets.oauth` never

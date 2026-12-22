@@ -94,7 +94,7 @@ The chart's own templates for Redis and the object store take no operator `extra
 - With `serviceAccount.create: false`, or with objects in `extraObjects`, the workloads use a service account and permissions that the operator owns. The chart does not check them.
 - The rules look at the platform Secret, the bundled database Secret and the eight connection-string names. They do not see a copy of a secret value in another Secret, or a password in a variable with another name.
 - The Compose check covers keys of the platform Secret and connection strings. Other credentials in the env file are outside it (see Non-Goals).
-- The API and services retain model provider keys. Web retains `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY`. The render tests check these grants.
+- Only services keeps model provider keys. A CI check fails when API code starts to read one, because the API container would get none.
 
 ## Migration
 

@@ -757,7 +757,7 @@ supertokens:
 
 ### Add LLM Provider Keys and OAuth
 
-Pass LLM API keys under `llm.<provider>` and OAuth/OIDC credentials under `identity.<provider>`. The chart renders these into the Kubernetes Secret and injects them into the application pods as `<PROVIDER>_API_KEY` and `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars. LLM keys are used as fallback when end users don't provide their own.
+Pass LLM API keys under `llm.<provider>` and OAuth/OIDC credentials under `identity.<provider>`. The chart renders these into the Kubernetes Secret. The services pods get the LLM keys as `<PROVIDER>_API_KEY` env vars. The API pods get the sign-in credentials as `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars. To show the sign-in buttons, also [give the web app these keys](/self-host/deploy/kubernetes-production#secret-keys-per-workload). LLM keys are used as fallback when end users don't provide their own.
 
 ```yaml
 llm:

@@ -21,7 +21,9 @@ This applies to Helm installs. For Docker Compose, see the next section.
 
 The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
 The cron jobs, the migration job and the two workers lose keys that their code does not read. The
-API and the web app keep their keys. Services now gets only the settings it reads. If `agentRunner.providers.daytona.apiKeySecretRef`
+API loses the model provider keys, because services runs the model calls that use them. The web app
+loses `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY` and `SUPERTOKENS_API_KEY`. Services now gets only the
+settings it reads. If `agentRunner.providers.daytona.apiKeySecretRef`
 points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. When you enable `daytona` or `inprocess`, the runner requires a Daytona key even with `secretAccess.enforce: false`.
 
 The upgrade fails at render time when your values give a workload a platform Secret key that is not
@@ -38,13 +40,13 @@ for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-pro
 
 ## Upgrading past 0.133.4 with Docker Compose: containers get only the names they list {#upgrading-compose-environment-lists}
 
-The `api`, `services`, `worker-streams`, `worker-queues`, `cron` and `alembic` containers, Postgres, SeaweedFS,
-SuperTokens and the proxies no longer load the env file whole. Each container lists the names it
+No container loads the env file whole any more. Each container lists the names it
 reads, and takes their values from the file you pass with `--env-file`. Pass `--env-file` as the
 commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
 in its Secret) or a connection string only when the key is on its workload's list
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY` and no database password. Other settings that the API image reads, including
+`AGENTA_AUTH_KEY` and no database password, `api` gets no model provider key, and `web-mobile` gets
+neither `AGENTA_AUTH_KEY` nor `AGENTA_CRYPT_KEY`. Other settings that the API image reads, including
 other credentials such as Stripe, Slack or Telegram settings, still reach every container that
 runs the API image.
 

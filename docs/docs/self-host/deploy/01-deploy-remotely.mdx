@@ -257,8 +257,7 @@ bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel
 ```
 
 Compose reads `AGENTA_API_URL` from the shell (or `--env-file`) when it builds the runner's
-environment, not from a service's `env_file`. Setting it only in a file that is passed as `env_file`
-reaches the API and services containers but not the runner. Confirm it landed:
+environment. Pass your env file with `--env-file`, as the commands in this guide do. Confirm it landed:
 
 ```bash
 docker compose exec runner printenv AGENTA_API_URL
