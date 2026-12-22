@@ -70,8 +70,9 @@ spec:
                 exec /usr/local/bin/supercronic -json /app/crontab 2>&1
               fi
               exec /usr/local/bin/supercronic /app/crontab
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "cron" "section" "cron" "extraEnv" $cron.extraEnv "envFrom" $cron.envFrom) }}
           env:
-            {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "cron" "env" (include "agenta.commonEnv" .)) | nindent 12 }}
             {{- if not $apiUrlConfigured }}
             - name: AGENTA_API_INTERNAL_URL
               value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}

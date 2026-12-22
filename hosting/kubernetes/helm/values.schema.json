@@ -481,14 +481,14 @@
     "supertokens": {
       "type": "object",
       "additionalProperties": true,
-      "description": "SuperTokens config consumed by api/web/services. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
+      "description": "SuperTokens config consumed by api/web. Top-level `supertokens.enabled`, `image`, `port`, `resources`, `external` knobs control the bundled SuperTokens deployment (additionalProperties:true).",
       "properties": {
         "enabled": {
           "type": "boolean"
         },
         "apiKey": {
           "type": "string",
-          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API, web and worker pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
+          "description": "Shared key for the SuperTokens core. Stored in the Secret as SUPERTOKENS_API_KEY. The API and web pods read it under that name, and the bundled core reads the same Secret key as API_KEYS. Use one key of at least 20 characters with only letters, digits, '=' and '-' (for example `openssl rand -hex 32`). Required when the chart runs the bundled core (supertokens.enabled) and manages the Secret: the chart refuses to render while it is unset or 'replace-me'."
         },
         "env": {
           "type": "object",
@@ -570,7 +570,7 @@
         "lookupEnabled": {
           "type": "boolean",
           "default": true,
-          "description": "Read secrets.existingSecret from the cluster during helm install and helm upgrade, and stop when it has no valid SUPERTOKENS_API_KEY. Set to false when the identity that runs helm cannot read Secrets. Only this read is turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
+          "description": "Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during helm install and helm upgrade, and stop when a required value is missing or invalid. Set to false when the identity that runs helm cannot read them. Only these reads are turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
         },
         "oauth": {
           "type": "object",
@@ -1065,14 +1065,14 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": ["local", "daytona", "inprocess"]
+                "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$"
               },
-              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a list of lowercase provider ids; rendered comma-joined. Unset means [local]. Exact ids only: the runner lowercases and trims, so a variant such as Local would enable local past the chart's single-pod check."
+              "description": "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS as a comma-joined list. Use exactly local for the single-pod check. Unset means [local]."
             },
             "default": {
               "type": "string",
-              "enum": ["local", "daytona", "inprocess"],
-              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a lowercase provider id; must be one of the enabled providers."
+              "pattern": "^(local|\\s*([Dd][Aa][Yy][Tt][Oo][Nn][Aa]|[Ii][Nn][Pp][Rr][Oo][Cc][Ee][Ss][Ss])\\s*)$",
+              "description": "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER, a provider id; must be one of the enabled providers."
             },
             "daytona": {
               "type": "object",
@@ -1671,9 +1671,62 @@
           "additionalProperties": true
         }
       }
+    },
+    "secretAccess": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The platform Secret keys each workload may read. See the secretAccess block in values.yaml.",
+      "properties": {
+        "enforce": {
+          "type": "boolean",
+          "description": "Default true. false turns off, for one release, the render failures for env, extraEnv, envFrom and agentRunner.providers.daytona.apiKeySecretRef. The lists and the required keys still apply."
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "One list per workload. A list you set replaces the default list.",
+          "properties": {
+            "api": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "services": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerStreams": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "workerQueues": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "cron": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "alembic": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "webMobile": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "agentRunner": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            },
+            "supertokens": {
+              "$ref": "#/$defs/secretAccessKeyList"
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
+    "secretAccessKeyList": {
+      "type": ["array", "null"],
+      "description": "Platform Secret key names. \"secrets.oauth\" and \"secrets.llmProviders\" stand for all keys of those maps.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "terminationGracePeriodSeconds": {
       "type": "integer",
       "minimum": 0,

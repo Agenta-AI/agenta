@@ -1,0 +1,222 @@
+{{- /* Expand once. Kubernetes never scans escaped dollars or substituted values again. */ -}}
+{{- define "agenta.expandEnvValue" -}}
+{{- range $token := regexFindAll `\$\$|\$\([^)]+\)|[^$]+|\$` .value -1 -}}
+  {{- $name := trimSuffix ")" (trimPrefix "$(" $token) -}}
+  {{- if eq $token "$$" -}}
+    {{- "$" -}}
+  {{- else if and (hasPrefix "$(" $token) (hasKey $.resolved $name) -}}
+    {{- get $.resolved $name -}}
+  {{- else -}}
+    {{- $token -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "agenta.validateConnectionUri" -}}
+{{- $scheme := ternary "redis(s)?" "postgres(ql)?(\\+asyncpg)?" (hasPrefix "REDIS_" .name) -}}
+{{- if or (regexMatch `\$\([^)]+\)` .value) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
+  {{- fail (printf "%s invalid %s" .component .name) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* Resolve planned Secrets before Helm runs hooks. Client-only helm template
+       has no resource discovery. Connected renders must resolve live references. */ -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $names := include "agenta.secretAccess.secretNames" . | fromJson -}}
+{{- $sources := dict -}}
+{{- range $file := list "secrets.yaml" "postgresql-auth-secret.yaml" -}}
+  {{- $secret := include (printf "%s/%s" $.Template.BasePath $file) $ | fromYaml -}}
+  {{- if $secret -}}
+    {{- $_ := set $sources $secret.metadata.name $secret.stringData -}}
+  {{- end -}}
+{{- end -}}
+{{- $bundledDB := eq (include "agenta.postgresql.enabled" .) "true" -}}
+{{- $bundledCore := eq (include "agenta.supertokens.enabled" .) "true" -}}
+{{- $passwords := dict
+  "POSTGRES_PASSWORD" $bundledDB
+  "REDIS_VOLATILE_PASSWORD" (default dict $values.redisVolatile).password
+  "REDIS_DURABLE_PASSWORD" (default dict $values.redisDurable).password -}}
+{{- range $helper, $password := dict
+    "postgresUriCore" "POSTGRES_PASSWORD" "postgresUriTracing" "POSTGRES_PASSWORD"
+    "postgresUriSupertokens" "POSTGRES_PASSWORD" "redisVolatileUri" "REDIS_VOLATILE_PASSWORD"
+    "redisDurableUri" "REDIS_DURABLE_PASSWORD" -}}
+  {{- $uri := include (printf "agenta.%s" $helper) $ -}}
+  {{- $component := printf "$(%s)" $password -}}
+  {{- $expanded := include "agenta.expandEnvValue" (dict "value" $uri "resolved" (dict $password "value")) -}}
+  {{- if or (regexMatch `\$\([^)]+\)` $expanded) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` $expanded) -}}
+    {{- fail (printf "Unresolved component in %s" $helper) -}}
+  {{- end -}}
+  {{- if contains $component $uri -}}
+    {{- if and (ne $password "POSTGRES_PASSWORD") (not (get $passwords $password)) -}}
+      {{- fail (printf "%s requires %s" $helper $password) -}}
+    {{- end -}}
+    {{- $_ := set $passwords $password true -}}
+  {{- end -}}
+{{- end -}}
+{{- $backend := list "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "POSTGRES_PASSWORD" "REDIS_VOLATILE_PASSWORD" "REDIS_DURABLE_PASSWORD" -}}
+{{- $migration := list "POSTGRES_PASSWORD" "AGENTA_CRYPT_KEY" -}}
+{{- if eq (include "agenta.edition" .) "ee" -}}
+  {{- $migration = append $migration "REDIS_VOLATILE_PASSWORD" -}}
+{{- end -}}
+{{- $matrix := dict
+  "api" (append $backend "AGENTA_SERVICES_INTERNAL_KEY")
+  "workerStreams" $backend "workerQueues" $backend
+  "services" (list "AGENTA_SERVICES_INTERNAL_KEY")
+  "cron" (list "AGENTA_AUTH_KEY")
+  "alembic" $migration
+  "supertokens" (list "POSTGRES_PASSWORD" "SUPERTOKENS_API_KEY")
+  "webMobile" (list) "agentRunner" (list) -}}
+{{- if or $bundledCore (default dict $values.supertokens).apiKey -}}
+  {{- $_ := set $matrix "api" (append $matrix.api "SUPERTOKENS_API_KEY") -}}
+{{- end -}}
+{{- $cf := default dict (default dict $values.cloudflare).turnstile -}}
+{{- if or $cf.siteKey $cf.secretKey -}}
+  {{- if not (and $cf.siteKey $cf.secretKey) -}}
+    {{- fail "CLOUDFLARE_TURNSTILE_SITE_KEY and CLOUDFLARE_TURNSTILE_SECRET_KEY must be set together" -}}
+  {{- end -}}
+  {{- range $component := list "api" "webMobile" -}}
+    {{- $_ := set $matrix $component (append (get $matrix $component) "CLOUDFLARE_TURNSTILE_SECRET_KEY") -}}
+  {{- end -}}
+{{- end -}}
+{{- $runner := default dict $values.agentRunner -}}
+{{- $providers := default dict $runner.providers -}}
+{{- $refs := dict -}}
+{{- if include "agenta.agentRunner.url" . -}}
+  {{- with (default dict $runner.auth).tokenSecretRef -}}
+    {{- $_ := set $refs "AGENTA_RUNNER_TOKEN" . -}}
+  {{- end -}}
+  {{- range $component := list "agentRunner" "api" "services" "workerStreams" "workerQueues" -}}
+    {{- $_ := set $matrix $component (append (get $matrix $component) "AGENTA_RUNNER_TOKEN") -}}
+  {{- end -}}
+{{- end -}}
+{{- if and (eq (include "agenta.agentRunner.enabled" .) "true") (eq (include "agenta.daytonaEnabled" .) "true") -}}
+  {{- $_ := set $refs "AGENTA_RUNNER_DAYTONA_API_KEY" (required "agentRunner.providers.daytona.apiKeySecretRef is required" (default dict $providers.daytona).apiKeySecretRef) -}}
+  {{- $_ := set $matrix "agentRunner" (append $matrix.agentRunner "AGENTA_RUNNER_DAYTONA_API_KEY") -}}
+{{- end -}}
+{{- $uris := include "agenta.secretAccess.uriPasswordKeys" . | fromJson -}}
+{{- range $component, $keys := $matrix -}}
+  {{- if or (eq $component "webMobile") (eq (include (printf "agenta.%s.enabled" $component) $) "true") -}}
+    {{- $settings := default dict (get $values $component) -}}
+    {{- $allowed := include "agenta.secretAccess.list" (dict "ctx" $ "component" $component) | fromJsonArray -}}
+    {{- $owned := list -}}
+    {{- if has $component (list "api" "webMobile") -}}
+      {{- $owned = list "CLOUDFLARE_TURNSTILE_SITE_KEY" "CLOUDFLARE_TURNSTILE_SECRET_KEY" -}}
+    {{- end -}}
+    {{- $inputs := deepCopy $refs -}}
+    {{- $overrides := dict -}}
+    {{- $entries := list -}}
+    {{- range $name, $value := $settings.env -}}
+      {{- $entries = append $entries (dict "name" $name "value" (toString $value)) -}}
+    {{- end -}}
+    {{- $entries = concat $entries (default list $settings.extraEnv) -}}
+    {{- /* Kubernetes expands only earlier env entries, in declaration order.
+           Use a stand-in for required valueFrom entries so no secret is interpolated.
+           An optional entry can be absent, and Kubernetes then keeps $(NAME) as text.
+           Leave its name unresolved, so a URI that needs it fails the check. */ -}}
+    {{- $resolved := dict -}}
+    {{- $base := list -}}
+    {{- if and $entries (has $component (list "api" "workerStreams" "workerQueues" "alembic" "supertokens")) -}}
+      {{- $helper := ternary "agenta.supertokens.secretEnv" "agenta.commonEnv" (eq $component "supertokens") -}}
+      {{- /* The same chart entries, in the same order, as the workload templates. */ -}}
+      {{- $helpers := list $helper -}}
+      {{- if eq $component "api" -}}
+        {{- $helpers = append $helpers "agenta.servicesInternalEnv" -}}
+      {{- end -}}
+      {{- if has $component (list "api" "workerStreams" "workerQueues") -}}
+        {{- $helpers = append $helpers "agenta.agentRunner.servicesEnv" -}}
+      {{- end -}}
+      {{- range $helpers -}}
+        {{- $base = concat $base (include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include . $)) | fromYamlArray) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $index, $entry := concat $base $entries -}}
+      {{- $from := default dict $entry.valueFrom -}}
+      {{- $value := include "agenta.expandEnvValue" (dict "value" (default "" $entry.value) "resolved" $resolved) -}}
+      {{- if not (or (default dict $from.secretKeyRef).optional (default dict $from.configMapKeyRef).optional) -}}
+        {{- $_ := set $resolved $entry.name (ternary $value "value" (empty $from)) -}}
+      {{- end -}}
+      {{- if lt $index (len $base) -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- $uri := has (get $uris $entry.name) $keys -}}
+      {{- if and $uri (or (hasKey $overrides $entry.name) (hasKey $inputs $entry.name)) -}}
+        {{- fail (printf "%s duplicate %s" $component $entry.name) -}}
+      {{- end -}}
+      {{- if and $uri $from.secretKeyRef -}}
+        {{- $_ := set $inputs $entry.name $from.secretKeyRef -}}
+        {{- $keys = append $keys $entry.name -}}
+      {{- else if and $uri $from.configMapKeyRef -}}
+        {{- $ref := $from.configMapKeyRef -}}
+        {{- if or (not $ref.name) (not $ref.key) $ref.optional -}}
+          {{- fail (printf "%s requires a nonoptional reference for %s" $component $entry.name) -}}
+        {{- end -}}
+        {{- $_ := set $inputs $entry.name $ref -}}
+        {{- if and (ne (default dict $values.secrets).lookupEnabled false) ($.Capabilities.APIVersions.Has "v1/ConfigMap") -}}
+          {{- $live := lookup "v1" "ConfigMap" $.Release.Namespace $ref.name -}}
+          {{- $_ := set $overrides $entry.name (get (default dict $live.data) $ref.key) -}}
+        {{- end -}}
+      {{- else -}}
+        {{- $_ := set $overrides $entry.name $value -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $var := $keys -}}
+      {{- $ref := default (dict "name" $names.platform "key" $var) (get $inputs $var) -}}
+      {{- if or (not $ref.name) (not $ref.key) $ref.optional -}}
+        {{- fail (printf "%s requires a nonoptional reference for %s" $component $var) -}}
+      {{- end -}}
+      {{- $key := include "agenta.secretAccess.refKey" (dict "ref" $ref "secretNames" $names) -}}
+      {{- if and $key (not (has $key $allowed)) -}}
+        {{- fail (printf "secretAccess.keys.%s must list %s" $component $key) -}}
+      {{- end -}}
+      {{- $owned = append $owned (ternary "API_KEYS" $var (and (eq $component "supertokens") (eq $var "SUPERTOKENS_API_KEY"))) -}}
+      {{- range $uri, $password := $uris -}}
+        {{- if eq $var $password -}}
+          {{- $owned = append $owned $uri -}}
+        {{- end -}}
+      {{- end -}}
+      {{- /* Passwordless Redis and full external database URIs still need
+             list entries for the URI filter, but use no password value. */ -}}
+      {{- if and (hasKey $passwords $var) (not (get $passwords $var)) -}}
+        {{- continue -}}
+      {{- end -}}
+      {{- $secretNames := list $ref.name -}}
+      {{- if and $bundledDB (eq $var "POSTGRES_PASSWORD") $names.pgauth -}}
+        {{- $secretNames = append $secretNames $names.pgauth -}}
+      {{- end -}}
+      {{- $previous := "" -}}
+      {{- range $name := $secretNames -}}
+        {{- if and (ne (default dict $values.secrets).lookupEnabled false) (not (hasKey $sources $name)) ($.Capabilities.APIVersions.Has "v1/Secret") -}}
+          {{- $live := lookup "v1" "Secret" $.Release.Namespace $name -}}
+          {{- $data := dict -}}
+          {{- range $key, $encoded := $live.data -}}
+            {{- $_ := set $data $key (b64dec $encoded) -}}
+          {{- end -}}
+          {{- $_ := set $sources $name $data -}}
+        {{- end -}}
+        {{- if hasKey $sources $name -}}
+          {{- $value := get (get $sources $name) $ref.key -}}
+          {{- if or (not (trim $value)) (and $previous (ne $previous $value)) -}}
+            {{- fail (printf "%s missing or inconsistent Secret %s key %s" $component $name $ref.key) -}}
+          {{- end -}}
+          {{- if and (has $var (list "AGENTA_AUTH_KEY" "AGENTA_CRYPT_KEY" "AGENTA_SERVICES_INTERNAL_KEY")) (eq (trim $value) "replace-me") -}}
+            {{- fail (printf "%s invalid %s" $component $var) -}}
+          {{- end -}}
+          {{- if hasKey $uris $var -}}
+            {{- include "agenta.validateConnectionUri" (dict "component" $component "name" $var "value" $value) -}}
+          {{- end -}}
+          {{- if and $bundledCore (eq $var "SUPERTOKENS_API_KEY") (not (regexMatch "^[A-Za-z0-9=-]{20,}$" $value)) -}}
+            {{- fail (printf "%s invalid SUPERTOKENS_API_KEY in %s" $component $name) -}}
+          {{- end -}}
+          {{- $previous = $value -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+    {{- range $name, $value := $overrides -}}
+      {{- if and (has $name $owned) (hasKey $uris $name) -}}
+        {{- include "agenta.validateConnectionUri" (dict "component" $component "name" $name "value" (toString $value)) -}}
+      {{- else if has $name $owned -}}
+        {{- fail (printf "%s cannot override required input %s" $component $name) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}

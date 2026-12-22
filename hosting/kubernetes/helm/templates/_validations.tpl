@@ -168,7 +168,7 @@ store.seaweedfs.ingress.tls or your Ingress controller's annotations. For exampl
 {{- if or (not $agenta.authKey) (eq $agenta.authKey $placeholder) -}}{{- $missing = append $missing "agenta.authKey" -}}{{- end -}}
 {{- if or (not $agenta.cryptKey) (eq $agenta.cryptKey $placeholder) -}}{{- $missing = append $missing "agenta.cryptKey" -}}{{- end -}}
 {{- if or (not $agenta.servicesInternalKey) (eq $agenta.servicesInternalKey $placeholder) -}}{{- $missing = append $missing "agenta.servicesInternalKey" -}}{{- end -}}
-{{- if not $runnerAuth.tokenSecretRef -}}
+{{- if and (include "agenta.agentRunner.url" .) (not $runnerAuth.tokenSecretRef) -}}
 {{- if or (not $agenta.runnerToken) (eq $agenta.runnerToken $placeholder) -}}{{- $missing = append $missing "agenta.runnerToken" -}}{{- end -}}
 {{- end -}}
 {{- if eq (include "agenta.supertokens.enabled" .) "true" -}}

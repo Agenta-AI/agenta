@@ -2,8 +2,11 @@
 {{- $providers := default dict $runner.providers -}}
 {{- $enabledProviders := default (list "local") $providers.enabled -}}
 {{- $daytona := default dict $providers.daytona -}}
-{{- $auth := default dict $runner.auth -}}
-{{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
+{{- $runnerEnabled := eq (include "agenta.agentRunner.enabled" .) "true" -}}
+{{- if $runnerEnabled -}}
+{{- include "agenta.secretAccess.validateRef" (dict "ctx" . "setting" "agentRunner.providers.daytona.apiKeySecretRef" "ref" $daytona.apiKeySecretRef "component" "agentRunner") -}}
+{{- end -}}
+{{- if $runnerEnabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -71,6 +74,7 @@ spec:
             - name: http
               containerPort: {{ include "agenta.agentRunner.port" . }}
               protocol: TCP
+          {{- include "agenta.secretAccess.validate" (dict "ctx" . "component" "agentRunner" "section" "agentRunner" "extraEnv" $runner.extraEnv "envFrom" $runner.envFrom) }}
           env:
             {{- /* Narrow by design (runner-selfhosting-cleanup): a local harness process shares
                    this container, so anything here is readable from /proc. Only the runner's own
@@ -219,35 +223,10 @@ spec:
             - name: AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS
               value: {{ $daytona.opaqueSecrets | quote }}
             {{- end }}
-            {{- if $daytona.apiKeySecretRef }}
-            - name: AGENTA_RUNNER_DAYTONA_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ $daytona.apiKeySecretRef.name | quote }}
-                  key: {{ $daytona.apiKeySecretRef.key | quote }}
-                  optional: true
-            {{- end }}
-            {{- /* Shared runner protocol credential (interface.md section 2): the runner verifies it
-                   and Services sends the same value (see agentRunner.servicesEnv). REQUIRED — the
-                   runner refuses to boot without it, so this is always rendered and never
-                   `optional`. An explicit `auth.tokenSecretRef` overrides the platform Secret for
-                   operators who keep the runner credential in their own vault. Note this mounts a
-                   SINGLE key, not the whole Secret: the runner's env must stay narrow, because a
-                   local harness shares its container and can read /proc (tests/test_runner_secret_absence.py).
-                   The fallback goes through `agenta.secretName`, not `agenta.fullname`, so a
-                   `secrets.existingSecret` install reads the operator's own Secret. The chart does
-                   not create its own Secret in that case, so a hardcoded name would never resolve
-                   and the runner would crash-loop (tests/test_existing_secret.py). */}}
-            - name: AGENTA_RUNNER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  {{- if $auth.tokenSecretRef }}
-                  name: {{ $auth.tokenSecretRef.name | quote }}
-                  key: {{ $auth.tokenSecretRef.key | quote }}
-                  {{- else }}
-                  name: {{ include "agenta.secretName" . | quote }}
-                  key: AGENTA_RUNNER_TOKEN
-                  {{- end }}
+            {{- /* The runner's two platform-Secret entries (Daytona key and runner token) are
+                   built in agenta.agentRunner.secretEnv and pass the secretAccess filter, so
+                   secretAccess.keys.agentRunner decides which of them the pod gets. */}}
+            {{- include "agenta.secretAccess.filter" (dict "ctx" . "component" "agentRunner" "env" (include "agenta.agentRunner.secretEnv" .)) | nindent 12 }}
             {{- range $key, $val := $runner.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}

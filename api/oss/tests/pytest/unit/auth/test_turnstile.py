@@ -43,6 +43,13 @@ def _mock_siteverify(monkeypatch, *, json_body=None, status_code=200):
 
 
 @pytest.mark.asyncio
+async def test_disabled_signin_needs_no_token(monkeypatch):
+    monkeypatch.setattr(env.cloudflare.turnstile, "site_key", None)
+    monkeypatch.setattr(env.cloudflare.turnstile, "secret_key", None)
+    await verify_turnstile_or_raise(request=_Request({}), auth_flow="signin")
+
+
+@pytest.mark.asyncio
 async def test_missing_token_raises_401():
     with pytest.raises(UnauthorizedException) as exc_info:
         await verify_turnstile_or_raise(request=_Request({}), auth_flow="signin")
