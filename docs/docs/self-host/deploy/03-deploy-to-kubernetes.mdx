@@ -17,7 +17,7 @@ Kubernetes Engine.
 
 - A running Kubernetes cluster (v1.24+)
 - `kubectl` configured to access your cluster
-- `helm` CLI (v3.10+) installed. An upgrade with `hosting/kubernetes/run.sh` needs v3.14+
+- `helm` CLI (v3.10+) installed
 - **An ingress controller** running on the cluster. Web, API, and services must be served from the same origin via path-based routing (`/`, `/api`, `/services`); a port-forward to a single Service won't work because the browser issues cross-path requests that fail without an ingress. The chart's defaults assume Traefik (see [Set Up Ingress and TLS](#set-up-ingress-and-tls)).
 
 :::tip Local testing with Traefik

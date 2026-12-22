@@ -453,7 +453,17 @@ def check_required_inputs(docs: list[dict]) -> None:
                     "v1/Secret",
                     "--api-versions",
                     "v1/ConfigMap",
-                    *[arg for setting in settings for arg in ("--set-string", setting)],
+                    *[
+                        arg
+                        for setting in settings
+                        # The chart schema takes only a boolean for this switch.
+                        for arg in (
+                            "--set"
+                            if setting.startswith("secrets.lookupEnabled=")
+                            else "--set-string",
+                            setting,
+                        )
+                    ],
                 ],
                 capture_output=True,
                 text=True,
@@ -511,8 +521,8 @@ def check_required_inputs(docs: list[dict]) -> None:
         )
         check(
             [
-                "api.env.DB-HOST=db",
-                "api.env.POSTGRES_URI_CORE=postgresql://$(DB-HOST)/core",
+                "api.env.DB-$(HOST=db",
+                "api.env.POSTGRES_URI_CORE=postgresql://$(DB-$(HOST)/core",
             ]
         )
         check(

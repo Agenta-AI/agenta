@@ -168,9 +168,13 @@ else
         if [[ -n "$EXISTING_LICENSE" && "$EXISTING_LICENSE" != "$LICENSE" ]]; then
             error_exit "Release '$RELEASE' was installed as '$EXISTING_LICENSE'; refusing to switch to '$LICENSE'. Use --nuke to reinstall or pass --license $EXISTING_LICENSE."
         fi
-        # Take the new chart's defaults first: --reuse-values alone leaves out settings that a
-        # newer chart adds, such as the secretAccess lists.
-        HELM_CMD+=(--reset-then-reuse-values)
+        # --reuse-values leaves out settings that a newer chart adds, and the chart needs its
+        # secretAccess lists. Pass that block alone, before the operator's files, so theirs win.
+        # Do not load all new defaults: they can move the bundled PostgreSQL to a new major version.
+        SECRET_ACCESS_VALUES=$(mktemp)
+        trap 'rm -f "$SECRET_ACCESS_VALUES"' EXIT
+        awk '/^[^[:space:]#]/{on=/^secretAccess:/} on' "$CHART/values.yaml" >"$SECRET_ACCESS_VALUES"
+        HELM_CMD+=(--reuse-values -f "$SECRET_ACCESS_VALUES")
     fi
 fi
 
