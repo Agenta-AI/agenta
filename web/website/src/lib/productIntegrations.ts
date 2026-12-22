@@ -2,7 +2,7 @@
 
 export const START_FREE = "https://cloud.agenta.ai/";
 export const DOCS =
-  "https://docs.agenta.ai/docs/guides/build/05-add-an-mcp-server";
+  "https://agenta.ai/docs/guides/add-an-mcp-server";
 
 export interface CatalogApp {
   mark:

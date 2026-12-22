@@ -2,7 +2,7 @@
 
 export const START_FREE = "https://cloud.agenta.ai/";
 export const DOCS =
-  "https://agenta.ai/docs/guides/publish/share-agents-and-chats";
+  "https://agenta.ai/docs/guides/share-agents-and-chats";
 export const TRUST_CENTER = "https://trustcenter.agenta.ai/";
 
 export interface Coworker {
