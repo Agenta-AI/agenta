@@ -388,6 +388,78 @@ class ApiThrottlingConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CostLimitConfig(BaseModel):
+    """At most `user` requests by one user and `organization` requests by one
+    organization in each fixed window of `window_seconds`. 0 refuses every request."""
+
+    user: int = Field(ge=0)
+    organization: int = Field(ge=0)
+    window_seconds: int = Field(gt=0)
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+_HOUR_SECONDS = 3600
+_DAY_SECONDS = 86400
+
+# The defaults; `AGENTA_API_COST_LIMITS` overrides them.
+_COST_LIMIT_DEFAULTS: dict[str, CostLimitConfig] = {
+    "model_calls": CostLimitConfig(
+        user=1500, organization=6000, window_seconds=_HOUR_SECONDS
+    ),
+    "sandbox_turns": CostLimitConfig(
+        user=120, organization=600, window_seconds=_HOUR_SECONDS
+    ),
+    "ai_services": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "evaluations": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "emails": CostLimitConfig(user=50, organization=200, window_seconds=_DAY_SECONDS),
+    "uploads": CostLimitConfig(
+        user=1000, organization=5000, window_seconds=_HOUR_SECONDS
+    ),
+    "tools": CostLimitConfig(
+        user=3000, organization=15000, window_seconds=_HOUR_SECONDS
+    ),
+}
+
+
+def _parse_cost_limits_enabled() -> bool | None:
+    """None when unset or empty: the limits then follow Stripe billing (the cloud).
+    Off only for a clear "off" value; any other value, a typo included, turns them on."""
+    value = (os.getenv("AGENTA_API_COST_LIMITS_ENABLED") or "").strip().lower()
+    if not value:
+        return None
+    return value not in _FALSY
+
+
+def _parse_cost_limits() -> dict[str, CostLimitConfig]:
+    """The defaults, with the fields `AGENTA_API_COST_LIMITS` sets, for example
+    `{"model_calls": {"user": 3000}}`. An unknown group or a bad value stops the start."""
+    overrides = _load_json_env_dict("AGENTA_API_COST_LIMITS") or {}
+    unknown = sorted(set(overrides) - set(_COST_LIMIT_DEFAULTS))
+    if unknown:
+        raise ValueError(f"AGENTA_API_COST_LIMITS names unknown groups: {unknown}")
+    limits = dict(_COST_LIMIT_DEFAULTS)
+    for name, fields in overrides.items():
+        if not isinstance(fields, dict):
+            raise ValueError(f"AGENTA_API_COST_LIMITS.{name} must be a JSON object")
+        limits[name] = CostLimitConfig(**{**limits[name].model_dump(), **fields})
+    return limits
+
+
+class ApiCostLimitsConfig(BaseModel):
+    """Limits per user and per organization on routes that make the platform pay a
+    vendor. The groups and their routes: `oss/src/core/cost_limits/types.py`."""
+
+    enabled: bool | None = _parse_cost_limits_enabled()
+    limits: dict[str, CostLimitConfig] = _parse_cost_limits()
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ApiTracingConfig(BaseModel):
     """Bounds on span and trace list queries: `POST /spans/query`, `POST /traces/query`
     and the legacy `POST /tracing/spans/query`. With focus=trace, the limit counts traces.
@@ -416,6 +488,7 @@ class ApiConfig(BaseModel):
     docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
 
     caching: ApiCachingConfig = ApiCachingConfig()
+    cost_limits: ApiCostLimitsConfig = ApiCostLimitsConfig()
     skills_import: SkillsImportConfig = SkillsImportConfig()
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()
     tracing: ApiTracingConfig = ApiTracingConfig()

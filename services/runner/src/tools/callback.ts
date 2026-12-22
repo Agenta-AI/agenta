@@ -31,6 +31,26 @@ export const TOOL_CALL_TIMEOUT_MS = Number(
  */
 export const TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms";
 
+/** The platform refused a tool call with 429: a rate or a usage limit. */
+export const TOOL_CALL_LIMITED_ERROR = {
+  code: "rate_limited",
+  message: "The platform did not run this tool call because a usage limit is reached.",
+  retryable: true,
+  next_step:
+    "Wait, then retry once. If it fails again, tell the user that a usage limit is reached.",
+} as const;
+
+/**
+ * The platform refused a tool call with 503. Not retryable: the status also covers a provider
+ * that is not configured, which no retry fixes.
+ */
+export const TOOL_CALL_UNAVAILABLE_ERROR = {
+  code: "tool_call_unavailable",
+  message: "The platform cannot run this tool call right now.",
+  retryable: false,
+  next_step: "Tell the user that this tool is not available right now, and stop retrying.",
+} as const;
+
 /** Permissive default when a resolved tool has no input schema. */
 export const EMPTY_OBJECT_SCHEMA = {
   type: "object",
@@ -329,6 +349,16 @@ export async function callAgentaTool(
     );
     if (isExpiredSignatureResponse(response.status, bodyText)) {
       throw new RunCredentialExpiredError();
+    }
+    // The platform refused to run the call now: the model must know what to do next.
+    if (response.status === 429 || response.status === 503) {
+      throw new Error(
+        JSON.stringify(
+          response.status === 429
+            ? TOOL_CALL_LIMITED_ERROR
+            : TOOL_CALL_UNAVAILABLE_ERROR,
+        ),
+      );
     }
     throw new Error(`tool call ${callRef} failed: HTTP ${response.status}`);
   }
