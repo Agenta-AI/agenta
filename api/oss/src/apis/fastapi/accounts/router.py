@@ -424,6 +424,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_accounts(
         self,
@@ -452,6 +453,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_simple_accounts(
         self,
@@ -477,6 +479,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_user(
         self,
