@@ -16,7 +16,7 @@ import { buildClientToolRelay } from "../../src/engines/sandbox_agent/client-too
 import { loggableToolName } from "../../src/responder.ts";
 import { callAgentaTool } from "../../src/tools/callback.ts";
 import { callDirect } from "../../src/tools/direct.ts";
-import { describeFailedAnswer } from "../../src/tools/failure-log.ts";
+import { describeFailedAnswer, describeToolFailure } from "../../src/tools/failure-log.ts";
 import { runToolMcpStdio } from "../../src/tools/tool-mcp-stdio.ts";
 
 const PRIVATE = "private words";
@@ -63,6 +63,35 @@ describe("describeFailedAnswer", () => {
 });
 
 describe("tool requests", () => {
+  it("a tool that answers with an error reaches the model in full and the log as a code", async () => {
+    const content = JSON.stringify({ code: "invalid_arguments", message: PRIVATE });
+    const body = { call: { data: { content }, status: { code: "STATUS_CODE_ERROR", message: PRIVATE } } };
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify(body), { status: 200 }));
+
+    const error = await callAgentaTool("http://agenta.local/tools/call", "t", "send", "c-1", {}).then(
+      () => undefined,
+      (err: Error) => err,
+    );
+
+    assert.equal(error?.message, `tool call send failed: ${PRIVATE}\n${content}`);
+    assert.equal(
+      describeToolFailure(error),
+      `the tool answered with an error bytes=${content.length} code=invalid_arguments`,
+    );
+    assert.equal(describeToolFailure(new Error("tool call send failed: HTTP 502")), "tool call send failed: HTTP 502");
+  });
+
+  it("a parser message, which quotes the answer, is not logged", () => {
+    let error: unknown;
+    try {
+      JSON.parse(PRIVATE);
+    } catch (err) {
+      error = err;
+    }
+    assert.match(String(error), /private/);
+    assert.equal(describeToolFailure(error), "the answer is not JSON");
+  });
+
   it("a direct call logs its tool, method and status, not the URL or the answer", async () => {
     const lines = captureErrors();
     const url = `https://agenta.example/api/items/${encodeURIComponent(PRIVATE)}`;
@@ -145,14 +174,13 @@ describe("tool requests", () => {
 describe("tool names in approval lines", () => {
   it("keeps a plain name and replaces display text", () => {
     for (const name of ["Bash", "mcp__github__get-issue", "mcp.server.tool"]) {
-      assert.equal(loggableToolName(name), name);
+      assert.equal(loggableToolName(name, { command: "ls" }), name);
     }
-    assert.equal(loggableToolName("cat notes.txt"), "<display text, 13 characters>");
-    assert.equal(loggableToolName(undefined), "?");
+    assert.equal(loggableToolName("cat notes.txt", {}), "<display text, 13 characters>");
+    assert.equal(loggableToolName(undefined, undefined), "?");
   });
 
-  it("a Codex command gate logs no part of the command", async () => {
-    const command = `echo "${PRIVATE}"`;
+  it.each([`echo "${PRIVATE}"`, "private-script.sh"])("a Codex gate does not log its command: %s", async (command) => {
     const lines: string[] = [];
     let ask: ((request: unknown) => void) | undefined;
     attachPermissionResponder({
@@ -179,6 +207,7 @@ describe("tool names in approval lines", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     assert.ok(lines.some((line) => line.includes('"argKeys":["command"]')));
+    assert.ok(!lines.join("\n").includes(command));
     assert.ok(!lines.join("\n").includes(PRIVATE));
   });
 });

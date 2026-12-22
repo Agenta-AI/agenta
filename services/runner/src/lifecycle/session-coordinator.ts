@@ -888,7 +888,7 @@ export async function runWithKeepalive(
 
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName)}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
       env.parkedTurnId = request.turnId;
       if (!(await seat(config.approvalTtlMs, "awaiting_approval"))) {
@@ -945,7 +945,7 @@ export async function runWithKeepalive(
     };
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName)}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName, env.parkedApproval?.args)}`,
       );
       env.parkedTurnId = request.turnId;
       if (
@@ -1486,7 +1486,7 @@ export async function runWithKeepalive(
         `${freshUserTail ? "decision-then-prompt" : "resume"} key=${key} ` +
           `gates=${parkedList.length} answered=${resumeDecisions.length} ` +
           `carried=${carriedForward.length} ` +
-          `approve=${approveCount} reject=${rejectCount} tool=${loggableToolName(parked?.toolName)}`,
+          `approve=${approveCount} reject=${rejectCount} tool=${loggableToolName(parked?.toolName, parked?.args)}`,
       );
       let result: AgentRunResult;
       try {

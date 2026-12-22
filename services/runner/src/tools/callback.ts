@@ -12,7 +12,7 @@
 export type { ResolvedToolSpec, ToolCallbackContext } from "../protocol.ts";
 import type { Agent } from "undici";
 
-import { describeFailedAnswer } from "./failure-log.ts";
+import { ToolAnswerError, describeFailedAnswer } from "./failure-log.ts";
 import type { GatewayCallContext } from "./gateway-policy.ts";
 import {
   RunCredentialExpiredError,
@@ -406,12 +406,13 @@ export async function callAgentaTool(
       detail && options.sanitizeErrorContent
         ? options.sanitizeErrorContent(detail)
         : detail;
-    throw new Error(
+    throw new ToolAnswerError(
       capToolResultText(
         safeDetail ? `${reason}\n${safeDetail}` : reason,
         MAX_GATEWAY_RESULT_BYTES,
         GATEWAY_RESULT_STEERING_MESSAGE,
       ),
+      detail,
     );
   }
 

@@ -1657,7 +1657,7 @@ export async function runTurn(
           toolCallId: decision.toolCallId,
         });
         logger(
-          `[keepalive] resume answered gate reply=${decision.reply} tool=${loggableToolName(decision.toolName)}`,
+          `[keepalive] resume answered gate reply=${decision.reply} tool=${loggableToolName(decision.toolName, decision.args)}`,
         );
       }
       // The harness still holds carried gates inside the original prompt, so the turn must end

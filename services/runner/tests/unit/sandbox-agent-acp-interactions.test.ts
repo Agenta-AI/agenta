@@ -2477,10 +2477,7 @@ describe("attachPermissionResponder: Pi dialog gate", () => {
 });
 
 describe("the marker-resolution log detail", () => {
-  it("names the failure, where it sat, and what is really under the import root", () => {
-    // The operator line for a gate that failed on an unresolvable marker. `available` is the
-    // field worth reading: the trailing slash says the entry is a DIRECTORY, which is the whole
-    // correction when a model copied a skill folder in and then referenced a file path.
+  it("names the failure and where it sat, not the user's file names", () => {
     assert.equal(
       formatResolutionDetail({
         code: "source_not_found",
@@ -2492,8 +2489,7 @@ describe("the marker-resolution log detail", () => {
         operation_index: 0,
         available: ["gstack-autoplan/"],
       }),
-      "(code=source_not_found at=/workflow_revision/delta/operations/0/value/body " +
-        "available=[gstack-autoplan/])",
+      "code=source_not_found at=/workflow_revision/delta/operations/0/value/body",
     );
   });
 
@@ -2507,12 +2503,12 @@ describe("the marker-resolution log detail", () => {
       content: "SECRET-FILE-BODY",
       available: ["a/"],
     });
-    assert.ok(!line.includes("SECRET-FILE-BODY"));
-    assert.ok(!line.includes("secret bytes here"));
+    assert.equal(line, "code=source_invalid");
   });
 
-  it("degrades to an empty string rather than printing an empty bracket", () => {
-    assert.equal(formatResolutionDetail({}), "");
+  it("says when there is no code", () => {
+    assert.equal(formatResolutionDetail({}), "code=none");
+    assert.equal(formatResolutionDetail(undefined), "code=none");
   });
 });
 
