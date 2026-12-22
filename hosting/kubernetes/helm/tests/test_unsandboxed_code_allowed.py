@@ -19,6 +19,7 @@ Requires the `helm` binary on PATH.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -279,6 +280,8 @@ def collect_failures() -> list[str]:
         "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
         "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER",
     )
+    script = (REPO / "hosting/railway/oss/scripts/configure.sh").read_text()
+    script = script.replace("\\\n", " ")
     for component, names in (
         ("api", (FLAG, *selectors)),
         ("worker-queues", (FLAG, *selectors)),
@@ -291,6 +294,15 @@ def collect_failures() -> list[str]:
         for name in names:
             if name not in kept:
                 failures.append(f"railway template: {component} does not keep {name}")
+            passed = any(
+                re.match(rf"\s*set_(optional_)?vars {component}\s", line)
+                and re.search(rf"[\s\"]{name}=", line)
+                for line in script.splitlines()
+            )
+            if not passed:
+                failures.append(
+                    f"railway configure.sh: {component} does not get {name}"
+                )
 
     # The env examples document the setting and do not set it.
     for path in sorted((REPO / "hosting/docker-compose").glob("*/env.*.example")):

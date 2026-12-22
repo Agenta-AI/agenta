@@ -435,6 +435,28 @@ _EMBED = {"@ag.embed": {"@ag.references": {"workflow": {"slug": "config"}}}}
             False,
         ),
         (False, "agenta:builtin:code:v0", None, {}, True),
+        # The services root picks the handler from the URI.
+        (False, "agenta:custom:code:v0", "http://services/base", {}, True),
+        (
+            False,
+            "agenta:builtin:agent:v0",
+            "http://services/base/",
+            {"sandbox": {"kind": "local"}},
+            True,
+        ),
+        (False, "agenta:builtin:chat:v0", "http://services/base", {}, False),
+        (False, None, "http://services/base", {}, True),
+        (False, "user:custom:mine:v0", "http://services/base", {}, True),
+        (True, None, "http://services/base", {}, False),
+        # A repeated public prefix reaches the same mounts, whatever the URI says.
+        (False, "chat", "http://services/base/services/code/v0", {}, True),
+        (False, "chat", "http://services/base/services/services/code/v0", {}, True),
+        (False, "code", "http://services/base/services/chat/v0", {}, False),
+        (False, "chat", "http://services/base/other/code/v0", {}, True),
+        # Webhook evaluators: the user's own address, and the platform's hook service.
+        (False, "agenta:custom:hook:v0", "http://tenant/hook", {}, False),
+        (False, "agenta:custom:hook:v0", None, {}, False),
+        (False, "agenta:builtin:auto_webhook_test:v0", None, {}, False),
         (False, "agent", None, _EMBED, True),
         (False, "agent", None, {"agent": _EMBED}, True),
         (False, "agent", None, {"agent": {"sandbox": _EMBED}}, True),

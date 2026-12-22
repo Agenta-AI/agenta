@@ -49,6 +49,7 @@ from agenta.sdk.engines.running.utils import (
     infer_url_from_uri,
     infer_outputs_schema,
     is_code_execution_uri,
+    is_managed_key,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
@@ -515,20 +516,28 @@ def _validate_persisted_shape(data: dict) -> list[str]:
 
 
 def _platform_sandbox_kind(service_url: str, uri: Optional[str]) -> Optional[str]:
+    """What a call to the platform's own services container runs: "agent", "code", None for
+    a workflow that runs no user code, or "unknown" when the target cannot be told."""
     base = urlparse(parse_url(env.agenta.services_url)).path.rstrip("/")
     path = unquote(urlparse(service_url).path.removeprefix(base)).rstrip("/")
-    if path == infer_url_from_uri(uri) and is_code_execution_uri(uri):
-        return "code"
+    # The services container removes its public prefix in a loop, so a repeated one still routes.
+    while path == "/services" or path.startswith("/services/"):
+        path = path.removeprefix("/services")
 
-    # Explicit URLs and URI aliases reach the same /{key}/{version} mounts.
-    key = path.lstrip("/").partition("/")[0]
+    # Explicit URLs and URI aliases reach the same /{key}/{version} mounts. The root picks the
+    # handler from the URI.
+    key: Optional[str] = path.lstrip("/").partition("/")[0]
+    if not key:
+        provider, _, uri_key, _ = parse_uri(uri or "")
+        key = uri_key if provider == "agenta" else None
+
     if key == "agent":
         return "agent"
     if is_code_execution_uri(f"custom:{key}") or is_code_execution_uri(
         f"builtin:{key}"
     ):
         return "code"
-    return None
+    return None if is_managed_key(key) else "unknown"
 
 
 def _is_embed(value: Any) -> bool:
@@ -5184,6 +5193,8 @@ class WorkflowsService:
                 runner = env.agenta.services.code.sandbox_runner
                 if runner.lower() != "daytona":
                     refusal = f"AGENTA_SERVICES_CODE_SANDBOX_RUNNER={runner!r}"
+            elif target_kind == "unknown":
+                refusal = "neither the service URL nor the URI names a known workflow"
 
             if refusal:
                 log.warning(

@@ -322,7 +322,8 @@ with no sandbox:
   `setup.sh` inside the runner container.
 
 That code can read the container's environment and reach its network.
-`AGENTA_UNSANDBOXED_CODE_ALLOWED` decides whether Agenta accepts these settings.
+`AGENTA_UNSANDBOXED_CODE_ALLOWED` decides whether Agenta accepts these settings. It does not
+cover prompt templates: the services container always renders them itself, in a restricted mode.
 
 **Default.** The setting is allowed when it is unset or exactly empty. A self-hosted install without a
 sandbox vendor works with the `local` defaults and needs no extra line. The values `true`, `1`,
@@ -336,6 +337,7 @@ share. Then:
 - the services container does not start when the code runner is `local` or `restricted`;
 - the runner does not start when `local` is in its enabled providers, and it refuses a run that
   asks for such a provider;
+- the services container refuses an agent run that asks for such a provider;
 - the API refuses to start an agent or a code evaluator that would run outside a sandbox, before
   it calls the services container.
 
