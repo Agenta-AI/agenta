@@ -1280,7 +1280,7 @@ class CloudflareTurnstileConfig(BaseModel):
     # Turnstile `action` values the API accepts. Empty accepts any action.
     allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
     # On, the bot check never turns itself off: missing keys refuse every check. Any
-    # value other than unset, empty or a clear "off" (false, 0, no, off) turns it on,
+    # value other than unset, empty or a false word (`_FALSY`) turns it on,
     # so a typo cannot turn the requirement off.
     required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 

@@ -1437,14 +1437,14 @@ The migration job picks its migration chains itself and does not read `ALEMBIC_C
 The Turnstile bot check runs on these requests:
 
 - sign-up and sign-in with an email and a password
-- sign-in with an OAuth or SSO provider
+- sign-up and sign-in with an OAuth or SSO provider
 - the request that sends a sign-in code by email
 
 It does not run when a user enters the code or asks for the code again.
 
-The check is off when neither key is set. When both keys are set, each of these requests needs a
-valid Turnstile token. When only one of the two keys is set, the setup is incomplete and the API
-refuses these requests instead of skipping the check.
+The check is off when neither key is set and `CLOUDFLARE_TURNSTILE_REQUIRED` is off. When both keys
+are set, each of these requests needs a valid Turnstile token. When only one of the two keys is set,
+the setup is incomplete and the API refuses these requests instead of skipping the check.
 
 Set `CLOUDFLARE_TURNSTILE_REQUIRED=true` to refuse them also when both keys are missing. The Helm
 chart has no dedicated values key for it. Set it through `api.env`:
@@ -1454,6 +1454,10 @@ api:
   env:
     CLOUDFLARE_TURNSTILE_REQUIRED: "true"
 ```
+
+The setting is off when it is unset or empty, or when its value is `false`, `0`, `no`, `n`, `off`,
+`f`, `disable` or `disabled`, in any letter case. Any other value turns it on. When both keys are
+set, the check runs whatever the value of this setting.
 
 ## composio
 
