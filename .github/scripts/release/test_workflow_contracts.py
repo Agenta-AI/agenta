@@ -56,6 +56,11 @@ class ReleaseKeyCheckTest(unittest.TestCase):
             },
         )
 
+    def test_token_cannot_write_workflows(self):
+        # Workflow 02 gives this right only to its agenta token.
+        token = step(self.job, "Token of the release App for agenta_cloud")
+        self.assertNotIn("permission-workflows", token["with"])
+
     def test_runs_no_repository_code(self):
         for s in self.job["steps"]:
             self.assertNotIn("actions/checkout", s.get("uses", ""))

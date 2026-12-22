@@ -45,7 +45,7 @@ FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 args = sys.argv[1:]
 assert args[0] == "api", args
-endpoint, method, fields, jq, paginate, slurp = None, None, {}, None, False, False
+endpoint, method, fields, jq, paginate, slurp, include = None, None, {}, None, False, False, False
 i = 1
 while i < len(args):
     a = args[i]
@@ -57,6 +57,8 @@ while i < len(args):
         jq = args[i + 1]; i += 2
     elif a == "-H":
         i += 2
+    elif a == "-i":
+        include = True; i += 1
     elif a == "--paginate":
         paginate = True; i += 1
     elif a == "--slurp":
@@ -78,6 +80,13 @@ if method == "GET":
 else:
     body = fixtures.get(f"{method} {endpoint}", {})
 if isinstance(body, dict) and "__http_error__" in body:
+    if include:
+        print(f"HTTP/2.0 {body['__http_error__']} Error")
+        print("X-Github-Request-Id: ABCD:1234")
+        print("X-Accepted-Github-Permissions: contents=write; workflows=write")
+        print("X-Other-Header: hidden")
+        print()
+        print('{"message": "Resource not accessible by integration"}')
     sys.stderr.write(f"gh: Server Error (HTTP {body['__http_error__']})\n"); sys.exit(1)
 if slurp:
     assert paginate, args
@@ -549,17 +558,21 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertEqual(
             [s["with"]["repositories"] for s in steps], ["agenta", "agenta_cloud"]
         )
+        base = {
+            "client-id": "${{ vars.RELEASE_APP_CLIENT_ID }}",
+            "private-key": "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
+            "permission-contents": "write",
+        }
         for step in steps:
             self.assertRegex(step["uses"], r"@[0-9a-f]{40}$")
-            self.assertEqual(
-                step["with"],
-                {
-                    "client-id": "${{ vars.RELEASE_APP_CLIENT_ID }}",
-                    "private-key": "${{ secrets.RELEASE_APP_PRIVATE_KEY }}",
-                    "repositories": step["with"]["repositories"],
-                    "permission-contents": "write",
-                },
-            )
+        # Only the agenta token can write workflows, to create the tag.
+        agenta, cloud = steps
+        self.assertEqual(
+            agenta["with"],
+            {**base, "repositories": "agenta", "permission-workflows": "write"},
+        )
+        self.assertEqual(cloud["with"], {**base, "repositories": "agenta_cloud"})
+        self.assertNotIn("permission-workflows", cloud["with"])
 
     def test_every_action_is_pinned(self):
         # Workflow 02 and the other workflows this change pins.
@@ -697,6 +710,21 @@ class PublishStepsTest(FakeGhCase):
                 self.fixtures[f"POST {endpoint}"] = {"__http_error__": 422}
                 self.assert_refused(message, writes)
                 self.fixtures = saved
+
+    def test_failed_tag_prints_status_and_trace_headers_only(self):
+        self.fixtures[f"POST repos/{REPO}/git/refs"] = {"__http_error__": 403}
+        self.assert_refused(
+            f"Cannot create the tag v{VERSION}. Create it by hand on {SHA}",
+            [f"repos/{REPO}/git/refs"],
+        )
+        _, text = self.run_steps()
+        self.assertIn("HTTP/2.0 403 Error", text)
+        self.assertIn("X-Github-Request-Id: ABCD:1234", text)
+        self.assertIn(
+            "X-Accepted-Github-Permissions: contents=write; workflows=write", text
+        )
+        self.assertNotIn("X-Other-Header", text)
+        self.assertNotIn("Resource not accessible", text)
 
     def test_latest_tag_without_v_is_not_compared(self):
         self.fixtures[f"repos/{REPO}/releases/latest"] = {"tag_name": "0.135.0"}
