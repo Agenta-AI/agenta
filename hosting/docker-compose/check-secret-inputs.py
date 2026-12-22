@@ -15,7 +15,8 @@ def config(command, **kwargs):
     )
     if result.returncode:
         sys.exit("Cannot resolve Compose configuration")
-    return json.loads(result.stdout)["services"]
+    # Compose writes each literal dollar as $$ in this output.
+    return json.loads(result.stdout.replace(b"$$", b"$"))["services"]
 
 
 def selected_inputs(path):
@@ -98,7 +99,7 @@ def check(path, web_mode, command):
         for name in protected | {k for k in expected if k.startswith("POSTGRESQL_")}:
             value = actual.get(name) or ""
             if value != (expected.get(name) or "") or (
-                "_URI" in name and ("$(" in value or "${" in value)
+                "_URI" in name and re.search(r"\$\([^)]+\)|\$\{[^}]+\}", value)
             ):
                 errors.add(f"{service}.{name}")
     for service in (*backend, "cron"):
@@ -114,6 +115,9 @@ def check(path, web_mode, command):
             selected["AGENTA_SERVICES_INTERNAL_KEY"],
         )
     runner = services.get("runner", {}).get("environment", {})
+    # The runner refuses a blank token at start.
+    if not (runner.get("AGENTA_RUNNER_TOKEN") or "").strip():
+        errors.add("runner.AGENTA_RUNNER_TOKEN")
     for service in (*backend, "services"):
         require(service, "AGENTA_RUNNER_TOKEN", runner.get("AGENTA_RUNNER_TOKEN"))
     providers = (runner.get("AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS") or "").split(",")

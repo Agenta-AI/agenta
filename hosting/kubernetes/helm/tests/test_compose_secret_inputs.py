@@ -120,6 +120,11 @@ def test_preflight():
         ):
             run(KEYS, {}, destination, override=destination)
         run(KEYS | {"POSTGRES_PASSWORD": "dummy-password"}, {})
+        # A literal dollar is part of the value, in the env file and in the shell.
+        dollar = {"SMTP_PASSWORD": "pa$1x"}
+        run(KEYS | dollar, dollar)
+        run(KEYS | {"POSTGRES_URI_CORE": "postgresql://user:pa$(ss@db/core"}, {})
+        run(KEYS | {"AGENTA_RUNNER_TOKEN": "   "}, {}, "runner.AGENTA_RUNNER_TOKEN")
         run(
             KEYS | {"POSTGRES_URI_CORE": "postgresql://$(UNRESOLVED)@db/core"},
             {},

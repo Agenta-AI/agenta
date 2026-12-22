@@ -14,7 +14,7 @@
 
 {{- define "agenta.validateConnectionUri" -}}
 {{- $scheme := ternary "redis(s)?" "postgres(ql)?(\\+asyncpg)?" (hasPrefix "REDIS_" .name) -}}
-{{- if or (contains "$(" .value) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
+{{- if or (regexMatch `\$\([^)]+\)` .value) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` .value) (not (regexMatch (printf "^%s://[^[:space:]]+$" $scheme) .value)) -}}
   {{- fail (printf "%s invalid %s" .component .name) -}}
 {{- end -}}
 {{- end -}}
@@ -43,7 +43,7 @@
   {{- $uri := include (printf "agenta.%s" $helper) $ -}}
   {{- $component := printf "$(%s)" $password -}}
   {{- $expanded := include "agenta.expandEnvValue" (dict "value" $uri "resolved" (dict $password "value")) -}}
-  {{- if or (contains "$(" $expanded) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` $expanded) -}}
+  {{- if or (regexMatch `\$\([^)]+\)` $expanded) (regexMatch `\$\{[A-Za-z_][A-Za-z0-9_]*\}` $expanded) -}}
     {{- fail (printf "Unresolved component in %s" $helper) -}}
   {{- end -}}
   {{- if contains $component $uri -}}

@@ -513,6 +513,7 @@ def check_required_inputs(docs: list[dict]) -> None:
             "POSTGRES_URI_CORE",
         )
         check(["api.env.POSTGRES_URI_CORE=!s3n!"], "POSTGRES_URI_CORE")
+        check(["api.env.POSTGRES_URI_CORE=postgresql://user:pa$(ss@db/core"])
         check(
             [
                 uri[0],
