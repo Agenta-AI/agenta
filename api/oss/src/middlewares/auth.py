@@ -1,3 +1,4 @@
+from urllib.parse import unquote
 from typing import Any, Dict, List, Optional
 from re import compile as re_compile
 from uuid import UUID
@@ -19,6 +20,7 @@ from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
 from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.middlewares.access_log import client_text
+from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -799,8 +801,36 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+_MAX_PATH_DECODE_PASSES = 8
+
+
+def _path_is_ambiguous(request: Request) -> bool:
+    if AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b""):
+        return True
+
+    path = request.scope.get("path") or ""
+    for _ in range(_MAX_PATH_DECODE_PASSES):
+        if any(segment in (".", "..") for segment in path.split("/")):
+            return True
+        if AMBIGUOUS_RAW_PATH.search(path.encode("utf-8", "surrogateescape")):
+            return True
+        decoded = unquote(path)
+        if decoded == path:
+            return False
+        path = decoded
+    return True
+
+
 async def _check_authentication_token(request: Request):
     try:
+        if _path_is_ambiguous(request):
+            log.warning(
+                "[auth] ambiguous path refused",
+                path=client_text(request.scope.get("path") or "", 256),
+                method=request.method,
+            )
+            raise HTTPException(status_code=400, detail="This address is not valid.")
+
         if request.url.path.startswith(_PUBLIC_ENDPOINTS):
             return
 

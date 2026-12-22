@@ -95,7 +95,8 @@ async def test_preserves_original_raw_path_when_stripping_api_prefix():
     raw = b"/api/services/invoke/agent%2Fv0/invoke"
     scope = await _run(_scope("/api/services/invoke/agent/v0/invoke", raw))
     assert scope["path"] == "/services/invoke/agent/v0/invoke"
-    assert scope["raw_path"] == b"/services/invoke/agent/v0/invoke"
+    # An encoded slash stays in raw_path, so that auth can refuse the path.
+    assert scope["raw_path"] == raw
     assert scope[ORIGINAL_RAW_PATH_SCOPE_KEY] == raw
 
 
