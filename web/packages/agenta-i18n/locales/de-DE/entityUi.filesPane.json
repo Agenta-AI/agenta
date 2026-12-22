@@ -4,6 +4,6 @@
     "showFilesPane": "Dateibereich anzeigen",
     "hideFilesPane": "Dateibereich ausblenden",
     "openConversationToBrowse": "Öffnen Sie eine Unterhaltung, um Dateien zu durchsuchen.",
-    "driveId": "Laufwerks-ID",
+    "driveId": "Volume-ID",
     "sessionId": "Sitzungs-ID"
 }

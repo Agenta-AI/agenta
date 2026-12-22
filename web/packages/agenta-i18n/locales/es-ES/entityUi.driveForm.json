@@ -1,11 +1,11 @@
 {
-    "createTitle": "Crear unidad",
-    "editTitle": "Editar unidad",
+    "createTitle": "Crear volumen",
+    "editTitle": "Editar volumen",
     "name": "Nombre",
-    "nameHelp": "Los agentes abren esta unidad en drives/{{slug}}/.",
+    "nameHelp": "Los agentes abren este volumen en drives/{{slug}}/.",
     "slug": "Slug",
-    "slugTaken": "Otra unidad usa este slug.",
+    "slugTaken": "Otro volumen usa este slug.",
     "description": "Descripción",
     "descriptionPlaceholder": "Opcional",
-    "saveFailed": "No se pudo guardar la unidad."
+    "saveFailed": "No se pudo guardar el volumen."
 }

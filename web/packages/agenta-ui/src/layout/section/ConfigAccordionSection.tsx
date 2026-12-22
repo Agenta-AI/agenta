@@ -193,8 +193,6 @@ export interface ConfigAccordionSectionProps {
      * caret of the rows around it (the Advanced row, canvas F01).
      */
     drawerAffordance?: "chevron" | "triangle"
-    /** Tint the header row (the builder page's "Changed by the builder", canvas B03). */
-    highlight?: boolean
     /** Draw the icon on a 24 px {@link IconTile}, the same Mark the section's item rows use. */
     iconTile?: boolean
     /**
@@ -236,7 +234,6 @@ export function ConfigAccordionSection({
     bodyClassName = "flex flex-col gap-3 pb-4 pt-3",
     canvas,
     drawerAffordance = "chevron",
-    highlight = false,
     iconTile = false,
     preview,
     children,
@@ -405,7 +402,6 @@ export function ConfigAccordionSection({
                         !previewCard &&
                         !locked &&
                         "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)] hover:bg-accent",
-                    highlight && "bg-info/10",
                     // The header's Mark is white on the card; the item Marks keep their quiet fill.
                     iconTile && "[&_[data-slot=icon-tile]]:bg-background",
                     locked && "cursor-not-allowed opacity-60",

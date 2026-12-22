@@ -103,7 +103,7 @@ function fetcher(
 }
 
 describe("buildGateAnswerFetcher", () => {
-  it("asks only about the session writes and the builder's agent writes", () => {
+  it("asks only about the session writes", () => {
     stubFetch(() =>
       toolResult({ permission: "allow", basis: "configured_permission" }),
     );
@@ -125,8 +125,6 @@ describe("buildGateAnswerFetcher", () => {
       "tools.agenta.start_session",
       "tools.agenta.send_session_message",
       "tools.agenta.cancel_session",
-      "tools.agenta.create_agent",
-      "tools.agenta.edit_agent_config",
     ]) {
       const asked = fetcher([{ name: "op", callRef }])({
         toolName: "op",
@@ -229,6 +227,10 @@ describe("buildGateAnswerFetcher", () => {
     ],
     ["an allow with no basis", () => toolResult({ permission: "allow" })],
     ["an array", () => toolResult([])],
+    [
+      "a tool error",
+      () => toolResult("private words", "STATUS_CODE_ERROR"),
+    ],
   ];
   for (const [name, answer] of faults) {
     it(`reads ${name} as ask`, async () => {
@@ -244,6 +246,8 @@ describe("buildGateAnswerFetcher", () => {
       });
       assert.deepEqual(result, { permission: "ask" });
       assert.ok(logs.some((line) => line.includes("resolve_gate failed")));
+      // The answer's own text stays out of the log.
+      assert.doesNotMatch(logs.join("\n"), /private words|not json|"yes"/);
     });
   }
 
@@ -396,21 +400,6 @@ describe("ApprovalResponder at the gate", () => {
     });
     assert.equal(calls.length, 1);
     assert.equal(calls[0].callId, "call-1");
-  });
-
-  it("marks an allow that the person's approval choice gave", async () => {
-    const fetch: GateAnswerFetcher = () =>
-      Promise.resolve({ permission: "allow", basis: "approval_choice" });
-    const verdict = await ask(
-      responder(fetch),
-      relayGate({ toolName: "edit_agent_config" }),
-      "call-1",
-    );
-    assert.deepEqual(verdict, {
-      kind: "allow",
-      byGateAnswer: true,
-      autoApproved: true,
-    });
   });
 
   it("refuses the call with no card when the server answers deny", async () => {

@@ -346,12 +346,26 @@ describe("buildExecutableToolGate with a harness-gate execution grant", () => {
 });
 
 describe("buildExecutableToolGate with a server answer at the gate", () => {
+  // The runner asks the server only for a session write.
+  const sessionInput = { agent: "email-writer", message: "Draft the notes" };
+  const sessionRequest: ExecutableToolGateRequest = {
+    id: "permission-2",
+    toolCallId: "minted-call-2",
+    toolName: "start_session",
+    input: sessionInput,
+    spec: {
+      name: "start_session",
+      kind: "callback",
+      callRef: "tools.agenta.start_session",
+      permission: "ask",
+    },
+  };
+
   function serverSeam(
     permission: "allow" | "ask" | "deny",
     executionGrants?: ApprovedExecutionGrants,
     opts: {
       recordCard?: boolean;
-      basis?: string;
       resolveApprovedContent?: BuildExecutableToolGateInput["resolveApprovedContent"];
     } = {},
   ) {
@@ -371,7 +385,7 @@ describe("buildExecutableToolGate with a server answer at the gate", () => {
         return Promise.resolve(
           permission === "ask"
             ? { permission }
-            : { permission, basis: opts.basis ?? "configured_permission" },
+            : { permission, basis: "configured_permission" },
         );
       },
     );
@@ -404,42 +418,31 @@ describe("buildExecutableToolGate with a server answer at the gate", () => {
     assert.deepEqual(events, [], "a configured allow leaves no mark");
   });
 
-  it("marks a call that the person's approval choice allowed", async () => {
-    const { gate, events } = serverSeam("allow", undefined, {
-      basis: "approval_choice",
-    });
-    assert.deepEqual(await gate.onExecutableTool(request), { kind: "allow" });
-    assert.deepEqual(events, [
-      {
-        type: "data",
-        name: "auto-approved",
-        data: { toolCallId: request.toolCallId, toolName: "publish" },
-      },
-    ]);
-  });
-
   it("mints the approved content before an allowed call runs, as a card does", async () => {
     const resolved: unknown[] = [];
-    const { gate, events } = serverSeam("allow", undefined, {
-      basis: "approval_choice",
+    const { gate } = serverSeam("allow", undefined, {
       resolveApprovedContent: async (call) => {
         resolved.push(call);
         return { ok: true };
       },
     });
-    assert.deepEqual(await gate.onExecutableTool(request), { kind: "allow" });
+    assert.deepEqual(await gate.onExecutableTool(sessionRequest), {
+      kind: "allow",
+    });
     assert.deepEqual(resolved, [
-      { toolName: "publish", toolCallId: request.toolCallId, args: input },
+      {
+        toolName: "start_session",
+        toolCallId: sessionRequest.toolCallId,
+        args: sessionInput,
+      },
     ]);
-    assert.equal(events.length, 1);
   });
 
-  it("refuses an allowed call whose approved content does not resolve, with no mark", async () => {
+  it("refuses an allowed call whose approved content does not resolve", async () => {
     const { gate, events } = serverSeam("allow", undefined, {
-      basis: "approval_choice",
       resolveApprovedContent: async () => ({ ok: false, reason: "no such file" }),
     });
-    assert.deepEqual(await gate.onExecutableTool(request), {
+    assert.deepEqual(await gate.onExecutableTool(sessionRequest), {
       kind: "deny",
       reason: "no such file",
     });

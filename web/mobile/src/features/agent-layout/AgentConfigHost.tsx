@@ -4,6 +4,7 @@ import {
     AgentEditorContext,
     PhoneSectionsContext,
     usePhoneSectionScreen,
+    type AgentConfigScope,
     type AgentEditor,
     type PhoneSection,
 } from "@agenta/entity-ui/drill-in"
@@ -41,6 +42,7 @@ export const AgentConfigHost = ({
     page = false,
     onWorkflowRevisionCommitted,
     guardRef,
+    scope,
     children,
 }: {
     agentId: string
@@ -65,6 +67,8 @@ export const AgentConfigHost = ({
     onWorkflowRevisionCommitted: (revisionId: string) => void
     /** The page's hold on the stack, so it can close the views before it changes the pane. */
     guardRef?: MutableRefObject<PageViewStackGuardApi | null>
+    /** What the pane may show and change, for an agent whose code owns part of it (the builder). */
+    scope?: AgentConfigScope
     children: (section: PhoneSectionScreen) => ReactNode
 }) => {
     // Editing stays open while the check is in flight, so editors do not see it lock and unlock.
@@ -73,8 +77,8 @@ export const AgentConfigHost = ({
     // A channel run has no person: integrations that use each person's own account warn.
     const [hasChannel, setHasChannel] = useState<boolean | undefined>(undefined)
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly, hasChannel} : null),
-        [revisionId, readOnly, hasChannel],
+        () => (revisionId ? {revisionId, readOnly, hasChannel, ...(scope ? {scope} : {})} : null),
+        [revisionId, readOnly, hasChannel, scope],
     )
     // On a phone the Agent tab is a list of rows, and a row opens its section as a screen.
     const ownSectionScreen = usePhoneSectionScreen(phone && !pageSectionScreen)

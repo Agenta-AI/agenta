@@ -28,8 +28,8 @@ import {
 
 const CHIP =
     "inline-flex min-h-control box-border cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 py-1.5 text-left text-label text-foreground transition-[background-color,color,opacity] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-50"
-const CHIP_ON = "bg-selected font-medium ring-1 ring-border-strong"
-const CHIP_OFF = "bg-background font-normal ring-1 ring-border enabled:hover:bg-accent"
+const CHIP_ON = "bg-selected font-medium ring-1 ring-inset ring-border-strong"
+const CHIP_OFF = "bg-background font-normal ring-1 ring-inset ring-border enabled:hover:bg-accent"
 const INPUT =
     "h-8 w-full rounded-md border border-solid border-border bg-background px-2.5 text-label text-foreground outline-none focus-ring-field"
 /** The invisible tap extension the card's buttons use on touch, for a 44px tap area. */

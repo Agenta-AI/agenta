@@ -30,6 +30,10 @@ spec:
       app.kubernetes.io/component: worker-queues
   template:
     metadata:
+      {{- with include "agenta.supertokensApiKeyChecksum" . }}
+      annotations:
+        checksum/supertokens-api-key: {{ . | quote }}
+      {{- end }}
       labels:
         {{- include "agenta.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: worker-queues

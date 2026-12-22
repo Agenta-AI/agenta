@@ -2,7 +2,10 @@ from sqlalchemy.future import select
 from sqlalchemy.exc import NoResultFound, IntegrityError
 from supertokens_python.recipe.emailpassword.asyncio import create_reset_password_link
 
+from typing import Optional
+
 from oss.src.utils.env import env
+from oss.src.core.auth.helper import email_log_ref, is_sso_required_email
 from oss.src.models.db_models import UserDB
 from oss.src.utils.logging import get_module_logger
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
@@ -144,19 +147,46 @@ async def update_user(user_uid: str, payload: UserUpdate) -> UserDB:
         return user
 
 
-async def generate_user_password_reset_link(user_id: str, admin_user_id: str):
+class PasswordResetNotAllowedError(Exception):
+    """The user's e-mail domain must sign in with SSO, so the user has no password."""
+
+
+async def generate_user_password_reset_link(
+    user_id: str,
+    admin_user_id: str,
+    project_id: Optional[str] = None,
+    organization_id: Optional[str] = None,
+    client_ip: Optional[str] = None,
+):
     """
     This function generates a password reset link for a user.
 
     Args:
         user_id (str): The id of the user for whom the password reset link needs to be generated.
         admin_user_id (str): The id of the admin user who requested the password reset link.
+        project_id, organization_id, client_ip: Where the request came from, for the log
+            line of a refusal.
 
     Returns:
         str: The password reset link if successful, otherwise None.
+
+    Raises:
+        PasswordResetNotAllowedError: The user's e-mail domain must sign in with SSO.
     """
 
     user = await db_manager.get_user_with_id(user_id=user_id)
+    if is_sso_required_email(user.email):
+        log.info(
+            "[AUTH] Password reset link refused, the domain requires SSO",
+            actor_user_id=str(admin_user_id),
+            target_user_id=str(user_id),
+            project_id=project_id,
+            organization_id=organization_id,
+            client_ip=client_ip,
+            email_ref=email_log_ref(user.email),
+        )
+        raise PasswordResetNotAllowedError()
+
     admin_user = await db_manager.get_user_with_id(user_id=admin_user_id)
 
     password_reset_link = await create_reset_password_link(

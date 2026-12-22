@@ -26,6 +26,7 @@ from oss.src.core.gateway.catalog.service import CatalogService
 from oss.src.core.gateway.connections.service import ConnectionsService
 from oss.src.core.sessions.executions.dtos import SessionExecutionSettlement
 from oss.src.core.sessions.executions.interfaces import SessionExecutionsDAOInterface
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
 from oss.src.core.triggers.dtos import (
     DiscoveredTriggerAlternative,
@@ -57,6 +58,7 @@ from oss.src.core.triggers.dtos import (
     TriggerScheduleFlags,
     TriggerScheduleQuery,
     TriggerScheduleSessionInput,
+    TriggerScheduleSetBy,
     TriggerSubscription,
     TriggerSubscriptionCreate,
     TriggerSubscriptionEdit,
@@ -65,6 +67,7 @@ from oss.src.core.triggers.dtos import (
 from oss.src.core.triggers.exceptions import (
     AdapterError,
     ConnectionNotFoundError,
+    OwnerConfirmationRequired,
     ScheduleNotFoundError,
     SubscriptionNotFoundError,
     TriggerReferenceInvalid,
@@ -74,12 +77,16 @@ from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
 from oss.src.core.triggers.utils import (
     WebhookSecretResolver,
+    needs_owner_confirmation,
     purge_hidden_schedule,
+    resolve_trigger_target,
     log_hidden_schedule_purged,
+    schedule_is_wakeup,
+    with_confirmed_revision,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
-from oss.src.core.workflows.dtos import AGENT_REFERENCE_KEYS
+from oss.src.core.workflows.dtos import AGENT_REFERENCE_KEYS, ResolvedTarget
 from oss.src.core.workflows.service import WorkflowsService
 
 
@@ -93,10 +100,27 @@ _ENQUEUE_TIMEOUT_SECONDS = 5.0
 _ONE_TIME_RUN_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 
 
-# A hidden schedule whose first fire attempt is older than this is removed with its
-# deliveries. It caps the retries of a fire that keeps failing with a retryable error,
-# and removes a schedule whose fire enqueued its input but stopped before the delete.
-_HIDDEN_SCHEDULE_FIRE_WINDOW = timedelta(hours=1)
+# Bounds the retries of every one-time schedule that server code creates, from its
+# first fire attempt: after it, a hidden schedule is removed with its deliveries (this
+# also removes one whose fire enqueued its input but stopped before the delete), and a
+# wake-up schedule is paused with a final failed delivery.
+_ONE_TIME_SCHEDULE_FIRE_WINDOW = timedelta(hours=1)
+
+WAKEUP_EVENT_KEY = "wakeup"
+_WAKEUP_STALE_ERROR = "The wake-up failed for one hour and was paused."
+
+
+def _schedule_envelope(run_envelope: RunEnvelope, *, schedule_id: UUID) -> RunEnvelope:
+    """The stored envelope of a schedule that server code creates: the authority and
+    sender of `run_envelope`, origin `schedule` with the schedule id, no approval."""
+    return run_envelope.model_copy(
+        update={
+            "context": RunContext(
+                origin=RunOrigin.SCHEDULE, origin_id=str(schedule_id)
+            ),
+            "approved_by": None,
+        }
+    )
 
 
 def _one_time_run_at_text(run_at: datetime) -> str:
@@ -1046,6 +1070,70 @@ class TriggersService:
             return None
         return revision.workflow_id or revision.artifact_id
 
+    async def _current_target(
+        self, *, project_id: UUID, data: Any
+    ) -> Optional[ResolvedTarget]:
+        """The revision that a fire of the trigger would run now."""
+        references = getattr(data, "references", None)
+        selector = getattr(data, "selector", None)
+        return await resolve_trigger_target(
+            self.workflows_service,
+            project_id=project_id,
+            references=(
+                {
+                    key: ref.model_dump(mode="json", exclude_none=True)
+                    for key, ref in references.items()
+                }
+                if references
+                else None
+            ),
+            selector=(
+                selector.model_dump(mode="json", exclude_none=True)
+                if selector is not None
+                else None
+            ),
+        )
+
+    async def _confirmed_meta(self, *, project_id: UUID, trigger: Any):
+        """The trigger's meta with the revision it would run now as the one its owner
+        confirmed. A save makes its caller the owner, so the save confirms."""
+        target = await self._current_target(project_id=project_id, data=trigger.data)
+        return with_confirmed_revision(
+            trigger.meta, target.revision_id if target is not None else None
+        )
+
+    async def _resumed_trigger_meta(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        trigger: Any,
+        envelope: RunEnvelope,
+    ):
+        """The meta of a trigger that `user_id` turns on again. The owner's start
+        confirms the revision it would run now; a start by anyone else is refused
+        while that revision waits for the owner's confirmation."""
+        meta = _resumed_meta(trigger.meta)
+        target = await self._current_target(project_id=project_id, data=trigger.data)
+        if target is None:
+            return meta
+        owner_id = await get_access_service().acting_user_id(
+            authority=envelope.authority
+        )
+        if owner_id is not None and user_id == owner_id:
+            return with_confirmed_revision(meta, target.revision_id)
+        if needs_owner_confirmation(
+            owner_id=owner_id, meta=trigger.meta, target=target
+        ):
+            log.info(
+                "[triggers] start refused: the revision waits for the owner",
+                trigger_id=str(trigger.id),
+                project_id=str(project_id),
+                caller_id=str(user_id),
+            )
+            raise OwnerConfirmationRequired()
+        return meta
+
     async def create_subscription(
         self,
         *,
@@ -1068,6 +1156,10 @@ class TriggersService:
                 project_id=project_id,
                 references=subscription.data.references,
             )
+
+        subscription.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=subscription
+        )
 
         connection = await self._require_connection(
             project_id=project_id,
@@ -1254,6 +1346,9 @@ class TriggersService:
                 project_id=project_id,
                 references=subscription.data.references,
             )
+        subscription.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=subscription
+        )
 
         target_changed = (
             subscription.connection_id != existing.connection_id
@@ -1551,6 +1646,14 @@ class TriggersService:
             await self._check_needs_setup(
                 project_id=project_id, trigger=existing, envelope=envelope
             )
+            meta = await self._resumed_trigger_meta(
+                project_id=project_id,
+                user_id=user_id,
+                trigger=existing,
+                envelope=envelope,
+            )
+        else:
+            meta = existing.meta
 
         edit = TriggerSubscriptionEdit(
             id=existing.id,
@@ -1558,7 +1661,7 @@ class TriggersService:
             name=existing.name,
             description=existing.description,
             tags=existing.tags,
-            meta=_resumed_meta(existing.meta) if is_active else existing.meta,
+            meta=meta,
             data=existing.data,
             flags=existing.flags.model_copy(update={"is_active": is_active}),
         )
@@ -1868,6 +1971,9 @@ class TriggersService:
             project_id=project_id,
             references=schedule.data.references,
         )
+        schedule.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=schedule
+        )
 
         return await self.dao.create_schedule(
             project_id=project_id,
@@ -1941,6 +2047,9 @@ class TriggersService:
             project_id=project_id,
             references=schedule.data.references,
         )
+        schedule.meta = await self._confirmed_meta(
+            project_id=project_id, trigger=schedule
+        )
 
         # The target agent follows the edited references.
         return await self.dao.edit_schedule(
@@ -1999,13 +2108,12 @@ class TriggersService:
         if request.on_busy is not None:
             raise ValueError("The session input's request must not carry on_busy.")
 
-        envelope = run_envelope.model_copy(
-            update={
-                "context": RunContext(
-                    origin=RunOrigin.SCHEDULE, origin_id=str(schedule_id)
-                ),
-                "approved_by": None,
-            }
+        envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
+        target = await resolve_trigger_target(
+            self.workflows_service,
+            project_id=project_id,
+            references=request.references,
+            selector=request.selector,
         )
         data = TriggerScheduleData(
             event_key=event_key,
@@ -2015,20 +2123,100 @@ class TriggersService:
         )
         self._normalize_timing(data)
 
-        schedule = await self.dao.create_hidden_schedule(
+        schedule = await self.dao.create_schedule_if_absent(
             project_id=project_id,
             user_id=user_id,
             schedule_id=schedule_id,
             schedule=TriggerScheduleCreate(
                 data=data,
                 flags=TriggerScheduleFlags(is_active=True, is_hidden=True),
+                meta=with_confirmed_revision(
+                    None, target.revision_id if target is not None else None
+                ),
             ),
             principal=envelope.authority.principal,
             run_envelope=envelope,
         )
         if schedule is None:
-            raise ValueError("The schedule id names a schedule that is not hidden.")
+            raise ValueError("The schedule with this id is gone.")
+        if not schedule.flags.is_hidden:
+            raise ValueError("The schedule with this id is not a session schedule.")
         return schedule
+
+    async def create_wakeup(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        schedule_id: UUID,
+        run_at: datetime,
+        session_id: str,
+        text: str,
+        set_by: TriggerScheduleSetBy,
+        run_envelope: RunEnvelope,
+        references: Optional[Dict[str, Any]] = None,
+    ) -> TriggerSchedule:
+        """Create a visible one-time wake-up schedule with the given id that sends
+        `text` into the existing session `session_id` at `run_at` (rounded up to the
+        minute), as an input of kind `wakeup`. The stored request has no references:
+        the fire takes them from the target session and puts the prefix line in front
+        of the message. It runs with `run_envelope` as `create_session_schedule` does.
+        `references` are the calling turn's when the wake-up goes into the calling
+        session: the revision they name is the one the wake-up may run. A repeat with the same id creates nothing and returns
+        the first schedule."""
+        if run_envelope.authority.project_id != project_id:
+            raise ValueError("The run envelope belongs to another project.")
+        envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
+        target = await resolve_trigger_target(
+            self.workflows_service, project_id=project_id, references=references
+        )
+        data = TriggerScheduleData(
+            event_key=WAKEUP_EVENT_KEY,
+            run_at=run_at,
+            session_id=session_id,
+            session_input=TriggerScheduleSessionInput(
+                kind=PendingInputKind.wakeup,
+                content={
+                    "session_id": session_id,
+                    "data": {
+                        "inputs": {"messages": [{"role": "user", "content": text}]}
+                    },
+                },
+                set_by=set_by,
+            ),
+        )
+        self._normalize_timing(data)
+
+        schedule = await self.dao.create_schedule_if_absent(
+            project_id=project_id,
+            user_id=user_id,
+            schedule_id=schedule_id,
+            schedule=TriggerScheduleCreate(
+                data=data,
+                flags=TriggerScheduleFlags(is_active=True, is_hidden=False),
+                meta=with_confirmed_revision(
+                    None, target.revision_id if target is not None else None
+                ),
+            ),
+            principal=envelope.authority.principal,
+            run_envelope=envelope,
+        )
+        if schedule is None:
+            raise ValueError("The schedule with this id is gone.")
+        if not schedule_is_wakeup(schedule):
+            raise ValueError("The schedule with this id is not a wake-up.")
+        return schedule
+
+    async def count_scheduled_wakeups(
+        self,
+        *,
+        project_id: UUID,
+        session_id: Optional[str] = None,
+    ) -> int:
+        return await self.dao.count_scheduled_wakeups(
+            project_id=project_id, session_id=session_id
+        )
 
     async def purge_session_schedule(
         self,
@@ -2062,6 +2250,12 @@ class TriggersService:
         if existing is None:
             raise ScheduleNotFoundError(schedule_id=str(schedule_id))
 
+        if is_active and existing.data.run_at is not None:
+            raise TriggerScheduleInvalid(
+                message="A one-time schedule cannot be resumed. Set a new one.",
+                reason="one-time schedule",
+            )
+
         end = existing.data.end_time
         if is_active and end is not None and datetime.now(timezone.utc) >= end:
             raise TriggerScheduleInvalid(
@@ -2077,13 +2271,21 @@ class TriggersService:
             await self._check_needs_setup(
                 project_id=project_id, trigger=existing, envelope=envelope
             )
+            meta = await self._resumed_trigger_meta(
+                project_id=project_id,
+                user_id=user_id,
+                trigger=existing,
+                envelope=envelope,
+            )
+        else:
+            meta = existing.meta
 
         edit = TriggerScheduleEdit(
             id=existing.id,
             name=existing.name,
             description=existing.description,
             tags=existing.tags,
-            meta=_resumed_meta(existing.meta) if is_active else existing.meta,
+            meta=meta,
             data=existing.data,
             flags=existing.flags.model_copy(update={"is_active": is_active}),
         )
@@ -2186,7 +2388,12 @@ class TriggersService:
                     exc_info=True,
                 )
 
-        one_time_ok = await self._refresh_one_time_schedules(timestamp=timestamp)
+        # `timestamp` is the minute that just ended (the tick time minus the
+        # interval), which is right for `croniter.match`. A one-time schedule is due
+        # at the tick time itself, so a `run_at` of 15:49 fires at the 15:49 tick.
+        one_time_ok = await self._refresh_one_time_schedules(
+            timestamp=timestamp + timedelta(minutes=interval)
+        )
 
         # Report failure if any schedule dropped, so the cron/admin caller can
         # surface a non-200 instead of seeing a false success.
@@ -2221,18 +2428,19 @@ class TriggersService:
     async def _refresh_one_time_schedules(self, *, timestamp: datetime) -> bool:
         """Fire every due one-time schedule once: late rather than never.
 
-        Due means `run_at` at or before the earlier of the tick and the server's own
-        time, so a tick sent far ahead fires nothing early. The DAO leaves out
-        schedules that already have a delivery for their event id
-        `<schedule id>:<run_at in ISO form>`, unless that delivery is retryable. A
-        schedule still waiting in the task queue has no delivery yet, so a later tick
-        queues it again; if two tasks carry the same event id, the dispatcher's
-        delivery claim lets one fire.
+        `timestamp` is the tick time. Due means `run_at` at or before the earlier of
+        the tick and the server's own time, so a tick sent far ahead fires nothing
+        early. The DAO leaves out schedules that already have a delivery for their
+        event id `<schedule id>:<run_at in ISO form>`, unless that delivery is
+        retryable. A schedule still waiting in the task queue has no delivery yet, so a
+        later tick queues it again; if two tasks carry the same event id, the
+        dispatcher's delivery claim lets one fire.
 
-        First it removes the hidden schedules whose first fire attempt is older than
-        `_HIDDEN_SCHEDULE_FIRE_WINDOW`: a fire that keeps failing with a retryable
-        error stops, and a fire that stopped after its enqueue and before its delete
-        leaves no row behind. A hidden schedule that never fired stays.
+        First it removes the hidden schedules, and pauses the wake-up schedules, whose
+        first fire attempt is older than `_ONE_TIME_SCHEDULE_FIRE_WINDOW`: a fire that
+        keeps failing with a retryable error stops, and a hidden fire that stopped
+        after its enqueue and before its delete leaves no row behind. A schedule that
+        never fired stays.
         """
         due_by = min(
             self._align_to_minute_utc(timestamp),
@@ -2244,7 +2452,7 @@ class TriggersService:
         try:
             stale = await self.dao.purge_stale_hidden_schedules(
                 first_fired_before=datetime.now(timezone.utc)
-                - _HIDDEN_SCHEDULE_FIRE_WINDOW,
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
                 limit=limit,
             )
         except Exception as e:  # pylint: disable=broad-exception-caught
@@ -2255,6 +2463,50 @@ class TriggersService:
             )
         for project_id, schedule in stale:
             log_hidden_schedule_purged(project_id=project_id, schedule=schedule)
+
+        # Before the pause: a fire that stored its input and stopped before it wrote
+        # its outcome delivered the wake-up, so it is completed, not paused.
+        try:
+            delivered = await self.dao.complete_delivered_stale_wakeups(
+                first_fired_before=datetime.now(timezone.utc)
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
+                limit=limit,
+            )
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            failures += 1
+            delivered = []
+            log.error(
+                f"[SCHEDULE] Error completing delivered stale wake-up schedules: {e}",
+                exc_info=True,
+            )
+        for project_id, schedule in delivered:
+            log.info(
+                "[SCHEDULE] Completed delivered stale wake-up schedule",
+                schedule_id=str(schedule.id),
+                project_id=str(project_id),
+                session_id=schedule.data.session_id,
+            )
+
+        try:
+            paused = await self.dao.pause_stale_wakeup_schedules(
+                first_fired_before=datetime.now(timezone.utc)
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
+                limit=limit,
+                error=_WAKEUP_STALE_ERROR,
+            )
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            failures += 1
+            paused = []
+            log.error(
+                f"[SCHEDULE] Error pausing stale wake-up schedules: {e}", exc_info=True
+            )
+        for project_id, schedule in paused:
+            log.info(
+                "[SCHEDULE] Paused stale wake-up schedule",
+                schedule_id=str(schedule.id),
+                project_id=str(project_id),
+                session_id=schedule.data.session_id,
+            )
 
         try:
             schedules = await self.dao.fetch_due_one_time_schedules(

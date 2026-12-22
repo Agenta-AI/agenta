@@ -1,11 +1,11 @@
 {
-    "createTitle": "ドライブを作成",
-    "editTitle": "ドライブを編集",
+    "createTitle": "ボリュームを作成",
+    "editTitle": "ボリュームを編集",
     "name": "名前",
-    "nameHelp": "エージェントはこのドライブを drives/{{slug}}/ で開きます。",
+    "nameHelp": "エージェントはこのボリュームを drives/{{slug}}/ で開きます。",
     "slug": "スラッグ",
-    "slugTaken": "このスラッグは別のドライブが使用しています。",
+    "slugTaken": "このスラッグは別のボリュームが使用しています。",
     "description": "説明",
     "descriptionPlaceholder": "任意",
-    "saveFailed": "ドライブを保存できませんでした。"
+    "saveFailed": "ボリュームを保存できませんでした。"
 }

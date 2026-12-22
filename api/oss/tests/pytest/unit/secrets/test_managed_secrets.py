@@ -30,13 +30,20 @@ from oss.tests.pytest.utils.organization_secrets import (
 PROJECT_ID = uuid4()
 
 
-def _create(*, write_only=False):
-    return CreateSecretDTO(
-        header={"name": "Managed"},
-        secret={
+def _create(*, write_only=False, kind="provider_key"):
+    if kind == "custom_secret":
+        secret = {
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": "managed-secret-value"}},
+        }
+    else:
+        secret = {
             "kind": "provider_key",
             "data": {"kind": "openai", "provider": {"key": "sk-managed"}},
-        },
+        }
+    return CreateSecretDTO(
+        header={"name": "Managed"},
+        secret=secret,
         write_only=write_only,
     )
 
@@ -136,7 +143,7 @@ async def test_readable_managed_secret_is_allowed_and_locked():
     service = VaultService(_DAO())
     created = await service.create_managed_secret(
         project_id=PROJECT_ID,
-        create_secret_dto=_create(write_only=False),
+        create_secret_dto=_create(kind="custom_secret", write_only=False),
         management=_management(),
     )
     assert created.write_only is False
@@ -172,7 +179,7 @@ def test_mapping_round_trip_uses_structured_management_without_flat_fallback():
     dbe = map_secrets_dto_to_dbe(
         project_id=PROJECT_ID,
         organization_id=None,
-        secret_dto=_create(write_only=False),
+        secret_dto=_create(kind="custom_secret", write_only=False),
         management=_management(),
     )
     assert '"management"' in dbe.data

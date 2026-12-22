@@ -195,6 +195,7 @@ async def handle_test_run(
     tracing_service: Optional[TracingService],
     envelope: RunEnvelope,
     run_admission: RunAdmission,
+    run_deadline_at: Optional[int] = None,
     timeout_ms: int = TEST_RUN_DEFAULT_TIMEOUT_MS,
 ) -> PlatformHandlerResult:
     if _header_value(headers, TEST_RUN_RECURSION_HEADER) == TEST_RUN_RECURSION_VALUE:
@@ -227,6 +228,8 @@ async def handle_test_run(
         user_id=user_id,
         request=workflow_request,
         envelope=envelope,
+        # The child run ends with the run that called this tool, at the latest.
+        run_deadline_at=run_deadline_at,
     )
     if not service_url:
         return _failed_response("Workflow revision has no runnable service URL.")
@@ -961,6 +964,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         StaticWorkflowReadOnly,
         StaticWorkflowSlug,
     )
@@ -984,6 +988,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         RevisionConflictError,
     ) as e:
         raise _Refusal(AgentError(**e.to_detail())) from e
@@ -1263,6 +1268,7 @@ class SessionCaller:
     run_session_id: str
     # The calling agent (the `run_agent_id` claim; None when the run names no agent).
     run_agent_id: Optional[UUID]
+    run_deadline_at: Optional[int] = None
 
 
 def _run_credential_required(message: str) -> _Refusal:
@@ -1271,7 +1277,9 @@ def _run_credential_required(message: str) -> _Refusal:
     )
 
 
-async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
+async def session_caller_of(
+    access: Optional[RequestAccess], *, run_deadline_at: Optional[int] = None
+) -> SessionCaller:
     """The one check every session op, drive op and `resolve_gate` passes before its
     handler runs. Refuses with `run_credential_required` unless the request carries a
     run credential with a `run_session_id` claim and the run authority may run that
@@ -1297,6 +1305,7 @@ async def session_caller_of(access: Optional[RequestAccess]) -> SessionCaller:
         envelope=access.envelope,
         run_session_id=access.run_session_id,
         run_agent_id=access.run_agent_id,
+        run_deadline_at=run_deadline_at,
     )
 
 
@@ -2014,6 +2023,7 @@ async def handle_create_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
     )
 
     if workflows_service is None:
@@ -2121,6 +2131,7 @@ async def handle_create_agent(
             InvalidAgentConnectionError,
             InvalidAgentHarnessError,
             InvalidAgentInstructionsError,
+            AgentaToolNotAllowedError,
         ) as e:
             raise _Refusal(_create_refusal(AgentError(**e.to_detail()))) from e
         except NonEmbeddableWorkflowReferenceError as e:
@@ -4596,10 +4607,12 @@ async def handle_resolve_gate(
 # handler signature. They take the calling run as `session_caller`, like the reads.
 
 WAIT_FOR_SESSIONS_CALL_REF = "tools.agenta.wait_for_sessions"
+SET_WAKEUP_CALL_REF = "tools.agenta.set_wakeup"
 # The op budgets of design D4: the longest wait plus room for the work around it.
 START_SEND_TIMEOUT_MS = 75_000
 WAIT_FOR_SESSIONS_TIMEOUT_MS = 660_000
 CANCEL_SESSION_TIMEOUT_MS = 15_000
+SET_WAKEUP_TIMEOUT_MS = 15_000
 
 
 _WAITING_SESSION_WRITES = frozenset(
@@ -4652,6 +4665,7 @@ handle_start_session = _session_write_handler("start_session")
 handle_send_session_message = _session_write_handler("send_session_message")
 handle_wait_for_sessions = _session_write_handler("wait_for_sessions")
 handle_cancel_session = _session_write_handler("cancel_session")
+handle_set_wakeup = _session_write_handler("set_wakeup")
 
 
 @dataclass(frozen=True)
@@ -4665,7 +4679,8 @@ class PlatformToolHandlerRegistration:
     requires_elevation: Optional[Callable[[Any], bool]] = None
     # Drive-backed handlers take the router's MountsService as `mounts_service`.
     needs_mounts: bool = False
-    # Handlers that start a child run take its run envelope as `envelope`.
+    # Handlers that start a child run take its run envelope as `envelope`, and the run
+    # credential deadline of the calling run as `run_deadline_at`.
     needs_envelope: bool = False
     # Handlers that commit a revision take the calling run's agent owner as
     # `first_agent_owner_user_id`.
@@ -4946,6 +4961,15 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_session_caller=True,
         needs_session_writes=True,
     ),
+    # A wake-up sends a message into a session later, so it needs what a send needs.
+    SET_WAKEUP_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=SET_WAKEUP_CALL_REF,
+        timeout_ms=SET_WAKEUP_TIMEOUT_MS,
+        handler=handle_set_wakeup,
+        elevated_permission=Permission.RUN_SESSIONS,
+        needs_session_caller=True,
+        needs_session_writes=True,
+    ),
 }
 
 # Model-facing definitions (name, description, JSON schema, context bindings, read_only) for
@@ -5007,6 +5031,7 @@ async def dispatch_platform_tool_handler(
     run_admission: RunAdmission,
     mounts_service: Any = None,
     envelope: Optional[RunEnvelope] = None,
+    run_deadline_at: Optional[int] = None,
     agent_owner_user_id: Optional[UUID] = None,
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
@@ -5033,6 +5058,8 @@ async def dispatch_platform_tool_handler(
                 "This tool starts a run and needs a run credential."
             )
         extra["envelope"] = envelope
+        # The child run keeps the run credential deadline of the calling run.
+        extra["run_deadline_at"] = run_deadline_at
         # A handler that starts a run admits it.
         extra["run_admission"] = run_admission
     if registration.needs_organization:
@@ -5041,7 +5068,9 @@ async def dispatch_platform_tool_handler(
         extra["agent_read_scope"] = agent_read_scope
     if registration.needs_session_caller:
         try:
-            extra["session_caller"] = await session_caller_of(access)
+            extra["session_caller"] = await session_caller_of(
+                access, run_deadline_at=run_deadline_at
+            )
         except _Refusal as e:
             return PlatformHandlerResult.failure(e.error)
     if registration.needs_sessions:

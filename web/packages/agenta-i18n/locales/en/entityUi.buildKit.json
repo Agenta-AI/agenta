@@ -92,6 +92,8 @@
     "startSessionDescription": "Starts a new session of an agent with a first message. The new session runs on its own.",
     "sendSessionMessageName": "Send a message to a session",
     "sendSessionMessageDescription": "Sends a message to a session that this agent started, or to another session you could message yourself that runs this agent or one of its subagents.",
+    "setWakeupName": "Set a wake-up",
+    "setWakeupDescription": "Sends a message to this chat, or to another session, at a set time.",
     "waitForSessionsName": "Wait for sessions",
     "waitForSessionsDescription": "Waits until the sessions that this agent started or messaged end their turn.",
     "cancelSessionName": "Cancel the turn of a session",
@@ -101,5 +103,15 @@
     "readSessionName": "Read a session",
     "readSessionDescription": "Reads the messages and the status of one session.",
     "readSessionSpansName": "Read the steps of a session",
-    "readSessionSpansDescription": "Reads the model calls and the tool calls of one turn of a session."
+    "readSessionSpansDescription": "Reads the model calls and the tool calls of one turn of a session.",
+    "createDriveName": "Add a volume",
+    "createDriveDescription": "Creates a volume that every member of this project can use.",
+    "listDrivesName": "Check volumes",
+    "listDrivesDescription": "Lists the volumes in this project that you can see.",
+    "readDriveName": "Read a volume",
+    "readDriveDescription": "Reads a folder or a file in a volume.",
+    "writeDriveName": "Write to a volume",
+    "writeDriveDescription": "Writes a text file in a volume, or deletes a file or a folder.",
+    "listAgentDrivesName": "Check another agent's volumes",
+    "listAgentDrivesDescription": "Lists the volumes of another agent in this project."
 }

@@ -32,7 +32,6 @@
         "./access": "./src/access/index.ts",
         "./accountChoice": "./src/accountChoice/index.ts",
         "./annotation": "./src/annotation/index.ts",
-        "./approvalChoice": "./src/approvalChoice/index.ts",
         "./annotation/dto": "./src/annotation/dto/index.ts",
         "./drive": "./src/drive/index.ts",
         "./environment": "./src/environment/index.ts",
@@ -45,6 +44,7 @@
         "./loadable": "./src/loadable/index.ts",
         "./mcpEndpoint": "./src/mcpEndpoint/index.ts",
         "./mcpEndpoint/refusal": "./src/mcpEndpoint/core/refusal.ts",
+        "./mcpEndpoint/toolPolicy": "./src/mcpEndpoint/core/toolPolicy.ts",
         "./profile": "./src/profile/index.ts",
         "./project": "./src/project/index.ts",
         "./organization": "./src/organization/index.ts",
@@ -69,6 +69,7 @@
         "./trace/etl": "./src/trace/etl/index.ts",
         "./webhook": "./src/webhook/index.ts",
         "./workflow": "./src/workflow/index.ts",
+        "./workflow/agentaTools": "./src/workflow/agentaTools.ts",
         "./workflow/agentCreationTelemetry": "./src/workflow/state/agentCreationTelemetry.ts",
         "./workflow/commitDiff": "./src/workflow/commitDiff/index.ts"
     },

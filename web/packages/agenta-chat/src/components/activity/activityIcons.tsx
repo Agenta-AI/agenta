@@ -42,7 +42,7 @@ import type {ActivityIcon} from "../../skin/types"
 
 type Icon = ComponentType<IconProps>
 
-/** The activity icon spec, one glyph per token. Phosphor regular, 13px in a 24px node. */
+/** The activity icon spec, one glyph per token. Phosphor regular, 12px in a 20px node. */
 const KIND_GLYPHS: Record<ActivityIcon, Icon> = {
     brain: Brain,
     terminal: TerminalWindow,
@@ -107,10 +107,6 @@ const NODE_TONE: Partial<Record<ActivityState, string>> = {
     failed: "border-destructive/40 text-destructive",
 }
 
-/** Live text: a periodic gradient one `text-shimmer` cycle moves exactly one tile, so the loop never blinks. */
-export const LIVE_TEXT_CLASS =
-    "bg-[linear-gradient(90deg,var(--muted-foreground)_0%,var(--foreground)_50%,var(--muted-foreground)_100%)] bg-clip-text motion-safe:animate-text-shimmer motion-safe:bg-[length:200%_100%] motion-safe:text-transparent"
-
 export interface ActivityNodeProps {
     icon: ActivityIcon
     state?: ActivityState
@@ -122,7 +118,7 @@ export interface ActivityNodeProps {
     yourTurn?: boolean
 }
 
-/** The 24px round node on the timeline wire. */
+/** The `mark-sm` node on the timeline wire. */
 export const ActivityNode = ({
     icon,
     state = "idle",
@@ -137,13 +133,13 @@ export const ActivityNode = ({
     return (
         <span
             aria-hidden
-            className={`relative z-10 flex size-6 shrink-0 items-center justify-center rounded-round border border-border-muted bg-background ${tone}`}
+            className={`relative z-10 flex size-5 shrink-0 items-center justify-center rounded-xs border border-border-muted bg-background ${tone}`}
         >
             {showLogo ? (
                 <IntegrationTile label={appLabel ?? ""} logo={logo} size={12} />
             ) : (
                 <Glyph
-                    size={14}
+                    size={12}
                     className={state === "running" ? "motion-safe:animate-spin" : undefined}
                 />
             )}
@@ -171,7 +167,7 @@ export const StepRow = ({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={open === undefined ? undefined : controls}
-            className="relative -ml-1.5 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left group/row"
+            className="focus-ring-inset relative -ml-1.5 flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-1.5 py-0.5 text-left group/row"
         >
             {children}
         </button>

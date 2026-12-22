@@ -12,6 +12,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
+from oss.src.core.cost_limits.service import enforce_cost_limit
+from oss.src.core.cost_limits.types import (
+    CostLimitExceeded,
+    CostLimitGroup,
+    CostLimitUnavailable,
+)
 from oss.src.utils.context import AuthScope
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
@@ -47,6 +53,9 @@ log = get_module_logger(__name__)
 
 # The runner reports every minute, so an interval this long is a bug, not a sandbox.
 MAX_INTERVAL = timedelta(hours=1)
+
+# The runner shows a refusal with this code as a limit to retry later, not as a credit problem.
+COST_LIMIT_REFUSED_CODE = "rate_limited"
 
 # Platform-funded, as a `builtin` gateway call is: the runner reports only sandboxes on
 # the platform's own provider account.
@@ -177,10 +186,25 @@ class SandboxUsageService:
         and a turn already running is never stopped for its balance. Its plan caps how
         many such turns the organization runs at once and how long each runs.
 
-        Nothing is capped while the wallet is off. A plan or slot store that cannot answer
-        admits uncapped: a metering outage must not stop agents.
+        The limit on admission requests per user and per organization comes first and has its
+        own switch; it refuses when its store is down. Nothing else is capped while the
+        wallet is off. A plan or slot store that cannot answer admits uncapped: a metering
+        outage must not stop agents.
         """
         organization_id = scope.organization_id
+        # Before the wallet switch: the limit on admission requests has its own switch.
+        try:
+            await enforce_cost_limit(
+                group=CostLimitGroup.SANDBOX_TURNS,
+                organization_id=organization_id,
+                user_id=scope.user_id,
+            )
+        except (CostLimitExceeded, CostLimitUnavailable) as e:
+            return TurnAdmission(
+                allowed=False,
+                code=COST_LIMIT_REFUSED_CODE,
+                message=e.message,
+            )
         if not env.wallets.enabled:
             return TurnAdmission(allowed=True)
         try:

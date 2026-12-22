@@ -92,6 +92,8 @@
     "startSessionDescription": "Démarre une nouvelle session d’un agent avec un premier message. La nouvelle session s’exécute seule.",
     "sendSessionMessageName": "Envoyer un message à une session",
     "sendSessionMessageDescription": "Envoie un message à une session que cet agent a démarrée, ou à une autre session à laquelle vous pourriez écrire vous-même et qui exécute cet agent ou l’un de ses sous-agents.",
+    "setWakeupName": "Définir un réveil",
+    "setWakeupDescription": "Envoie un message à ce chat, ou à une autre session, à une heure fixée.",
     "waitForSessionsName": "Attendre des sessions",
     "waitForSessionsDescription": "Attend que les sessions que cet agent a démarrées ou auxquelles il a écrit terminent leur tour.",
     "cancelSessionName": "Annuler le tour d’une session",
@@ -101,5 +103,15 @@
     "readSessionName": "Lire une session",
     "readSessionDescription": "Lit les messages et le statut d’une session.",
     "readSessionSpansName": "Lire les étapes d’une session",
-    "readSessionSpansDescription": "Lit les appels au modèle et les appels d’outils d’un tour d’une session."
+    "readSessionSpansDescription": "Lit les appels au modèle et les appels d’outils d’un tour d’une session.",
+    "createDriveName": "Ajouter un volume",
+    "createDriveDescription": "Crée un volume que tous les membres de ce projet peuvent utiliser.",
+    "listDrivesName": "Vérifier les volumes",
+    "listDrivesDescription": "Liste les volumes de ce projet que vous pouvez voir.",
+    "readDriveName": "Lire un volume",
+    "readDriveDescription": "Lit un dossier ou un fichier dans un volume.",
+    "writeDriveName": "Écrire dans un volume",
+    "writeDriveDescription": "Écrit un fichier texte dans un volume, ou supprime un fichier ou un dossier.",
+    "listAgentDrivesName": "Vérifier les volumes d’un autre agent",
+    "listAgentDrivesDescription": "Liste les volumes d’un autre agent de ce projet."
 }

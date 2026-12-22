@@ -21,6 +21,7 @@
         "./snapshot": "./src/snapshot/index.ts",
         "./utils": "./src/utils/index.ts",
         "./agent-chat": "./src/agentChat.ts",
+        "./agent-auto-commit": "./src/state/execution/agentAutoCommit.ts",
         "./execution-headers": "./src/state/execution/executionHeaders.ts"
     },
     "dependencies": {

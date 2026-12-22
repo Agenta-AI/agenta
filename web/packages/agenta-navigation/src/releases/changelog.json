@@ -5,8 +5,8 @@
         "features": [
             {
                 "id": "v0-133-0-shared-drives-builder-setup",
-                "title": "Shared drives and builder setup",
-                "body": "Your agents can now share files. Create a drive in **Settings > Drives** and attach it to each agent that needs its files. This gives your agents a common context: the same documents, data and instructions, kept in one place.\n\nWe improved how you create agents. New agents are now built with the builder agent by default. The builder is an agent we tuned for one job: helping you build agents. It knows Agenta, it knows how to build good agents, and it knows your workspace, so it gets better with each agent you build. It tests the new agent with you and improves it until it works the way you want.\n\nAPI keys now come in two kinds. Personal API keys act as you, with your role. Service accounts hold keys for CI jobs and integrations.",
+                "title": "Shared volumes and builder setup",
+                "body": "Your agents can now share files. Create a volume in **Settings > Volumes** and attach it to each agent that needs its files. This gives your agents a common context: the same documents, data and instructions, kept in one place.\n\nWe improved how you create agents. New agents are now built with the builder agent by default. The builder is an agent we tuned for one job: helping you build agents. It knows Agenta, it knows how to build good agents, and it knows your workspace, so it gets better with each agent you build. It tests the new agent with you and improves it until it works the way you want.\n\nAPI keys now come in two kinds. Personal API keys act as you, with your role. Service accounts hold keys for CI jobs and integrations.",
                 "link": "https://agenta.ai/docs/changelog/v0-133-0-shared-drives-builder-setup",
                 "cover": "builder"
             }
@@ -63,12 +63,12 @@
         ],
         "fixes": [
             {
-                "area": "Drives",
-                "text": "Make private on a new agent no longer fails. The agent's own drive becomes private with it"
+                "area": "Volumes",
+                "text": "Make private on a new agent no longer fails. The agent's own volume becomes private with it"
             },
             {
                 "area": "Builder",
-                "text": "In the builder's side pane, an agent's Drives tab lists that agent's drives, not the files of the builder chat"
+                "text": "In the builder's side pane, an agent's Volumes tab lists that agent's volumes, not the files of the builder chat"
             },
             {
                 "area": "Builder",

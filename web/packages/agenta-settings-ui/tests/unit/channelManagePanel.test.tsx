@@ -417,6 +417,148 @@ it("keeps a channel that failed to add checked for a retry", async () => {
     expect(checked.map((row) => row.textContent)).toEqual(["#opsIn channel"])
 })
 
+it("names an unnamed channel from the bot's own channel list", async () => {
+    const listSpaces = vi
+        .fn()
+        .mockResolvedValue([
+            {id: "s1", kind: "topic", name: "C123", externalId: "C123", unnamed: true},
+        ])
+    const discoverSpaces = vi.fn(async () => [
+        {...candidate("#support"), externalLocator: {channel: "C123"}},
+    ])
+    await render({listSpaces, discoverSpaces}, {platform: "slack", kind: "custom"})
+    expect(discoverSpaces).toHaveBeenCalledWith("connection", {memberOnly: true})
+    const names = [...container.querySelectorAll('[data-testid="channels-space"]')].map(
+        (row) => row.textContent,
+    )
+    expect(names.some((name) => name?.includes("#support"))).toBe(true)
+})
+
+it("does not offer a just-added channel while the picker list refreshes", async () => {
+    const addSpace = vi.fn(async () => {})
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise(() => {}))
+    await render({addSpace, discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    await open()
+    const support = container.querySelector(
+        '[data-testid="channels-space-candidate"] input',
+    ) as HTMLInputElement
+    await act(async () => support.click())
+    await act(async () =>
+        (
+            container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+        ).click(),
+    )
+    await open()
+    const rows = [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+        (row) => row.textContent,
+    )
+    expect(rows).toEqual(["#opsIn channel"])
+})
+
+it("shows the last channel list at once when the picker opens again", async () => {
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    await render({discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    const rows = () =>
+        [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+            (row) => row.textContent,
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    await open()
+    expect(rows()).toEqual(["#supportIn channel"])
+    await act(async () => finish([candidate("#support"), candidate("#ops")]))
+    expect(rows()).toEqual(["#supportIn channel", "#opsIn channel"])
+})
+
+it("keeps a channel added from the kept list marked when an older listing arrives late", async () => {
+    const addSpace = vi.fn(async () => {})
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+        .mockImplementation(() => new Promise(() => {}))
+    await render({addSpace, discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    const rows = () =>
+        [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+            (row) => row.textContent,
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    // Reopen: the kept list shows while the second listing is still pending.
+    await open()
+    const support = container.querySelector(
+        '[data-testid="channels-space-candidate"] input',
+    ) as HTMLInputElement
+    await act(async () => support.click())
+    await act(async () =>
+        (
+            container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+        ).click(),
+    )
+    // The listing read before the add arrives after it, still showing #support as new.
+    await act(async () => finish([candidate("#support"), candidate("#ops")]))
+    await open()
+    expect(rows()).toEqual(["#opsIn channel"])
+})
+
+it("drops a checked channel that the refreshed picker list no longer has", async () => {
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    await render({discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    await open()
+    const boxes = container.querySelectorAll('[data-testid="channels-space-candidate"] input')
+    await act(async () => (boxes[1] as HTMLInputElement).click())
+    await act(async () => finish([candidate("#support")]))
+    const add = container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+})
+
 function person(id: string) {
     return {id, name: null, email: null}
 }

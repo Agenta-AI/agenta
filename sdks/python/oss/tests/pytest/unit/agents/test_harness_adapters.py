@@ -519,7 +519,7 @@ def test_gateway_guidance_carries_all_six_prompt_items():
     the section actually says the six things. A rewrite that drops one, for example the
     single-retry rule, changes model behavior in a way no placement test would catch.
     """
-    section = gateway_guidance(["github", "slack"])
+    section = gateway_guidance({"github": [], "slack": []})
 
     # 1. The configured integration names, framed as examples so a stale list stays honest.
     assert "some of the integrations you have: github, slack" in section
@@ -549,17 +549,32 @@ def test_gateway_guidance_carries_all_six_prompt_items():
     assert "`run_tool`" in section
 
 
+def test_gateway_guidance_names_accounts_only_for_an_agent_with_accounts():
+    """An agent without account names keeps today's section; one with them gets the rules."""
+    plain = gateway_guidance({"gmail": [], "slack": []})
+    named = gateway_guidance({"gmail": ["work", "personal"], "slack": []})
+
+    assert "some of the integrations you have: gmail, slack." in plain
+    assert "account" not in plain
+    assert "some of the integrations you have: gmail (personal, work), slack." in named
+    assert "needs `account` on every `run_tool`" in named
+    assert "Every other refusal is final." in named
+    assert named.startswith(
+        plain.replace("gmail, slack", "gmail (personal, work), slack")
+    )
+
+
 def test_gateway_guidance_is_absent_for_an_empty_policy():
-    assert gateway_guidance([]) is None
+    assert gateway_guidance({}) is None
 
 
 def test_platform_instruction_composition_is_deterministic():
     expected = compose_platform_instructions(
-        ["github", "slack"], ["Z_TOKEN", "A_TOKEN"]
+        {"github": [], "slack": []}, ["Z_TOKEN", "A_TOKEN"]
     )
     assert (
         compose_platform_instructions(
-            ["slack", "github"], ["A_TOKEN", "Z_TOKEN", "A_TOKEN"]
+            {"slack": [], "github": []}, ["A_TOKEN", "Z_TOKEN", "A_TOKEN"]
         )
         == expected
     )
@@ -577,7 +592,7 @@ def test_gateway_policy_stays_out_of_every_harness_config(make_env, harness_cls,
     result = harness._to_harness_config(config)
 
     assert config.gateway_policy is _GATEWAY_POLICY
-    assert config.gateway_integration_names == ["github", "slack"]
+    assert config.gateway_accounts_by_integration == {"github": [], "slack": []}
     assert not hasattr(result, "gateway_policy")
 
 
@@ -586,7 +601,7 @@ def test_no_gateway_policy_gives_harness_no_policy_or_integration_names(make_env
     config = _session_config()
     result = harness._to_harness_config(config)
 
-    assert config.gateway_integration_names == []
+    assert config.gateway_accounts_by_integration == {}
     assert not hasattr(result, "gateway_policy")
 
 

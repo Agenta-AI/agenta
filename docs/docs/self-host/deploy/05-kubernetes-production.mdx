@@ -26,7 +26,7 @@ setting in this section does that.
 ```yaml
 api:
   replicas: 2
-web:
+webMobile:
   replicas: 2
 services:
   replicas: 2
@@ -35,7 +35,7 @@ services:
 Two replicas are enough for the chart to add a PodDisruptionBudget and topology spread constraints
 to that workload. Both are described in the next step.
 
-`replicas` works on `api`, `web`, `webMobile`, `services`, `workerStreams`, `workerQueues` and
+`replicas` works on `api`, `webMobile`, `services`, `workerStreams`, `workerQueues` and
 `supertokens`.
 
 :::warning Do not give the agent runner two replicas
@@ -206,7 +206,6 @@ These are the chart's defaults. A key you set replaces the default for that work
 |---|---|---|---|
 | `api` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `services` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
-| `web` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `webMobile` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `workerStreams` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 120 | none |
 | `workerQueues` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 120 | none |
@@ -217,7 +216,7 @@ These are the chart's defaults. A key you set replaces the default for that work
 | `redisDurable` | none (a StatefulSet has no `spec.strategy`) | none | none |
 | `store.seaweedfs` | none (a StatefulSet has no `spec.strategy`) | none | none |
 
-Every workload that takes public traffic (`api`, `services`, `web`, `webMobile`) already has all
+Every workload that takes public traffic (`api`, `services`, `webMobile`) already has all
 three, so you do not need to set them. To change one, set the key on that workload. For example, a
 longer drain for the API:
 
@@ -399,13 +398,13 @@ api:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
       cloud.google.com/backend-config: '{"default": "agenta-api"}'
-web:
+webMobile:
   service:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
 ```
 
-`webMobile.service.annotations` and `services.service.annotations` work the same way. The
+`services.service.annotations` works the same way. The
 BackendConfig objects are yours to create. Put them in `extraObjects` if you want the release to
 own them.
 

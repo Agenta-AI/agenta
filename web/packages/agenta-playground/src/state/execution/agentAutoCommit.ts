@@ -17,6 +17,7 @@ import {
 import {
     buildCommitSummaryMessage,
     classifyAgentChanges,
+    hasUnnamedGatewayAccount,
     NO_COMMIT_DIFF_TEXT,
 } from "@agenta/entities/workflow/commitDiff"
 import {agentSelfCommitSignalAtom, projectIdAtom} from "@agenta/shared/state"
@@ -77,7 +78,8 @@ export const isAgentAutoCommitBusy = (revisionId: string): boolean => {
 }
 
 /**
- * `skip` not ours · `clean` nothing to save · `busy` transient, try again shortly.
+ * `skip` not ours, or not savable yet · `clean` nothing to save · `busy` transient, try again
+ * shortly.
  *
  * No "held": a run no longer blocks the commit. The conflict that guarded against is one the
  * server tells the agent how to recover from, and holding could strand a save indefinitely.
@@ -91,6 +93,12 @@ const flushBlocker = (store: Store, revisionId: string): "skip" | "clean" | "bus
     if (store.get(workflowMolecule.selectors.isEphemeral(revisionId))) return "skip"
     if (isLocalDraftId(revisionId)) return "skip"
     if (!store.get(workflowMolecule.selectors.isDirty(revisionId))) return "clean"
+    // An integration entry with no account name beside another account of its integration: the
+    // API refuses it, so the save waits until the author names it. The header reads Draft.
+    const parameters = store.get(workflowMolecule.selectors.configuration(revisionId)) as {
+        agent?: {tools?: unknown}
+    } | null
+    if (hasUnnamedGatewayAccount(parameters?.agent?.tools)) return "skip"
 
     if (isAgentAutoCommitBusy(revisionId)) return "busy"
 

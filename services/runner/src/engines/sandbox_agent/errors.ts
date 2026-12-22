@@ -835,6 +835,14 @@ const PROVIDER_RETURNED_ERROR = /\bprovider returned error\b/i;
 /** A provider's content filter or moderation refusal, named in its own error. */
 const CONTENT_FILTER =
   /content[_ ]filter|content management policy|flagged by (?:the )?moderation|responsible ?ai polic/i;
+/**
+ * Pi's line for a stream the provider ended with a stop reason it maps to an error:
+ * "Provider stopped with: <reason>". The reasons below are safety stops (Google finish reasons,
+ * Anthropic `sensitive`, Bedrock content filter and guardrail): the provider blocked the answer.
+ */
+const PROVIDER_STOP = /\bprovider stopped with:\s*([A-Za-z_]+)/i;
+const SAFETY_STOP_REASON =
+  /^(?:prohibited_content|safety|blocklist|spii|recitation|image_safety|image_prohibited_content|image_recitation|sensitive|content_filtered|guardrail_intervened)$/i;
 const PROVIDER_TEXT_MAX_CHARS = 300;
 
 /** The part of a failed turn the person can act on: the rest of the conversation is unaffected. */
@@ -937,8 +945,12 @@ function describeProviderError(raw: string): string | undefined {
       return `The model provider (${provider}) returned an error: ${said} ${PROVIDER_ERROR_ADVICE}`;
     return `The model provider (${provider}) returned an error. ${PROVIDER_ERROR_ADVICE}`;
   }
-  if (CONTENT_FILTER.test(raw)) {
+  const stopReason = PROVIDER_STOP.exec(raw)?.[1];
+  if (CONTENT_FILTER.test(raw) || (stopReason && SAFETY_STOP_REASON.test(stopReason))) {
     return `The model provider's content filter blocked this request. ${PROVIDER_ERROR_ADVICE}`;
+  }
+  if (stopReason) {
+    return `The model provider stopped its answer with an error (${stopReason}). ${PROVIDER_ERROR_ADVICE}`;
   }
   if (PROVIDER_RETURNED_ERROR.test(raw)) {
     return `The model provider returned an error for this request. ${PROVIDER_ERROR_ADVICE}`;

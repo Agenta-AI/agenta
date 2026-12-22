@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "无法连接文件存储",
     "noStoreConfigured": "此部署可能未配置文件存储。",
-    "driveEmpty": "此云盘为空",
+    "driveEmpty": "此存储卷为空",
     "createdOnFirstRun": "在对话首次运行时创建。",
     "agentFilesLandHere": "Agent 在各个对话之间保留的文件会出现在这里。",
     "searching": "搜索中…",
@@ -15,7 +15,7 @@
     "copyFolderPath": "复制文件夹路径",
     "repositoryDetails": "仓库详情",
     "nothingHere": "这里什么都没有",
-    "dropFilesHint": "拖放文件即可上传，或使用“上传”。",
+    "dropFilesHint": "使用此存储卷的智能体可以打开这些文件。将文件拖放到此处即可上传。",
     "columnName": "名称",
     "columnSize": "大小",
     "columnModified": "修改时间",

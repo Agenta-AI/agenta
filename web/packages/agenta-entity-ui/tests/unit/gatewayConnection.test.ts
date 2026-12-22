@@ -2,8 +2,8 @@
  * The saved `gateway_connection` entry — qa.md F10, F11, F12, F14, and F16.
  *
  * These cover the parts an author can lose silently: the read-only partition, a saved tool key
- * the provider catalog dropped, and the connection swap, which must replace the one entry the
- * format allows rather than appending a second.
+ * the provider catalog dropped, the connection swap, which must replace the entry of the same
+ * account rather than appending a second, and several accounts of one integration.
  */
 import {agentItemIdentity} from "@agenta/entities/workflow/commitDiff"
 import {describe, expect, it} from "vitest"
@@ -16,13 +16,28 @@ import {
     type CatalogToolInfo,
 } from "../../src/DrillInView/SchemaControls/integrationPolicy"
 import {
+    integrationItemRef,
+    integrationTargetOf,
+    removeIntegrationByRef,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/itemKinds/tool"
+import {
+    accountNameFromConnection,
+    accountNameProblem,
+    addGatewayConnectionAccount,
     buildGatewayConnectionEntry,
     buildIntegrationRows,
+    distinctIntegrationRows,
+    findIntegrationRow,
     findTargetConnection,
     integrationRowIndices,
+    integrationRowLabel,
     parseGatewayConnection,
     removeIntegrationRow,
+    secondAccountNames,
+    setGatewayConnectionAccountName,
     setGatewayConnectionPermissions,
+    setGatewayConnectionSource,
+    uniqueAccountName,
     upsertGatewayConnection,
     type GatewayConnectionPermissions,
     type ParsedGatewayConnection,
@@ -165,9 +180,14 @@ describe("a write applies to the entry as it was saved", () => {
 describe("agentItemIdentity for an integration entry", () => {
     const entry = buildGatewayConnectionEntry(view())
 
-    it("keys on the integration, not the position", () => {
-        expect(agentItemIdentity("tool", entry, 0)).toBe("integration:composio:github")
-        expect(agentItemIdentity("tool", entry, 7)).toBe("integration:composio:github")
+    it("is the change-set key of the entry, not the position", () => {
+        expect(agentItemIdentity("tool", entry, 0)).toBe("gateway_connection:composio:github")
+        expect(agentItemIdentity("tool", entry, 7)).toBe("gateway_connection:composio:github")
+    })
+
+    it("adds :{account} when the entry names an account, as the API key does", () => {
+        const work = buildGatewayConnectionEntry(view({account: "work"}))
+        expect(agentItemIdentity("tool", work, 0)).toBe("gateway_connection:composio:github:work")
     })
 
     it("gives two integrations two identities", () => {
@@ -300,7 +320,7 @@ describe("F14: a saved tool key absent from the catalog", () => {
     })
 })
 
-describe("F16: choosing a different connection for a configured integration", () => {
+describe("F16: choosing a different connection for a configured account", () => {
     const permissions: GatewayConnectionPermissions = {
         default: "ask",
         tools: {DELETE_REPOSITORY: "deny"},
@@ -310,7 +330,7 @@ describe("F16: choosing a different connection for a configured integration", ()
         buildGatewayConnectionEntry(view({permissions})),
     ]
 
-    it("REPLACES the entry in one write and never appends a second", () => {
+    it("REPLACES the entry of the same account in one write and never appends a second", () => {
         const next = upsertGatewayConnection(
             tools,
             view({connection: "github-personal", permissions}),
@@ -346,6 +366,194 @@ describe("F16: choosing a different connection for a configured integration", ()
     it("adds a second entry for a DIFFERENT integration", () => {
         const next = upsertGatewayConnection(tools, view({integration: "linear", connection: "l"}))
         expect(buildIntegrationRows(next).map((r) => r.integration)).toEqual(["github", "linear"])
+    })
+
+    it("replaces only the entry whose account matches, and APPENDS for another account", () => {
+        const two = [
+            buildGatewayConnectionEntry(view({account: "work", connection: "github-work"})),
+            buildGatewayConnectionEntry(view({account: "home", connection: "github-home"})),
+        ]
+        const swapped = upsertGatewayConnection(
+            two,
+            view({account: "home", connection: "github-other"}),
+        )
+        expect(swapped).toHaveLength(2)
+        expect(parseGatewayConnection(swapped[0])?.connection).toBe("github-work")
+        expect(parseGatewayConnection(swapped[1])?.connection).toBe("github-other")
+
+        const appended = upsertGatewayConnection(
+            two,
+            view({account: "oss", connection: "github-oss"}),
+        )
+        expect(appended).toHaveLength(3)
+    })
+})
+
+describe("several accounts of one integration", () => {
+    const gmail = (overrides: Partial<ParsedGatewayConnection> = {}): ParsedGatewayConnection =>
+        view({integration: "gmail", connection: "gmail-main-7mx", ...overrides})
+    const slack = buildGatewayConnectionEntry(
+        view({integration: "slack", connection: "slack-main-q2c"}),
+    )
+    const names: Record<string, string> = {
+        "gmail-main-7mx": "Gmail (work)",
+        "gmail-secondary-xyz": "Gmail (personal)",
+    }
+    const nameOf = (slug: string) => names[slug]
+
+    it("reads and writes the account name on the entry", () => {
+        const entry = buildGatewayConnectionEntry(gmail({account: "work"}))
+        expect(entry).toMatchObject({type: "gateway_connection", account: "work"})
+        expect(parseGatewayConnection(entry)?.account).toBe("work")
+        // An entry without an account keeps today's shape: no `account` key at all.
+        expect("account" in buildGatewayConnectionEntry(gmail())).toBe(false)
+    })
+
+    it("adding a second account names BOTH entries and keeps the first one's policy", () => {
+        const policy = {default: "ask" as const, tools: {GMAIL_SEND_EMAIL: "deny" as const}}
+        const tools = [buildGatewayConnectionEntry(gmail({permissions: policy})), slack]
+        const rows = buildIntegrationRows(tools).filter((r) => r.integration === "gmail")
+        const {account, existingAccount} = secondAccountNames(rows, nameOf, {
+            slug: "gmail-secondary-xyz",
+            name: "Gmail (personal)",
+        })
+        expect({account, existingAccount}).toEqual({account: "personal", existingAccount: "work"})
+
+        const next = addGatewayConnectionAccount(
+            tools,
+            gmail({account, connection: "gmail-secondary-xyz"}),
+            existingAccount,
+        )
+        expect(next).toHaveLength(3)
+        expect(parseGatewayConnection(next[0])).toMatchObject({
+            account: "work",
+            permissions: policy,
+        })
+        expect(next[1]).toEqual(slack)
+        expect(parseGatewayConnection(next[2])).toMatchObject({
+            account: "personal",
+            connection: "gmail-secondary-xyz",
+        })
+    })
+
+    it("shows one row per entry, labeled with the account, and counts the app once", () => {
+        const tools = [
+            buildGatewayConnectionEntry(gmail({account: "work"})),
+            buildGatewayConnectionEntry(gmail({account: "personal", connection: "gmail-2"})),
+            slack,
+        ]
+        const rows = buildIntegrationRows(tools)
+        expect(rows.map((r) => [r.integration, r.account, r.entryIndices])).toEqual([
+            ["gmail", "work", [0]],
+            ["gmail", "personal", [1]],
+            ["slack", undefined, [2]],
+        ])
+        expect(rows.map((r) => integrationRowLabel(r.integration, r.account))).toEqual([
+            "gmail · work",
+            "gmail · personal",
+            "slack",
+        ])
+        expect(distinctIntegrationRows(rows).map((r) => r.integration)).toEqual(["gmail", "slack"])
+    })
+
+    it("opens, renames and removes each account by its own key", () => {
+        const tools = [
+            buildGatewayConnectionEntry(gmail({account: "work"})),
+            buildGatewayConnectionEntry(gmail({account: "personal", connection: "gmail-2"})),
+        ]
+        const ref = integrationItemRef({
+            provider: "composio",
+            integration: "gmail",
+            account: "work",
+        })
+        expect(ref.key).toBe("gateway_connection:composio:gmail:work")
+        const target = integrationTargetOf(ref)
+        expect(target).toEqual({provider: "composio", integration: "gmail", account: "work"})
+        expect(
+            integrationTargetOf(integrationItemRef({provider: "composio", integration: "x"})),
+        ).toEqual({provider: "composio", integration: "x"})
+
+        const renamed = setGatewayConnectionAccountName(tools, target!, "office")
+        expect(parseGatewayConnection(renamed[0])?.account).toBe("office")
+        expect(renamed[1]).toEqual(tools[1])
+
+        const removed = removeIntegrationByRef(tools, ref)
+        expect(removed).toEqual([tools[1]])
+    })
+
+    it("swaps the connection of one account and leaves the other account alone", () => {
+        const tools = [
+            buildGatewayConnectionEntry(gmail({account: "work"})),
+            buildGatewayConnectionEntry(gmail({account: "personal", connection: "gmail-2"})),
+        ]
+        const next = setGatewayConnectionSource(
+            tools,
+            {provider: "composio", integration: "gmail", account: "personal"},
+            {accountSource: "agent", slug: "gmail-3"},
+        )
+        expect(parseGatewayConnection(next[0])?.connection).toBe("gmail-main-7mx")
+        expect(parseGatewayConnection(next[1])).toMatchObject({
+            account: "personal",
+            connection: "gmail-3",
+        })
+    })
+
+    it("mixes a shared entry and a per-person entry, which starts with no name", () => {
+        const tools = [buildGatewayConnectionEntry(gmail({accountSource: "user", connection: ""}))]
+        const rows = buildIntegrationRows(tools)
+        // The per-person entry has no connection name: it is not named here.
+        const {account, existingAccount} = secondAccountNames(rows, nameOf, {
+            slug: "gmail-main-7mx",
+            name: "Gmail (work)",
+        })
+        expect({account, existingAccount}).toEqual({account: "work", existingAccount: undefined})
+        const next = addGatewayConnectionAccount(tools, gmail({account}), existingAccount)
+        const after = buildIntegrationRows(next)
+        expect(after.map((r) => [r.account, r.entry?.accountSource])).toEqual([
+            [undefined, "user"],
+            ["work", undefined],
+        ])
+        // The author must name it before the SDK accepts the revision.
+        expect(accountNameProblem("", ["work"])).toBe("required")
+        const named = setGatewayConnectionAccountName(
+            next,
+            {provider: "composio", integration: "gmail"},
+            "mine",
+        )
+        expect(
+            findIntegrationRow(buildIntegrationRows(named), {
+                provider: "composio",
+                integration: "gmail",
+                account: "mine",
+            })?.entry?.accountSource,
+        ).toBe("user")
+    })
+
+    it("checks names the way the SDK does: pattern and uniqueness", () => {
+        expect(accountNameProblem("work", [])).toBeNull()
+        expect(accountNameProblem("work_2-b", [])).toBeNull()
+        expect(accountNameProblem("Work", [])).toBe("invalid")
+        expect(accountNameProblem("-work", [])).toBe("invalid")
+        expect(accountNameProblem("a".repeat(33), [])).toBe("invalid")
+        expect(accountNameProblem("work", ["work"])).toBe("taken")
+    })
+
+    it("prefills a name from the connection name and keeps it unique", () => {
+        expect(accountNameFromConnection("Gmail (secondary)")).toBe("secondary")
+        expect(accountNameFromConnection("Gmail (Sales Team)")).toBe("sales-team")
+        expect(accountNameFromConnection("My Gmail")).toBe("my-gmail")
+        expect(accountNameFromConnection("()")).toBe("")
+        expect(accountNameFromConnection("Work --")).toBe("work")
+        expect(accountNameFromConnection("-".repeat(50))).toBe("")
+        expect(accountNameFromConnection(`a${"-".repeat(100_000)}b`)).toBe("a")
+        expect(uniqueAccountName("gmail", ["gmail"])).toBe("gmail-2")
+        expect(uniqueAccountName("gmail", ["gmail", "gmail-2"])).toBe("gmail-3")
+        // Two connections both named "Gmail" get two names.
+        const rows = buildIntegrationRows([buildGatewayConnectionEntry(gmail())])
+        expect(secondAccountNames(rows, () => "Gmail", {slug: "gmail-2", name: "Gmail"})).toEqual({
+            account: "gmail-2",
+            existingAccount: "gmail",
+        })
     })
 })
 

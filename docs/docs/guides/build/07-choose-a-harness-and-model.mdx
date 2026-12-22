@@ -32,7 +32,7 @@ The picker has two columns. The left lists your connections, one row each, with 
 
 Click a model row. That one click sets the model, its provider, the connection it runs through, and the harness. There is no separate harness control.
 
-<Stream controls autoplay muted loop src="54c29683a9e379ebc33877ae9e03632e" height="400px" />
+<Stream controls autoplay muted loop src="60bfec8a1cb7aa7c45a26169fcdc1a6a" height="400px" />
 
 A model reachable through two harnesses appears under both headings, so pick the row under the harness you want. Hover a harness heading for a one-line explanation and a link to the concept page. `Search models` filters across every connection at once.
 
@@ -42,12 +42,14 @@ The picker's footer row, `Manage model providers`, opens the `Model providers` d
 
 In the drawer, pick a provider under `Add a provider`, fill in its credential, and click `Done`. `Name` is optional; leave it blank to take the generated one. `Test` checks the credential first, but `Done` does not require it. Connections you already have sit under `Connected`, and subscriptions under `Subscriptions`.
 
+To run Claude models on AWS Bedrock, add a Bedrock connection. It asks for a `Bedrock API key` and an AWS region.
+
 To manage connections for the whole project instead of from one agent, go to `Sidebar > Settings > AI providers` and click `Add provider`. The table lists each connection's provider, name, credential, active models, and creation date.
 
 <Image
   style={{ display: "block", margin: "24px 0" }}
   img={require("/images/agents/agenta-ai-providers-wide.png")}
-  alt="Settings then AI providers, listing each connection's provider, name, credential, active models, and creation date, with an Add provider button"
+  alt="Settings then AI providers, listing each connection"
   loading="lazy"
 />
 

@@ -60,6 +60,8 @@ SUBSCRIPTION_NOT_MOUNTED = "requires a mounted subscription"
 SPAN_WAIT_SECONDS = 90.0
 NEEDS_SETUP_CODE_RE = re.compile(r'"detail":\s*\{"code":\s*"([a-z_]+)"')
 ERROR_TEXT_RE = re.compile(r'"errorText":\s*"((?:[^"\\]|\\.)*)')
+# The end of the runner's `ModelNotSettableError` message: the models the harness can set.
+VALID_MODELS_RE = re.compile(r"Valid models for this harness: (.*?)\.?\s*$")
 
 
 class CaseError(ValueError):
@@ -130,6 +132,25 @@ def precondition_missing(journeys: list[dict]) -> str | None:
             return "the route is not set up on this deployment" + (
                 f" ({', '.join(codes)})" if codes else ""
             )
+    return None
+
+
+def runner_has_no_key(case: dict, journeys: list[dict]) -> str | None:
+    """The reason a `direct` case could not run, when the runner has no key for its provider.
+
+    A `direct` run uses only the keys in the runner's own environment. Without a key for the
+    provider, the harness lists no model of it, and the runner refuses the model with its list
+    of valid models."""
+    if case["route"] != "direct":
+        return None
+    prefix = f"{case['provider']}/"
+    for journey in journeys:
+        for text in (journey.get("turn") or {}).get("error_texts") or []:
+            match = VALID_MODELS_RE.search(text)
+            if match and not any(
+                model.strip().startswith(prefix) for model in match.group(1).split(",")
+            ):
+                return f"runner has no key for {case['provider']}"
     return None
 
 
@@ -375,7 +396,9 @@ def run_case(case: dict, catalog: dict) -> dict:
     session_ids = [j["session_id"] for j in journeys.values()]
     result["evidence"]["session_ids"] = session_ids
 
-    missing = precondition_missing(list(journeys.values()))
+    missing = precondition_missing(list(journeys.values())) or runner_has_no_key(
+        case, list(journeys.values())
+    )
     if missing:
         result["reason"] = missing
         return done()

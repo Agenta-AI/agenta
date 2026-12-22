@@ -13,9 +13,9 @@ export const WorkingDots = () => {
             aria-label={t("chat.turnActivity.working")}
             className="flex items-center gap-1 px-1 py-0.5"
         >
-            <span className="inline-block size-1 animate-pulse rounded-round bg-muted-foreground [animation-duration:1.2s]" />
-            <span className="inline-block size-1 animate-pulse rounded-round bg-muted-foreground [animation-delay:0.2s] [animation-duration:1.2s]" />
-            <span className="inline-block size-1 animate-pulse rounded-round bg-muted-foreground [animation-delay:0.4s] [animation-duration:1.2s]" />
+            <span className="inline-block size-1 motion-safe:animate-pulse rounded-round bg-muted-foreground [animation-duration:1.5s]" />
+            <span className="inline-block size-1 motion-safe:animate-pulse rounded-round bg-muted-foreground [animation-delay:0.2s] [animation-duration:1.5s]" />
+            <span className="inline-block size-1 motion-safe:animate-pulse rounded-round bg-muted-foreground [animation-delay:0.4s] [animation-duration:1.5s]" />
         </span>
     )
 }
@@ -42,17 +42,15 @@ export const WaitingForInput = () => {
  * the wordless three dots that made a 15s boot read as a stalled session.
  *
  * Presentational only — the host supplies `label`. The dots sit at the END of the line
- * so they trail the words like an ellipsis; the shimmer is `motion-safe` and degrades to plain text.
+ * so they trail the words like an ellipsis; their pulse is `motion-safe` (MOTION-02).
  */
 export const StartupActivity = ({label}: {label: string}) => (
     <span role="status" aria-live="polite" className="flex items-end gap-2 py-0.5">
-        <span className="bg-[linear-gradient(90deg,var(--muted-foreground)_0%,var(--foreground)_45%,var(--muted-foreground)_90%)] bg-clip-text text-body text-muted-foreground motion-safe:animate-text-shimmer motion-safe:bg-[length:240%_100%] motion-safe:text-transparent">
-            {label}
-        </span>
+        <span className="text-body text-muted-foreground">{label}</span>
         <span aria-hidden className="flex items-end gap-1 pb-1">
-            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-duration:1.2s]" />
-            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-delay:0.2s] [animation-duration:1.2s]" />
-            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-delay:0.4s] [animation-duration:1.2s]" />
+            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-duration:1.5s]" />
+            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-delay:0.2s] [animation-duration:1.5s]" />
+            <span className="inline-block h-1 w-1 rounded-round bg-muted-foreground motion-safe:animate-pulse [animation-delay:0.4s] [animation-duration:1.5s]" />
         </span>
     </span>
 )

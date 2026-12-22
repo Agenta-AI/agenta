@@ -84,6 +84,7 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}send_session_message",
         f"{PLATFORM_OP_NAMESPACE}wait_for_sessions",
         f"{PLATFORM_OP_NAMESPACE}cancel_session",
+        f"{PLATFORM_OP_NAMESPACE}set_wakeup",
     }
 )
 
@@ -1036,6 +1037,7 @@ object field. An object segment {"list": L, "key": K} names one entry of list L 
 stands in place of L's name. Keyed lists: skills, mcps, tools (by name; a
 gateway_connection entry has no name and is keyed
 gateway_connection:{provider}:{integration}, e.g. "gateway_connection:composio:github",
+or gateway_connection:{provider}:{integration}:{account} when it has an account,
 and the agenta_tools entry is keyed agenta_tools), files (by path).
 
     ["parameters","agent",{"list":"skills","key":"release-qa"},
@@ -2775,7 +2777,8 @@ _SESSION_READ_OPS: tuple = (
 )
 
 
-# -- session writes (start_session, send_session_message, wait_for_sessions, cancel_session)
+# -- session writes (start_session, send_session_message, wait_for_sessions, cancel_session,
+#    set_wakeup)
 #
 # Handler mode. The calling agent and the calling session come from the run credential
 # only; the only binding is the tool call id, which keys a retried call, so a retry starts
@@ -2811,11 +2814,12 @@ _START_SESSION_DESCRIPTION = f"""Start a new child session: another session, of 
 `text` as its first message. It runs on its own, with its own sandbox, and the person can
 open it and reply in it.
 
-`agent` is the slug or id of the agent. An agent may start its own agent and the agents
-that its configuration names as Subagents. The Builder may start any agent that the
-person can run, but not itself. `name` names the new session. A child session can start
-sessions of its own, down to a limit of levels below the session that a person started.
-Past that limit the call is refused: then do the work yourself.
+`agent` is the slug or id of the agent, not its display name. An agent may start its
+own agent and the agents that its configuration names as Subagents. The Builder may
+start any agent that the person can run, but not itself. `name` names the new session.
+A child session can start sessions of its own, down to a limit of levels below the
+session that a person started. Past that limit the call is refused: then do the work
+yourself.
 
 {_CHILD_TIMING_NOTE}
 
@@ -2890,7 +2894,7 @@ _START_SESSION_INPUT_SCHEMA: Dict[str, Any] = {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The agent to start: its `slug` or `id`.",
+            "description": "The agent to start: its `slug` or `id`, not its display name.",
         },
         "text": _CHILD_TEXT_SCHEMA,
         "name": {
@@ -2953,6 +2957,58 @@ _CANCEL_SESSION_INPUT_SCHEMA: Dict[str, Any] = {
     },
 }
 
+_SET_WAKEUP_DESCRIPTION = """Set a one-time wake-up: at a later time, `text` arrives as a new message in a chat
+session, and the agent of that session continues the conversation with its full history.
+The default session is this one. `session_id` names another session of this project that
+the person you act for could send to. For a configured agent, that other session must run
+its own agent or an agent it may start with `start_session`; otherwise the call answers
+`agent_not_allowed`.
+
+Give exactly one of `run_in` and `run_at`. `run_in` is a whole number and one unit, such as
+`30m`, `2h` or `1d`, from 1 minute to 30 days. `run_at` is an ISO 8601 time with an offset,
+such as `2026-12-06T09:00:00+01:00`, at most 30 days ahead. The time is rounded up to the
+whole minute.
+
+The text is the instruction for your next turn. Write it so that it stands alone: say
+what to check and what to do, with every name, id and link it needs. When it arrives, a
+line in front of it says that it is a wake-up and which agent set it. When the session runs
+a turn at that time, the message waits in its queue.
+
+This tool does not pause this turn. Set one wake-up for the time the answer is likely
+ready. Never poll with a chain of short wake-ups.
+
+The result is JSON with `schedule_id`, `session_id`, `run_at` and `note`. Cancel it with
+`remove_schedule` and this `schedule_id`."""
+
+_SET_WAKEUP_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["text"],
+    "properties": {
+        "run_in": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "How long from now: a whole number and `m`, `h` or `d`, such as `2h`.",
+        },
+        "run_at": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "When: an ISO 8601 time with an offset, such as `2026-12-06T09:00:00Z`.",
+        },
+        "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "description": "The instruction for the next turn, complete on its own.",
+        },
+        "session_id": {
+            **_SESSION_ID_SCHEMA,
+            "description": "The `session_id` of the session to wake. Default: this session.",
+        },
+        "tool_call_id": _BOUND_FROM_RUN_SCHEMA,
+    },
+}
+
 _TOOL_CALL_BINDING: Dict[str, str] = {"tool_call_id": "$ctx.tool.call_id"}
 
 _SESSION_WRITE_OPS: tuple = (
@@ -2988,6 +3044,15 @@ _SESSION_WRITE_OPS: tuple = (
         description=_CANCEL_SESSION_DESCRIPTION,
         handler=f"{PLATFORM_OP_NAMESPACE}cancel_session",
         input_schema=_CANCEL_SESSION_INPUT_SCHEMA,
+        read_only=False,
+        timeout_ms=15000,
+    ),
+    PlatformOp(
+        op="set_wakeup",
+        description=_SET_WAKEUP_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}set_wakeup",
+        input_schema=_SET_WAKEUP_INPUT_SCHEMA,
+        context_bindings=dict(_TOOL_CALL_BINDING),
         read_only=False,
         timeout_ms=15000,
     ),

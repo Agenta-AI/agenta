@@ -8,6 +8,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentTabContent} from "./AgentTabContent"
 import {AutomationTabContent} from "./AutomationTabContent"
+import {BuilderConfigurationTabContent} from "./BuilderConfigurationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
 import type {PaneTabRequest} from "./nextSteps"
@@ -18,7 +19,8 @@ import type {BuilderSettingsSection} from "./SettingsTabRoot"
 
 /**
  * The view of the active builder tab. An agent tab shows the agent's pane tabs, an automation tab
- * the automation view, the Files tab the files of this chat, the Settings tab the builder settings. A tool tab and an app tab show a line until their views exist
+ * the automation view, the Files tab the files of this chat, the Settings tab the builder settings,
+ * the Configuration tab the builder's own configuration. A tool tab and an app tab show a line until their views exist
  * (OPEN-QUESTIONS 3.24). `guardRef` holds the open views of the tab, so the page can ask before
  * it changes the tab.
  */
@@ -100,5 +102,7 @@ export const BuilderTabContent = ({
                 onRequestDone={onSettingsRequestDone}
             />
         )
+    if (tab.kind === "configuration")
+        return <BuilderConfigurationTabContent guardRef={guardRef} projectId={projectId} />
     return <PaneNotice>{t("builder.page.itemNotShown")}</PaneNotice>
 }

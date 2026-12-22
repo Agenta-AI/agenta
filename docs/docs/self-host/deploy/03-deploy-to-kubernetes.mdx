@@ -63,7 +63,7 @@ For Enterprise Edition:
 cp hosting/kubernetes/ee/values.ee.example.yaml hosting/kubernetes/ee/.values.ee.yaml
 ```
 
-Open the copy and fill in the values you need — at minimum `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
+Open the copy and fill in the values you need. At minimum, set `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
 
 ```bash
 openssl rand -hex 32   # use for agenta.authKey
@@ -191,16 +191,17 @@ keys, if any of the three resolves to empty.
 | Value | Purpose | Default |
 |-------|---------|---------|
 | `secrets.existingSecret` | Name of an existing Secret to use instead of the chart-managed one | `""` |
+| `secrets.lookupEnabled` | Read `secrets.existingSecret` from the cluster during `helm install` and `helm upgrade` to check its `SUPERTOKENS_API_KEY`. Set to `false` when the identity that runs Helm cannot read Secrets | `true` |
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.cryptKey` | Encryption key (**required**) | `""` |
 | `agenta.servicesInternalKey` | Shared secret proving the Services pod is the platform runtime, so a run can read write-only secret values (**required**) | `""` |
 | `agenta.runnerToken` | Shared secret between the agent runner and its caller (**required**) | `""` |
 | `postgres.password` | PostgreSQL password (**required**) | `""` |
-| `supertokens.apiKey` | SuperTokens API key (recommended for production) | `""` |
+| `supertokens.apiKey` | Key that the API sends to the SuperTokens core. The bundled core gets the same value and refuses calls without it. Use at least 20 characters, with only letters, digits, `=` and `-` (**required** with the bundled core) | `""` |
 | `identity.<provider>.{clientId,clientSecret,…}` | OAuth/OIDC provider credentials (Google, GitHub, Okta, Azure AD, …) — injected into pods as `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars | unset |
 | `llm.<provider>` | LLM provider API keys (`openai`, `anthropic`, `gemini`, …) — injected into pods as `<PROVIDER>_API_KEY` env vars | unset |
 
-To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`.
+To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core.
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
@@ -220,8 +221,26 @@ The chart aborts with a clear error if you set only one of the two. If you are u
 :::
 
 :::caution
-When `supertokens.apiKey` is empty, the SuperTokens instance runs without authentication. Any pod that can reach the SuperTokens service can manage auth data. Set an API key for production deployments.
+With the bundled SuperTokens core and a chart-managed Secret, the chart refuses to render while `supertokens.apiKey` is unset or `replace-me`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to the Secret: the bundled core does not start from a Secret without it, and `helm upgrade` stops when it finds the Secret without a valid key. If you render the chart with `helm template` or a GitOps tool such as Argo CD, this check cannot run: check that your Secret holds the key before the upgrade, and check afterwards that the rollout finished with `kubectl -n <namespace> rollout status deployment/<release>-agenta-supertokens`. The core container and the API also check the key when they start: they stop while the key is empty or only whitespace, and the core logs `SUPERTOKENS_API_KEY is empty or not set`. During an upgrade the running pods stay in service until the new pods are ready, so the upgrade is not complete until the key is set and the rollout has finished.
+
+To read the Secret, the identity that runs `helm upgrade` needs `get` on Secrets in the release namespace. Without that permission, Helm stops with `error calling lookup: secrets "<name>" is forbidden`. If your deployer cannot read Secrets by design, set `secrets.lookupEnabled: false`. The chart then does not read the Secret, so `helm upgrade` does not check the key. The core pod checks it when it starts: with a missing or invalid key the pod does not become ready, the rollout does not finish, and `helm upgrade --wait` or `--atomic` fails. `secrets.lookupEnabled` stops only the Agenta chart from reading the Secret. The bundled PostgreSQL chart also reads the Secret named in `global.postgresql.auth.existingSecret`, so a deployer without Secret access also needs an external PostgreSQL (`postgresql.enabled=false`).
 :::
+
+#### SuperTokens API key
+
+The chart stores `supertokens.apiKey` in the Secret under the key `SUPERTOKENS_API_KEY`. The API, web, and worker pods read it as `SUPERTOKENS_API_KEY`. The bundled SuperTokens core reads the same Secret key as `API_KEYS`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to your Secret.
+
+The API and the core must use the same key, and pods read the Secret only when they start.
+
+When the chart manages the Secret, set `supertokens.apiKey` to the output of `openssl rand -hex 32` and run `helm upgrade`. The pod templates of the core and of the pods that call it carry a checksum of the chart Secret, so a change of the key, or of another value in that Secret, restarts all of them. Calls to the core can fail for the short time the rollout takes.
+
+With `secrets.existingSecret`, the chart does not read the key, so a key change restarts no pod. Add the key in stages so that sign-in keeps working:
+
+1. Add `SUPERTOKENS_API_KEY` to your Secret.
+2. Restart the pods that call the core, so they send the key: `kubectl -n <namespace> get deployment -l app.kubernetes.io/instance=<release> -o name | grep -v supertokens | xargs kubectl -n <namespace> rollout restart`.
+3. Wait for the rollout to finish, then restart the core so it reads the key as `API_KEYS`: `kubectl -n <namespace> rollout restart deployment/<release>-agenta-supertokens`.
+
+The chart refuses to render a `supertokens.apiKey` shorter than 20 characters or with other characters, because the core does not start with such a key.
 
 ### Access Control
 

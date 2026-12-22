@@ -5,6 +5,7 @@
     "noResponse": "Sin respuesta: el agente terminó su turno sin responder.",
     "retryMessage": "Reintentar mensaje",
     "savedAttachments": "Archivos adjuntos guardados",
+    "sendFailedNote": "El mensaje no se envió. Inténtalo de nuevo.",
     "somethingWentWrong": "Algo salió mal.",
     "stopped": "Detenido",
     "textSaved": "Tu texto y tus archivos adjuntos están guardados."

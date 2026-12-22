@@ -5,7 +5,6 @@
     "alreadyAddedOldFormat": "已添加，使用旧格式",
     "cancel": "取消",
     "addName": "添加 {{name}}",
-    "useName": "使用 {{name}}",
     "added": "已添加",
     "connectName": "连接 {{name}}",
     "connect": "连接",
@@ -42,5 +41,9 @@
     "whatAgentsCanDo": "智能体可以执行的操作",
     "appsUnavailable": "无法加载应用列表",
     "appsUnavailableDetail": "服务器没有响应，因此“所有应用”为空。已连接的应用仍可使用。",
-    "onThisAgent": "此智能体在用"
+    "onThisAgent": "此智能体在用",
+    "addAccount": "添加账号",
+    "addAsAnotherAccount": "添加为另一个账号",
+    "addAsAnotherAccountNamed": "将 {{name}} 添加为另一个账号",
+    "addedAs": "名称为 {{account}}"
 }

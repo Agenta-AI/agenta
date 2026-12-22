@@ -708,7 +708,7 @@ async def test_vertex_messages_request_moves_model_from_body_to_url():
     ).encode()
 
     with patch(
-        "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async",
+        "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",
         new_callable=AsyncMock,
         return_value=("minted-token", "acme"),
     ):
@@ -760,7 +760,7 @@ async def test_vertex_streaming_messages_request_uses_the_stream_action():
     ).encode()
 
     with patch(
-        "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async",
+        "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",
         new_callable=AsyncMock,
         return_value=("minted-token", "acme"),
     ):

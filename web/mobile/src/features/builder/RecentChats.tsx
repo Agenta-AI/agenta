@@ -4,8 +4,8 @@ import {Button} from "@agenta/ui/ui"
 
 import {cn} from "@/lib/utils"
 
-import {ChatListFailed} from "./ChatListFailed"
 import {ChatRow} from "./ChatRow"
+import {ChatListFailed} from "./states/ChatListFailed"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 const RECENT_CHATS = 3

@@ -18,6 +18,7 @@ import {
   wasSandboxCreatedHere,
 } from "../../src/engines/sandbox_agent/created-sandboxes.ts";
 import { daytonaWithLifecycle } from "../../src/engines/sandbox_agent/daytona-provider.ts";
+import { FUSE_DEVICE_TEST } from "../../src/engines/sandbox_agent/mount.ts";
 import {
   daytonaWithProcessLocalSecrets,
   type DaytonaProviderLike,
@@ -31,7 +32,9 @@ import {
 
 /** A fake Daytona account shared by every "pod" in a test. Records every call by sandbox id. */
 function fakeDaytonaAccount() {
-  const sandboxes = new Map<string, { state: string }>();
+  const sandboxes = new Map<string, { state: string; noFuse?: boolean }>();
+  // Sandboxes whose next start comes back without /dev/fuse, as on some Daytona machines.
+  const loseFuseOnStart = new Set<string>();
   const calls = {
     creates: [] as string[],
     gets: [] as string[],
@@ -40,7 +43,7 @@ function fakeDaytonaAccount() {
     deletes: [] as string[],
   };
   let count = 0;
-  const handle = (id: string, record: { state: string }) => ({
+  const handle = (id: string, record: { state: string; noFuse?: boolean }) => ({
     id,
     get state() {
       return record.state;
@@ -49,6 +52,7 @@ function fakeDaytonaAccount() {
     async start() {
       calls.starts.push(id);
       record.state = "started";
+      record.noFuse = loseFuseOnStart.has(id);
     },
     async stop() {
       calls.stops.push(id);
@@ -59,7 +63,12 @@ function fakeDaytonaAccount() {
       sandboxes.delete(id);
     },
     async updateNetworkSettings() {},
-    process: { async executeCommand() {} },
+    process: {
+      async executeCommand(command: string) {
+        // The reconnect's daemon start checks the device first and exits 12 without it.
+        return { exitCode: record.noFuse && command.startsWith(FUSE_DEVICE_TEST) ? 12 : 0, result: "" };
+      },
+    },
     async getPreviewLink() {
       return { url: "http://sandbox.local", token: "token" };
     },
@@ -84,7 +93,7 @@ function fakeDaytonaAccount() {
   const seedForeign = (id: string, state: string) => {
     sandboxes.set(id, { state });
   };
-  return { sandboxes, calls, client, seedForeign };
+  return { sandboxes, calls, client, seedForeign, loseFuseOnStart };
 }
 
 type Account = ReturnType<typeof fakeDaytonaAccount>;
@@ -333,6 +342,40 @@ for (const opaqueSecrets of [true, false]) {
       assert.deepEqual(account.calls.creates, ["sbx-1"], "no second create");
       assert.deepEqual(account.calls.starts, ["sbx-1"], "the stopped sandbox is started");
       assert.deepEqual(account.calls.deletes, []);
+    });
+
+    it("deletes its own sandbox when a restart drops /dev/fuse, and creates a new one", async () => {
+      const account = fakeDaytonaAccount();
+      const registry = new Map();
+      const first = await runTurn(account, {
+        opaqueSecrets,
+        registry,
+        storedSandboxId: undefined,
+        reason: "idle-expiry",
+      });
+      assert.equal(first.sandboxId, "daytona/sbx-1");
+      account.loseFuseOnStart.add("sbx-1");
+
+      const second = await runTurn(account, {
+        opaqueSecrets,
+        registry,
+        storedSandboxId: first.sandboxId,
+        reason: "idle-expiry",
+      });
+
+      assert.equal(second.mode, "create");
+      assert.equal(second.sandboxId, "daytona/sbx-2");
+      assert.deepEqual(account.calls.creates, ["sbx-1", "sbx-2"]);
+      assert.deepEqual(account.calls.deletes, ["sbx-1"], "the sandbox without the device is deleted");
+      assert.deepEqual(account.calls.stops, ["sbx-1", "sbx-2"], "only the parks stop a sandbox");
+      assert.equal(createdSandboxState("sbx-1"), "deleted", "no later turn reconnects to it");
+      assert.ok(
+        second.logs.some((line) =>
+          line.includes("reconnect failed sandbox=daytona/sbx-1, creating fresh") &&
+          line.includes("restarted without /dev/fuse"),
+        ),
+        second.logs.join("\n"),
+      );
     });
 
     it("after a restart, creates fresh rather than reconnecting, and leaves the old sandbox alone", async () => {

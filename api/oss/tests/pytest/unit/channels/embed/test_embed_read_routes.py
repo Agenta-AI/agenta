@@ -521,3 +521,27 @@ def test_a_denied_read_bucket_answers_429_before_any_lookup(
 def test_a_weak_key_is_refused_before_it_reaches_a_bucket(client, throttle_calls):
     assert _get(client, BASE, key="short-key").status_code == 401
     assert throttle_calls == []
+
+
+def test_a_read_names_the_visitor_only_for_a_known_embed(
+    service, records, attachments, throttle_calls, record_states
+):
+    router = ChannelsIngressRouter(
+        channels_service=service,
+        adapter_registry=FakeAdapterRegistry({"embed": EmbedAdapter()}),
+        records_service=records,
+        attachments_service=attachments,
+    )
+    app = FastAPI()
+    app.include_router(router.router, prefix="/channels")
+    wrapped, states = record_states(app)
+    client = TestClient(wrapped)
+
+    assert _get(client, BASE).status_code == 200
+    assert _get(client, "/channels/embed/nope/conversations").status_code == 401
+
+    known, unknown = states
+    assert known["embed_visitor_id"] == sha256(KEY.encode()).hexdigest()[:16]
+    assert "embed_visitor_id" not in unknown
+    assert known["channel_project_id"] == str(service.project_id)
+    assert "channel_project_id" not in unknown

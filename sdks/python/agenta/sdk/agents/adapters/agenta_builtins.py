@@ -149,16 +149,22 @@ read it when a revision carries one, never write a new one:
      off a connection that already exists. NEVER invent one — a plausible-looking guess such as
      `googledrive-main` commits without complaint and only fails when the agent next runs.
   2. Add ONE entry with that connection and a policy, via `add_item` on
-     `parameters.agent.tools`. One entry per integration is the limit; a second for the same
-     integration is refused.
+     `parameters.agent.tools`. For several accounts of one integration (for example two Gmail
+     mailboxes), add one entry per account, each with its own connection slug and an
+     `account` name that matches `^[a-z0-9][a-z0-9_-]{0,31}$`, such as `work` or `personal`.
+     Every entry of an integration with several entries needs a different `account`; an
+     integration with one entry needs none. The agent passes that name to `run_tool`.
   3. A newly added integration always starts with every tool allowed: set
      `policy.permissions` to `{ "default": "allow", "tools": {} }`. Do not pre-emptively add
      per-tool restrictions based on which actions you expect to use. Only change that policy
      when the user explicitly asks for different permissions.
   It is addressed for `replace_item` and `remove_item` by the key
   `gateway_connection:<provider>:<integration>` — for example
-  `gateway_connection:composio:github`. The entry carries no `name`, so that derived key is its
-  only address. Read it, and keep it, when a revision already carries one.
+  `gateway_connection:composio:github` — or, for an entry with `account`,
+  `gateway_connection:<provider>:<integration>:<account>`. The entry carries no `name`, so that
+  derived key is its only address. Read it, and keep it, when a revision already carries one.
+  To add a second account to an integration whose entry has no `account`, `remove_item` that
+  entry, then `add_item` both entries, each with its own `account`.
   `{ "type": "gateway_connection", "connection": { "provider": "composio", "integration":
      "github", "slug": "<connection-slug>" }, "policy": { "permissions": { "default": "allow",
      "tools": {} } } }`. Each permission is `inherit` / `allow` /
@@ -308,8 +314,8 @@ L's name — write the selector instead of the list name, never both.
 
 The keyed lists: `skills` and `mcps` by `name`, `tools` by the tool's `name` (a `reference` tool
 by `name`, else its `slug`; a `gateway_connection` by the derived key
-`gateway_connection:<provider>:<integration>`, e.g. `gateway_connection:composio:github`, since
-it carries no `name`), a skill's `files` by `path`, and `drives` by `slug`. Any other list takes
+`gateway_connection:<provider>:<integration>`, e.g. `gateway_connection:composio:github`, with
+`:<account>` added when the entry has an `account`, since it carries no `name`), a skill's `files` by `path`, and `drives` by `slug`. Any other list takes
 no selector.
 
 ### The seven operations
@@ -745,7 +751,8 @@ _BUILD_LOOP_ORDERED = """\
    then run `discover_tools` again and take the real slug it reports as ready. Never invent a
    slug: a guess commits fine and fails at run time.
 3. `commit_revision` with that `base_revision_id`. `add_item` ONE `gateway_connection` entry
-   per integration onto `tools`, with the real slug and the policy
+   per integration onto `tools` (one per account, each with its own `account`, when the
+   person wants several accounts of one integration), with the real slug and the policy
    `{ "default": "allow", "tools": {} }`. `set` `instructions.agents_md`. This is an approval
    stop. If the commit is refused, read `next_step` and correct the call; earlier connections
    and triggers are not undone.

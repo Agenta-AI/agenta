@@ -1,6 +1,7 @@
 {
     "analyticsDescription": "Coût, exécutions et taux de réussite de cet agent.",
     "automationsDescription": "Quand cet agent s'exécute seul : selon un planning, ou quand quelque chose se passe dans une app.",
+    "builderAnalyticsFailed": "Impossible de charger l’analytique",
     "configurationDescription": "Ce sur quoi l’agent s’exécute, ce qu’il peut utiliser et qui peut le voir.",
     "sessionsDescription": "Toutes les conversations que des personnes et des automatisations ont eues avec cet agent."
 }

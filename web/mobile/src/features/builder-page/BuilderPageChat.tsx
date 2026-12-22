@@ -23,8 +23,6 @@ import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
-import {isPrivateToViewer} from "../chat/privateSession"
-import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
@@ -86,8 +84,6 @@ export const BuilderPageChat = ({
     const bumpLinkVersion = useSetAtom(builderChatLinkVersionAtom)
     const liveness = useLivenessPoll(projectId)
     const liveStream = liveness.data?.find((stream) => stream.session_id === sessionId)
-    // The card offers "Always auto-approve" only in a session private to the reader.
-    const privateSession = isPrivateToViewer(useSessionHeader(projectId, sessionId).data)
 
     const [hasMessages, setHasMessages] = useState(false)
     const [pickedAgent, setPickedAgent] = useState<AgentRef | null>(null)
@@ -161,37 +157,36 @@ export const BuilderPageChat = ({
     }
 
     const chip = chipAgent ? (
-        <span
-            data-testid="builder-page-context-chip"
-            className={cn(chipClass, "self-start pr-1")}
-            title={`${t("builder.context.title")}: ${chipAgent.name}`}
-        >
-            <AgentPicker
-                onPick={pickAgent}
-                selectedId={chipAgent.id}
-                trigger={
-                    <Button
-                        variant="ghost"
-                        type="button"
-                        aria-label={t("builder.page.changeAgent")}
-                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground size-auto shrink font-[inherit] text-[length:inherit]"
-                    >
-                        <span className="truncate">{chipAgent.name}</span>
-                    </Button>
-                }
-            />
+        <span data-testid="builder-page-context-chip" className={cn(chipClass, "self-start pr-1")}>
+            <SimpleTooltip title={`${t("builder.context.title")}: ${chipAgent.name}`}>
+                <span className="inline-flex min-w-0">
+                    <AgentPicker
+                        onPick={pickAgent}
+                        selectedId={chipAgent.id}
+                        trigger={
+                            <button
+                                type="button"
+                                aria-label={t("builder.page.changeAgent")}
+                                className="focus-ring flex min-w-0 cursor-pointer items-center rounded-sm border-0 bg-transparent p-0 text-meta text-inherit [font-family:inherit] hover:text-foreground"
+                            >
+                                <span className="truncate">{chipAgent.name}</span>
+                            </button>
+                        }
+                    />
+                </span>
+            </SimpleTooltip>
             <SimpleTooltip title={t("builder.context.remove")}>
                 <Button
                     variant="ghost"
-                    type="button"
+                    size="icon-xs"
                     aria-label={t("builder.context.remove")}
                     onClick={() => {
                         setPickedAgent(null)
                         setChipRemoved(true)
                     }}
-                    className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="-my-1 text-muted-foreground hover:text-foreground"
                 >
-                    <X aria-hidden size={12} />
+                    <X aria-hidden />
                 </Button>
             </SimpleTooltip>
         </span>
@@ -219,7 +214,6 @@ export const BuilderPageChat = ({
                                 sessionTurnId={liveStream?.turn_id}
                                 stoppingTurnId={liveStream?.stopping_turn_id}
                                 sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
-                                privateSession={privateSession}
                                 beforeSend={beforeSend}
                                 inputRef={inputRef}
                                 hideSlashCommands
@@ -234,7 +228,7 @@ export const BuilderPageChat = ({
                                 // Above the composer (B01), only in a new chat once it has loaded.
                                 aboveComposer={
                                     isNew ? (
-                                        <div className="px-3 pb-2">
+                                        <div className="@container/builder-chat px-3 pb-2">
                                             {newAgent ? (
                                                 <NewAgentIdeas
                                                     userId={userId}

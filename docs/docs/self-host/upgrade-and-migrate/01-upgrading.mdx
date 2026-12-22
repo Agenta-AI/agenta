@@ -15,6 +15,64 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
+
+From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
+
+- **Docker Compose:** `docker compose up` stops with `required variable SUPERTOKENS_API_KEY is missing a value` and changes nothing. Other `docker compose` commands for the file, such as `down`, stop with the same message. Add `SUPERTOKENS_API_KEY` with the output of `openssl rand -hex 32` to your env file and run the `up` command again. Compose recreates the core and the containers that call it with the key.
+- **Helm:** `helm upgrade` stops before it changes anything, with `required secret(s) missing or still set to the placeholder "replace-me": supertokens.apiKey`. Set `supertokens.apiKey` to the output of `openssl rand -hex 32` and run `helm upgrade` again. The core and the pods that call it restart.
+- **Helm with `secrets.existingSecret`:** `helm upgrade` stops with `the Secret <name> has no valid SUPERTOKENS_API_KEY` when your Secret exists without a valid key. Add the key with the steps in [SuperTokens API key](/self-host/deploy/deploy-to-kubernetes#supertokens-api-key) and run `helm upgrade` again. If you render the chart with `helm template` or a GitOps tool such as Argo CD, this check cannot run: check that your Secret holds `SUPERTOKENS_API_KEY` before the upgrade, and check afterwards that the rollout finished with `kubectl -n <namespace> rollout status deployment/<release>-agenta-supertokens`. A core pod that cannot start shows `CreateContainerConfigError` in `kubectl -n <namespace> get pods`. If `helm upgrade` stops with `error calling lookup: secrets "<name>" is forbidden`, the identity that runs Helm cannot read Secrets: give it `get` on Secrets in the namespace, or set `secrets.lookupEnabled: false` (see [SuperTokens API key](/self-host/deploy/deploy-to-kubernetes#supertokens-api-key)).
+
+Traefik in the Compose files routes only to services with the label `traefik.enable=true`. If you added your own service behind the bundled Traefik, add this label to it.
+
+## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
+
+From this release, the API and the workers do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. The cron jobs stop with an error while `AGENTA_AUTH_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.
+
+If either key is unset, blank, or `replace-me`, follow these steps before you upgrade.
+
+1. Back up the core database, for example with `pg_dump` of `agenta_oss_core` (or `agenta_ee_core` for the Enterprise edition).
+2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
+3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
+   1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
+   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+
+      ```sql
+      \set ON_ERROR_STOP on
+      \set old_key 'replace-me'
+      \set new_key '<NEW_AGENTA_CRYPT_KEY>'
+      BEGIN;
+      LOCK TABLE secrets IN ACCESS EXCLUSIVE MODE;
+      UPDATE secrets
+         SET data = pgp_sym_encrypt(pgp_sym_decrypt(data, :'old_key'), :'new_key')
+       WHERE data IS NOT NULL;
+      SELECT count(*) AS stored, count(pgp_sym_decrypt(data, :'new_key')) AS readable
+        FROM secrets WHERE data IS NOT NULL;
+      ```
+
+   3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
+   4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
+
+      ```bash
+      COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
+      for ns in effective_secrets webhooks composio:triggers; do
+        $COMPOSE exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
+          | xargs -r $COMPOSE exec -T redis-volatile redis-cli del
+      done
+      ```
+
+      For the Enterprise edition, use `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`. Run the commands from the repository root.
+
+4. Set `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to the new values in your `.env` file (or your Kubernetes Secret). Recreate all containers (API, workers, cron and services), so that they all use the same values.
+5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
+6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
+
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+
+:::note
+In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
+:::
+
 ## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}
 
 From this release, agent model calls go through the LLM gateway by default. The provider key stays in the API and never reaches the sandbox. The classic prompt playground and the completion and chat apps do not use the gateway and do not change.
@@ -36,7 +94,7 @@ Check each item that applies to your deployment:
 
 ## Upgrading to 0.133.0: API keys become personal keys and service accounts
 
-This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service account key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
 
 ### Take a database dump first
 
@@ -63,16 +121,16 @@ The script is read only. It prints the same report the migration prints.
 
 ### What changes for API keys
 
-- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
+- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service account key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service account key, so a script that used an old key for these actions stops working: create a personal key for it.
 - Your profile and API key management also accept only a personal API key or a browser session. A script that reads your profile or creates keys with an old key stops working: create a personal key for it.
 - A converted key keeps working after the person who made it leaves the project, because it belongs to their `API keys of` service account. When a person leaves, delete that service account in **Settings** → **Service accounts** to stop their old keys.
-- A service key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
+- A service account key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
 - Automations, schedules and evaluations that an old key created keep running as the key's service account.
 
 ### During a rolling upgrade
 
 - A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
-- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
+- An old pod pauses an automation that a new pod saved with a service account key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
 
 ## Upgrading past 0.131.3: the `web` service is removed
 

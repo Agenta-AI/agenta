@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Impossible d’accéder au stockage de fichiers",
     "noStoreConfigured": "Ce déploiement n’a peut-être aucun stockage de fichiers configuré.",
-    "driveEmpty": "Ce lecteur est vide",
+    "driveEmpty": "Ce volume est vide",
     "createdOnFirstRun": "Créé lors de la première exécution de la conversation.",
     "agentFilesLandHere": "Les fichiers que l’agent conserve d’une conversation à l’autre arrivent ici.",
     "searching": "Recherche…",
@@ -15,7 +15,7 @@
     "copyFolderPath": "Copier le chemin du dossier",
     "repositoryDetails": "Détails du dépôt",
     "nothingHere": "Rien ici",
-    "dropFilesHint": "Déposez des fichiers pour les téléverser, ou utilisez Téléverser.",
+    "dropFilesHint": "Les agents qui utilisent ce volume peuvent ouvrir ces fichiers. Déposez des fichiers ici pour les téléverser.",
     "columnName": "Nom",
     "columnSize": "Taille",
     "columnModified": "Modifié",

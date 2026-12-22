@@ -271,7 +271,7 @@ uv run .agents/skills/sync-model-catalog/check_model_runs.py \
 
 | Route | What the run uses |
 | --- | --- |
-| `direct` | No Agenta credential. The harness reads the provider key from the runner's environment. |
+| `direct` | The runner's own environment key, and no Agenta credential. It is not the user's vault key with the gateway off. When the runner has no key for the provider, the case is `not_run` with reason "runner has no key for <provider>". |
 | `gateway` | The project's vault key for the provider, or the named connection in the fifth field (for example a Bedrock connection). The deployment must run with the gateway on. |
 | `builtin` | The built-in `agenta` connection (Agenta's Vertex account). Pi only. |
 | `subscription` | The login mounted on the runner: Pi with provider `openai-codex`, Codex with the ChatGPT login, Claude with the Claude login. Start it with the `subscription-sidecar` skill. |

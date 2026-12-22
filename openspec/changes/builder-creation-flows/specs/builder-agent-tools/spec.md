@@ -98,7 +98,7 @@ The builder's tool map SHALL add `create_agent_schedule: ask`, `create_agent_sub
 - **THEN** none of the four new ops is listed
 
 ### Requirement: Builder instructions
-The builder instructions and the skill `manage-project-agents` SHALL drop "You cannot create schedules yet" and the limits on schedules and secrets, and SHALL say: create a schedule or trigger after the test and the person's ok; ask a secret with `request_secret` and `agent`; add MCP servers with `edit_agent_config`; write drive files with `write_agent_file`; call `suggest_next_steps` last.
+The builder instructions and the skill `builder-manage-project-agents` SHALL drop "You cannot create schedules yet" and the limits on schedules and secrets, and SHALL say: create a schedule or trigger after the test and the person's ok; ask a secret with `request_secret` and `agent`; add MCP servers with `edit_agent_config`; write drive files with `write_agent_file`; call `suggest_next_steps` last.
 
 #### Scenario: Schedule request
 - **WHEN** a person asks for an agent that runs every morning

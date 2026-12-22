@@ -10,7 +10,8 @@
  * which stores a project connection; the catalog then adds the new connection.
  *
  * A new integration lands on "Allow all". Clicking another connection of an integration that is
- * already configured REPLACES its entry, keeping the policy already set.
+ * already configured adds it as another account, under a name the author confirms in the row.
+ * Which connection an existing account uses changes only in that account's own view.
  *
  * Settings mounts the same list as its page (`layout="page"`), with the person's own accounts,
  * Run and the project switch as props.
@@ -35,7 +36,9 @@ import {
 import {useActorName} from "@agenta/entities/shared"
 import {createT, formatDate, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {connectionDisplayName} from "@agenta/shared/utils"
 import {IconTile, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
@@ -63,8 +66,14 @@ import {FinishConnectionDialog} from "../../../gatewayTool/components/FinishConn
 import {IntegrationConnectionDetail} from "../../../gatewayTool/components/IntegrationConnectionDetail"
 import {useRefreshToolConnection} from "../../../gatewayTool/hooks/useRefreshToolConnection"
 import {ProviderLogo, SubSectionHeader} from "../sectionGroups"
-import type {GatewayConnectionTarget, IntegrationRow} from "../toolUtils"
+import {
+    accountNameProblem,
+    secondAccountNames,
+    type GatewayConnectionTarget,
+    type IntegrationRow,
+} from "../toolUtils"
 
+import {AccountNameField} from "./accounts/AccountNameField"
 import {CanvasGroupHeader} from "./CanvasGroupHeader"
 import {CatalogListRow} from "./CatalogListRow"
 import {CatalogGroupSkeleton, CatalogRowSkeleton} from "./CatalogRowSkeleton"
@@ -101,12 +110,26 @@ const PAGE_ROWS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))
 
 /** What the catalog needs to add apps to an agent. Absent, it only browses and connects. */
 export interface IntegrationCatalogAdding {
-    /** The integrations the agent already holds — the added state and the current connection. */
+    /** The entries the agent already holds — the added state and the connections in use. */
     integrationRows: IntegrationRow[]
-    /** Add an integration, or point a configured one at another connection. One write, one entry. */
+    /** Add an integration the agent does not have yet. One write, one entry. */
     onAddIntegration: (target: GatewayConnectionTarget, connectionSlug: string) => void
-    /** Add an integration that uses each person's own account. */
-    onAddPersonalIntegration: (target: GatewayConnectionTarget) => void
+    /**
+     * Add another account of an integration the agent has, named `target.account`. The existing
+     * entry that names no account gets `existingAccount`.
+     */
+    onAddAccount: (
+        target: GatewayConnectionTarget & {account: string},
+        connectionSlug: string,
+        existingAccount?: string,
+    ) => void
+    /** Add an integration, or another account of one, that uses each person's own sign-in. */
+    onAddPersonalIntegration: (target: GatewayConnectionTarget, existingAccount?: string) => void
+    /**
+     * Personal accounts are on: an integration the agent has offers a per-person entry ("Personal"
+     * owner) as another account, under its connections in "On this agent".
+     */
+    personalAccounts?: boolean
     /** Take an added integration off the agent; the host asks first. Absent when read only. */
     onRemoveIntegration?: (row: IntegrationRow, name: string) => void
 }
@@ -176,6 +199,8 @@ interface ConnectedEntry {
 
 /** The identity of an integration row is the PAIR; the integration alone merges two providers. */
 const groupKey = (provider: string, integration: string): string => `${provider}:${integration}`
+
+const NO_ROWS: IntegrationRow[] = []
 
 /** One entry per connection; an app's connections stay next to each other. */
 function connectionEntries(connections: ToolConnection[]): ConnectedEntry[] {
@@ -267,17 +292,97 @@ const connectedDate = (value: string | null | undefined): string | null => {
     return formatDate(at, {day: "numeric", month: "short", year: thisYear ? undefined : "numeric"})
 }
 
-/** The agent uses this connection: its entry points at it, or a legacy entry names it. */
-const isConnectionInUse = (row: IntegrationRow | undefined, slug: string): boolean =>
-    row?.entry
-        ? row.entry.connection === slug
-        : Boolean(row) && (!row?.legacyConnections.length || row.legacyConnections.includes(slug))
+/** The row of the integration's entries that uses this connection, or a legacy row naming it. */
+const rowUsingConnection = (
+    rows: readonly IntegrationRow[],
+    slug: string,
+): IntegrationRow | undefined =>
+    rows.find((row) =>
+        row.entry
+            ? row.entry.connection === slug
+            : !row.legacyConnections.length || row.legacyConnections.includes(slug),
+    )
+
+/** The agent uses this connection: an entry points at it, or a legacy entry names it. */
+const isConnectionInUse = (rows: readonly IntegrationRow[], slug: string): boolean =>
+    Boolean(rowUsingConnection(rows, slug))
+
+/**
+ * An integration the agent has, offered as a per-person entry ("Personal" owner): each person runs
+ * it with their own account. It is added as another account with no name yet; the author names it
+ * in its view, and auto-save waits for that name. "Added" once the agent has one.
+ */
+function PersonalAccountRow({
+    provider,
+    integrationKey,
+    rows,
+    connectionNameOf,
+    onAddPersonal,
+    canvas,
+}: {
+    provider: string
+    integrationKey: string
+    rows: readonly IntegrationRow[]
+    connectionNameOf: (slug: string) => string | undefined
+    onAddPersonal: IntegrationCatalogAdding["onAddPersonalIntegration"]
+    canvas: boolean
+}) {
+    const t = useT(integrationDrawerCatalog, accountSwitchCatalog)
+    const {integration} = useToolIntegrationDetail(integrationKey)
+    const name = integration?.name || integrationKey
+    const added = rows.find((row) => row.entry?.accountSource === "user")
+    const add = () =>
+        onAddPersonal(
+            {provider, integration: integrationKey},
+            secondAccountNames(rows, connectionNameOf, null).existingAccount,
+        )
+    const addLabel = t("entityUi.integrationDrawer.addAsAnotherAccountNamed", {name})
+    return (
+        <CatalogListRow
+            variant={canvas ? "canvas" : "default"}
+            leading={<LogoTile logo={integration?.logo ?? null} />}
+            title={name}
+            titleSuffix={<OwnerChip owner="user" />}
+            onClick={added ? undefined : add}
+            actionLabel={addLabel}
+            action={
+                added ? (
+                    <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
+                        <Check size={14} />
+                        {t("entityUi.integrationDrawer.added")}
+                        {added.account
+                            ? ` ${t("entityUi.integrationDrawer.addedAs", {account: added.account})}`
+                            : null}
+                    </span>
+                ) : (
+                    <SimpleTooltip title={t("entityUi.integrationDrawer.addAsAnotherAccount")}>
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={addLabel}
+                            className="text-muted-foreground hover:bg-secondary hover:text-foreground"
+                            onClick={add}
+                        >
+                            <Plus />
+                        </Button>
+                    </SimpleTooltip>
+                )
+            }
+        >
+            <span className="truncate text-meta text-muted-foreground">
+                {t("entityUi.accountSwitch.eachPersonsOwnNote", {name})}
+            </span>
+        </CatalogListRow>
+    )
+}
 
 /** One connection in "Connected": add it, switch the agent to it, or open it (Settings). */
 function ConnectedRow({
     entry,
-    row,
+    rows,
     onAdd,
+    onAddAccount,
+    connectionNameOf,
     onRemove,
     handlers,
     verbs = {},
@@ -292,16 +397,21 @@ function ConnectedRow({
     /** After the name, e.g. the owner chip in Settings' mixed list. */
     chip?: ReactNode
     entry: ConnectedEntry
-    /** The agent's row for this integration, in EITHER format, or undefined when it holds none. */
-    row: IntegrationRow | undefined
+    /** The agent's rows for this integration (one per account), in EITHER format; empty when it
+     *  holds none. */
+    rows: readonly IntegrationRow[]
     /** Absent where nothing is added to an agent: the row only lists the connection. */
     onAdd?: (slug: string) => void
-    /** Takes the agent's integration off it; offered on the connection in use. */
-    onRemove?: (name: string) => void
+    /** Adds this connection as another account of an integration the agent already has. */
+    onAddAccount?: IntegrationCatalogAdding["onAddAccount"]
+    /** The name of a project connection of this app, for the existing account's suggested name. */
+    connectionNameOf?: (slug: string) => string | undefined
+    /** Takes the agent's entry that uses this connection off it; offered on that connection. */
+    onRemove?: (row: IntegrationRow, name: string) => void
     handlers: ConnectionRowHandlers
     verbs?: RowVerbs
 }) {
-    const t = useT(integrationDrawerCatalog)
+    const t = useT(integrationDrawerCatalog, integrationViewsCatalog, commonCatalog)
     const {integration} = useToolIntegrationDetail(entry.integrationKey)
     const {connection} = entry
     const name = integration?.name || entry.integrationKey
@@ -313,9 +423,51 @@ function ConnectedRow({
 
     // A legacy per-action entry has no connection to switch, and adding again would give one
     // integration two model-facing surfaces.
-    const legacy = Boolean(row) && !row?.entry
-    const inUse = isConnectionInUse(row, slug)
-    const switchable = Boolean(onAdd) && Boolean(row?.entry) && !inUse
+    const legacy = rows.length > 0 && !rows.some((r) => r.entry)
+    const usedBy = rowUsingConnection(rows, slug)
+    const inUse = Boolean(usedBy)
+    // Another connection of an integration the agent has: it adds a second account.
+    const addsAccount = Boolean(onAdd && onAddAccount) && !legacy && rows.length > 0 && !inUse
+    // The "Account name" form under the row: the name being typed, or null when closed.
+    const [accountDraft, setAccountDraft] = useState<string | null>(null)
+    const names = useMemo(
+        () =>
+            addsAccount
+                ? secondAccountNames(rows, connectionNameOf ?? (() => undefined), {
+                      slug,
+                      name: label,
+                  })
+                : null,
+        [addsAccount, rows, connectionNameOf, slug, label],
+    )
+    const takenNames = useMemo(
+        () => [
+            ...rows.flatMap((r) => (r.account ? [r.account] : [])),
+            ...(names?.existingAccount ? [names.existingAccount] : []),
+        ],
+        [rows, names],
+    )
+    const accountFormOpen = addsAccount && accountDraft !== null
+    const accountProblem =
+        accountDraft === null ? null : accountNameProblem(accountDraft, takenNames)
+    const submitAccount = () => {
+        // The connection can become used while the form is open: never add it twice.
+        if (accountDraft === null || !addsAccount || accountProblem || !onAddAccount) return
+        onAddAccount(
+            {provider: entry.provider, integration: entry.integrationKey, account: accountDraft},
+            slug,
+            names?.existingAccount,
+        )
+        setAccountDraft(null)
+    }
+    const openAccountForm = () => setAccountDraft((draft) => draft ?? names?.account ?? "")
+    // The existing account's connection, for "Gmail (work) gets the name work."
+    const existingLabel = names?.existingAccount
+        ? connectionNameOf?.(
+              rows.find((r) => r.entry && !r.account && r.entry.accountSource !== "user")?.entry
+                  ?.connection ?? "",
+          )
+        : undefined
 
     const when = connectedDate(connection.created_at)
     const connectedText = when
@@ -353,6 +505,9 @@ function ConnectedRow({
         <span className="flex shrink-0 items-center gap-1 text-meta font-normal text-success">
             <Check size={12} />
             {t("entityUi.integrationDrawer.added")}
+            {usedBy?.account
+                ? ` ${t("entityUi.integrationDrawer.addedAs", {account: usedBy.account})}`
+                : null}
         </span>
     ) : attentionTag ? (
         // Beside the name and never truncated, so the problem always shows.
@@ -367,8 +522,8 @@ function ConnectedRow({
     return (
         <CatalogListRow
             actionLabel={
-                switchable
-                    ? t("entityUi.integrationDrawer.useName", {name: label})
+                addsAccount
+                    ? t("entityUi.integrationDrawer.addAsAnotherAccountNamed", {name: label})
                     : onAdd
                       ? t("entityUi.integrationDrawer.addName", {name: label})
                       : label
@@ -377,12 +532,54 @@ function ConnectedRow({
                 // As in Settings: a sign-in that never finished opens to finishing it.
                 attention === "pending"
                     ? () => handlers.onFinish(connection, name, logo)
-                    : onAdd && slug && (!row || switchable)
-                      ? () => onAdd(slug)
-                      : // Settings: a connection opens to its detail.
-                        !onAdd && handlers.onOpen
-                        ? () => handlers.onOpen?.(connection, name, logo)
-                        : undefined
+                    : addsAccount && slug
+                      ? openAccountForm
+                      : onAdd && slug && rows.length === 0
+                        ? () => onAdd(slug)
+                        : // Settings: a connection opens to its detail.
+                          !onAdd && handlers.onOpen
+                          ? () => handlers.onOpen?.(connection, name, logo)
+                          : undefined
+            }
+            highlighted={accountFormOpen}
+            expansion={
+                accountFormOpen ? (
+                    <div className="ml-11 mt-2 flex flex-col gap-2 rounded-md bg-secondary p-2.5">
+                        <AccountNameField
+                            variant="add"
+                            autoFocus
+                            value={accountDraft}
+                            onChange={setAccountDraft}
+                            onEnter={submitAccount}
+                            problem={accountProblem}
+                            appName={name}
+                            suggestion={names?.account ?? ""}
+                            help={
+                                existingLabel && names?.existingAccount
+                                    ? `${t("entityUi.integrationViews.accountNameAddHelp")} ${t(
+                                          "entityUi.integrationViews.accountNameExistingGets",
+                                          {
+                                              connection: existingLabel,
+                                              account: names.existingAccount,
+                                          },
+                                      )}`
+                                    : t("entityUi.integrationViews.accountNameAddHelp")
+                            }
+                        />
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                size="compact"
+                                variant="outline"
+                                onClick={() => setAccountDraft(null)}
+                            >
+                                {t("common.cancel")}
+                            </Button>
+                            <Button size="compact" onClick={submitAccount}>
+                                {t("entityUi.integrationDrawer.addAccount")}
+                            </Button>
+                        </div>
+                    </div>
+                ) : undefined
             }
             variant={canvas ? "canvas" : "default"}
             leading={<LogoTile logo={logo} />}
@@ -405,7 +602,28 @@ function ConnectedRow({
                         <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
                             <Check size={14} />
                             {t("entityUi.integrationDrawer.added")}
+                            {usedBy?.account
+                                ? ` ${t("entityUi.integrationDrawer.addedAs", {account: usedBy.account})}`
+                                : null}
                         </span>
+                    ) : null}
+                    {addsAccount && !attention ? (
+                        <SimpleTooltip title={t("entityUi.integrationDrawer.addAsAnotherAccount")}>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t(
+                                    "entityUi.integrationDrawer.addAsAnotherAccountNamed",
+                                    {
+                                        name: label,
+                                    },
+                                )}
+                                className="text-muted-foreground hover:bg-secondary hover:text-foreground"
+                                onClick={openAccountForm}
+                            >
+                                <Plus />
+                            </Button>
+                        </SimpleTooltip>
                     ) : null}
                     {canvas && attention === "pending" ? (
                         <CaretRight size={12} className="shrink-0 text-muted-foreground" />
@@ -416,7 +634,7 @@ function ConnectedRow({
                             items={menuItems(connection, verbs)}
                             onRefresh={() => handlers.onRefresh(connection)}
                             onRemoveFromAgent={
-                                onRemove && inUse ? () => onRemove(label) : undefined
+                                onRemove && usedBy ? () => onRemove(usedBy, label) : undefined
                             }
                             onRevoke={
                                 verbs.manage === false
@@ -736,15 +954,27 @@ export function IntegrationCatalog({
             }),
         [allYoursEntries, query, category, categoriesByIntegration, namesByIntegration],
     )
-    const rowsByIntegration = useMemo(
-        () =>
-            new Map(
-                (adding?.integrationRows ?? []).map((row) => [
-                    groupKey(row.provider, row.integration),
-                    row,
-                ]),
-            ),
-        [adding?.integrationRows],
+    // An integration's rows, one per account.
+    const rowsByIntegration = useMemo(() => {
+        const byKey = new Map<string, IntegrationRow[]>()
+        for (const row of adding?.integrationRows ?? []) {
+            const key = groupKey(row.provider, row.integration)
+            byKey.set(key, [...(byKey.get(key) ?? []), row])
+        }
+        return byKey
+    }, [adding?.integrationRows])
+    const rowsOf = useCallback(
+        (provider: string, integrationKey: string): IntegrationRow[] =>
+            rowsByIntegration.get(groupKey(provider, integrationKey)) ?? NO_ROWS,
+        [rowsByIntegration],
+    )
+    // A project connection's name, for the name an existing account gets.
+    const connectionNameOf = useCallback(
+        (slug: string) => {
+            const found = connections.find((connection) => connection.slug === slug)
+            return found ? connectionLabel(found) : undefined
+        },
+        [connections],
     )
 
     // The connect form stores the connection in the project (or the person's own) and names it.
@@ -757,16 +987,34 @@ export function IntegrationCatalog({
         const list = owner === "user" ? (personalConnections ?? []) : connections
         const made = list.find((connection) => connection.slug === slug)
         if (!made || !isConnectionValid(made)) return
-        if (owner === "user") {
-            adding.onAddPersonalIntegration({provider: "composio", integration: integrationKey})
-        } else {
-            adding.onAddIntegration(
-                {provider: made.provider_key ?? "composio", integration: integrationKey},
-                slug,
+        const provider = owner === "user" ? "composio" : (made.provider_key ?? "composio")
+        // An integration the agent has already: the new connection is another account of it,
+        // named from its connection name, which the author can change in its view.
+        const existing = rowsOf(provider, integrationKey)
+        if (existing.length > 0 && !existing.some((row) => row.entry)) {
+            // Only legacy per-action entries: a new entry would give the integration two
+            // model-facing surfaces and block their migration. The connection stays in the project.
+        } else if (owner === "user") {
+            const {existingAccount} = secondAccountNames(existing, connectionNameOf, null)
+            adding.onAddPersonalIntegration(
+                {provider, integration: integrationKey},
+                existingAccount,
             )
+        } else if (existing.some((row) => row.entry)) {
+            const {account, existingAccount} = secondAccountNames(existing, connectionNameOf, {
+                slug,
+                name: made.name,
+            })
+            adding.onAddAccount(
+                {provider, integration: integrationKey, account},
+                slug,
+                existingAccount,
+            )
+        } else {
+            adding.onAddIntegration({provider, integration: integrationKey}, slug)
         }
         setPendingConnect(null)
-    }, [pendingConnect, connections, personalConnections, adding])
+    }, [pendingConnect, connections, personalConnections, adding, rowsOf, connectionNameOf])
 
     const startConnect = useCallback(
         (integrationKey: string) =>
@@ -822,7 +1070,9 @@ export function IntegrationCatalog({
             <ConnectedRow
                 key={`${groupKey(entry.provider, entry.integrationKey)}:${entry.connection.slug}`}
                 entry={entry}
-                row={rowsByIntegration.get(groupKey(entry.provider, entry.integrationKey))}
+                rows={rowsOf(entry.provider, entry.integrationKey)}
+                onAddAccount={adding?.onAddAccount}
+                connectionNameOf={connectionNameOf}
                 onAdd={
                     adding
                         ? (slug) =>
@@ -833,13 +1083,7 @@ export function IntegrationCatalog({
                               )
                         : undefined
                 }
-                onRemove={(() => {
-                    const added = rowsByIntegration.get(
-                        groupKey(entry.provider, entry.integrationKey),
-                    )
-                    const remove = adding?.onRemoveIntegration
-                    return added && remove ? (name: string) => remove(added, name) : undefined
-                })()}
+                onRemove={adding?.onRemoveIntegration}
                 handlers={rowHandlers}
                 verbs={verbs}
                 canvas={!page}
@@ -849,11 +1093,19 @@ export function IntegrationCatalog({
         ))
     // With an agent, the connections it uses get their own group above the rest.
     const entryInUse = (entry: ConnectedEntry) =>
-        isConnectionInUse(
-            rowsByIntegration.get(groupKey(entry.provider, entry.integrationKey)),
-            entry.connection.slug ?? "",
-        )
+        isConnectionInUse(rowsOf(entry.provider, entry.integrationKey), entry.connection.slug ?? "")
     const agentEntries = adding ? connectedEntries.filter(entryInUse) : []
+    // The agent's integrations that can take a per-person entry: not in the old format.
+    const personalTargets = new Map<string, {provider: string; integrationKey: string}>()
+    if (adding?.personalAccounts) {
+        for (const entry of agentEntries) {
+            if (!rowsOf(entry.provider, entry.integrationKey).some((row) => row.entry)) continue
+            personalTargets.set(groupKey(entry.provider, entry.integrationKey), {
+                provider: entry.provider,
+                integrationKey: entry.integrationKey,
+            })
+        }
+    }
     const otherEntries = adding
         ? connectedEntries.filter((entry) => !entryInUse(entry))
         : connectedEntries
@@ -980,6 +1232,22 @@ export function IntegrationCatalog({
                                         <OwnerChip owner="project" />,
                                         true,
                                     )}
+                                    {adding
+                                        ? [...personalTargets.values()].map((target) => (
+                                              <PersonalAccountRow
+                                                  key={`personal:${groupKey(target.provider, target.integrationKey)}`}
+                                                  provider={target.provider}
+                                                  integrationKey={target.integrationKey}
+                                                  rows={rowsOf(
+                                                      target.provider,
+                                                      target.integrationKey,
+                                                  )}
+                                                  connectionNameOf={connectionNameOf}
+                                                  onAddPersonal={adding.onAddPersonalIntegration}
+                                                  canvas={!page}
+                                              />
+                                          ))
+                                        : null}
                                 </RowGroup>
                             ) : null}
 

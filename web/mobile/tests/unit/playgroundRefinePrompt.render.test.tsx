@@ -301,6 +301,8 @@ const typeInstructions = async (value: string) => {
 const openRefine = async () => {
     await mount()
     await click("Refine prompt with AI")
+    // The dialog is a dynamic import: the first open waits for its chunk, longer on a cold worker.
+    for (let i = 0; i < 40 && !dialog(); i++) await settle()
     expect(dialog(), "the refine dialog").toBeTruthy()
 }
 const refineWith = async (value: string) => {
@@ -313,6 +315,13 @@ const isDirty = () => store.get(workflowMolecule.selectors.isDirty("rev-1"))
 const text = () => dialog()?.textContent ?? ""
 
 describe("Refine prompt", () => {
+    it("A member who cannot edit the app sees no refine button", async () => {
+        client.setQueryData(projectPermissionQueryKey(projectId, "edit_workflows"), false)
+        await mount()
+        expect(shown()).toEqual(["rev-1"])
+        expect(find("Refine prompt with AI")).toBeUndefined()
+    })
+
     it("Refine sends the prompt and the instructions to the refine tool", async () => {
         await openRefine()
         expect(text()).toContain("Describe how you want to refine your prompt")

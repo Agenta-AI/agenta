@@ -32,6 +32,7 @@ from oss.src.core.gateways.policy.interfaces import (
 from oss.src.core.gateways.policy.types import (
     SecretNotFoundError,
 )
+from oss.src.core.gateways.secret_destinations import check_bound_destination
 from oss.src.core.secrets.dtos import SecretResponseDTO
 from oss.src.core.secrets.enums import SecretKind
 from oss.src.core.secrets.services import VaultService
@@ -219,6 +220,13 @@ class SecretsResolver(SecretsResolverInterface):
 
         if secret is None:
             raise SecretNotFoundError(missing=ref.owner_kind, target=target)
+        check_bound_destination(
+            secret,
+            ref.destination,
+            target=target,
+            project_id=scope.project_id,
+            organization_id=scope.organization_id,
+        )
         return ResolvedSecret(
             secret=secret,
             owner=self._owner(scope=scope, secret=secret),

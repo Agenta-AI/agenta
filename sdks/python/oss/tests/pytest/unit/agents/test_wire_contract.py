@@ -380,12 +380,12 @@ def _gateway_connection_payload():
         agents_md="You are a helpful assistant.",
         model="gpt-5.5",
         # Straight from the producer, so the golden records what a real resolve emits.
-        custom_tools=_derived_tool_specs(list(gateway_policy.integrations)),
+        custom_tools=_derived_tool_specs(with_account=False),
         tool_callback=_CALLBACK,
         # Straight from the same producer path the adapters use, so the golden pins the
         # separate-field form (the guidance is spliced runner-side at environment build).
         platform_instructions=compose_platform_instructions(
-            list(gateway_policy.integrations)
+            gateway_policy.accounts_by_integration()
         ),
     )
     return request_to_wire(
@@ -393,6 +393,67 @@ def _gateway_connection_payload():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="close issue 12")],
+        trace=None,
+        session_id=None,
+        gateway_policy=gateway_policy,
+    )
+
+
+def _gateway_connection_multi_account_payload():
+    """A Pi run whose agent has two Gmail accounts and one Slack entry without an account.
+
+    Each account entry is keyed ``<integration>:<account>`` and carries both fields; the
+    Slack entry keeps the plain form. ``run_tool`` gains ``account`` and the prompt names the
+    accounts, because at least one entry has one.
+    """
+    gateway_policy = ResolvedGatewayPolicy(
+        integrations={
+            "gmail:work": ResolvedGatewayIntegration(
+                integration="gmail",
+                account="work",
+                provider="composio",
+                connection="gmail-main-7mx",
+                toolkit_version="20250901_00",
+                tools={
+                    "FETCH_EMAILS": CompiledTool(permission="allow", read_only=True),
+                    "SEND_EMAIL": CompiledTool(permission="ask", read_only=False),
+                },
+            ),
+            "gmail:personal": ResolvedGatewayIntegration(
+                integration="gmail",
+                account="personal",
+                provider="composio",
+                connection="gmail-secondary-xyz",
+                toolkit_version="20250901_00",
+                tools={
+                    "FETCH_EMAILS": CompiledTool(permission="allow", read_only=True),
+                    "SEND_EMAIL": CompiledTool(permission="deny", read_only=False),
+                },
+            ),
+            "slack": ResolvedGatewayIntegration(
+                provider="composio",
+                connection="slack-main-q2c",
+                toolkit_version="20250827_00",
+                tools={
+                    "SEND_MESSAGE": CompiledTool(permission="ask", read_only=False),
+                },
+            ),
+        }
+    )
+    config = PiAgentTemplate(
+        agents_md="You are a helpful assistant.",
+        model="gpt-5.5",
+        custom_tools=_derived_tool_specs(with_account=True),
+        tool_callback=_CALLBACK,
+        platform_instructions=compose_platform_instructions(
+            gateway_policy.accounts_by_integration()
+        ),
+    )
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="reply from my work account")],
         trace=None,
         session_id=None,
         gateway_policy=gateway_policy,
@@ -496,6 +557,18 @@ def test_request_to_wire_gateway_connection_matches_golden(golden):
     payload = _gateway_connection_payload()
     assert payload == golden("run_request.gateway_connection.json")
     assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_gateway_connection_multi_account_matches_golden(golden):
+    """Account entries ride ``gatewayPolicy`` under ``<integration>:<account>`` keys."""
+    payload = _gateway_connection_multi_account_payload()
+    assert payload == golden("run_request.gateway_connection.multi_account.json")
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    parsed = WireRunRequest.model_validate(payload)
+    work = parsed.gateway_policy.integrations["gmail:work"]
+    assert (work.integration, work.account) == ("gmail", "work")
+    slack = parsed.gateway_policy.integrations["slack"]
+    assert (slack.integration, slack.account) == (None, None)
 
 
 def test_gateway_policy_read_only_null_survives_the_round_trip(golden):

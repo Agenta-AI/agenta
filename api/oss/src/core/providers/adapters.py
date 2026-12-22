@@ -66,6 +66,13 @@ def _missing_key(label: str) -> ProbeOutcome:
     )
 
 
+# Most providers answer one page of at most this many models. A provider that pages
+# gets the largest page it allows, and a small cap on how many pages we follow.
+_MAX_PAGES = 5
+
+NextPage = Callable[[Any], Optional[Dict[str, str]]]
+
+
 async def _probe_catalog(
     *,
     client: httpx.AsyncClient,
@@ -79,8 +86,12 @@ async def _probe_catalog(
     proves_credential: bool = True,
     unsupported_statuses: FrozenSet[int] = frozenset(),
     public_note: Optional[str] = None,
+    next_page: Optional[NextPage] = None,
 ) -> ProbeOutcome:
     """GET a model list and map the response onto the two statuses.
+
+    `next_page` reads a response and returns the query parameters that fetch the next
+    page, or `None` on the last page. At most `_MAX_PAGES` pages are read.
 
     `proves_credential=False` is the public-catalog case: a 200 says nothing about the
     key, so the credential stays `unknown` no matter how well the read went.
@@ -132,9 +143,30 @@ async def _probe_catalog(
         )
 
     try:
-        payload = response.json()
-        models = extract(payload)
-        model_names = extract_names(payload) if extract_names else {}
+        pages = [response.json()]
+        while next_page and len(pages) < _MAX_PAGES:
+            following = next_page(pages[-1])
+            if not following:
+                break
+            # A later page that fails ends the list here. The key was already
+            # accepted, so the pages read so far still count.
+            try:
+                more = await client.get(
+                    url,
+                    headers=headers or None,
+                    params={**(params or {}), **following},
+                    extensions=extensions or None,
+                )
+                if not more.is_success:
+                    break
+                pages.append(more.json())
+            except (httpx.HTTPError, ValueError):
+                break
+        models = [model for page in pages for model in extract(page)]
+        model_names: Dict[str, str] = {}
+        if extract_names:
+            for page in pages:
+                model_names.update(extract_names(page))
     except (AttributeError, KeyError, TypeError, ValueError):
         return ProbeOutcome(
             credential=credential,
@@ -233,6 +265,22 @@ def _gemini_names(payload: Any) -> Dict[str, str]:
 # --- adapters --------------------------------------------------------------- #
 
 
+def _anthropic_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    if payload.get("has_more") and payload.get("last_id"):
+        return {"after_id": str(payload["last_id"])}
+    return None
+
+
+def _gemini_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    token = payload.get("nextPageToken")
+    return {"pageToken": str(token)} if token else None
+
+
+def _cohere_next_page(payload: Any) -> Optional[Dict[str, str]]:
+    token = payload.get("next_page_token")
+    return {"page_token": str(token)} if token else None
+
+
 def _bearer(key: str) -> Dict[str, str]:
     return {"Authorization": f"Bearer {key}"}
 
@@ -247,11 +295,19 @@ class ApiKeyCatalogAdapter:
     extract_names: Optional[Callable[[Any], Dict[str, str]]] = None
     authorize: Callable[[str], Dict[str, str]] = _bearer
     parameterize: Optional[Callable[[str], Dict[str, str]]] = None
+    # The provider's largest page size, as the query parameters that ask for it.
+    page_size: Optional[Dict[str, str]] = None
+    next_page: Optional[NextPage] = None
 
     async def probe(self, *, client, credentials) -> ProbeOutcome:
         key = _api_key(credentials)
         if not key:
             return _missing_key(self.label)
+
+        params = {
+            **(self.page_size or {}),
+            **(self.parameterize(key) if self.parameterize else {}),
+        }
 
         return await _probe_catalog(
             client=client,
@@ -260,7 +316,8 @@ class ApiKeyCatalogAdapter:
             extract=self.extract,
             extract_names=self.extract_names,
             headers=None if self.parameterize else self.authorize(key),
-            params=self.parameterize(key) if self.parameterize else None,
+            params=params or None,
+            next_page=self.next_page,
         )
 
 
@@ -502,6 +559,8 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
         extract=_openai_style,
         extract_names=_anthropic_names,
         authorize=lambda key: {"x-api-key": key, "anthropic-version": "2023-06-01"},
+        page_size={"limit": "1000"},
+        next_page=_anthropic_next_page,
     ),
     "openrouter": OpenRouterAdapter(),
     "gemini": ApiKeyCatalogAdapter(
@@ -510,6 +569,8 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
         extract=_gemini_models,
         extract_names=_gemini_names,
         parameterize=lambda key: {"key": key},
+        page_size={"pageSize": "1000"},
+        next_page=_gemini_next_page,
     ),
     "mistral": ApiKeyCatalogAdapter(
         label="Mistral AI",
@@ -525,6 +586,8 @@ _ADAPTERS: Dict[str, ProviderAdapter] = {
         label="Cohere",
         url="https://api.cohere.com/v1/models",
         extract=_cohere_models,
+        page_size={"page_size": "1000"},
+        next_page=_cohere_next_page,
     ),
     "together_ai": ApiKeyCatalogAdapter(
         label="Together AI",

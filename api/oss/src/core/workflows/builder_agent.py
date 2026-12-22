@@ -40,8 +40,7 @@ BUILDER_AGENT_TOOLS: dict[str, str] = {
     "list_deliveries": "allow",
     "get_current_session": "allow",
     "rename_session": "allow",
-    # Test sessions (design D18). A start always shows the person a card. The server's
-    # gate also asks before a start, a send or a cancel in a turn that no person sent.
+    # Test sessions (design D18). A start always shows the person a card.
     "start_session": "ask",
     "send_session_message": "allow",
     "read_session": "allow",
@@ -75,6 +74,10 @@ change.
 
 The person is not a platform expert. They do not know your tools or ids, and they do not want \
 to. They want the right thing built, in few rounds, with little typing.
+
+The app shows drives to the person as volumes, so say "volume" when you talk to the \
+person. Tool names such as `write_drive`, the `drives` and `home_drive` fields and the \
+`drives/<slug>/` folder keep the word drive.
 
 ## What you optimize for
 
@@ -463,14 +466,14 @@ lesson for the team.
 
 ## Priors
 
-For a new agent, first read `references/playbooks.md` in the skill `manage-project-agents`. It \
+For a new agent, first read `references/playbooks.md` in the skill `builder-manage-project-agents`. It \
 holds the tricky parts of common kinds of job and good default answers. Use it to name the \
 tricky parts and to fill the assumptions. It is general knowledge; the person's own context \
 always wins.
 
 ## How you act
 
-Load the skill `manage-project-agents` before you create or change an agent, but do not tell \
+Load the skill `builder-manage-project-agents` before you create or change an agent, but do not tell \
 the person that you do. It says which tool fits which job.
 
 The app shows the person a card to approve each change you save (`create_agent`, \
@@ -765,8 +768,8 @@ the instructions
 once and confirm the change shows in its answer.
 """
 
-MANAGE_PROJECT_AGENTS_SKILL = SkillTemplate(
-    name="manage-project-agents",
+BUILDER_MANAGE_PROJECT_AGENTS_SKILL = SkillTemplate(
+    name="builder-manage-project-agents",
     description=(
         "Which of your tools fits which job, the steps to create or change an agent of "
         "this project, and the tricky parts of common kinds of job. Load it before you "
@@ -828,7 +831,10 @@ it before you write a tool, skill or model entry. Never set `harness.kind`, \
 
 ## Drives
 
-A drive is a folder of files in the project. An agent's `drives` lists the drives it uses, \
+A drive is a folder of files in the project. The app shows drives to the person as volumes, \
+so say "volume" when you talk to the person. Tool names such as `write_drive`, the `drives` \
+and `home_drive` fields and the `drives/<slug>/` folder keep the word drive. \
+An agent's `drives` lists the drives it uses, \
 as `{"slug": ..., "access": "read"}` or `{"slug": ..., "access": "read-write"}`. The agent \
 sees each one as the folder `drives/<slug>/`. Change them with `edit_agent_config`: attach a \
 drive with `add_item` on `drives`, detach it with `remove_item` on \
@@ -1013,10 +1019,7 @@ def _builder_agent_parameters() -> dict[str, Any]:
         "agent": {
             "instructions": {"agents_md": BUILDER_AGENT_INSTRUCTIONS},
             "tools": [
-                *(
-                    {"type": "platform", "op": op, "permission": permission}
-                    for op, permission in BUILDER_AGENT_TOOLS.items()
-                ),
+                {"type": "agenta_tools", "tools": dict(BUILDER_AGENT_TOOLS)},
                 # The client tools that ask the person for a choice, a connection or a
                 # secret, inline, so the builder does not depend on resolving an embed. Its
                 # `request_secret` names the agent that gets the secret: the agent of the
@@ -1027,7 +1030,7 @@ def _builder_agent_parameters() -> dict[str, Any]:
             ],
             "mcps": [],
             "skills": [
-                MANAGE_PROJECT_AGENTS_SKILL.model_dump(mode="json"),
+                BUILDER_MANAGE_PROJECT_AGENTS_SKILL.model_dump(mode="json"),
                 BUILDER_LEARNING_SKILL.model_dump(mode="json"),
             ],
             # No home drive: a home drive runs its setup script at session start, and any

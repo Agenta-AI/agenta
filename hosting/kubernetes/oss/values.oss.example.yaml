@@ -77,6 +77,7 @@ agenta:
 #   api:
 #     caching:
 #       enabled: true
+#     docsEnabled: true
 
 # ================================================================== #
 # === agenta.logging ===
@@ -101,7 +102,7 @@ agenta:
 # ================================================================== #
 # === agenta.services ===
 # Consumed by the agenta SDK running inside services pods:
-#   - code.sandboxRunner   → AGENTA_SERVICES_CODE_SANDBOX_RUNNER (restricted|local|daytona; default local. local = no sandbox, trusted only)
+#   - code.sandboxRunner   → AGENTA_SERVICES_CODE_SANDBOX_RUNNER (restricted|local|daytona; default local. local and restricted are not isolation boundaries, trusted only; use daytona for isolation)
 #   - middleware.authEnabled    → AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED
 #   - middleware.cachingEnabled → AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED
 # ================================================================== #
@@ -344,8 +345,11 @@ posthog:
 # ================================================================== #
 # === supertokens ===
 # ================================================================== #
-# supertokens:
-#   apiKey:
+supertokens:
+  # Required with the bundled core. The core then refuses calls without the key.
+  # Use one key of at least 20 characters (letters, digits, "=" and "-"):
+  # openssl rand -hex 32
+  apiKey: "replace-me"
 #   application: default
 #   passwordMaxLength:
 #   passwordMinLength: 8

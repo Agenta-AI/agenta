@@ -16,6 +16,7 @@ BASE_VALUES = (
     "agenta.apiUrl=https://agenta.example.com/api",
     "agenta.servicesUrl=https://agenta.example.com/services",
     "agenta.authKey=test-auth-key",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
     "agenta.cryptKey=test-crypt-key",
     "agenta.servicesInternalKey=test-services-internal-key",
     "agenta.runnerToken=test-runner-token",

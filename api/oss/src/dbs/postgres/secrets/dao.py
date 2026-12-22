@@ -220,6 +220,7 @@ class SecretsDAO(SecretsDAOInterface):
             user_id=columns.get("user_id"),
             secret_dto=create_secret_dto,
             management=management,
+            value_set_by=user_id,
         )
         selected = (
             list(dict.fromkeys(project_ids))

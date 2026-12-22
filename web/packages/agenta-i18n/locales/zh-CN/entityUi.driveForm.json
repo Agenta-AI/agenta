@@ -1,11 +1,11 @@
 {
-    "createTitle": "创建云盘",
-    "editTitle": "编辑云盘",
+    "createTitle": "创建存储卷",
+    "editTitle": "编辑存储卷",
     "name": "名称",
-    "nameHelp": "Agent 在 drives/{{slug}}/ 打开此云盘。",
+    "nameHelp": "Agent 在 drives/{{slug}}/ 打开此存储卷。",
     "slug": "标识符",
-    "slugTaken": "另一个云盘已使用此标识符。",
+    "slugTaken": "另一个存储卷已使用此标识符。",
     "description": "描述",
     "descriptionPlaceholder": "可选",
-    "saveFailed": "无法保存云盘。"
+    "saveFailed": "无法保存存储卷。"
 }

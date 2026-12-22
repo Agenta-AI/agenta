@@ -112,7 +112,7 @@ describe("describeWriteAgentFile", () => {
             "Job Hunt Research Assistant",
         )
         expect(preview?.sentence).toBe(
-            "Write the file job-hunt/profile.md in the drive of the agent Job Hunt Research Assistant. If the file exists, this replaces it.",
+            "Write the file job-hunt/profile.md in the volume of the agent Job Hunt Research Assistant. If the file exists, this replaces it.",
         )
         expect(preview?.items).toEqual([
             {title: "Content", detail: "# Profile\nRole: data engineer\nCity: Berlin"},

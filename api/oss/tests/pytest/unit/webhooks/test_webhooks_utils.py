@@ -10,6 +10,7 @@ import os
 import pytest
 
 from oss.src.core.webhooks.utils import (
+    is_internal_ip,
     resolve_validated_webhook_ip,
     validate_webhook_url,
 )
@@ -316,3 +317,52 @@ def test_the_end_to_end_case_leaves_the_flag_as_it_found_it():
             else:
                 os.environ[name] = value
         _reload_egress_modules()
+
+
+# ---------------------------------------------------------------------------
+# is_internal_ip — classifies IPs strictly even when allow_insecure is True
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "ip_str",
+    [
+        "127.0.0.1",
+        "::1",
+        "0.0.0.0",
+        "::",
+        "10.0.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.169.254",
+        "169.254.170.2",
+        "fe80::1",
+        "fd00:ec2::254",
+        "100.64.0.1",
+        "100.100.100.200",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+        "::ffff:100.64.0.1",
+        "not-an-ip",
+        "",
+    ],
+)
+def test_is_internal_ip_true_for_non_public_and_invalid_even_in_permissive_mode(
+    ip_str, monkeypatch
+):
+    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", True)
+    assert is_internal_ip(ip_str) is True
+
+
+@pytest.mark.parametrize(
+    "ip_str",
+    [
+        "93.184.216.34",
+        "1.1.1.1",
+        "8.8.8.8",
+        "2606:2800:220:1:248:1893:25c8:1946",
+        "::ffff:93.184.216.34",
+    ],
+)
+def test_is_internal_ip_false_for_public_ips(ip_str):
+    assert is_internal_ip(ip_str) is False

@@ -19,7 +19,6 @@ import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
-import {isPrivateToViewer} from "../chat/privateSession"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
@@ -50,7 +49,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
-import {keepChatBesideAgent, openAgentInNewTab, swapToAgent} from "./swapToAgent"
+import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
@@ -215,8 +214,6 @@ export const BuilderChat = ({
         return {
             testIt: (agent) => swap(agent.id),
             openAgent: (agent) => swap(agent.id),
-            openAgentInNewTab: (agent) =>
-                openAgentInNewTab({...chat, workspaceId, agentId: agent.id}),
             openStep: (agent, kind) => {
                 keepChatBesideAgent({...chat, agentId: agent.id})
                 void Router.push(nextStepPageHref(base, agent.id, kind))
@@ -273,7 +270,6 @@ export const BuilderChat = ({
                     sessionTurnId={liveStream?.turn_id}
                     stoppingTurnId={liveStream?.stopping_turn_id}
                     sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
-                    privateSession={isPrivateToViewer(header.data)}
                     beforeSend={beforeSend}
                     inputRef={inputRef}
                     hideSlashCommands

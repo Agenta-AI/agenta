@@ -195,13 +195,19 @@ def openrouter_proposal(
             ranked.append(model)
         else:
             not_in_catalog.append(f"openrouter/{model['id']}")
+    usage_order = [f"openrouter/{model['id']}" for model in ranked]
     return {
         "status": "checked",
         "current": current,
-        "proposed": stable_order(
-            [f"openrouter/{model['id']}" for model in ranked], current
+        "proposed": stable_order(usage_order, current),
+        "usage_order": usage_order,
+        # The usage rank (1 is the most used) of today's first model, or None when it is
+        # not among the OPENROUTER_SIZE most used models that the catalog lists.
+        "first_rank": (
+            usage_order.index(current[0]) + 1
+            if current and current[0] in usage_order
+            else None
         ),
-        "usage_order": [f"openrouter/{model['id']}" for model in ranked],
         "names": {
             f"openrouter/{model['id']}": model.get("name") or model["id"]
             for model in ranked
@@ -490,9 +496,59 @@ def apply_overlay(text: str, drafts: Dict[str, Dict[str, Any]]) -> str:
     return text
 
 
+def ordinal(n: int) -> str:
+    suffix = (
+        "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    )
+    return f"{n}{suffix}"
+
+
+def first_reason(
+    p: Dict[str, Any], before: List[str], after: List[str], exclude: List[str]
+) -> Optional[str]:
+    """One sentence on why the first model (the default of a new agent) changes, or None
+    when it stays. Only OpenRouter has a usage rank (`first_rank`)."""
+    first_before = before[0] if before else None
+    first_after = after[0] if after else None
+    if first_after == first_before:
+        return None
+    if not first_after:
+        return (
+            "every proposed model is held out by an open owner item, "
+            "so no model is recommended"
+            if p.get("proposed")
+            else "the proposal has no model, so no model is recommended"
+        )
+    if not first_before:
+        return f"the list was empty, so `{first_after}` becomes first"
+    first_proposed = p["proposed"][0] if p.get("proposed") else None
+    if first_proposed != first_after and first_proposed in exclude:
+        # Only when holding a model out changes which model wins.
+        return (
+            f"`{first_proposed}` is held out by an open owner item, "
+            f"so `{first_after}` becomes first"
+        )
+    if "first_rank" not in p:
+        return f"the tier rule of step 4 puts `{first_after}` first"
+    most_used = (
+        "the most used model"
+        if p.get("usage_order") and p["usage_order"][0] == first_after
+        else "the next model"
+    )
+    if p["first_rank"] is None:
+        where = "is not in the ranked list of eligible models"
+    else:
+        where = (
+            f"is now {ordinal(p['first_rank'])} by usage, outside the top "
+            f"{OPENROUTER_FIRST_HOLD}"
+        )
+    return f"`{first_before}` {where}, so {most_used}, `{first_after}`, becomes first"
+
+
 def recommended_changes(proposal: Dict[str, Any], exclude: List[str]) -> Dict[str, Any]:
     """Per checked provider, the recommended list before and after `--apply`, the ids that
-    enter and leave it, and its first model (the default of a new agent) before and after."""
+    enter and leave it, its first model (the default of a new agent) before and after, and
+    why the first model changes."""
     out: Dict[str, Any] = {}
     for provider, p in proposal["providers"].items():
         if p["status"] != "checked":
@@ -507,6 +563,7 @@ def recommended_changes(proposal: Dict[str, Any], exclude: List[str]) -> Dict[st
             "excluded": [model_id for model_id in p["proposed"] if model_id in exclude],
             "first_before": before[0] if before else None,
             "first_after": after[0] if after else None,
+            "first_reason": first_reason(p, before, after, exclude),
         }
     return out
 

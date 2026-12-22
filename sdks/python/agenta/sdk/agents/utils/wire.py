@@ -110,7 +110,8 @@ def request_to_wire(
     ``systemPrompt`` / ``appendSystemPrompt``); it is empty for harnesses that have none.
     ``gateway_policy`` is the private compiled policy for the agent's gateway connections. It
     comes from the neutral session envelope rather than the harness config and is omitted when
-    the agent has no connection entry.
+    the agent has no connection entry. An account entry is keyed ``<integration>:<account>``
+    and carries ``integration`` and ``account``; any other entry leaves both out.
     ``config.wire_mcp()`` adds user-declared MCP servers, omitted when there are none so a
     tool-free run's payload is unchanged. ``config.wire_skills()`` adds resolved inline skill
     packages, likewise omitted when there are none (skills ride their own seam, not the tool

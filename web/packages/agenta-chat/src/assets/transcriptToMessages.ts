@@ -654,6 +654,43 @@ function applyEvent(
                     data: {toolCallId, approvalId: str(payload.id), preview: reqPayload.preview},
                 })
             }
+            // A gateway `run_tool` gate's integration, configured tool key and account, as the
+            // live egress sends them (stream.py `data-approval-gateway-tool`): the card's grant
+            // writes that entry's policy under that key. The runner names the key `tool`.
+            if (typeof reqPayload.integration === "string" && typeof reqPayload.tool === "string") {
+                draft.parts.push({
+                    type: "data-approval-gateway-tool",
+                    id: `${toolCallId}:gateway-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        gatewayTool: {
+                            integration: reqPayload.integration,
+                            toolKey: reqPayload.tool,
+                            ...(typeof reqPayload.account === "string"
+                                ? {account: reqPayload.account}
+                                : {}),
+                        },
+                    },
+                })
+            }
+            // A user MCP tool's server and the tool name that server advertises, as the live
+            // egress sends them (stream.py `data-approval-mcp-tool`): the card's grant writes that
+            // server's per-tool policy under that name.
+            if (
+                typeof reqPayload.mcpServer === "string" &&
+                typeof reqPayload.mcpToolName === "string"
+            ) {
+                draft.parts.push({
+                    type: "data-approval-mcp-tool",
+                    id: `${toolCallId}:mcp-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpToolName},
+                    },
+                })
+            }
             return
         }
         case "interaction_response": {
@@ -694,19 +731,6 @@ function applyEvent(
                 mediaType: str(payload.mediaType),
                 filename: str(payload.filename) || undefined,
             })
-            return
-        }
-        case "data": {
-            // The runner's mark of a call the person's approval choice ran with no card. The
-            // live stream projects the same event as a `data-auto-approved` part; replay rebuilds
-            // it so the call keeps its approved-automatically row (design D32).
-            if (
-                payload.name === "auto-approved" &&
-                payload.data &&
-                typeof payload.data === "object"
-            ) {
-                draft.parts.push({type: "data-auto-approved", data: payload.data})
-            }
             return
         }
         case "mcp_server_failed": {

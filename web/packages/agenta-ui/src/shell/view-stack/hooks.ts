@@ -105,6 +105,13 @@ export const useViewHeaderSlot = (): HTMLElement | null => {
     return useContext(ViewHeaderEndContext)
 }
 
+/**
+ * Replace the view's params in place: the view stays mounted with its local state. For a view
+ * whose item address changed (a rename that moves its key), so the stack reports the new address.
+ */
+export const useSetViewParams = <P>(): ((params: P) => void) =>
+    useViewEntry("useSetViewParams").setParams
+
 /** The view reports its breadcrumb title. A renamed item updates the crumb at once. */
 export const useViewTitle = (title: string): void => {
     const {setTitle} = useViewEntry("useViewTitle")

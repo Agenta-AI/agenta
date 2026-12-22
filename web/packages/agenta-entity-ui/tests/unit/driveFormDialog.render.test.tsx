@@ -59,11 +59,11 @@ describe("DriveFormDialog", () => {
     it("creates a drive with the slug derived from the name", async () => {
         writes.createMount.mockResolvedValue({id: "m1", slug: "price-lists"})
         await show()
-        expect(heading()).toBe("Create drive")
+        expect(heading()).toBe("Create volume")
         await change(nameInput(), "Price lists")
         expect(byText("price-lists")).toBeTruthy()
         expect(document.querySelector("textarea")?.placeholder).toBe("Optional")
-        await click(byText("Create drive", "button"))
+        await click(byText("Create volume", "button"))
         expect(writes.createMount).toHaveBeenCalledWith({
             projectId: "p1",
             slug: "price-lists",
@@ -76,8 +76,8 @@ describe("DriveFormDialog", () => {
         writes.createMount.mockRejectedValue(Object.assign(new Error("taken"), {statusCode: 409}))
         await show()
         await change(nameInput(), "Price lists")
-        await click(byText("Create drive", "button"))
-        expect(document.body.textContent).toContain("Another drive uses this slug.")
+        await click(byText("Create volume", "button"))
+        expect(document.body.textContent).toContain("Another volume uses this slug.")
         const inputs = [...document.querySelectorAll("input")].map((input) => input.value)
         expect(inputs).toContain("price-lists")
     })
@@ -86,13 +86,13 @@ describe("DriveFormDialog", () => {
         await show()
         await change(nameInput(), "研究資料")
         expect(document.querySelectorAll("input")).toHaveLength(2)
-        expect(byText("Create drive", "button")?.hasAttribute("disabled")).toBe(true)
+        expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(true)
         const slugInput = document.querySelectorAll("input")[1] as HTMLInputElement
         await change(slugInput, "r")
         await change(slugInput, "research")
         expect(document.querySelectorAll("input")).toHaveLength(2)
         expect(slugInput.value).toBe("research")
-        expect(byText("Create drive", "button")?.hasAttribute("disabled")).toBe(false)
+        expect(byText("Create volume", "button")?.hasAttribute("disabled")).toBe(false)
     })
 
     it("keeps a space typed in the slug as a hyphen", async () => {
@@ -111,7 +111,7 @@ describe("DriveFormDialog", () => {
         await show({
             mount: {id: "m1", slug: "price-lists", name: "Price lists", description: "2026"},
         })
-        expect(heading()).toBe("Edit drive")
+        expect(heading()).toBe("Edit volume")
         // The slug is locked: it shows, with no Edit link next to it.
         expect(byText("price-lists")).toBeTruthy()
         expect(byText("Edit", "button")).toBeUndefined()

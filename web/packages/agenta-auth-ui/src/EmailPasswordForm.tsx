@@ -80,8 +80,8 @@ export const EmailPasswordForm = ({
             setMessage({message: outcome.message, type: "error"})
         } else {
             const failure = outcome.kind === "error" ? outcome.failure : "unknown"
-            // The API answers a sign-up for an existing email with the sign-in result, which
-            // supertokens-web-js cannot read, so after a wrong password it lands here as "unknown".
+            // A sign-up for an existing email answers with the email-exists field error above.
+            // Any other unreadable answer after a wrong password still means wrong credentials.
             setMessage({
                 message:
                     afterWrongCredentials && failure === "unknown"

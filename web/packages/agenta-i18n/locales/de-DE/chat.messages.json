@@ -7,6 +7,7 @@
     "backendNoAttachments": "Dieses Backend unterstützt noch keine Anhänge.",
     "cannotEditQueued": "Diese Nachricht in der Warteschlange kann nicht bearbeitet werden.",
     "couldNotStartRecording": "Die Aufnahme konnte nicht gestartet werden.",
+    "dictationLanguageUnsupported": "Ihr Browser kann in dieser Sprache nicht diktieren. Wählen Sie unter Einstellungen > Voreinstellungen eine andere Diktiersprache.",
     "editAboutToRun": "Diese Nachricht wird gleich ausgeführt und kann nicht bearbeitet werden.",
     "editFailed": "Ihre Änderung wurde nicht gespeichert. Bearbeiten Sie erneut, um es noch einmal zu versuchen.",
     "exceedsFileLimit": "überschreitet das Limit von {{count}} Dateien",

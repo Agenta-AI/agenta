@@ -48,30 +48,6 @@ const firstAssistantMetadata = (
         | undefined
 
 describe("transcriptToMessages", () => {
-    it("replays the runner's auto-approved mark as the live stream's data part", () => {
-        const messages = transcriptToMessages([
-            record("r1", {
-                type: "tool_call",
-                id: "call-1",
-                name: "start_session",
-                input: {agent: "email-writer", message: "Draft it"},
-            }),
-            record("r2", {
-                type: "data",
-                name: "auto-approved",
-                data: {toolCallId: "call-1", toolName: "start_session"},
-            }),
-            record("r3", {type: "data", name: "agent-status", data: {phase: "x"}}),
-        ])
-        const parts = messages?.find((message) => message.role === "assistant")?.parts ?? []
-        expect(parts.filter((part) => part.type.startsWith("data-"))).toEqual([
-            {
-                type: "data-auto-approved",
-                data: {toolCallId: "call-1", toolName: "start_session"},
-            },
-        ])
-    })
-
     it("replays the approved-content manifest as the egress's sibling data part", () => {
         // `tool-approval-request` is a strict object, so the manifest cannot ride the approval
         // itself; replay must mirror the live data part or a reload loses the card.
@@ -127,6 +103,95 @@ describe("transcriptToMessages", () => {
         const [gate] = getPendingApprovals(messages ?? [])
         expect(gate.toolName).toBe("edit_agent_config")
         expect(gate.changePreview).toEqual(preview)
+    })
+
+    it("replays a gateway gate's resolved tool key apart from the model's input", () => {
+        const input = {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}}
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "run_tool", input}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    display: "github.GET_ISSUE",
+                    integration: "github",
+                    tool: "GET_ISSUE",
+                    readOnly: true,
+                    toolCall: {id: "tool-1", name: "run_tool", resolvedName: "run_tool", input},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.input).toEqual(input)
+        expect(gate.gatewayTool).toEqual({integration: "github", toolKey: "GET_ISSUE"})
+    })
+
+    it("replays the account the runner names for an integration with several", () => {
+        const input = {integration: "gmail", tool: "SEND_EMAIL", arguments: {}}
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "run_tool", input}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    display: "gmail (work).SEND_EMAIL",
+                    integration: "gmail",
+                    account: "work",
+                    tool: "SEND_EMAIL",
+                    readOnly: false,
+                    toolCall: {id: "tool-1", name: "run_tool", resolvedName: "run_tool", input},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.gatewayTool).toEqual({
+            integration: "gmail",
+            toolKey: "SEND_EMAIL",
+            account: "work",
+        })
+    })
+
+    it("replays an MCP gate's server and the server's own tool name", () => {
+        const messages = transcriptToMessages([
+            record("record-call", {
+                type: "tool_call",
+                id: "tool-1",
+                name: "mcp__acme__prod__delete",
+                input: {id: 1},
+            }),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    mcpServer: "acme__prod",
+                    mcpToolName: "delete",
+                    toolCall: {id: "tool-1", name: "mcp__acme__prod__delete", input: {id: 1}},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.mcpTool).toEqual({server: "acme__prod", toolName: "delete"})
+        expect(gate.gatewayTool).toBeUndefined()
+    })
+
+    it("replays no MCP tool when the gate does not name one", () => {
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "mcp__acme__x"}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {toolCallId: "tool-1", mcpServer: "acme"},
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.mcpTool).toBeUndefined()
     })
 
     it("returns null for an empty transcript", () => {

@@ -38,9 +38,9 @@ Privileged deployment code checks out the workflow's own SHA. For a comment even
 
 ### Two uses, not a generic lease service
 
-A CI deadline and an optional manual expiry are enough. CI completion clears only CI use. Manual expiry clears only manual use. Delete when both are over. If CI is still active at its limit, cancel it and confirm termination before deleting. Close/draft conversion ends both uses.
+A CI deadline and an optional manual expiry are enough. CI completion clears only CI use. Manual expiry clears only manual use. Delete when both are over. If CI is still active at its limit, the CI use ends and the preview is deleted; the workflow never cancels runs, and the old run's later steps act only on a preview they still own. Close/draft conversion ends both uses.
 
-A manual request targeting the ready CI revision adds an hour without creating another environment. Repeating it does not extend the hour. If a command sees a different unfinished revision, report that the user must post a new command after it finishes. A new CI revision stops prior work, marks the old manual preview superseded and deploys a new generation. A stale finalizer cannot affect it.
+A manual request targeting the ready CI revision adds an hour without creating another environment. Repeating it does not extend the hour. If a command sees a different unfinished revision, report that the user must post a new command after it finishes. A new CI revision takes ownership, marks the old manual preview superseded and deploys a new generation; prior work loses ownership and cannot act on the new one. A stale finalizer cannot affect it.
 
 ### Bounded time and honest reporting
 

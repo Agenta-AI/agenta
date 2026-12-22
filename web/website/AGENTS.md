@@ -46,6 +46,8 @@ The rule: **proprietary/large assets live in the deployed output, never in git.*
   path. The worker serves that path with the stored content type, an ETag, and
   `Cache-Control: public, max-age=31536000, immutable`. Never embed article images,
   GIFs, or videos directly from GitHub, a vendor site, or another third-party host.
+  The preview Worker has no R2 binding: it reads `/media` from `https://agenta.ai`
+  (`MEDIA_ORIGIN`), so new media shows in a preview only after it is in the bucket.
 - **Agenta's own marketing images** (logos, the migrated blog images) are not
   proprietary, so they may live in the repo. Move them to R2 only if we later want a
   leaner repo; that is an optimization, not a licensing requirement.
@@ -160,7 +162,7 @@ it signs carries `signing_key_id: "registration-1"`; the API accepts that key pa
 `self_hosted_registered` plan, so this worker can never mint a paid or cloud key. The
 release private key never goes in this worker.
 The route is public, so it refuses a body over 2 KiB (413) and checks two rate limit bindings
-from the `ratelimits` block of both wrangler configs before it signs: `REGISTRATION_IP_LIMIT`
+from the `ratelimits` block of `wrangler.production.jsonc` before it signs: `REGISTRATION_IP_LIMIT`
 (per caller IP) and `REGISTRATION_EMAIL_LIMIT` (per email). Over a limit it answers 429; with a
 binding missing it answers 503. These limits count per minute and per Cloudflare location. The
 daily caps are on top: at most 3 key emails per email and 20 per instance id in 24 hours, counted in

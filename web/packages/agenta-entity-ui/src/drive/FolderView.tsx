@@ -12,8 +12,16 @@ import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {CopyTooltip, SimpleTooltip as Tooltip} from "@agenta/ui/composed"
-import {Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@agenta/ui/ui"
-import {Copy, Folder, GitBranch} from "@phosphor-icons/react"
+import {
+    Button,
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "@agenta/ui/ui"
+import {Copy, Folder, GitBranch, UploadSimple} from "@phosphor-icons/react"
 import {AnimatePresence, motion} from "motion/react"
 
 import {DriveBreadcrumb} from "./DriveBreadcrumb"
@@ -381,6 +389,22 @@ export const FolderView = ({
                                         {t("entityUi.driveBrowser.dropFilesHint")}
                                     </EmptyDescription>
                                 </EmptyHeader>
+                                {folderMenu?.actions && !folderMenu.readOnly ? (
+                                    <EmptyContent>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={folderMenu.actions.onUpload}
+                                        >
+                                            <UploadSimple />
+                                            {folderMenu.actions.stagedCount
+                                                ? t("entityUi.driveBrowser.uploadStagedHere", {
+                                                      count: folderMenu.actions.stagedCount,
+                                                  })
+                                                : t("entityUi.driveBrowser.uploadFiles")}
+                                        </Button>
+                                    </EmptyContent>
+                                ) : null}
                             </Empty>
                         </motion.div>
                     )}

@@ -3,8 +3,6 @@
     "anAgent": "um agente",
     "answerSavedRetry": "Resposta salva, é preciso tentar de novo",
     "answerSavedRetryHint": "A resposta foi salva. Envie sua próxima mensagem para tentar continuar de novo.",
-    "answerSavedWaiting": "A resposta foi salva. Aguardando a próxima atualização do agente…",
-    "answeredWaiting": "Respondido, aguardando o agente",
     "approve": "Aprovar",
     "approveAll": "Aprovar tudo",
     "cancel": "Cancelar",
@@ -26,5 +24,5 @@
     "startSessionName": "Nome da sessão",
     "steerHint": "Negue esta etapa e diga ao agente o que fazer no lugar. Sua nota é executada como a próxima mensagem.",
     "steerPlaceholder": "p. ex. grave em staging, não em produção, ou peça outra coisa totalmente diferente",
-    "writeAgentFile": "Gravar o arquivo {{path}} no drive do agente {{agent}}. Se o arquivo existir, ele será substituído."
+    "writeAgentFile": "Gravar o arquivo {{path}} no volume do agente {{agent}}. Se o arquivo existir, ele será substituído."
 }

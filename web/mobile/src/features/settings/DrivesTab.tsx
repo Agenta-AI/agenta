@@ -80,6 +80,15 @@ export const DrivesTab = ({workspaceId, projectId}: SettingsTabProps) => {
                 <DriveFormDialog
                     key={form.mount?.id ?? "new"}
                     mount={form.mount}
+                    onSaved={() =>
+                        message.success(
+                            t(
+                                form.mount
+                                    ? "settings.drivesTab.saved"
+                                    : "settings.drivesTab.created",
+                            ),
+                        )
+                    }
                     onClosed={() => setForm(null)}
                 />
             ) : null}

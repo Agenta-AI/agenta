@@ -3,7 +3,7 @@ import {USER_ACCOUNT_SOURCE, type ItemAccount} from "@agenta/entities/accountCho
 import {isConnectionDefault, type ToolConnection} from "@agenta/entities/gatewayTool"
 import type {PersonalAccountsAccess} from "@agenta/entities/secret"
 
-import type {GatewayConnectionAccount, ParsedGatewayConnection} from "../../toolUtils"
+import type {GatewayConnectionSource, ParsedGatewayConnection} from "../../toolUtils"
 
 /** The "Your account" value that follows the viewer's default account. */
 export const USE_MY_DEFAULT = "default"
@@ -41,9 +41,11 @@ export const defaultAccountOf = (
 export const sharedAccountOptions = (
     projectConnections: readonly Pick<ToolConnection, "slug" | "name">[],
     entry: Pick<ParsedGatewayConnection, "accountSource" | "connection">,
+    /** Slugs the integration's other accounts use: one connection serves one account. */
+    usedByOtherAccounts: readonly string[] = [],
 ): {slug: string; name: string}[] => {
     const options: {slug: string; name: string}[] = []
-    const seen = new Set<string>()
+    const seen = new Set<string>(usedByOtherAccounts)
     for (const connection of projectConnections) {
         if (!connection.slug || seen.has(connection.slug)) continue
         seen.add(connection.slug)
@@ -95,7 +97,7 @@ export const accountSourcePick = (
     next: string,
     entry: Pick<ParsedGatewayConnection, "connection">,
     shared: readonly {slug: string}[],
-): {write: GatewayConnectionAccount} | {connect: "project"} => {
+): {write: GatewayConnectionSource} | {connect: "project"} => {
     if (next === USER_ACCOUNT_SOURCE) return {write: {accountSource: USER_ACCOUNT_SOURCE}}
     const slug = entry.connection || shared[0]?.slug
     return slug ? {write: {accountSource: "agent", slug}} : {connect: "project"}

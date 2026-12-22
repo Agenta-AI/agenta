@@ -171,12 +171,14 @@ class TestShape:
 
 
 def _service(dao):
+    workflows = MagicMock()
+    workflows.resolve_request_target = AsyncMock(return_value=None)
     return TriggersService(
         adapter_registry=MagicMock(),
         catalog_service=MagicMock(),
         triggers_dao=dao,
         connections_service=MagicMock(),
-        workflows_service=MagicMock(),
+        workflows_service=workflows,
     )
 
 
@@ -186,7 +188,7 @@ class TestCreateSessionSchedule:
         user_id = uuid4()
         schedule_id = uuid4()
         envelope = _envelope(project_id=project_id, approved=True)
-        dao = MagicMock(create_hidden_schedule=AsyncMock(return_value=MagicMock()))
+        dao = MagicMock(create_schedule_if_absent=AsyncMock(return_value=MagicMock()))
 
         await _service(dao).create_session_schedule(
             project_id=project_id,
@@ -199,7 +201,7 @@ class TestCreateSessionSchedule:
             run_envelope=envelope,
         )
 
-        kwargs = dao.create_hidden_schedule.await_args.kwargs
+        kwargs = dao.create_schedule_if_absent.await_args.kwargs
         assert kwargs["project_id"] == project_id
         assert kwargs["user_id"] == user_id
         assert kwargs["schedule_id"] == schedule_id
@@ -219,7 +221,14 @@ class TestCreateSessionSchedule:
 
     @pytest.mark.parametrize(
         "case",
-        ["other_project", "other_session", "no_agent", "on_busy", "visible_id"],
+        [
+            "other_project",
+            "other_session",
+            "no_agent",
+            "on_busy",
+            "visible_id",
+            "gone_id",
+        ],
     )
     async def test_refuses(self, case):
         project_id = uuid4()
@@ -233,9 +242,15 @@ class TestCreateSessionSchedule:
             session_input = _session_input(references={})
         if case == "on_busy":
             session_input.content["on_busy"] = "queue"
+        # `visible_id`: a visible schedule (a wake-up) already has this id.
+        # `gone_id`: the row with this id is gone again.
+        stored = {
+            "visible_id": MagicMock(flags=TriggerScheduleFlags(is_hidden=False)),
+            "gone_id": None,
+        }
         dao = MagicMock(
-            create_hidden_schedule=AsyncMock(
-                return_value=None if case == "visible_id" else MagicMock()
+            create_schedule_if_absent=AsyncMock(
+                return_value=stored.get(case, MagicMock())
             )
         )
 
@@ -250,8 +265,8 @@ class TestCreateSessionSchedule:
                 session_input=session_input,
                 run_envelope=envelope,
             )
-        if case != "visible_id":
-            dao.create_hidden_schedule.assert_not_awaited()
+        if case not in stored:
+            dao.create_schedule_if_absent.assert_not_awaited()
 
 
 class TestDeleteSessionSchedule:
@@ -329,7 +344,9 @@ class TestFireIntoSession:
         assert kwargs["project_id"] == project_id
         assert kwargs["session_id"] == _SESSION_ID
         assert kwargs["kind"] == PendingInputKind.child_update
-        assert kwargs["content"] == schedule.data.session_input.content
+        sent = dict(kwargs["content"])
+        assert set(sent.pop("flags")) == {"expected_revision_id"}
+        assert sent == schedule.data.session_input.content
         assert kwargs["idempotency_key"] == "ag:schedule:S:2026-06-22T10:30"
         assert kwargs["run_envelope"] is schedule.run_envelope
         assert kwargs["dispatch_boundary"] == TRIGGER_DISPATCH_BOUNDARY

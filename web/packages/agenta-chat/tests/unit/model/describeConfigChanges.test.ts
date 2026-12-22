@@ -56,7 +56,7 @@ describe("describeConfigChanges with a preview", () => {
         expect(preview.proposedValues).toBe(false)
         expect(preview.changes).toHaveLength(3)
         const [instructions, model, skill] = preview.changes!
-        expect(instructions.path).toEqual(["Instructions", "AGENTS.md"])
+        expect(instructions.path).toEqual(["Instructions"])
         expect(instructions.detail).toEqual({
             kind: "text_diff",
             old: "Answer invoice questions.\nBe kind.",
@@ -130,7 +130,7 @@ describe("describeConfigChanges with a preview", () => {
         })
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0].title).toBe("Edit the instructions")
-        expect(changes[0].path).toEqual(["Instructions", "AGENTS.md"])
+        expect(changes[0].path).toEqual(["Instructions"])
     })
 })
 
@@ -348,10 +348,20 @@ describe("the four detail forms, one per operation (the C01 cards)", () => {
 
     it("shows an operation it cannot render as title and path only", () => {
         const {changes} = describeConfigChanges([
-            {operation: "merge", target: [...T, "llm"], value: {a: 1}},
+            {operation: "move_item", target: [...T, "llm"], value: {a: 1}},
         ])
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0]).toMatchObject({title: "Change the model", path: ["Model"]})
+    })
+
+    it("reads a merge with no preview as one value per key", () => {
+        const {changes} = describeConfigChanges([
+            {operation: "merge", target: [...T, "llm"], value: {a: 1, b: 2}},
+        ])
+        expect(changes.map((change) => change.detail)).toEqual([
+            {kind: "value_change", label: "A", new: "1"},
+            {kind: "value_change", label: "B", new: "2"},
+        ])
     })
 
     it("names a removed field when the preview is missing", () => {
@@ -378,7 +388,7 @@ describe("the four detail forms, one per operation (the C01 cards)", () => {
 
     it("keeps the field in the path of a change with no detail", () => {
         const {changes} = describeConfigChanges([
-            {operation: "merge", target: [...T, "harness", "permissions"], value: {a: 1}},
+            {operation: "move_item", target: [...T, "harness", "permissions"], value: {a: 1}},
         ])
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0].path).toEqual(["Permissions", "Harness › permissions"])
@@ -435,6 +445,34 @@ describe("warning lines from the operation (task 25.2)", () => {
         expect(changes[1].risks).toEqual([])
         expect(changes[1].detail).toMatchObject({label: "Delete ticket", new: "Deny"})
         expect(groupChanges(changes)[0].risks).toHaveLength(1)
+    })
+
+    it("names the account of one of several accounts: the key's :{account}", () => {
+        const sendWork = [
+            ...T,
+            {list: "tools", key: "gateway_connection:composio:gmail:work"},
+            "policy",
+            "permissions",
+            "tools",
+            "GMAIL_SEND_EMAIL",
+        ]
+        const {changes} = describeConfigChanges(
+            [{operation: "set", target: sendWork, value: "deny"}],
+            applied([
+                {
+                    path: sendWork,
+                    operation_indexes: [0],
+                    kind: "changed",
+                    old: "ask",
+                    new: "deny",
+                },
+            ]),
+        )
+        expect(changes[0]).toMatchObject({
+            path: ["Integrations", "Gmail · work"],
+            section: "integrations",
+            detail: {kind: "value_change", label: "Send email", new: "Deny"},
+        })
     })
 
     it("warns for a permission set to Allow when the preview is missing", () => {
@@ -612,7 +650,11 @@ describe("create_agent", () => {
                 changes: [],
             },
         )!
-        expect(preview.header).toEqual({title: "Create an agent", path: ["Refund helper"]})
+        expect(preview.header).toEqual({
+            title: "Create an agent",
+            path: ["Refund helper"],
+            note: "Only you will see it",
+        })
         expect(preview.sentence).toBe(
             "Create the agent Refund helper from the default setup. Only you will see it.",
         )
@@ -714,8 +756,8 @@ describe("drives", () => {
         const bySlug = describeConfigChanges(ops, preview)
         expect(bySlug.driveRefs).toEqual(["support-playbooks"])
         expect(bySlug.changes[0]).toMatchObject({
-            title: "Attach a drive",
-            path: ["Drives"],
+            title: "Attach a volume",
+            path: ["Volumes"],
             section: "drives",
             detail: {kind: "item", change: "added", name: "support-playbooks"},
         })
@@ -750,8 +792,8 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes[0]).toEqual({
-            title: "Change a drive",
-            path: ["Drives", "Support playbooks"],
+            title: "Change a volume",
+            path: ["Volumes", "Support playbooks"],
             section: "drives",
             detail: {
                 kind: "value_change",
@@ -778,8 +820,8 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes[0]).toMatchObject({
-            title: "Remove a drive",
-            path: ["Drives"],
+            title: "Remove a volume",
+            path: ["Volumes"],
             detail: {kind: "item", change: "removed", name: "Support playbooks"},
         })
         expect(removesOnly(changes)).toBe(true)
@@ -806,9 +848,9 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes.map((change) => [change.title, change.path])).toEqual([
-            ["Change a drive", ["Drives", "Support playbooks"]],
-            ["Remove a drive", ["Drives"]],
-            ["Attach a drive", ["Drives"]],
+            ["Change a volume", ["Volumes", "Support playbooks"]],
+            ["Remove a volume", ["Volumes"]],
+            ["Attach a volume", ["Volumes"]],
         ])
         expect(changes[0].detail).toMatchObject({label: "Access", new: "Read and write"})
     })
@@ -822,7 +864,7 @@ describe("drives", () => {
         )
         const proposed = describeConfigChanges(ops)
         for (const {changes} of [previewed, proposed]) {
-            expect(changes[0].title).toBe("Change a drive")
+            expect(changes[0].title).toBe("Change a volume")
             expect(changes[0].detail).toMatchObject({
                 kind: "value_change",
                 label: "Access",
@@ -883,7 +925,7 @@ describe("drives", () => {
         expect(bySlug.driveRefs).toEqual(["support-playbooks"])
         const named = describeCreateAgent(input, undefined, undefined, undefined, undefined, NAMES)!
         expect(named.changes?.[0]).toMatchObject({
-            title: "Attach a drive",
+            title: "Attach a volume",
             detail: {kind: "item", name: "Support playbooks", description: "Read only"},
         })
     })

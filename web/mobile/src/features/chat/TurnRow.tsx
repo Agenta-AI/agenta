@@ -7,7 +7,6 @@ import {
     getMessageUsage,
     isMessageRunErrorTransport,
     isPendingSendFailed,
-    PENDING_SEND_FAILED_NOTE,
 } from "@agenta/chat/assets"
 import {ClientToolPart, type ClientToolOutputHandler} from "@agenta/chat/clientTools"
 import {
@@ -17,6 +16,7 @@ import {
     ChildUpdateNotice,
     CollapsibleMessageBody,
     McpServerNoticeCard,
+    ResultMentionsProvider,
     TurnFooter,
 } from "@agenta/chat/components"
 import {useSessionTurnFooter} from "@agenta/chat/hooks"
@@ -80,6 +80,9 @@ const attachmentSize = (metadata: unknown): number | undefined => {
 }
 
 const ASSISTANT_META: ("tokens" | "cost")[] = ["tokens", "cost"]
+
+/** The reveal on the theme's hover duration. */
+const toolbarRevealClass = cn(turnToolbarRevealClass, "duration-[var(--duration-fast)]")
 
 /** The fold's failure line reads the same whichever ways out the page can offer. */
 const NO_WAYS_OUT = {providers: false, buyCredits: false, plans: false}
@@ -283,14 +286,14 @@ const TurnRowInner = ({
         [activity.steps, activity.messages, runOpen, homeSlug],
     )
 
-    // The turn's meta line sits under the answer, revealed on hover or focus like the desktop's;
-    // the row keeps its height so nothing shifts when it appears. Not while the run is parked on
-    // the reader: the turn is not over, only waiting.
+    // The turn's meta line sits under the answer, revealed on hover or focus like the desktop's,
+    // and always shown on the last turn; the row keeps its height so nothing shifts when it
+    // appears. Not while the run is parked on the reader: the turn is not over, only waiting.
     const renderMetaLine = (failed?: RunFailureView) =>
         !live && !(turn.isLast && (waitingOnUser || resuming)) ? (
             <div
                 className={`flex min-h-6 items-center gap-1 ${
-                    inspectorEnabled ? "" : turnToolbarRevealClass
+                    inspectorEnabled || turn.isLast ? "" : toolbarRevealClass
                 }`}
             >
                 <TurnFooter
@@ -315,71 +318,78 @@ const TurnRowInner = ({
             )}
         </div>
     ) : (
-        <div className="flex min-w-0 max-w-full flex-col gap-2">
-            <ActivityTimeline
-                messageId={turn.message.id}
-                clockId={runId}
-                sessionId={sessionId}
-                steps={activity.steps}
-                streaming={live}
-                answerStarted={answered}
-                writing={writing}
-                waitingOnUser={turn.isLast && waitingOnUser}
-                resuming={turn.isLast && resuming}
-                hadGate={turn.hadGate}
-                sessionTurnStartedAt={sessionTurn.startedAt}
-                sessionTurnDurationMs={sessionTurn.figures?.durationMs}
-                streamedHere={streamedHereRef.current}
-                runStartedAt={runStartedAt}
-                renderClientTool={renderClientTool}
-                failure={
-                    runFailure
-                        ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
-                        : undefined
-                }
-            />
-            {/* What each answered change call came to; outside the fold, which starts closed. */}
-            <ChangeResults parts={turn.message.parts} finished={!runOpen} latest={turn.isLast} />
-            {/* A builder chat's test sessions, each where its call's result shows (design D8). */}
-            <TurnTestSessionCards parts={turn.message.parts} />
-            {answered ? (
-                <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
-                    {activity.messages.map((message, at) => (
-                        <AnswerReveal
-                            key={message.index}
-                            animate={live}
-                            answer={at === activity.messages.length - 1}
-                        >
-                            <AssistantMarkdown
-                                streaming={isLiveTextItem(turn, message.index)}
-                                text={message.part.text}
-                            />
-                        </AnswerReveal>
-                    ))}
-                </div>
-            ) : null}
-            {/* After the messages: a server that did not join is what the turn came to. */}
-            {mcpNotices.map((item) => (
-                <McpServerNoticeCard key={`mcp-${item.index}`} notice={item.notice} />
-            ))}
-            {!live ? <TurnFiles files={writtenFiles} /> : null}
-            {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
-            {!live ? <NextStepsBlock parts={turn.message.parts} chatId={sessionId} /> : null}
-            {runFailure ? (
-                <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
-            ) : answerless && !traceSummary.isPending ? (
-                <span className="text-meta italic text-muted-foreground">
-                    {t("chat.mobileTurn.noResponse")}
-                </span>
-            ) : turn.status.stopped && !answered && !live ? (
-                // Keyed on the answer the row shows, not on `hasAnswer`: a stop interrupts the
-                // running call, the fold hides that failed call, and the turn would read empty.
-                <span className="text-meta italic text-muted-foreground">
-                    {t("chat.mobileTurn.stopped")}
-                </span>
-            ) : null}
-            {runFailure ? null : renderMetaLine()}
-        </div>
+        <ResultMentionsProvider>
+            <div className="flex min-w-0 max-w-full flex-col gap-4">
+                <ActivityTimeline
+                    messageId={turn.message.id}
+                    clockId={runId}
+                    sessionId={sessionId}
+                    steps={activity.steps}
+                    streaming={live}
+                    answerStarted={answered}
+                    writing={writing}
+                    waitingOnUser={turn.isLast && waitingOnUser}
+                    resuming={turn.isLast && resuming}
+                    hadGate={turn.hadGate}
+                    sessionTurnStartedAt={sessionTurn.startedAt}
+                    sessionTurnDurationMs={sessionTurn.figures?.durationMs}
+                    streamedHere={streamedHereRef.current}
+                    runStartedAt={runStartedAt}
+                    renderClientTool={renderClientTool}
+                    failure={
+                        runFailure
+                            ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
+                            : undefined
+                    }
+                />
+                {answered ? (
+                    <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
+                        {activity.messages.map((message, at) => (
+                            <AnswerReveal
+                                key={message.index}
+                                animate={live}
+                                answer={at === activity.messages.length - 1}
+                            >
+                                <AssistantMarkdown
+                                    streaming={isLiveTextItem(turn, message.index)}
+                                    text={message.part.text}
+                                />
+                            </AnswerReveal>
+                        ))}
+                    </div>
+                ) : null}
+                {/* After the messages: a server that did not join is what the turn came to. */}
+                {mcpNotices.map((item) => (
+                    <McpServerNoticeCard key={`mcp-${item.index}`} notice={item.notice} />
+                ))}
+                {!live ? <TurnFiles files={writtenFiles} /> : null}
+                {/* What the turn saved, after the answer: pills the answer names, or lines for any
+                other state. Before the next steps, so the answer is not split from them. */}
+                <ChangeResults
+                    parts={turn.message.parts}
+                    finished={!runOpen}
+                    latest={turn.isLast}
+                />
+                {/* A builder chat's test sessions (design D8): pills too, with their live state. */}
+                <TurnTestSessionCards parts={turn.message.parts} />
+                {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
+                {!live ? <NextStepsBlock parts={turn.message.parts} /> : null}
+                {runFailure ? (
+                    <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
+                ) : answerless && !traceSummary.isPending ? (
+                    <span className="text-meta italic text-muted-foreground">
+                        {t("chat.mobileTurn.noResponse")}
+                    </span>
+                ) : turn.status.stopped && !answered && !live ? (
+                    // Keyed on the answer the row shows, not on `hasAnswer`: a stop interrupts the
+                    // running call, the fold hides that failed call, and the turn would read empty.
+                    <span className="text-meta italic text-muted-foreground">
+                        {t("chat.mobileTurn.stopped")}
+                    </span>
+                ) : null}
+                {runFailure ? null : renderMetaLine()}
+            </div>
+        </ResultMentionsProvider>
     )
 
     // Attachments hang above the bubble rather than inside its fill, so a message reads as its
@@ -431,8 +441,12 @@ const TurnRowInner = ({
     // A send the server refused after the composer had already cleared. The row keeps the text so
     // it is not lost; this says why it is sitting there with no answer coming.
     const failureNote = isPendingSendFailed(turn.message) ? (
-        <div data-pending-send-failed="true" role="status" className="mt-1 text-meta opacity-80">
-            {PENDING_SEND_FAILED_NOTE}
+        <div
+            data-pending-send-failed="true"
+            role="status"
+            className="mt-1 text-meta text-muted-foreground"
+        >
+            {t("chat.mobileTurn.sendFailedNote")}
         </div>
     ) : null
     const content = failureNote ? (
@@ -474,7 +488,7 @@ const TurnRowInner = ({
                     content: turn.isUser
                         ? cn(
                               userBubbleContentClass,
-                              "rounded-lg rounded-br-xs bg-secondary px-3.5 py-2.5 text-body",
+                              "rounded-lg rounded-br-xs bg-secondary text-body",
                           )
                         : cn("min-w-0 max-w-full overflow-hidden text-body", ASSISTANT_CLIP_ROOM),
                     body: cn(
@@ -493,9 +507,7 @@ const TurnRowInner = ({
             {turn.isUser ? (
                 <div
                     className={`${turnToolbarClass} ${
-                        inspectorEnabled
-                            ? "pointer-events-auto opacity-100"
-                            : turnToolbarRevealClass
+                        inspectorEnabled ? "pointer-events-auto opacity-100" : toolbarRevealClass
                     } right-0`}
                 >
                     <TurnFooter {...footer} isUser />

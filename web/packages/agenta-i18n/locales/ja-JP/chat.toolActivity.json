@@ -117,6 +117,10 @@
     "sessionOfAgent": "{{agent}} のセッション",
     "setDone": "設定しました",
     "setRunning": "設定中",
+    "setWakeupAtDone": "{{time}} のウェイクアップを設定しました",
+    "setWakeupAtRunning": "{{time}} のウェイクアップを設定中",
+    "setWakeupDone": "ウェイクアップを設定しました",
+    "setWakeupRunning": "ウェイクアップを設定中",
     "skillFile": "{{name}} スキル",
     "startDone": "開始しました",
     "startRunning": "開始中",
@@ -171,5 +175,10 @@
     "termDeliveries": "配信",
     "termChannelDestinations": "チャネルの送信先",
     "termChannelMessages": "チャネルのメッセージ",
-    "termChannelMessage": "チャネルのメッセージ"
+    "termChannelMessage": "チャネルのメッセージ",
+    "termDrive": "ボリューム",
+    "termDrives": "ボリューム",
+    "termAgentDrives": "エージェントのボリューム",
+    "writeVolumeDone": "ボリュームに書き込みました",
+    "writeVolumeRunning": "ボリュームに書き込み中"
 }

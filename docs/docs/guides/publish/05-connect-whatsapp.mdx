@@ -5,6 +5,10 @@ sidebar_label: "Connect WhatsApp"
 description: "Put an Agenta agent behind your WhatsApp business number so it answers your customers' messages."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
+
 Connect a WhatsApp business number to an agent, and the agent answers every customer who writes to that number. You set this up in two places: your Meta app, where the number lives, and Agenta.
 
 ## Before you start
@@ -34,6 +38,13 @@ Agenta needs a phone number ID, an access token, and an app secret.
 2. Choose **WhatsApp** and click **Connect**.
 3. Paste the three values into **Phone number ID**, **Access token**, and **App secret**.
 4. Click connect.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/agents/connect-whatsapp-form-wide.png")}
+  alt="Fill in the details of the number and click Connect to WhatsApp."
+  loading="lazy"
+/>
 
 Agenta checks the token against the phone number before it saves anything: that it can read the number and that it can send from it. The send check uses a request that cannot reach anyone. If either check fails, the connection fails and nothing is stored.
 

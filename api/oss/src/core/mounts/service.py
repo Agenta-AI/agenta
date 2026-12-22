@@ -260,6 +260,9 @@ _ARCHIVE_READ_CONCURRENCY = 8
 # (`total_capped`). Keeps the always-shown "N files" badge cheap even for a pathologically large tree
 # the repo does NOT gitignore — the summary shows "N+", never blocking on a full enumeration.
 _COUNT_CAP = 20000
+# Wall-clock budget for the same count: a tree with thousands of folders costs one listing per folder,
+# so stop and report a floor well before the web client's 30 s request timeout.
+_COUNT_TIME_BUDGET_S = 8.0
 
 
 def _is_git_plumbing(path: str) -> bool:
@@ -1197,6 +1200,9 @@ class MountsService:
         not the object count. Each level's `.gitignore` files are read before that level's children are
         pruned, so the repo's own rules drive the prune.
 
+        With `cap` set, the walk also stops at `_COUNT_TIME_BUDGET_S` (after the root level) and
+        reports `truncated`, so a tree with thousands of folders answers with a floor in time.
+
         `cap` early-stops the descent once that many files are collected — for a bounded COUNT of a
         pathologically large (non-ignored) tree, so the cost never runs away regardless of contents.
         Because the prunes above run DURING the walk, what `cap` budgets is (near enough) the files
@@ -1219,6 +1225,8 @@ class MountsService:
                 )
 
         truncated = False
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _COUNT_TIME_BUDGET_S if cap is not None else None
         # Guard against re-listing a prefix: an object store returns a directory's own empty-folder
         # MARKER (a trailing-slash key equal to the prefix) as a "subdir", so without this the walk
         # would re-list the same prefix forever (a hang). `visited` also defends against any other
@@ -1226,7 +1234,17 @@ class MountsService:
         visited = {base_prefix}
         frontier = [base_prefix]
         while frontier:
-            listings = await asyncio.gather(*(_shallow(p) for p in frontier))
+            level = asyncio.gather(*(_shallow(p) for p in frontier))
+            if deadline is None or frontier == [base_prefix]:
+                listings = await level
+            else:
+                try:
+                    listings = await asyncio.wait_for(
+                        level, timeout=max(deadline - loop.time(), 0)
+                    )
+                except asyncio.TimeoutError:
+                    truncated = True
+                    break
             gitignore_reads: List[Tuple[str, str]] = []
             subdir_prefixes: List[str] = []
             for level_files, level_subdirs in listings:

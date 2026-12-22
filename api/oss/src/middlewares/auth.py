@@ -1,8 +1,11 @@
+from urllib.parse import unquote
 from typing import Any, Dict, List, Optional
 from re import compile as re_compile
 from uuid import UUID
 from datetime import datetime, timezone
 import asyncio
+import hmac
+import re
 import traceback
 
 from pydantic import ValidationError
@@ -15,7 +18,9 @@ from jwt import encode, decode, DecodeError, ExpiredSignatureError, InvalidToken
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
+from oss.src.middlewares.access_log import client_text
+from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -49,6 +54,7 @@ from oss.src.core.access.dtos import (
     PrincipalKind,
     PrincipalRecord,
     PrincipalRef,
+    RefusalReason,
     RequestAccess,
     RequestCredentialKind,
     RunAuthority,
@@ -230,11 +236,12 @@ _ORGANIZATIONLESS_READ_PATHS = frozenset(
         "/api/instance/telemetry",
     }
 )
-_INVITE_ACCEPT_ENDPOINT_IDENTIFIER = "/invite/accept"
-_INVITATION_POLICY_ENDPOINT_IDENTIFIERS = (
-    _INVITE_ACCEPT_ENDPOINT_IDENTIFIER,
-    "/invite/resend",
-    "/invite",
+# The invitation routes of organization_router, matched as whole paths, so a path
+# parameter that only contains the text does not get their treatment.
+_INVITE_ROUTE_PREFIX = r"^(?:/api)?/organizations/[^/]+/workspaces/[^/]+/invite"
+_INVITE_ACCEPT_ROUTE_RE = re.compile(_INVITE_ROUTE_PREFIX + r"/accept/?$")
+_INVITATION_POLICY_ROUTE_RE = re.compile(
+    _INVITE_ROUTE_PREFIX + r"(?:/accept|/resend)?/?$"
 )
 
 _SECRET_KEY = env.agenta.auth_key
@@ -242,6 +249,14 @@ _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
 _SECRET_LEEWAY = 30  # seconds
+
+
+def _configured_secret_key() -> Optional[str]:
+    """Return the configured auth key, or None when unset or still the placeholder."""
+    if is_unconfigured_key(_SECRET_KEY):
+        return None
+    return _SECRET_KEY
+
 
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
 # confining that token to a narrower use. The runtime's credential must stay
@@ -286,19 +301,39 @@ def request_is_platform_runtime(request: Request) -> bool:
     return request_has_grant(request, SECRET_RESOLVE_GRANT)
 
 
+# Routes a non-platform workflow service may call back with the invocation credential:
+# permission verification/refresh and OTLP trace export.
+_SERVICE_CALLBACK_PATHS = re_compile(
+    r"^(?:/api)?(?:/access/permissions/check|/otlp/v1/traces)/?$"
+)
+
+
 # An audience CONFINES a token to one set of routes, which is the opposite axis from a
 # grant: a grant widens a general-purpose credential, an audience narrows a purpose-built
-# one. The agent sandbox holds the only audience-bound credential today. It reaches the
-# gateway data plane and nothing else, so code running inside the sandbox cannot spend it
-# on the vault — which is the whole reason the gateway holds the provider key instead of
-# the sandbox.
+# one.
+#
+# "gateway": the agent sandbox's credential. It reaches the gateway data plane and nothing
+# else, so code running inside the sandbox cannot spend it on the vault. That is why the
+# gateway holds the provider key instead of the sandbox.
+#
+# "service-callback": the credential the API sends with an invoke to a workflow or
+# evaluator URL outside AGENTA_SERVICES_URL. That URL is tenant data, so whoever runs it
+# holds the token. It may only check its run permission and export traces, never act as
+# the run's user anywhere else.
 GATEWAY_TOKEN_AUDIENCE = "gateway"
-ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset({GATEWAY_TOKEN_AUDIENCE})
+SERVICE_CALLBACK_TOKEN_AUDIENCE = "service-callback"
+ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset(
+    {
+        GATEWAY_TOKEN_AUDIENCE,
+        SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    }
+)
 
 # Where each audience may be spent. A general-purpose token (no audience) is unaffected;
 # an audience-bound one is refused everywhere its entry is silent about.
 _AUDIENCE_PATHS = {
     GATEWAY_TOKEN_AUDIENCE: _GATEWAY_DATA_PLANE,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE: _SERVICE_CALLBACK_PATHS,
 }
 
 
@@ -374,6 +409,29 @@ def _log_bearer_auth_denied(
     )
 
 
+def _refuse(request: Request, reason: RefusalReason) -> None:
+    """Names why the request is refused, for the access log. The first reason stays.
+    Once every auth check passed, a later route error is not an auth refusal."""
+
+    if getattr(request.state, "auth_passed", False):
+        return
+    if getattr(request.state, "refusal_reason", None) is None:
+        request.state.refusal_reason = reason
+
+
+# verify_bearer_token's deny stages, as refusal reasons.
+_BEARER_DENY_REASONS = {
+    "session": RefusalReason.SESSION_UNREADABLE,
+    "user_cache": RefusalReason.UNKNOWN_USER,
+    "supertokens": RefusalReason.UNKNOWN_USER,
+    "db_user": RefusalReason.UNKNOWN_USER,
+    "state_cache": RefusalReason.NO_ACCESS,
+    "resolve": RefusalReason.UNKNOWN_PROJECT,
+    "membership": RefusalReason.NO_MEMBERSHIP,
+    "catch_unauthorized": RefusalReason.INVALID_CREDENTIAL,
+}
+
+
 async def auth_middleware(request: Request, call_next):
     """
     Middleware function for authentication.
@@ -400,6 +458,12 @@ async def auth_middleware(request: Request, call_next):
         await _check_authentication_token(request)
 
         await _check_organization_policy(request)
+        request.state.auth_passed = True
+        # The access log may name the organization and project, unless this route
+        # skipped the membership check for them.
+        request.state.access_granted = not getattr(
+            request.state, "membership_unverified", False
+        )
 
         auth_ctx = _build_auth_context_from_state(request)
         if auth_ctx is not None:
@@ -417,21 +481,32 @@ async def auth_middleware(request: Request, call_next):
         return response
 
     except TryRefreshTokenError:
+        _refuse(request, RefusalReason.SESSION_EXPIRED)
         log.warn("Unauthorized: Refresh Token")
 
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     except RequestValidationError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Unprocessable Content: %s", exc)
 
         return JSONResponse(status_code=422, content={"detail": exc.errors()})
 
     except ValidationError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Bad Request: %s", exc)
 
         return JSONResponse(status_code=400, content={"detail": exc.errors()})
 
     except HTTPException as exc:
+        if exc.status_code == 401:
+            _refuse(request, RefusalReason.INVALID_CREDENTIAL)
+        elif exc.status_code == 403:
+            _refuse(request, RefusalReason.FORBIDDEN)
+        elif exc.status_code >= 500:
+            _refuse(request, RefusalReason.AUTH_UNAVAILABLE)
+        else:
+            _refuse(request, RefusalReason.BAD_REQUEST)
         # Only log server errors (5xx), not client errors like 401/403
         if exc.status_code >= 500:
             log.error("%s: %s", exc.status_code, exc.detail)
@@ -445,17 +520,23 @@ async def auth_middleware(request: Request, call_next):
                     reason=_unauthorized_reason(exc),
                     detail=exc.detail,
                 )
-            else:
+            elif not (
+                exc.status_code == 404
+                and _ADMIN_ENDPOINT_IDENTIFIER in request.url.path
+            ):
+                # An admin refusal is logged where it is raised (`_refuse_admin`).
                 log.warn("%s: %s", exc.status_code, exc.detail)
 
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
     except ValueError as exc:
+        _refuse(request, RefusalReason.BAD_REQUEST)
         log.error("Bad Request: %s", exc)
 
         return JSONResponse(status_code=400, content={"detail": str(exc)})
 
     except Exception as e:  # pylint: disable=bare-except
+        _refuse(request, RefusalReason.INTERNAL_ERROR)
         log.error("Internal Server Error: %s", traceback.format_exc())
         status_code = e.status_code if hasattr(e, "status_code") else 500
 
@@ -601,6 +682,24 @@ def run_agent_id_of_request(request: Request) -> Optional[UUID]:
     return value if isinstance(value, UUID) else None
 
 
+def _run_deadline_at_from_claim(value: Any) -> Optional[int]:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise ValueError("run_deadline_at must be a positive integer")
+    return value
+
+
+def run_deadline_at_of_request(request: Request) -> Optional[int]:
+    """The run credential deadline of the presenting run credential (its
+    `run_deadline_at` claim, Unix seconds). None for a caller that is not a run
+    credential, and for a credential minted before the claim existed. Every route that
+    signs a token from the caller's run credential passes this value on unchanged."""
+
+    value = getattr(request.state, "run_deadline_at", None)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def _run_session_id_from_claim(value: Any) -> Optional[str]:
     if value is None:
         return None
@@ -702,26 +801,59 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+_MAX_PATH_DECODE_PASSES = 8
+
+
+def _path_is_ambiguous(request: Request) -> bool:
+    if AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b""):
+        return True
+
+    path = request.scope.get("path") or ""
+    for _ in range(_MAX_PATH_DECODE_PASSES):
+        if any(segment in (".", "..") for segment in path.split("/")):
+            return True
+        if AMBIGUOUS_RAW_PATH.search(path.encode("utf-8", "surrogateescape")):
+            return True
+        decoded = unquote(path)
+        if decoded == path:
+            return False
+        path = decoded
+    return True
+
+
 async def _check_authentication_token(request: Request):
     try:
+        if _path_is_ambiguous(request):
+            log.warning(
+                "[auth] ambiguous path refused",
+                path=client_text(request.scope.get("path") or "", 256),
+                method=request.method,
+            )
+            raise HTTPException(status_code=400, detail="This address is not valid.")
+
         if request.url.path.startswith(_PUBLIC_ENDPOINTS):
             return
 
         if _ADMIN_ENDPOINT_IDENTIFIER in request.url.path:
-            auth_header = _credentials_header(request)
+            # An admin authentication failure answers the standard 404 of a path no
+            # route claims.
+            try:
+                auth_header = _credentials_header(request)
 
-            if not auth_header:
-                raise UnauthorizedException()
+                if not auth_header:
+                    raise UnauthorizedException()
 
-            if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
-                raise UnauthorizedException()
+                if not auth_header.startswith(_ACCESS_TOKEN_PREFIX):
+                    raise UnauthorizedException()
 
-            access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
+                access_token = auth_header[len(_ACCESS_TOKEN_PREFIX) :]
 
-            return await verify_access_token(
-                request=request,
-                access_token=access_token,
-            )
+                return await verify_access_token(
+                    request=request,
+                    access_token=access_token,
+                )
+            except Exception as exc:
+                raise _refuse_admin(request, "admin_credential_invalid") from exc
 
         auth_header = _credentials_header(request)
         supertokens_access_token = request.cookies.get("sAccessToken")
@@ -798,10 +930,14 @@ async def verify_access_token(
     access_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        expected = _configured_secret_key()
+        if not expected:
+            raise UnauthorizedException()
 
-        if access_token != _SECRET_KEY:
+        if not isinstance(access_token, str) or not hmac.compare_digest(
+            access_token.encode("utf-8"),
+            expected.encode("utf-8"),
+        ):
             raise UnauthorizedException()
 
         request.state.admin = True
@@ -813,6 +949,37 @@ async def verify_access_token(
 
     except Exception as exc:  # pylint: disable=bare-except
         raise UnauthorizedException() from exc
+
+
+def _refuse_admin(request: Request, reason: str) -> HTTPException:
+    """Log a refused admin call and return the standard 404 of a path no route claims.
+    `reason` is a fixed literal; the event never carries the credential."""
+
+    # The path comes from the request: `client_text` reads at most 256 characters of
+    # it and writes them so that they cannot add a field or a line.
+    log.info(
+        "[auth] admin call refused",
+        path=client_text(request.url.path, 256),
+        method=request.method,
+        reason=reason,
+    )
+    # The access line names the refusal by its cause, not by the 404 it answers. Set
+    # here and not through `_refuse`: the check of the route itself (`require_admin`)
+    # runs after the middleware passed the request, and it is still a refusal.
+    if getattr(request.state, "refusal_reason", None) is None:
+        request.state.refusal_reason = RefusalReason.INVALID_CREDENTIAL
+    return HTTPException(status_code=404, detail="Not Found")
+
+
+async def require_admin(request: Request) -> None:
+    """Route dependency of every admin router: the request must carry the admin key.
+
+    `auth_middleware` already checks the key for `/admin/` paths. This check stays with
+    the routes, so an admin handler refuses even when its path and the middleware's path
+    test disagree. It answers the same 404 as the middleware.
+    """
+    if getattr(request.state, "admin", False) is not True:
+        raise _refuse_admin(request, "admin_state_missing")
 
 
 async def resolve_session_user_id(request: Request) -> Optional[UUID]:
@@ -902,9 +1069,23 @@ async def verify_bearer_token(
     organization_name = None
     cache_key = {}
     session_user_id = None
-    is_invite_accept_route = _INVITE_ACCEPT_ENDPOINT_IDENTIFIER in request.url.path
+    is_invite_accept_route = bool(_INVITE_ACCEPT_ROUTE_RE.match(request.url.path))
+    if is_invite_accept_route and (query_project_id or query_workspace_id):
+        # This route skips the membership check for the requested project or workspace
+        # (cached or not), so the access log must not name it as granted.
+        request.state.membership_unverified = True
 
     def _deny(stage: str, reason: str, exc: Optional[Exception] = None):
+        if stage == "catch_all":
+            # An exception before the session was read, or a failure after it.
+            _refuse(
+                request,
+                RefusalReason.SESSION_UNREADABLE
+                if session_user_id is None
+                else RefusalReason.INTERNAL_ERROR,
+            )
+        elif stage in _BEARER_DENY_REASONS:
+            _refuse(request, _BEARER_DENY_REASONS[stage])
         _log_bearer_auth_denied(
             request=request,
             query_project_id=query_project_id,
@@ -922,6 +1103,8 @@ async def verify_bearer_token(
         session = await get_session(request)  # type: ignore
 
         session_user_id = session.get_user_id()  # type: ignore
+        # An identifier, not a credential: the access log names the session with it.
+        request.state.session_handle = session.get_handle()  # type: ignore
 
         cache_key = {}
 
@@ -1012,6 +1195,10 @@ async def verify_bearer_token(
                     "user_email": user_email,
                 },
             )
+
+        # The verified user, for the access log when a later check refuses the request.
+        # Not an access grant: request.state.user_id is set only when access is granted.
+        request.state.verified_user_id = user_id
 
         project_id = None
         cache_scope = "invite_accept" if is_invite_accept_route else "default"
@@ -1293,6 +1480,8 @@ async def verify_bearer_token(
                 organization_id=organization_id,
                 project_id=project_id,
             ),
+            # A first mint: the caller is a browser session, not a run credential.
+            run_deadline_at=None,
         )
 
         state = {
@@ -1511,12 +1700,13 @@ async def verify_secret_token(
     secret_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        secret_key = _configured_secret_key()
+        if not secret_key:
+            raise UnauthorizedException()
 
         auth_context = decode(
             jwt=secret_token,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithms=["HS256"],
             leeway=_SECRET_LEEWAY,
             # The audience decides which routes accept the token, so this middleware
@@ -1613,6 +1803,28 @@ async def verify_secret_token(
             )
         except ValueError as exc:
             raise DecodeError("Secret token carries an invalid run session.") from exc
+        try:
+            request.state.run_deadline_at = _run_deadline_at_from_claim(
+                auth_context.get("run_deadline_at")
+            )
+        except ValueError as exc:
+            raise DecodeError(
+                "Secret token carries an invalid run credential deadline."
+            ) from exc
+        # The expiry check above allows `_SECRET_LEEWAY` for clock drift. The run
+        # credential deadline allows none: at the deadline the run's next call is refused.
+        if (
+            request.state.run_deadline_at is not None
+            and datetime.now(timezone.utc).timestamp() >= request.state.run_deadline_at
+        ):
+            log.warn(
+                "[auth] secret token unauthorized",
+                path=request.url.path,
+                method=request.method,
+                reason="run_credential_deadline_reached",
+                **_verified_holder_fields(auth_context),
+            )
+            raise UnauthorizedException(reason="expired_signature")
         request.state.gateway_platform_run = (
             audience == GATEWAY_TOKEN_AUDIENCE
             and auth_context.get("gateway_platform_run") is True
@@ -1627,12 +1839,21 @@ async def verify_secret_token(
     except ExpiredSignatureError as exc:
         # The signature verified, so this is our own token presented past `_SECRET_EXP` — a
         # caller that never re-acquired, which is a live client bug, hence warning over debug.
+        # The line names the holder, read from the claims after their signature verified
+        # again without the expiry check. Past the run credential deadline, the reason
+        # says so: renewing cannot help that caller.
+        claims = _signature_verified_claims(secret_token)
         log.warn(
             "[auth] secret token unauthorized",
             path=request.url.path,
             method=request.method,
-            reason="expired_signature",
+            reason=(
+                "run_credential_deadline_reached"
+                if _run_deadline_passed(claims)
+                else "expired_signature"
+            ),
             expired_seconds_ago=_expired_seconds_ago(secret_token),
+            **_verified_holder_fields(claims),
         )
 
         raise UnauthorizedException(reason="expired_signature") from exc
@@ -1668,6 +1889,58 @@ async def verify_secret_token(
         raise InternalServerErrorException() from exc
 
 
+def _signature_verified_claims(secret_token: str) -> dict:
+    """The claims of an expired token whose signature verifies, for a refusal log line.
+
+    Empty when the signature does not verify. Never feeds a decision.
+    """
+    try:
+        key = _configured_secret_key()
+        if not key:
+            return {}
+        return decode(
+            jwt=secret_token,
+            key=key,
+            algorithms=["HS256"],
+            options={"verify_exp": False, "verify_iat": False, "verify_aud": False},
+        )
+    except Exception:  # pylint: disable=broad-exception-caught
+        return {}
+
+
+def _run_deadline_passed(claims: dict) -> bool:
+    try:
+        run_deadline_at = _run_deadline_at_from_claim(claims.get("run_deadline_at"))
+    except ValueError:
+        return False
+    return (
+        run_deadline_at is not None
+        and datetime.now(timezone.utc).timestamp() >= run_deadline_at
+    )
+
+
+def _verified_holder_fields(claims: dict) -> dict:
+    """Who holds a refused token, for its log line. Pass only claims whose signature
+    verified. Never the token, and no claim that is not an identifier."""
+    if not claims:
+        return {}
+    fields: dict = {
+        "organization_id": str(claims.get("organization_id")),
+        "project_id": str(claims.get("project_id")),
+        "user_id": str(claims.get("user_id")),
+    }
+    try:
+        envelope = _envelope_from_secret_claims(claims)
+    except DecodeError:
+        envelope = None
+    if envelope is not None:
+        fields["principal_kind"] = envelope.authority.principal.kind.value
+        fields["principal_id"] = str(envelope.authority.principal.id)
+    if isinstance(claims.get("run_deadline_at"), int):
+        fields["run_deadline_at"] = claims["run_deadline_at"]
+    return fields
+
+
 def _expired_seconds_ago(secret_token: str) -> Optional[int]:
     """Seconds since the token's `exp` passed — the age an aged-out credential reports.
 
@@ -1693,6 +1966,10 @@ def _expired_seconds_ago(secret_token: str) -> Optional[int]:
         return None
 
 
+class RunCredentialDeadlineReached(UnauthorizedException):
+    """The signer refused to issue a credential past the run deadline."""
+
+
 async def sign_secret_token(
     user_id: Optional[str] = None,
     user_email: Optional[str] = None,
@@ -1708,11 +1985,20 @@ async def sign_secret_token(
     expires_in: Optional[int] = None,
     *,
     envelope: RunEnvelope,
+    run_deadline_at: Optional[int],
     run_accounts: Optional[List[dict]] = None,
     run_agent_id: Optional[UUID] = None,
     run_session_id: Optional[str] = None,
 ):
     """Mint a secret token. `expires_in` overrides the default lifetime, in seconds.
+
+    `run_deadline_at` is the run credential deadline (Unix seconds), and every caller
+    must state it. `None` is a first mint: the token starts a run, and its deadline is now
+    plus `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS`. A caller that signs from a run
+    credential (a renewal, a gateway credential, a child run) passes
+    `run_deadline_at_of_request(request)`, so the deadline never moves. The token never
+    expires after its deadline, and a token whose deadline has passed is not signed: the
+    caller gets 401 `expired_signature`.
 
     `run_accounts` is the run's `run_accounts` claim (the ready accounts of its "user"
     items, by id), written only when set. It is not an envelope claim.
@@ -1729,10 +2015,11 @@ async def sign_secret_token(
     run context as claims (`principal`, `restrictions`, `authority`, `run`, `sender`,
     `approved_by`). Its authority must name the token's organization and project.
 
-    Only the gateway credentials route passes it. Every other caller mints a token for a
-    browser or a short server-to-server hop, where 15 minutes is the point; the gateway
-    credential is held inside a sandbox for the length of a turn, and nothing re-mints it
-    there, so its lifetime is a ceiling on how long that turn may reach a gateway.
+    Only the gateway credentials routes pass `expires_in`. Every other caller mints a
+    token for a browser or a short server-to-server hop, where 15 minutes is the point;
+    the gateway credential is held inside a sandbox for the length of a turn, and nothing
+    re-mints it there, so its lifetime is a ceiling on how long that turn may reach a
+    gateway. The run credential deadline caps that lifetime too.
     """
     validated_grants = _validate_secret_token_grants(grants)
     validated_audience = _validate_secret_token_audience(audience)
@@ -1754,15 +2041,38 @@ async def sign_secret_token(
         # The verifier refuses such a token (invalid_token); refuse to mint it.
         raise ValueError("The run envelope names another organization or project.")
 
+    _run_deadline_at_from_claim(run_deadline_at)
+
+    _issued_at = int(datetime.now(timezone.utc).timestamp())
+    _run_deadline_at = (
+        _issued_at + env.run_credential.deadline_seconds
+        if run_deadline_at is None
+        else run_deadline_at
+    )
+    if _run_deadline_at <= _issued_at:
+        # The verifier already refuses a run credential at its deadline. The signer does
+        # not rely on it: whoever reaches it with a deadline that has passed gets no token.
+        log.warn(
+            "[auth] secret token not signed",
+            reason="run_credential_deadline_reached",
+            organization_id=str(organization_id),
+            project_id=str(project_id),
+            user_id=str(user_id),
+            principal_kind=envelope.authority.principal.kind.value,
+            principal_id=str(envelope.authority.principal.id),
+            run_deadline_at=_run_deadline_at,
+        )
+        raise RunCredentialDeadlineReached(reason="expired_signature")
+
     try:
-        if not _SECRET_KEY:
+        secret_key = _configured_secret_key()
+        if not secret_key:
             raise InternalServerErrorException()
 
-        _issued_at = int(datetime.now(timezone.utc).timestamp())
         # A non-positive override is not a shorter life, it is an already-dead token; fall
         # back rather than mint one nothing can use.
         _lifetime = expires_in if expires_in and expires_in > 0 else _SECRET_EXP
-        _exp = _issued_at + _lifetime
+        _exp = min(_issued_at + _lifetime, _run_deadline_at)
 
         auth_context = {
             "user_id": user_id,
@@ -1776,6 +2086,7 @@ async def sign_secret_token(
             "gateway_tools": gateway_tools,
             "iat": _issued_at,
             "exp": _exp,
+            "run_deadline_at": _run_deadline_at,
         }
 
         # Labels only, never authorization: they name the session and agent a gateway
@@ -1810,7 +2121,7 @@ async def sign_secret_token(
 
         secret_token = encode(
             payload=auth_context,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithm="HS256",
         )
 
@@ -1836,9 +2147,7 @@ async def _check_organization_policy(request: Request):
 
     # Skip policy check for invitation routes
     # Users must be able to accept invitations regardless of org auth policies
-    if any(
-        path in request.url.path for path in _INVITATION_POLICY_ENDPOINT_IDENTIFIERS
-    ):
+    if _INVITATION_POLICY_ROUTE_RE.match(request.url.path):
         return
 
     # Skip policy checks for org-agnostic endpoints (no explicit org context).
@@ -1871,10 +2180,23 @@ async def _check_organization_policy(request: Request):
         payload = session.get_access_token_payload() if session else {}  # type: ignore
         session_identities = payload.get("session_identities") or []
         user_identities = payload.get("user_identities", [])
-    except Exception:
-        session_identities = []
-        user_identities = []
-        return  # Skip policy check on session errors
+    except Exception as exc:
+        # A request that signed in with a session must pass the policy, so a session
+        # error refuses it. Other credentials carry no session to check.
+        if (
+            getattr(request.state, "credential_kind", None)
+            == RequestCredentialKind.BEARER_SESSION
+        ):
+            log.warning(
+                "[AUTH] Organization policy refused the request, the session could not be read",
+                cause=type(exc).__name__,
+                user_id=user_id,
+                organization_id=organization_id,
+                path=request.url.path,
+            )
+            _refuse(request, RefusalReason.SESSION_UNREADABLE)
+            raise UnauthorizedException() from exc
+        return
 
     auth_service = AuthService()
     policy_error = await auth_service.check_organization_access(
@@ -1902,5 +2224,6 @@ async def _check_organization_policy(request: Request):
                 "current_domain": policy_error.get("current_domain"),
                 "allowed_domains": policy_error.get("allowed_domains", []),
             }
+            _refuse(request, RefusalReason.POLICY_DENIED)
             raise HTTPException(status_code=403, detail=detail)
         # If NOT_A_MEMBER, skip - let route handlers deal with it

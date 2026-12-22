@@ -190,7 +190,8 @@ const DrawerBody = ({agentName, keyColor, onOpenTrace}: AnalyticsDrawerProps) =>
             ? null
             : metric === "runs"
               ? data.groups[stackDim].runs
-              : stackSplit.status.pending
+              : // A failed split would stack the whole total as "Other"; chart the total alone.
+                stackSplit.status.pending || stackSplit.status.error
                 ? null
                 : stackSplit[metric as "cost" | "tokens"]
     const stacked =

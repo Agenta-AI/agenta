@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The pane home in three sections (design D14): the chat's tabs or the empty state, the three most
- * recently updated agents and "Search all N agents", and the chat's Files and Settings.
+ * recently updated agents and "Search all N agents", and the chat's Files and Settings, and the
+ * builder's own Configuration.
  */
 import type {ReactNode} from "react"
 
@@ -39,6 +40,7 @@ const home = (tabs: BuilderTab[] = []) => {
         onOpenAgent: vi.fn(),
         onOpenFiles: vi.fn(),
         onOpenSettings: vi.fn(),
+        onOpenConfiguration: vi.fn(),
     }
     render(
         <Provider store={createStore()}>
@@ -90,6 +92,13 @@ describe("BuilderPaneHome", () => {
         expect(props.onOpenFiles).toHaveBeenCalled()
         fireEvent.click(screen.getByText("Model providers"))
         expect(props.onOpenSettings).toHaveBeenCalled()
+    })
+
+    it("opens the builder's own Configuration as its tab", () => {
+        list.agents = []
+        const props = home()
+        fireEvent.click(screen.getByText("Configuration"))
+        expect(props.onOpenConfiguration).toHaveBeenCalled()
     })
 
     it("lists the chat's tabs, and a row opens its tab", () => {

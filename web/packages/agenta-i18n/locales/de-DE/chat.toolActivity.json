@@ -117,6 +117,10 @@
     "sessionOfAgent": "die Sitzung von {{agent}}",
     "setDone": "gesetzt",
     "setRunning": "Setzt",
+    "setWakeupAtDone": "Weckruf für {{time}} festgelegt",
+    "setWakeupAtRunning": "Legt einen Weckruf für {{time}} fest",
+    "setWakeupDone": "Weckruf festgelegt",
+    "setWakeupRunning": "Legt einen Weckruf fest",
     "skillFile": "Skill {{name}}",
     "startDone": "gestartet",
     "startRunning": "Startet",
@@ -173,5 +177,10 @@
     "termDeliveries": "Zustellungen",
     "termChannelDestinations": "Kanalziele",
     "termChannelMessages": "Kanalnachrichten",
-    "termChannelMessage": "Kanalnachricht"
+    "termChannelMessage": "Kanalnachricht",
+    "termDrive": "Volume",
+    "termDrives": "Volumes",
+    "termAgentDrives": "Volumes eines Agents",
+    "writeVolumeDone": "In ein Volume geschrieben",
+    "writeVolumeRunning": "Schreibt in ein Volume"
 }

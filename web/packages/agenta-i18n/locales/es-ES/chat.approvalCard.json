@@ -3,8 +3,6 @@
     "anAgent": "un agente",
     "answerSavedRetry": "Respuesta guardada, hace falta reintentar",
     "answerSavedRetryHint": "La respuesta está guardada. Envía tu siguiente mensaje para reintentar la continuación.",
-    "answerSavedWaiting": "La respuesta está guardada. Esperando la siguiente actualización del agente…",
-    "answeredWaiting": "Respondido, esperando al agente",
     "approve": "Aprobar",
     "approveAll": "Aprobar todo",
     "cancel": "Cancelar",
@@ -26,5 +24,5 @@
     "startSessionName": "Nombre de la sesión",
     "steerHint": "Deniega este paso y dile al agente qué hacer en su lugar. Tu nota se ejecuta como el siguiente mensaje.",
     "steerPlaceholder": "p. ej. escribe en staging, no en producción, o pídele algo totalmente distinto",
-    "writeAgentFile": "Escribir el archivo {{path}} en la unidad del agente {{agent}}. Si el archivo existe, se reemplaza."
+    "writeAgentFile": "Escribir el archivo {{path}} en el volumen del agente {{agent}}. Si el archivo existe, se reemplaza."
 }

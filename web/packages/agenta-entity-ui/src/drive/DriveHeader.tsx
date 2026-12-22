@@ -15,9 +15,11 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
+    Spinner,
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
+    ArrowClockwise,
     ArrowsInSimple,
     ArrowsOutSimple,
     CaretDoubleRight,
@@ -29,12 +31,11 @@ import {
     Funnel,
     GitBranch,
     SidebarSimple,
-    WarningCircle,
     X,
 } from "@phosphor-icons/react"
 
 import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
-import {DriveRetryButton} from "./DriveFileRow"
+import {DriveWarningBadge} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
 /** The chrome's icon button: the kit's ghost icon-sm, muted until hover. */
@@ -82,6 +83,16 @@ export interface DriveHeaderProps {
     filtersInToolbar?: boolean
 }
 
+/** With no folder history, Back leaves the drive for the host's parent page. */
+const useBackTarget = (canGoBack: boolean, crumbs: DriveCrumbs | undefined) => {
+    const t = useT(driveExplorerCatalog)
+    const leaveTo = canGoBack ? undefined : crumbs?.parent
+    const backLabel = leaveTo
+        ? t("entityUi.driveExplorer.backTo", {label: leaveTo.label})
+        : t("entityUi.driveExplorer.back")
+    return {leaveTo, backLabel}
+}
+
 export const DriveHeader = ({
     selectedPath,
     isFolder,
@@ -116,6 +127,7 @@ export const DriveHeader = ({
     filtersInToolbar = false,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
+    const {leaveTo, backLabel} = useBackTarget(canGoBack, crumbs)
     const expandLabel =
         expandPlacement === "before-options"
             ? expanded
@@ -144,8 +156,10 @@ export const DriveHeader = ({
     return (
         // The pane header the Configuration pane draws: Widen and Close keep their place across
         // contents. Back's icon sits on the pane's 16 px line.
+        // A size container: below 22rem (the default Files pane is 20rem) Forward steps out, so Back,
+        // the path and a file's tools still fit on one line. Its shortcut keeps working.
         <PaneHeader
-            className="gap-1 pl-2.25"
+            className="@container/drive-header gap-1 pl-2.25"
             onWiden={
                 panel && onToggleExpand
                     ? {wide: Boolean(expanded), onToggle: onToggleExpand}
@@ -155,10 +169,12 @@ export const DriveHeader = ({
             actions={
                 <>
                     {toolsRef ? (
+                        // No `min-w-0`: the slot never gets narrower than the controls a file view
+                        // puts in it, so the path shrinks instead of sitting under them.
                         <div
                             ref={toolsRef}
                             data-header-tools=""
-                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
+                            className="flex flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
                         />
                     ) : null}
                     <DrivePartialError
@@ -257,16 +273,16 @@ export const DriveHeader = ({
                 ) : null}
                 {expandPlacement === "leading" ? expandButton : null}
                 <Tooltip
-                    title={t("entityUi.driveExplorer.back")}
-                    shortcut={backShortcut ? shortcutFaces(backShortcut) : undefined}
+                    title={backLabel}
+                    shortcut={backShortcut && canGoBack ? shortcutFaces(backShortcut) : undefined}
                 >
                     <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={t("entityUi.driveExplorer.back")}
-                        aria-keyshortcuts={shortcutAria("drive.back")}
-                        disabled={!canGoBack}
-                        onClick={onBack}
+                        aria-label={backLabel}
+                        aria-keyshortcuts={canGoBack ? shortcutAria("drive.back") : undefined}
+                        disabled={!canGoBack && !leaveTo}
+                        onClick={canGoBack ? onBack : leaveTo?.onNavigate}
                         className={ROW_ICON_BTN}
                     >
                         <CaretLeft size={14} />
@@ -283,13 +299,15 @@ export const DriveHeader = ({
                         aria-keyshortcuts={shortcutAria("drive.forward")}
                         disabled={!canGoForward}
                         onClick={onForward}
-                        className={ROW_ICON_BTN}
+                        className={`${ROW_ICON_BTN} @max-[22rem]/drive-header:hidden`}
                     >
                         <CaretRight size={14} />
                     </Button>
                 </Tooltip>
-                {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it. */}
-                <div className="flex min-w-5 flex-1 items-center">
+                {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it.
+                    It may shrink to nothing: on a full row it clips inside its own scroller rather
+                    than pushing Back under the file's tools. */}
+                <div className="flex min-w-0 flex-1 items-center">
                     <DriveBreadcrumb
                         variant="icons"
                         shown={selectedPath ?? ""}
@@ -407,11 +425,15 @@ export const DriveViewOptionItems = ({
  */
 export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
+    const {leaveTo, backLabel} = useBackTarget(props.canGoBack, props.crumbs)
     return (
         <>
-            <DropdownMenuItem disabled={!props.canGoBack} onSelect={props.onBack}>
+            <DropdownMenuItem
+                disabled={!props.canGoBack && !leaveTo}
+                onSelect={props.canGoBack ? props.onBack : leaveTo?.onNavigate}
+            >
                 <CaretLeft />
-                {t("entityUi.driveExplorer.back")}
+                {backLabel}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!props.canGoForward} onSelect={props.onForward}>
                 <CaretRight />
@@ -432,7 +454,10 @@ export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
     )
 }
 
-/** One mount failed but the drive still browses: a compact warning and Retry. */
+/**
+ * One mount failed but the drive still browses: Retry as one of the row's icon buttons, carrying the
+ * same warning dot the chat rail's drawer trigger shows. The tooltip says what failed.
+ */
 export const DrivePartialError = ({
     partialErrored,
     onRetry,
@@ -442,10 +467,23 @@ export const DrivePartialError = ({
     if (!partialErrored || !onRetry) return null
     return (
         <Tooltip title={t("entityUi.driveExplorer.someFilesFailed")}>
-            <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-                <WarningCircle size={14} weight="fill" className="shrink-0 text-warning" />
-                <DriveRetryButton onRetry={onRetry} busy={retrying} />
-            </span>
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("entityUi.driveExplorer.tryLoadingAgain")}
+                aria-busy={retrying || undefined}
+                disabled={retrying}
+                onClick={onRetry}
+                className={ROW_ICON_BTN}
+            >
+                {retrying ? (
+                    <Spinner aria-hidden className="size-3.5" />
+                ) : (
+                    <DriveWarningBadge show tooltip={false}>
+                        <ArrowClockwise size={14} />
+                    </DriveWarningBadge>
+                )}
+            </Button>
         </Tooltip>
     )
 }

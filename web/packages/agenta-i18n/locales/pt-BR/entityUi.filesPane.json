@@ -4,6 +4,6 @@
     "showFilesPane": "Mostrar o painel de arquivos",
     "hideFilesPane": "Ocultar o painel de arquivos",
     "openConversationToBrowse": "Abra uma conversa para navegar pelos arquivos.",
-    "driveId": "ID do drive",
+    "driveId": "ID do volume",
     "sessionId": "ID da sessão"
 }

@@ -1,5 +1,8 @@
-"""SSRF guard on custom_provider.url -> litellm api_base (SecretsManager)."""
+"""The URL check on custom_provider.url -> litellm api_base (SecretsManager)."""
 
+import pytest
+
+from agenta.sdk.engines.running.errors import InvalidConfigurationParameterV0Error
 from agenta.sdk.managers.secrets import SecretsManager
 
 
@@ -21,7 +24,7 @@ def _custom_provider_secret(url: str) -> dict:
     }
 
 
-def test_custom_provider_private_url_is_dropped_from_api_base(monkeypatch):
+def test_custom_provider_private_url_is_refused(monkeypatch):
     monkeypatch.setattr(
         SecretsManager,
         "get_from_route",
@@ -30,13 +33,13 @@ def test_custom_provider_private_url_is_dropped_from_api_base(monkeypatch):
         ),
     )
 
-    settings = SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")
+    with pytest.raises(InvalidConfigurationParameterV0Error) as error:
+        SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")
 
-    # The blocked URL is not included in the custom provider settings.
-    assert settings is None or "api_base" not in settings
+    assert "connection.provider.url" in str(error.value)
 
 
-def test_custom_provider_loopback_url_is_dropped_from_api_base(monkeypatch):
+def test_custom_provider_loopback_url_is_refused(monkeypatch):
     monkeypatch.setattr(
         SecretsManager,
         "get_from_route",
@@ -45,9 +48,8 @@ def test_custom_provider_loopback_url_is_dropped_from_api_base(monkeypatch):
         ),
     )
 
-    settings = SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")
-
-    assert settings is None or "api_base" not in settings
+    with pytest.raises(InvalidConfigurationParameterV0Error):
+        SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")
 
 
 def test_custom_provider_public_url_passes_through_as_api_base(monkeypatch):
@@ -65,7 +67,7 @@ def test_custom_provider_public_url_passes_through_as_api_base(monkeypatch):
     assert settings["api_base"] == "https://93.184.216.34/v1"
 
 
-def test_custom_provider_private_ip_is_dropped_from_api_base(monkeypatch):
+def test_custom_provider_private_ip_is_refused(monkeypatch):
     monkeypatch.setattr(
         SecretsManager,
         "get_from_route",
@@ -74,6 +76,5 @@ def test_custom_provider_private_ip_is_dropped_from_api_base(monkeypatch):
         ),
     )
 
-    settings = SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")
-
-    assert settings is None or "api_base" not in settings
+    with pytest.raises(InvalidConfigurationParameterV0Error):
+        SecretsManager.get_provider_settings("my-gw/custom/gpt-4o-mini")

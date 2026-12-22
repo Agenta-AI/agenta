@@ -39,6 +39,8 @@ agenta:
   runnerToken: "..."
 postgres:
   password: "..."
+supertokens:
+  apiKey: "..."   # with the bundled SuperTokens core
 ingress:
   enabled: true
   host: agenta.example.com
@@ -47,9 +49,10 @@ ingress:
 The public URLs are derived from `ingress.host`. Set `agenta.webUrl`,
 `agenta.apiUrl` and `agenta.servicesUrl` only if you route them somewhere else.
 
-Instead of the four keys and the password you can pre-create one Secret and set
+Instead of the keys and the password you can pre-create one Secret and set
 `secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`,
-`AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and `POSTGRES_PASSWORD`.
+`AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and `POSTGRES_PASSWORD`, and
+`SUPERTOKENS_API_KEY` with the bundled SuperTokens core.
 With the bundled PostgreSQL you must point the subchart at the same Secret:
 
 ```yaml

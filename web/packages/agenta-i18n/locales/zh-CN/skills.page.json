@@ -39,7 +39,7 @@
     "restore": "恢复",
     "restored": "Skill 已恢复",
     "archiveTitle": "归档 {{name}}？",
-    "archiveBody": "Agent 将无法再使用它。它的名称会被保留，你之后可以恢复它。",
+    "archiveBody": "Agent 将无法再使用它。你之后可以恢复它。",
     "archiveUsedBody_other": "{{count}} 个 Agent 正在使用此 Skill：{{agents}}。在你恢复它或将其从 Agent 中移除之前，它们的运行将无法加载此 Skill。",
     "saveFirst": "请先保存或放弃你的更改。",
     "usedBy_other": "被 {{count}} 个 Agent 使用",

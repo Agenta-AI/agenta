@@ -1,0 +1,4 @@
+{
+    "blocked": "[已拦截]",
+    "blockedUrl": "已拦截的 URL：{{url}}"
+}

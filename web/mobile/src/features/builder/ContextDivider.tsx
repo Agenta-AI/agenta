@@ -38,17 +38,15 @@ export const ContextDivider = ({
             data-sticky={sticky}
             role="separator"
             aria-label={label}
+            // mb-6 matches the pb-6 that ends the turn above, so the gaps on both sides are equal.
             className={cn(
-                "flex w-full min-w-0 items-center gap-3 bg-background py-2",
+                "mb-6 flex w-full min-w-0 items-center gap-3 bg-background py-2",
                 sticky && "sticky top-0 z-10",
             )}
         >
             <span aria-hidden className="h-px min-w-4 flex-1 bg-border-muted" />
             <SimpleTooltip title={label}>
-                <span
-                    tabIndex={0}
-                    className="focus-ring flex min-w-0 max-w-[80%] items-center gap-1.5 rounded-sm text-meta text-muted-foreground"
-                >
+                <span className="flex min-w-0 max-w-[80%] items-center gap-1.5 text-meta text-muted-foreground">
                     {empty || !SubjectIcon ? null : (
                         <SubjectIcon aria-hidden size={12} className="shrink-0" />
                     )}

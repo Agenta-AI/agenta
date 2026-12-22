@@ -7,6 +7,7 @@
     "backendNoAttachments": "Este backend ainda não oferece suporte a anexos.",
     "cannotEditQueued": "Esta mensagem na fila não pode ser editada.",
     "couldNotStartRecording": "Não foi possível iniciar a gravação.",
+    "dictationLanguageUnsupported": "Seu navegador não consegue ditar neste idioma. Escolha outro idioma de ditado em Configurações > Preferências.",
     "editAboutToRun": "Esta mensagem está prestes a ser executada e não pode ser editada.",
     "editFailed": "Sua edição não foi salva. Edite para tentar de novo.",
     "exceedsFileLimit": "excede o limite de {{count}} arquivos",

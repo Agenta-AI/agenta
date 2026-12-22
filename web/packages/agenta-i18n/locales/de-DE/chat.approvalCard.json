@@ -3,8 +3,6 @@
     "anAgent": "einem Agent",
     "answerSavedRetry": "Antwort gespeichert, erneuter Versuch nötig",
     "answerSavedRetryHint": "Die Antwort ist gespeichert. Senden Sie Ihre nächste Nachricht, um die Fortsetzung erneut zu versuchen.",
-    "answerSavedWaiting": "Die Antwort ist gespeichert. Warte auf die nächste Aktualisierung des Agent …",
-    "answeredWaiting": "Beantwortet, warte auf den Agent",
     "approve": "Genehmigen",
     "approveAll": "Alle genehmigen",
     "cancel": "Abbrechen",
@@ -26,5 +24,5 @@
     "startSessionName": "Name der Sitzung",
     "steerHint": "Lehnen Sie diesen Schritt ab und sagen Sie dem Agent, was er stattdessen tun soll. Ihre Notiz wird als nächste Nachricht ausgeführt.",
     "steerPlaceholder": "z. B. in Staging schreiben, nicht in Produktion, oder etwas ganz anderes verlangen",
-    "writeAgentFile": "Die Datei {{path}} in das Laufwerk des Agent {{agent}} schreiben. Wenn die Datei existiert, wird sie ersetzt."
+    "writeAgentFile": "Die Datei {{path}} in das Volume des Agent {{agent}} schreiben. Wenn die Datei existiert, wird sie ersetzt."
 }

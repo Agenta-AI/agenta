@@ -116,11 +116,48 @@
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "openrouter/moonshotai/kimi-k3.1-pro": {
-      "label": "Kimi K3.1 Pro"
+      "label": "Kimi K3.1 Pro",
+      "description": "Open-weight multimodal reasoning model with a 1M-token context window, built for long-horizon coding.",
+      "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
     "mistral/mistral-large-4": {
       "label": "Mistral Large 4",
       "description": "Mistral's flagship open-weight multimodal reasoning model, replacing Mistral Large 3."
+    },
+    "gemini/gemini-4-carbon": {
+      "label": "Gemini 4 Carbon",
+      "description": "Strongest reasoning model of the Gemini 4 family, built for complex software engineering, multimodal knowledge work, scientific reasoning and cybersecurity defense.",
+      "ratings": {"cost": 2, "intelligence": 5, "speed": 2}
+    },
+    "gemini/gemini-4-neon": {
+      "label": "Gemini 4 Neon",
+      "description": "Frontier-level intelligence with fast end-to-end task completion across complex software engineering, knowledge work and science workflows.",
+      "ratings": {"cost": 2, "intelligence": 4, "speed": 3}
+    },
+    "gemini/gemini-4-hydrogen": {
+      "label": "Gemini 4 Hydrogen",
+      "description": "Fast and efficient model for everyday coding and agentic workflows.",
+      "ratings": {"cost": 3, "intelligence": 3, "speed": 4}
+    },
+    "gemini/gemini-3.8-flash": {
+      "label": "Gemini 3.8 Flash",
+      "description": "Flash model for software engineering, autonomous agents and complex enterprise workflows.",
+      "ratings": {"cost": 4, "intelligence": 4, "speed": 4}
+    },
+    "gemini/gemini-3.5-flash-lite": {
+      "label": "Gemini 3.5 Flash-Lite",
+      "description": "Fastest and most cost-effective model of the 3.5 family, for high-throughput execution.",
+      "ratings": {"cost": 5, "intelligence": 2, "speed": 5}
+    },
+    "openrouter/google/gemini-4-neon": {
+      "label": "Gemini 4 Neon",
+      "description": "Fast, mid-priced model of the Gemini 4 family, built for coding and agentic work, including repository and terminal coding.",
+      "ratings": {"cost": 2, "intelligence": 4, "speed": 3}
+    },
+    "openrouter/z-ai/glm-5.3": {
+      "label": "GLM 5.3",
+      "description": "Large-scale reasoning model built for complex software engineering and long-horizon agent tasks, with a 1M-token context window.",
+      "ratings": {"cost": 5, "intelligence": 4, "speed": 3}
     }
   }
 }

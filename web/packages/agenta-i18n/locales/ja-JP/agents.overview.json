@@ -15,7 +15,7 @@
     "configLoadError": "このエージェントの設定を読み込めませんでした。",
     "configTitle": "設定",
     "descriptionUpdateFailed": "このエージェントの説明を更新できませんでした",
-    "driveEmpty": "このエージェントにはまだドライブがありません。",
+    "driveEmpty": "このエージェントにはまだボリュームがありません。",
     "edit": "編集",
     "filesLoadError": "ファイルを読み込めませんでした。",
     "filesTitle": "ファイル",

@@ -38,6 +38,10 @@
       "href": "https://agenta.ai/docs/administration/billing/plans-and-credits"
     },
     {
+      "text": "free registration key",
+      "href": "https://agenta.ai/docs/self-host/license-keys"
+    },
+    {
       "text": "Control what an agent can do",
       "href": "https://agenta.ai/docs/guides/control-what-an-agent-can-do"
     }
@@ -156,7 +160,7 @@
         },
         "includesLabel": "Includes",
         "features": [
-          "Unlimited users and projects",
+          "Unlimited users and projects*",
           "Unlimited agents and automations",
           "Unlimited schedules and event triggers",
           "Build and use agents through chat",
@@ -199,7 +203,7 @@
   },
   "cardsNoteByMode": {
     "cloud": "Credits pay for Agenta's included models and for runtime, the time your agents run. Every plan also gets 75 free credits a day, on up to 10 days a month. See what each thing costs.",
-    "selfHosted": null
+    "selfHosted": "* Unlimited projects need a free registration key."
   },
   "comparisonByMode": {
     "cloud": {
@@ -709,7 +713,7 @@
             {
               "label": "Projects",
               "cells": [
-                "Unlimited",
+                "Unlimited*",
                 "Unlimited"
               ]
             },
@@ -994,7 +998,7 @@
     },
     {
       "question": "Are users, projects, agents, and automations really unlimited?",
-      "answer": "Yes, on Starter, Business, and Enterprise, and on both self-hosted plans. Invite as many team members as you need and create as many projects, agents, automations, schedules, and triggers as you want. Hobby includes 2 team members and 1 project. You pay for credits, not for seats, projects, or agents."
+      "answer": "Yes, on Starter, Business, and Enterprise, and on both self-hosted plans (on the free open-source plan, more than one project needs a free registration key). Invite as many team members as you need and create as many projects, agents, automations, schedules, and triggers as you want. Hobby includes 2 team members and 1 project. You pay for credits, not for seats, projects, or agents."
     },
     {
       "question": "Will my agent act without my approval?",
@@ -1034,7 +1038,7 @@
     },
     {
       "question": "What is included in the free open-source edition?",
-      "answer": "The open-source edition includes the core agent workspace: chat, projects, agent configuration, instructions, skills, tools, integrations, MCP servers, files, schedules, event triggers, run logs, evaluations, version history, role-based access control, and SSO. You can create unlimited users, projects, agents, and automations on your own infrastructure."
+      "answer": "The open-source edition includes the core agent workspace: chat, projects, agent configuration, instructions, skills, tools, integrations, MCP servers, files, schedules, event triggers, run logs, evaluations, version history, role-based access control, and SSO. You can create unlimited users, agents, and automations on your own infrastructure, and unlimited projects with a free registration key."
     },
     {
       "question": "Why pay for Enterprise if Agenta is open source?",

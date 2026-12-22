@@ -40,13 +40,7 @@ import {expandedValueAtomFamily, setExpandedAtom, toolRowKey} from "../../state"
 import RevealCollapse from "../RevealCollapse"
 import {ToolIOBlock} from "../ToolIOBlock"
 
-import {
-    ActivityNode,
-    LIVE_TEXT_CLASS,
-    StepCaret,
-    StepRow,
-    type ActivityState,
-} from "./activityIcons"
+import {ActivityNode, StepCaret, StepRow, type ActivityState} from "./activityIcons"
 
 // `_skinVersion` and `_textVersion` only make the registry's state and the displayed text part of
 // the call, so a memo can key on them.
@@ -191,7 +185,7 @@ const FileChips = ({
     files: FileActivity[]
     onOpen: ((path: string) => void) | null
 }) => (
-    <div className="flex flex-wrap gap-1.5 pl-8">
+    <div className="flex flex-wrap gap-1.5 pl-7">
         {files.map((file) =>
             onOpen ? (
                 <button
@@ -222,13 +216,11 @@ interface StepViewProps {
     display: ResolvedToolDisplay
     logo?: string | null
     appLabel?: string
-    /** The run's latest step while the run goes on: it reads live even once its call settled. */
-    live?: boolean
     durationMs?: number
 }
 
 const ActivityToolStepView = memo(
-    ({part, files, display, logo, appLabel, live, durationMs}: StepViewProps) => {
+    ({part, files, display, logo, appLabel, durationMs}: StepViewProps) => {
         const t = useT(chatActivityCatalog)
         const state = stateOf(part, display)
         const input = (part as {input?: unknown}).input
@@ -277,13 +269,7 @@ const ActivityToolStepView = memo(
                             display.icon === "secret")
                     }
                 />
-                <span
-                    className={`min-w-0 truncate text-label text-foreground transition-colors group-hover/row:text-muted-foreground ${
-                        live || state === "running" || state === "queued" || state === "awaiting"
-                            ? LIVE_TEXT_CLASS
-                            : ""
-                    }`}
-                >
+                <span className="min-w-0 truncate text-label text-foreground transition-colors group-hover/row:text-muted-foreground">
                     <Sentence part={part} display={display} state={state} onOpenFile={openNamed} />
                     {others ? t("chat.activity.andOthers", {count: others}) : null}
                 </span>
@@ -325,7 +311,7 @@ const ActivityToolStepView = memo(
                 )}
                 {chips.length ? <FileChips files={chips} onOpen={openFile} /> : null}
                 <RevealCollapse open={open}>
-                    <div id={panelId} className="flex min-w-0 flex-col gap-2 pl-8">
+                    <div id={panelId} className="flex min-w-0 flex-col gap-2 pl-7">
                         {everOpen ? (
                             <>
                                 {hasInput ? (
@@ -363,13 +349,11 @@ const CatalogToolStep = ({
     part,
     files,
     base,
-    live,
     durationMs,
 }: {
     part: ToolUIPart
     files: FileActivity[]
     base: ResolvedToolDisplay
-    live?: boolean
     durationMs?: number
 }) => {
     const {integration} = useToolIntegrationDetail(base.sourceKey ?? "")
@@ -383,7 +367,6 @@ const CatalogToolStep = ({
             display={display}
             logo={integration?.logo ?? null}
             appLabel={name}
-            live={live}
             durationMs={durationMs}
         />
     )
@@ -394,13 +377,11 @@ const AgentToolStep = ({
     part,
     files,
     base,
-    live,
     durationMs,
 }: {
     part: ToolUIPart
     files: FileActivity[]
     base: ResolvedToolDisplay
-    live?: boolean
     durationMs?: number
 }) => {
     const agentName = useAgentDisplayName(base.agentRef)
@@ -409,13 +390,7 @@ const AgentToolStep = ({
         [part, base, agentName],
     )
     return (
-        <ActivityToolStepView
-            part={part}
-            files={files}
-            display={display}
-            live={live}
-            durationMs={durationMs}
-        />
+        <ActivityToolStepView part={part} files={files} display={display} durationMs={durationMs} />
     )
 }
 
@@ -423,12 +398,10 @@ const AgentToolStep = ({
 export const ActivityToolStep = ({
     part,
     files,
-    live,
     durationMs,
 }: {
     part: ToolUIPart
     files: FileActivity[]
-    live?: boolean
     /** How long the call took: shown at the end of the row. The playground passes none. */
     durationMs?: number
 }) => {
@@ -445,34 +418,10 @@ export const ActivityToolStep = ({
         [part, skinVersion, textVersion],
     )
     if (base.sourceKey) {
-        return (
-            <CatalogToolStep
-                part={part}
-                files={files}
-                base={base}
-                live={live}
-                durationMs={durationMs}
-            />
-        )
+        return <CatalogToolStep part={part} files={files} base={base} durationMs={durationMs} />
     }
     if (base.agentRef) {
-        return (
-            <AgentToolStep
-                part={part}
-                files={files}
-                base={base}
-                live={live}
-                durationMs={durationMs}
-            />
-        )
+        return <AgentToolStep part={part} files={files} base={base} durationMs={durationMs} />
     }
-    return (
-        <ActivityToolStepView
-            part={part}
-            files={files}
-            display={base}
-            live={live}
-            durationMs={durationMs}
-        />
-    )
+    return <ActivityToolStepView part={part} files={files} display={base} durationMs={durationMs} />
 }

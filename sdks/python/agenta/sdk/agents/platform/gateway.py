@@ -97,7 +97,7 @@ def _format_resolution_failure(status_code: int, detail: Optional[str]) -> str:
     return message
 
 
-def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSpec]:
+def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
     """The two runtime tools an agent with at least one connection entry gets.
 
     Fixed by contracts section 4 and built locally: the API never names them. One pair
@@ -117,7 +117,32 @@ def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSp
     arguments and looks them up in the resolved policy. Without the coarse ``allow`` the
     harness would resolve ``run_tool`` through the agent-wide mode and raise a second,
     meaningless approval card named ``run_tool`` before the runner saw the tool key at all.
+
+    ``with_account`` adds the optional ``account`` argument to ``run_tool``, for an agent with
+    at least one account entry. Every other agent keeps the schema, and so its session
+    fingerprint, it had before accounts existed.
     """
+    run_properties: Dict[str, Any] = {
+        "integration": {"type": "string"},
+        **({"account": {"type": "string"}} if with_account else {}),
+        "tool": {"type": "string"},
+        "arguments": {"type": "object"},
+    }
+    run_description = (
+        "Run one integration tool returned by search_tools. Pass the integration and "
+        "tool key exactly as they were returned — the bare tool key, NOT a prefixed "
+        "provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the "
+        "returned input schema. A refused call will not succeed on a retry or with "
+        "reshaped arguments; report the refusal to the user instead."
+    )
+    if with_account:
+        run_description += (
+            " One exception: a refusal that says `account` is missing or not configured "
+            "says what to pass; call again with the listed account name the user meant as "
+            "`account`, or without `account` when the integration has no named accounts. "
+            "Never switch to a different account: if the account the user meant is not "
+            "listed, or it is not clear which one they meant, ask the user."
+        )
     return [
         CallbackToolSpec(
             name="search_tools",
@@ -143,20 +168,10 @@ def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSp
         ),
         CallbackToolSpec(
             name="run_tool",
-            description=(
-                "Run one integration tool returned by search_tools. Pass the integration and "
-                "tool key exactly as they were returned — the bare tool key, NOT a prefixed "
-                "provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the "
-                "returned input schema. A refused call will not succeed on a retry or with "
-                "reshaped arguments; report the refusal to the user instead."
-            ),
+            description=run_description,
             input_schema={
                 "type": "object",
-                "properties": {
-                    "integration": {"type": "string"},
-                    "tool": {"type": "string"},
-                    "arguments": {"type": "object"},
-                },
+                "properties": run_properties,
                 "required": ["integration", "tool", "arguments"],
             },
             call_ref="gateway.run",
@@ -165,10 +180,13 @@ def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSp
     ]
 
 
-def _stale_key_warning(integration: str, key: str) -> str:
-    """Message for a configured tool key the integration's catalog no longer carries."""
+def _stale_key_warning(entry_label: str, key: str) -> str:
+    """Message for a configured tool key the integration's catalog no longer carries.
+
+    ``entry_label`` is the integration, or ``<integration> (<account>)`` for an account.
+    """
     return (
-        f"gateway connection '{integration}': configured tool '{key}' is not in the "
+        f"gateway connection '{entry_label}': configured tool '{key}' is not in the "
         "catalog and was ignored; remove it or pick a current tool"
     )
 
@@ -458,9 +476,12 @@ class AgentaGatewayToolResolver:
     ) -> GatewayConnectionResolution:
         """Resolve ``gateway_connection`` entries into the two runtime tools and one policy.
 
+        Every account of one integration shares that integration's catalog slice and toolkit
+        version; the policy holds one entry per account, keyed ``<integration>:<account>``.
+
         One request carries every connection entry, and the API answers each with the whole
         catalog slice for that integration (contracts section 3). The compiler then runs once
-        per integration, locally, with the agent-wide ``mode``: the API never sees the policy
+        per entry, locally, with the agent-wide ``mode``: the API never sees the policy
         and never decides a permission.
 
         The two derived tool specifications are the same pair whatever the agent configures,
@@ -493,11 +514,22 @@ class AgentaGatewayToolResolver:
         # A malformed slice simply does not land here, which the per-entry check below then
         # reports by name. That message is the actionable one, so this loop stays silent
         # rather than raising a second, vaguer error for the same condition.
-        slices: Dict[str, Dict[str, Any]] = {
-            str(raw_slice["integration"]): raw_slice
-            for raw_slice in raw_slices
-            if isinstance(raw_slice, dict) and raw_slice.get("integration")
-        }
+        slices: Dict[str, Dict[str, Any]] = {}
+        for raw_slice in raw_slices:
+            if not isinstance(raw_slice, dict) or not raw_slice.get("integration"):
+                continue
+            integration = str(raw_slice["integration"])
+            earlier = slices.setdefault(integration, raw_slice)
+            # The API answers each account of an integration with its own slice. The
+            # accounts share one catalog, so two answers that disagree on the toolkit
+            # version fail the run rather than compile one account against the other's.
+            if earlier.get("toolkit_version") != raw_slice.get("toolkit_version"):
+                error = GatewayToolResolutionError(
+                    "Gateway connection resolution returned different toolkit versions "
+                    f"for the accounts of integration: {integration}"
+                )
+                log.warning("agent: %s", error)
+                raise error
         catalogs: Dict[str, List[CatalogToolInfo]] = {
             integration: self._catalog_entries(
                 integration,
@@ -556,7 +588,11 @@ class AgentaGatewayToolResolver:
                 catalog,
                 mode,
             )
-            integrations[integration] = ResolvedGatewayIntegration(
+            account = tool_config.account
+            policy_key = f"{integration}:{account}" if account else integration
+            integrations[policy_key] = ResolvedGatewayIntegration(
+                integration=integration if account else None,
+                account=account,
                 provider=tool_config.connection.provider,
                 connection=tool_config.connection.slug,
                 account_source=tool_config.connection.account_source,
@@ -564,12 +600,18 @@ class AgentaGatewayToolResolver:
                 tools=compiled.tools,
             )
             for key in compiled.stale_keys:
-                warning = _stale_key_warning(integration, key)
+                warning = _stale_key_warning(
+                    f"{integration} ({account})" if account else integration, key
+                )
                 log.warning("agent: %s", warning)
                 warnings.append(warning)
 
         return GatewayConnectionResolution(
-            tool_specs=_derived_tool_specs(list(integrations)),
+            # From the configured entries, not the resolved ones: an account that needs
+            # setup must not change the `run_tool` schema, which would restart a warm session.
+            tool_specs=_derived_tool_specs(
+                with_account=any(tool_config.account for tool_config in tools)
+            ),
             tool_callback=ToolCallback(
                 endpoint=f"{api_base}/tools/call",
                 authorization=authorization,

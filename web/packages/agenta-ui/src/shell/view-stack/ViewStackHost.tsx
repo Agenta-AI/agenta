@@ -389,6 +389,15 @@ export const ViewStackHost = ({
         [exclusive, settle, parentForChild, setStack],
     )
 
+    /** New params for the view `entryKey`, in place: no remount, no navigation. */
+    const setParams = useCallback((entryKey: number, params: unknown) => {
+        const next = entriesRef.current.map((entry) =>
+            entry.key === entryKey ? {...entry, params} : entry,
+        )
+        entriesRef.current = next
+        setEntries(next)
+    }, [])
+
     const save = useCallback(async () => {
         const top = entriesRef.current.at(-1)
         if (!top || navigatingRef.current) return
@@ -509,6 +518,7 @@ export const ViewStackHost = ({
                                 setTitles={setTitles}
                                 push={push}
                                 replace={replace}
+                                setParams={setParams}
                                 back={back}
                                 cancel={cancel}
                                 save={save}
@@ -584,6 +594,7 @@ const MountedView = ({
     setTitles,
     push,
     replace,
+    setParams,
     back,
     cancel,
     save,
@@ -610,6 +621,7 @@ const MountedView = ({
         params: C,
         target: ViewTarget,
     ) => Promise<boolean>
+    setParams: (entryKey: number, params: unknown) => void
     back: () => Promise<boolean>
     cancel: () => void
     save: () => Promise<void>
@@ -629,8 +641,9 @@ const MountedView = ({
                 }),
             setTitle: (title) =>
                 setTitles((prev) => (prev[key] === title ? prev : {...prev, [key]: title})),
+            setParams: (params) => setParams(key, params),
         }),
-        [key, setForms, setTitles],
+        [key, setForms, setTitles, setParams],
     )
     const nav = useMemo<ViewNav>(
         () => ({

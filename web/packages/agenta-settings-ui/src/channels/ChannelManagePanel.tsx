@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from "react"
+import {useCallback, useEffect, useRef, useState} from "react"
 
 import {useT, createT, type CatalogKey} from "@agenta/i18n"
 import channelsActionsCatalog from "@agenta/i18n/catalogs/channels.actions"
@@ -249,7 +249,8 @@ export const ChannelManagePanel = ({
         // A place first seen through a message has no stored name; discovery knows it.
         if (!listed.some((space) => space.unnamed)) return
         try {
-            const discovered = await actions.discoverSpaces(connectionId)
+            // Every place listed here is one the bot is in, so its own channel list has the names.
+            const discovered = await actions.discoverSpaces(connectionId, {memberOnly: true})
             setSpaces(nameSpacesFrom(listed, discovered))
         } catch {
             /* keep the stand-in names */
@@ -299,18 +300,27 @@ export const ChannelManagePanel = ({
     // The candidates checked to add, by key, so a reloaded list keeps them checked.
     const [picked, setPicked] = useState<string[]>([])
     const [adding, setAdding] = useState(false)
+    // Only the latest listing may replace the list: an add or a newer listing makes an older one stale.
+    const listingRun = useRef(0)
 
     const openPicker = async () => {
         if (!connectionId) return
         setPickerOpen(true)
-        setCandidates(null)
         setPickerError(null)
         setPickerQuery("")
         setPicked([])
+        // The last list shows at once; the fresh one replaces it, since a large workspace is slow to list.
+        const run = ++listingRun.current
         try {
-            setCandidates(await actions.discoverSpaces(connectionId))
+            const fresh = await actions.discoverSpaces(connectionId)
+            if (run !== listingRun.current) return
+            setCandidates(fresh)
+            // A channel checked in the kept list may be gone or added in the fresh one.
+            const open = new Set(fresh.filter((c) => !c.isConfigured).map(candidateKey))
+            setPicked((current) => current.filter((key) => open.has(key)))
         } catch (e) {
-            setCandidates([])
+            if (run !== listingRun.current) return
+            setCandidates((current) => current ?? [])
             setPickerError(errorMessage(e, t("channels.actions.discoverSpacesFailed")))
         }
     }
@@ -342,13 +352,24 @@ export const ChannelManagePanel = ({
             }
         }
         setAdding(false)
+        // The kept list shows on the next open, so it must not offer these again.
+        const added = chosen.map(candidateKey).filter((key) => !failed.includes(key))
+        listingRun.current++
+        setCandidates(
+            (current) =>
+                current?.map((c) =>
+                    added.includes(candidateKey(c)) ? {...c, isConfigured: true} : c,
+                ) ?? current,
+        )
         await loadSpaces()
         if (failed.length) {
             // Keep the ones that failed checked, so a retry adds only those.
             setPicked(failed)
             setPickerError(errorMessage(firstError, t("channels.actions.addSpaceFailed")))
+            const run = ++listingRun.current
             try {
-                setCandidates(await actions.discoverSpaces(connectionId))
+                const fresh = await actions.discoverSpaces(connectionId)
+                if (run === listingRun.current) setCandidates(fresh)
             } catch {
                 /* keep the list as it was */
             }

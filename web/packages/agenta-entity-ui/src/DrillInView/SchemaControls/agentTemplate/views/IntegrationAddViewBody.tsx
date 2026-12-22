@@ -10,7 +10,12 @@ import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
-import {buildIntegrationRows, removeIntegrationRow, type IntegrationRow} from "../../toolUtils"
+import {
+    buildIntegrationRows,
+    findIntegrationRow,
+    removeIntegrationRow,
+    type IntegrationRow,
+} from "../../toolUtils"
 import {
     IntegrationCatalog,
     type IntegrationCatalogAdding,
@@ -36,7 +41,12 @@ const useAgentAdding = (
         (next: Record<string, unknown>) => writer.update(() => next),
         [writer],
     )
-    const {integrationRows, setIntegrationConnection, addPersonalIntegration} = useAgentTools({
+    const {
+        integrationRows,
+        setIntegrationConnection,
+        addIntegrationAccount,
+        addPersonalIntegration,
+    } = useAgentTools({
         config: writer.agent,
         onChange,
         openCreate: noCreate,
@@ -45,9 +55,10 @@ const useAgentAdding = (
         () => ({
             integrationRows,
             onAddIntegration: setIntegrationConnection,
+            onAddAccount: addIntegrationAccount,
             onAddPersonalIntegration: addPersonalIntegration,
         }),
-        [integrationRows, setIntegrationConnection, addPersonalIntegration],
+        [integrationRows, setIntegrationConnection, addIntegrationAccount, addPersonalIntegration],
     )
 }
 
@@ -55,9 +66,12 @@ const useAgentAdding = (
 const AgentCatalog = ({
     revisionId,
     onConnect,
+    personalAccounts,
 }: {
     revisionId: string
     onConnect: IntegrationCatalogProps["onConnect"]
+    /** Personal accounts are on: offer a per-person entry as another account. */
+    personalAccounts: boolean
 }) => {
     const t = useT(integrationViewsCatalog)
     const writer = useAgentConfigWriter(revisionId)
@@ -67,8 +81,12 @@ const AgentCatalog = ({
         () =>
             writer.readOnly
                 ? base
-                : {...base, onRemoveIntegration: (row, name) => setRemoving({row, name})},
-        [base, writer.readOnly],
+                : {
+                      ...base,
+                      personalAccounts,
+                      onRemoveIntegration: (row, name) => setRemoving({row, name}),
+                  },
+        [base, writer.readOnly, personalAccounts],
     )
     const confirmRemove = () => {
         const target = removing?.row
@@ -76,9 +94,7 @@ const AgentCatalog = ({
             writer.update((agent) => {
                 const tools = toolsOf(agent)
                 // Read the rows again at write time, so the indices match the tools being written.
-                const row = buildIntegrationRows(tools).find(
-                    (r) => r.provider === target.provider && r.integration === target.integration,
-                )
+                const row = findIntegrationRow(buildIntegrationRows(tools), target)
                 return row ? {...agent, tools: removeIntegrationRow(tools, row)} : agent
             })
         }
@@ -126,7 +142,11 @@ const IntegrationAddViewBody = ({target, nav}: ViewProps<IntegrationAddViewParam
     return (
         <div className="flex min-h-0 flex-1 flex-col pt-3">
             {forAgent ? (
-                <AgentCatalog revisionId={target.revisionId} onConnect={connect} />
+                <AgentCatalog
+                    revisionId={target.revisionId}
+                    onConnect={connect}
+                    personalAccounts={access === "on"}
+                />
             ) : (
                 // No agent here (chat, playground, prompts): browse and connect only.
                 <IntegrationCatalog onConnect={connect} />

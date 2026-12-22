@@ -374,7 +374,7 @@ async def test_self_hosted_sign_up_has_no_email_or_url(
     )
     monkeypatch.setattr(env.agenta, "web_url", "https://agenta.example.internal")
 
-    assert await overrides._create_account(EMAIL, "uid") is True
+    assert await overrides._create_account(EMAIL, "uid", method="email:otp") is True
 
     [call] = queued.calls
     assert call["event"] == "user_signed_up_v1"
@@ -564,7 +564,7 @@ async def test_sign_up_carries_the_version(monkeypatch, self_hosted, queued):
     )
     monkeypatch.setattr(overrides, "get_agenta_version", lambda: "v0.129.0")
 
-    await overrides._create_account(EMAIL, "uid")
+    await overrides._create_account(EMAIL, "uid", method="email:otp")
 
     [call] = queued.calls
     assert call["properties"]["agenta_version"] == "v0.129.0"
@@ -675,7 +675,7 @@ async def test_cloud_sign_up_uses_the_user_id_and_keeps_the_email_and_url(
     )
     monkeypatch.setattr(env.agenta, "web_url", "https://cloud.agenta.ai")
 
-    await overrides._create_account(EMAIL, "uid")
+    await overrides._create_account(EMAIL, "uid", method="email:otp")
 
     [call] = queued.calls
     assert call["distinct_id"] == str(USER_ID)
@@ -909,7 +909,7 @@ async def test_docs_list_every_api_event_field(monkeypatch, self_hosted, queued)
         ),
         _call_next,
     )
-    await overrides._create_account(EMAIL, "uid")
+    await overrides._create_account(EMAIL, "uid", method="email:otp")
 
     documented = documented_fields("Product events from the API")
     sent = set()

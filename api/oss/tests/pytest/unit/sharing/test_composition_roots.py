@@ -195,7 +195,11 @@ def test_each_process_registers_the_resource_policy(process):
             f"run_process_startup; run_process_startup({process!r})",
         ],
         cwd=API_DIR,
-        env=dict(os.environ),
+        # The API does not start without a SuperTokens core key.
+        env={
+            **os.environ,
+            "SUPERTOKENS_API_KEY": "test-only-core-key-00000000",  # gitleaks:allow
+        },
         capture_output=True,
         text=True,
         timeout=180,

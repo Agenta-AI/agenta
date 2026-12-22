@@ -30,7 +30,7 @@ export const ChatRow = ({
             data-testid="builder-chat-row"
             onClick={() => onOpen(row.session_id)}
             className={cn(
-                "flex w-full min-w-0 cursor-pointer items-center border-0 bg-transparent text-left text-foreground hover:bg-accent",
+                "focus-ring-inset flex w-full min-w-0 cursor-pointer items-center border-0 bg-transparent text-left text-foreground hover:bg-accent",
                 // A one-line list row (ROW-01: 36 px).
                 layout === "panel" && "h-row-single gap-3 rounded-md px-2 text-label",
                 // The same row on a phone (SIZE-02); the history keeps its edge-to-edge inset.

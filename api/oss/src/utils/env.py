@@ -138,6 +138,28 @@ def _parse_bool_env(name: str, default: bool) -> bool:
     return value.lower() in _TRUTHY
 
 
+_FALSY = {"false", "0", "f", "n", "no", "off", "disable", "disabled"}
+
+
+def _parse_on_unless_false_env(name: str) -> bool:
+    """On unless the value is a false word: unset, empty or unknown keeps it on."""
+    return (os.getenv(name) or "").strip().lower() not in _FALSY
+
+
+def _parse_fail_closed_bool_env(name: str) -> bool:
+    """Off when unset, empty or a false word; on for a true word. Any other value
+    turns the setting on and warns once, naming the setting but not the value."""
+    value = (os.getenv(name) or "").strip().lower()
+    if not value or value in _FALSY:
+        return False
+    if value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
 # ---------------------------------------------------------------------------
 # agenta.access — access controls.
 # ---------------------------------------------------------------------------
@@ -188,8 +210,8 @@ class AccessConfig(BaseModel):
 
     # How many proxies in front of the API append to X-Forwarded-For. Set to N, the client IP
     # is the Nth entry from the right, so entries a client sends itself are ignored. Unset
-    # keeps the first entry, which a client can set. Read by the sign-in rate limit,
-    # Turnstile and the auth log.
+    # keeps the first entry, which a client can set. Read through oss/src/utils/client_ip.py
+    # by the sign-in limits, Turnstile, the auth logs and the access log.
     trusted_proxy_hops: int | None = _parse_optional_positive_int_env(
         "AGENTA_ACCESS_TRUSTED_PROXY_HOPS"
     )
@@ -197,6 +219,17 @@ class AccessConfig(BaseModel):
     trust_cloudflare_ip: bool = _parse_bool_env(
         "AGENTA_ACCESS_TRUST_CLOUDFLARE_IP", False
     )
+    # E-mail domains whose addresses must sign in with their organization's single
+    # sign-on. Google, GitHub, e-mail and password, and e-mail code sign-in refuse such
+    # an address. A request for a sign-in code or a password reset e-mail to such an
+    # address gets the normal answer, but no e-mail is sent, so the answer does not tell
+    # whether the account exists.
+    sso_required_domains: set = _comma_set("AGENTA_ACCESS_SSO_REQUIRED_DOMAINS")
+    # Refuse new accounts. Read only on Agenta cloud (`is_cloud()`); other installs
+    # ignore it. Existing users still sign in with every method. A new user still gets
+    # in when invited or through their organization's SSO, without a personal
+    # organization. A value that is not a true or false word turns it on.
+    signups_paused: bool = _parse_fail_closed_bool_env("AGENTA_ACCESS_SIGNUPS_PAUSED")
 
     default_plan: str | None = (
         os.getenv("AGENTA_ACCESS_DEFAULT_PLAN")
@@ -355,6 +388,78 @@ class ApiThrottlingConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class CostLimitConfig(BaseModel):
+    """At most `user` requests by one user and `organization` requests by one
+    organization in each fixed window of `window_seconds`. 0 refuses every request."""
+
+    user: int = Field(ge=0)
+    organization: int = Field(ge=0)
+    window_seconds: int = Field(gt=0)
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+_HOUR_SECONDS = 3600
+_DAY_SECONDS = 86400
+
+# The defaults; `AGENTA_API_COST_LIMITS` overrides them.
+_COST_LIMIT_DEFAULTS: dict[str, CostLimitConfig] = {
+    "model_calls": CostLimitConfig(
+        user=1500, organization=6000, window_seconds=_HOUR_SECONDS
+    ),
+    "sandbox_turns": CostLimitConfig(
+        user=120, organization=600, window_seconds=_HOUR_SECONDS
+    ),
+    "ai_services": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "evaluations": CostLimitConfig(
+        user=60, organization=300, window_seconds=_HOUR_SECONDS
+    ),
+    "emails": CostLimitConfig(user=50, organization=200, window_seconds=_DAY_SECONDS),
+    "uploads": CostLimitConfig(
+        user=1000, organization=5000, window_seconds=_HOUR_SECONDS
+    ),
+    "tools": CostLimitConfig(
+        user=3000, organization=15000, window_seconds=_HOUR_SECONDS
+    ),
+}
+
+
+def _parse_cost_limits_enabled() -> bool | None:
+    """None when unset or empty: the limits then follow Stripe billing (the cloud).
+    Off only for a clear "off" value; any other value, a typo included, turns them on."""
+    value = (os.getenv("AGENTA_API_COST_LIMITS_ENABLED") or "").strip().lower()
+    if not value:
+        return None
+    return value not in _FALSY
+
+
+def _parse_cost_limits() -> dict[str, CostLimitConfig]:
+    """The defaults, with the fields `AGENTA_API_COST_LIMITS` sets, for example
+    `{"model_calls": {"user": 3000}}`. An unknown group or a bad value stops the start."""
+    overrides = _load_json_env_dict("AGENTA_API_COST_LIMITS") or {}
+    unknown = sorted(set(overrides) - set(_COST_LIMIT_DEFAULTS))
+    if unknown:
+        raise ValueError(f"AGENTA_API_COST_LIMITS names unknown groups: {unknown}")
+    limits = dict(_COST_LIMIT_DEFAULTS)
+    for name, fields in overrides.items():
+        if not isinstance(fields, dict):
+            raise ValueError(f"AGENTA_API_COST_LIMITS.{name} must be a JSON object")
+        limits[name] = CostLimitConfig(**{**limits[name].model_dump(), **fields})
+    return limits
+
+
+class ApiCostLimitsConfig(BaseModel):
+    """Limits per user and per organization on routes that make the platform pay a
+    vendor. The groups and their routes: `oss/src/core/cost_limits/types.py`."""
+
+    enabled: bool | None = _parse_cost_limits_enabled()
+    limits: dict[str, CostLimitConfig] = _parse_cost_limits()
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ApiTracingConfig(BaseModel):
     """Bounds on span and trace list queries: `POST /spans/query`, `POST /traces/query`
     and the legacy `POST /tracing/spans/query`. With focus=trace, the limit counts traces.
@@ -378,7 +483,12 @@ class ApiTracingConfig(BaseModel):
 class ApiConfig(BaseModel):
     """Agenta API sub-namespace."""
 
+    # The interactive API docs pages (`/api/docs`, `/api/redoc`). Off, they answer like
+    # a path no route claims. `/api/openapi.json` is served either way.
+    docs_enabled: bool = _parse_bool_env("AGENTA_API_DOCS_ENABLED", True)
+
     caching: ApiCachingConfig = ApiCachingConfig()
+    cost_limits: ApiCostLimitsConfig = ApiCostLimitsConfig()
     skills_import: SkillsImportConfig = SkillsImportConfig()
     throttling: ApiThrottlingConfig = ApiThrottlingConfig()
     tracing: ApiTracingConfig = ApiTracingConfig()
@@ -431,6 +541,9 @@ class LoggingConfig(BaseModel):
         or os.getenv("AGENTA_LOG_OTLP_LEVEL")
         or "INFO"
     ).upper()
+
+    # One access line per API request: who called which route, with what credential.
+    access_enabled: bool = _parse_on_unless_false_env("AGENTA_LOGGING_ACCESS_ENABLED")
 
     # "text" (colored, the default) or "json" (one object per line)
     format: str = (os.getenv("AGENTA_LOG_FORMAT") or "text").strip().lower()
@@ -865,11 +978,21 @@ class SessionsConfig(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+# The public placeholder the example env files ship with.
+PLACEHOLDER_KEY = "replace-me"
+
+
+def is_unconfigured_key(value: Optional[str]) -> bool:
+    """Whether a key is unset, blank, or still the public placeholder."""
+    key = (value or "").strip()
+    return not key or key == PLACEHOLDER_KEY
+
+
 def _services_internal_key_from_environment() -> str | None:
     """Read the dedicated runtime proof without accepting public placeholders."""
     runtime_key = (os.getenv("AGENTA_SERVICES_INTERNAL_KEY") or "").strip()
 
-    if not runtime_key or runtime_key == "replace-me":
+    if is_unconfigured_key(runtime_key):
         return None
 
     return runtime_key
@@ -888,6 +1011,116 @@ class AuthCodeRateLimitConfig(BaseModel):
     )
     window_seconds: int = (
         _parse_optional_positive_int_env("AGENTA_AUTH_CODE_WINDOW_SECONDS") or 600
+    )
+    # Per client IP, codes entered, in a counter apart from the requests above.
+    consume_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_CONSUME_REQUESTS_PER_WINDOW")
+        or 30
+    )
+    # Per target e-mail, whatever the client IP. Requests count code creations; resends
+    # count code e-mails re-sent, apart from the requests. The device limits count the
+    # codes entered on, and the code e-mails re-sent for, one sign-in code device.
+    # When Redis does not answer, these limits refuse the request.
+    email_requests_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_WINDOW")
+        or 5
+    )
+    email_requests_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_REQUESTS_PER_DAY")
+        or 20
+    )
+    device_guesses_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_GUESSES_PER_WINDOW")
+        or 5
+    )
+    device_resends_per_window: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_DEVICE_RESENDS_PER_WINDOW")
+        or 3
+    )
+    email_resends_per_day: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_CODE_EMAIL_RESENDS_PER_DAY") or 10
+    )
+    # Per client IP, discover requests, in a counter of their own.
+    discover_requests_per_window: int = (
+        _parse_optional_positive_int_env(
+            "AGENTA_AUTH_CODE_DISCOVER_REQUESTS_PER_WINDOW"
+        )
+        or 20
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+def _parse_auth_total_limit_enabled() -> bool:
+    """On unless the value is a false word. Any other value keeps the limits on and
+    warns once, naming the setting but not the value."""
+    name = "AGENTA_AUTH_TOTAL_LIMIT_ENABLED"
+    value = (os.getenv(name) or "").strip().lower()
+    if value in _FALSY:
+        return False
+    if value and value not in _TRUTHY:
+        warnings.warn(
+            f"{name} has a value that is not true or false. It is read as true.",
+            stacklevel=2,
+        )
+    return True
+
+
+class AuthTotalLimitConfig(BaseModel):
+    """Deployment-wide counters on the sign-in routes and on each way a new account is
+    made: one counter per route or sign-up path, over all client IPs and e-mail
+    addresses. When Redis does not answer, the request is refused.
+
+    A value of 0 refuses every request of that route or path.
+    """
+
+    enabled: bool = _parse_auth_total_limit_enabled()
+
+    # Routes, per window: the discover route, the code requests (new codes and
+    # resends together) and the codes entered.
+    route_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS") or 60
+    )
+    discover_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW", 60
+    )
+    code_requests_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW", 30
+    )
+    code_entries_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW", 60
+    )
+
+    # New accounts, per window and sign-up path. Each social provider has its own
+    # counter with the social value. A new user with a pending invitation counts on
+    # the invitation path, whatever the sign-in method.
+    signup_window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS")
+        or 3600
+    )
+    signups_email_otp_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW", 20
+    )
+    signups_email_password_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW", 20
+    )
+    signups_social_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW", 20
+    )
+    signups_sso_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW", 50
+    )
+    signups_invitation_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW", 30
+    )
+    signups_admin_per_window: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW", 1000
+    )
+    # New accounts per day on the open paths together: e-mail code, e-mail and
+    # password, and social providers. Invitations, organization SSO and the admin
+    # route have only their own limits.
+    signups_open_per_day: int = _parse_non_negative_int_env(
+        "AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY", 200
     )
 
     model_config = ConfigDict(extra="ignore")
@@ -913,8 +1146,8 @@ class AgentaConfig(BaseModel):
     # reach it, but that comes from the Host header, which the caller sets.
     app_origins: list[str] = _load_csv_env_list("AGENTA_APP_ORIGINS")
 
-    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or "replace-me"
-    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or "replace-me"
+    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
+    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.
@@ -928,6 +1161,7 @@ class AgentaConfig(BaseModel):
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
+    auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
     logging: LoggingConfig = LoggingConfig()
     otlp: OTLPConfig = OTLPConfig()
@@ -1116,6 +1350,12 @@ class CloudflareTurnstileConfig(BaseModel):
     allowed_hostnames_raw: str = (
         os.getenv("CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES") or ""
     )
+    # Turnstile `action` values the API accepts. Empty accepts any action.
+    allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
+    # On, the bot check never turns itself off: missing keys refuse every check. Any
+    # value other than unset, empty or a false word (`_FALSY`) turns it on,
+    # so a typo cannot turn the requirement off.
+    required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1123,6 +1363,14 @@ class CloudflareTurnstileConfig(BaseModel):
     def enabled(self) -> bool:
         """Turnstile enabled if both site and secret keys are configured."""
         return bool(self.site_key and self.secret_key)
+
+    @property
+    def misconfigured(self) -> bool:
+        """Turnstile is required, or only one of its two keys is set, and it cannot
+        run. The bot check then refuses instead of turning itself off."""
+        if self.enabled:
+            return False
+        return self.required or bool(self.site_key or self.secret_key)
 
     @property
     def allowed_hostnames(self) -> set[str]:
@@ -1297,11 +1545,37 @@ class GatewayCredentialsConfig(BaseModel):
     43200 (12h) matches `MountsConfig.credentials_ttl_seconds`, and for the same reason: it
     has to sit above the runner's total run deadline, or the credential dies under a turn
     that was still allowed to be running.
+
+    The run credential deadline (`RunCredentialConfig`) ends it sooner: the credential is
+    signed from a run credential and never expires after that run's deadline.
     """
 
     ttl_seconds: int = Field(
         default_factory=lambda: (
             _parse_optional_positive_int_env("AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS")
+            or 43200
+        )
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class RunCredentialConfig(BaseModel):
+    """How long one run may keep renewing its credential: the run credential deadline.
+
+    A secret token lives 15 minutes and its holder renews it. The first token of a run
+    gets a run credential deadline, this many seconds after it is signed, and every
+    renewal and every credential made from it carries the same one. No token of the run
+    is valid after it, so a run cannot renew past it.
+
+    43200 (12h) sits above the runner's total run deadline
+    (`RunnerConfig.run_total_timeout_ms`, 11h). The API refuses to start when it does not
+    (`validate_run_credential_deadline`).
+    """
+
+    deadline_seconds: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS")
             or 43200
         )
     )
@@ -1811,6 +2085,16 @@ class RunnerConfig(BaseModel):
     # sandbox eventually, just not immediately).
     internal_url: Optional[str] = os.getenv("AGENTA_RUNNER_INTERNAL_URL") or None
     token: Optional[str] = os.getenv("AGENTA_RUNNER_TOKEN") or None
+
+    # The runner's total run deadline, read from the runner's own variable with the
+    # runner's default (`DEFAULT_TOTAL_DEADLINE_MS` in services/runner run-limits.ts; change
+    # both together). The API only compares it with the run credential deadline at startup.
+    run_total_timeout_ms: int = Field(
+        default_factory=lambda: (
+            _parse_optional_positive_int_env("AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS")
+            or 39_600_000
+        )
+    )
 
     model_config = ConfigDict(extra="ignore")
 
@@ -2495,6 +2779,17 @@ class TriggersConfig(BaseModel):
         or 2000
     )
 
+    # The most scheduled wake-ups (`set_wakeup`: active, not deleted) for one target
+    # session, and for one project. A guard against runaway use, checked without a lock.
+    wakeups_max_per_session: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION")
+        or 20
+    )
+    wakeups_max_per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_PROJECT")
+        or 500
+    )
+
 
 # ---------------------------------------------------------------------------
 # Wallets
@@ -2603,6 +2898,7 @@ class EnvironSettings(BaseModel):
     posthog: PostHogConfig = PostHogConfig()
     redis: RedisConfig = RedisConfig()
     releases: ReleasesConfig = ReleasesConfig()
+    run_credential: RunCredentialConfig = RunCredentialConfig()
     runner: RunnerConfig = RunnerConfig()
     sessions: SessionsRedisConfig = SessionsRedisConfig()
     smtp: SmtpConfig = SmtpConfig()

@@ -1,5 +1,5 @@
 /**
- * After the answer, the builder's schedule, trigger and file cards become result rows; their
+ * After the answer, the builder's schedule, trigger and file cards become result pills; their
  * steps in the fold name the agent; the next steps tool has no row in the fold.
  */
 import {renderToStaticMarkup} from "react-dom/server"
@@ -44,16 +44,20 @@ describe("the result rows of the agent write tools", () => {
         const html = renderToStaticMarkup(
             <ChangeResultRows parts={[schedule, trigger, file]} finished />,
         )
-        expect(html).toContain("Created the schedule Morning summary")
-        expect(html).toContain("Created the trigger Pull request opened")
-        expect(html).toContain("Wrote job-hunt/profile.md")
-        expect(html).toContain("Email Summary")
+        // Each is a pill on its name, in a sentence (no answer names them here).
+        const pill = (before: string, name: string) =>
+            new RegExp(
+                `${before} <button[^>]*data-testid="change-result-pill"[^>]*>(?:(?!</button>)[^])*${name}`,
+            )
+        expect(html).toMatch(pill("Created the schedule", "Morning summary"))
+        expect(html).toMatch(pill("Created the trigger", "Pull request opened"))
+        expect(html).toMatch(pill("Wrote", "job-hunt/profile.md"))
         // No version, so nothing to view or revert.
         expect(html).not.toContain(">View<")
         expect(html).not.toContain(">Revert<")
     })
 
-    it("reads a denied call and a refused one as today", () => {
+    it("draws no line for a denied call, and a line for a refused one", () => {
         const denied = {...schedule, state: "output-denied", output: undefined}
         const refused = {
             ...file,
@@ -62,7 +66,7 @@ describe("the result rows of the agent write tools", () => {
             errorText: `write_agent_file failed\n${JSON.stringify({code: "access_denied", message: "No."})}`,
         }
         const html = renderToStaticMarkup(<ChangeResultRows parts={[denied, refused]} finished />)
-        expect(html).toContain('data-testid="change-result-denied"')
+        expect(html).not.toContain('data-testid="change-result-denied"')
         expect(html).toContain('data-testid="change-result-access_denied"')
     })
 
@@ -73,7 +77,7 @@ describe("the result rows of the agent write tools", () => {
             output: {agent, subscription: {id: "t1"}},
         }
         const html = renderToStaticMarkup(<ChangeResultRows parts={[unnamed]} finished />)
-        expect(html).toContain("Created the trigger GITHUB_PR")
+        expect(html).toMatch(/Created the trigger <button[^]*GITHUB_PR/)
     })
 
     it("has no row for a call that never asked", () => {

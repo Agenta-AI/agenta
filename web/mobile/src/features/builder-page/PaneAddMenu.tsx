@@ -2,10 +2,11 @@ import {useState} from "react"
 
 import {AgentPickerPanel} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
+import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {CaretRight, Folder, Gear, Plus, Robot} from "@phosphor-icons/react"
+import {CaretRight, Folder, Gear, Plus, Robot, SlidersHorizontal} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -14,7 +15,7 @@ import {useAgentRefOf} from "./useAgentRefOf"
 
 const ROW = cn(
     MENU_ITEM,
-    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal",
+    "focus-ring-inset border-0 bg-transparent text-left text-foreground [font-family:inherit] hover:bg-accent",
 )
 
 const NO_SELECTION: string[] = []
@@ -24,12 +25,15 @@ export const PaneAddMenu = ({
     onOpenAgent,
     onOpenFiles,
     onOpenSettings,
+    onOpenConfiguration,
 }: {
     onOpenAgent: (agent: AgentRef) => void
     onOpenFiles: () => void
     onOpenSettings: () => void
+    /** The builder's own configuration. */
+    onOpenConfiguration: () => void
 }) => {
-    const t = useT(builderPageCatalog)
+    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
     const agentRefOf = useAgentRefOf()
     const [open, setOpen] = useState(false)
     const [view, setView] = useState<"menu" | "agents">("menu")
@@ -80,8 +84,7 @@ export const PaneAddMenu = ({
                         aria-label={t("builder.page.openItem")}
                         className="flex flex-col"
                     >
-                        <Button
-                            variant="ghost"
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -92,9 +95,8 @@ export const PaneAddMenu = ({
                                 {t("builder.page.homeAgents")}
                             </span>
                             <CaretRight aria-hidden className="text-muted-foreground" />
-                        </Button>
-                        <Button
-                            variant="ghost"
+                        </button>
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -104,9 +106,8 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindFiles")}
                             </span>
-                        </Button>
-                        <Button
-                            variant="ghost"
+                        </button>
+                        <button
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -116,7 +117,18 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindSettings")}
                             </span>
-                        </Button>
+                        </button>
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className={ROW}
+                            onClick={() => run(onOpenConfiguration)}
+                        >
+                            <SlidersHorizontal aria-hidden />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t("agentLayout.header.configuration")}
+                            </span>
+                        </button>
                     </div>
                 ) : (
                     <div

@@ -59,7 +59,9 @@ class _Stripe:
         self.statuses = {}
         self.event = None
         self.unreadable = False
-        self.Event = SimpleNamespace(construct_from=lambda payload, api_key: self.event)
+        self.Webhook = SimpleNamespace(
+            construct_event=lambda payload, sig, secret: self.event
+        )
         self.Subscription = SimpleNamespace(
             retrieve=self._retrieve,
             modify=lambda *args, **kwargs: None,
@@ -152,8 +154,9 @@ class DummyRequest:
 def stripe(monkeypatch):
     client = _Stripe()
     monkeypatch.setattr(billing_router_module.env.stripe, "api_key", "sk_test_123")
-    monkeypatch.setattr(billing_router_module.env.stripe, "webhook_secret", None)
-    # Unsigned events with the wallet on would grant period credits, which need a signature.
+    monkeypatch.setattr(
+        billing_router_module.env.stripe, "webhook_secret", "whsec_test"
+    )
     monkeypatch.setattr(billing_router_module.env.wallets, "enabled", False)
     monkeypatch.setattr(billing_router_module, "_load_stripe", lambda: client)
     monkeypatch.setattr(subscriptions_service_module, "_load_stripe", lambda: client)

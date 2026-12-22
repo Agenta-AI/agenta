@@ -82,7 +82,11 @@ export function claimApprovalCall(
   >,
 ): string | undefined {
   const correlatedId =
-    input.toolCallIndex?.lookup(input.toolName, input.args) ?? input.toolCallId;
+    input.toolCallIndex?.lookup(
+      input.toolName,
+      input.args,
+      input.toolCallId,
+    ) ?? input.toolCallId;
   if (input.run.wasForceSettled(correlatedId)) return undefined;
   input.pause.markPausedToolCall(correlatedId);
   return correlatedId;

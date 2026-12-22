@@ -94,9 +94,10 @@ vi.mock("../../src/features/nav/useMobileNavItems", () => ({
 }))
 
 const routerPush = vi.fn()
+let routerQuery: Record<string, string | string[]> = {}
 vi.mock("next/router", () => ({
     default: {asPath: "/"},
-    useRouter: () => ({push: routerPush, query: {}, pathname: "/", asPath: "/"}),
+    useRouter: () => ({push: routerPush, query: routerQuery, pathname: "/", asPath: "/"}),
 }))
 
 const {AgentSidebarSwitcher} = await import("../../src/features/agent-sidebar/AgentSidebarSwitcher")
@@ -169,6 +170,54 @@ describe("the sidebar switcher", () => {
         expect(onNewAgent).toHaveBeenCalledOnce()
         // The agent sidebar keeps its agent search above 8 agents.
         expect(screen.getByRole("textbox")).toBeTruthy()
+    })
+})
+
+describe("the builder sidebar's top rows", () => {
+    const scope = createBuilderSidebarScope("w1", "p1", () => undefined)
+    // The top rows through the real menu, selected the way the sidebar shell selects them: the
+    // scope's `selectedKeyOverride` becomes the menu's selected key.
+    const TopRows = () => {
+        const items = scope.useSections().find((s) => s.key === "builder")!.items
+        const selection = scope.useSelection()
+        const selected = selection.mode === "route" ? selection.selectedKeyOverride : undefined
+        return <NavMenu items={items} collapsed={false} selectedKeys={selected ? [selected] : []} />
+    }
+    const row = (name: string) => screen.getByRole("link", {name}).closest("[data-selected]")
+    afterEach(() => {
+        routerQuery = {}
+    })
+
+    it("has New session, then Analytics, which opens the Builder's Analytics page", () => {
+        render(<TopRows />)
+        const links = screen.getAllByRole("link")
+        expect(links.map((link) => link.textContent?.trim())).toEqual(["New session", "Analytics"])
+        expect(screen.getByRole("link", {name: "New session"}).getAttribute("href")).toBe(
+            "/w/w1/p/p1/builder",
+        )
+        expect(screen.getByRole("link", {name: "Analytics"}).getAttribute("href")).toBe(
+            "/w/w1/p/p1/builder?view=analytics",
+        )
+    })
+
+    it("selects Analytics on the Analytics page", () => {
+        routerQuery = {view: "analytics"}
+        render(<TopRows />)
+        expect(row("Analytics")).not.toBeNull()
+        expect(row("New session")).toBeNull()
+    })
+
+    it("selects New session on a new chat", () => {
+        render(<TopRows />)
+        expect(row("New session")).not.toBeNull()
+        expect(row("Analytics")).toBeNull()
+    })
+
+    it("selects neither top row while a chat is open", () => {
+        routerQuery = {chat: ["s1"]}
+        render(<TopRows />)
+        expect(row("New session")).toBeNull()
+        expect(row("Analytics")).toBeNull()
     })
 })
 

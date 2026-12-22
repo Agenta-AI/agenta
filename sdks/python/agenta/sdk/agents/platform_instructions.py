@@ -16,7 +16,7 @@ not read a page about tools it does not have.
 from __future__ import annotations
 
 import re
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 from .dtos import AgentDrive, SessionContext
 
@@ -334,7 +334,12 @@ or break the session.
 - `apt`, `sudo`, Docker, and a GPU. The box has none of them.
 - Plugins and extensions. Use the platform tools and your connected integrations.
 - Subagents and background jobs. Do the work in the main turn.
-- Cron, timers, and waiting in the background. Use a trigger in your configuration.
+- Cron, timers, and waiting in the background. Use a trigger in your configuration"""
+
+_TIMERS_WITH_WAKEUP = ", or `set_wakeup` to continue a conversation later."
+_TIMERS_WITHOUT_WAKEUP = "."
+
+_TAIL_BEFORE_MEMORY_AFTER_TIMERS = """
 - Your harness's own memory. """
 
 _MEMORY_WITH_AGENT_DRIVE = (
@@ -347,7 +352,7 @@ _TAIL_END = """\
 - Creating a skill by writing into a skills folder. Skills live in your configuration."""
 
 
-def _platform_base(*, has_agent_drive: bool) -> str:
+def _platform_base(*, has_agent_drive: bool, has_wakeup: bool) -> str:
     return "".join(
         (
             _HEAD_BEFORE_SCRATCH,
@@ -361,6 +366,8 @@ def _platform_base(*, has_agent_drive: bool) -> str:
             _TAIL_BEFORE_CLONE,
             _CLONE_WITH_AGENT_DRIVE if has_agent_drive else _CLONE_WITHOUT_AGENT_DRIVE,
             _TAIL_BEFORE_MEMORY,
+            _TIMERS_WITH_WAKEUP if has_wakeup else _TIMERS_WITHOUT_WAKEUP,
+            _TAIL_BEFORE_MEMORY_AFTER_TIMERS,
             _MEMORY_WITH_AGENT_DRIVE
             if has_agent_drive
             else _MEMORY_WITHOUT_AGENT_DRIVE,
@@ -369,8 +376,10 @@ def _platform_base(*, has_agent_drive: bool) -> str:
     )
 
 
-AGENTA_PLATFORM_BASE = _platform_base(has_agent_drive=True)
-AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE = _platform_base(has_agent_drive=False)
+AGENTA_PLATFORM_BASE = _platform_base(has_agent_drive=True, has_wakeup=False)
+AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE = _platform_base(
+    has_agent_drive=False, has_wakeup=False
+)
 
 # Added after the platform text when the configuration attaches drives other than the home
 # drive. The runner's environment notes name each drive with its access.
@@ -380,7 +389,10 @@ DRIVES_GUIDANCE = """\
 The drives attached to you are folders under `drives/` in your working directory, one per
 drive. `drives/README.md` lists them with their access. They keep their files after this
 conversation. You can link a file in a drive like any other file:
-`[prices.csv](drives/price-lists/prices.csv)`."""
+`[prices.csv](drives/price-lists/prices.csv)`.
+
+The app shows drives to the person as volumes, so say "volume" when you talk to the person.
+Tool names and the `drives/` folder keep the word drive."""
 
 
 AGENTA_CONFIG_SECTIONS = """\
@@ -448,16 +460,36 @@ The following credential variables are available for this run: {rendered}.
 Use these names directly. Do not inspect or enumerate the environment to discover credentials."""
 
 
-def gateway_guidance(integration_names: Sequence[str]) -> Optional[str]:
-    """Build the instruction section for the two derived gateway tools."""
-    if not integration_names:
+def gateway_guidance(
+    accounts_by_integration: Mapping[str, Sequence[str]],
+) -> Optional[str]:
+    """Build the instruction section for the two derived gateway tools.
+
+    ``accounts_by_integration`` maps each integration to its account names, empty when its entry has no
+    ``account``. An agent without account names gets the section it had before accounts.
+    """
+    if not accounts_by_integration:
         return None
-    integrations = ", ".join(sorted(integration_names))
+    labels = ", ".join(
+        f"{name} ({', '.join(sorted(accounts))})" if accounts else name
+        for name, accounts in sorted(accounts_by_integration.items())
+    )
+    account_rules = ""
+    if any(accounts_by_integration.values()):
+        account_rules = """
+- An integration listed with account names in brackets needs `account` on every `run_tool`
+  call for it: pass one of those names. A search result lists in
+  `accounts` the accounts that may run that tool.
+- A refusal that says `account` is missing or not configured is the one refusal you correct:
+  call `run_tool` again with the listed account name the user meant, or without `account` when
+  the refusal says the integration has no named accounts. Never switch to a different account:
+  if the account the user meant is not listed, or it is not clear which one they meant, ask the
+  user. Every other refusal is final."""
     return f"""\
 ## Connected integrations
 
 You can reach your integrations with two tools: `search_tools` and `run_tool`.
-For instance, some of the integrations you have: {integrations}. Others may exist, and this
+For instance, some of the integrations you have: {labels}. Others may exist, and this
 list can go stale — `search_tools` is the source of truth for what is connected right now.
 
 - Search once per task, with a concrete description of what you want to do. Never repeat an
@@ -473,7 +505,7 @@ list can go stale — `search_tools` is the source of truth for what is connecte
 - Stop searching once a result is usable, and run it.
 - A run may pause for the user's approval or be refused outright: that is this agent's
   permission policy, not a bug. A refusal will not succeed on a retry or with reshaped
-  arguments — report it instead of looping."""
+  arguments — report it instead of looping.{account_rules}"""
 
 
 def channel_guidance(tool_names: Sequence[str]) -> Optional[str]:
@@ -571,6 +603,9 @@ def session_tools_guidance(tool_names: Sequence[str]) -> Optional[str]:
     return "## Other sessions\n\n" + "\n".join(lines)
 
 
+WAKEUP_TOOL = "set_wakeup"
+
+
 def is_placeholder_agent_name(name: Optional[str]) -> bool:
     """Say whether an agent display name is still the seeded placeholder.
 
@@ -612,6 +647,16 @@ def session_context_guidance(
     elif name:
         lines.append(f'Your name is "{name}". Keep it.')
 
+    # `start_session` takes a slug or an id. Without this line a model that starts a session
+    # of itself passes its display name: the call is refused, and the approval gate cannot
+    # resolve the name, so a person sees a card even when the configuration allows the tool.
+    slug = (context.agent_slug or "").strip()
+    if slug and "start_session" in tool_names:
+        lines.append(
+            f'Your agent slug is "{slug}". The `agent` argument of `start_session` '
+            "takes an agent's slug or id, never its display name."
+        )
+
     session_name = (context.session_name or "").strip()
     if session_name:
         lines.append(f'This session is named "{session_name}". Do not rename it.')
@@ -635,7 +680,7 @@ def session_context_guidance(
 
 
 def compose_platform_instructions(
-    integration_names: Sequence[str],
+    gateway_accounts_by_integration: Mapping[str, Sequence[str]],
     credential_environment_names: Sequence[str] = (),
     tool_names: Sequence[str] = (),
     drives: Optional[Sequence[AgentDrive]] = None,
@@ -643,19 +688,19 @@ def compose_platform_instructions(
 ) -> str:
     """Compose stable platform guidance; current session facts travel with each turn.
 
+    ``gateway_accounts_by_integration`` maps each connected integration to its account names.
     ``drives`` is the configuration's drive list and ``home_drive`` its home pointer;
     ``drives`` ``None`` is the legacy configuration, whose agent drive is its home.
     """
     has_home_drive = drives is None or home_drive is not None
     has_other_drive = any(drive.slug != home_drive for drive in drives or ())
+    has_wakeup = WAKEUP_TOOL in tool_names
     sections = [
-        AGENTA_PLATFORM_BASE
-        if has_home_drive
-        else AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE,
+        _platform_base(has_agent_drive=has_home_drive, has_wakeup=has_wakeup),
         DRIVES_GUIDANCE if has_other_drive else None,
         AGENTA_CONFIG_SECTIONS if CONFIG_COMMIT_TOOL in tool_names else None,
         credential_guidance(credential_environment_names),
-        gateway_guidance(integration_names),
+        gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
     ]

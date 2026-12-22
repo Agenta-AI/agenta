@@ -72,11 +72,14 @@ class WalletsRouter:
             operation_id="query_wallet_usage",
             response_model=WalletUsageResponse,
         )
-        # Runner-only: the runner token proves the platform's runner is reporting a sandbox
-        # it runs on the platform's account, and the run's own credential names the payer.
-        # A tenant credential alone would let any member charge its organization for
-        # sandboxes that never ran.
-        self.router.add_api_route(
+        # The runner-only routes below (admission here, then heartbeat, release and usage):
+        # the runner token proves the platform's runner is reporting a sandbox it runs on the
+        # platform's account, and the run's own credential names the payer. A tenant
+        # credential alone would let any member charge its organization for sandboxes that
+        # never ran. Admission has its own router: it is served with the wallet off while the
+        # cost limits are on.
+        self.admission_router = APIRouter()
+        self.admission_router.add_api_route(
             "/sandboxes/admit",
             self.admit_sandbox,
             methods=["POST"],

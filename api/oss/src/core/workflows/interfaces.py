@@ -24,6 +24,7 @@ from oss.src.core.git.interfaces import GitDAOInterface
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope
 from oss.src.core.workflows.dtos import WorkflowArtifact, WorkflowRevision
+from oss.src.core.workflows.static_editable import MergeMode
 
 
 class StaticWorkflowProvider(ABC):
@@ -64,10 +65,11 @@ class StaticWorkflowProvider(ABC):
         *,
         id: Optional[UUID] = None,
         slug: Optional[str] = None,
-    ) -> List[str]:
-        """The dotted ``data`` paths a project may commit for this static workflow.
+    ) -> Dict[str, MergeMode]:
+        """The dotted ``data`` paths a project may commit for this static workflow, each
+        with its merge mode (``replace``, ``override`` or ``extend``).
 
-        Empty for an unknown reference and for an entry without an ``editable`` list, which
+        Empty for an unknown reference and for an entry without an ``editable`` map, which
         stays read-only.
         """
 

@@ -710,7 +710,7 @@ async def test_a_vertex_configuration_mints_a_token_for_its_own_project():
     )
 
     with patch(
-        "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async",
+        "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",
         new_callable=AsyncMock,
         return_value=("minted-token", "my-project"),
     ) as mocked:
@@ -718,7 +718,9 @@ async def test_a_vertex_configuration_mints_a_token_for_its_own_project():
 
     assert headers == {"Authorization": "Bearer minted-token"}
     mocked.assert_awaited_once_with(
-        credentials={"type": "service_account"}, project_id="my-project"
+        credentials={"type": "service_account"},
+        project_id="my-project",
+        provider_key=route.provider_key,
     )
 
 

@@ -1,6 +1,7 @@
 {
     "analyticsDescription": "このエージェントのコスト、実行数、成功率。",
     "automationsDescription": "このエージェントが自動で実行されるタイミング：スケジュール、またはアプリで何かが起きたとき。",
+    "builderAnalyticsFailed": "分析を読み込めませんでした",
     "configurationDescription": "エージェントの実行環境、使えるもの、閲覧できる人。",
     "sessionsDescription": "ユーザーと自動化がこのエージェントと行ったすべての会話。"
 }

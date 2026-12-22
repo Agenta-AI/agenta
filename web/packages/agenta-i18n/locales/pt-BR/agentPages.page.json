@@ -1,6 +1,7 @@
 {
     "analyticsDescription": "Custo, execuções e taxa de sucesso deste agente.",
     "automationsDescription": "Quando este agente roda sozinho: em um horário ou quando algo acontece em um app.",
+    "builderAnalyticsFailed": "Não foi possível carregar as análises",
     "configurationDescription": "Onde o agente roda, o que ele pode usar e quem pode vê-lo.",
     "sessionsDescription": "Todas as conversas que pessoas e automações tiveram com este agente."
 }

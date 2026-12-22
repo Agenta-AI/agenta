@@ -6,6 +6,7 @@ import type {ViewForm, ViewStack} from "./types"
 export interface ViewEntryApi {
     setForm: (form: ViewForm | null) => void
     setTitle: (title: string) => void
+    setParams: (params: unknown) => void
 }
 
 export const ViewStackContext = createContext<ViewStack | null>(null)

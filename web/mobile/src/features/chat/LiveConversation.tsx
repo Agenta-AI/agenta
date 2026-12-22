@@ -191,7 +191,6 @@ export const LiveConversation = ({
     sessionTurnId,
     stoppingTurnId,
     sharedReader,
-    privateSession = false,
     agentId,
     readOnly = null,
     canSend = true,
@@ -224,9 +223,6 @@ export const LiveConversation = ({
     stoppingTurnId?: string | null
     /** Backend-advertised ability to receive display-only live frames from another sender. */
     sharedReader: boolean
-    /** The session is private to the reader (`isPrivateToViewer`): the builder's approval card
-     *  then offers "Always auto-approve". False while unknown. */
-    privateSession?: boolean
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** The reader cannot send (`!sharing.can_send`): a notice takes the composer's place. */
@@ -449,16 +445,14 @@ export const LiveConversation = ({
     const readUserMessageAccessory = useMemo(
         () =>
             hasAccessory
-                ? (messageId: string, firstShownId: string | undefined) => {
+                ? (messageId: string) => {
                       const messages = messagesRef.current
                       const index = messages.findIndex((m) => m.id === messageId)
                       if (index < 0) return null
-                      const from = Math.max(
-                          0,
-                          messages.findIndex((m) => m.id === firstShownId),
+                      // The whole history, not the rendered window: a group goes on above it.
+                      return (
+                          accessoryRef.current?.(messages[index], messages.slice(0, index)) ?? null
                       )
-                      const earlier = messages.slice(Math.min(from, index), index)
-                      return accessoryRef.current?.(messages[index], earlier) ?? null
                   }
                 : null,
         [hasAccessory],
@@ -1299,7 +1293,6 @@ export const LiveConversation = ({
                                                 }
                                                 readOnly={locked}
                                                 readOnlyNote={readOnly?.approvalNote}
-                                                privateSession={privateSession}
                                                 // A card behind the stack never takes the keys.
                                                 shortcuts={front}
                                             />

@@ -7,6 +7,7 @@
  */
 import {
     NO_COMMIT_DIFF_TEXT,
+    parseGatewayConnectionItemKey,
     parseGatewayToolName,
     scalarKeyLabel,
 } from "@agenta/entities/workflow/commitDiff"
@@ -120,13 +121,22 @@ const MODEL_FIELDS: Record<string, Parameters<typeof t>[0]> = {
     effort: "chat.changeCard.fieldReasoning",
 }
 
-/** The integration a `tools` entry is: its key `gateway_connection:{provider}:{integration}`. */
-const integrationOf = (key: string | undefined, value: unknown): string | undefined => {
-    if (key?.startsWith("gateway_connection:")) return key.split(":")[2] || undefined
+/**
+ * The integration a `tools` entry is, and its account when it names one: its key
+ * `gateway_connection:{provider}:{integration}`, plus `:{account}` for one of several accounts.
+ */
+const gatewayEntryOf = (
+    key: string | undefined,
+    value: unknown,
+): {integration: string; account?: string} | undefined => {
+    if (key?.startsWith("gateway_connection:"))
+        return parseGatewayConnectionItemKey(key) ?? undefined
     const entry = asRecord(value)
-    return entry?.type === "gateway_connection" && typeof entry.integration === "string"
-        ? entry.integration
-        : undefined
+    if (entry?.type !== "gateway_connection" || typeof entry.integration !== "string")
+        return undefined
+    return typeof entry.account === "string" && entry.account
+        ? {integration: entry.integration, account: entry.account}
+        : {integration: entry.integration}
 }
 
 const locateSkill = (rest: unknown[], key: string | undefined): Location => {
@@ -223,11 +233,10 @@ export const locateTarget = (
             return {
                 ...base,
                 section: "instructions",
+                // The instructions are the AGENTS.md file; the reader never sees its name.
                 path: [
                     t(SECTION_LABEL.instructions),
-                    ...strings.map((segment) =>
-                        segment === "agents_md" ? "AGENTS.md" : titleCase(segment),
-                    ),
+                    ...strings.filter((segment) => segment !== "agents_md").map(titleCase),
                 ],
                 text: true,
             }
@@ -266,12 +275,19 @@ export const locateTarget = (
             }
         }
         case "tools": {
-            const integration = integrationOf(key, value)
+            const target = gatewayEntryOf(key, value)
+            const integration = target?.integration
             const permission = permissionField(strings, integration)
             const section: ApprovalChangeSection = integration ? "integrations" : "tools"
-            const name = integration
+            const appName = integration
                 ? (parseGatewayToolName(`tools__gateway__${integration}__x`).source ??
                   titleCase(integration))
+                : undefined
+            // "Gmail · work" for one of several accounts, as the Integrations list names it.
+            const name = appName
+                ? target?.account
+                    ? `${appName} · ${target.account}`
+                    : appName
                 : key
             return {
                 ...base,
@@ -545,14 +561,22 @@ const splitObjectChange = (change: ChangePreviewChange): ChangePreviewChange[] =
     )
     if (!keys.length) return [change]
     const path = Array.isArray(change.path) ? change.path : []
-    return keys.map((key) => ({
-        path: [...path, key],
-        operation_indexes: change.operation_indexes,
-        kind: key in before ? (key in after ? "changed" : "removed") : "added",
-        ...(key in before ? {old: before[key]} : {}),
-        ...(key in after ? {new: after[key]} : {}),
-    }))
+    // A nested model object (`llm.extras`) splits again, so its fields read as values too.
+    return keys
+        .map(
+            (key): ChangePreviewChange => ({
+                path: [...path, key],
+                operation_indexes: change.operation_indexes,
+                kind: key in before ? (key in after ? "changed" : "removed") : "added",
+                ...(key in before ? {old: before[key]} : {}),
+                ...(key in after ? {new: after[key]} : {}),
+            }),
+        )
+        .flatMap((split) => (MODEL_ROOTS.has(String(path[0])) ? splitObjectChange(split) : [split]))
 }
+
+/** The model's roots: only their nested objects split further. */
+const MODEL_ROOTS = new Set(["llm", "llms", "model"])
 
 /** The keyed lists of the engine (`KEY_FIELDS` in `change_set.py`) and the field of each key. */
 const LIST_KEY_FIELD: Record<string, string> = {
@@ -797,7 +821,22 @@ export const describeConfigChanges = (
             .filter((status) => status.applies === false)
             .map((status) => status.index),
     )
-    const changes = ops.map((operation, index): ApprovalChange => {
+    // A `merge` of an object reads as a `set` per key, so `llm.extras: {reasoning_effort}` shows
+    // its value ("Reasoning low") instead of a bare row. The index stays the operation's own.
+    const expanded = ops.flatMap((operation, index) =>
+        operation.operation === "merge" && isRecord(operation.value)
+            ? Object.entries(operation.value).map(([key, value]) => ({
+                  operation: {
+                      ...operation,
+                      operation: "set",
+                      target: [...(Array.isArray(operation.target) ? operation.target : []), key],
+                      value,
+                  },
+                  index,
+              }))
+            : [{operation, index}],
+    )
+    const changes = expanded.map(({operation, index}): ApprovalChange => {
         const location = locate(
             Array.isArray(operation.target) ? operation.target : [],
             operation.value,

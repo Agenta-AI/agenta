@@ -697,6 +697,9 @@ class Turn:
             "approval": bool(self.approval),
             "errors": self.errors,
             "error_codes": self.error_codes,
+            # The full prose of the coded error frames; `errors` cuts each frame at 300
+            # characters, which drops the end of a long message such as the valid-model list.
+            "error_texts": self.error_texts,
             "hung": self.hung,
             "reply": self.reply[:400],
         }

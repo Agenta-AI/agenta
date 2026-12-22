@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import UUID
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 
 from ee.src.core.accounts.types import (
@@ -39,10 +39,10 @@ class AccountTombstonesService:
     ):
         self.tombstones_dao = tombstones_dao
         self.fraud_dao = fraud_dao
-        if env.agenta.crypt_key == "replace-me":
+        if is_unconfigured_key(env.agenta.crypt_key):
             log.warning(
-                "[accounts] AGENTA_CRYPT_KEY is the placeholder; account tombstone "
-                "hashes are keyed by a public value"
+                "[accounts] AGENTA_CRYPT_KEY is unset or the placeholder; account "
+                "tombstone hashes are not keyed by a deployment secret"
             )
 
     async def record_deletion(
