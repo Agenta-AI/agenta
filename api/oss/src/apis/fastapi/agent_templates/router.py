@@ -158,6 +158,7 @@ class AgentTemplatesRouter:
                     },
                     403: {"description": "Forbidden"},
                     404: {"description": "Agent not found"},
+                    409: {"description": "The agent changed after the pinned preview"},
                     422: {"description": "The selection cannot be exported"},
                 },
             )
@@ -333,6 +334,7 @@ class AgentTemplatesRouter:
                 access=RequestExportAccess(project_id=project_id),
                 metadata=payload.metadata,
                 selection=payload.selection,
+                pin=payload.pin,
             )
         except TemplateExportAgentNotFound as exc:
             raise not_found_exception() from exc

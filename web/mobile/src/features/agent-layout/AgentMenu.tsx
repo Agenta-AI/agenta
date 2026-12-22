@@ -1,6 +1,5 @@
 import {useState, type ReactNode} from "react"
 
-import {SAVE_AS_TEMPLATE_MESSAGE} from "@agenta/entities/workflow"
 import {AgentKindBadge, useAgentActions} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
@@ -23,11 +22,11 @@ import {
     DownloadSimple,
     PencilSimple,
 } from "@phosphor-icons/react"
-import {useAtomValue, useSetAtom, useStore} from "jotai"
+import {useSetAtom} from "jotai"
 
+import {useOpenAgentExport} from "../agents/agentExportState"
 import {useAgentInlineRename} from "../agents/useAgentInlineRename"
 import {useProjectPermission} from "../context/useProjectPermission"
-import {pendingTasksAtom, stashPendingTaskAtom} from "../home/pendingTask"
 
 import {LeaveWhenArchived} from "./LeaveWhenArchived"
 
@@ -48,8 +47,6 @@ export interface AgentMenuEntry {
 export const AgentMenu = ({
     agentId,
     name,
-    sessionId,
-    canSend,
     projectId,
     base,
     phone = false,
@@ -58,8 +55,6 @@ export const AgentMenu = ({
 }: {
     agentId: string
     name: string
-    sessionId: string
-    canSend: boolean
     projectId: string
     /** The project URL: an archived agent leaves for its Agents list. */
     base: string
@@ -73,8 +68,7 @@ export const AgentMenu = ({
     const canEdit = useProjectPermission(projectId, "edit_workflows")
     const actions = useAgentActions()
     const openHistory = useSetAtom(openAgentVersionHistoryAtom)
-    const store = useStore()
-    const pending = useAtomValue(pendingTasksAtom)[sessionId] !== undefined
+    const openExport = useOpenAgentExport()
     const target = {id: agentId, name}
     // Set when the person picks Archive. The confirmation and the request belong to the shared
     // agent actions, so the menu learns the result from the agent list.
@@ -105,24 +99,12 @@ export const AgentMenu = ({
                   },
               ]
             : []),
-        ...(canSend
-            ? [
-                  {
-                      key: "export",
-                      label: t("agentLayout.header.exportAgent"),
-                      icon: <DownloadSimple />,
-                      disabled: pending,
-                      onSelect: () => {
-                          // Production "Save as template": the agent builds the download.
-                          if (store.get(pendingTasksAtom)[sessionId]) return
-                          store.set(stashPendingTaskAtom, {
-                              sessionId,
-                              task: {agentId, text: SAVE_AS_TEMPLATE_MESSAGE},
-                          })
-                      },
-                  },
-              ]
-            : []),
+        {
+            key: "export",
+            label: t("agentLayout.header.exportAgent"),
+            icon: <DownloadSimple />,
+            onSelect: () => openExport({agentId, name, base}),
+        },
         ...(canEdit
             ? [
                   {

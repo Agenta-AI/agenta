@@ -10,6 +10,7 @@ section out and says so in `excluded`; an export that names a part of one is ref
 """
 
 import asyncio
+import hashlib
 import io
 import json
 import re
@@ -52,6 +53,7 @@ from oss.src.core.agent_templates.dtos import (
     AgentTemplateExportMCPServerPreview,
     AgentTemplateExportMetadata,
     AgentTemplateExportPermissions,
+    AgentTemplateExportPin,
     AgentTemplateExportPossibleSecret,
     AgentTemplateExportPreviewResult,
     AgentTemplateExportSelection,
@@ -61,6 +63,7 @@ from oss.src.core.agent_templates.dtos import (
 )
 from oss.src.core.agent_templates.exceptions import (
     TemplateExportAgentNotFound,
+    TemplateExportChanged,
     TemplateExportDriveError,
     TemplateExportInvalid,
     TemplateExportSelectionDenied,
@@ -409,6 +412,10 @@ def _skill_files(skill: SkillTemplate) -> dict[str, bytes]:
     for item in skill.files:
         files[skill_file_path(item.path)] = item.content.encode("utf-8")
     return files
+
+
+def _digest(body: bytes) -> str:
+    return "sha256:" + hashlib.sha256(body).hexdigest()
 
 
 def _instructions_path(key: str) -> str:
@@ -1145,6 +1152,7 @@ class AgentTemplateExporter:
             possible_secrets=found.items,
             is_scan_incomplete=note is not None,
             possible_secrets_note=note,
+            content_digest=self._content_digest(plan),
             limits=self._limits_result(),
         )
 
@@ -1209,6 +1217,7 @@ class AgentTemplateExporter:
                 entry.is_selectable, entry.reason = False, _REASON_BINARY
                 return
             texts[entry.path] = body.decode("utf-8")
+            entry.digest = _digest(body)
 
         await asyncio.gather(*(read(entry) for entry in candidates))
         # Scanned in path order after the reads, so the 200-match cap keeps the same
@@ -1296,8 +1305,13 @@ class AgentTemplateExporter:
             ) from exc
 
     async def _select(
-        self, plan: _Plan, selection: AgentTemplateExportSelection
+        self,
+        plan: _Plan,
+        selection: AgentTemplateExportSelection,
+        scanned: dict[str, str],
     ) -> _Selected:
+        """The chosen parts with their bytes. `scanned` holds the pinned file digests."""
+
         def unique(values: list[str], field_name: str) -> list[str]:
             if len(set(values)) != len(values):
                 raise TemplateExportInvalid(
@@ -1417,7 +1431,16 @@ class AgentTemplateExporter:
             )
         agent_files: dict[str, bytes] = {}
         for path in sorted(paths):
-            body = await self._read_selected_file(plan, path, remaining=remaining)
+            try:
+                body = await self._read_selected_file(plan, path, remaining=remaining)
+            except TemplateExportInvalid as exc:
+                # The preview scanned this file, so a refusal of the file itself means it
+                # was deleted or replaced since. The package limit is about the selection.
+                if path in scanned and exc.details["reason"] != _REASON_PACKAGE_LIMIT:
+                    raise TemplateExportChanged() from exc
+                raise
+            if path in scanned and scanned[path] != _digest(body):
+                raise TemplateExportChanged()
             agent_files[path] = body
             remaining -= len(body)
 
@@ -1547,6 +1570,27 @@ class AgentTemplateExporter:
             )
         return files
 
+    def _content_digest(self, plan: _Plan) -> str:
+        """One digest of everything a package can take from the plan. The metadata is left
+        out: the person edits it, and the package takes theirs."""
+        files = self._package_files(
+            plan,
+            AgentTemplateExportMetadata(
+                key="agent", name="agent", version="1", description="agent"
+            ),
+            _Selected(
+                include_instructions=True,
+                skills=sorted(plan.skills),
+                mcp_servers=sorted(plan.mcp_servers),
+                connections=sorted(plan.connections),
+                automations=sorted(plan.automations),
+                agent_files={},
+            ),
+        )
+        return _digest(
+            _json_bytes({path: _digest(files[path]) for path in sorted(files)})
+        )
+
     @contextmanager
     def _staged(
         self, files: dict[str, bytes], metadata: AgentTemplateExportMetadata
@@ -1581,10 +1625,18 @@ class AgentTemplateExporter:
         access: ExportAccess,
         metadata: Optional[AgentTemplateExportMetadata | dict],
         selection: Optional[AgentTemplateExportSelection],
+        pin: Optional[AgentTemplateExportPin] = None,
     ) -> tuple[_Plan, AgentTemplateExportMetadata, dict[str, bytes]]:
         plan = await self._plan(project_id=project_id, agent_id=agent_id, access=access)
+        # Before the selection, which could name a part that is gone.
+        if pin is not None and pin.content_digest != self._content_digest(plan):
+            raise TemplateExportChanged()
         chosen = self._metadata(plan, metadata)
-        selected = await self._select(plan, selection or AgentTemplateExportSelection())
+        selected = await self._select(
+            plan,
+            selection or AgentTemplateExportSelection(),
+            pin.agent_file_digests if pin is not None else {},
+        )
         return plan, chosen, self._package_files(plan, chosen, selected)
 
     async def export_zip(
@@ -1595,6 +1647,7 @@ class AgentTemplateExporter:
         access: ExportAccess,
         metadata: AgentTemplateExportMetadata,
         selection: AgentTemplateExportSelection,
+        pin: Optional[AgentTemplateExportPin] = None,
     ) -> AgentTemplateExportArchive:
         _, chosen, files = await self._assemble(
             project_id=project_id,
@@ -1602,6 +1655,7 @@ class AgentTemplateExporter:
             access=access,
             metadata=metadata,
             selection=selection,
+            pin=pin,
         )
         with self._staged(files, chosen) as (root, digest):
             content = zip_package(root)

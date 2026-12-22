@@ -3,6 +3,7 @@
 import json
 import zipfile
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from tempfile import TemporaryDirectory
 from io import BytesIO
 from pathlib import Path
@@ -24,9 +25,12 @@ from oss.src.core.agent_templates.parser import TemplatePackageParser
 from oss.src.core.agent_templates.sources import package_digest
 from oss.src.core.agent_templates.validation import AgentTemplateValidator
 
+from unit.test_mounts_file_ops import _BUCKET
+
 from oss.tests.pytest.unit.agent_templates.export_fakes import (
     USER_ID,
     FakeAccess,
+    agent_config,
     build_world,
 )
 
@@ -117,6 +121,7 @@ async def test_preview_answers_the_export_plan(monkeypatch):
         "possible_secrets",
         "is_scan_incomplete",
         "possible_secrets_note",
+        "content_digest",
         "limits",
     }
     assert {e["path"] for e in body["contents"]["agent_files"]} == {
@@ -350,3 +355,131 @@ async def test_a_storage_failure_during_export_answers_503(monkeypatch):
     body = response.json()
     assert body["code"] == "template_export_storage_unavailable"
     assert body["retryable"] is True and body["next_step"]
+
+
+def _pin(preview: dict) -> dict:
+    return {
+        "content_digest": preview["content_digest"],
+        "agent_file_digests": {
+            entry["path"]: entry["digest"]
+            for entry in preview["contents"]["agent_files"]
+            if entry["digest"]
+        },
+    }
+
+
+# Assembled at run time so secret scanners never see a key-shaped literal.
+_ADDED_KEY = "gh" + "p_" + "a1B2" * 9
+
+
+def _add_key_to_instructions(world):
+    agent = deepcopy(agent_config())
+    agent["instructions"]["agents_md"] += f"\nUse {_ADDED_KEY}\n"
+    world.set_agent(agent)
+
+
+def _add_key_to_skill(world):
+    agent = deepcopy(agent_config())
+    skill = next(item for item in agent["skills"] if "body" in item)
+    skill["body"] += f"\nUse {_ADDED_KEY}\n"
+    world.set_agent(agent)
+
+
+def _add_key_to_automation(world):
+    world.triggers.schedules[0].data.inputs_fields = {"token": _ADDED_KEY}
+
+
+def _add_key_to_selected_file(world):
+    world.put("guides/tone.md", f"Use {_ADDED_KEY}\n".encode())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change",
+    [
+        _add_key_to_instructions,
+        _add_key_to_skill,
+        _add_key_to_automation,
+        _add_key_to_selected_file,
+    ],
+)
+async def test_a_pinned_export_refuses_content_the_preview_did_not_scan(
+    monkeypatch, change
+):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    app = _app(world, monkeypatch)
+    agent = {"agent_id": str(world.agent_id)}
+    body = {
+        **agent,
+        "metadata": {**_METADATA, "name": "Edited", "key": "edited"},
+        "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+    }
+    before = (await _post(app, "/export/preview", agent)).json()
+    unchanged = await _post(app, "/export", {**body, "pin": _pin(before)})
+    assert unchanged.status_code == 200
+
+    change(world)
+    refused = await _post(app, "/export", {**body, "pin": _pin(before)})
+
+    assert refused.status_code == 409
+    assert refused.json()["code"] == "template_export_changed"
+    # The new preview warns about the key, and its digests are accepted.
+    after = (await _post(app, "/export/preview", agent)).json()
+    assert "github_token" in {item["code"] for item in after["possible_secrets"]}
+    accepted = await _post(app, "/export", {**body, "pin": _pin(after)})
+    assert accepted.status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [None, b"\x00\x01"])
+async def test_a_pinned_file_that_is_gone_or_binary_answers_changed(monkeypatch, body):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    app = _app(world, monkeypatch)
+    agent = {"agent_id": str(world.agent_id)}
+    preview = (await _post(app, "/export/preview", agent)).json()
+    if body is None:
+        world.store._store[_BUCKET].pop(
+            world.mounts._storage_key(mount=world.drive, path="guides/tone.md")
+        )
+    else:
+        world.put("guides/tone.md", body)
+
+    response = await _post(
+        app,
+        "/export",
+        {
+            **agent,
+            "metadata": _METADATA,
+            "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+            "pin": _pin(preview),
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "template_export_changed"
+
+
+@pytest.mark.asyncio
+async def test_a_pin_ignores_a_file_that_is_not_selected(monkeypatch):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    world.put("notes/log.md", b"One.\n")
+    app = _app(world, monkeypatch)
+    agent = {"agent_id": str(world.agent_id)}
+    preview = (await _post(app, "/export/preview", agent)).json()
+    world.put("notes/log.md", b"Two.\n")
+
+    response = await _post(
+        app,
+        "/export",
+        {
+            **agent,
+            "metadata": _METADATA,
+            "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+            "pin": _pin(preview),
+        },
+    )
+
+    assert response.status_code == 200

@@ -61,6 +61,13 @@ Export preview SHALL run `scan_possible_secrets` with a fixed list of regular ex
 - **THEN** preview returns no `possible_secrets` entry for the email or channel ID
 - **AND** preview sets `is_scan_incomplete: true` with a plain `possible_secrets_note` without claiming an exact count of unvisited files
 
+#### Scenario: The agent changes between the preview and the download
+
+- **WHEN** preview returned `content_digest` and a `digest` for each scanned agent file, the export request sends them as `pin`, and the agent's configuration, automations, MCP servers, skills or a selected scanned file changed since
+- **THEN** `POST /agent-templates/export` returns HTTP 409 with code `template_export_changed` and no package
+- **AND** the modal reads the preview again, shows its current content and possible secrets, and keeps the choices that still exist
+- **AND** a selected file that preview did not scan has no digest, stays unpinned, and is covered by `is_scan_incomplete`
+
 ### Requirement: Agent files selectable as a folder tree
 
 Export preview SHALL return bounded home-drive tree entries (`path`, `is_folder`, `size`, `is_selectable`, `reason`) with nothing selected by default. The UI SHALL offer folder checkboxes, and export requests SHALL submit checked leaf file paths only in `selection.include_agent_file_paths`.

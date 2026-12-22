@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from oss.src.core.agent_templates.exceptions import (
     AgentTemplateError,
     TemplateCreateConflict,
+    TemplateExportChanged,
     TemplateExportDriveError,
     TemplateExportInvalid,
     TemplatePackageInvalid,
@@ -209,6 +210,13 @@ def template_export_error_response(exc: Exception) -> JSONResponse | None:
             message=exc.message,
             details=exc.details,
             next_step="Change the selection or metadata as the message says, then export again.",
+        )
+    if isinstance(exc, TemplateExportChanged):
+        return _response(
+            status_code=status.HTTP_409_CONFLICT,
+            code=TemplateExportChanged.code,
+            message=exc.message,
+            next_step="Read the preview again, check it, then export with its digests.",
         )
     if isinstance(exc, TemplateExportDriveError):
         return _response(
