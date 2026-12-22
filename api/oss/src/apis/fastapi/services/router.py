@@ -349,6 +349,15 @@ def _has_secret_credential_header(headers: Headers | httpx.Headers) -> bool:
     return False
 
 
+def _log_unreachable(request: httpx.Request, exc: Exception) -> None:
+    log.warning(
+        "[services] The API cannot reach AGENTA_SERVICES_URL",
+        host=request.url.host,
+        port=request.url.port,
+        error=type(exc).__name__,
+    )
+
+
 async def _require_services_invoke_target(
     request: Request,
     services_path: str,
@@ -451,11 +460,14 @@ class ServicesRouter:
             try:
                 upstream_response = send_task.result()
             except httpx.TimeoutException as exc:
+                if isinstance(exc, httpx.ConnectTimeout):
+                    _log_unreachable(upstream_request, exc)
                 raise HTTPException(
                     status_code=504,
                     detail="Services request timed out.",
                 ) from exc
             except httpx.NetworkError as exc:
+                _log_unreachable(upstream_request, exc)
                 raise HTTPException(
                     status_code=503,
                     detail="Services unavailable.",

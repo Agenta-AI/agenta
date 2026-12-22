@@ -564,6 +564,13 @@ sends the run to the API route `POST /api/services/invoke/...`, and the API chec
 starts the run. With `false`, it checks the user with the API and runs the request itself. The
 container reads the value once, at start, so recreate it after a change.
 
+With `true`, the API container must reach the address in `AGENTA_SERVICES_URL`. If it cannot, for
+example because the published port listens only on `127.0.0.1`, a firewall blocks the container, or
+the API does not trust the TLS certificate, user runs fail with `Services unavailable.` or
+`Services request timed out.`, and the API log has a line with
+`The API cannot reach AGENTA_SERVICES_URL`. Make the address reachable from the API container, or
+set `AGENTA_SERVICES_FORWARD_USER_RUNS=false`.
+
 `AGENTA_SERVICES_PATH_PREFIX` is the public path prefix the services backend strips from an inbound
 request. The default is `/services`. The backend strips it in a loop, so a request arrives correctly
 whether your proxy forwards the prefix or strips it first. Set the variable to an empty string to
