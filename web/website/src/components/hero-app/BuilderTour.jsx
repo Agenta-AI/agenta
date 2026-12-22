@@ -162,7 +162,7 @@ function ScopeChat() {
           <p>
             I checked your workspace. Your Sales inbox agent already reads the{" "}
             <b>Orders</b> inbox, and <b>2026-price-list.csv</b> is in Shared
-            drives. Two quick questions before I build:
+            volumes. Two quick questions before I build:
           </p>
         </div>
         <AskCard />
