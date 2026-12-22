@@ -3,6 +3,7 @@ from collections.abc import Callable, Sequence
 from starlette.routing import BaseRoute, Match
 
 API_PREFIX = "/api"
+ORIGINAL_RAW_PATH_SCOPE_KEY = "agenta.original_raw_path"
 
 
 class ApiPrefixStripMiddleware:
@@ -60,6 +61,7 @@ class ApiPrefixStripMiddleware:
             # it from the now-normalized `path` keeps the two in lockstep instead of risking a
             # stale/divergent `raw_path` that no longer matches where the request actually routes.
             if isinstance(raw, (bytes, bytearray)):
+                scope.setdefault(ORIGINAL_RAW_PATH_SCOPE_KEY, bytes(raw))
                 scope["raw_path"] = path.encode("utf-8")
         return scope
 
