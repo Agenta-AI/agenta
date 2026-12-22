@@ -1430,8 +1430,14 @@ The migration job picks its migration chains itself and does not read `ALEMBIC_C
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES` | `cloudflare.turnstile.allowed_hostnames` | `cloudflare.turnstile.allowedHostnames` |
+| `CLOUDFLARE_TURNSTILE_REQUIRED` | `cloudflare.turnstile.required` | Not mapped; set it in the API's environment |
 | `CLOUDFLARE_TURNSTILE_SECRET_KEY` | `cloudflare.turnstile.secret_key` | `cloudflare.turnstile.secretKey` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` | `cloudflare.turnstile.site_key` | `cloudflare.turnstile.siteKey` |
+
+The Turnstile bot check covers sign-up and sign-in. It is off when neither key is set. When both
+keys are set, every request that the check covers needs a valid Turnstile token. When only one of
+the two keys is set, the setup is incomplete and the API refuses those requests instead of skipping
+the check. Set `CLOUDFLARE_TURNSTILE_REQUIRED=true` to refuse them also when both keys are missing.
 
 ## composio
 

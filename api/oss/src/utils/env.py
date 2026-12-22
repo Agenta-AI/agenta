@@ -1279,6 +1279,10 @@ class CloudflareTurnstileConfig(BaseModel):
     )
     # Turnstile `action` values the API accepts. Empty accepts any action.
     allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
+    # On, the bot check never turns itself off: missing keys refuse every check. Any
+    # value other than unset, empty or a clear "off" (false, 0, no, off) turns it on,
+    # so a typo cannot turn the requirement off.
+    required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1286,6 +1290,14 @@ class CloudflareTurnstileConfig(BaseModel):
     def enabled(self) -> bool:
         """Turnstile enabled if both site and secret keys are configured."""
         return bool(self.site_key and self.secret_key)
+
+    @property
+    def misconfigured(self) -> bool:
+        """Turnstile is required, or only one of its two keys is set, and it cannot
+        run. The bot check then refuses instead of turning itself off."""
+        if self.enabled:
+            return False
+        return self.required or bool(self.site_key or self.secret_key)
 
     @property
     def allowed_hostnames(self) -> set[str]:
