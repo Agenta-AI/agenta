@@ -5,7 +5,8 @@ first denial wins:
 
 1. Eligibility: the principal record is active and not expired, it belongs to the
    requested project, and its role user is a member there (`principal_inactive`,
-   `not_member`).
+   `not_member`). A service account is a member of its own project only, with the role
+   its record holds: no membership read and no shortcut.
 2. Restrictions, when an authority is given: the authority names the same principal and
    project, and carries no agent restriction (unsupported in M2)
    (`restricted_by_authority`).
@@ -22,10 +23,11 @@ owner checks and is denied every role and permission check (fail closed).
 """
 
 from datetime import datetime, timezone
-from typing import Optional, Sequence
+from typing import Iterable, Optional, Sequence, Tuple
 from uuid import UUID
 
 from oss.src.core.access import prefetch
+from oss.src.core.access.api_keys import invalidate_api_key_states
 from oss.src.core.access.context import get_request_access, get_request_memo
 from oss.src.core.access.controls import get_role, get_role_permissions, get_roles
 from oss.src.core.access.dtos import (
@@ -59,7 +61,7 @@ from oss.src.core.access.types import (
     InvalidRoleRequirement,
     RoleNotOffered,
 )
-from oss.src.core.memberships.dtos import ProjectMembership
+from oss.src.core.memberships.dtos import MembershipSource, ProjectMembership
 from oss.src.core.memberships.service import MembershipsService
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
@@ -407,6 +409,10 @@ class AccessService:
                     PrincipalRef(kind=PrincipalKind.INSTALLATION, id=binding_id)
                     for binding_id in snapshot.binding_ids
                 ),
+                *(
+                    PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=account_id)
+                    for account_id in snapshot.service_account_ids
+                ),
             ]
         )
         if snapshot.project_ids:
@@ -419,8 +425,9 @@ class AccessService:
             )
 
     async def acting_user_id(self, *, authority: RunAuthority) -> Optional[UUID]:
-        """The user a run acts as: its human, its API key's creator, or its
-        installation's linked user (else the binding creator). Read from the cached
+        """The user a run acts as: its human, its API key's creator, its
+        installation's linked user (else the binding creator), or the service account
+        itself (an actor id, not a user). Read from the cached
         principal record, never from a request or command field. `None` when the
         principal is not active."""
 
@@ -484,14 +491,22 @@ class AccessService:
         if record.project_id is not None and record.project_id != project_id:
             return None, DecisionReason.NOT_MEMBER, record.acting_user_id
 
-        role_user_id = record.acting_user_id
-        if (
-            authority is not None
+        linked_user_id = (
+            authority.linked_user_id
+            if authority is not None
             and principal.kind == PrincipalKind.INSTALLATION
             and authority.principal == principal
-            and authority.linked_user_id is not None
-        ):
-            role_user_id = authority.linked_user_id
+            else None
+        )
+        # A stored role: a service account, a key reference to one, or an
+        # installation whose binding a live service account created (for an unlinked
+        # sender; a linked sender keeps their own role).
+        if record.has_stored_role and linked_user_id is None:
+            return self._service_account_membership(
+                authority=authority, record=record, project_id=project_id
+            )
+
+        role_user_id = linked_user_id or record.acting_user_id
         if role_user_id is None:
             return None, DecisionReason.PRINCIPAL_INACTIVE, None
 
@@ -509,6 +524,32 @@ class AccessService:
             return None, DecisionReason.NOT_MEMBER, role_user_id
         return membership, None, role_user_id
 
+    @staticmethod
+    def _service_account_membership(
+        *,
+        authority: Optional[RunAuthority],
+        record,
+        project_id: UUID,
+    ) -> tuple[Optional[ProjectMembership], Optional[DecisionReason], Optional[UUID]]:
+        """A service account (or a stored key reference to one, or an installation it
+        created) is a member of its own project with its stored role. It is never the
+        organization owner."""
+
+        if (
+            authority is not None
+            and authority.organization_id != record.organization_id
+        ):
+            return None, DecisionReason.NOT_MEMBER, record.acting_user_id
+        membership = ProjectMembership(
+            project_id=project_id,
+            user_id=record.acting_user_id,
+            organization_id=record.organization_id,
+            role=record.role,
+            source=MembershipSource.PROJECT,
+            is_organization_owner=False,
+        )
+        return membership, None, record.acting_user_id
+
     # -- reads: one Redis round trip per request on warm caches -------------------------
 
     @staticmethod
@@ -522,6 +563,8 @@ class AccessService:
 
         if principal.kind == PrincipalKind.HUMAN:
             return principal.id
+        if principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            return None
         if (
             authority is not None
             and principal.kind == PrincipalKind.INSTALLATION
@@ -863,6 +906,25 @@ async def invalidate_principals_after_write(*, principals, source: str) -> None:
             source=source,
             principal_count=len(principals),
         )
+
+
+async def invalidate_deleted_api_keys(
+    *,
+    keys: Iterable[Tuple[UUID, Optional[str]]],
+    source: str,
+) -> None:
+    """After key deletes committed: for each (key id, stored hash), the cached
+    middleware state and the `(api_key, K)` principal record. A deleted key stays usable
+    until both are gone."""
+
+    keys = list(keys)
+    await invalidate_api_key_states(hashed_keys=[hashed for _, hashed in keys])
+    await invalidate_principals_after_write(
+        principals=[
+            PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id) for key_id, _ in keys
+        ],
+        source=source,
+    )
 
 
 def register_access_service(*, access_service: AccessService) -> None:

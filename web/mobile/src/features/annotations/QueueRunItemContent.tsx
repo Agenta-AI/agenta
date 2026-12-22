@@ -39,7 +39,6 @@ export interface QueueRunItem {
     runId: string
     /** The scenario's step results have loaded; until then nothing can tell output from none. */
     ready: boolean
-    /** The step results failed to load. */
     loadFailed: boolean
     retry: () => void
     /** The result of the scenario's app call (the run's invocation step). */

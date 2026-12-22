@@ -22,6 +22,8 @@ export interface ItemDescriptor {
     monoName?: boolean
     /** Secondary description line. */
     description?: string
+    /** Render the description in code font (a path). @default prose */
+    monoDescription?: boolean
     /** Avatar monogram, used when no `icon` is given. */
     mono: string
     /** Avatar icon (overrides the monogram). */

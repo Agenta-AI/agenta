@@ -21,12 +21,8 @@ interface ScreenScaffoldProps {
     embedded?: boolean
     /**
      * The child owns the scrolling, so the middle is a plain fill region instead of a scroller.
-     *
-     * For screens whose body is itself a frame with its own scroll geometry — a `FilterRailLayout`,
-     * whose rail must stay put while only the results column scrolls. Nesting that inside the
-     * default scroller breaks both halves: the rail gets content height (so it scrolls away with
-     * the page and its surface stops short) and the results column has no definite height to
-     * scroll within.
+     * For a body with its own scroll geometry (`FilterRailLayout`): inside the default scroller
+     * its rail scrolls away and its results column has no definite height.
      */
     fill?: boolean
     children: ReactNode

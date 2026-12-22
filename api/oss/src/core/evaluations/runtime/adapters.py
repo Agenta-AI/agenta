@@ -2,6 +2,10 @@ from asyncio import Semaphore, gather
 from typing import Any, Callable, Dict, List, Optional
 from uuid import UUID
 
+from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
+    is_code_execution_uri,
+)
 from agenta.sdk.evaluations.runtime.models import (
     WorkflowExecutionRequest,
     WorkflowExecutionResult,
@@ -106,6 +110,69 @@ def _force_batch_mode(request: Any) -> None:
         request["flags"] = batch_flags
     else:
         request.flags = batch_flags
+
+
+def _ensure_pinned_code_evaluator_references(
+    *,
+    request: WorkflowExecutionRequest,
+    revision: Any,
+    references: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Ensure a stored code evaluator carries a pinned revision reference.
+
+    Returns *references* unchanged if it already pins a revision by id or
+    non-latest version. Otherwise derives a pinned revision reference from
+    *revision*'s own id/version under the matching reference family.
+    """
+    if has_pinned_revision_reference(references):
+        return references
+
+    rev_id = _read_field(revision, "id")
+    rev_version = _read_field(revision, "version")
+    rev_slug = _read_field(revision, "slug")
+
+    has_id = rev_id is not None and str(rev_id).strip() != ""
+    has_version = (
+        rev_version is not None
+        and str(rev_version).strip() != ""
+        and str(rev_version).strip().lower() != "latest"
+    )
+    if not (has_id or has_version):
+        return references
+
+    pinned: Dict[str, Any] = {}
+    if has_id:
+        pinned["id"] = str(rev_id)
+    if rev_slug is not None:
+        pinned["slug"] = rev_slug
+    if has_version:
+        pinned["version"] = str(rev_version)
+
+    if any(
+        k in references
+        for k in ("evaluator", "evaluator_variant", "evaluator_revision")
+    ):
+        target_key = "evaluator_revision"
+    elif any(
+        k in references
+        for k in ("application", "application_variant", "application_revision")
+    ):
+        target_key = "application_revision"
+    elif any(
+        k in references for k in ("workflow", "workflow_variant", "workflow_revision")
+    ):
+        target_key = "workflow_revision"
+    elif _read_field(request.step, "type") == "annotation":
+        target_key = "evaluator_revision"
+    else:
+        target_key = "workflow_revision"
+
+    existing = references.get(target_key)
+    merged_ref = {
+        **(existing if isinstance(existing, dict) else {}),
+        **pinned,
+    }
+    return {**references, target_key: merged_ref}
 
 
 class APIWorkflowServiceRunner:
@@ -531,9 +598,23 @@ class APIWorkflowRunner:
                 exclude_none=True,
             )
 
+        uri = _read_field(data, "uri") if data else None
+        raw_references = _dump_json(request.references)
+        references: Dict[str, Any] = (
+            dict(raw_references) if isinstance(raw_references, dict) else {}
+        )
+        send_by_reference = False
+        if is_code_execution_uri(uri):
+            references = _ensure_pinned_code_evaluator_references(
+                request=request,
+                revision=revision,
+                references=references,
+            )
+            send_by_reference = has_pinned_revision_reference(references)
+
         request_data = WorkflowServiceRequestData(
-            revision=revision_dump,
-            parameters=parameters,
+            revision=None if send_by_reference else revision_dump,
+            parameters=None if send_by_reference else parameters,
             testcase=testcase,
             inputs=_project_inputs(request.source.inputs, data),
             trace=trace,
@@ -542,7 +623,7 @@ class APIWorkflowRunner:
         service_request = WorkflowServiceRequest(
             flags=flags,
             data=request_data,
-            references=_dump_json(request.references),
+            references=references,
             links=request.links or {},
         )
 

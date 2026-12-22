@@ -2,7 +2,6 @@
 title: "Sandbox isolation and security"
 sidebar_label: "Sandbox isolation and security"
 description: "What a Daytona sandbox isolates, what a local run in the runner container does not isolate, and which provider to enable for your deployment."
-slug: /self-host/agent-execution/sandbox-isolation-and-security
 sidebar_position: 3
 ---
 
@@ -13,8 +12,8 @@ deployment.
 
 Daytona isolates every run. Local runs do not isolate agents from each other or from the runner.
 Enable providers with `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`; see
-[Runner and sandbox configuration](/self-host/configuration#agent-runner) for the syntax
-and [Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) for the Daytona
+[Runner and sandbox configuration](/self-host/reference/configuration#agent-runner) for the syntax
+and [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) for the Daytona
 setup.
 
 ## Daytona
@@ -42,7 +41,7 @@ The runner stores each hidden key as a Daytona Secret restricted to the one host
 authenticates against, and Daytona substitutes the real value into outbound requests to that host.
 The model call and the MCP call still work, and a request to any other host carries only the
 placeholder. This needs a Daytona API key that may manage Secrets, and it can be switched off. See
-[Hiding API keys from the sandbox](/self-host/configuration#hiding-api-keys-from-the-sandbox).
+[Hiding API keys from the sandbox](/self-host/reference/configuration#hiding-api-keys-from-the-sandbox).
 
 ### What Daytona runs share with each other
 
@@ -56,7 +55,7 @@ lists.
 
 Use Daytona when more than one person can start runs on the deployment, or when the deployment is
 reachable by people you do not fully trust. See
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona).
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
 
 ## Local runs
 
@@ -97,12 +96,12 @@ mounted into the runner. Enable `daytona` for multi-user deployments.
 
 Use local runs on a deployment you run for yourself or for a team that already trusts each other
 with the same data. They need no cloud account, and they are the only runs that can authenticate a
-harness with a [personal subscription login](/self-host/use-your-own-subscription). Constrain what
+harness with a [personal subscription login](/self-host/agents/use-your-own-subscription). Constrain what
 an agent may do inside the container with the agent's own tool permissions. See
-[Run agents locally](/self-host/agent-execution/run-agents-locally).
+[Run agents locally](/self-host/agents/run-agents-locally).
 
 ## Next
 
-- [Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) enables Daytona.
-- [Run agents locally](/self-host/agent-execution/run-agents-locally) configures local runs.
-- [Runner and sandbox configuration](/self-host/configuration#agent-runner) lists every variable.
+- [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) enables Daytona.
+- [Run agents locally](/self-host/agents/run-agents-locally) configures local runs.
+- [Runner and sandbox configuration](/self-host/reference/configuration#agent-runner) lists every variable.

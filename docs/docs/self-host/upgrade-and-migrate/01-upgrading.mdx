@@ -1,6 +1,5 @@
 ---
 title: How to Upgrade
-slug: /self-host/upgrading
 description: "Guide for upgrading a self-hosted instance of Agenta using Docker Compose or Helm, and applying schema migrations."
 ---
 
@@ -13,8 +12,125 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 - Reading our [changelog](/changelog) for detailed updates
 
 :::caution Upgrading an open source instance to the multi-organization release
-The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrades/multi-org-migration).
+The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
+
+## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
+
+From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
+
+- **Docker Compose:** `docker compose up` stops with `required variable SUPERTOKENS_API_KEY is missing a value` and changes nothing. Other `docker compose` commands for the file, such as `down`, stop with the same message. Add `SUPERTOKENS_API_KEY` with the output of `openssl rand -hex 32` to your env file and run the `up` command again. Compose recreates the core and the containers that call it with the key.
+- **Helm:** `helm upgrade` stops before it changes anything, with `required secret(s) missing or still set to the placeholder "replace-me": supertokens.apiKey`. Set `supertokens.apiKey` to the output of `openssl rand -hex 32` and run `helm upgrade` again. The core and the pods that call it restart.
+- **Helm with `secrets.existingSecret`:** `helm upgrade` stops with `the Secret <name> has no valid SUPERTOKENS_API_KEY` when your Secret exists without a valid key. Add the key with the steps in [SuperTokens API key](/self-host/deploy/deploy-to-kubernetes#supertokens-api-key) and run `helm upgrade` again. If you render the chart with `helm template` or a GitOps tool such as Argo CD, this check cannot run: check that your Secret holds `SUPERTOKENS_API_KEY` before the upgrade, and check afterwards that the rollout finished with `kubectl -n <namespace> rollout status deployment/<release>-agenta-supertokens`. A core pod that cannot start shows `CreateContainerConfigError` in `kubectl -n <namespace> get pods`. If `helm upgrade` stops with `error calling lookup: secrets "<name>" is forbidden`, the identity that runs Helm cannot read Secrets: give it `get` on Secrets in the namespace, or set `secrets.lookupEnabled: false` (see [SuperTokens API key](/self-host/deploy/deploy-to-kubernetes#supertokens-api-key)).
+
+Traefik in the Compose files routes only to services with the label `traefik.enable=true`. If you added your own service behind the bundled Traefik, add this label to it.
+
+## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
+
+From this release, the API and the workers do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. The cron jobs stop with an error while `AGENTA_AUTH_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.
+
+If either key is unset, blank, or `replace-me`, follow these steps before you upgrade.
+
+1. Back up the core database, for example with `pg_dump` of `agenta_oss_core` (or `agenta_ee_core` for the Enterprise edition).
+2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
+3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
+   1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
+   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
+
+      ```sql
+      \set ON_ERROR_STOP on
+      \set old_key 'replace-me'
+      \set new_key '<NEW_AGENTA_CRYPT_KEY>'
+      BEGIN;
+      LOCK TABLE secrets IN ACCESS EXCLUSIVE MODE;
+      UPDATE secrets
+         SET data = pgp_sym_encrypt(pgp_sym_decrypt(data, :'old_key'), :'new_key')
+       WHERE data IS NOT NULL;
+      SELECT count(*) AS stored, count(pgp_sym_decrypt(data, :'new_key')) AS readable
+        FROM secrets WHERE data IS NOT NULL;
+      ```
+
+   3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
+   4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
+
+      ```bash
+      COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
+      for ns in effective_secrets webhooks composio:triggers; do
+        $COMPOSE exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
+          | xargs -r $COMPOSE exec -T redis-volatile redis-cli del
+      done
+      ```
+
+      For the Enterprise edition, use `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`. Run the commands from the repository root.
+
+4. Set `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to the new values in your `.env` file (or your Kubernetes Secret). Recreate all containers (API, workers, cron and services), so that they all use the same values.
+5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
+6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
+
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
+
+:::note
+In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
+:::
+
+## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}
+
+From this release, agent model calls go through the LLM gateway by default. The provider key stays in the API and never reaches the sandbox. The classic prompt playground and the completion and chat apps do not use the gateway and do not change.
+
+Check each item that applies to your deployment:
+
+- **The gateway stays off if your env file says so.** The env templates of earlier releases set `AGENTA_LLM_GATEWAY_ENABLED=false`. An env file with that line keeps the gateway off. To turn it on, set the line to `true` or remove it, then recreate the containers.
+- **To turn the gateway off,** set `AGENTA_LLM_GATEWAY_ENABLED=false` in the env file, or `llmGateway.enabled: false` in your Helm values, and recreate the containers. Agents then read the provider key from the vault and put it into the sandbox.
+- **The sandbox must reach the Agenta API, and the API must reach the model provider.** See [Network requirements for agent runs](/self-host/reference/networking#network-requirements-for-agent-runs).
+- **Daytona:** set `AGENTA_API_URL` to an address that a Daytona sandbox can reach, such as `https://agenta.example.com/api`. A `localhost` address stops every Daytona run before the sandbox starts. See [Make the Agenta API reachable from the sandbox](/self-host/agents/daytona#5-make-the-agenta-api-reachable-from-the-sandbox).
+- **Plain HTTP installs:** delete `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` from your env file; it is removed. Plain HTTP to the deployment's own `AGENTA_API_URL` needs no setting. Deploy the new runner image together with the new services image: an older runner refuses a plain HTTP gateway address on a LAN host.
+- **Helm:** delete `gatewayEgress.insecureHttpAllowed` from your values file. The schema refuses the key, so `helm upgrade` fails while it is there.
+- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses. The example values files set it to `true`. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` already.
+- **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/deploy/deploy-to-kubernetes#long-model-calls-through-an-ingress).
+- **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
+- **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.
+- **Several connections for one provider:** an agent that names no connection now fails when its project has more than one connection for the agent's provider. The run fails with `multiple connections for provider '<provider>' (<connections>); name one in the config`. Before this release, the agent used one of the connections. In the agent's model picker, choose the model under one of the connections.
+- **Pi on Bedrock** runs only through the gateway. With the gateway off, a Pi agent on a Bedrock connection fails. An agent on Bedrock through the gateway needs a connection with a Bedrock API key.
+
+## Upgrading to 0.133.0: API keys become personal keys and service accounts
+
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service account key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
+
+### Take a database dump first
+
+The conversion moves and deletes keys. Its down migration is lossy: it removes the service accounts and the keys act as their creators again, but the keys the conversion deleted do not come back. Take a dump of your core database before you start the upgrade.
+
+### What the conversion does
+
+- For each person who has keys in a project, the upgrade creates one service account named `API keys of` followed by that person's email, with the description "Made from old API keys". It gets the person's role in the project, or Admin for the Owner. The person's keys in that project become keys of this service account. They keep their value and work as before.
+- Keys whose creator no longer has access to the project (removed member, deleted user, no creator) are deleted.
+- Hidden keys are deleted. Older releases made them for the app containers that version 0.36.4 removed, and the UI never showed them. A service account that holds only hidden keys is deleted with them. A hidden key or a service account that a schedule, a subscription, an evaluation or a session runs as is kept. The preview below still lists these keys and accounts, because a later step of the upgrade (revision `oss000000074`) deletes them.
+- The migration prints its report in the migration log before it writes: per project, the service accounts it creates, the keys it moves, and each key it deletes with its prefix and creator.
+- Personal API keys start empty. Members create them in **Settings** → **Personal API keys**.
+
+### Preview the conversion
+
+To see the report before you upgrade, restore the dump into a separate database, upgrade only that copy to revision `oss000000072` with the new API image, and run the preview script from the Agenta repository against it:
+
+```bash
+uv run api/scripts/service_accounts_preview.py --postgres-uri \
+    postgresql+asyncpg://user:password@host:5432/agenta_ee_core
+```
+
+The script is read only. It prints the same report the migration prints.
+
+### What changes for API keys
+
+- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service account key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service account key, so a script that used an old key for these actions stops working: create a personal key for it.
+- Your profile and API key management also accept only a personal API key or a browser session. A script that reads your profile or creates keys with an old key stops working: create a personal key for it.
+- A converted key keeps working after the person who made it leaves the project, because it belongs to their `API keys of` service account. When a person leaves, delete that service account in **Settings** → **Service accounts** to stop their old keys.
+- A service account key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
+- Automations, schedules and evaluations that an old key created keep running as the key's service account.
+
+### During a rolling upgrade
+
+- A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
+- An old pod pauses an automation that a new pod saved with a service account key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
 
 ## Upgrading past 0.131.3: the `web` service is removed
 
@@ -47,6 +163,15 @@ If you keep your own compose file or reverse proxy, update the compose file and 
 - Delete the `web` service.
 - Route every path that `/api` and `/services` do not claim to `web-mobile` on port `3000`. Do not strip a prefix: the app owns `/m`.
 - Set `agenta-web-mobile` to the new release tag. An older `agenta-web-mobile` image does not answer `/`, so the root returns `404` until both change.
+- If your proxy routes a store host to SeaweedFS (`AGENTA_STORE_TRAEFIK_ENABLE=true` with `AGENTA_STORE_DOMAIN`), keep that route above the new catch-all. With Traefik, set the same priorities as the compose files in this repository: `3000` on the store router, `2000` on the `api` and `services` routers, and `1000` on `web-mobile`. For example, on the `seaweedfs` service:
+
+  ```yaml
+  labels:
+      - "traefik.http.routers.store.rule=Host(`${AGENTA_STORE_DOMAIN:-store.localhost}`)"
+      - "traefik.http.routers.store.priority=3000"
+  ```
+
+  Without an explicit priority, Traefik ranks the store router by the length of its rule, which is below `1000`, so the store host answers with the web app. The `api` and `services` routers match their paths on every host, so a store request under `/api/` or `/services/` also needs the store router above `2000`. Agent sessions then start without their session folder and drive, and the API logs `xml.etree.ElementTree.ParseError` with a `500` on `/sessions/mounts/sign`.
 
 ### Helm
 
@@ -80,7 +205,7 @@ The gateway now sends `/` to `web-mobile`. The scripts do not delete the `web` s
 
 ## Upgrading to 0.131.1: one image for every install {#upgrading-to-0131-1}
 
-From this release, open source and Enterprise installs run the same API, services and runner images, under the public names `ghcr.io/agenta-ai/agenta-api`, `agenta-services` and `agenta-runner`. A [license key](/self-host/license-keys) decides the plan. Without a key, an instance is on the Community plan, with the [limits by plan](/self-host/license-keys#limits-by-plan). See [Editions](/misc/opensource) for what each plan gives.
+From this release, open source and Enterprise installs run the same API, services and runner images, under the public names `ghcr.io/agenta-ai/agenta-api`, `agenta-services` and `agenta-runner`. A [license key](/self-host/reference/license-keys) decides the plan. Without a key, an instance is on the Community plan, with the [limits by plan](/self-host/reference/license-keys#limits-by-plan). See [Editions](/misc/opensource) for what each plan gives.
 
 ### Take a database dump first
 
@@ -120,7 +245,7 @@ Upgrade to the latest 0.129.x release, let its migrations finish, then upgrade t
 
 ### The limits apply to new projects and organizations only
 
-Without a key, the instance runs on the Community plan. Projects and organizations that exist before the upgrade stay. The [limits by plan](/self-host/license-keys#limits-by-plan) apply to new projects and organizations. See [Upgrade an open source instance](/self-host/license-keys#upgrade-an-open-source-instance) for the full list of changes.
+Without a key, the instance runs on the Community plan. Projects and organizations that exist before the upgrade stay. The [limits by plan](/self-host/reference/license-keys#limits-by-plan) apply to new projects and organizations. See [Upgrade an open source instance](/self-host/reference/license-keys#upgrade-an-open-source-instance) for the full list of changes.
 
 The first time the instance admin opens the app after the upgrade, the app offers to register the instance for a free key, once. **Skip** hides the offer for the whole instance. You can register later from **Settings > License**.
 
@@ -303,7 +428,7 @@ The variables below no longer exist. Agenta ignores them, and the behavior in th
 | `NEXT_PUBLIC_AGENT_CHAT_SLICE`                | The streaming agent chat page is used.                                                                                                                                            |
 | `NEXT_PUBLIC_AGENT_TEMPLATE_BUILDER`          | Choosing an agent template opens the playground with the template loaded.                                                                                                         |
 | `NEXT_PUBLIC_AGENT_PLAYGROUND_ONBOARDING`     | Agent onboarding runs inside the playground.                                                                                                                                      |
-| `NEXT_PUBLIC_AGENT_FILE_UPLOADS`              | File attachments in the agent chat and uploads in the file drive are shown. They need the [durable object store](/self-host/configuration#store-durable-object-store).            |
+| `NEXT_PUBLIC_AGENT_FILE_UPLOADS`              | File attachments in the agent chat and uploads in the file drive are shown. They need the [durable object store](/self-host/reference/configuration#store-durable-object-store).            |
 | `NEXT_PUBLIC_AGENT_CONNECT_STEP`              | Creating an agent from the start page first asks the user to connect the accounts the agent needs.                                                                                |
 | `AGENTA_WORKFLOWS_ORDERED_OPERATIONS_ENABLED` | Workflow commits accept ordered operations. A commit that leaves the configuration unchanged creates no new revision.                                                             |
 
@@ -357,18 +482,18 @@ Channels connect an agent to Slack or Telegram. They need no feature flag on the
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`                              | The hosted Slack app install. It stays off until all three are set.                                                                           |
 | `TELEGRAM_HOSTED_BOT_TOKEN`, `TELEGRAM_HOSTED_BOT_USERNAME`, `TELEGRAM_HOSTED_WEBHOOK_SECRET` | The shared Telegram bot. It stays off until all three are set. See [Set up the hosted Telegram bot](/self-host/channels/telegram-hosted-bot). |
 
-Without them, users can still connect their own Slack app or Telegram bot. The variables and where to set them are listed in [Channels](/self-host/configuration#channels).
+Without them, users can still connect their own Slack app or Telegram bot. The variables and where to set them are listed in [Channels](/self-host/reference/configuration#channels).
 
 Channel replies are sent by the `sessions` loop of `worker-streams`. Run that loop in exactly one `worker-streams` replica. With two or more, a progress update can overwrite a final reply, and a Telegram reply can arrive twice. The Helm chart and the Compose files run one replica by default. On Helm, a rolling update briefly runs the old and the new pod together. To avoid that overlap, set `workerStreams.strategy.type: Recreate`; `worker-streams` then stops for a few seconds during each upgrade.
 
 If you run the workers with explicit selectors, add the two new loops: `sessions` to one `AGENTA_WORKER_STREAMS` list and `channels-inbox` to one `AGENTA_WORKER_QUEUES` list. An empty selector already runs every loop.
 
-On Enterprise Edition, the default roles include the new permissions `view_channels`, `edit_channels` and `run_channels`. If you replace the role catalog with [`AGENTA_ACCESS_ROLES`](/self-host/dynamic-access-controls), add them to your roles, or members without them get `403` on Channels.
+On Enterprise Edition, the default roles include the new permissions `view_channels`, `edit_channels` and `run_channels`. If you replace the role catalog with [`AGENTA_ACCESS_ROLES`](/self-host/access-control/dynamic-access-controls), add them to your roles, or members without them get `403` on Channels.
 
 ### API behavior changes
 
 - **An app-only reference to an archived app returns `410`.** An invoke that names an archived application by its id alone, with no variant or revision reference and no inline configuration, now fails with status `410` and a `status.type` ending in `#v0:references:archived`. Before, it ran. Unarchive the application, or point the caller at a live one. Invokes that name a variant or revision, or carry an inline configuration, still run on an archived application, as before; see [#7110](https://github.com/Agenta-AI/agenta/issues/7110).
-- **Answering an interaction needs an `Idempotency-Key` header.** `POST /api/sessions/interactions/{interaction_id}/respond` returns `422` without the header and `202` with a continuation body on success. See [Invoke an agent](/reference/agents/invoke-an-agent#continuing-a-conversation).
+- **Answering an interaction needs an `Idempotency-Key` header.** `POST /api/sessions/interactions/{interaction_id}/respond` returns `422` without the header and `202` with a continuation body on success. See [Invoke an agent](/reference/agents/manage-sessions#interactions).
 - **Posting to the Agenta channel needs the `run_channels` permission.** On Enterprise Edition, an API key whose owner has the viewer or annotator role can no longer post to the Agenta channel of an agent.
 
 ## Upgrading to 0.119.0
@@ -393,15 +518,7 @@ If an MCP server in one of your projects is on `http://` or on a private address
 AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true
 ```
 
-A second setting applies only if your own Agenta deployment is reached over plain HTTP at an address that is not loopback, such as an IP address or a LAN name. It governs the hop into Agenta, not the hop out to an MCP server, and without it a gateway-routed run fails with `gateway_insecure_endpoint`:
-
-```bash
-# Let gateway credentials travel when your own deployment is reached over plain HTTP
-# at a non-loopback address. Code default: false. The 0.119.x env templates ship true.
-AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true
-```
-
-On a deployment where people you do not trust can create MCP connections, leave `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` at `false` and name the servers you want reachable with `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` instead. Both postures are set out in [Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
+On a deployment where people you do not trust can create MCP connections, leave `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` at `false` and name the servers you want reachable with `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` instead. Both postures are set out in [Use an MCP server on a private network or over plain HTTP](/self-host/agents/tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 
 Containers read the env file at start, so recreate them after editing it:
 
@@ -411,7 +528,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --profile with-traefik up -d --remove-orphans
 ```
 
-For Helm, set `gatewayEgress.insecureAllowed` and `gatewayEgress.insecureHttpAllowed` in your values file. The chart ships both commented out, so an upgrade that touches no values file keeps the code defaults and both guards stay on. The chart renders each key you do set into the containers that read it. See [Agenta gateways](/self-host/configuration#agenta-gateways).
+For Helm, set `gatewayEgress.insecureAllowed` in your values file. The chart leaves it unset, so an upgrade that touches no values file keeps the code default and the guard stays on. The chart renders the key you set into the containers that read it. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
 
 Two more things change for Helm in this release. The chart now implements all five gateway keys, so a key you added under `api.extraEnv`, `services.extraEnv` or `agentRunner.extraEnv` to work around their absence now duplicates the one the chart renders. Remove the `extraEnv` copy. And the schema now rejects an unknown key under `mcpGateway`, `llmGateway`, `gatewayEgress` or `gatewayCredentials`, where 0.119.0 accepted and ignored it, so `helm upgrade` fails on a typo it used to swallow. For the same reason a real key that used to do nothing now takes effect: if you set `mcpGateway.enabled: false` against 0.119.0 and saw no change, it now turns the MCP gateway off.
 
@@ -533,7 +650,7 @@ Each command will:
 ## Helm Chart Upgrade
 
 :::warning One-time migration from pre-v0.100.3 to v0.100.3
-v0.100.3 relocated the Helm chart (from `hosting/helm/agenta-oss/` to `hosting/kubernetes/helm/`), reshaped the `values.yaml` keys, and renamed many env vars. If you are upgrading **across** that boundary, follow [Migrate to v0.100.3 (Helm chart relocation + config reshape)](/self-host/upgrades/v0.100.3-migration) once, then resume using this section for subsequent upgrades.
+v0.100.3 relocated the Helm chart (from `hosting/helm/agenta-oss/` to `hosting/kubernetes/helm/`), reshaped the `values.yaml` keys, and renamed many env vars. If you are upgrading **across** that boundary, follow [Migrate to v0.100.3 (Helm chart relocation + config reshape)](/self-host/upgrade-and-migrate/v0.100.3-migration) once, then resume using this section for subsequent upgrades.
 :::
 
 If you deployed Agenta on Kubernetes using the Helm chart, the chart is a folder in your clone. Get the newest chart first, then upgrade:
@@ -566,7 +683,7 @@ services:
     tag: "v0.132.0"
 ```
 
-For full details, see the [Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes#upgrade) guide.
+For full details, see the [Deploy on Kubernetes](/self-host/deploy/deploy-to-kubernetes#upgrade) guide.
 
 ## Database Schema Migrations
 

@@ -6,7 +6,6 @@ import Link from "next/link"
 import {AppTileStack} from "./AppTileStack"
 import {categoryText, templateProviders} from "./marketplaceView"
 
-/** More templates from the same category, each opening its own page. */
 export const RelatedTemplates = ({
     category,
     templates,

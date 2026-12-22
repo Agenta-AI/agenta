@@ -9,14 +9,17 @@ import {useCallback, useMemo} from "react"
 import {migrateIntegration} from "../gatewayMigration"
 import {DEFAULT_INTEGRATION_PERMISSIONS, mergeToolPermission} from "../integrationPolicy"
 import {
+    addGatewayConnectionAccount,
     buildIntegrationRows,
     findGatewayConnectionIndex,
+    integrationRowsOf,
     parseGatewayConnection,
-    setGatewayConnectionAccount,
+    setGatewayConnectionAccountName,
     setGatewayConnectionPermissions,
+    setGatewayConnectionSource,
     upsertGatewayConnection,
-    type GatewayConnectionAccount,
     type GatewayConnectionPermissions,
+    type GatewayConnectionSource,
     type GatewayConnectionTarget,
     type GatewayPermission,
 } from "../toolUtils"
@@ -44,14 +47,13 @@ export function useAgentTools({
         [config, onChange],
     )
 
-    // ── Integrations: one `gateway_connection` entry per provider and integration ────────────
+    // ── Integrations: one `gateway_connection` entry per provider, integration and account ───
     const integrationRows = useMemo(() => buildIntegrationRows(tools), [tools])
 
     /**
-     * Add an integration, or point an already-configured one at another connection. Either way it
-     * is ONE write to ONE entry: the saved format allows a single entry per provider and
-     * integration, so appending a second would produce a revision the SDK refuses to parse. A swap
-     * keeps the policy the author already set and changes the connection slug alone.
+     * Add an integration, or point the entry `target` names at another connection. Either way it
+     * is ONE write to ONE entry. A swap keeps the policy the author already set and changes the
+     * connection slug alone. A second account of an integration is {@link addIntegrationAccount}.
      */
     const setIntegrationConnection = useCallback(
         (target: GatewayConnectionTarget, connectionSlug: string) => {
@@ -65,12 +67,60 @@ export function useAgentTools({
                 }),
             )
         },
+        [tools, integrationRows, setTools],
+    )
+
+    /**
+     * Add another account of an integration the agent already has, under the name `account`. The
+     * existing entry that names no account gets `existingAccount`, so every entry has one.
+     */
+    const addIntegrationAccount = useCallback(
+        (
+            target: GatewayConnectionTarget & {account: string},
+            connectionSlug: string,
+            existingAccount?: string,
+        ) =>
+            setTools(
+                addGatewayConnectionAccount(
+                    tools,
+                    {
+                        ...target,
+                        connection: connectionSlug,
+                        permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                    },
+                    existingAccount,
+                ),
+            ),
         [tools, setTools],
     )
 
-    /** Add an integration that uses each person's own account, or point a configured one at it. */
+    /**
+     * Add an integration that uses each person's own sign-in. When the integration already has
+     * shared entries, this adds a per-person entry next to them, with no account name yet: it has
+     * no connection name to take one from, so the author names it in its view, and auto-save
+     * waits for that name. An integration holds at most one per-person entry, so a second one
+     * changes nothing.
+     */
     const addPersonalIntegration = useCallback(
-        (target: GatewayConnectionTarget) => {
+        (target: GatewayConnectionTarget, existingAccount?: string) => {
+            const siblings = integrationRowsOf(integrationRows, target)
+            if (siblings.some((row) => row.entry?.accountSource === "user")) return
+            if (siblings.some((row) => row.entry)) {
+                setTools(
+                    addGatewayConnectionAccount(
+                        tools,
+                        {
+                            provider: target.provider,
+                            integration: target.integration,
+                            connection: "",
+                            accountSource: "user",
+                            permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                        },
+                        existingAccount,
+                    ),
+                )
+                return
+            }
             const index = findGatewayConnectionIndex(tools, target)
             const existing = index >= 0 ? parseGatewayConnection(tools[index]) : null
             setTools(
@@ -82,13 +132,20 @@ export function useAgentTools({
                 }),
             )
         },
+        [tools, integrationRows, setTools],
+    )
+
+    /** The view's Owner and "Shared account" choice: a project connection, or each person's own. */
+    const setIntegrationSource = useCallback(
+        (target: GatewayConnectionTarget, source: GatewayConnectionSource) =>
+            setTools(setGatewayConnectionSource(tools, target, source)),
         [tools, setTools],
     )
 
-    /** The drawer's "Account" select: a project connection, or each person's own account. */
-    const setIntegrationAccount = useCallback(
-        (target: GatewayConnectionTarget, account: GatewayConnectionAccount) =>
-            setTools(setGatewayConnectionAccount(tools, target, account)),
+    /** The view's "Account name" field. The caller checks the name first. */
+    const setIntegrationAccountName = useCallback(
+        (target: GatewayConnectionTarget, account: string) =>
+            setTools(setGatewayConnectionAccountName(tools, target, account)),
         [tools, setTools],
     )
 
@@ -128,8 +185,10 @@ export function useAgentTools({
         tools,
         integrationRows,
         setIntegrationConnection,
+        addIntegrationAccount,
         addPersonalIntegration,
-        setIntegrationAccount,
+        setIntegrationSource,
+        setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
         migrateIntegrationEntries,

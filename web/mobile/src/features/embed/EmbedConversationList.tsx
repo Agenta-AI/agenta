@@ -1,4 +1,4 @@
-import {CaretRight, NotePencil} from "@phosphor-icons/react"
+import {CaretRight, Plus} from "@phosphor-icons/react"
 
 import type {EmbedConversation} from "./embedClient"
 
@@ -34,7 +34,7 @@ export const EmbedConversationList = ({
             onClick={onNewChat}
             className={`${ROW} font-medium disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent`}
         >
-            <NotePencil size={14} />
+            <Plus size={14} />
             <span className="grow">New chat</span>
         </button>
         {conversations.map((conversation) => {

@@ -1,5 +1,7 @@
 from enum import Enum
 
+from agenta.sdk.agents.capabilities import CLAUDE_MODEL_ALIASES, PI_SUBSCRIPTION_MODELS
+
 
 class SecretKind(str, Enum):
     PROVIDER_KEY = "provider_key"
@@ -20,36 +22,43 @@ class SecretKind(str, Enum):
 # Kinds whose credential material may NEVER be read back through a response, whatever a
 # caller asked for on create and whatever a stored row happens to say.
 #
-# `write_only` is otherwise the creator's choice, and for most kinds that is right: a
-# provider key someone pasted in is theirs to read back. An OAuth grant is not. Nobody typed
-# it, its access and refresh tokens are minted by the provider for this installation, and the
-# refresh token in particular buys new access tokens for as long as the grant lives. So the
-# one caller that legitimately needs the real value is the broker, which reads it server-side
-# and never through the redacted projection.
+# `write_only` is otherwise the creator's choice, and for kinds like custom secrets that is
+# right. Standard and custom LLM provider keys, OAuth grants, and MCP tokens are not:
+# project Viewers hold `VIEW_SECRET` so they can see which providers are connected, so
+# provider credentials must never be returned in plaintext on user-facing responses. Only
+# trusted in-process readers (such as the LLM gateway and provider probe) and the platform
+# runtime carrying the `secret-resolve` grant receive the raw credential material.
 #
 # Enforced in three places, because each answers a different question: `CreateSecretDTO`
-# refuses the caller's `False`, the update mapping refuses to carry an old `False` forward,
+# overrules a caller's `False`, the update mapping refuses to carry an old `False` forward,
 # and `_SecretResponseBaseDTO` forces it on the way out so a row stored before this rule —
 # or any row whose mark went missing — is still redacted. The last one is what makes the
 # default fail CLOSED and is why no data migration is needed.
-#
-# A person's MCP token is the same: only the MCP gateway reads it.
-ALWAYS_WRITE_ONLY_KINDS = frozenset({SecretKind.OAUTH_GRANT, SecretKind.MCP_TOKEN})
+ALWAYS_WRITE_ONLY_KINDS = frozenset(
+    {
+        SecretKind.PROVIDER_KEY,
+        SecretKind.CUSTOM_PROVIDER,
+        SecretKind.OAUTH_GRANT,
+        SecretKind.MCP_TOKEN,
+    }
+)
 
 
 def is_always_write_only(kind) -> bool:
     """Is this kind one whose credential material is never readable back?
 
-    Takes the enum or its wire string, because the three call sites hold it differently: a
-    DTO validator sees whatever the caller sent, and the update mapping reads it off a
-    database row as a plain string.
+    Takes the enum, its wire string, or its Postgres enum member name, because call sites
+    hold it differently: a DTO validator sees whatever the caller sent, the update mapping
+    reads it off an ORM row, and raw SQL queries read the Postgres enum label.
     """
     if isinstance(kind, SecretKind):
         return kind in ALWAYS_WRITE_ONLY_KINDS
     try:
         return SecretKind(kind) in ALWAYS_WRITE_ONLY_KINDS
     except ValueError:
-        # An unknown kind is not one of ours to force. It cannot be an OAuth grant.
+        if isinstance(kind, str) and kind in SecretKind.__members__:
+            return SecretKind[kind] in ALWAYS_WRITE_ONLY_KINDS
+        # An unknown kind is not one of ours to force.
         return False
 
 
@@ -123,31 +132,12 @@ class SubscriptionLoginState(str, Enum):
     NEEDS_LOGIN = "needs_login"
 
 
-# The models each subscription can drive, and the harnesses that can drive them. Copied
-# from `sdks/python/agenta/sdk/agents/capabilities.py` rather than imported: the API must
-# not depend on the SDK's agent catalog. ChatGPT follows `PI_SUBSCRIPTION_MODELS
-# ["openai-codex"]` and Claude follows `CLAUDE_MODEL_ALIASES`; keep each in agreement when
-# the pinned harness changes its model set.
+# The models each subscription can drive, and the harnesses that can drive them. Each list
+# reads the SDK list its harness offers for that subscription, so the two cannot drift:
+# ChatGPT reads `PI_SUBSCRIPTION_MODELS["openai-codex"]`, Claude reads `CLAUDE_MODEL_ALIASES`.
 SUBSCRIPTION_PROVIDER_MODELS = {
-    SubscriptionProviderKind.CHATGPT: [
-        "gpt-6.1-sol",
-        "gpt-6.1-terra",
-        "gpt-6-astra",
-        "gpt-6-sol",
-        "gpt-6-luna",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-        "gpt-5.5",
-        "gpt-5.3-codex-spark",
-    ],
-    SubscriptionProviderKind.CLAUDE: [
-        "default",
-        "sonnet",
-        "haiku",
-        "opus",
-        "fable",
-    ],
+    SubscriptionProviderKind.CHATGPT: list(PI_SUBSCRIPTION_MODELS["openai-codex"]),
+    SubscriptionProviderKind.CLAUDE: list(CLAUDE_MODEL_ALIASES),
 }
 
 SUBSCRIPTION_PROVIDER_HARNESSES = {
@@ -232,6 +222,35 @@ SUBSCRIPTION_PROVIDER_MODEL_SNAPSHOTS = {
                 "gpt-5.6-luna",
                 "gpt-5.5",
                 "gpt-5.3-codex-spark",
+            }
+        ),
+        # After dropping gpt-5.5 and gpt-5.3-codex-spark, which a ChatGPT account refuses
+        # and Pi 1.5.2 no longer lists.
+        frozenset(
+            {
+                "gpt-6.1-sol",
+                "gpt-6.1-terra",
+                "gpt-6-sol",
+                "gpt-6-astra",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
+            }
+        ),
+        # After the GPT-6.2 Sol and Astra addition (pi-ai 1.7.0 catalog).
+        frozenset(
+            {
+                "gpt-6.1-sol",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
+                "gpt-6.1-terra",
+                "gpt-6-sol",
+                "gpt-6-astra",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
             }
         ),
     ),

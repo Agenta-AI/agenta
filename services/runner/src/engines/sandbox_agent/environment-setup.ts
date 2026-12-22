@@ -201,7 +201,13 @@ export async function prepareEnvironmentSetup(
     const classified = classifyRunError(err, request.harness ?? "agent", request.modelConnection?.provider, { unknownText: hidden ? "hidden" : "sanitized" });
     return { ok: false as const, error: classified.message };
   }
-  if (!planResult.ok) return { ok: false as const, error: planResult.error };
+  if (!planResult.ok) {
+    return {
+      ok: false as const,
+      error: planResult.error,
+      ...(planResult.errorCode ? { errorCode: planResult.errorCode } : {}),
+    };
+  }
   const plan = planResult.plan;
   const piSkillSnapshot = resolvePiSkillSnapshot(plan);
 
@@ -287,7 +293,11 @@ export async function prepareEnvironmentSetup(
   ) {
     const registry = await loadPiBuiltinRegistry(logger);
     if (registry) {
-      piModelConfig = buildPiModelRegistrationPlan(request, registry);
+      try {
+        piModelConfig = buildPiModelRegistrationPlan(request, registry);
+      } catch (err) {
+        piModelConfigError = err as Error;
+      }
     }
   }
   if (piModelConfig) {

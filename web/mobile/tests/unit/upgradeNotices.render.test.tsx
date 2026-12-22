@@ -186,7 +186,7 @@ describe("upgrade notices", () => {
         }
 
         it.each([
-            ["minor", "New minor version: v0.131.0", "bg-warning", "text-warning"],
+            ["minor", "New version: v0.131.0", "bg-warning", "text-warning"],
             ["security", "Security update: v0.131.0", "bg-destructive", "text-destructive"],
         ] as const)("names a %s update and colors the dot and arrow", (size, label, bg, fg) => {
             behind({notInstalled: [release("v0.131.0"), release("v0.130.0")], size})
@@ -223,7 +223,7 @@ describe("upgrade notices", () => {
             render(<Probe />)
 
             const update = row("update-available")
-            expect(update?.title).toBe("New minor version: v0.132.2")
+            expect(update?.title).toBe("New version: v0.132.2")
             expect(update?.subtitle).toBe("3 releases behind")
             expect(renderNode(help?.icon)).toContain("bg-warning")
             expect(renderNode(row("v0.132.0")?.suffix)).toContain("Not installed")

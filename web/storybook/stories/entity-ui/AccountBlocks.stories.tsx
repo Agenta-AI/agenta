@@ -11,7 +11,7 @@ import {IntegrationAccountBlock} from "../../../packages/agenta-entity-ui/src/Dr
 import {McpAccountBlock} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/accounts/McpAccountBlock"
 import {IntegrationPermissionDrawer} from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/agentTemplate/IntegrationPermissionDrawer"
 import type {
-    GatewayConnectionAccount,
+    GatewayConnectionSource,
     ParsedGatewayConnection,
 } from "../../../packages/agenta-entity-ui/src/DrillInView/SchemaControls/toolUtils"
 import type {StoryScope} from "../../.storybook/decorators/withAgentaData"
@@ -103,11 +103,11 @@ const seeded = ({
 
 function DrawerHost({initial}: {initial: ParsedGatewayConnection}) {
     const [entry, setEntry] = useState(initial)
-    const onChange = (account: GatewayConnectionAccount) =>
+    const onChange = (source: GatewayConnectionSource) =>
         setEntry((current) =>
-            account.accountSource === "user"
+            source.accountSource === "user"
                 ? {...current, connection: "", accountSource: "user"}
-                : {...current, connection: account.slug, accountSource: undefined},
+                : {...current, connection: source.slug, accountSource: undefined},
         )
     return (
         <div className="min-h-[560px]">

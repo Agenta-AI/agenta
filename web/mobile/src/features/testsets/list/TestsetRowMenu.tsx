@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import testsetScreensCatalog from "@agenta/i18n/catalogs/testsets.screens"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -8,16 +9,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    Archive,
-    Copy,
-    DotsThreeVertical,
-    Eye,
-    FileCsv,
-    FileJs,
-    Hash,
-    PencilSimple,
-} from "@phosphor-icons/react"
+import {Archive, Copy, Eye, FileCsv, FileJs, Hash, PencilSimple} from "@phosphor-icons/react"
 
 import type {TestsetRowActions} from "./testsetRowTypes"
 
@@ -52,7 +44,7 @@ export const TestsetRowMenu = ({
                     variant="ghost"
                     aria-label={t("testsets.screens.testsetActions")}
                 >
-                    <DotsThreeVertical aria-hidden className="size-3.5" />
+                    <DotsVerticalIcon aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">

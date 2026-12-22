@@ -90,7 +90,7 @@ def test_claims_shape_matches_the_interface():
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda c: c["principal"].update(kind="service_account"),
+        lambda c: c["principal"].update(kind="robot"),
         lambda c: c["run"].update(origin="cron"),
         lambda c: c.update(extra_key=1),
         lambda c: c["authority"].update(surprise=1),

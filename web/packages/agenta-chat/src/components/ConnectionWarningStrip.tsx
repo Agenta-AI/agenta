@@ -16,7 +16,7 @@ export const ConnectionWarningStrip = ({
         <div
             className={cn(
                 "mb-2 box-border flex items-start gap-2 rounded-lg border border-solid px-3 py-2",
-                "border-warning/30 bg-warning/10",
+                "border-border-muted bg-warning/10",
                 className,
             )}
             role="status"

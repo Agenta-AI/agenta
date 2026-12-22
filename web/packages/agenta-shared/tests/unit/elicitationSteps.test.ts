@@ -8,8 +8,6 @@
  */
 import {describe, expect, it} from "vitest"
 
-import goldenRequest from "../fixtures/elicitation_request.json"
-
 import {parseElicitationPayload, type ElicitationRequestPayload} from "../../src/utils/elicitation"
 import {
     buildElicitationSteps,
@@ -22,6 +20,7 @@ import {
     validateStep,
     type ElicitationStep,
 } from "../../src/utils/elicitationSteps"
+import goldenRequest from "../fixtures/elicitation_request.json"
 
 /** Parse first — the builder's contract is only defined over payloads parse admits. */
 const formOf = (raw: unknown) => {
@@ -51,15 +50,15 @@ describe("buildElicitationSteps — totality", () => {
         expect(message).toBe(
             "When should this agent run? I need a schedule before I can set it up.",
         )
-        // Schema order, not required-first: the agent authored these as a narrative.
+        // Required first in the order of `required`, then optional, multiline free text last.
         expect(steps.map((step) => step.name)).toEqual([
             "frequency",
-            "run_schedule",
             "time_of_day",
             "timezone",
-            "delivery_message",
+            "run_schedule",
             "active",
             "notify_on",
+            "delivery_message",
         ])
         for (const step of steps) {
             expect(step.kind).not.toBe("unsupported")
@@ -71,12 +70,26 @@ describe("buildElicitationSteps — totality", () => {
         expect(() => formOf(payload({q: {type: "string"}}))).not.toThrow()
     })
 
+    it("ignores a required name that has no property", () => {
+        // Straight to the builder: the parser may already reject this payload, and the builder
+        // must not crash on it either way.
+        const form = buildElicitationSteps({
+            message: "m",
+            requestedSchema: {
+                type: "object",
+                properties: {answer: {type: "string"}},
+                required: ["", "answer"],
+            },
+        } as ElicitationRequestPayload)
+        expect(form.steps.map((step) => step.name)).toEqual(["answer"])
+    })
+
     it("falls back to the property name when a field has no title", () => {
         const {steps} = formOf(payload({repo_slug: {type: "string"}}))
         expect(steps[0].label).toBe("repo_slug")
     })
 
-    it("carries x-ag-stepper without acting on it", () => {
+    it("carries x-ag-stepper as the layout preference", () => {
         const withHint = formOf({
             message: "m",
             requestedSchema: {
@@ -87,8 +100,8 @@ describe("buildElicitationSteps — totality", () => {
         })
         const without = formOf(payload({q: {type: "string"}}))
 
-        expect(withHint.groupHint).toBe(true)
-        expect(without.groupHint).toBe(false)
+        expect(withHint.prefersStepper).toBe(true)
+        expect(without.prefersStepper).toBe(false)
         // The only difference is the flag — the steps are identical either way.
         expect(withHint.steps).toEqual(without.steps)
     })
@@ -257,6 +270,58 @@ describe("question order", () => {
         const {steps} = formOf(sorted("destination"))
 
         expect(steps.map((step) => step.name)).toEqual(["style", "budget", "destination"])
+    })
+
+    it("follows required, not the sorted keys, and puts the free-text field last", () => {
+        // The builder wrote source, destination, publishing, notes; the record arrived sorted.
+        const {steps} = formOf({
+            message: "Three decisions before I build",
+            requestedSchema: {
+                type: "object",
+                properties: {
+                    destination: {type: "string", title: "Where should it publish?"},
+                    notes: {type: "string", format: "multiline", title: "Anything to change?"},
+                    publishing: {type: "string", title: "How should it publish?"},
+                    source: {type: "string", title: "Where do the posts come from?"},
+                },
+                required: ["source", "destination", "publishing"],
+                "x-ag-order": ["destination", "notes", "publishing", "source"],
+            },
+        })
+
+        expect(steps.map((step) => step.name)).toEqual([
+            "source",
+            "destination",
+            "publishing",
+            "notes",
+        ])
+    })
+
+    it("follows a model-sent x-ag-order within the optional fields", () => {
+        // The builder sets x-ag-order itself; the API keeps it, so it beats the sorted keys.
+        const {steps} = formOf({
+            message: "Three choices and your blog address",
+            requestedSchema: {
+                type: "object",
+                properties: {
+                    blog_url: {type: "string", format: "uri"},
+                    notes: {type: "string", format: "multiline", title: "Anything to change?"},
+                    samples: {type: "string", format: "multiline"},
+                    tone: {type: "string"},
+                    voice: {type: "string"},
+                },
+                required: ["voice", "blog_url"],
+                "x-ag-order": ["voice", "blog_url", "tone", "samples", "notes"],
+            },
+        })
+
+        expect(steps.map((step) => step.name)).toEqual([
+            "voice",
+            "blog_url",
+            "tone",
+            "samples",
+            "notes",
+        ])
     })
 
     it("writes the resolved order back onto the parsed schema", () => {

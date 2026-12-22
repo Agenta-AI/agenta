@@ -10,7 +10,8 @@ import type {
     SidebarSlotContext,
 } from "@agenta/navigation"
 import {SidebarBackButton, SidebarToggleButton} from "@agenta/navigation-ui"
-import {ArrowClockwiseIcon, ChatsIcon, PlusIcon} from "@phosphor-icons/react"
+import {sessionActivityAt} from "@agenta/sessions/row"
+import {ArrowClockwiseIcon, ChartLineUpIcon, ChatsIcon, PlusIcon} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {AgentSidebarHeader} from "../agent-sidebar/AgentSidebarHeader"
@@ -27,6 +28,7 @@ import {useBuilderChats} from "./useBuilderChats"
 export const builderChatRowKey = (sessionId: string) => `builder-chat-${sessionId}`
 
 const BUILDER_NEW_CHAT_KEY = "builder-new-chat"
+const BUILDER_ANALYTICS_KEY = "builder-analytics"
 
 /** The builder sidebar, laid out as the agent sidebar: New chat, then the chats by day. */
 export const createBuilderSidebarScope = (
@@ -40,8 +42,12 @@ export const createBuilderSidebarScope = (
         const router = useRouter()
         const chat = router.query.chat
         const sessionId = Array.isArray(chat) ? chat[0] : undefined
-        // No chat open: the page is a new chat, so "New chat" is the current row.
-        const selectedKeyOverride = sessionId ? builderChatRowKey(sessionId) : BUILDER_NEW_CHAT_KEY
+        // No chat open: the page is the Builder's Analytics (`?view=analytics`) or a new chat.
+        const selectedKeyOverride = sessionId
+            ? builderChatRowKey(sessionId)
+            : router.query.view === "analytics"
+              ? BUILDER_ANALYTICS_KEY
+              : BUILDER_NEW_CHAT_KEY
         return useMemo(() => ({mode: "route", selectedKeyOverride}), [selectedKeyOverride])
     }
 
@@ -52,7 +58,7 @@ export const createBuilderSidebarScope = (
         const wrapSessionRow = useRailSessionRowWrapper(projectURL)
         return useMemo(() => {
             const rows = dayGroupedRows(chats.rows, {
-                activityAt: (row) => row.updated_at ?? null,
+                activityAt: sessionActivityAt,
                 keyPrefix: "builder-chats-day",
                 label: (key) => t(`agentSidebar.${key}`),
                 toRow: (row) => {
@@ -123,6 +129,14 @@ export const createBuilderSidebarScope = (
                             title: t("builder.page.newChat"),
                             icon: createElement(PlusIcon, {size: 16}),
                             link: `${projectURL}/builder`,
+                            matchLinks: [],
+                            prefetch: false,
+                        },
+                        {
+                            key: BUILDER_ANALYTICS_KEY,
+                            title: t("agentSidebar.analytics"),
+                            icon: createElement(ChartLineUpIcon, {size: 16}),
+                            link: `${projectURL}/builder?view=analytics`,
                             matchLinks: [],
                             prefetch: false,
                         },

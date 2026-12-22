@@ -15,7 +15,6 @@ const STATUS_COLOR: Record<AutomationStatus, {dot: string; text: string}> = {
     attention: {dot: "bg-destructive", text: "text-destructive"},
 }
 
-/** Whether an automation is working — the same dot and word in a row's cell and a card's line. */
 export const AutomationStatusMark = ({status}: {status: AutomationStatus}) => {
     useAutomationText()
     const color = STATUS_COLOR[status]

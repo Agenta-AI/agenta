@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
         "@agentaai/api-client",
         "@agenta/shared",
         "@agenta/ui",
+        "@agenta/editor",
         "@agenta/entities",
         "@agenta/entity-ui",
         "@agenta/automation-ui",
@@ -74,6 +75,11 @@ const nextConfig: NextConfig = {
     typescript: {
         ignoreBuildErrors: true,
     },
+    // Every `<Image>` in the app already sets `unoptimized`, so nothing uses the image
+    // optimizer. This turns the `/m/_next/image` route off: it answers 404.
+    images: {
+        unoptimized: true,
+    },
     // Desktop root URLs. Always 307: a cached 308 would loop if /m later moves to basePath "/".
     async redirects() {
         const legacy = (source: string, destination: string) => ({
@@ -88,6 +94,8 @@ const nextConfig: NextConfig = {
             legacy("/auth/callback/:rest*", "/m/auth/callback/:rest*"),
             legacy("/auth/reset-password", "/m/auth/reset-password"),
             legacy("/favicon.ico", "/m/assets/favicon.ico"),
+            legacy("/apple-touch-icon.png", "/m/assets/apple-touch-icon.png"),
+            legacy("/manifest.webmanifest", "/m/manifest.webmanifest"),
             legacy("/assets/:path*", "/m/assets/:path*"),
             legacy("/robots.txt", "/m/robots.txt"),
             // Any other root path goes to `proxy.ts`, which owns the desktop-to-`/m` mapping.
@@ -106,6 +114,22 @@ const nextConfig: NextConfig = {
                 // so this matches /m/__env.js.
                 source: "/__env.js",
                 headers: [{key: "Cache-Control", value: "no-store, must-revalidate"}],
+            },
+            {
+                // Service worker updates must always revalidate against the server.
+                source: "/sw.js",
+                headers: [
+                    {key: "Cache-Control", value: "no-cache, no-store, must-revalidate"},
+                    {key: "Content-Type", value: "application/javascript; charset=utf-8"},
+                    {key: "Service-Worker-Allowed", value: "/"},
+                ],
+            },
+            {
+                source: "/manifest.webmanifest",
+                headers: [
+                    {key: "Content-Type", value: "application/manifest+json; charset=utf-8"},
+                    {key: "Cache-Control", value: "public, max-age=3600"},
+                ],
             },
         ]
     },

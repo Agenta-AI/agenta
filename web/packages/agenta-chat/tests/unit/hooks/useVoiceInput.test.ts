@@ -319,4 +319,22 @@ describe("useVoiceInput", () => {
         act(() => result.current.start())
         expect(result.current.recording).toBe(false)
     })
+
+    it("dictates in the chosen language, and in the browser language when none is chosen", () => {
+        const chosen = renderHook(() => useVoiceInput("en-IN"))
+        act(() => chosen.result.current.start())
+        expect(FakeRecognition.instances[0].lang).toBe("en-IN")
+
+        const unset = renderHook(() => useVoiceInput(null))
+        act(() => unset.result.current.start())
+        expect(FakeRecognition.instances[1].lang).toBe(navigator.language)
+    })
+
+    it("names the dictation language when the browser cannot dictate in it", () => {
+        const {result} = renderHook(() => useVoiceInput("ur-PK"))
+        act(() => result.current.start())
+        act(() => FakeRecognition.instances[0].onerror?.({error: "language-not-supported"}))
+        expect(result.current.recording).toBe(false)
+        expect(result.current.error).toContain("dictation language")
+    })
 })

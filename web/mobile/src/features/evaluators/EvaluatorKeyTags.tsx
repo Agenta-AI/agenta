@@ -1,5 +1,4 @@
 /**
- * The first three names as small tags, then "+N". Template categories and feedback keys use it.
  * With no names it still draws its cell: a row is a grid, and a missing cell would shift every
  * column after it one track to the left.
  */

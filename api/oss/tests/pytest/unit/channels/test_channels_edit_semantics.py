@@ -96,6 +96,41 @@ async def test_a_partial_data_edit_merges_instead_of_replacing():
     assert written.data["connection_locator"] == existing.data["connection_locator"]
 
 
+async def test_an_edit_cannot_point_the_connection_at_another_credential():
+    existing = _stored_connection()
+    service, dao = _service_for_connection(existing)
+
+    await service.edit_connection(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        connection=ChannelConnectionEdit(
+            id=existing.id,
+            data={"credential_secret_id": "22222222-2222-4222-8222-222222222222"},
+        ),
+    )
+
+    written = dao.edit_connection.call_args.kwargs["connection"]
+    assert written.data["credential_secret_id"] == existing.data["credential_secret_id"]
+
+
+async def test_an_edit_cannot_add_a_credential_to_a_connection_without_one():
+    existing = _stored_connection()
+    existing.data.pop("credential_secret_id")
+    service, dao = _service_for_connection(existing)
+
+    await service.edit_connection(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        connection=ChannelConnectionEdit(
+            id=existing.id,
+            data={"credential_secret_id": "22222222-2222-4222-8222-222222222222"},
+        ),
+    )
+
+    written = dao.edit_connection.call_args.kwargs["connection"]
+    assert "credential_secret_id" not in written.data
+
+
 async def test_a_flags_edit_changes_only_the_flag_it_names():
     existing = _stored_connection()
     service, dao = _service_for_connection(existing)

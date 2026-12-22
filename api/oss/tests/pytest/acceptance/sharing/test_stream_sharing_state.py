@@ -35,7 +35,7 @@ def test_the_stream_read_carries_grants_for_the_owner_and_agent_visibility(
     sharing_cast,
 ):
     alice, bob = sharing_cast["alice"], sharing_cast["bob"]
-    agent = new_agent(alice, visibility="project")
+    agent = new_agent(alice, visibility="project", home_drive=False)
     session_id = new_session_id()
     beat = heartbeat(
         run_caller(sharing_cast, "alice"),

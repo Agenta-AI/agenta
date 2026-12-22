@@ -32,7 +32,7 @@ AGENTA_API_URL=https://agenta.example.com/api
   preview in the **Publish** panel works.
 - The widget in the visitor's browser calls the API at `AGENTA_API_URL`.
 
-For HTTPS with the bundled Traefik, see [Using SSL](/self-host/guides/using-ssl).
+For HTTPS with the bundled Traefik, see [Using SSL](/self-host/deploy/using-ssl).
 
 ## The web container's API URL
 
@@ -96,7 +96,7 @@ requests when Redis is not reachable. Keep them set, and archive an embed to sto
 The embed routes limit their own request rate, the number of open live streams per embed, the size
 of a message and the size of the files.
 The defaults and the variables that change them are in the
-[configuration reference](/self-host/configuration#channels).
+[configuration reference](/self-host/reference/configuration#channels).
 
 The rate limits use Redis. If Redis is not reachable, the embed routes allow the request.
 

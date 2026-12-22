@@ -15,10 +15,9 @@ const TITLE_WIDTHS = ["w-4/5", "w-3/5", "w-11/12"]
 /**
  * The sessions page before it knows which project it is showing.
  *
- * The route reads its ids from `router.query`, which is empty on the first render of a hard load
- * — it used to return `null` there, so the page opened as a blank screen and then snapped into a
- * full list. This holds the page's own geometry instead: title, toolbar, column rule. The rows
- * are `ListTable`'s job once the screen mounts.
+ * The route reads its ids from `router.query`, which is empty on the first render of a hard load,
+ * so this holds the page's own geometry (title, toolbar, column rule) instead of a blank screen.
+ * The rows are `ListTable`'s job once the screen mounts.
  *
  * No nav shell: this renders before there is a workspace or project to build one from, and a rail
  * that appears and then re-renders with real entries is worse than one that arrives whole.

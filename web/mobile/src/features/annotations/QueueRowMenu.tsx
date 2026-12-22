@@ -1,4 +1,5 @@
 import {message} from "@agenta/ui/app-message"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -8,13 +9,13 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {ArrowSquareOut, ChartBar, Copy, DotsThreeVertical, Trash} from "@phosphor-icons/react"
+import {ArrowSquareOut, ChartBar, Copy, Trash} from "@phosphor-icons/react"
 
 import type {QueueToDelete} from "./useQueueDelete"
 
 /**
- * The row's actions: Open, View Results (as in the old app), Copy ID and Delete. Delete shows only to a reader who may delete queues; the dialog and the
- * request belong to `useQueueDelete`, so the menu only names the queue.
+ * Delete shows only to a reader who may delete queues. The dialog and the request belong to
+ * `useQueueDelete`, so the menu only names the queue.
  */
 export const QueueRowMenu = ({
     queue,
@@ -33,7 +34,7 @@ export const QueueRowMenu = ({
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Queue actions">
-                <DotsThreeVertical aria-hidden className="size-3.5" />
+                <DotsVerticalIcon aria-hidden />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

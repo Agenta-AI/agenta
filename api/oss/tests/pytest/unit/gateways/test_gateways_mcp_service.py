@@ -295,7 +295,11 @@ async def test_create_endpoint_delegates_to_dao():
     project_id, user_id = uuid4(), uuid4()
 
     created = await service.create_endpoint(
-        project_id=project_id, user_id=user_id, endpoint=_endpoint_create()
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=project_id,
+        user_id=user_id,
+        endpoint=_endpoint_create(),
     )
 
     assert dao.calls == ["create_endpoint"]
@@ -308,7 +312,11 @@ async def test_fetch_endpoint_delegates_to_dao_and_passes_through_result():
     dao = MockMCPEndpointsDAO()
     service = _service(mcp_endpoints_dao=dao)
     created = await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create()
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create(),
     )
     dao.calls.clear()
 
@@ -332,7 +340,11 @@ async def test_edit_endpoint_delegates_to_dao():
     dao = MockMCPEndpointsDAO()
     service = _service(mcp_endpoints_dao=dao)
     created = await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create()
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create(),
     )
     dao.calls.clear()
 
@@ -344,7 +356,12 @@ async def test_edit_endpoint_delegates_to_dao():
         ),
     )
     edited = await service.edit_endpoint(
-        organization_id=uuid4(), project_id=uuid4(), user_id=uuid4(), endpoint=edit
+        scope=_scope(),
+        can_view_secrets=False,
+        organization_id=uuid4(),
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=edit,
     )
 
     # One indexed read to see whether the name moved, then the write. The project-wide
@@ -359,7 +376,11 @@ async def test_delete_endpoint_delegates_to_dao():
     dao = MockMCPEndpointsDAO()
     service = _service(mcp_endpoints_dao=dao)
     created = await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create()
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create(),
     )
     dao.calls.clear()
 
@@ -425,10 +446,18 @@ async def test_query_endpoints_delegates_to_dao_and_returns_its_rows():
     dao = MockMCPEndpointsDAO()
     service = _service(mcp_endpoints_dao=dao)
     await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create("a")
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create("a"),
     )
     await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create("b")
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create("b"),
     )
     dao.calls.clear()
 
@@ -538,7 +567,11 @@ async def test_list_endpoints_custom_rows_carry_custom_namespace():
     dao = MockMCPEndpointsDAO()
     service = _service(mcp_endpoints_dao=dao)
     await service.create_endpoint(
-        project_id=uuid4(), user_id=uuid4(), endpoint=_endpoint_create("acme-notion")
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=uuid4(),
+        user_id=uuid4(),
+        endpoint=_endpoint_create("acme-notion"),
     )
 
     endpoints = await service.list_endpoints(scope=_scope())
@@ -2384,6 +2417,8 @@ async def test_create_derives_a_slug_from_the_display_name_when_none_is_given():
     service = _service(mcp_endpoints_dao=dao)
 
     created = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -2407,6 +2442,8 @@ async def test_create_falls_back_to_the_server_hostname_when_there_is_no_name():
     service = _service(mcp_endpoints_dao=dao)
 
     created = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -2450,6 +2487,8 @@ async def test_create_keeps_a_slug_the_caller_supplied():
     service = _service(mcp_endpoints_dao=dao)
 
     created = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=_endpoint_create(slug="chosen-by-the-caller"),
@@ -2483,6 +2522,8 @@ async def test_create_refuses_a_display_name_another_connection_already_uses():
     project_id, user_id = uuid4(), uuid4()
 
     await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=user_id,
         endpoint=MCPEndpointCreate(
@@ -2497,6 +2538,8 @@ async def test_create_refuses_a_display_name_another_connection_already_uses():
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.create_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             project_id=project_id,
             user_id=user_id,
             endpoint=MCPEndpointCreate(
@@ -2519,6 +2562,8 @@ async def test_create_refuses_two_names_that_render_one_tool_prefix():
     project_id, user_id = uuid4(), uuid4()
 
     await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=user_id,
         endpoint=MCPEndpointCreate(
@@ -2533,6 +2578,8 @@ async def test_create_refuses_two_names_that_render_one_tool_prefix():
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.create_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             project_id=project_id,
             user_id=user_id,
             endpoint=MCPEndpointCreate(
@@ -2557,6 +2604,8 @@ async def test_two_accounts_at_one_url_are_allowed_when_their_names_differ():
     for name, slug in (("Acme work", "work"), ("Acme personal", "personal")):
         created.append(
             await service.create_endpoint(
+                scope=_scope(),
+                can_view_secrets=False,
                 project_id=project_id,
                 user_id=user_id,
                 endpoint=MCPEndpointCreate(
@@ -2584,6 +2633,8 @@ async def test_an_unnamed_connection_is_not_checked():
 
     for slug in ("first", "second"):
         created = await service.create_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             project_id=project_id,
             user_id=user_id,
             endpoint=_endpoint_create(slug=slug),
@@ -2599,6 +2650,8 @@ async def test_edit_refuses_renaming_onto_another_connections_name():
 
     for name, slug in (("Acme work", "work"), ("Acme personal", "personal")):
         await service.create_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             project_id=project_id,
             user_id=user_id,
             endpoint=MCPEndpointCreate(
@@ -2614,6 +2667,8 @@ async def test_edit_refuses_renaming_onto_another_connections_name():
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.edit_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             organization_id=uuid4(),
             project_id=project_id,
             user_id=user_id,
@@ -2635,6 +2690,8 @@ async def test_edit_allows_a_connection_to_keep_the_name_it_already_has():
     project_id, user_id = uuid4(), uuid4()
 
     created = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=user_id,
         endpoint=MCPEndpointCreate(
@@ -2649,6 +2706,8 @@ async def test_edit_allows_a_connection_to_keep_the_name_it_already_has():
     assert created is not None
 
     edited = await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=user_id,
@@ -2656,7 +2715,6 @@ async def test_edit_allows_a_connection_to_keep_the_name_it_already_has():
             id=created.id,
             name="Acme work",
             auth_mode=MCPAuthScheme.NONE,
-            secret_id=uuid4(),
             data=created.data,
         ),
     )
@@ -2673,11 +2731,17 @@ async def test_renaming_a_connection_still_checks_the_name_is_free():
     service = _service(mcp_endpoints_dao=dao)
     project_id = uuid4()
     created = await service.create_endpoint(
-        project_id=project_id, user_id=uuid4(), endpoint=_endpoint_create()
+        scope=_scope(),
+        can_view_secrets=False,
+        project_id=project_id,
+        user_id=uuid4(),
+        endpoint=_endpoint_create(),
     )
     dao.calls.clear()
 
     await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=uuid4(),
@@ -2698,11 +2762,15 @@ async def test_a_rename_onto_a_name_another_connection_answers_to_is_refused():
     service = _service(mcp_endpoints_dao=dao)
     project_id, user_id = uuid4(), uuid4()
     first = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=user_id,
         endpoint=_endpoint_create(slug="one", name="Acme Notion"),
     )
     second = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         project_id=project_id,
         user_id=user_id,
         endpoint=_endpoint_create(slug="two", name="Acme Linear"),
@@ -2710,6 +2778,8 @@ async def test_a_rename_onto_a_name_another_connection_answers_to_is_refused():
 
     with pytest.raises(MCPConnectionNameTakenError):
         await service.edit_endpoint(
+            scope=_scope(),
+            can_view_secrets=False,
             organization_id=uuid4(),
             project_id=project_id,
             user_id=user_id,
@@ -2860,6 +2930,8 @@ async def test_a_key_connection_to_a_server_that_publishes_oauth_relays_with_the
     secret_id = uuid4()
 
     created = await service.create_endpoint(
+        scope=_scope(),
+        can_view_secrets=True,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -2897,18 +2969,24 @@ async def test_the_url_secret_is_the_project_secret_the_relay_would_send():
     secret_id = uuid4()
     resolver = AsyncMock()
     resolver.resolve.return_value = SimpleNamespace(
-        secret=SimpleNamespace(
-            data=SimpleNamespace(secret=SimpleNamespace(content="test-key-one"))
+        secret=SecretResponseDTO(
+            id=secret_id,
+            kind=SecretKind.CUSTOM_SECRET,
+            data={"secret": {"format": "text", "content": "test-key-one"}},
+            header=Header(name="token"),
         )
     )
     scope = _scope()
 
     value = await _service(resolver=resolver).probe_secret_value(
-        scope=scope, secret_id=secret_id
+        scope=scope,
+        secret_id=secret_id,
+        url="https://mcp.acme.io/{secret}/mcp",
+        can_view_secrets=True,
     )
 
     assert value == "test-key-one"
-    resolver.resolve.assert_awaited_once_with(
+    resolver.resolve.assert_awaited_with(
         scope=scope,
         ref=BoundSecretRef(secret_id=secret_id),
     )
@@ -3048,6 +3126,8 @@ async def _edited_from_oauth(*, auth_mode, base_url, oauth_config=None):
     )
     endpoint = await _oauth_endpoint(dao)
     await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=uuid4(),
         user_id=uuid4(),
@@ -3144,6 +3224,8 @@ async def test_a_switch_to_oauth_cancels_the_consents_and_retires_every_token():
     )
 
     await service.edit_endpoint(
+        scope=_scope(),
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=uuid4(),
         user_id=uuid4(),

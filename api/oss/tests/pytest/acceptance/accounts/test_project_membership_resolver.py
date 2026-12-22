@@ -37,7 +37,7 @@ def test_role_change_takes_effect_at_once(admin_api, team):
     resp = admin_api(
         "POST",
         f"/workspaces/{team.workspace_id}/roles/",
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={
             "email": team.emails["viewer"],
             "organization_id": team.organization_id,
@@ -62,7 +62,7 @@ def test_owner_cannot_be_demoted_through_the_role_endpoint(admin_api, team):
     resp = admin_api(
         "POST",
         f"/workspaces/{team.workspace_id}/roles/",
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={
             "email": team.emails["owner"],
             "organization_id": team.organization_id,

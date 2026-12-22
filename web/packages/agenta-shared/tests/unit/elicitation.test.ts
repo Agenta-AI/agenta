@@ -489,6 +489,15 @@ describe("parseElicitationPayload", () => {
             reason: 'required field "ghost" is not a property',
         })
     })
+
+    it("rejects an empty required name that is not a property", () => {
+        const payload = validPayload()
+        payload.requestedSchema.required = [""]
+        expect(parseElicitationPayload(payload)).toEqual({
+            ok: false,
+            reason: 'required field "" is not a property',
+        })
+    })
 })
 
 describe("SECRET_FIELD_PATTERN", () => {

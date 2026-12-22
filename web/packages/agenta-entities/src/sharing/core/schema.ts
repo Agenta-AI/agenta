@@ -50,6 +50,8 @@ export const shareDisclosureSchema = z.object({
     turns_use_run_credentials: z.boolean(),
     files_and_tool_results_shared: z.boolean(),
     trace_readers_can_read: z.boolean(),
+    /** The agent's private drives, by slug: sharing the agent opens their files to the project. */
+    private_drives: z.array(z.string()).optional(),
 })
 
 /** Why a session cannot be shared: a channel (Slack) chat, an ownerless chat (an API key or

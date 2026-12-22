@@ -26,10 +26,7 @@ export const formatCreditsShort = (musd: number): string => {
 }
 
 /** A `t` that holds the credits catalog. */
-export type CreditsT = (
-    key: CatalogKey<typeof walletCreditsCatalog>,
-    values?: TranslationValues,
-) => string
+type CreditsT = (key: CatalogKey<typeof walletCreditsCatalog>, values?: TranslationValues) => string
 
 /** How each credit kind reads on its tile: a short name, its chart color, and when it runs out. */
 interface CreditKind {

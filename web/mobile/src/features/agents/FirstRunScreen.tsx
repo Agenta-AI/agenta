@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react"
 
 import {stagedFilesToOutbound, useComposerAttachments} from "@agenta/chat/hooks"
 import {markSessionFresh} from "@agenta/chat/state"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {
     agentTemplateLookupAtomFamily,
     refetchAgentTemplatesAtom,
@@ -12,8 +13,7 @@ import {
 import {useT} from "@agenta/i18n"
 import agentsFirstRun from "@agenta/i18n/catalogs/agents.firstRun"
 import {classifyAgentIntent} from "@agenta/shared/analytics"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -171,7 +171,8 @@ export const FirstRunScreen = ({
             templateKey: template?.key,
             sessionId,
             parts: staged.length > 0 ? outbound.parts : undefined,
-            // Commit the ephemeral the config pane has been editing, not a fresh one.
+            // A template loads over the ephemeral the config pane has been editing; a typed
+            // request goes to the builder and creates no agent.
             entityId: entityId ?? undefined,
         })
         // Cleared only once the destination is committed to. A create that failed leaves the files

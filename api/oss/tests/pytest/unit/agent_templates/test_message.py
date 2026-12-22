@@ -113,3 +113,33 @@ def test_resolved_capability_keeps_approval_guidance_without_explicit_choice():
         choices=[],
     )
     assert "Ask me before you write or send anything." in message
+
+
+def test_created_agent_line_follows_the_initial_message():
+    text = compose_first_message(
+        initial_message="Set up the PR reviewer.",
+        package=_package(),
+        bindings=TemplateBindingPlan(),
+        choices=[],
+        created_agent_name="PR reviewer",
+    )
+
+    sections = text.split("\n\n")
+    assert sections[0] == "Set up the PR reviewer."
+    assert sections[1] == (
+        'Agenta created the agent "PR reviewer" from this template. '
+        "Finish its setup with me; do not create another agent."
+    )
+    assert sections[2].startswith("Template-supplied setup guidance:")
+    assert sections[-1].startswith("Automation recipe to discuss, not activate:")
+
+
+def test_message_without_created_agent_has_no_created_line():
+    text = compose_first_message(
+        initial_message="Start.",
+        package=_package(automation=False),
+        bindings=TemplateBindingPlan(),
+        choices=[],
+    )
+
+    assert "Agenta created the agent" not in text

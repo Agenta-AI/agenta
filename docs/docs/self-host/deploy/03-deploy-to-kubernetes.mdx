@@ -1,6 +1,5 @@
 ---
 title: Deploy on Kubernetes
-slug: /self-host/guides/deploy-to-kubernetes
 sidebar_label: Deploy on Kubernetes
 description: 'Deploy Agenta on Kubernetes using the official Helm chart. Covers prerequisites, quick start, configuration, ingress, TLS, external databases, upgrading, and troubleshooting.'
 ---
@@ -10,7 +9,7 @@ This guide walks you through deploying Agenta on Kubernetes using the Helm chart
 Database migrations run automatically as a post-install or post-upgrade hook.
 
 Before other people depend on the deployment, work through
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production). It covers
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production). It covers
 replicas, disruption budgets, rollout settings, and the settings that are required on Google
 Kubernetes Engine.
 
@@ -64,7 +63,7 @@ For Enterprise Edition:
 cp hosting/kubernetes/ee/values.ee.example.yaml hosting/kubernetes/ee/.values.ee.yaml
 ```
 
-Open the copy and fill in the values you need — at minimum `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
+Open the copy and fill in the values you need. At minimum, set `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
 
 ```bash
 openssl rand -hex 32   # use for agenta.authKey
@@ -92,7 +91,7 @@ postgres:
   password: "<openssl rand -hex 16>"
 ```
 
-For Enterprise Edition, keep `agenta.license: ee` and review `hosting/kubernetes/helm/LICENSE.ee`. A [license key](/self-host/license-keys) decides the plan, on either value.
+For Enterprise Edition, keep `agenta.license: ee` and review `hosting/kubernetes/helm/LICENSE.ee`. A [license key](/self-host/reference/license-keys) decides the plan, on either value.
 
 ### 3. Install
 
@@ -178,6 +177,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.webUrl` | Public web URL | derived from `ingress.host` |
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
+| `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<fullname>-api:8000` for the runner |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -191,20 +191,21 @@ keys, if any of the three resolves to empty.
 | Value | Purpose | Default |
 |-------|---------|---------|
 | `secrets.existingSecret` | Name of an existing Secret to use instead of the chart-managed one | `""` |
+| `secrets.lookupEnabled` | Read `secrets.existingSecret` from the cluster during `helm install` and `helm upgrade` to check its `SUPERTOKENS_API_KEY`. Set to `false` when the identity that runs Helm cannot read Secrets | `true` |
 | `agenta.authKey` | Authorization key (**required**) | `""` |
 | `agenta.cryptKey` | Encryption key (**required**) | `""` |
 | `agenta.servicesInternalKey` | Shared secret proving the Services pod is the platform runtime, so a run can read write-only secret values (**required**) | `""` |
 | `agenta.runnerToken` | Shared secret between the agent runner and its caller (**required**) | `""` |
 | `postgres.password` | PostgreSQL password (**required**) | `""` |
-| `supertokens.apiKey` | SuperTokens API key (recommended for production) | `""` |
+| `supertokens.apiKey` | Key that the API sends to the SuperTokens core. The bundled core gets the same value and refuses calls without it. Use at least 20 characters, with only letters, digits, `=` and `-` (**required** with the bundled core) | `""` |
 | `identity.<provider>.{clientId,clientSecret,…}` | OAuth/OIDC provider credentials (Google, GitHub, Okta, Azure AD, …) — injected into pods as `<PROVIDER>_OAUTH_CLIENT_ID/SECRET` env vars | unset |
 | `llm.<provider>` | LLM provider API keys (`openai`, `anthropic`, `gemini`, …) — injected into pods as `<PROVIDER>_API_KEY` env vars | unset |
 
-To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`.
+To use an existing Kubernetes Secret instead of having the chart create one, set `secrets.existingSecret` to the name of your Secret. It must contain `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` when you use the bundled SuperTokens core.
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
-If you enable secret-backed settings such as OAuth, LLM provider keys, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
+If you enable secret-backed settings such as OAuth, LLM provider keys, SMTP, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
 
 :::caution Bundled PostgreSQL needs a matching subchart setting
 When `secrets.existingSecret` is set **and** the bundled PostgreSQL is enabled (the default), you must also point the Bitnami subchart at the same Secret:
@@ -220,15 +221,33 @@ The chart aborts with a clear error if you set only one of the two. If you are u
 :::
 
 :::caution
-When `supertokens.apiKey` is empty, the SuperTokens instance runs without authentication. Any pod that can reach the SuperTokens service can manage auth data. Set an API key for production deployments.
+With the bundled SuperTokens core and a chart-managed Secret, the chart refuses to render while `supertokens.apiKey` is unset or `replace-me`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to the Secret: the bundled core does not start from a Secret without it, and `helm upgrade` stops when it finds the Secret without a valid key. If you render the chart with `helm template` or a GitOps tool such as Argo CD, this check cannot run: check that your Secret holds the key before the upgrade, and check afterwards that the rollout finished with `kubectl -n <namespace> rollout status deployment/<release>-agenta-supertokens`. The core container and the API also check the key when they start: they stop while the key is empty or only whitespace, and the core logs `SUPERTOKENS_API_KEY is empty or not set`. During an upgrade the running pods stay in service until the new pods are ready, so the upgrade is not complete until the key is set and the rollout has finished.
+
+To read the Secret, the identity that runs `helm upgrade` needs `get` on Secrets in the release namespace. Without that permission, Helm stops with `error calling lookup: secrets "<name>" is forbidden`. If your deployer cannot read Secrets by design, set `secrets.lookupEnabled: false`. The chart then does not read the Secret, so `helm upgrade` does not check the key. The core pod checks it when it starts: with a missing or invalid key the pod does not become ready, the rollout does not finish, and `helm upgrade --wait` or `--atomic` fails. `secrets.lookupEnabled` stops only the Agenta chart from reading the Secret. The bundled PostgreSQL chart also reads the Secret named in `global.postgresql.auth.existingSecret`, so a deployer without Secret access also needs an external PostgreSQL (`postgresql.enabled=false`).
 :::
+
+#### SuperTokens API key
+
+The chart stores `supertokens.apiKey` in the Secret under the key `SUPERTOKENS_API_KEY`. The API, web, and worker pods read it as `SUPERTOKENS_API_KEY`. The bundled SuperTokens core reads the same Secret key as `API_KEYS`. With `secrets.existingSecret`, add `SUPERTOKENS_API_KEY` to your Secret.
+
+The API and the core must use the same key, and pods read the Secret only when they start.
+
+When the chart manages the Secret, set `supertokens.apiKey` to the output of `openssl rand -hex 32` and run `helm upgrade`. The pod templates of the core and of the pods that call it carry a checksum of the chart Secret, so a change of the key, or of another value in that Secret, restarts all of them. Calls to the core can fail for the short time the rollout takes.
+
+With `secrets.existingSecret`, the chart does not read the key, so a key change restarts no pod. Add the key in stages so that sign-in keeps working:
+
+1. Add `SUPERTOKENS_API_KEY` to your Secret.
+2. Restart the pods that call the core, so they send the key: `kubectl -n <namespace> get deployment -l app.kubernetes.io/instance=<release> -o name | grep -v supertokens | xargs kubectl -n <namespace> rollout restart`.
+3. Wait for the rollout to finish, then restart the core so it reads the key as `API_KEYS`: `kubectl -n <namespace> rollout restart deployment/<release>-agenta-supertokens`.
+
+The chart refuses to render a `supertokens.apiKey` shorter than 20 characters or with other characters, because the core does not start with such a key.
 
 ### Access Control
 
 You can restrict who can sign up and create organizations.
 
 :::info
-These settings work on every plan. See [Restrict sign-ups and organization creation](/self-host/guides/restrict-organization-creation).
+These settings work on every plan. See [Restrict sign-ups and organization creation](/self-host/access-control/restrict-organization-creation).
 :::
 
 | Value | Purpose | Default |
@@ -246,12 +265,20 @@ People can store their own accounts (custom secrets, Composio connections, MCP s
 |-------|---------|---------|
 | `agenta.access.personalAccountsEnabled` | Allow personal accounts. During an upgrade, set `false` until every pod runs the release | `true` |
 
-### Email (SendGrid)
+### Email
 
-To enable transactional emails (invitations and password resets), configure SendGrid.
+Agenta sends invitation emails and one-time sign-in codes through SMTP or SendGrid. SMTP is used when `smtp.host` and `smtp.fromEmail` are set; otherwise SendGrid is used when `sendgrid.apiKey` and `sendgrid.fromEmail` are set. For setup steps and what changes when email is on, see [Set Up Email for Invitations](/self-host/access-control/set-up-email).
 
 | Value | Purpose | Default |
 |-------|---------|---------|
+| `smtp.host` | SMTP server host. Setting it turns on SMTP | `""` |
+| `smtp.port` | SMTP server port | `587` |
+| `smtp.username` | SMTP login | `""` |
+| `smtp.password` | SMTP password (stored in the Secret as `SMTP_PASSWORD`) | `""` |
+| `smtp.fromEmail` | Sender email address | `""` |
+| `smtp.useTls` | Use STARTTLS | `true` |
+| `smtp.useSsl` | Use implicit TLS (usually port 465) | `false` |
+| `smtp.timeout` | Connection timeout in seconds | `""` |
 | `sendgrid.apiKey` | SendGrid API key | `""` |
 | `sendgrid.fromEmail` | Sender email address | `""` |
 
@@ -319,7 +346,7 @@ pod each.
 
 `agentRunner.replicas` is read, but do not raise it. The API does not route a session to the runner
 pod that owns it. See
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#survive-a-node-going-away).
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production#survive-a-node-going-away).
 :::
 
 ### Availability and Rollout {#availability-and-rollout}
@@ -328,7 +355,7 @@ The chart renders a PodDisruptionBudget for every workload, `maxUnavailable: 1` 
 and topologySpreadConstraints for each workload that runs two or more replicas. A workload with one
 replica gets no constraints. The chart also sets rollout and shutdown defaults per workload,
 whatever its replica count.
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production) explains
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production) explains
 what each one does, what the defaults give you, and what they do not.
 
 | Value | Purpose | Default |
@@ -363,7 +390,7 @@ The chart includes Bitnami PostgreSQL as a subchart. It is enabled by default an
 - EE: `agenta_ee_core`, `agenta_ee_tracing`, `agenta_ee_supertokens`
 
 :::caution
-The bundled PostgreSQL init scripts run only when the database volume is first created. If you change `agenta.license` later, the install points at other database names, which are empty. The chart does not rename or copy the databases. To move to a paid plan, add a [license key](/self-host/license-keys) and keep `agenta.license` as it is.
+The bundled PostgreSQL init scripts run only when the database volume is first created. If you change `agenta.license` later, the install points at other database names, which are empty. The chart does not rename or copy the databases. To move to a paid plan, add a [license key](/self-host/reference/license-keys) and keep `agenta.license` as it is.
 :::
 
 | Value | Purpose | Default |
@@ -488,8 +515,28 @@ You can check which ingress classes are available in your cluster with `kubectl 
 
 Some controllers ignore the field. GKE reacts only to the legacy `kubernetes.io/ingress.class`
 annotation, so there you set `ingress.className: ""` and route with the annotation. See
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
 :::
+
+### Long model calls through an ingress {#long-model-calls-through-an-ingress}
+
+A Daytona run calls the LLM gateway through the ingress on paths that start with
+`/api/gateways/`. A model can send nothing for minutes while it thinks, and the API waits up to
+600 seconds between two parts of an answer. Traefik, the chart's default class, sets no response
+timeout. ingress-nginx cuts a response after 60 seconds by default. On ingress-nginx, raise the
+timeouts to 1820 seconds:
+
+```yaml
+ingress:
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1820"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1820"
+```
+
+The annotations apply to every path of the Ingress. A run on the local sandbox calls the API
+inside the cluster and does not pass the ingress. If a load balancer sits in front of the
+ingress, raise its backend response timeout for the API too.
 
 ### Path Handling {#path-prefix-stripping}
 

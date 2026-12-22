@@ -12,7 +12,7 @@ import {projectIdAtom, userAtom} from "@agenta/shared/state"
 import {QueryClient} from "@tanstack/react-query"
 import {getDefaultStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
-import {beforeEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const {
     fetchHarnessCapabilitiesMock,
@@ -20,12 +20,19 @@ const {
     fetchVaultSecretMock,
     fetchWorkflowCatalogTemplatesMock,
     inspectWorkflowMock,
+    queryToolConnectionsMock,
 } = vi.hoisted(() => ({
+    queryToolConnectionsMock: vi.fn(),
     fetchHarnessCapabilitiesMock: vi.fn(),
     fetchSubscriptionStatusMock: vi.fn(),
     fetchVaultSecretMock: vi.fn(),
     fetchWorkflowCatalogTemplatesMock: vi.fn(),
     inspectWorkflowMock: vi.fn(),
+}))
+
+vi.mock("../../src/gatewayTool/api", () => ({
+    queryToolConnections: queryToolConnectionsMock,
+    createToolConnection: vi.fn(),
 }))
 
 vi.mock("../../src/secret/api", () => ({
@@ -233,6 +240,46 @@ describe("createEphemeralAppFromTemplate (agent tools)", () => {
                 })
             },
         )
+    })
+
+    describe("default tools", () => {
+        const env = globalThis as {__env?: Record<string, string>}
+        beforeEach(() => {
+            env.__env = {NEXT_PUBLIC_AGENTA_TOOLS_ENABLED: "true"}
+            queryToolConnectionsMock.mockReset()
+        })
+        afterEach(() => {
+            delete env.__env
+        })
+
+        it("adds web search and a browser next to the template's tools", async () => {
+            queryToolConnectionsMock.mockResolvedValue({
+                connections: ["composio_search", "browser_tool"].map((key) => ({
+                    slug: key,
+                    provider_key: "composio",
+                    integration_key: key,
+                    flags: {is_active: true, is_valid: true},
+                })),
+            })
+
+            const localId = await createEphemeralAppFromTemplate({type: "agent"})
+
+            const tools = readAgentConfig(localId!).tools as Record<string, unknown>[]
+            expect(tools.slice(0, 4)).toEqual(PI_DEFAULT_BUILTINS)
+            expect(tools.slice(4).map((tool) => tool.connection)).toEqual([
+                {provider: "composio", integration: "composio_search", slug: "composio_search"},
+                {provider: "composio", integration: "browser_tool", slug: "browser_tool"},
+            ])
+        })
+
+        it("still creates the agent when the tools service fails", async () => {
+            queryToolConnectionsMock.mockRejectedValue(new Error("gateway down"))
+
+            const localId = await createEphemeralAppFromTemplate({type: "agent"})
+
+            expect(localId).not.toBeNull()
+            expect(readAgentConfig(localId!).tools).toEqual(PI_DEFAULT_BUILTINS)
+        })
     })
 
     it("ignores a partial legacy preference instead of guessing a route", async () => {

@@ -11,13 +11,6 @@ import {AutomationActionsMenu} from "./AutomationActionsMenu"
 import {AutomationKindMark} from "./AutomationKindMark"
 import {AutomationStatusMark} from "./AutomationStatusMark"
 
-/**
- * What an automation's card holds — the frame draws the tile around it.
- *
- * The row's four questions, stacked: what it is on top, whether it is working and when it runs
- * beneath, and the agent and the last run along the bottom, where a reader scanning cards
- * looks last.
- */
 export const AutomationCardBody = ({
     automation,
     agentName,
@@ -35,7 +28,6 @@ export const AutomationCardBody = ({
 
     return (
         <>
-            {/* The Mark on its own row, the menu at its right. */}
             <span className="flex min-w-0 items-center justify-between gap-2">
                 <AutomationKindMark kind={automation.kind} size={32} />
                 {/* The menu's own clicks are not the card's: without this every menu press
@@ -60,8 +52,6 @@ export const AutomationCardBody = ({
                     {runsWhen}
                 </span>
             </span>
-            {/* Agent on the left, last run on the right — the card's two corners, the way the
-                row's columns read. */}
             <span className="mt-auto flex min-w-0 items-center gap-2 pt-1">
                 {agentName ? (
                     <span className="flex min-w-0 items-center gap-1.5">

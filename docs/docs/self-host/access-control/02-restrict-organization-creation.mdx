@@ -1,6 +1,5 @@
 ---
 title: Restrict Sign-ups and Organization Creation
-slug: /self-host/guides/restrict-organization-creation
 sidebar_label: Restrict Access
 description: Control who can sign up and who can create organizations in your self-hosted Agenta deployment, and how the limit of one organization without a paid key works.
 ---
@@ -9,7 +8,7 @@ By default, anyone who can reach your Agenta instance can sign up. Without a pai
 
 ## One organization without a paid key {#one-organization-without-a-paid-key}
 
-An instance without a paid [license key](/self-host/license-keys) can have 1 organization. This applies with no key and with the free key.
+An instance without a paid [license key](/self-host/reference/license-keys) can have 1 organization. This applies with no key and with the free key.
 
 - The first person who signs up gets the organization, as long as the settings below allow them to create one.
 - After that, a person who signs up is signed up with no organization. They see "You are not in an organization yet" and "This instance has one organization. Ask its admin to invite you." An organization admin invites them, as in [How restricted users join](#how-restricted-users-join).
@@ -70,7 +69,7 @@ Restart your Agenta deployment after changing any of these variables.
 
 Users who pass the sign-up checks but are not allowed to create an organization can still sign in. They have no organization until someone invites them:
 
-1. As an organization member with invite rights, go to **Settings > Workspace > Members** and invite their email.
+1. As an organization member with invite rights, go to **Settings > Members**, click **Invite members**, enter their email, and click **Send invitation**.
 2. The user accepts the invitation and becomes a member of that organization.
 
 With a paid key, you can also enable auto-join for a verified domain from **Settings > Access & Security**, so users from that domain join the organization automatically on signup.
@@ -85,4 +84,4 @@ With a paid key, you can also enable auto-join for a verified domain from **Sett
 | `AGENTA_ACCESS_BLOCKED_DOMAINS` | Listed domains cannot sign up |
 | `AGENTA_ACCESS_BLOCKED_EMAILS` | Listed emails cannot sign up |
 
-See the [configuration reference](/self-host/configuration) for the full list of environment variables.
+See the [configuration reference](/self-host/reference/configuration) for the full list of environment variables.

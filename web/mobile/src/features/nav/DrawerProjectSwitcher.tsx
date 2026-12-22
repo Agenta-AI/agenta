@@ -105,8 +105,8 @@ export const DrawerProjectSwitcher = ({
     const usage = useLicenseUsage(projectId, createOpen)
     const projectsAtLimit = isAtLimit(usage.data?.projects)
     const {refusal, refuse, clear: clearRefusal} = useLimitRefusal(usage, usage.data?.projects)
-    // Same shared mutation the desktop rail calls; the row it feeds is already in the shared
-    // view, gated on `onCreateProject`, and was invisible here only because nothing passed it.
+    // Same shared mutation the desktop rail calls; the shared view shows its row only when
+    // `onCreateProject` is passed.
     const createProject = useMutation({
         mutationFn: async (name: string) => {
             const {createProject: create} = await import("@agenta/entities/project")

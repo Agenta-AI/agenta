@@ -4,7 +4,10 @@ import {useT} from "@agenta/i18n"
 import walletCreditsCatalog from "@agenta/i18n/catalogs/wallet.credits"
 import {isWalletsEnabled} from "@agenta/shared/api"
 import {type Icon, WarningIcon, XCircleIcon} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
 import Link from "next/link"
+
+import {hiddenSidebarSectionsAtom} from "../nav/sidebarSections"
 
 import {creditAlert, type CreditAlert} from "./creditAlert"
 import {useWalletSummary} from "./useWalletSummary"
@@ -23,11 +26,13 @@ export const CreditsRemainingWidget = ({
     projectId: string
     settingsURL: string
     collapsed: boolean
-}) =>
-    // Not mounted while collapsed, so a hidden meter does not poll the summary.
-    !isWalletsEnabled() || collapsed ? null : (
+}) => {
+    const hidden = useAtomValue(hiddenSidebarSectionsAtom).includes("credits")
+    // Not mounted while collapsed or turned off in Edit sidebar, so a hidden meter does not poll.
+    return !isWalletsEnabled() || collapsed || hidden ? null : (
         <CreditsMeter projectId={projectId} settingsURL={settingsURL} />
     )
+}
 
 interface MeterTone {
     text: string

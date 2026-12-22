@@ -1,4 +1,4 @@
-import {useMemo, type ReactNode, type RefObject} from "react"
+import {type ReactNode, type RefObject} from "react"
 
 import type {ChildUpdate} from "@agenta/chat/assets"
 import type {ClientToolOutputHandler} from "@agenta/chat/clientTools"
@@ -25,10 +25,8 @@ export const TranscriptTurns = ({
     renderChildSession,
 }: {
     turns: TurnViewModel[]
-    /** What a host shows with a user message, given the first rendered turn's message id. */
-    readUserMessageAccessory?:
-        | ((messageId: string, firstShownId: string | undefined) => ReactNode)
-        | null
+    /** What a host shows with a user message. */
+    readUserMessageAccessory?: ((messageId: string) => ReactNode) | null
     /** The element these turns scroll in; scrolling it up is what renders older turns. */
     scrollerRef: RefObject<HTMLDivElement | null>
     sessionId: string
@@ -44,17 +42,8 @@ export const TranscriptTurns = ({
     renderChildSession?: (update: ChildUpdate) => ReactNode
 }) => {
     const start = useTranscriptWindow(turns.length, scrollerRef, sessionId)
-    const firstShownId = turns[start]?.message.id
-    // Bounded by the window: the first rendered turn gets its accessory when older turns hide.
-    const readAccessory = useMemo(
-        () =>
-            readUserMessageAccessory
-                ? (messageId: string) => readUserMessageAccessory(messageId, firstShownId)
-                : null,
-        [readUserMessageAccessory, firstShownId],
-    )
     return (
-        <UserMessageAccessoryContext.Provider value={readAccessory}>
+        <UserMessageAccessoryContext.Provider value={readUserMessageAccessory}>
             {turns.slice(start).map((turn, offset) => (
                 <TurnRow
                     key={turn.message.id}

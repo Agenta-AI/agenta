@@ -74,7 +74,7 @@ const SecurityTag = ({children}: {children: ReactNode}) => (
 export interface ReleaseNavLabels {
     whatsNew: string
     viewAll: string
-    /** The update row, e.g. "New minor version: v0.131.0". Only read when behind. */
+    /** The update row, e.g. "New version: v0.131.0". Only read when behind. */
     update: string
     /** The update row's note, e.g. "3 releases behind". Only read when behind. */
     releasesBehind: string

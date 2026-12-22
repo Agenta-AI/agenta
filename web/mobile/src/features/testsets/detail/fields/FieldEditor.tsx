@@ -1,12 +1,12 @@
 import {useCallback, useMemo} from "react"
 
 import {ValueField} from "@agenta/chat/value-view"
+import {MessagesField} from "@agenta/editor/drill-in"
 import {parseCodeString} from "@agenta/entity-ui/testcase"
 import type {ViewType} from "@agenta/entity-ui/view-types"
 import {useT} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import {isPlainObject, parseStructuredJson} from "@agenta/shared/utils"
-import {MessagesField} from "@agenta/ui/drill-in"
 
 import {ChipsField} from "./ChipsField"
 import {CodeField} from "./CodeField"

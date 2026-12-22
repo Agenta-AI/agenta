@@ -29,20 +29,20 @@ export interface BuilderChatRow {
 export const useBuilderChatList = ({
     userId,
     projectId,
-    agentId,
+    subjectKey,
     search = "",
 }: {
     userId: string
     projectId: string
-    agentId: string
+    subjectKey: string
     search?: string
 }) => {
     const version = useAtomValue(builderChatLinkVersionAtom)
     const sessionIds = useMemo(
-        () => readBuilderChats(userId, projectId, agentId),
+        () => readBuilderChats(userId, projectId, subjectKey),
         // The version is the signal that the link changed in this browser.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [userId, projectId, agentId, version],
+        [userId, projectId, subjectKey, version],
     )
     // Sorted for the request: the server orders by activity, and a chat moving to the front of
     // the link must not mint a new query.

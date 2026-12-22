@@ -1,14 +1,14 @@
 {
     "apiKey": "API-Schlüssel",
-    "deleteKey": "Schlüssel löschen",
-    "emptyDescription": "Erzeugen Sie einen Schlüssel, um Anfragen an die Agenta-API aus Ihrem Code, Ihren CI-Jobs und SDKs zu authentifizieren.",
-    "emptyTitle": "Noch keine API-Schlüssel",
+    "emptyDescription": "Erstellen Sie einen Schlüssel, um die Agenta-API als Sie selbst aufzurufen, aus Ihrem Code, Ihren Skripten und SDKs.",
+    "emptyTitle": "Noch keine persönlichen Schlüssel",
     "expired": "Abgelaufen",
     "expires": "Läuft ab",
-    "generateKey": "Schlüssel erzeugen",
     "keyActions": "Schlüsselaktionen",
     "lastUsed": "Zuletzt verwendet",
     "never": "Nie",
     "neverUsed": "Nie verwendet",
-    "noAccess": "Sie haben in diesem Projekt keinen Zugriff auf API-Schlüssel."
+    "createKey": "Schlüssel erstellen",
+    "loadError": "Die API-Schlüssel konnten nicht geladen werden",
+    "revokeKey": "Schlüssel widerrufen"
 }

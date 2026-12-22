@@ -9,10 +9,11 @@ import {
 } from "@/features/agent-layout/agentPanelState"
 
 describe("agent panel state", () => {
-    it("clamps the width to 320..640", () => {
+    it("clamps the width to 320..2400", () => {
         expect(clampPanelWidth(100)).toBe(320)
         expect(clampPanelWidth(500.4)).toBe(500)
-        expect(clampPanelWidth(900)).toBe(640)
+        expect(clampPanelWidth(900)).toBe(900)
+        expect(clampPanelWidth(3000)).toBe(2400)
     })
 
     it("keys the state by user and project, so a second user starts fresh", () => {
@@ -28,7 +29,7 @@ describe("agent panel state", () => {
         ).toEqual(DEFAULT_PANEL_STATE)
         expect(
             parsePanelState(JSON.stringify({content: "builder", width: 9999, configTab: "access"})),
-        ).toEqual({content: "builder", width: 640, configTab: "access"})
+        ).toEqual({content: "builder", width: 2400, configTab: "access"})
     })
 
     it("closes on the open content's icon and swaps on another", () => {

@@ -80,6 +80,7 @@ vi.mock("@/features/chat/SessionInspectorSheet", () => ({
 vi.mock("@/features/agent-layout/useAgentSessionOrder", () => ({
     useAgentSessionOrder: () => ({failed: sessions.failed, retry: sessions.retry}),
     sessionMenuListArgs: () => ({}),
+    useSessionMenuChildSessions: () => true,
 }))
 vi.mock("@/features/chat/useStartBlankSession", () => ({useStartBlankSession: () => vi.fn()}))
 vi.mock("@/features/context/useProjectPermission", () => ({
@@ -102,8 +103,8 @@ const panel = (over: Partial<AgentPanelApi> = {}): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    wide: false,
-    setWide: vi.fn(),
+    full: false,
+    setFull: vi.fn(),
     phone: false,
     available: {files: true, configuration: true, builder: false},
     ...over,

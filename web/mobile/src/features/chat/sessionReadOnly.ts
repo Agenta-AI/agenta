@@ -4,7 +4,7 @@ import type {SessionSharingState} from "@agenta/entities/sharing"
 import {sharingCopy} from "@/lib/sharingCopy"
 
 /** Why the composer gives way to a notice. Null = the reader can send. */
-export type SessionReadOnlyReason =
+type SessionReadOnlyReason =
     | "private_agent"
     | "role_view_only"
     | "no_owner"
@@ -81,10 +81,6 @@ export interface SessionReadOnly {
     /** Under a read-only approval card; null when no one is known to be able to answer. */
     approvalNote: string | null
 }
-
-/** True for a Fern error whose HTTP status is 404 (hidden and unknown read the same). */
-export const isNotFoundError = (error: unknown): boolean =>
-    (error as {statusCode?: unknown} | null | undefined)?.statusCode === 404
 
 /**
  * A send the server refused at admission: the sender may still read this chat but may no longer

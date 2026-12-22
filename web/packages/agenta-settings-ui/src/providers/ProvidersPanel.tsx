@@ -33,7 +33,7 @@ import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import type {OwnerKind} from "@agenta/shared/types"
-import {MagnifyingGlass, PencilSimpleLine, Trash, WarningCircle} from "@phosphor-icons/react"
+import {MagnifyingGlass, PencilSimple, Trash, WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {
@@ -265,7 +265,7 @@ export const ProvidersPanel = ({
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !(source.canOpen?.(connection) ?? true),
                                         onClick: () => open(connection),
                                     },

@@ -24,11 +24,6 @@
     "update": "Actualizar",
     "updatingList": "Actualizando la lista…",
     "unreachable": "Agenta no ha podido conectar con {{provider}}. La lista guardada se mantiene.",
-    "signInWith": "Iniciar sesión con",
-    "bedrockApiKey": "Clave de API",
-    "bedrockApiKeyHint": "Una clave de API de Bedrock.",
-    "bedrockAccessKeys": "Claves de acceso",
-    "bedrockAccessKeysHint": "Un ID de clave de acceso y una clave de acceso secreta.",
     "secretAccessKey": "Clave de acceso secreta",
     "apiKeyOptional": "Clave de API (opcional)",
     "theCustomEndpoint": "el endpoint compatible con OpenAI"

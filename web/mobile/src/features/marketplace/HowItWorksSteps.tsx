@@ -1,10 +1,9 @@
-import {IconTile} from "@agenta/ui/ui"
+import {IconTile} from "@agenta/ui/composed"
 import {LightningIcon} from "@phosphor-icons/react"
 
 import {AppTile} from "./AppTile"
 import {howStepKicker, howStepText, type HowStep} from "./marketplaceView"
 
-/** The template's flow as a timeline: when it runs, then what it does with each app. */
 export const HowItWorksSteps = ({steps}: {steps: HowStep[]}) => (
     <ol className="m-0 flex list-none flex-col p-0">
         {steps.map((step, index) => (

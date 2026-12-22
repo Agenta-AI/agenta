@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import click
 
-from oss.src.utils.env import env
+from oss.src.utils.env import PLACEHOLDER_KEY, env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -198,8 +198,7 @@ def validate_platform_runtime_key():
     in this run's environment", which is true for a standalone run and useless here, so
     the cause has to be said where an operator will see it.
     """
-    runtime_key = (env.agenta.services_internal_key or "").strip()
-    if runtime_key and runtime_key != "replace-me":
+    if not is_unconfigured_key(env.agenta.services_internal_key):
         return
 
     raise RuntimeError(
@@ -211,6 +210,25 @@ def validate_platform_runtime_key():
     )
 
 
+def validate_run_credential_deadline():
+    """Stop startup when the run credential deadline is below the runner's total run
+    deadline: a run's credential would stop working while the runner lets it continue."""
+    deadline_seconds = env.run_credential.deadline_seconds
+    run_total_timeout_ms = env.runner.run_total_timeout_ms
+
+    if deadline_seconds * 1000 >= run_total_timeout_ms:
+        return
+
+    raise RuntimeError(
+        f"AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS ({deadline_seconds}) is below the "
+        f"runner's total run deadline AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS ({run_total_timeout_ms} ms). "
+        "A run's credential would stop working while the runner still lets the run "
+        "continue. Raise AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS to at least "
+        f"{-(-run_total_timeout_ms // 1000)}, or lower AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS on the "
+        "runner and on the API."
+    )
+
+
 def validate_required_env_vars():
     """
     Ensure required configuration values are present.
@@ -218,10 +236,29 @@ def validate_required_env_vars():
     Uses the resolved values from the structured env object (not raw os.getenv),
     so defaults/fallbacks defined in config classes are honored.
     """
+    invalid_keys = [
+        name
+        for name, value in (
+            ("AGENTA_AUTH_KEY", env.agenta.auth_key),
+            ("AGENTA_CRYPT_KEY", env.agenta.crypt_key),
+        )
+        if is_unconfigured_key(value)
+    ]
+
+    if invalid_keys:
+        names = " and ".join(invalid_keys)
+        verb = "is" if len(invalid_keys) == 1 else "are"
+        noun = "value" if len(invalid_keys) == 1 else "distinct values"
+        raise RuntimeError(
+            f"{names} {verb} required and must not use the placeholder (`{PLACEHOLDER_KEY}`). "
+            "AGENTA_AUTH_KEY protects admin endpoints and signs internal tokens; "
+            "AGENTA_CRYPT_KEY encrypts stored secrets. "
+            f"Set {names} to strong {noun} before starting Agenta, "
+            "for example generated with `openssl rand -hex 32`."
+        )
+
     required = {
         "AGENTA_API_URL": env.agenta.api_url,
-        "AGENTA_AUTH_KEY": env.agenta.auth_key,
-        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
         "SUPERTOKENS_CONNECTION_URI": env.supertokens.uri_core,
         "POSTGRES_URI_CORE": env.postgres.uri_core,
         "POSTGRES_URI_TRACING": env.postgres.uri_tracing,

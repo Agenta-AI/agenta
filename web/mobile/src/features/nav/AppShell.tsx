@@ -1,7 +1,9 @@
-import type {ReactNode} from "react"
+import {useState, type ReactNode} from "react"
 
 import type {SidebarScope} from "@agenta/navigation"
-import {RightPaneHost} from "@agenta/ui/ui"
+import {RightPaneHost} from "@agenta/ui/composed"
+import {useAtomValue} from "jotai"
+import dynamic from "next/dynamic"
 
 import {useAgentSidebarSync} from "../agent-sidebar/useAgentSidebarSync"
 import {useCanonicalProjectRoute} from "../context/useCanonicalProjectRoute"
@@ -11,6 +13,13 @@ import {useTrackLastNonSettingsPath} from "./lastNonSettingsPath"
 import {MobileCommandPalette} from "./MobileCommandPalette"
 import {NavRail} from "./NavRail"
 import {useTrackLastMainRailPath} from "./railScope"
+import {editSidebarOpenAtom} from "./sidebarSections"
+
+/** Opens from the More menu, so its code loads on first use. */
+const EditSidebarDialog = dynamic(
+    () => import("./EditSidebarDialog").then((m) => m.EditSidebarDialog),
+    {ssr: false},
+)
 
 /**
  * The viewport-aware app frame: a persistent sidebar at lg+ beside the screen, nothing below
@@ -35,6 +44,10 @@ export const AppShell = ({
     // Here, not per rail mount: the drawer and the docked rail share one choice.
     useAgentSidebarSync(projectId)
     useCanonicalProjectRoute()
+    // Mounted from the first open on, so the dialog can play its close animation.
+    const editSidebarOpen = useAtomValue(editSidebarOpenAtom)
+    const [editSidebarUsed, setEditSidebarUsed] = useState(false)
+    if (editSidebarOpen && !editSidebarUsed) setEditSidebarUsed(true)
 
     return (
         <div className="flex h-[calc(var(--ag-viewport-height,100dvh)-var(--ag-top-bars-h,0px))]">
@@ -45,6 +58,9 @@ export const AppShell = ({
             </main>
             <MobileCommandPalette projectURL={`/w/${workspaceId}/p/${projectId}`} />
             <RegistrationOfferGate projectId={projectId} />
+            {editSidebarUsed ? (
+                <EditSidebarDialog projectURL={`/w/${workspaceId}/p/${projectId}`} />
+            ) : null}
         </div>
     )
 }

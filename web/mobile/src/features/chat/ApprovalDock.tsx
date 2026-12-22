@@ -5,11 +5,9 @@ import type {PendingApproval} from "@agenta/chat/model"
 
 import {ContentRail} from "@/components/ContentRail"
 
-import {useIsBuilderChat} from "./builderChat"
 import {ownsShortcutAt} from "./conversationFocus"
 import {isSteerEnabled} from "./steer"
 import type {ApprovalActions} from "./useApprovalActions"
-import {useBuilderApprovalChoices} from "./useBuilderApprovalChoices"
 
 /**
  * Bottom-anchored human-in-the-loop dock — the SAME `ApprovalCard` the desktop dock renders
@@ -28,14 +26,14 @@ export const ApprovalDock = ({
     phoneBottomMost = false,
     readOnly = false,
     readOnlyNote,
-    privateSession = false,
     heading,
     shortcuts = true,
 }: {
     /** Pending gates for the paused turn (index 0 is acted on first). */
     approvals: PendingApproval[]
     actions: ApprovalActions
-    /** The agent revision — enables "always allow" (a draft-config grant); absent on replay. */
+    /** The agent revision — enables "always allow" (a write to its configuration; in a builder
+     *  chat, the builder's own); absent on replay. */
     entityId?: string
     /** False when the composer renders below — only the bottom-most element pads the safe area. */
     bottomMost?: boolean
@@ -46,25 +44,19 @@ export const ApprovalDock = ({
     readOnly?: boolean
     /** Shown in place of the actions while read-only (it names who can answer). */
     readOnlyNote?: string | null
-    /** The session is private to the reader (`isPrivateToViewer`). False while unknown. */
-    privateSession?: boolean
     /** A line above the card: on another session's card, which session asks. */
     heading?: ReactNode
     /** False for another session's card, so the chat's own shortcuts answer only its own card. */
     shortcuts?: boolean
 }) => {
     const locked = readOnly || Boolean(readOnlyNote)
-    const builderChat = useIsBuilderChat()
-    // In the builder chat, "Always auto-approve" stores the person's choice (design D32). The
-    // server applies it only in a session private to the person, so only such a session offers it.
-    const {alwaysApprove} = useBuilderApprovalChoices(builderChat && privateSession)
     const busy = actions.phase === "resuming"
     const answered = actions.phase === "answered" || actions.phase === "recoverable"
 
     if (approvals.length === 0) return null
     return (
         <div
-            // The card sits 16 px in: the builder panel (S03) and a phone (M05).
+            // The card sits 16 px in: the builder panel and a phone.
             className={`bg-background shrink-0 px-4 pt-3 ${
                 // When the composer sits below it brings its own top padding, so only the
                 // bottom-most dock pads the safe area — a full pb here just doubles the gap.
@@ -85,8 +77,6 @@ export const ApprovalDock = ({
                     touch
                     readOnly={locked}
                     readOnlyNote={readOnlyNote}
-                    alwaysAllowOffered={!builderChat}
-                    alwaysApprove={alwaysApprove}
                     // Two conversations can each show a card: a key answers the focused one only.
                     // Another session's card (shortcuts off) never takes the keys.
                     ownsShortcut={shortcuts ? ownsShortcutAt : () => false}

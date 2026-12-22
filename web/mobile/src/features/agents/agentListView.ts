@@ -196,7 +196,6 @@ const groupLabel = (row: AgentListRow, group: AgentGrouping, now: number): strin
 const headingFor = (key: string): string =>
     key === "unknown" ? tNow("agents.list.groupUnknown") : key
 
-/** The filtered rows, cut into groups. */
 export const deriveAgentList = (
     rows: AgentListRow[],
     view: AgentListView,

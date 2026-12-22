@@ -2,7 +2,6 @@
 title: License keys
 sidebar_label: License keys
 description: What an Agenta license key is, how to add one to a self-hosted instance, the project and organization limits of each plan, and what happens without a key
-slug: /self-host/license-keys
 sidebar_position: 4
 ---
 
@@ -54,7 +53,7 @@ Set `AGENTA_LICENSE_KEY` on the `api`, `worker-queues` and `worker-streams` cont
 
 When the key comes from the environment, the **License** tab shows it with the message "This key is set in the server settings and cannot be changed here."
 
-Do not confuse `AGENTA_LICENSE_KEY` with `AGENTA_LICENSE`, which picks the default database names, not the plan. See [`AGENTA_LICENSE`](/self-host/configuration#agenta-core).
+Do not confuse `AGENTA_LICENSE_KEY` with `AGENTA_LICENSE`, which picks the default database names, not the plan. See [`AGENTA_LICENSE`](/self-host/reference/configuration#agenta-core).
 
 ## Get a free registration key
 
@@ -82,7 +81,7 @@ The limits refuse only a new project or a new organization. Projects and organiz
 
 - A second project in an organization on the Community plan is refused. The API answers `403` with `detail.code` set to `project_limit_reached`.
 - A second organization on an instance without a paid key is refused. The API answers `403` with `detail.code` set to `instance_organization_limit_reached`.
-- A person who signs up on an instance that is at its organization limit is signed up with no organization. They join an existing organization by invitation. See [Restrict sign-ups and organization creation](/self-host/guides/restrict-organization-creation#one-organization-without-a-paid-key).
+- A person who signs up on an instance that is at its organization limit is signed up with no organization. They join an existing organization by invitation. See [Restrict sign-ups and organization creation](/self-host/access-control/restrict-organization-creation#one-organization-without-a-paid-key).
 
 ## When a key expires
 
@@ -100,15 +99,15 @@ An instance with no key, or with a key that is not valid, runs every organizatio
 - Roles beyond owner, admin and member in invitations and role changes
 - The audit log
 
-Everything else works, with no limit on users. SSO login that you configure with environment variables works without a key. See [Configure SSO](/self-host/guides/configure-sso).
+Everything else works, with no limit on users. SSO login that you configure with environment variables works without a key. See [Configure SSO](/self-host/access-control/configure-sso).
 
-`AGENTA_ACCESS_DEFAULT_PLAN`, `AGENTA_ACCESS_PLANS` and `AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY` cannot turn on enterprise features without a key. See [Dynamic access controls](/self-host/dynamic-access-controls).
+`AGENTA_ACCESS_DEFAULT_PLAN`, `AGENTA_ACCESS_PLANS` and `AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY` cannot turn on enterprise features without a key. See [Dynamic access controls](/self-host/access-control/dynamic-access-controls).
 
 ## Upgrade an open source instance
 
 Before v0.131.1, the open source images did not read license keys and had no limits. From v0.131.1, every install runs the same images. When you upgrade an instance that ran the open source images and you do not add a key:
 
-- The first start migrates the database to the full schema. Every member keeps access to the projects they could open before. See [Upgrading to 0.131.1](/self-host/upgrading#upgrading-to-0131-1) for the steps.
+- The first start migrates the database to the full schema. Every member keeps access to the projects they could open before. See [Upgrading to 0.131.1](/self-host/upgrade-and-migrate/upgrading#upgrading-to-0131-1) for the steps.
 - The instance runs on the Community plan. All existing projects and organizations stay, and the [limits](#limits-by-plan) apply to new ones. The free key removes the project limit. A paid key removes both limits.
 - The **Access & Security** and **Audit Log** settings show the enterprise features as locked, with **Add a license key** and **Talk to us**.
 
@@ -129,4 +128,4 @@ To keep the enterprise features without a gap, set `AGENTA_LICENSE_KEY` when you
 
 ## Reference
 
-All license settings are in [Configuration](/self-host/configuration#license).
+All license settings are in [Configuration](/self-host/reference/configuration#license).

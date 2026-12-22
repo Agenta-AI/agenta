@@ -2,7 +2,7 @@
 //
 // The refusal's own sentence has to reach the composer on `/m`, which is the production default.
 //
-// QA-D6: a refused send said only "Message wasn't sent", because the send path cancelled the 422
+// A refused send said only "Message wasn't sent", because the send path cancelled the 422
 // body and threw the status number. The package now reads that body and the chip states the
 // reason, and both are pinned in `@agenta/chat`. What was NOT pinned is this app's own call site
 // — the one line in the composer's catch that puts `describeRefusedSend(error)` on the rejection —

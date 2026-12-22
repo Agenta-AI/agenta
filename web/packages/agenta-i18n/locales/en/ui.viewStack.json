@@ -7,6 +7,7 @@
     "saveChanges": "Save changes",
     "saveFailed": "Couldn't save the change. Try again.",
     "saving": "Saving…",
-    "widen": "Widen the panel",
+    "expandFull": "Expand to full page",
+    "exitFull": "Exit full page",
     "unsavedChanges": "You have unsaved changes"
 }

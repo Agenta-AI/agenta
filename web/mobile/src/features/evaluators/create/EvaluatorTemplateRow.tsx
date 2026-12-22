@@ -2,10 +2,7 @@ import type {EvaluatorCatalogTemplate} from "@agenta/entities/workflow"
 import {Spinner} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
 
-/**
- * One template in the picker: its name and category, then its whole description. The row is a
- * button, so the keyboard reaches every template.
- */
+/** The row is a button, so the keyboard reaches every template. */
 export const EvaluatorTemplateRow = ({
     template,
     categories,

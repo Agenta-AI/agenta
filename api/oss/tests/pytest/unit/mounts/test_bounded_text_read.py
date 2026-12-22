@@ -154,7 +154,10 @@ def test_route_answers_413_and_points_at_the_download_endpoint(monkeypatch):
         request.state.user_id = str(uuid4())
         return await call_next(request)
 
-    app.include_router(MountsRouter(mounts_service=service).router, prefix="/mounts")
+    app.include_router(
+        MountsRouter(mounts_service=service, workflows_service=AsyncMock()).router,
+        prefix="/mounts",
+    )
     client = TestClient(app)
     base = f"/mounts/{mount.id}/files"
 

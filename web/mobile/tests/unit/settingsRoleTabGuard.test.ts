@@ -12,7 +12,13 @@ const env = vi.hoisted(() => ({
 }))
 
 vi.mock("react", () => ({useMemo: (fn: () => unknown) => fn()}))
-vi.mock("next/router", () => ({useRouter: () => ({query: {}, asPath: env.path})}))
+vi.mock("next/router", () => ({
+    useRouter: () => ({
+        query: {},
+        asPath: env.path,
+        pathname: "/w/[workspace_id]/p/[project_id]/settings",
+    }),
+}))
 vi.mock("@agenta/shared/api", () => ({
     isBillingEnabled: () => env.billing,
     isMcpGatewayEnabled: () => true,

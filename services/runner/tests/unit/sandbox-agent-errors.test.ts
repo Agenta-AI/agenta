@@ -873,6 +873,31 @@ describe("a provider's own error (provider_error)", () => {
     expect(classified.code).toBe("provider_error");
     expect(classified.message).toContain("content filter");
   });
+
+  it("names a content filter for a provider's safety stop reason", () => {
+    for (const reason of ["PROHIBITED_CONTENT", "SAFETY", "SPII", "sensitive", "guardrail_intervened"]) {
+      const classified = classifyRunError(
+        new Error(`Internal error: Provider stopped with: ${reason}`),
+        "pi_core",
+        undefined,
+        { unknownText: "hidden" },
+      );
+      expect(classified.code).toBe("provider_error");
+      expect(classified.message).toContain("content filter");
+    }
+  });
+
+  it("names any other stop reason the provider ended its answer with", () => {
+    const classified = classifyRunError(
+      new Error("Provider stopped with: LANGUAGE"),
+      "pi_core",
+      undefined,
+      { unknownText: "hidden" },
+    );
+    expect(classified.code).toBe("provider_error");
+    expect(classified.message).toContain("LANGUAGE");
+    expect(classified.message).not.toContain("content filter");
+  });
 });
 
 describe("flag-safety round: shared error rules match only what they name", () => {

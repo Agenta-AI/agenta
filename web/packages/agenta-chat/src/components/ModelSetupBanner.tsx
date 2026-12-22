@@ -23,7 +23,7 @@ export interface ModelSetupBannerProps {
  */
 export const ModelSetupBanner = ({revisionId, onSetUp}: ModelSetupBannerProps) => {
     const t = useT(chatModelSetupBannerCatalog)
-    const {blocked, canFix, answered} = useAgentModelSetup(revisionId)
+    const {blocked, canFix, answered, message} = useAgentModelSetup(revisionId)
     // The first answer shows at once: a slide then would move the chat after it painted.
     const [settledFor, setSettledFor] = useState<string | null>(null)
     useEffect(() => {
@@ -47,7 +47,7 @@ export const ModelSetupBanner = ({revisionId, onSetUp}: ModelSetupBannerProps) =
                     <WarningIcon size={14} className="shrink-0" />
                     <span className="min-w-0">
                         <span className="block truncate font-medium">{agentNeedsSetupTitle()}</span>
-                        <span className="block">{modelNeedsSetupMessage()}</span>
+                        <span className="block">{message ?? modelNeedsSetupMessage()}</span>
                     </span>
                 </span>
                 {action}

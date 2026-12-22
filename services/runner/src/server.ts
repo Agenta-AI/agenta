@@ -110,7 +110,6 @@ import {
   sandboxProviderTraits,
   runnerConfigSummary,
 } from "./config/runner-config.ts";
-import { applyDaytonaSdkEnv } from "./engines/sandbox_agent/daytona-provider.ts";
 import { seedPinnedAgentProcesses } from "./engines/sandbox_agent/adapter-seed.ts";
 import { flushPendingDaytonaSecretCleanups } from "./engines/sandbox_agent/daytona-secret-provider.ts";
 import { isEntrypoint } from "./entry.ts";
@@ -192,7 +191,7 @@ import {
   whenAborted,
   type KillSessionSandboxes,
 } from "./engines/sandbox_agent/kill-by-label.ts";
-import { endAbandonedTurn, noteTurnScope, runAdmittedTurn } from "./metering/turn-admission.ts";
+import { endAbandonedTurn, noteTurnScope, runOnSandboxProvider } from "./metering/turn-admission.ts";
 
 /** How long a shutdown waits for interrupted turns to write their terminal records. */
 const SHUTDOWN_TURN_END_BUDGET_MS = 10_000;
@@ -509,20 +508,10 @@ const keepaliveEngines: Record<KeepaliveProviderName, KeepaliveEngine> = {
   inprocess: makeKeepaliveEngine(inProcessDeps),
 };
 
-const runAgent: RunAgent = async (request, emit, signal, options) => {
-  const sandbox = resolveSandboxProviderId(request);
-  const traits = sandboxProviderTraits(sandbox);
-  // The result names the provider that ran, so the caller's trace shows it.
-  if (!traits.commandsInRemoteSandbox) {
-    return { ...(await dispatchRun(request, emit, signal, options)), sandbox };
-  }
-  // A turn that may run a sandbox on the platform's provider account starts only while the
-  // caller's wallet can spend and its organization runs fewer turns than its plan allows.
-  const result = await runAdmittedTurn(request, resolveTurnId(request), emit, () =>
+const runAgent: RunAgent = (request, emit, signal, options) =>
+  runOnSandboxProvider(request, () => resolveTurnId(request), emit, () =>
     dispatchRun(request, emit, signal, options),
   );
-  return { ...result, sandbox };
-};
 
 function logSandboxRouting(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -2247,9 +2236,6 @@ if (isEntrypoint(import.meta.url)) {
   process.stderr.write(
     `[sandbox-agent] ${runnerConfigSummary(runnerConfig)}\n`,
   );
-  if (runnerConfig.providers.enabled.includes("daytona")) {
-    applyDaytonaSdkEnv(runnerConfig.daytona);
-  }
   // ChatGPT logins no run used for a week leave the runner's state dir (the API keeps the login
   // of record); a login a session holds stays.
   startSubscriptionHomeSweeper(join(runnerStateDir(), "subscriptions"), (message) => process.stderr.write(`${message}\n`));

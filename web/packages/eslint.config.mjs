@@ -42,6 +42,13 @@ export const restrictedImportPaths = [
         message:
             "Use @phosphor-icons/react. One icon library (ICON-01 in @agenta/ui/design/rules.json).",
     },
+    // Regular three-dot icons are about 1.4px dots at 14px. The shared ones draw bold at 16px.
+    {
+        name: "@phosphor-icons/react",
+        importNames: ["DotsThree", "DotsThreeIcon", "DotsThreeVertical", "DotsThreeVerticalIcon"],
+        message:
+            "Use DotsIcon or DotsVerticalIcon from '@agenta/ui/icons' (ICON-01 exception: bold, 16px).",
+    },
     // Root barrel statically imports the monolithic AgentaApiClient (all 27 resource
     // clients, ~300KB parsed) into any eager import graph. Regressed once (June fix, July relapse).
     {

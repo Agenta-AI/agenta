@@ -475,6 +475,7 @@ describe("localSessionRefsMatching", () => {
         status: "all",
         activity: "7d",
         type: "chat",
+        childSessions: false,
         ...over,
     })
 

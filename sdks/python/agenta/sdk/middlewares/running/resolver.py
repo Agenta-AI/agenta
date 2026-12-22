@@ -1,4 +1,5 @@
 # /agenta/sdk/middlewares/running/resolver.py
+from functools import partial
 from typing import Callable, Any, Optional, Dict
 
 import httpx
@@ -9,19 +10,32 @@ from agenta.sdk.models.workflows import (
     WorkflowInvokeRequest,
     WorkflowRevisionData,
 )
+from agenta.sdk.contexts.routing import RoutingContext
 from agenta.sdk.contexts.running import RunningContext
 from agenta.sdk.contexts.tracing import TracingContext
+from agenta.sdk.middlewares.routing import auth as auth_module
 from agenta.sdk.engines.running.utils import (
     retrieve_handler,
     parse_uri,
     seed_empty_parameters_from_configuration,
+    is_code_execution_uri,
+    has_pinned_revision_reference,
 )
-from agenta.sdk.engines.running.handlers import remote_forward_v0
+from agenta.sdk.engines.running.handlers import (
+    auto_custom_code_run_v0,
+    code_v0,
+    remote_forward_v0,
+)
 from agenta.sdk.engines.running.errors import (
     ArchivedReferenceV0Error,
+    CodeExecutionPermissionV0Error,
     InvalidInterfaceURIV0Error,
     MissingConfigurationParameterV0Error,
 )
+
+# Hard bound when unwrapping decorated/wrapped handlers so dynamic mocks or
+# cyclic wrapper graphs can never loop indefinitely.
+_MAX_HANDLER_UNWRAP_DEPTH = 16
 
 # Internal embeds resolution defaults (not user-configurable)
 _EMBEDS_MAX_CHECKS = 20
@@ -610,6 +624,131 @@ def _caller_supplied_configuration(request: WorkflowInvokeRequest) -> bool:
     return bool(request.data.parameters or request.data.revision)
 
 
+def _retrieval_used_a_pinned_revision(references: Dict[str, Any]) -> bool:
+    """Whether `resolve_references_with_info` looked the revision up by a pinned revision.
+
+    It picks the family the same way: application, then evaluator, then workflow. An
+    environment reference can select the revision instead, so it never counts as pinned,
+    and neither does a pin in a family the lookup does not use.
+    """
+    if any(
+        key in references
+        for key in ("environment", "environment_variant", "environment_revision")
+    ):
+        return False
+
+    if any(
+        key in references
+        for key in ("application", "application_variant", "application_revision")
+    ):
+        family = "application_revision"
+    elif any(
+        key in references
+        for key in ("evaluator", "evaluator_variant", "evaluator_revision")
+    ):
+        family = "evaluator_revision"
+    else:
+        family = "workflow_revision"
+
+    return has_pinned_revision_reference({family: references.get(family)})
+
+
+def _is_code_execution_handler(
+    handler: Any,
+    uri: Optional[str] = None,
+) -> bool:
+    """Return True if *handler* (unwrapping bounded wrapper layers) or *uri* executes code."""
+    if is_code_execution_uri(uri):
+        return True
+
+    if handler is None:
+        return False
+
+    code_handlers = {
+        code_v0,
+        getattr(code_v0, "__wrapped__", code_v0),
+        auto_custom_code_run_v0,
+        getattr(auto_custom_code_run_v0, "__wrapped__", auto_custom_code_run_v0),
+    }
+
+    current = handler
+    seen: set[int] = set()
+    for _ in range(_MAX_HANDLER_UNWRAP_DEPTH):
+        if current is None:
+            return False
+
+        obj_id = id(current)
+        if obj_id in seen:
+            return False
+        seen.add(obj_id)
+
+        try:
+            if current in code_handlers:
+                return True
+        except TypeError:
+            if any(current is target for target in code_handlers):
+                return True
+
+        next_obj = None
+        if isinstance(current, partial):
+            next_obj = current.func
+        else:
+            obj_dict = getattr(current, "__dict__", None)
+            if isinstance(obj_dict, dict) and "_fn" in obj_dict:
+                fn_attr = obj_dict["_fn"]
+                if callable(fn_attr) and fn_attr is not current:
+                    next_obj = fn_attr
+            if next_obj is None:
+                wrapped_attr = getattr(current, "__wrapped__", None)
+                if callable(wrapped_attr) and wrapped_attr is not current:
+                    next_obj = wrapped_attr
+
+        if next_obj is None:
+            return False
+        current = next_obj
+
+    return False
+
+
+async def _enforce_code_execution_permission(
+    *,
+    handler: Any,
+    uri: Optional[str],
+    hydrated_from_pinned_reference: bool,
+) -> None:
+    """Enforce `edit_evaluators` whenever code execution is not backed by a pinned reference.
+
+    Stored code runs with `run_service` only when the service fetched it itself from
+    a pinned revision reference (revision id or non-latest version). Inline code
+    (`parameters.code` or a request-body `data.revision` carrying `script`) and
+    unpinned references require `edit_evaluators`. In a process that serves HTTP, fails
+    closed when auth is enabled and the per-request permission checker is missing or
+    unavailable. A local SDK run (no server in the process) has no caller to check.
+    """
+    if hydrated_from_pinned_reference:
+        return
+
+    if not _is_code_execution_handler(handler, uri):
+        return
+
+    if not auth_module._AUTH_ENABLED:
+        return
+
+    checker = RoutingContext.get().check_permission
+    if checker is None and not auth_module._SERVES_REQUESTS:
+        return
+    if not callable(checker):
+        raise CodeExecutionPermissionV0Error()
+
+    try:
+        allowed = await checker("edit_evaluators")
+    except Exception as exc:  # pylint: disable=broad-except
+        raise CodeExecutionPermissionV0Error() from exc
+
+    if allowed is not True:
+        raise CodeExecutionPermissionV0Error()
+
+
 class ResolverMiddleware:
     """Middleware that resolves workflow components before execution.
 
@@ -642,6 +781,7 @@ class ResolverMiddleware:
         )
 
         # Resolve references (env/workflow/application refs → revision) when needed
+        hydrated_from_pinned_reference = False
         if needs_reference_hydration:
             existing_revision = revision
             (
@@ -654,6 +794,10 @@ class ResolverMiddleware:
             )
             _merge_tracing_references(retrieval_references)
             _merge_tracing_selector(retrieval_selector)
+            if hydrated_revision is not None and _retrieval_used_a_pinned_revision(
+                request.references
+            ):
+                hydrated_from_pinned_reference = True
             revision = hydrated_revision or existing_revision
 
         # Seed from the URI's registered default configuration LAST, so the default only
@@ -704,6 +848,12 @@ class ResolverMiddleware:
             handler = remote_forward_v0
         else:
             handler = ctx.handler or await resolve_handler(uri=uri)
+
+        await _enforce_code_execution_permission(
+            handler=handler,
+            uri=uri,
+            hydrated_from_pinned_reference=hydrated_from_pinned_reference,
+        )
 
         ctx.revision = (
             {"data": revision.model_dump(mode="json", exclude_none=True)}

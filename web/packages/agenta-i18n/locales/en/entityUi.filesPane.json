@@ -4,6 +4,6 @@
     "showFilesPane": "Show files pane",
     "hideFilesPane": "Hide files pane",
     "openConversationToBrowse": "Open a conversation to browse files.",
-    "driveId": "Drive ID",
+    "driveId": "Volume ID",
     "sessionId": "Session ID"
 }

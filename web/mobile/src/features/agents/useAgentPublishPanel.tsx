@@ -60,7 +60,6 @@ export const useAgentPublishPanel = ({
         embed,
     })
     const {openRoute, openConnection: openConnectionView} = panel
-    // Opening the panel reads again when the last read failed.
     const openHub = useCallback(() => {
         readAgainIfFailed()
         openRoute({view: "hub"})

@@ -8,7 +8,7 @@ import {Spinner} from "@agenta/ui/ui"
 import {
     CaretDown,
     CaretUpDown,
-    ChatsCircle,
+    Chats,
     Compass,
     Gear,
     House,
@@ -78,7 +78,7 @@ const NAV: [Icon, NavId][] = [
     [Robot, "Agents"],
     [Lightning, "Automations"],
     [Compass, "Skills"],
-    [ChatsCircle, "Sessions"],
+    [Chats, "Sessions"],
 ]
 
 const SESSION_GROUPS = AUTOMATIONS.filter((automation) => automation.sessions.length).slice(0, 3)

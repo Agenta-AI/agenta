@@ -546,3 +546,22 @@ class InvalidSessionIdV0Error(ErrorStatus):
                 f"A-Z, a-z, 0-9, '_' and '-'.\nGot '{got}'."
             ),
         )
+
+
+class CodeExecutionPermissionV0Error(ErrorStatus):
+    """Caller lacks permission to execute inline or unpinned evaluator code; maps to HTTP 403."""
+
+    code: int = 403
+    type: str = f"{ERRORS_BASE_URL}#v0:permissions:code-execution-forbidden"
+
+    def __init__(
+        self,
+        message: str = (
+            "You need permission to edit evaluators to run custom evaluator code."
+        ),
+    ):
+        super().__init__(
+            code=self.code,
+            type=self.type,
+            message=message,
+        )

@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from "react"
+import {useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
@@ -27,9 +27,8 @@ export const ConfigurationContent = (props: ConfigurationContentProps) => {
     const panel = useAgentPanel()
     // A commit made here pins the new revision to this session.
     const pinRevision = useSetAtom(selectedRevisionAtomFamily(props.sessionId))
-    const {wide, setWide, close} = panel
-    const widen = useMemo(() => ({wide, setWide}), [wide, setWide])
-    const onClose = useCallback(() => void close(), [close])
+    const {full, setFull} = panel
+    const expand = useMemo(() => ({full, setFull}), [full, setFull])
     return (
         <AgentConfigHost
             agentId={props.agentId}
@@ -46,8 +45,7 @@ export const ConfigurationContent = (props: ConfigurationContentProps) => {
             phone={panel.phone}
             // The content stays mounted, hidden, after the panel closes.
             shown={panel.content === "configuration"}
-            widen={widen}
-            onClose={onClose}
+            expand={expand}
             onWorkflowRevisionCommitted={pinRevision}
         >
             {(section) => (

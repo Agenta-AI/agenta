@@ -12,8 +12,9 @@ import {
     traceDrawerActiveSpanIdAtom,
     traceSidePanelOpenAtom,
 } from "@agenta/observability/traceDrawer"
-import {Button, SimpleTooltip, SkeletonBlock} from "@agenta/ui/ui"
-import {ArrowsIn, ArrowsOut, SidebarSimple, X} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button, SkeletonBlock} from "@agenta/ui/ui"
+import {ArrowsInSimple, ArrowsOutSimple, SidebarSimple, X} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import dynamic from "next/dynamic"
 
@@ -137,7 +138,11 @@ const TraceDrawerContent = ({
                                 size="icon"
                                 aria-label={isExpanded ? t("common.collapse") : t("common.expand")}
                             >
-                                {isExpanded ? <ArrowsIn size={14} /> : <ArrowsOut size={14} />}
+                                {isExpanded ? (
+                                    <ArrowsInSimple size={14} />
+                                ) : (
+                                    <ArrowsOutSimple size={14} />
+                                )}
                             </Button>
                         </SimpleTooltip>
                     )}

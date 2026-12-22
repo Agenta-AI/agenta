@@ -2,8 +2,9 @@ import {useT} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import drawerCatalog from "@agenta/i18n/catalogs/observabilityUi.traceDrawer"
 import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
-import {CopyButton} from "@agenta/ui/components/presentational"
-import {Badge, Segmented, SimpleTooltip, cn} from "@agenta/ui/ui"
+import {CopyTooltip, Segmented, SimpleTooltip} from "@agenta/ui/composed"
+import {Badge, Button, cn} from "@agenta/ui/ui"
+import {Copy} from "@phosphor-icons/react"
 
 import {isSpanRunning} from "./spanRunning"
 import type {TraceTypeHeaderProps} from "./traceTypeHeaderTypes"
@@ -42,14 +43,19 @@ const TraceTypeHeader = ({activeTrace, error, mode, onModeChange}: TraceTypeHead
                     </Badge>
                 ) : null}
                 {activeTrace?.span_id ? (
-                    <CopyButton
-                        text={activeTrace.span_id}
-                        icon
-                        buttonText=""
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("observabilityUi.traceSpan.copySpanId")}
-                    />
+                    <CopyTooltip
+                        copyText={activeTrace.span_id}
+                        title={t("observabilityUi.traceSpan.copySpanId")}
+                        successMessage={t("chat.valueView.copied")}
+                    >
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("observabilityUi.traceSpan.copySpanId")}
+                        >
+                            <Copy size={14} />
+                        </Button>
+                    </CopyTooltip>
                 ) : null}
             </div>
             {activeTrace && onModeChange ? (

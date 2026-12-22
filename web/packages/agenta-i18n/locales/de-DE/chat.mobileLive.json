@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "Der zu beendende Lauf konnte nicht ermittelt werden. Bitte versuchen Sie es erneut.",
     "couldNotLoadEarlier": "Frühere Nachrichten dieser Sitzung konnten nicht geladen werden.",
     "couldNotStopRun": "Der Lauf konnte nicht beendet werden. Er läuft möglicherweise noch.",
+    "peekApproval": "Wartet auf deine Freigabe",
+    "peekChildApproval": "Eine andere Sitzung braucht deine Freigabe",
+    "peekQuestion": "Eine Frage an dich",
+    "peekSecret": "Ein Secret wird benötigt",
+    "peekSetup": "Deine Konten müssen eingerichtet werden",
     "rewindAnyway": "Trotzdem zurückspulen",
-    "rewindBody": "{{tools}} wurde bereits ausgeführt. Beim Zurückspulen wird die Unterhaltung ab hier erneut ausgeführt, das Ergebnis wird aber NICHT rückgängig gemacht.",
-    "rewindTitle": "Über ein bereits ausgeführtes Werkzeug hinaus zurückspulen?",
+    "rewindBody": "Beim Zurückspulen werden die Nachrichten nach diesem Punkt entfernt. Was der Agent bereits getan hat, wird nicht rückgängig gemacht: {{tools}}.",
+    "rewindTitle": "Diesen Chat zurückspulen?",
     "runAlreadyFinished": "Dieser Lauf war bereits beendet. Die Sitzung führt jetzt etwas anderes aus.",
     "tryAgain": "Erneut versuchen"
 }

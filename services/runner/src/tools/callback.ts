@@ -12,6 +12,7 @@
 export type { ResolvedToolSpec, ToolCallbackContext } from "../protocol.ts";
 import type { Agent } from "undici";
 
+import { ToolAnswerError, describeFailedAnswer } from "./failure-log.ts";
 import type { GatewayCallContext } from "./gateway-policy.ts";
 import {
   RunCredentialExpiredError,
@@ -22,6 +23,33 @@ import {
 export const TOOL_CALL_TIMEOUT_MS = Number(
   process.env.AGENTA_AGENT_TOOLS_TIMEOUT ?? 30000,
 );
+
+/**
+ * The harness's limit for one tool call, in milliseconds. The API's session waits end inside it
+ * (`api/oss/src/core/tools/session_writes.py`), because a harness that gave up never reads a
+ * later answer.
+ */
+export const TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms";
+
+/** The platform refused a tool call with 429: a rate or a usage limit. */
+export const TOOL_CALL_LIMITED_ERROR = {
+  code: "rate_limited",
+  message: "The platform did not run this tool call because a usage limit is reached.",
+  retryable: true,
+  next_step:
+    "Wait, then retry once. If it fails again, tell the user that a usage limit is reached.",
+} as const;
+
+/**
+ * The platform refused a tool call with 503. Not retryable: the status also covers a provider
+ * that is not configured, which no retry fixes.
+ */
+export const TOOL_CALL_UNAVAILABLE_ERROR = {
+  code: "tool_call_unavailable",
+  message: "The platform cannot run this tool call right now.",
+  retryable: false,
+  next_step: "Tell the user that this tool is not available right now, and stop retrying.",
+} as const;
 
 /** Permissive default when a resolved tool has no input schema. */
 export const EMPTY_OBJECT_SCHEMA = {
@@ -191,6 +219,8 @@ export interface CallAgentaToolOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   runKind?: string;
+  /** The harness's own limit for this tool call, sent as `TOOL_CALL_BUDGET_HEADER`. */
+  toolCallBudgetMs?: number;
   /**
    * Private routing sent beside `data` for the two gateway call references (contracts section
    * 6): the provider, the integration, the selected connection, and the tool key. The runner
@@ -260,6 +290,11 @@ export async function callAgentaTool(
   };
   if (authorization) headers["authorization"] = authorization;
   if (options.runKind) headers["x-agenta-run-kind"] = options.runKind;
+  if (options.toolCallBudgetMs && options.toolCallBudgetMs > 0) {
+    headers[TOOL_CALL_BUDGET_HEADER] = String(
+      Math.floor(options.toolCallBudgetMs),
+    );
+  }
 
   const budgetMs = callbackFetchTimeoutMs(options.timeoutMs);
   const timeoutSignal = AbortSignal.timeout(budgetMs);
@@ -303,17 +338,27 @@ export async function callAgentaTool(
 
   const { text: bodyText } = await readBoundedResponseText(response);
   dbg?.(
-    `[tool-call] <- ${callRef} HTTP ${response.status} body=${bodyText.slice(0, 300)}`,
+    `[tool-call] <- ${callRef} HTTP ${response.status} bytes=${Buffer.byteLength(bodyText, "utf-8")}`,
   );
   if (!response.ok) {
-    // Keep the upstream response body server-side; the model gets only the status code
+    // The response body goes neither to the model nor to the log; the model gets the status code
     // (mirrors tools/direct.ts). A non-2xx here is an infrastructure/config fault — a
     // correctable tool failure arrives as 200 + STATUS_CODE_ERROR and is surfaced below.
     console.error(
-      `tool call ${callRef} returned HTTP ${response.status}: ${bodyText.slice(0, 500)}`,
+      `tool call ${callRef} returned ${describeFailedAnswer(response.status, bodyText)}`,
     );
     if (isExpiredSignatureResponse(response.status, bodyText)) {
       throw new RunCredentialExpiredError();
+    }
+    // The platform refused to run the call now: the model must know what to do next.
+    if (response.status === 429 || response.status === 503) {
+      throw new Error(
+        JSON.stringify(
+          response.status === 429
+            ? TOOL_CALL_LIMITED_ERROR
+            : TOOL_CALL_UNAVAILABLE_ERROR,
+        ),
+      );
     }
     throw new Error(`tool call ${callRef} failed: HTTP ${response.status}`);
   }
@@ -391,12 +436,13 @@ export async function callAgentaTool(
       detail && options.sanitizeErrorContent
         ? options.sanitizeErrorContent(detail)
         : detail;
-    throw new Error(
+    throw new ToolAnswerError(
       capToolResultText(
         safeDetail ? `${reason}\n${safeDetail}` : reason,
         MAX_GATEWAY_RESULT_BYTES,
         GATEWAY_RESULT_STEERING_MESSAGE,
       ),
+      detail,
     );
   }
 

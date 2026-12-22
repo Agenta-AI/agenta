@@ -374,6 +374,16 @@ def _check_harness_post_resolve(
     """
     if not harness:
         return
+    # Pi reaches Bedrock only through the LLM gateway, which relays its Anthropic Messages
+    # calls; Pi has no client for Bedrock's own API.
+    if (
+        harness == "pi_core"
+        and resolved.deployment == "bedrock"
+        and resolved.gateway_credentials is None
+    ):
+        raise UnsupportedDeploymentError(
+            deployment=resolved.deployment, harness=harness
+        )
     if not harness_allows_pair(harness, resolved.provider, resolved.deployment):
         if not harness_allows_deployment(harness, resolved.deployment):
             raise UnsupportedDeploymentError(

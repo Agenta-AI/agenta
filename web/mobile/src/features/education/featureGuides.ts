@@ -2,14 +2,14 @@ import type {CatalogKey} from "@agenta/i18n"
 import type educationGuidesCatalog from "@agenta/i18n/catalogs/education.guides"
 import type navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import {
+    CalendarBlank,
     ChatCircle,
     Chats,
-    Clock,
     Compass,
     Lightning,
     MagnifyingGlass,
     NotePencil,
-    Plug,
+    Plugs,
     Robot,
     TerminalWindow,
     type Icon,
@@ -40,7 +40,7 @@ export interface Walkthrough {
     video: GuideVideo
 }
 
-export interface FeatureGuide {
+interface FeatureGuide {
     /** The page's own name; the banner's pill reads "{title} walkthrough". */
     title: CatalogKey<typeof navigationCatalog>
     headline: GuideKey
@@ -63,7 +63,7 @@ export const FEATURE_GUIDES: Record<FeatureGuideKey, FeatureGuide> = {
         body: "education.guides.agentsBody",
         howItWorks: "education.guides.agentsHowItWorks",
         docsUrl: "https://agenta.ai/docs/concepts/agents",
-        icons: {main: Robot, left: ChatCircle, right: Plug},
+        icons: {main: Robot, left: ChatCircle, right: Plugs},
         templateKeys: ["code-qa", "knowledge-chatbot", "outreach-drafter"],
     },
     automations: {
@@ -72,7 +72,7 @@ export const FEATURE_GUIDES: Record<FeatureGuideKey, FeatureGuide> = {
         body: "education.guides.automationsBody",
         howItWorks: "education.guides.automationsHowItWorks",
         docsUrl: "https://agenta.ai/docs/concepts/automations",
-        icons: {main: Lightning, left: Clock, right: Robot},
+        icons: {main: Lightning, left: CalendarBlank, right: Robot},
         templateKeys: ["pr-reviewer", "changelog-writer", "issue-triage"],
     },
     skills: {

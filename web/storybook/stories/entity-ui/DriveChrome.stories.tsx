@@ -10,7 +10,7 @@ import {
     FolderList,
     FolderTile,
 } from "@agenta/entity-ui/drive"
-import {SplitPane} from "@agenta/ui/ui"
+import {SplitPane} from "@agenta/ui/composed"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {expect, userEvent, within} from "storybook/test"
 
@@ -61,6 +61,23 @@ const Frame = ({children}: {children: React.ReactNode}) => (
         {children}
     </div>
 )
+
+/** Row 1 on a drive's own page: "Drives", then the drive as the root, at the root and deeper. */
+export const Row1DrivePage: Story = {
+    render: () => {
+        const crumbs = {parent: {label: "Drives", onNavigate: noop}, root: "Price lists"}
+        return (
+            <div className="flex flex-col gap-4">
+                <Frame>
+                    <DriveHeader {...headerBase} crumbs={crumbs} selectedPath="" isFolder />
+                </Frame>
+                <Frame>
+                    <DriveHeader {...headerBase} crumbs={crumbs} selectedPath="2026" isFolder />
+                </Frame>
+            </div>
+        )
+    },
+}
 
 /** Row 1 on a folder, a file, the root, and a docked pane with the collapse control. */
 export const Row1: Story = {

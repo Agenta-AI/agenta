@@ -44,13 +44,10 @@ import type {
 import {createT, useT} from "@agenta/i18n"
 import entityTableCatalog from "@agenta/i18n/catalogs/entityUi.entityTable"
 import {SmartCellContent} from "@agenta/ui/cell-renderers"
-import {
-    CollapsibleGroupHeader,
-    LoadingSkeleton,
-    TableEmptyState,
-} from "@agenta/ui/components/presentational"
+import {CollapsibleGroupHeader, TableEmptyState} from "@agenta/ui/components/presentational"
+import {SkeletonRows} from "@agenta/ui/composed"
 import {useSelectionState} from "@agenta/ui/hooks"
-import {bgColors, cn} from "@agenta/ui/styles"
+import {cn} from "@agenta/ui/styles"
 import {
     buildEntityColumns,
     InfiniteVirtualTableFeatureShell,
@@ -662,7 +659,7 @@ export function EntityTable<
 
     // Loading state
     if (isLoading && rows.length === 0) {
-        return <LoadingSkeleton variant="paragraph" rows={loadingRows} />
+        return <SkeletonRows count={loadingRows} />
     }
 
     // Empty state
@@ -693,7 +690,7 @@ export function EntityTable<
                               onClick: () => rowClickHandler(record),
                               className: cn(
                                   "cursor-pointer",
-                                  selectedIdsSet.has(record.id) && bgColors.subtle,
+                                  selectedIdsSet.has(record.id) && "bg-secondary",
                               ),
                           })
                         : undefined,

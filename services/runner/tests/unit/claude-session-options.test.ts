@@ -78,4 +78,10 @@ describe("claudeSessionOptionsMeta", () => {
       display: "summarized",
     });
   });
+
+  it("turns off Claude Code attribution in commits and pull requests", () => {
+    assert.deepEqual(claudeSessionOptionsMeta().claudeCode.options.settings, {
+      attribution: { commit: "", pr: "" },
+    });
+  });
 });

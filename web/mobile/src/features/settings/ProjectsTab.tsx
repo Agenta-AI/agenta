@@ -33,11 +33,7 @@ import {invalidateLicenseUsage, useLicenseUsage} from "./useLicenseUsage"
 import {useOrganizationOwner} from "./useOrganizationOwner"
 import {useSettingsOrg} from "./useSettingsOrg"
 
-/**
- * Mobile binding: the shared projects table, with create / delete as modals; rename is inline
- * (the desktop uses antd modals — same verbs, each app's own idiom). The mutations live in
- * ProjectsPage; this only supplies the surfaces that collect the input.
- */
+/** The mutations live in ProjectsPage; this only supplies the surfaces that collect the input. */
 export const ProjectsTab = ({workspaceId, projectId}: SettingsTabProps) => {
     const t = useT(commonCatalog, settingsProjectsTabCatalog)
     const router = useRouter()

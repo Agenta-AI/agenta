@@ -14,7 +14,7 @@
 
 ### Test 1: New User Discovery (No Account)
 # Expected: Returns available auth methods (email:[...], social:[...], oidc:[...])
-# Should show: exists=false, all globally enabled methods
+# Should show: all globally enabled methods
 POST {{apiUrl}}/auth/discover
 Content-Type: {{contentType}}
 
@@ -24,7 +24,7 @@ Content-Type: {{contentType}}
 
 ### Test 2: Existing User Discovery (Email OTP)
 # Prerequisites: User exists with email:otp identity
-# Expected: Returns exists=true, methods based on their org policies
+# Expected: The same answer as Test 1. Discovery reads no user, membership or invitation
 POST {{apiUrl}}/auth/discover
 Content-Type: {{contentType}}
 
@@ -47,7 +47,7 @@ Content-Type: {{contentType}}
 
 ### Test 4: Multi-Org User Discovery
 # Prerequisites: User is member of multiple orgs with different policies
-# Expected: Returns union of all allowed methods across all orgs
+# Expected: The same answer as Test 1. Memberships do not change the answer
 POST {{apiUrl}}/auth/discover
 Content-Type: {{contentType}}
 
@@ -88,7 +88,6 @@ Content-Type: {{contentType}}
 ###
 # Expected Response Structure:
 # {
-#   "exists": boolean,
 #   "methods": {
 #     "email:otp": boolean,
 #     "email:password": boolean,

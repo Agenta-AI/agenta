@@ -9,6 +9,10 @@
     "removeError": "Das Mitglied konnte nicht entfernt werden",
     "removeTitle": "Mitglied entfernen",
     "removing": "Wird entfernt…",
+    "resendAction": "Erneut senden",
+    "resendConfirm": "Eine neue Einladung an {{name}} senden?",
+    "resendError": "Die Einladung konnte nicht erneut gesendet werden",
+    "resendTitle": "Einladung erneut senden",
     "roleError": "Die Rolle konnte nicht geändert werden",
     "sendInvitation": "Einladung senden",
     "sending": "Wird gesendet…"

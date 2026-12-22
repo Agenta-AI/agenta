@@ -7,6 +7,7 @@
     "saveChanges": "Enregistrer les modifications",
     "saveFailed": "Impossible d’enregistrer la modification. Réessayez.",
     "saving": "Enregistrement…",
-    "widen": "Élargir le panneau",
+    "expandFull": "Agrandir en pleine page",
+    "exitFull": "Quitter la pleine page",
     "unsavedChanges": "Vous avez des modifications non enregistrées"
 }

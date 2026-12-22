@@ -26,7 +26,7 @@ import {
     SheetContent,
     SheetHeader,
 } from "@agenta/ui/ui"
-import {ArrowsIn, ArrowsOut, CaretDownIcon, CaretUpIcon} from "@phosphor-icons/react"
+import {ArrowsInSimple, ArrowsOutSimple, CaretDownIcon, CaretUpIcon} from "@phosphor-icons/react"
 import {atom, useStore, type Getter} from "jotai"
 
 import {DrawerTitle} from "./DrawerTitle"
@@ -216,9 +216,9 @@ export const EditableRevisionDrawer = ({
                                             onClick={() => setTesting((on) => !on)}
                                         >
                                             {testing ? (
-                                                <ArrowsIn aria-hidden size={14} />
+                                                <ArrowsInSimple aria-hidden size={14} />
                                             ) : (
-                                                <ArrowsOut aria-hidden size={14} />
+                                                <ArrowsOutSimple aria-hidden size={14} />
                                             )}
                                             {testLabel}
                                         </Button>

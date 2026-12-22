@@ -2156,6 +2156,63 @@ class TestDiscoveryMarksConfiguredSpaces:
             "other": False,
         }
 
+    async def test_member_only_lists_the_bots_channels_without_paging_the_workspace(
+        self,
+    ):
+        from oss.src.core.channels.dtos import ChannelSpaceCandidate
+
+        adapter = WellBehavedFakeAdapter()
+        dao = _make_fake_dao()
+        dao.query_spaces = AsyncMock(return_value=[])
+        adapter.discover_spaces = AsyncMock(return_value=[])
+        adapter.list_member_spaces = AsyncMock(
+            return_value=[
+                ChannelSpaceCandidate(
+                    kind=ChannelSpaceKind.TOPIC,
+                    external_locator={"team": "T1", "channel": "C1"},
+                    display_name="qa",
+                )
+            ]
+        )
+        service = _make_service(dao=dao, adapter=adapter)
+
+        candidates = await service.discover_spaces(
+            project_id=uuid4(), connection_id=uuid4(), member_only=True
+        )
+
+        assert [c.display_name for c in candidates] == ["qa"]
+        assert candidates[0].external_key is not None
+        adapter.discover_spaces.assert_not_awaited()
+
+    async def test_member_only_falls_back_to_discovery_where_membership_cannot_be_listed(
+        self,
+    ):
+        from oss.src.core.channels.dtos import ChannelSpaceCandidate
+        from oss.src.core.channels.types import ChannelNotSupported
+
+        adapter = WellBehavedFakeAdapter()
+        dao = _make_fake_dao()
+        dao.query_spaces = AsyncMock(return_value=[])
+        adapter.list_member_spaces = AsyncMock(
+            side_effect=ChannelNotSupported(channel="telegram")
+        )
+        adapter.discover_spaces = AsyncMock(
+            return_value=[
+                ChannelSpaceCandidate(
+                    kind=ChannelSpaceKind.GROUP,
+                    external_locator={"chat": "1"},
+                    display_name="team chat",
+                ),
+            ]
+        )
+        service = _make_service(dao=dao, adapter=adapter)
+
+        candidates = await service.discover_spaces(
+            project_id=uuid4(), connection_id=uuid4(), member_only=True
+        )
+
+        assert [c.display_name for c in candidates] == ["team chat"]
+
 
 # --- context since the last turn -------------------------------------------- #
 

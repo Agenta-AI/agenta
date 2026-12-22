@@ -13,16 +13,19 @@ import {
     type RunColumnGroup,
     type RunStep,
 } from "@agenta/entities/evaluationRun/etl"
-import {UserAuthorLabel, useUserDisplayName} from "@agenta/entities/shared"
+import {UserAuthorLabel, useActorName} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
 import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import traceSpanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {timeAgo} from "@agenta/shared/utils"
-import {InitialsAvatar} from "@agenta/ui"
-import {ExecutionMetricsDisplay} from "@agenta/ui/components/presentational"
-import {Badge, Button} from "@agenta/ui/ui"
+import {
+    ExecutionMetricsDisplay,
+    getAvatarColorStyle,
+    getInitials,
+} from "@agenta/ui/components/presentational"
+import {Avatar, AvatarFallback, Badge, Button} from "@agenta/ui/ui"
 import {Check, TreeView, X} from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
@@ -140,7 +143,7 @@ const ReviewLine = ({
     review: {verdict: JudgeVerdict; authorId: string | null; at: string | null}
 }) => {
     const t = useT(annotateCatalog)
-    const name = useUserDisplayName(review.authorId ?? undefined)
+    const name = useActorName(review.authorId ?? undefined)
     const time = review.at ? timeAgo(Date.parse(review.at)) : null
     // An author who is not a member any more still counts: the line keeps the verdict.
     if (!name || name === "-") {
@@ -156,7 +159,9 @@ const ReviewLine = ({
     }
     return (
         <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
-            <InitialsAvatar name={name} className="h-4 w-4 text-caption" />
+            <Avatar className="size-4 text-caption" style={getAvatarColorStyle(name)}>
+                <AvatarFallback>{getInitials(name)}</AvatarFallback>
+            </Avatar>
             {t(
                 review.verdict === "agree"
                     ? "evaluations.scenarioFocusAnnotate.nameAgreed"

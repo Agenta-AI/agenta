@@ -35,12 +35,8 @@ def printable_strings(data: bytes, min_len: int = 4):
         yield match.group().decode("ascii")
 
 
-def main() -> None:
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    with open(sys.argv[1], "rb") as handle:
-        data = handle.read()
-
+def bundled_models(data: bytes) -> dict[str, dict[str, str]]:
+    """Slug -> the preset's fields, read from the bytes of a Codex binary."""
     models: dict[str, dict[str, str]] = {}
     current = None
     for text in printable_strings(data):
@@ -54,6 +50,14 @@ def main() -> None:
             models.setdefault(current, {})
         elif current is not None and key not in models[current]:
             models[current][key] = value
+    return models
+
+
+def main() -> None:
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    with open(sys.argv[1], "rb") as handle:
+        models = bundled_models(handle.read())
 
     def sort_key(item):
         priority = item[1].get("priority", "999")

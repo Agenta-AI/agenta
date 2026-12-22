@@ -19,11 +19,9 @@ const SUCCESS_STATUSES = new Set(["success", "succeeded", "completed", "done"])
 const IN_FLIGHT_STATUSES = new Set(["running", "in_progress"])
 const FAILED_STATUSES = new Set(["failure", "failed", "error", "errors"])
 
-/** True when a stored app call result failed. */
 export const isFailedInvocationStatus = (status: string | null | undefined) =>
     FAILED_STATUSES.has(status?.toLowerCase() ?? "")
 
-/** True when a stored app call result has not ended yet. */
 export const isInFlightInvocationStatus = (status: string | null | undefined) =>
     IN_FLIGHT_STATUSES.has(status?.toLowerCase() ?? "")
 
@@ -35,7 +33,6 @@ export interface ScenarioInvocationState {
     pending: boolean
     /** The app call runs: started here, or stored as running (another session, an auto run). */
     running: boolean
-    /** The last run of the app for this scenario failed. */
     failed: boolean
     /**
      * The run has a human invocation step, the reader may run the app (`edit_evaluation_results`)

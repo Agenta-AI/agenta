@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Configuration page on a phone (M07): PageLayout with the Agent / Automations / Access
+ * The Configuration page on a phone (M07): PageLayout with the Agent / Access
  * switch, a section opened from its row as its own screen, and the open views kept across a
  * section and a resize across the phone width. On a wide window an open view hides the page head.
  */
@@ -138,11 +138,11 @@ const button = (text: string) =>
 const click = (text: string) => act(async () => button(text)!.click())
 
 describe("Configuration page on a phone", () => {
-    it("shows the title and the Agent / Automations / Access switch", async () => {
+    it("shows the title and the Agent / Access switch", async () => {
         await mount()
         expect(host.querySelector("h1")?.textContent).toBe("Configuration")
         const options = [...host.querySelectorAll('[role="radio"]')].map((node) => node.textContent)
-        expect(options).toEqual(["Agent", "Automations", "Access"])
+        expect(options).toEqual(["Agent", "Access"])
         expect(host.querySelector('[data-testid="config-page"]')).not.toBeNull()
     })
 

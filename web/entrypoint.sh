@@ -200,10 +200,16 @@ if [ -n "${BOXY_SAML_OAUTH_CLIENT_ID}" ] && [ -n "${BOXY_SAML_OAUTH_CLIENT_SECRE
   AUTH_OIDC_ENABLED="true"
 fi
 
-# Derive email auth method from SUPERTOKENS_EMAIL_DISABLED and email delivery status
-SUPERTOKENS_EMAIL_DISABLED_VALUE="${SUPERTOKENS_EMAIL_DISABLED:-false}"
+# Derive email auth method from the email kill switch and email delivery status.
+# Same names, precedence, and truthy spellings as env.agenta.access.email_disabled in the API.
+EMAIL_DISABLED_VALUE="$(printf '%s' "${AGENTA_ACCESS_EMAIL_DISABLED:-${SUPERTOKENS_EMAIL_DISABLED:-false}}" | tr '[:upper:]' '[:lower:]')"
+EMAIL_DISABLED="false"
+case "${EMAIL_DISABLED_VALUE}" in
+  true|1|t|y|yes|on|enable|enabled) EMAIL_DISABLED="true" ;;
+esac
+
 EFFECTIVE_AUTHN_EMAIL=""
-if [ "${SUPERTOKENS_EMAIL_DISABLED_VALUE}" = "true" ]; then
+if [ "${EMAIL_DISABLED}" = "true" ]; then
   EFFECTIVE_AUTHN_EMAIL=""
 elif [ "${AGENTA_EMAIL_DELIVERY_ENABLED}" = "true" ]; then
   EFFECTIVE_AUTHN_EMAIL="otp"

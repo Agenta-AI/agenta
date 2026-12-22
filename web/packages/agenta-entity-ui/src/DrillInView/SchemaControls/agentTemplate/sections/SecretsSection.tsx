@@ -82,6 +82,7 @@ export const secretsSection = ({
                 onAdd={() => openAttach()}
             />
         ) : undefined,
+        docsHref: "https://docs.agenta.ai/reference/agents/credentials-and-secrets",
         emptyAction: !disabled
             ? {
                   label: tNow("entityUi.secretAttachment.attachTitle"),

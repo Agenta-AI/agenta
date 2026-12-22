@@ -312,11 +312,11 @@ class (evaluators showing "default", SDK-created apps showing "--" or hex slugs)
 When adding or changing UI elements, implement appearance and interaction states for both light and dark themes, and verify both before considering the work complete.
 
 **Theme and design rules.** `web/mobile` (and every package screen rendered at `/m`) takes its
-values from `packages/agenta-ui/src/design/theme.config.ts` and its rules from `rules.json` in the same
+values from `packages/agenta-ui/src/foundation/design/theme.config.ts` and its rules from `rules.json` in the same
 folder; `DESIGN.md` (in `web/`) has the principles and the layout. Use the
 theme variable names (`bg-muted`, `text-label`, `border-border-muted`), never raw hex. Old
 antd-era names (`bg-colorBgContainer`, `var(--ag-color*)`) still resolve through `globals.css`;
-replace them when you touch the code. `packages/agenta-ui/src/styles/theme/palette.ts` feeds only legacy
+replace them when you touch the code. `packages/agenta-ui/src/foundation/styles/theme/palette.ts` feeds only legacy
 generated files: `@agenta/ui`'s `theme-variables.css`, the website demo frame's
 `theme.generated.css` (`pnpm generate:tailwind-tokens`; never hand-edit
 the output).
@@ -413,8 +413,7 @@ the source of truth for this area. Load it when you:
 
 - Decide whether code belongs in the app layer (`web/mobile`) or a package.
 - Import from any `@agenta/*` package (always via subpath exports for tree-shaking).
-- Build a new modal (`Dialog` from `@agenta/ui/ui`; `EnhancedModal` from `@agenta/ui` for
-  antd-style call sites; never raw antd `Modal`).
+- Build a new modal (`Dialog` from `@agenta/ui/ui`; never raw antd `Modal`).
 - Use entity state (molecules), the loadable/runnable bridges, or the `EntityPicker`.
 - Write package unit tests (they live in `tests/unit/`, not `src/`).
 - Decide what to test or review tests: load the **`test-design`** skill (risk list, how to write each test, mutation check).

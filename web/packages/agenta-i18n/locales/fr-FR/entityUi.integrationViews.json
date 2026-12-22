@@ -6,5 +6,12 @@
     "removeFromAgent": "Retirer de l’agent",
     "removeTitle": "Retirer {{name}} de cet agent ?",
     "removedState": "Cette intégration ne fait plus partie de l’agent.",
-    "tryAgain": "Réessayer"
+    "tryAgain": "Réessayer",
+    "accountName": "Nom du compte",
+    "accountNamePlaceholder": "p. ex. {{name}}",
+    "accountNameViewHelp": "Le modèle et les instructions utilisent ce nom. Renommez-le ici.",
+    "accountNameAddHelp": "L'agent choisit le compte par ce nom.",
+    "accountNameExistingGets": "{{connection}} reçoit le nom {{account}}.",
+    "accountNameInvalid": "Commencez par a-z ou 0-9. Utilisez jusqu'à 32 caractères parmi a-z, 0-9, - et _.",
+    "accountNameTaken": "Un autre compte {{name}} utilise déjà ce nom."
 }

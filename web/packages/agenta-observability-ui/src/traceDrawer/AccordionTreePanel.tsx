@@ -1,11 +1,5 @@
 import {useCallback, useEffect, useLayoutEffect, useId, useMemo, useRef, useState} from "react"
 
-import {createT, useT, type CatalogKey} from "@agenta/i18n"
-import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
-import {messagesToText} from "@agenta/observability/traceDrawer"
-import {sanitizeDataWithBlobUrls} from "@agenta/shared/utils"
-import {getStringOrJson, parseStructuredJson} from "@agenta/shared/utils"
-import {CopyButton} from "@agenta/ui/components/presentational"
 import {
     Editor as EditorWrapper,
     EditorProvider,
@@ -14,7 +8,18 @@ import {
     ON_CHANGE_LANGUAGE,
     SET_MARKDOWN_VIEW,
     SearchPlugin,
-} from "@agenta/ui/editor"
+} from "@agenta/editor/editor"
+import {createT, useT, type CatalogKey} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
+import {messagesToText} from "@agenta/observability/traceDrawer"
+import {
+    getStringOrJson,
+    isSafeAttachmentMimeType,
+    parseStructuredJson,
+    sanitizeDataWithBlobUrls,
+} from "@agenta/shared/utils"
+import {CopyTooltip, Segmented, SimpleTooltip} from "@agenta/ui/composed"
 import {
     Accordion,
     AccordionContent,
@@ -26,8 +31,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     Input,
-    Segmented,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
@@ -238,7 +241,7 @@ const AccordionTreePanel = ({
     rawOnly = false,
     ...props
 }: AccordionTreePanelProps) => {
-    const t = useT(spanCatalog)
+    const t = useT(spanCatalog, commonCatalog)
 
     const {PrettyJsonView: PrettyJsonViewSlot} = getTraceDrawerReferences()
     const editorRef = useRef<HTMLDivElement>(null)
@@ -334,10 +337,10 @@ const AccordionTreePanel = ({
         closeSearch()
     }, [sanitizedValue, closeSearch])
 
-    const downloadFile = useCallback((url: string) => {
+    const downloadFile = useCallback((url: string, filename?: string) => {
         const link = document.createElement("a")
         link.href = url
-        link.download = ""
+        link.download = filename || ""
         link.click()
     }, [])
 
@@ -538,13 +541,19 @@ const AccordionTreePanel = ({
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     ))}
-                                <CopyButton
-                                    text={copyText}
-                                    icon={true}
-                                    buttonText=""
-                                    stopPropagation
-                                    size="icon-sm"
-                                />
+                                <CopyTooltip
+                                    copyText={copyText}
+                                    title={t("common.copy")}
+                                    successMessage={t("common.copiedToClipboard")}
+                                >
+                                    <Button
+                                        variant="outline"
+                                        size="icon-sm"
+                                        aria-label={t("common.copy")}
+                                    >
+                                        <CopyIcon size={14} />
+                                    </Button>
+                                </CopyTooltip>
                             </div>
                         </div>
                     </div>
@@ -626,51 +635,59 @@ const AccordionTreePanel = ({
                         {t("observabilityUi.traceSpan.attachments")}
                     </span>
                     <div className="flex flex-wrap gap-2">
-                        {(fileAttachments || [])?.map((file, index) => (
-                            <a
-                                key={`${file.data}-${index}`}
-                                className="group w-[80px] h-15 rounded-md border border-solid border-border bg-secondary px-2 pt-3 pb-2 hover:bg-accent cursor-pointer flex flex-col justify-between"
-                                href={file.data}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
-                                <div className="w-full flex items-start gap-1">
-                                    <FileTextIcon size={16} className="shrink-0" />
-                                    <span className="text-meta truncate">
-                                        {file.filename ||
-                                            t("observabilityUi.traceSpan.fileN", {
-                                                number: index + 1,
-                                            })}
-                                    </span>
-                                </div>
-                                <div className="flex gap-1.5 shrink-0 invisible group-hover:visible">
-                                    <SimpleTooltip title={t("observabilityUi.traceSpan.download")}>
-                                        <Button
-                                            variant="outline"
-                                            size="icon-xs"
-                                            onClick={(e) => {
-                                                e.preventDefault()
-                                                downloadFile(file.data)
-                                            }}
+                        {(fileAttachments || [])?.map((file, index) => {
+                            const isInlineAllowed = isSafeAttachmentMimeType(file.mimeType)
+                            return (
+                                <a
+                                    key={`${file.data}-${index}`}
+                                    className="group w-[80px] h-15 rounded-md border border-solid border-border bg-secondary px-2 pt-3 pb-2 hover:bg-accent cursor-pointer flex flex-col justify-between"
+                                    href={file.data}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    download={isInlineAllowed ? undefined : file.filename || ""}
+                                >
+                                    <div className="w-full flex items-start gap-1">
+                                        <FileTextIcon size={16} className="shrink-0" />
+                                        <span className="text-meta truncate">
+                                            {file.filename ||
+                                                t("observabilityUi.traceSpan.fileN", {
+                                                    number: index + 1,
+                                                })}
+                                        </span>
+                                    </div>
+                                    <div className="flex gap-1.5 shrink-0 invisible group-hover:visible">
+                                        <SimpleTooltip
+                                            title={t("observabilityUi.traceSpan.download")}
                                         >
-                                            <DownloadIcon />
-                                        </Button>
-                                    </SimpleTooltip>
-                                    <SimpleTooltip title={t("observabilityUi.traceSpan.copyUrl")}>
-                                        <Button
-                                            variant="outline"
-                                            size="icon-xs"
-                                            onClick={(e) => {
-                                                e.preventDefault()
-                                                copyToClipboard(file.data)
-                                            }}
+                                            <Button
+                                                variant="outline"
+                                                size="icon-xs"
+                                                onClick={(e) => {
+                                                    e.preventDefault()
+                                                    downloadFile(file.data, file.filename)
+                                                }}
+                                            >
+                                                <DownloadIcon />
+                                            </Button>
+                                        </SimpleTooltip>
+                                        <SimpleTooltip
+                                            title={t("observabilityUi.traceSpan.copyUrl")}
                                         >
-                                            <CopyIcon />
-                                        </Button>
-                                    </SimpleTooltip>
-                                </div>
-                            </a>
-                        ))}
+                                            <Button
+                                                variant="outline"
+                                                size="icon-xs"
+                                                onClick={(e) => {
+                                                    e.preventDefault()
+                                                    copyToClipboard(file.data)
+                                                }}
+                                            >
+                                                <CopyIcon />
+                                            </Button>
+                                        </SimpleTooltip>
+                                    </div>
+                                </a>
+                            )
+                        })}
 
                         {(imageAttachments || [])?.map((image, index) => (
                             <ImagePreview

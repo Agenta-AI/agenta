@@ -6,7 +6,7 @@ import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 const tNow = createT(chatMobileRunErrorCatalog, chatMobileTurnCatalog)
 
 // A run error as the reader should meet it: one plain sentence, the provider's raw blob a tap away.
-export interface RunErrorView {
+interface RunErrorView {
     /** What went wrong, in one sentence. */
     headline: string
     /** What to do about it, when the failure is one we recognise. */
@@ -22,7 +22,7 @@ export interface RunErrorView {
 }
 
 /** A model provider the error can name, with the page where its account is topped up. */
-export interface RunErrorProvider {
+interface RunErrorProvider {
     /** The vault provider kind, which the provider drawer opens on. */
     kind: string
     name: string
@@ -112,7 +112,7 @@ export const providerOf = (text: string): RunErrorProvider | null => {
 const MODEL_AUTH_FAILED = /\bmodel authentication failed\b/i
 
 /** The failures a reader can act on, in the product's words; anything else keeps the provider's sentence. */
-export type RunErrorKind = "credits" | "key" | "rate" | "outage"
+type RunErrorKind = "credits" | "key" | "rate" | "outage"
 
 const recognise = (
     status: number | undefined,
@@ -174,7 +174,7 @@ const STATUS_PREFIX = /^\s*(\d{3})\s*:\s*/
 const CODE_MARKER = /\u27e6agenta_code:[a-z_]{0,64}\u27e7/g
 
 /** The text without the gateway's `⟦agenta_code:…⟧` markers, which are addressed to the runner. */
-export const withoutCodeMarkers = (text: string): string =>
+const withoutCodeMarkers = (text: string): string =>
     text.replace(CODE_MARKER, "").replace(/ {2,}/g, " ").trim()
 
 /** Sentences, each ending on its own stop: a provider's "Too Many Requests" gets a period. */
@@ -268,14 +268,12 @@ const REMEDY_START =
     /^(add|ask|buy|change|check|choose|contact|pick|retry|send|sign|switch|try|update|upgrade|use|wait)\b/i
 
 /** The server's error text, shaped as an answer: what happened, then what to do. */
-export interface FormattedRunError {
+interface FormattedRunError {
     /** What happened, then what to do when the text says. */
     paragraphs: string[]
     /** The provider's own words under our sentence, when we reworded a failure we recognised. */
     quote: string | null
-    /** Which recognised failure this is. */
     kind?: RunErrorKind
-    /** The model provider the error names, when it names one. */
     provider: RunErrorProvider | null
     /** The server's text as it came, for the fold. Null when the message already is all of it. */
     raw: string | null
@@ -315,7 +313,7 @@ export const formatRunError = (
         }
     }
     // A system message ("No user message to send (prompt/messages empty).") names internals:
-    // the reader gets a plain sentence, and the text stays in the fold (COPY-03).
+    // the reader gets a plain sentence, and the text stays in the fold.
     if (!whole && SYSTEM_TEXT.test(told)) {
         return {
             paragraphs: [tNow("chat.mobileTurn.somethingWentWrong")],

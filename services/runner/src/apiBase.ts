@@ -55,14 +55,29 @@ export function apiBase(): string {
 }
 
 /**
+ * The origins a gateway route on the PUBLIC api base can have. The SDK writes a `localhost` or
+ * `0.0.0.0` public host as `host.docker.internal` (its `parse_url`), so that alias counts too.
+ */
+function publicApiOrigins(base: URL): string[] {
+  const origins = [base.origin];
+  if (base.hostname === "localhost" || base.hostname === "0.0.0.0") {
+    const alias = new URL(base.href);
+    alias.hostname = "host.docker.internal";
+    origins.push(alias.origin);
+  }
+  return origins;
+}
+
+/**
  * `url` moved onto the in-network hop, when it is a route on this deployment's public api base.
  *
  * The platform composes the gateway routes it hands a run against the PUBLIC base, because a
- * Daytona sandbox has no route to the in-network one. A harness that runs inside this process
- * does have that route, and through the public base its calls leave the cluster, cross the NAT
- * and the load balancer, and come back in. Only an exact route on the configured public base is
- * moved: same origin, and a path at or under the base's path. Undefined when either base is
- * unset or `url` is anything else.
+ * Daytona sandbox has no route to the in-network one. A harness that runs on the runner does
+ * have that route, and through the public base its calls leave the cluster, cross the NAT and
+ * the load balancer, and come back in, or never arrive when the public host is `localhost`. Only
+ * an exact route on the configured public base is moved: same origin (see `publicApiOrigins`),
+ * and a path at or under the base's path. Undefined when either base is unset or `url` is
+ * anything else.
  */
 export function inNetworkApiRoute(url: string): string | undefined {
   const internal = envApiUrl("AGENTA_API_INTERNAL_URL");
@@ -77,7 +92,9 @@ export function inNetworkApiRoute(url: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (target.origin !== base.origin || target.username || target.password) return undefined;
+  if (!publicApiOrigins(base).includes(target.origin) || target.username || target.password) {
+    return undefined;
+  }
   const basePath = trimBase(base.pathname);
   if (target.pathname !== basePath && !target.pathname.startsWith(`${basePath}/`)) {
     return undefined;
@@ -85,13 +102,28 @@ export function inNetworkApiRoute(url: string): string | undefined {
   return `${trimBase(internal)}${target.pathname.slice(basePath.length)}${target.search}`;
 }
 
-/** Is `url` on the operator's in-network api origin (`AGENTA_API_INTERNAL_URL`)? */
-export function isInNetworkApiEndpoint(url: string | undefined): boolean {
-  const internal = envApiUrl("AGENTA_API_INTERNAL_URL");
-  if (!internal || !url) return false;
+/**
+ * Is `url` on this deployment's own api: the public base (`AGENTA_API_URL`, see
+ * `publicApiOrigins`) or the in-network hop (`AGENTA_API_INTERNAL_URL`)? The operator chose both
+ * addresses for the whole install, so a gateway credential may travel to them over plain http.
+ */
+export function isOwnApiEndpoint(url: string | undefined): boolean {
+  if (!url) return false;
+  let target: URL;
   try {
-    return new URL(url).origin === new URL(internal).origin;
+    target = new URL(url);
   } catch {
     return false;
   }
+  if (target.username || target.password) return false;
+  const publicBase = envApiUrl("AGENTA_API_URL");
+  const internal = envApiUrl("AGENTA_API_INTERNAL_URL");
+  const origins: string[] = [];
+  try {
+    if (publicBase) origins.push(...publicApiOrigins(new URL(publicBase)));
+  } catch {}
+  try {
+    if (internal) origins.push(new URL(internal).origin);
+  } catch {}
+  return origins.includes(target.origin);
 }

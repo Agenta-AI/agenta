@@ -7,7 +7,14 @@ import {Plus} from "@phosphor-icons/react"
 export const NewSecretButton = ({disabled, onClick}: {disabled?: boolean; onClick: () => void}) => {
     const t = useT(mcpJourneyCatalog)
     return (
-        <Button variant="link" size="xs" className="px-0" disabled={disabled} onClick={onClick}>
+        // A quiet ghost action, not a link; its hover fill may hang past the field edge (ALIGN-01).
+        <Button
+            variant="ghost"
+            size="xs"
+            className="-mr-2 text-muted-foreground hover:text-foreground"
+            disabled={disabled}
+            onClick={onClick}
+        >
             <Plus data-icon="inline-start" />
             {t("entityUi.mcpJourney.newSecret")}
         </Button>

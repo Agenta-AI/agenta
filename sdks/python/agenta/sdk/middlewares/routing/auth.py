@@ -15,6 +15,7 @@ from agenta.sdk.utils.exceptions import display_exception
 from agenta.sdk.utils.cache import TTLLRUCache
 from agenta.sdk.utils.constants import TRUTHY
 from agenta.sdk.agents.accounts import read_user_items
+from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.middlewares.routing.otel import header_session_id
 
 import agenta as ag
@@ -83,6 +84,43 @@ _ALWAYS_ALLOW_LIST = [
 ]
 
 _cache = TTLLRUCache()
+
+# True once `AuthMiddleware` handles a request, so this process serves HTTP. Then every
+# code run must come through `AuthMiddleware` and carry its permission checker. A
+# process that only runs workflows locally (the SDK in a user's script) never sets it.
+# `import agenta` builds a default app, so building an app is not the signal.
+_SERVES_REQUESTS = False
+
+
+_INVALID_CREDENTIALS = (
+    "Invalid credentials. Please check your credentials or login again."
+)
+_INVALID_REQUEST = "This request is not valid."
+_CHECK_FAILED = "Could not verify credentials. Please try again later."
+
+# The API answers these when it refuses a value the caller sent with the check (for
+# example a project id that is not an id).
+_REFUSED_VALUE_STATUSES = (400, 422)
+
+
+def _is_sendable(value: Optional[str]) -> bool:
+    """Whether a credential can go into a request header: printable ASCII with no
+    space at either end. Every credential the API issues is. Any other text is not
+    one of them."""
+    return value is None or (
+        value.isascii() and value.isprintable() and value == value.strip()
+    )
+
+
+def _access_token_cookie(
+    request: Request, authorization: Optional[str]
+) -> Optional[str]:
+    """The session cookie to forward. The API reads it only when there is no
+    authorization header, so one that cannot be sent does not block a valid header."""
+    access_token = request.cookies.get("sAccessToken", None)
+    if authorization and not _is_sendable(access_token):
+        return None
+    return access_token
 
 
 class DenyResponse(JSONResponse):
@@ -241,8 +279,15 @@ async def get_credentials(
             _warn_once_about_the_missing_runtime_key()
 
         # COOKIES
-        access_token = request.cookies.get("sAccessToken", None)
+        access_token = _access_token_cookie(request, authorization)
         cookies = {"sAccessToken": access_token} if access_token else None
+
+        if not _is_sendable(authorization) or not _is_sendable(access_token):
+            log.info(
+                "Credential check: credential refused",
+                reason="credential_not_sendable",
+            )
+            raise DenyException(status_code=401, content=_INVALID_CREDENTIALS)
 
         # PARAMS
         params = {}
@@ -301,32 +346,27 @@ async def get_credentials(
                         params=params,
                         timeout=30.0,
                     )
+                except httpx.InvalidURL as exc:
+                    # The values of this request do not fit into a request to the
+                    # API (for example a session id of many kilobytes).
+                    raise DenyException(
+                        status_code=400, content=_INVALID_REQUEST
+                    ) from exc
                 except httpx.TimeoutException as exc:
-                    raise DenyException(
-                        status_code=504,
-                        content=f"Could not verify credentials: connection to {host} timed out. Please check your network connection.",
-                    ) from exc
-                except httpx.ConnectError as exc:
-                    raise DenyException(
-                        status_code=503,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check if agenta is available.",
-                    ) from exc
+                    raise DenyException(status_code=504, content=_CHECK_FAILED) from exc
                 except httpx.NetworkError as exc:
-                    raise DenyException(
-                        status_code=503,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check your network connection.",
-                    ) from exc
+                    raise DenyException(status_code=503, content=_CHECK_FAILED) from exc
                 except httpx.HTTPError as exc:
-                    raise DenyException(
-                        status_code=502,
-                        content=f"Could not verify credentials: connection to {host} failed. Please check if agenta is available.",
-                    ) from exc
+                    raise DenyException(status_code=502, content=_CHECK_FAILED) from exc
 
                 if response.status_code == 401:
-                    raise DenyException(
-                        status_code=401,
-                        content="Invalid credentials. Please check your credentials or login again.",
+                    raise DenyException(status_code=401, content=_INVALID_CREDENTIALS)
+                elif response.status_code in _REFUSED_VALUE_STATUSES:
+                    log.warning(
+                        "Credential check: the API refused the request values",
+                        status_code=response.status_code,
                     )
+                    raise DenyException(status_code=400, content=_INVALID_REQUEST)
                 elif response.status_code == 403:
                     raise DenyException(
                         status_code=403,
@@ -353,9 +393,13 @@ async def get_credentials(
                         headers=resp_headers or None,
                     )
                 elif response.status_code != 200:
+                    log.error(
+                        "Credential check: unexpected answer from the API",
+                        status_code=response.status_code,
+                    )
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected status code {response.status_code}. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     )
 
                 try:
@@ -363,13 +407,13 @@ async def get_credentials(
                 except ValueError as exc:
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected invalid JSON response. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     ) from exc
 
                 if not isinstance(auth, dict):
                     raise DenyException(
                         status_code=500,
-                        content=f"Could not verify credentials: {host} returned unexpected invalid response format. Please try again later or contact support if the issue persists.",
+                        content=_CHECK_FAILED,
                     )
 
                 effect = auth.get("effect")
@@ -391,7 +435,7 @@ async def get_credentials(
         except Exception as exc:
             raise DenyException(
                 status_code=500,
-                content=f"Could not verify credentials: unexpected error - {str(exc)}. Please try again later or contact support if the issue persists.",
+                content=_CHECK_FAILED,
             ) from exc
 
     except DenyException as deny:
@@ -399,8 +443,72 @@ async def get_credentials(
     except Exception as exc:
         raise DenyException(
             status_code=500,
-            content=f"Could not verify credentials: unexpected error - {str(exc)}. Please try again later or contact support if the issue persists.",
+            content=_CHECK_FAILED,
         ) from exc
+
+
+async def check_permission(
+    request: Request,
+    host: str,
+    *,
+    action: str,
+    scope_type: Optional[str] = None,
+    scope_id: Optional[str] = None,
+    resource_type: str = "service",
+) -> bool:
+    """Check whether the caller holds *action* against the API permission endpoint.
+
+    Fails closed (returns False) on any denial, unexpected status, malformed body,
+    or network error whenever auth is enabled.
+    """
+    if not _AUTH_ENABLED:
+        return True
+
+    try:
+        authorization = request.headers.get("authorization", None)
+        headers = {"Authorization": authorization} if authorization else None
+
+        access_token = _access_token_cookie(request, authorization)
+        cookies = {"sAccessToken": access_token} if access_token else None
+
+        params: Dict[str, Any] = {}
+        otel_state = getattr(request.state, "otel", None)
+        baggage = otel_state.get("baggage") if isinstance(otel_state, dict) else None
+        project_id = (
+            baggage.get("project_id") if isinstance(baggage, dict) else None
+        ) or request.query_params.get("project_id")
+
+        if project_id:
+            params["project_id"] = project_id
+        if scope_type and scope_id:
+            params["scope_type"] = scope_type
+            params["scope_id"] = scope_id
+        params["action"] = action
+        params["resource_type"] = resource_type
+        params["without_grants"] = "true"
+
+        # No cache: a role change must take effect on the next code run.
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{host}/api/access/permissions/check",
+                headers=headers,
+                cookies=cookies,
+                params=params,
+                timeout=30.0,
+            )
+
+        if response.status_code != 200:
+            return False
+
+        auth = response.json()
+        return isinstance(auth, dict) and auth.get("effect") == "allow"
+    except Exception as exc:  # pylint: disable=broad-except
+        log.warning(
+            "Permission check failed closed",
+            action=action,
+            error_type=type(exc).__name__,
+        )
+        return False
 
 
 def _strip_service_prefix(path: str) -> str:
@@ -432,24 +540,44 @@ class AuthMiddleware(BaseHTTPMiddleware):
         self.scope_id = ag.DEFAULT_AGENTA_SINGLETON_INSTANCE.scope_id
 
     async def dispatch(self, request: Request, call_next: Callable):
+        global _SERVES_REQUESTS
+        _SERVES_REQUESTS = True
+
         try:
             if _strip_service_prefix(request.url.path) in _ALWAYS_ALLOW_LIST:
                 request.state.auth = {}
+                return await call_next(request)
 
-            else:
-                credentials = await get_credentials(
+            credentials = await get_credentials(
+                request,
+                self.host,
+                self.scope_type,
+                self.scope_id,
+            )
+
+            async def _check_permission(action: str) -> bool:
+                return await check_permission(
                     request,
                     self.host,
-                    self.scope_type,
-                    self.scope_id,
+                    action=action,
+                    scope_type=self.scope_type,
+                    scope_id=self.scope_id,
                 )
 
-                request.state.auth = {"credentials": credentials}
+            request.state.auth = {"credentials": credentials}
 
-            return await call_next(request)
+            routing_ctx = RoutingContext.get().model_copy(
+                update={"check_permission": _check_permission}
+            )
+            with routing_context_manager(routing_ctx):
+                return await call_next(request)
 
         except DenyException as deny:
-            display_exception("Auth Middleware Exception")
+            log.warning(
+                "Auth request denied",
+                status_code=deny.status_code,
+                error_type=type(deny.__cause__ or deny).__name__,
+            )
 
             return DenyResponse(
                 status_code=deny.status_code,

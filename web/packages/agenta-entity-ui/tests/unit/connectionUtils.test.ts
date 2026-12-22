@@ -23,6 +23,7 @@ import {
     isDeploymentProviderKind,
     modelIdFromConfig,
     modelDisplayName,
+    modelIconProvider,
     modelLabel,
     providerForModel,
     vaultModelGroups,
@@ -755,6 +756,29 @@ describe("connectionUtils: vaultModelGroups (custom_provider connections)", () =
         ).toEqual([])
     })
 
+    it("offers only the Claude entries of a Bedrock connection to an agent", () => {
+        // The list also holds the foundation models classic prompts call; the LLM gateway
+        // serves agents only Claude inference profiles on Bedrock.
+        const groups = vaultModelGroups(
+            [
+                {
+                    name: "my-bedrock",
+                    provider: "bedrock",
+                    models: [
+                        "meta.llama3-70b-instruct-v1:0",
+                        "anthropic.claude-3-haiku-20240307-v1:0",
+                        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    ],
+                },
+            ],
+            CAPABILITIES,
+            "claude",
+        )
+        expect(groups[0]?.options.map((option) => option.value)).toEqual([
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ])
+    })
+
     it("gates an OpenAI-compatible (custom) connection by BOTH consumable deployment and openai reach", () => {
         // A harness that consumes `custom` AND reaches openai is offered it.
         expect(
@@ -983,5 +1007,33 @@ describe("connectionUtils: a custom pick keeps the slug and omits the provider",
             connection: {mode: "agenta", slug: "my-gateway"},
         })
         expect(ref).not.toHaveProperty("provider")
+    })
+})
+
+describe("modelIconProvider", () => {
+    it("names a built-in model's vendor from its id, not the protocol it is stored with", () => {
+        const llm = {
+            model: "google/gemini-4-neon",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "agenta", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("google")
+    })
+
+    it("falls back to the Agenta mark for a built-in model with no vendor prefix", () => {
+        const llm = {
+            model: "gpt-5.5",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "mock", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("agenta")
+    })
+
+    it("keeps the stored provider for any other connection", () => {
+        expect(modelIconProvider({model: "openai/gpt-6.2-sol", provider: "openrouter"})).toBe(
+            "openrouter",
+        )
+        expect(modelIconProvider({model: "anthropic/claude-haiku-5-5"})).toBe("anthropic")
+        expect(modelIconProvider({model: "", provider: "openai"})).toBeNull()
     })
 })

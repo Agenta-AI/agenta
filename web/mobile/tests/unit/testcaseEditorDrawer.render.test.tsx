@@ -32,10 +32,10 @@ vi.mock("@agenta/entity-ui/testcase", async (importOriginal) => ({
         return null
     },
 }))
-vi.mock("@agenta/ui/editor", () => ({
+vi.mock("@agenta/editor/editor", () => ({
     EditorProvider: ({children}: {children: ReactNode}) => children,
 }))
-vi.mock("@agenta/ui/shared-editor", () => ({
+vi.mock("@agenta/editor/shared-editor", () => ({
     SharedEditor: ({
         initialValue,
         handleChange,

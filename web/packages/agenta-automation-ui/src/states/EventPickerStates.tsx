@@ -1,7 +1,8 @@
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {Button, IconTile, SkeletonBlock} from "@agenta/ui/ui"
-import {Lightning, MagnifyingGlass, Plug} from "@phosphor-icons/react"
+import {IconTile} from "@agenta/ui/composed"
+import {Button, SkeletonBlock} from "@agenta/ui/ui"
+import {Lightning, MagnifyingGlass, Plugs} from "@phosphor-icons/react"
 
 /**
  * The event picker's right pane when it has nothing to list.
@@ -134,7 +135,7 @@ export const EventPickerNoApps = ({onConnect}: {onConnect: () => void}) => {
     const t = useT(automationsEditorCatalog)
     return (
         <EventPickerEmptyFrame
-            icon={<Plug aria-hidden className="text-muted-foreground" />}
+            icon={<Plugs aria-hidden className="text-muted-foreground" />}
             title={t("automations.editor.noAppsConnected")}
             body={t("automations.editor.noAppsConnectedBody")}
             action={

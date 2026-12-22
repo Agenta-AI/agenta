@@ -16,7 +16,7 @@ export declare namespace KeysClient {
 }
 
 /**
- * Create and revoke API keys used to authenticate programmatic requests.
+ * Create and revoke your personal API keys. A personal key acts as you.
  */
 export class KeysClient {
     protected readonly _options: NormalizedClientOptionsWithAuth<KeysClient.Options>;
@@ -26,7 +26,8 @@ export class KeysClient {
     }
 
     /**
-     * List all API keys associated with the authenticated user.
+     * List the personal API keys of the authenticated user in the project. Service keys
+     * are listed under `/service-accounts/{service_account_id}/keys/`.
      *
      * Args:
      *     request (Request): The incoming request object.
@@ -87,7 +88,7 @@ export class KeysClient {
     }
 
     /**
-     * Creates an API key for a user.
+     * Creates a personal API key: it acts as the user, with the user's role.
      *
      * Args:
      *     request (Request): The request object containing the user ID in the request state.
@@ -144,7 +145,7 @@ export class KeysClient {
     }
 
     /**
-     * Delete an API key with the given key prefix for the authenticated user.
+     * Delete a personal API key of the authenticated user by its prefix.
      *
      * Args:
      *     key_prefix (str): The prefix of the API key to be deleted.

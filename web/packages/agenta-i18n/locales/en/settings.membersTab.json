@@ -9,6 +9,10 @@
     "removeError": "Unable to remove the member",
     "removeTitle": "Remove member",
     "removing": "Removing…",
+    "resendAction": "Resend",
+    "resendConfirm": "Send a new invitation to {{name}}?",
+    "resendError": "Unable to resend the invitation",
+    "resendTitle": "Resend invitation",
     "roleError": "Unable to change the role",
     "sendInvitation": "Send invitation",
     "sending": "Sending…"

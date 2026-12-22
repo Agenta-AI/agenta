@@ -5,17 +5,18 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
 import {
+    Asterisk,
     CalendarBlank,
     CheckCircle,
     Circle,
-    ClockClockwise,
-    Flask,
+    Clock,
     Lightning,
     Minus,
+    Play,
+    Pulse,
     Rows,
-    SquaresFour,
+    Shapes,
     WarningCircle,
-    Waveform,
 } from "@phosphor-icons/react"
 
 import {
@@ -49,14 +50,14 @@ export const AutomationRunFilterMenu = ({
             {
                 key: "status",
                 label: t("automations.editor.filterStatus"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: view.status,
                 defaultValue: DEFAULT_RUN_LIST_VIEW.status,
                 options: [
                     {
                         value: "all",
                         label: t("automations.editor.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "ok",
@@ -79,19 +80,19 @@ export const AutomationRunFilterMenu = ({
             {
                 key: "type",
                 label: t("automations.editor.filterType"),
-                icon: <Lightning size={ICON} />,
+                icon: <Shapes size={ICON} />,
                 value: view.type,
                 defaultValue: DEFAULT_RUN_LIST_VIEW.type,
                 options: [
                     {
                         value: "all",
                         label: t("automations.editor.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "scheduled",
                         label: t("automations.model.runTypeScheduled"),
-                        icon: <ClockClockwise size={ICON} />,
+                        icon: <CalendarBlank size={ICON} />,
                     },
                     {
                         value: "event",
@@ -101,7 +102,7 @@ export const AutomationRunFilterMenu = ({
                     {
                         value: "test",
                         label: t("automations.model.runTest"),
-                        icon: <Flask size={ICON} />,
+                        icon: <Play size={ICON} />,
                     },
                 ],
                 onChange: (next) => onChange({...view, type: next as RunTypeFilter}),
@@ -116,17 +117,17 @@ export const AutomationRunFilterMenu = ({
                     {
                         value: "day",
                         label: t("automations.editor.groupDay"),
-                        icon: <CalendarBlank size={ICON} />,
+                        icon: <Clock size={ICON} />,
                     },
                     {
                         value: "status",
                         label: t("automations.editor.filterStatus"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "type",
                         label: t("automations.editor.filterType"),
-                        icon: <Lightning size={ICON} />,
+                        icon: <Shapes size={ICON} />,
                     },
                     {
                         value: "none",

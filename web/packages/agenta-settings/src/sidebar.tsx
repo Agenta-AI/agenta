@@ -12,10 +12,12 @@ import {
     Coins,
     Cpu,
     FolderSimple,
+    HardDrive,
     HardDrives,
     Key,
     Plugs,
     Receipt,
+    Robot,
     ShieldCheck,
     SlidersHorizontal,
     User,
@@ -33,6 +35,10 @@ export const getSettingsSidebarIcon = (key: SettingsTabKey): ReactNode => {
     switch (key) {
         case "apiKeys":
             return <Key size={16} />
+        case "drives":
+            return <HardDrive size={16} />
+        case "serviceAccounts":
+            return <Robot size={16} />
         case "secrets":
             return <Vault size={16} />
         case "llms":

@@ -36,7 +36,7 @@ def _events(project_id, resource_id):
 
 def test_sharing_change_publishes_before_and_after(sharing_cast):
     alice = sharing_cast["alice"]
-    agent = new_agent(alice, visibility="project")
+    agent = new_agent(alice, visibility="project", home_drive=False)
 
     response = set_agent_visibility(alice, agent["id"], "private")
     assert response.status_code == 200, response.text

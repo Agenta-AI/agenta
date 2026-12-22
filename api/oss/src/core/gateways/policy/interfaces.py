@@ -98,6 +98,16 @@ class SecretsResolverInterface(ABC):
         on "the connection was deleted" asks the vault itself."""
         raise NotImplementedError
 
+    @abstractmethod
+    async def unnamed_connection(
+        self, *, scope: AuthScope, provider_key: str, model: str
+    ) -> Optional["SecretResponseDTO"]:
+        """The project row an agent runs `model` on when it names no connection, chosen by
+        the direct route's rule, or None when no row serves the provider (then the caller
+        keeps the provider route). Raises the SDK's `AmbiguousConnectionError` when the
+        rule cannot pick one."""
+        raise NotImplementedError
+
     async def organization_connection(
         self, *, scope: AuthScope, slug: str
     ) -> Optional["SecretResponseDTO"]:

@@ -44,7 +44,6 @@ const SectionHeader = ({
     </div>
 )
 
-/** An item's inputs as key and value rows. */
 export const InputsSection = ({fields}: {fields: ValueFieldTableField[]}) => {
     const t = useT(queueScreensCatalog)
     if (fields.length === 0) return null
@@ -110,7 +109,6 @@ export const OutputSection = ({
     onOpenTrace,
 }: {
     value: unknown
-    /** The app call failed with this message. */
     error?: string | null
     turnActivity?: readonly TurnActivity[]
     /** The expected value and the test case column it comes from. */

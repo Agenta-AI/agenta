@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -21,6 +21,7 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracing
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
+    validate_run_credential_deadline,
     validate_required_env_vars,
     warn_deprecated_env_vars,
 )
@@ -48,12 +49,14 @@ from oss.databases.postgres.migrations.tracing.utils import (
     check_for_new_migrations as check_for_new_tracing_migrations,
 )
 
-from oss.src.middlewares.auth import auth_middleware
+from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
+from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
+from oss.src.core.auth.supertokens.overrides import drain_code_emails
 
 # DBEs
 from oss.src.dbs.postgres.queries.dbes import (
@@ -90,6 +93,7 @@ from oss.src.dbs.postgres.git.dao import GitDAO
 from oss.src.dbs.postgres.workflows.dao import WorkflowsDAO
 from oss.src.dbs.postgres.evaluations.dao import EvaluationsDAO
 from oss.src.dbs.postgres.folders.dao import FoldersDAO
+from oss.src.dbs.postgres.service_accounts.dao import ServiceAccountsDAO
 
 # Services
 from oss.src.core.secrets.services import VaultService
@@ -108,6 +112,7 @@ from oss.src.core.queries.service import SimpleQueriesService
 from oss.src.core.applications.service import ApplicationsService
 from oss.src.core.applications.service import SimpleApplicationsService
 from oss.src.core.folders.service import FoldersService
+from oss.src.core.service_accounts.service import ServiceAccountsService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.service import SimpleWorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
@@ -139,6 +144,7 @@ from oss.src.apis.fastapi.queries.router import SimpleQueriesRouter
 from oss.src.apis.fastapi.applications.router import ApplicationsRouter
 from oss.src.apis.fastapi.applications.router import SimpleApplicationsRouter
 from oss.src.apis.fastapi.folders.router import FoldersRouter
+from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
@@ -192,10 +198,6 @@ from oss.src.core.tools.gate import GateReader
 from oss.src.core.tools.session_writes import SessionWriteServices
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.apis.fastapi.account_choices.router import AccountChoicesRouter
-from oss.src.apis.fastapi.approval_choices.router import ApprovalChoicesRouter
-from oss.src.core.approval_choices.service import ApprovalChoicesService
-from oss.src.dbs.postgres.approval_choices.dao import ApprovalChoicesDAO
-from oss.src.dbs.postgres.sharing.dao import SharingDAO
 from oss.src.core.account_choices.lifecycle import AccountsLifecycle
 from oss.src.core.account_choices.service import get_account_choices_service
 from oss.src.dbs.postgres.triggers.dao import TriggersDAO
@@ -391,12 +393,13 @@ async def lifespan(*args, **kwargs):
         cache: A boolean value that indicates whether to use the cached data or not.
     """
 
-    await check_for_new_core_migrations()
-    await check_for_new_tracing_migrations()
-
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+    validate_run_credential_deadline()
+
+    await check_for_new_core_migrations()
+    await check_for_new_tracing_migrations()
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
@@ -464,6 +467,8 @@ async def lifespan(*args, **kwargs):
 
     yield
 
+    await drain_code_emails(timeout=10)
+
     for task in (
         _orphan_sweep_task,
         _attachment_sweep_task,
@@ -518,7 +523,11 @@ _OPENAPI_TAGS = [
     # --
     {
         "name": "Keys",
-        "description": "Create and revoke API keys used to authenticate programmatic requests.",
+        "description": "Create and revoke your personal API keys. A personal key acts as you.",
+    },
+    {
+        "name": "Service Accounts",
+        "description": "Service accounts of a project and their API keys. A service key acts as its service account, with the account's role.",
     },
     # --
     {
@@ -627,11 +636,6 @@ _OPENAPI_TAGS = [
     # --
     # --
     {
-        "name": "Admin",
-        "description": "Internal administration endpoints — restricted to platform operators.",
-    },
-    # --
-    {
         "name": "Legacy",
         "description": "Stable legacy endpoints retained for existing integrations — not deprecated, but new integrations should prefer the canonical surface.",
     },
@@ -646,6 +650,8 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_tags=_OPENAPI_TAGS,
     root_path="/api",
+    docs_url="/docs" if env.agenta.api.docs_enabled else None,
+    redoc_url="/redoc" if env.agenta.api.docs_enabled else None,
 )
 # MIDDLEWARE -------------------------------------------------------------------
 
@@ -659,7 +665,10 @@ app = FastAPI(
 app.add_middleware(SupportHeadersMiddleware)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
+from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
 
+# Registered before throttling, so it runs after it: the plan's rate refuses first.
+app.middleware("http")(cost_limits_middleware)
 app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)
@@ -731,6 +740,11 @@ app.add_middleware(
 # The middleware resolves trailing slashes against the route table instead, so no redirect
 # is emitted: Starlette's would be built from the post-strip path and lose the /api prefix.
 app.router.redirect_slashes = False
+
+# Inside the prefix strip, which copies the scope: the router and the auth middleware
+# write the route and the request state into the scope this middleware reads.
+if env.agenta.logging.access_enabled:
+    app.add_middleware(AccessLogMiddleware)
 
 # Added last => outermost: normalizes the path before auth/routing see it.
 _ROUTED_APP = app
@@ -1266,6 +1280,13 @@ folders = FoldersRouter(
     folders_service=folders_service,
 )
 
+service_accounts = ServiceAccountsRouter(
+    service_accounts_service=ServiceAccountsService(
+        service_accounts_dao=ServiceAccountsDAO(engine=_transactions_engine),
+        access_service=get_access_service(),
+    ),
+)
+
 workflows = WorkflowsRouter(
     workflows_service=workflows_service,
     environments_service=environments_service,
@@ -1333,8 +1354,6 @@ sessions_service = SessionsService(
     records_service=records_service,
 )
 
-approval_choices_dao = ApprovalChoicesDAO(engine=_transactions_engine)
-
 tools = ToolsRouter(
     tools_service=tools_service,
     run_admission=run_admission,
@@ -1344,12 +1363,7 @@ tools = ToolsRouter(
     sessions_service=sessions_service,
     gate_reader=GateReader(
         streams_dao=session_streams_dao,
-        executions_dao=session_executions_dao,
-        inputs_dao=session_inputs_dao,
-        turns_dao=session_turns_dao,
         workflows_service=workflows_service,
-        sharing_dao=SharingDAO(engine=_transactions_engine),
-        approval_choices_dao=approval_choices_dao,
     ),
 )
 
@@ -1689,6 +1703,7 @@ invocations = InvocationsRouter(
 
 mounts = MountsRouter(
     mounts_service=mounts_service,
+    workflows_service=workflows_service,
 )
 
 # AI SERVICES ------------------------------------------------------------------
@@ -2038,6 +2053,12 @@ app.include_router(
 )
 
 app.include_router(
+    router=service_accounts.router,
+    prefix="/service-accounts",
+    tags=["Service Accounts"],
+)
+
+app.include_router(
     router=sessions.streams.router,
     tags=["Sessions"],
 )
@@ -2194,18 +2215,6 @@ app.include_router(
     tags=["Account Choices"],
 )
 
-approval_choices = ApprovalChoicesRouter(
-    approval_choices_service=ApprovalChoicesService(
-        approval_choices_dao=approval_choices_dao
-    ),
-)
-
-app.include_router(
-    router=approval_choices.router,
-    prefix="/approval-choices",
-    tags=["Approval Choices"],
-)
-
 app.include_router(
     router=tools.router,
     prefix="/preview/tools",
@@ -2265,6 +2274,7 @@ app.include_router(
 app.include_router(
     router=triggers.admin_router,
     prefix="/admin/triggers",
+    dependencies=[Depends(require_admin)],
     tags=["Triggers", "Admin"],
     include_in_schema=False,
 )
@@ -2302,6 +2312,7 @@ app.include_router(
 app.include_router(
     router=mcp_gateway_router.admin_router,
     prefix="/admin/gateways",
+    dependencies=[Depends(require_admin)],
     tags=["Gateway: MCP", "Admin"],
     include_in_schema=False,
 )
@@ -2316,6 +2327,7 @@ app.include_router(
 app.include_router(
     router=evaluations.admin_router,
     prefix="/admin/evaluations",
+    dependencies=[Depends(require_admin)],
     tags=["Evaluations", "Admin"],
     include_in_schema=False,
 )
@@ -2331,6 +2343,7 @@ app.include_router(
 app.include_router(
     router=telemetry.admin_router,
     prefix="/admin/telemetry",
+    dependencies=[Depends(require_admin)],
     tags=["Instance", "Admin"],
     include_in_schema=False,
 )
@@ -2413,7 +2426,9 @@ app.include_router(
 app.include_router(
     router=platform_admin_accounts.router,
     prefix="/admin",
+    dependencies=[Depends(require_admin)],
     tags=["Admin"],
+    include_in_schema=False,
 )
 
 licenses = LicensesRouter()

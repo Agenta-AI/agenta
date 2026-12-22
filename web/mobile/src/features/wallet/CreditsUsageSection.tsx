@@ -17,7 +17,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {CalendarBlank, Check, LockSimple, Rows} from "@phosphor-icons/react"
+import {Check, Clock, LockSimple, Rows} from "@phosphor-icons/react"
 import {useQuery} from "@tanstack/react-query"
 
 import {AnimatedNumber} from "@/components/AnimatedNumber"
@@ -107,7 +107,7 @@ export const CreditsUsageSection = ({
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
-                        <CalendarBlank data-icon="inline-start" />
+                        <Clock data-icon="inline-start" />
                         {rangeLabel}
                     </Button>
                 </DropdownMenuTrigger>

@@ -5,17 +5,9 @@ import {ValueViewProvider} from "@agenta/chat/value-view"
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
 import {projectIdAtom} from "@agenta/shared/state"
+import {LoadingButton, SplitPane} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
-import {
-    Button,
-    cn,
-    LoadingButton,
-    Sheet,
-    SheetContent,
-    SheetTitle,
-    SkeletonBlock,
-    SplitPane,
-} from "@agenta/ui/ui"
+import {Button, cn, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
 import {CheckCircle, LockSimple, Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -42,7 +34,8 @@ import {useSubmitAnnotations} from "./useSubmitAnnotations"
 
 const PANEL_WIDTH = 380
 const PANEL_MIN = 320
-const PANEL_MAX = 560
+/** The list keeps `fillMin` beside the panel, so that room is the real limit. */
+const PANEL_MAX = 2400
 /** Below this width the item list starts folded. */
 const LIST_OPEN_QUERY = "(min-width: 1360px)"
 const COLUMNS_QUERY = "(min-width: 768px)"

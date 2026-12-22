@@ -11,7 +11,6 @@ import {
 } from "@agenta/ui/ui"
 import {FunnelIcon, MagnifyingGlassIcon} from "@phosphor-icons/react"
 
-/** The catalog has templates, but none match the search or the filters. */
 export const TemplatesNoMatch = ({term, onClear}: {term?: string; onClear: () => void}) => {
     const t = useT(marketplaceCatalog)
     return (

@@ -755,6 +755,7 @@ _OUT_OF_CREDIT_RE = re.compile(
     r"|no credits remaining"
     r"|credit balance is too low"
     r"|exceeded your current quota"
+    r"|quota exceeded\. check your plan and billing"
     r"|insufficient_quota"
     r"|budget_exceeded"
     r"|budget has been exceeded",

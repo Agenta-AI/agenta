@@ -39,6 +39,10 @@ def _api_key() -> PrincipalRef:
     return PrincipalRef(kind=PrincipalKind.API_KEY, id=uuid4())
 
 
+def _service_account() -> PrincipalRef:
+    return PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4())
+
+
 def _installation() -> PrincipalRef:
     return PrincipalRef(kind=PrincipalKind.INSTALLATION, id=uuid4())
 
@@ -75,11 +79,29 @@ def test_schedule_human_owns():
     )
 
 
-def test_api_key_never_owns():
+def test_service_key_never_owns():
+    # A service key request: the service account, origin `api`, no sender.
+    assert (
+        _policy(_service_account(), RunOrigin.API, requested=Visibility.PRIVATE)
+        == OWNERLESS_PROJECT_POLICY
+    )
+
+
+def test_stored_api_key_reference_never_owns():
     assert (
         _policy(_api_key(), RunOrigin.API, requested=Visibility.PRIVATE)
         == OWNERLESS_PROJECT_POLICY
     )
+
+
+def test_personal_key_owns():
+    # A personal key request: the user, origin `api`, the user as sender.
+    assert _policy(_human(), RunOrigin.API, sender_user_id=ALICE) == AccessPolicy(
+        visibility=Visibility.PRIVATE, owner_user_id=ALICE
+    )
+    assert _policy(
+        _human(), RunOrigin.API, sender_user_id=ALICE, requested=Visibility.PROJECT
+    ) == AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=ALICE)
 
 
 def test_installation_never_owns():

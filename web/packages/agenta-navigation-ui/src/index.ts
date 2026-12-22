@@ -23,7 +23,12 @@ export {
 } from "./CommandPalette"
 export {SidebarSelectionButton, type SidebarSelectionButtonProps} from "./SidebarSelectionButton"
 export {SidebarBackButton, type SidebarBackButtonProps} from "./SidebarBackButton"
-export {SidebarLayoutContext, type SidebarLayout} from "./sidebarLayout"
+export {
+    SidebarCollapsedContext,
+    SidebarLayoutContext,
+    useSidebarActionSize,
+    type SidebarLayout,
+} from "./sidebarLayout"
 export {NamePromptModal, type NamePromptModalProps} from "./NamePromptModal"
 export {
     CAPTION_CLASS as SWITCHER_CAPTION_CLASS,

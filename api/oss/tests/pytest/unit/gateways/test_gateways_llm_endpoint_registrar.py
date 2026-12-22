@@ -649,9 +649,9 @@ def test_a_bedrock_region_only_configuration_routes_through_its_region():
     assert (
         build_url(
             _resolved_route(endpoint, model="my-model"),
-            LLMProtocol.CHAT_COMPLETIONS,
+            LLMProtocol.MESSAGES,
         )
-        == "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+        == "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages"
     )
 
 
@@ -664,9 +664,9 @@ def test_a_bedrock_configuration_with_a_base_url_still_routes_through_that_url()
     assert (
         build_url(
             _resolved_route(endpoint, model="my-model"),
-            LLMProtocol.CHAT_COMPLETIONS,
+            LLMProtocol.MESSAGES,
         )
-        == f"{BASE_URL}/v1/chat/completions"
+        == f"{BASE_URL}/anthropic/v1/messages"
     )
 
 
@@ -710,7 +710,7 @@ async def test_a_vertex_configuration_mints_a_token_for_its_own_project():
     )
 
     with patch(
-        "litellm.llms.vertex_ai.vertex_llm_base.VertexBase.get_access_token_async",
+        "oss.src.core.gateways.llms.providers.passthrough.auth._VertexTokenMinter.get_access_token_async",
         new_callable=AsyncMock,
         return_value=("minted-token", "my-project"),
     ) as mocked:
@@ -718,7 +718,9 @@ async def test_a_vertex_configuration_mints_a_token_for_its_own_project():
 
     assert headers == {"Authorization": "Bearer minted-token"}
     mocked.assert_awaited_once_with(
-        credentials={"type": "service_account"}, project_id="my-project"
+        credentials={"type": "service_account"},
+        project_id="my-project",
+        provider_key=route.provider_key,
     )
 
 

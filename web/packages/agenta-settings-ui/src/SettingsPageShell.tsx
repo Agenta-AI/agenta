@@ -7,6 +7,8 @@ import {createPortal} from "react-dom"
 
 /** The frame every Settings tab renders in: a fixed title over a body that scrolls, centered at 1040px. */
 export interface SettingsPageShellProps {
+    /** A back link above the title, for a page inside a tab (an open service account). */
+    back?: ReactNode
     title: ReactNode
     /** One sentence saying what the page is for. */
     description: ReactNode
@@ -98,6 +100,7 @@ export const SettingsPageDescription = ({
 )
 
 const SettingsPageShell = ({
+    back,
     title,
     description,
     docs,
@@ -122,10 +125,17 @@ const SettingsPageShell = ({
                     "flex shrink-0 flex-col gap-1.5 pb-7 pt-6 lg:pt-11",
                 )}
             >
+                {back}
                 <div className="flex min-w-0 items-center justify-between gap-4">
                     {/* Below `sm` the title drops to the 16px body ramp, like every page title on a
                     phone. `m-0` kills the UA margin (preflight is off). */}
-                    <h1 className="m-0 min-w-0 truncate text-heading text-foreground">{title}</h1>
+                    {typeof title === "string" ? (
+                        <h1 className="m-0 min-w-0 truncate text-heading text-foreground">
+                            {title}
+                        </h1>
+                    ) : (
+                        <div className="min-w-0 flex-1">{title}</div>
+                    )}
 
                     <div className="flex shrink-0 items-center gap-2">
                         {video ? <SettingsVideoButton video={video} /> : null}

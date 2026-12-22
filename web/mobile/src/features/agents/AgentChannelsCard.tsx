@@ -101,5 +101,3 @@ export const AgentChannelsCard = ({
         </AgentOverviewCard>
     )
 }
-
-export default AgentChannelsCard

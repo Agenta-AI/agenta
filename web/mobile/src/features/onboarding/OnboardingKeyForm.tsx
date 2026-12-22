@@ -11,6 +11,7 @@ import {
 import {useT} from "@agenta/i18n"
 import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyForm"
 import keyFormCatalog from "@agenta/i18n/catalogs/onboarding.keyForm"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     Button,
     Command,
@@ -20,7 +21,6 @@ import {
     CommandItem,
     CommandList,
     Input,
-    LoadingButton,
     Popover,
     PopoverContent,
     PopoverTrigger,
@@ -39,7 +39,7 @@ const matchProvider = (value: string, search: string, keywords: string[] = []) =
         ? 1
         : 0
 
-export interface SavedKey {
+interface SavedKey {
     provider: string
     last4: string
     connectionId: string | null
@@ -120,7 +120,7 @@ export const OnboardingKeyForm = ({onSaved}: {onSaved: (saved: SavedKey) => void
         }
         if (status === "invalid") return
         // A check that could not answer does not keep a new user from saving: the second
-        // press saves, as onboarding did before the check.
+        // press saves.
         if (passes(checkState) || checkState.phase === "failed") return void store()
         // Not checked yet (or still checking): check, then save if the key passes. A Stop or an
         // edit meanwhile resolves to null, and nothing is saved.

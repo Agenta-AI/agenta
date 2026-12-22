@@ -63,7 +63,6 @@ export interface FakeSessionState {
     testcases: Record<string, {isPending: boolean; isError: boolean; data: unknown}>
     /** Metric values by `${scenarioId}:${path}`. */
     metricValues: Record<string, unknown>
-    // Form controller
     metrics: Record<string, Record<string, Record<string, FakeMetricField>>>
     evaluators: {slug?: string | null; name?: string | null; description?: string | null}[]
     /** The saved annotations of each scenario. */

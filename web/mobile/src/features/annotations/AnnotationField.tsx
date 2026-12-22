@@ -1,10 +1,10 @@
 import {useEffect, useId, useRef, type KeyboardEvent, type ReactNode} from "react"
 
 import {isEmptyValue, type AnnotationMetricField} from "@agenta/annotation"
+import {Segmented} from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {
     Kbd,
-    Segmented,
     Select,
     SelectContent,
     SelectItem,

@@ -3,6 +3,8 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {timeAgo} from "@agenta/shared/utils"
+import {agentIconForId} from "@agenta/ui/agent-icon"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -11,35 +13,20 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Archive, DotsThreeIcon, Note, PencilSimple, Rocket} from "@phosphor-icons/react"
+import {Archive, PencilSimple, Rocket, SlidersHorizontal} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 import {Tip} from "./Tip"
 
-/** Deterministic so an agent keeps its colour across surfaces and reloads — index into a fixed
- * ramp by name, never random. */
-const AVATAR_COLORS = [
-    "#3b5bdb",
-    "#2b8a3e",
-    "#9c6644",
-    "#7048e8",
-    "#c92a2a",
-    "#0b7285",
-    "#5f3dc4",
-    "#a9762a",
-]
-
 /** Initials come from the NAME, the colour from the ID: two agents can share a name (they often
- * do — "New agent"), and hashing the name gave them the same avatar, which is the one case the
- * avatar exists to solve. */
+ * do — "New agent"). The colour is the id's default icon colour, so the placeholder shown while
+ * the icon loads already wears the agent's tile colour. */
 export const agentAvatar = (name: string, id: string) => {
     const words = name.trim().split(/\s+/).filter(Boolean)
     // From the SPLIT words, never the raw name: " solo" would otherwise initial as " s".
     const initials =
         (words.length > 1 ? `${words[0][0]}${words[1][0]}` : words[0]?.slice(0, 2)) || "?"
-    let hash = 0
-    for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-    return {initials: initials.toUpperCase(), color: AVATAR_COLORS[hash % AVATAR_COLORS.length]}
+    return {initials: initials.toUpperCase(), color: agentIconForId(id).color}
 }
 
 /** What the card needs to know about an agent — nothing app-shaped. */
@@ -162,14 +149,14 @@ export const AgentCard = ({
                     className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                     onClick={(event) => event.stopPropagation()}
                 >
-                    <DotsThreeIcon size={14} />
+                    <DotsIcon />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
                 {/* The same words and marks [[AgentActionsMenu]] uses: one object, one set of
                     verbs, whichever surface offers them. */}
                 <DropdownMenuItem onSelect={onOpenOverview}>
-                    <Note size={16} />
+                    <SlidersHorizontal size={16} />
                     {t("entityUi.agentActions.openConfiguration")}
                 </DropdownMenuItem>
                 {onOpenPlayground ? (

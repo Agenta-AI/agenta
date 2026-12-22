@@ -10,7 +10,7 @@ import {createT, useT} from "@agenta/i18n"
 import advancedViewCatalog from "@agenta/i18n/catalogs/entityUi.advancedView"
 import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
 import type {ViewDef} from "@agenta/ui/view-stack"
-import {Cube, Hammer, Toolbox} from "@phosphor-icons/react"
+import {Cube, Hammer, Wrench} from "@phosphor-icons/react"
 
 import {getEnumOptions} from "../../EnumSelectControl"
 import {useAdvancedParts} from "../advancedParts"
@@ -28,7 +28,7 @@ const tModelHarness = createT(modelHarnessCatalog)
 /** One icon per part: its row in the list and the Mark on its view (ICON-05). */
 export const ADVANCED_PART_ICONS = {
     execution: <Cube size={16} />,
-    agentaTools: <Toolbox size={16} />,
+    agentaTools: <Wrench size={16} />,
     buildKit: <Hammer size={16} />,
 }
 

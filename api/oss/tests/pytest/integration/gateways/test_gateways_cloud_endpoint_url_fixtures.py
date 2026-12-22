@@ -79,9 +79,11 @@ async def test_registered_bedrock_fixture_uses_its_custom_host_for_every_door(
     route = _route(persisted)
 
     assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        f"{_BEDROCK_BASE}/v1/chat/completions"
+        f"{_BEDROCK_BASE}/openai/v1/chat/completions"
     )
-    assert build_url(route, LLMProtocol.RESPONSES) == f"{_BEDROCK_BASE}/v1/responses"
+    assert build_url(route, LLMProtocol.RESPONSES) == (
+        f"{_BEDROCK_BASE}/openai/v1/responses"
+    )
     assert build_url(route, LLMProtocol.MESSAGES) == (
         f"{_BEDROCK_BASE}/anthropic/v1/messages"
     )

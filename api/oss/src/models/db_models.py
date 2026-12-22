@@ -269,6 +269,12 @@ class APIKeyDB(Base):
         nullable=False,
     )
     created_by_id = Column(UUID(as_uuid=True), nullable=True)
+    # The service account the key acts as (a service key). A composite foreign
+    # key `(project_id, service_account_id)` to `service_accounts` (oss000000071).
+    service_account_id = Column(UUID(as_uuid=True), nullable=True)
+    # A personal key, made by this release's code. A key with neither this nor a
+    # service account is a legacy key (oss000000071): it acts as its creator.
+    is_personal = Column(Boolean, nullable=False, default=False, server_default="false")
     rate_limit = Column(Integer, default=0)
     hidden = Column(Boolean, default=False)
     expiration_date = Column(DateTime(timezone=True), nullable=True)

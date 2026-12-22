@@ -19,24 +19,25 @@ import {useDriveHomeSlug} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import chatApprovalCardCatalog from "@agenta/i18n/catalogs/chat.approvalCard"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
-import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
-import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {isOnScreen, isOverlayOpen, shortcutAria} from "@agenta/shared/utils"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
+import {AutosizeTextarea, LoadingButton} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {useIsPhone} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {AutosizeTextarea, Button, Checkbox, LoadingButton} from "@agenta/ui/ui"
-import {CaretRight, ShieldCheck} from "@phosphor-icons/react"
+import {Button, Checkbox, CollapseCaret} from "@agenta/ui/ui"
+import {ShieldCheck} from "@phosphor-icons/react"
 
 import {useAgentDisplayName, useAgentDisplayNames} from "../hooks/useAgentDisplayName"
 import {useAlwaysAllowTool} from "../hooks/useAlwaysAllowTool"
 import {useChangeVersions} from "../hooks/useChangeVersions"
+import {useDriveNames} from "../hooks/useDriveNames"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
 import {batchAgentRefs, describeApproval, describeBatchItems} from "../model/approvalPreview"
 import type {PendingApproval} from "../model/approvals"
 import {changeCallState} from "../model/changeCallState"
 
 import {ChangeCallGroups} from "./ChangeCallGroups"
+import {CARD_ACTIONS, CARD_FOOTER, useBaseWorkflowId} from "./changeParts"
 import {ChangeResultRow} from "./ChangeResultRow"
 import {ChangeSections, removesOnly, RiskLine} from "./ChangeSections"
 
@@ -49,7 +50,10 @@ export interface ApprovalCardProps {
     answered?: boolean
     /** The durable continuation could not be delivered and will retry on the next Send. */
     recoverable?: boolean
-    /** The agent revision — enables the always-allow row (a draft-config grant). */
+    /**
+     * The agent revision — enables the always-allow row, a write to that revision's configuration
+     * (in a builder chat, the builder's own). The row also needs the viewer's edit right.
+     */
     entityId?: string
     /** Show the Redirect (deny + note) entry point — hosts gate it by their own flag. */
     steerEnabled?: boolean
@@ -63,22 +67,9 @@ export interface ApprovalCardProps {
     onApproveAll: (approvalIds: string[]) => void
     /** Deny the whole batch. Omit (mobile has no batch deny) and Deny answers the current gate. */
     onDenyAll?: (approvalIds: string[]) => void
-    /** Card surface + density; hosts pass their own token surface. A change card draws its own
-     *  chrome (C01: parts from edge to edge, the footer band), so it does not use this. */
+    /** Surface + density of a card that is not an agent change; hosts pass their own token
+     *  surface. A change card draws its own chrome, so it does not use this. */
     className?: string
-    /** Offer "Always auto-approve". Off in a builder chat: the grant would go to the builder
-     *  itself, not to the agent it edits (OPEN-QUESTIONS 2.67). */
-    alwaysAllowOffered?: boolean
-    /**
-     * The builder chat: "Always auto-approve" stores the person's approval choice for these
-     * tools (`choose`) instead of writing the agent's configuration. Set, it replaces
-     * `alwaysAllowOffered` and the configuration grant.
-     */
-    alwaysApprove?: {
-        /** The tools the person can choose now, by their canonical name. */
-        toolNames: ReadonlySet<string>
-        choose: (toolNames: string[]) => void
-    }
     /**
      * The viewer cannot answer (they can view the chat but not send to it): the card keeps the
      * eyebrow, the ask and the details, and drops every answer control and shortcut.
@@ -108,9 +99,7 @@ export const ApprovalCard = ({
     readOnly = false,
     readOnlyNote,
     ownsShortcut,
-    alwaysAllowOffered = true,
-    alwaysApprove,
-    className = "gap-2.5 bg-muted p-3.5",
+    className = "gap-2 border border-solid border-border-muted bg-background p-3",
 }: ApprovalCardProps) => {
     const current = approvals[0]
     const count = approvals.length
@@ -118,7 +107,6 @@ export const ApprovalCard = ({
 
     const t = useT(chatApprovalCardCatalog)
     const tChange = useT(chatChangeCardCatalog)
-    const tStates = useT(chatChangeCardStatesCatalog)
     const [detailsOpen, setDetailsOpen] = useState(false)
     // Which detail rows are expanded from their one-line preview to the full text.
     const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set())
@@ -180,12 +168,15 @@ export const ApprovalCard = ({
     const appName = sourceKey ? integration?.name : undefined
     // A call that names an agent by its slug or id: describe it again with the agent's name.
     const agentName = useAgentDisplayName(base?.agentRef)
+    // A change that names drives by slug: describe it again with their names. A batch looks up
+    // the drives of all its calls below.
+    const driveNames = useDriveNames(batched ? undefined : base?.driveRefs)
     const preview = useMemo(
         () =>
-            current && (appName || agentName)
-                ? describeApproval(current, appName, homeSlug, agentName)
+            current && (appName || agentName || driveNames)
+                ? describeApproval(current, appName, homeSlug, agentName, driveNames)
                 : base,
-        [current?.approvalId, appName, agentName, homeSlug, base],
+        [current?.approvalId, appName, agentName, driveNames, homeSlug, base],
     )
     // A batch answers as a whole, so the rows list the pending ACTIONS rather than one gate's
     // changes — this is what replaced the peek popover.
@@ -200,7 +191,7 @@ export const ApprovalCard = ({
     const batchKey = approvals
         .map((approval) => `${approval.approvalId}:${approval.changePreview !== undefined}`)
         .join("|")
-    const grouped = useMemo(() => {
+    const groupedBase = useMemo(() => {
         if (!batched) return null
         const previews = approvals.map((approval) =>
             describeApproval(approval, undefined, homeSlug),
@@ -208,6 +199,21 @@ export const ApprovalCard = ({
         return previews.every((one) => one.changes?.length) ? previews : null
         // Keyed on the ids and the preview arrivals: they are what change a batch's description.
     }, [batched, batchKey, homeSlug])
+    // The drives the calls name, described again with their names once the lookup answers.
+    const groupedDriveRefs = useMemo(
+        () => [...new Set(groupedBase?.flatMap((one) => one.driveRefs ?? []))],
+        [groupedBase],
+    )
+    const groupedDriveNames = useDriveNames(groupedDriveRefs)
+    const grouped = useMemo(
+        () =>
+            groupedBase && groupedDriveNames
+                ? approvals.map((approval) =>
+                      describeApproval(approval, undefined, homeSlug, undefined, groupedDriveNames),
+                  )
+                : groupedBase,
+        [groupedBase, groupedDriveNames],
+    )
     // Each batch row that names an agent names its own agent, not the first call's.
     const batchRefs = useMemo(
         () => (batched ? batchAgentRefs(approvals, homeSlug) : []),
@@ -228,52 +234,35 @@ export const ApprovalCard = ({
 
     // "Saves as v{base + 1}", and the conflict state when a newer version landed after the base.
     const versions = useChangeVersions(changes ? preview?.base : undefined)
+    const workflowId = useBaseWorkflowId(changes ? preview?.base : undefined)
     const {baseVersion, latestVersion} = versions
     const conflict =
         baseVersion !== undefined && latestVersion !== undefined && latestVersion > baseVersion
 
     const removes = changes ? removesOnly(changes) : false
-    const risky = Boolean(
-        (grouped ? grouped.flatMap((one) => one.changes ?? []) : changes)?.some(
-            (change) => change.risks.length,
-        ),
-    )
 
     // A batch answers as a whole, so the grant covers every tool it would approve, not just the
-    // first gate's. Ineligible members (a commit op mixed in) simply stay gated.
-    const grantableTools = [
-        ...new Set(
-            (batched ? approvals : current ? [current] : []).map((approval) => approval.toolName),
-        ),
-    ].filter((toolName) => {
-        if (alwaysApprove) return alwaysApprove.toolNames.has(canonicalClientToolName(toolName))
-        const info = infoFor(toolName)
+    // first gate's. Ineligible members (a client tool mixed in) simply stay gated.
+    const grantableGates = (batched ? approvals : current ? [current] : []).filter((approval) => {
+        const info = infoFor(approval)
         return info.eligible && !info.alreadyAllowed
     })
-    const canAlwaysAllow = (alwaysApprove ? true : alwaysAllowOffered) && grantableTools.length > 0
+    const canAlwaysAllow = grantableGates.length > 0
     const phone = useIsPhone()
-    // A change card: the C01 chrome, with its parts from edge to edge and a footer band.
+    // A change card: its own chrome, parts from edge to edge. Every other approval keeps the
+    // production card: the eyebrow, the sentence, the details behind a toggle.
     const changeCard = Boolean(changes || grouped)
-    const actionCls = phone ? `px-4 ${changeCard ? "min-w-23" : ""}` : ""
     // The keycaps ride on the actions themselves, so the gesture reads without a hover. Gated on
-    // the keyboard, not on `touch`: that prop sizes the buttons, and /m serves desktop browsers too.
+    // the keyboard, not on `touch`: /m serves desktop browsers too.
     const showKeys = hasKeyboard
-    // C01: Deny reads secondary on a white ground in the footer band (no ground on a phone, M05).
-    const denyCls = !changeCard
-        ? ""
-        : phone
-          ? "text-muted-foreground"
-          : "bg-background text-muted-foreground"
-    // A change card's buttons are the canvas's 28 px ones (C01).
+    // Deny reads secondary on a change card (C01).
+    const denyCls = changeCard ? "text-muted-foreground" : ""
     const buttonSize = changeCard ? "compact" : undefined
 
     const approve = () => {
         if (!current || responding || readOnly || answered) return
         setFiredAction("approve")
-        if (alwaysAllowArmed && canAlwaysAllow) {
-            if (alwaysApprove) alwaysApprove.choose(grantableTools)
-            else grantMany(grantableTools)
-        }
+        if (alwaysAllowArmed && canAlwaysAllow) grantMany(grantableGates)
         if (batched) return onApproveAll(approvals.map((a) => a.approvalId))
         onRespond({approvalId: current.approvalId, approved: true})
     }
@@ -337,16 +326,13 @@ export const ApprovalCard = ({
     // Answered: the card shrinks to its result row until the tool result replaces it.
     if (cardState.kind === "waiting") {
         return (
-            <div
-                ref={rootRef}
-                className="flex flex-col gap-1 rounded-lg border border-solid border-border-muted bg-background py-1"
-            >
+            <div ref={rootRef} className="flex flex-col gap-1 px-1">
                 <ChangeResultRow state={cardState} />
                 {errorText ? (
                     <p
                         role="alert"
                         aria-live="assertive"
-                        className="m-0 px-3 pb-1 text-meta text-destructive"
+                        className="m-0 pl-7 text-meta text-destructive"
                     >
                         {errorText}
                     </p>
@@ -360,28 +346,14 @@ export const ApprovalCard = ({
             ref={rootRef}
             className={`flex flex-col ${
                 changeCard
-                    ? "overflow-hidden rounded-lg border border-solid border-border-muted bg-background"
+                    ? "overflow-hidden rounded-lg border border-solid border-border bg-background"
                     : `rounded-lg ${className}`
-            } ${risky ? "border border-solid !border-warning/30" : ""}`}
+            }`}
         >
-            {/* Eyebrow: a quiet cue that a decision is owed, not an error tint. A change card's
-                header is the change itself, so it shows the eyebrow only once answered. */}
-            {(changes || grouped) && !answered ? null : (
-                <div className="flex items-center gap-1.5">
-                    <ShieldCheck size={14} weight="fill" className="shrink-0 text-foreground" />
-                    <span className="text-label text-foreground">
-                        {answered
-                            ? t("chat.approvalCard.answerSavedRetry")
-                            : t("chat.approvalCard.needsApproval")}
-                    </span>
-                </div>
-            )}
-
-            {/* The whole ask, in one sentence — what happens, and what it costs. */}
+            {/* One shell for every approval: the Mark, the ask as the title, then rows that open
+                in place, and the footer. */}
             {grouped ? (
-                <div className="px-3 pb-3 pt-2.5">
-                    <ChangeCallGroups previews={grouped} />
-                </div>
+                <ChangeCallGroups previews={grouped} />
             ) : changes ? (
                 <ChangeSections
                     changes={changes}
@@ -389,19 +361,99 @@ export const ApprovalCard = ({
                     cannotApply={preview.cannotApply}
                     agentName={versions.agentName ?? preview.agentName}
                     header={preview.header}
-                    sentence={preview.sentence}
+                    savesAs={baseVersion !== undefined ? baseVersion + 1 : undefined}
+                    workflowId={workflowId}
                 />
             ) : (
-                <span
-                    className="text-label leading-relaxed text-muted-foreground [text-wrap:pretty]"
-                    title={current.toolName}
-                >
-                    {preview.sentence}
-                </span>
+                <>
+                    {/* Eyebrow: a quiet cue that a decision is owed, not an error tint. */}
+                    <div className="flex items-center gap-2">
+                        <ShieldCheck size={14} className="shrink-0 text-foreground" />
+                        <span className="text-label text-foreground">
+                            {answered
+                                ? t("chat.approvalCard.answerSavedRetry")
+                                : t("chat.approvalCard.needsApproval")}
+                        </span>
+                    </div>
+                    {/* The whole ask, in one sentence: what happens, and what it costs. */}
+                    <span
+                        className="text-label leading-relaxed text-muted-foreground [text-wrap:pretty]"
+                        title={current.toolName}
+                    >
+                        {preview.sentence}
+                    </span>
+                    {items.length ? (
+                        <div className="flex flex-col gap-2.5" data-testid="approval-items">
+                            <button
+                                type="button"
+                                onClick={() => setDetailsOpen((s) => !s)}
+                                aria-expanded={detailsOpen}
+                                className="flex cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-label text-muted-foreground transition-colors duration-[var(--duration-fast)] hover:text-foreground focus-ring motion-reduce:transition-none"
+                            >
+                                <CollapseCaret open={detailsOpen} />
+                                {/* The count sits in the label so the size is known before opening. */}
+                                {detailsOpen
+                                    ? t("chat.approvalCard.hideDetails")
+                                    : t(
+                                          batched
+                                              ? "chat.approvalCard.seeWhatRuns"
+                                              : "chat.approvalCard.seeWhatChanges",
+                                          {count: items.length},
+                                      )}
+                            </button>
+                            <HeightCollapse open={detailsOpen}>
+                                <div className="flex max-h-49 flex-col overflow-y-auto rounded-md bg-secondary">
+                                    {items.map((item, index) => {
+                                        const rowOpen = expandedRows.has(index)
+                                        const rowClass =
+                                            "box-border flex min-h-row-double min-w-0 shrink-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
+                                        const title = (
+                                            <span className="text-label text-foreground">
+                                                {item.title}
+                                            </span>
+                                        )
+                                        // A row with a detail is one target: it toggles between the
+                                        // one-line preview and the full text.
+                                        if (item.detail) {
+                                            return (
+                                                <button
+                                                    key={`${item.title}-${index}`}
+                                                    type="button"
+                                                    onClick={() => toggleRow(index)}
+                                                    aria-expanded={rowOpen}
+                                                    className={`${rowClass} w-full cursor-pointer bg-transparent focus-ring-inset`}
+                                                >
+                                                    {title}
+                                                    <span
+                                                        className={`w-full text-meta leading-relaxed text-muted-foreground ${
+                                                            rowOpen
+                                                                ? "whitespace-pre-wrap break-words"
+                                                                : "truncate"
+                                                        }`}
+                                                    >
+                                                        {item.detail}
+                                                    </span>
+                                                </button>
+                                            )
+                                        }
+                                        return (
+                                            <div
+                                                key={`${item.title}-${index}`}
+                                                className={rowClass}
+                                            >
+                                                {title}
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </HeightCollapse>
+                        </div>
+                    ) : null}
+                </>
             )}
 
             {changes && conflict ? (
-                <div data-testid="change-conflict" className="mx-3 mb-2.5 mt-1.5">
+                <div data-testid="change-conflict" className="mx-3 mb-1 mt-1.5">
                     <RiskLine>
                         {tChange("chat.changeCard.conflict", {
                             latest: latestVersion,
@@ -411,81 +463,17 @@ export const ApprovalCard = ({
                 </div>
             ) : null}
 
-            {items.length ? (
-                <div className="flex flex-col gap-2.5">
-                    <button
-                        type="button"
-                        onClick={() => setDetailsOpen((s) => !s)}
-                        aria-expanded={detailsOpen}
-                        className="flex cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-label text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                        <CaretRight
-                            size={11}
-                            className={`shrink-0 transition-transform ${detailsOpen ? "rotate-90" : ""}`}
-                        />
-                        {/* The count sits in the label so the size is known before opening. */}
-                        {detailsOpen
-                            ? t("chat.approvalCard.hideDetails")
-                            : t(
-                                  batched
-                                      ? "chat.approvalCard.seeWhatRuns"
-                                      : "chat.approvalCard.seeWhatChanges",
-                                  {count: items.length},
-                              )}
-                    </button>
-                    <HeightCollapse open={detailsOpen}>
-                        <div className="flex max-h-49 flex-col overflow-y-auto rounded-md bg-secondary">
-                            {items.map((item, index) => {
-                                const rowOpen = expandedRows.has(index)
-                                const rowClass =
-                                    "box-border flex min-h-row-double min-w-0 shrink-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
-                                const title = (
-                                    <span className="text-label text-foreground">{item.title}</span>
-                                )
-                                // A row with a detail is one clickable target — the whole row (title,
-                                // text, padding) toggles between the one-line preview and full text.
-                                if (item.detail) {
-                                    return (
-                                        <button
-                                            key={`${item.title}-${index}`}
-                                            type="button"
-                                            onClick={() => toggleRow(index)}
-                                            aria-expanded={rowOpen}
-                                            className={`${rowClass} w-full cursor-pointer bg-transparent`}
-                                        >
-                                            {title}
-                                            <span
-                                                className={`w-full text-meta leading-relaxed text-muted-foreground ${
-                                                    rowOpen
-                                                        ? "whitespace-pre-wrap break-words"
-                                                        : "truncate"
-                                                }`}
-                                            >
-                                                {item.detail}
-                                            </span>
-                                        </button>
-                                    )
-                                }
-                                return (
-                                    <div key={`${item.title}-${index}`} className={rowClass}>
-                                        {title}
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    </HeightCollapse>
-                </div>
-            ) : null}
-
             {/* Actions. The whole row collapses while steering: an explicit deny+redirect shouldn't
                 leave Approve competing, so the redirect panel becomes the entire action surface. */}
             {cardState.kind === "read_only" ? (
                 <ChangeResultRow
                     state={cardState}
                     readOnlyNote={readOnlyNote}
-                    className={`rounded-md bg-secondary px-2.5 py-2 ${
-                        changeCard ? "mx-2 mb-2" : "-mx-1"
-                    }`}
+                    className={
+                        changeCard
+                            ? "mx-3 mb-3 mt-1 rounded-md bg-secondary px-2.5 py-1"
+                            : "-mx-1 rounded-md bg-secondary px-3 py-2"
+                    }
                 />
             ) : null}
             {readOnly ? null : (
@@ -498,27 +486,7 @@ export const ApprovalCard = ({
                     {/* Wraps rather than squeezes: with Redirect on, the buttons drop to their own line
                     instead of shoving Approve off a narrow screen. A change card puts the row in
                     its footer band (C01): the version note left, the buttons right. */}
-                    <div
-                        className={`flex flex-wrap items-center gap-2 ${
-                            changeCard
-                                ? `border-0 border-t border-solid border-border-muted bg-[var(--ag-surface-raised)] ${
-                                      phone ? "px-3 py-2" : "py-2 pl-3 pr-2.5"
-                                  }`
-                                : ""
-                        }`}
-                    >
-                        {grouped ? (
-                            <span className="text-meta text-muted-foreground">
-                                {tStates("chat.changeCardStates.openRow")}
-                            </span>
-                        ) : changes && baseVersion !== undefined ? (
-                            <span
-                                className="text-meta text-muted-foreground"
-                                data-testid="change-saves-as"
-                            >
-                                {tChange("chat.changeCard.savesAs", {version: baseVersion + 1})}
-                            </span>
-                        ) : null}
+                    <div className={changeCard ? CARD_FOOTER : "flex flex-wrap items-center gap-2"}>
                         {canAlwaysAllow ? (
                             <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-label text-muted-foreground">
                                 <Checkbox
@@ -536,17 +504,20 @@ export const ApprovalCard = ({
                             </label>
                         ) : null}
                         <div
-                            className={`ml-auto flex items-center gap-1.5 ${
-                                // The 44 px phone buttons wrap rather than run off a narrow card.
-                                phone ? "flex-wrap justify-end" : "shrink-0"
-                            }`}
+                            className={
+                                changeCard
+                                    ? CARD_ACTIONS
+                                    : `ml-auto flex items-center gap-1 ${
+                                          phone ? "flex-wrap justify-end" : "shrink-0"
+                                      }`
+                            }
                         >
                             {steerEnabled ? (
                                 <Button
                                     variant="ghost"
                                     size={buttonSize}
                                     disabled={responding}
-                                    className={`text-muted-foreground ${actionCls}`}
+                                    className="text-muted-foreground"
                                     onClick={() => setSteerOpen(true)}
                                 >
                                     {t("chat.approvalCard.redirect")}
@@ -557,7 +528,7 @@ export const ApprovalCard = ({
                                 size={buttonSize}
                                 disabled={responding}
                                 loading={responding && firedAction === "deny"}
-                                className={`${denyCls} ${actionCls}`}
+                                className={denyCls}
                                 onClick={deny}
                                 aria-keyshortcuts={shortcutAria("approval.deny")}
                             >
@@ -574,11 +545,11 @@ export const ApprovalCard = ({
                                 ) : null}
                             </LoadingButton>
                             <LoadingButton
-                                variant={removes ? "destructive" : undefined}
+                                // ACT-03: a remove stays quiet outside a dialog.
+                                variant={removes ? "destructive-ghost" : undefined}
                                 size={buttonSize}
                                 disabled={responding}
                                 loading={responding && firedAction === "approve"}
-                                className={actionCls}
                                 onClick={approve}
                                 aria-keyshortcuts={shortcutAria("approval.approve")}
                             >
@@ -590,7 +561,7 @@ export const ApprovalCard = ({
                                 {showKeys ? (
                                     <ShortcutKeys
                                         id="approval.approve"
-                                        tone="inverse"
+                                        tone={removes ? undefined : "inverse"}
                                         aria-hidden
                                         className="ml-1.5"
                                     />
@@ -606,8 +577,10 @@ export const ApprovalCard = ({
             {steerEnabled && !answered && !readOnly ? (
                 <HeightCollapse open={steerOpen} fade inert>
                     <div
-                        className={`flex flex-col gap-2 border-0 border-t border-solid border-border-muted pt-2.5 ${
-                            changeCard ? "px-3 pb-3" : ""
+                        className={`flex flex-col gap-2 ${
+                            changeCard
+                                ? "px-3 pb-3 pt-2"
+                                : "border-0 border-t border-solid border-border-muted pt-2.5"
                         }`}
                     >
                         <span className="text-meta text-muted-foreground">
@@ -626,8 +599,8 @@ export const ApprovalCard = ({
                         <div className="flex items-center justify-end gap-1.5">
                             <Button
                                 variant="ghost"
+                                size={buttonSize}
                                 disabled={responding}
-                                className={actionCls}
                                 onClick={() => setSteerOpen(false)}
                             >
                                 {t("chat.approvalCard.cancel")}
@@ -635,8 +608,8 @@ export const ApprovalCard = ({
                             {/* Default, not primary: Approve is the card's single primary. */}
                             <Button
                                 variant="outline"
+                                size={buttonSize}
                                 disabled={responding || !steerMessage.trim()}
-                                className={actionCls}
                                 onClick={() => {
                                     setFiredAction("deny")
                                     onRespond({
@@ -666,7 +639,7 @@ export const ApprovalCard = ({
                 <p
                     role="alert"
                     aria-live="assertive"
-                    className={`m-0 text-meta text-destructive ${changeCard ? "px-3 py-2" : ""}`}
+                    className={`m-0 text-meta text-destructive ${changeCard ? "px-3 pb-3" : ""}`}
                 >
                     {errorText}
                 </p>

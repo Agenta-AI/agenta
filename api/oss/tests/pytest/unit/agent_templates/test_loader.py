@@ -43,6 +43,7 @@ from oss.src.core.agent_templates.provenance import (
     read_template_origin,
 )
 from oss.src.core.sessions.starts.dtos import SessionStartResult
+from oss.src.core.sharing.dtos import AgentReadScope
 from oss.src.core.shared.idempotency import resource_identity, request_key_hash
 from oss.src.core.skills.dtos import InstalledSkillRef, SkillCreated
 from oss.src.core.workflows.dtos import (
@@ -50,6 +51,7 @@ from oss.src.core.workflows.dtos import (
     SimpleWorkflowCreateResult,
     WorkflowRevisionData,
 )
+from oss.src.core.workflows.types import AgentReferenceUnresolved
 from oss.tests.pytest.utils.principals import make_envelope
 
 
@@ -231,6 +233,8 @@ class _SimpleWorkflows:
         self.records = {}
         self.create_calls = 0
         self.access_calls = []
+        # Agents the caller's read scope hides (on a retry).
+        self.hidden = set()
 
     async def fetch_idempotent_root(
         self, *, project_id, namespace, request_key, component
@@ -261,12 +265,15 @@ class _SimpleWorkflows:
         trusted_meta=None,
         access=None,
         first_agent_owner_user_id=None,
+        read_scope=None,
     ):
         self.events.append("workflow")
         self.create_calls += 1
         self.access_calls.append((access, first_agent_owner_user_id))
         workflow_id = resource_identity(project_id, namespace, request_key, component)
         replayed = workflow_id in self.records
+        if replayed and read_scope is not None and workflow_id in self.hidden:
+            raise AgentReferenceUnresolved()
         if not replayed:
             metadata = merge_platform_meta(
                 None,
@@ -1133,3 +1140,176 @@ async def test_load_skips_the_files_when_the_template_names_its_home():
     assert "workspace" not in events
     assert result.skipped_files == ["target-profile.md"]
     assert len(starts.calls) == 1
+
+
+def _create_only_command(**kwargs):
+    return _command(**kwargs).model_copy(update={"create_only": True})
+
+
+@pytest.mark.asyncio
+async def test_create_only_creates_agent_and_files_without_a_session():
+    loader, events, skills, workflows, _, mounts, starts = _loader()
+
+    result = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+
+    assert events == [
+        "source",
+        "parse",
+        "bindings",
+        "plan-skill",
+        "workflow",
+        "skill",
+        "workspace",
+    ]
+    assert starts.calls == []
+    assert len(workflows.records) == 1
+    assert len(skills.records) == 1
+    assert mounts.calls[0]["files"][0].path == "target-profile.md"
+    assert result.workflow_id in workflows.records
+    assert result.session_id is None
+    assert result.execution_id is None
+    assert result.input_id is None
+    assert result.replayed is False
+    assert result.first_message is not None
+    assert result.first_message.display_content == "Please set yourself up."
+    sections = result.first_message.content.split("\n\n")
+    assert sections[0] == "Please set yourself up."
+    assert sections[1].startswith('Agenta created the agent "Sample agent"')
+    assert sections[2].startswith("Template-supplied setup guidance:")
+
+
+@pytest.mark.asyncio
+async def test_create_only_message_is_not_stored_in_the_agent():
+    # The builder gets the "created the agent" line; the agent's own config does not.
+    loader, _, _, workflows, _, _, _ = _loader()
+
+    await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+
+    (workflow,) = workflows.records.values()
+    assert "Agenta created the agent" not in workflow.data.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_create_only_retry_replays_the_same_agent():
+    loader, _, skills, workflows, _, _, starts = _loader()
+
+    first = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+    replay = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+
+    assert replay.replayed is True
+    assert replay.workflow_id == first.workflow_id
+    assert replay.revision_id == first.revision_id
+    assert replay.first_message == first.first_message
+    assert len(workflows.records) == 1
+    assert len(skills.records) == 1
+    assert starts.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("first_create_only", [True, False])
+async def test_retry_that_flips_create_only_conflicts(first_create_only):
+    loader, _, _, workflows, _, _, starts = _loader()
+    first = _create_only_command() if first_create_only else _command()
+    retry = _command() if first_create_only else _create_only_command()
+
+    await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=first,
+        envelope=make_envelope(),
+    )
+    session_calls = len(starts.calls)
+    with pytest.raises(TemplateCreateConflict):
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=retry,
+            envelope=make_envelope(),
+        )
+
+    assert len(workflows.records) == 1
+    assert len(starts.calls) == session_calls
+
+
+@pytest.mark.asyncio
+async def test_create_only_refuses_attachments_before_any_write():
+    loader, events, _, _, _, _, starts = _loader()
+    command = _create_only_command().model_copy(
+        update={"staging_session_id": "staging", "attachment_ids": [uuid4()]}
+    )
+
+    with pytest.raises(TemplatePackageInvalid) as error:
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=command,
+            envelope=make_envelope(),
+        )
+
+    assert error.value.code == "attachments_need_session"
+    assert events == []
+    assert starts.calls == []
+
+
+def test_create_only_fingerprint_keeps_old_requests_and_changes_when_set(
+    monkeypatch,
+):
+    from oss.src.core.agent_templates import loader as module
+
+    captured = []
+
+    def capture(data):
+        captured.append(data)
+        return "fingerprint"
+
+    monkeypatch.setattr(module, "request_fingerprint", capture)
+    module.template_request_fingerprint(_command())
+    assert "create_only" not in captured[-1]
+    module.template_request_fingerprint(_create_only_command())
+    assert captured[-1]["create_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_create_only_retry_of_a_hidden_agent_is_refused_before_any_write():
+    loader, events, _, workflows, _, mounts, _ = _loader()
+    first = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+    # The agent became private to another owner after the load.
+    workflows.hidden.add(first.workflow_id)
+    events.clear()
+
+    with pytest.raises(AgentReferenceUnresolved):
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=_create_only_command(),
+            envelope=make_envelope(),
+            read_scope=AgentReadScope(owner_user_id=USER_ID),
+        )
+
+    assert "workspace" not in events
+    assert len(mounts.calls) == 1

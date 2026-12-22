@@ -28,13 +28,13 @@ description: How the Agenta mobile app (web/mobile) installs and extends shadcn/
 - Never copy component source from the shadcn website by hand; the CLI resolves
   the Tailwind v4 variant correctly.
 - Installing a shadcn component that references a new theme variable (e.g. `chart-*`)
-  requires adding it to `web/packages/agenta-ui/src/design/theme.config.ts` (a color, or a
+  requires adding it to `web/packages/agenta-ui/src/foundation/design/theme.config.ts` (a color, or a
   `colorAliases` entry) and running `pnpm --filter @agenta/ui generate:theme` first — Tailwind v4
   silently generates nothing for an unmapped name.
 
 ## Theme and design rules
 
-Not here. Values and rules live in `web/packages/agenta-ui/src/design/` (`theme.config.ts`, `rules.json`),
+Not here. Values and rules live in `web/packages/agenta-ui/src/foundation/design/` (`theme.config.ts`, `rules.json`),
 and the principles and the layout in `web/DESIGN.md`.
 
 ## Extending components
@@ -49,7 +49,7 @@ and the principles and the layout in `web/DESIGN.md`.
   Chat lives in `src/features/chat/` (`ChatScreen`, `Composer`,
   `LiveConversation`, `TranscriptTurns`, ...), built on `@agenta/chat`
   (`state`, `model`, `hooks`, `components`, ... subpaths) and the Lexical-based
-  `@agenta/ui/rich-chat-input`. Markdown streams through `streamdown`.
+  `@agenta/editor/rich-chat-input`. Markdown streams through `streamdown`.
 - Behavior comes from `@agenta/chat` hooks — never re-implement orchestration
   inside a rendered component.
 - A registry component that arrives with `lucide-react` icons gets Phosphor icons instead (`ICON-01`).

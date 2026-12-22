@@ -1,6 +1,6 @@
 {
     "title": "Décrivez votre Agent",
-    "subtitle": "Dites ce qu'il doit faire et quand. Il commence par cela comme première tâche.",
+    "subtitle": "Dites ce qu'il doit faire et quand. Le Builder le configure et le teste avec vous.",
     "starters": "Idées de messages",
     "modelMissing": "Votre Agent a besoin d'un modèle pour s'exécuter.",
     "modelMissingAction": "En choisir un"

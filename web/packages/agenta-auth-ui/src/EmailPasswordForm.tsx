@@ -3,13 +3,13 @@ import {useEffect, useState, type FormEvent} from "react"
 import {classifyAuthFailure, signInDetailed, signUpDetailed} from "@agenta/auth"
 import {useT} from "@agenta/i18n"
 import emailPasswordCatalog from "@agenta/i18n/catalogs/auth.emailPasswordForm"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     Input,
     InputGroup,
     InputGroupAddon,
     InputGroupButton,
     InputGroupInput,
-    LoadingButton,
     cn,
 } from "@agenta/ui/ui"
 import {Check, Eye, EyeSlash} from "@phosphor-icons/react"
@@ -80,8 +80,8 @@ export const EmailPasswordForm = ({
             setMessage({message: outcome.message, type: "error"})
         } else {
             const failure = outcome.kind === "error" ? outcome.failure : "unknown"
-            // The API answers a sign-up for an existing email with the sign-in result, which
-            // supertokens-web-js cannot read, so after a wrong password it lands here as "unknown".
+            // A sign-up for an existing email answers with the email-exists field error above.
+            // Any other unreadable answer after a wrong password still means wrong credentials.
             setMessage({
                 message:
                     afterWrongCredentials && failure === "unknown"

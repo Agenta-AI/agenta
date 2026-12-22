@@ -6,7 +6,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import {humanizeActionKey} from "@agenta/shared/utils"
 import {Plugs, Plus} from "@phosphor-icons/react"
 
-import type {IntegrationRow} from "../../toolUtils"
+import {distinctIntegrationRows, type IntegrationRow} from "../../toolUtils"
 import {countSummary} from "../agentTemplateUtils"
 import {IntegrationLogoStack} from "../IntegrationLogoStack"
 import {SectionAddButton} from "../SectionAddButton"
@@ -59,13 +59,13 @@ export const integrationsSection = ({
         // The connected apps' logos stand in for the count.
         panelSummary: integrationRows.length ? (
             <IntegrationLogoStack
-                rows={integrationRows}
+                rows={distinctIntegrationRows(integrationRows)}
                 label={countSummary(integrationCount, "integration")}
             />
         ) : undefined,
         // The phone row names the integrations (M07: "Zendesk").
         phoneSummary: integrationRows.length ? (
-            <IntegrationNames rows={integrationRows} />
+            <IntegrationNames rows={distinctIntegrationRows(integrationRows)} />
         ) : (
             tNow("common.none")
         ),
@@ -78,6 +78,8 @@ export const integrationsSection = ({
                     onClick={openAddIntegration}
                 />
             ) : undefined,
+        docsHref:
+            "https://docs.agenta.ai/concepts/tools-and-integrations#built-in-integrations-connect-common-apps",
         emptyAction:
             !disabled && openAddIntegration
                 ? {label: t("entityUi.agentTemplate.addIntegration"), onClick: openAddIntegration}

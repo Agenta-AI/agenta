@@ -5,7 +5,7 @@ import {
     parseTableView,
     setTableColumnsHidden,
     tableHiddenKeys,
-} from "../../src/InfiniteVirtualTable/view/tableView"
+} from "../../src/data/infinite-virtual-table/view/tableView"
 
 describe("parseTableView", () => {
     it("takes the default for anything that is not a saved view", () => {

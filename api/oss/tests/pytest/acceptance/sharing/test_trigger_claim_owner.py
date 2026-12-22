@@ -17,6 +17,7 @@ from uuid import uuid4
 import pytest
 
 from oss.tests.pytest.acceptance.sharing.support import (
+    service_key,
     agent_references,
     core_rows,
     heartbeat,
@@ -125,10 +126,10 @@ def test_human_schedule_session_owned(sharing_cast):
     assert (row["visibility"], row["owner_user_id"]) == ("private", alice.user_id)
 
 
-def test_api_key_schedule_session_ownerless(sharing_cast):
+def test_service_key_schedule_session_ownerless(sharing_cast):
     agent = new_agent(sharing_cast["alice"], visibility="project")
 
-    _, session_id = _fire(sharing_cast, sharing_cast.alice_key, agent)
+    _, session_id = _fire(sharing_cast, service_key(sharing_cast["dana"]), agent)
 
     row = stream_row(sharing_cast.project_id, session_id)
     assert (row["visibility"], row["owner_user_id"]) == ("project", None)
@@ -138,7 +139,7 @@ def test_heartbeats_do_not_change_owner(sharing_cast):
     alice = sharing_cast["alice"]
     agent = new_agent(alice, visibility="project")
     _, owned = _fire(sharing_cast, alice, agent)
-    _, ownerless = _fire(sharing_cast, sharing_cast.alice_key, agent)
+    _, ownerless = _fire(sharing_cast, service_key(sharing_cast["dana"]), agent)
 
     # Alice's own beats on her session: allowed, the policy is never rewritten.
     alice_run = run_caller(sharing_cast, "alice")
@@ -215,7 +216,7 @@ def test_environment_trigger_private_target_paused(sharing_cast):
     starts no session."""
 
     alice, bob = sharing_cast["alice"], sharing_cast["bob"]
-    agent = new_agent(alice, visibility="project")
+    agent = new_agent(alice, visibility="project", home_drive=False)
     # Deploying is an admin's act (an editor may not commit environment revisions).
     environment = _environment(sharing_cast["dana"], agent)
     minute = _tick_minute()

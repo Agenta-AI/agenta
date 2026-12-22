@@ -13,7 +13,7 @@ import {projectIdAtom} from "@agenta/shared/state"
 import {applySkillUpdates, checkSkillUpdates} from "@agenta/skills"
 import {invalidateSkillsListCache} from "@agenta/skills/state"
 import {Button, Spinner} from "@agenta/ui/ui"
-import {ArrowsClockwise} from "@phosphor-icons/react"
+import {ArrowClockwise} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 const tNow = createT(skillsGalleryCatalog)
@@ -92,7 +92,7 @@ export function SourceRefreshButton({skillIds}: {skillIds: string[]}) {
                 aria-label={t("skills.gallery.checkAria")}
                 className="text-muted-foreground"
             >
-                {busy ? <Spinner size="small" /> : <ArrowsClockwise />}
+                {busy ? <Spinner size="small" /> : <ArrowClockwise />}
                 {t("skills.gallery.checkUpdates")}
             </Button>
         </span>

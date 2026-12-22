@@ -8,10 +8,12 @@ import {agentDisplayNameAtomFamily} from "@agenta/navigation"
 import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/state"
 import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
-import {DotsThree, FolderSimple, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
+import {Button} from "@agenta/ui/ui"
+import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -51,7 +53,7 @@ interface SessionHeaderProps {
 
 /**
  * The session header: the agent and its menu, the save status, the session menu, Share and the
- * three panel icons. It replaces the old top bar and the session tab row.
+ * three panel icons.
  */
 export const SessionHeader = ({
     agentId,
@@ -77,7 +79,7 @@ export const SessionHeader = ({
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)
     // The agent's session order: archiving the open session moves to the next one.
-    const sessionOrder = useAgentSessionOrder(agentId)
+    const sessionOrder = useAgentSessionOrder(agentId, sessionId)
     const showAgentActions = Boolean(agentId) && !agentHidden
     // No header button for the shortcuts sheet; `?` still opens it.
     const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -153,7 +155,7 @@ export const SessionHeader = ({
                       ),
                   ]
                 : []),
-            panelEntry("files", t("agentLayout.header.files"), <FolderSimple />),
+            panelEntry("files", t("agentLayout.header.files"), <Folder />),
             ...(showAgentActions && panel.available.builder
                 ? [panelEntry("builder", t("agentLayout.header.builder"), <BuilderIcon />)]
                 : []),
@@ -166,7 +168,7 @@ export const SessionHeader = ({
                 aria-label={moreLabel}
                 className={HEADER_ICON_CLASS}
             >
-                <DotsThree aria-hidden className="size-4" />
+                <DotsIcon aria-hidden />
             </Button>
         )
         return (
@@ -283,7 +285,7 @@ export const SessionHeader = ({
                           <SlidersHorizontal className="size-4" />,
                       )
                     : null}
-                {icon("files", t("agentLayout.header.files"), <FolderSimple className="size-4" />)}
+                {icon("files", t("agentLayout.header.files"), <Folder className="size-4" />)}
                 {showAgentActions && panel.available.builder
                     ? icon(
                           "builder",

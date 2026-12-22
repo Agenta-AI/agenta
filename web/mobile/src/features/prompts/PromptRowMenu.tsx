@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -5,13 +6,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    DotsThreeVerticalIcon,
-    FolderDashedIcon,
-    FolderOpenIcon,
-    PencilSimpleIcon,
-    TrashIcon,
-} from "@phosphor-icons/react"
+import {FolderDashedIcon, FolderOpenIcon, PencilSimpleIcon, TrashIcon} from "@phosphor-icons/react"
 
 import type {PromptsRow} from "./promptRow"
 import type {PromptRowActions} from "./promptRowActions"
@@ -43,7 +38,7 @@ export const PromptRowMenu = ({
                     aria-label={promptsCopy.rowMenuLabel}
                     className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent hover:text-foreground"
                 >
-                    <DotsThreeVerticalIcon size={16} />
+                    <DotsVerticalIcon />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-max min-w-40">

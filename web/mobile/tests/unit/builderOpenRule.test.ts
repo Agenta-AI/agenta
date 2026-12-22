@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Which builder chat the panel opens (task 24.1, the 2-day rule) and the age labels of the lists.
+ * Which builder chat the panel opens (the 2-day rule) and the age labels of the lists.
  */
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {describe, expect, it} from "vitest"
 
 import {chatAge, sessionToOpen} from "@/features/builder/openRule"
-import {READY_REQUESTS} from "@/features/builder/quickActions"
+import {READY_REQUESTS} from "@/features/builder/readyRequests"
 import type {BuilderChatRow} from "@/features/builder/useBuilderChatList"
 
 const NOW = Date.parse("2026-11-20T12:00:00Z")

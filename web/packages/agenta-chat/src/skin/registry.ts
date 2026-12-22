@@ -18,6 +18,7 @@ import {createT, getActiveLanguage} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import toolActivityCatalog from "@agenta/i18n/catalogs/chat.toolActivity"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 
 import {agentCallTarget, summarizeAgentCall} from "../model/approvalDescribers/describeAgentChanges"
 import {toolOutputRecord} from "../model/changeCallState"
@@ -167,55 +168,6 @@ const matchedTool = (output: unknown): {slug?: string; action?: string} => {
     }
 }
 
-/** Ops we ship, mirroring the SDK's `platform/op_catalog.py` plus the two client tools. A bare name
- * is ours only if listed: a reference tool carries the user's own workflow name, and the glossary
- * would rename THEIR nouns. A missing op still conjugates, so it costs plain wording, not wrong. */
-const PLATFORM_OPS = new Set([
-    "annotate_trace",
-    "cancel_session",
-    "list_sessions",
-    "read_session",
-    "read_session_spans",
-    "send_session_message",
-    "start_session",
-    "wait_for_sessions",
-    "list_channel_destinations",
-    "read_channel_messages",
-    "search_channel_messages",
-    "send_channel_message",
-    "commit_revision",
-    "create_agent",
-    "create_schedule",
-    "create_subscription",
-    "discover_tools",
-    "discover_triggers",
-    "edit_agent_config",
-    "list_agents",
-    "list_connections",
-    "run_tool",
-    "search_tools",
-    "list_deliveries",
-    "list_schedules",
-    "list_subscriptions",
-    "pause_schedule",
-    "pause_subscription",
-    "query_spans",
-    "query_workflows",
-    "read_agent_config",
-    "read_config",
-    "remove_schedule",
-    "remove_subscription",
-    "rename_agent",
-    "rename_session",
-    "request_connection",
-    "request_input",
-    "request_secret",
-    "resume_schedule",
-    "resume_subscription",
-    "test_run",
-    "test_subscription",
-])
-
 /** The platform tool name behind a harness wrapper. Re-exported from @agenta/shared so
  * @agenta/playground can key on the same rule without importing this package (that direction closes
  * a workspace cycle). See `canonicalClientToolName` for the full contract. */
@@ -343,6 +295,7 @@ type SentenceId =
     | "fetchPage"
     | "searchWeb"
     | "writeFile"
+    | "writeVolume"
 
 const sentence = (id: SentenceId, values?: Record<string, string>): ToolActivity => ({
     running: tNow(`chat.toolActivity.${id}Running`, values),
@@ -403,6 +356,39 @@ const describeSendSessionMessage = (_input: unknown, output: unknown): ToolActiv
     })
 }
 
+/** The local time a wake-up runs, with the date when it is not today. */
+const wakeupTime = (runAt: string | undefined): string | null => {
+    const date = runAt ? new Date(runAt) : null
+    if (!date || Number.isNaN(date.getTime())) return null
+    const today = date.toDateString() === new Date().toDateString()
+    return new Intl.DateTimeFormat(getActiveLanguage(), {
+        ...(today ? {} : {month: "short", day: "numeric"}),
+        hour: "2-digit",
+        minute: "2-digit",
+    }).format(date)
+}
+
+/** The time comes from the result (the server rounds it up to the minute), else from
+ * `run_at` in the call while it runs. */
+const describeSetWakeup = (input: unknown, output: unknown): ToolActivity => {
+    const time = wakeupTime(
+        stringAt(toolOutputRecord(output)?.run_at) ||
+            (isRecord(input) && stringAt(input.run_at)) ||
+            undefined,
+    )
+    return withFailure(
+        time
+            ? {
+                  running: tNow("chat.toolActivity.setWakeupAtRunning", {time}),
+                  done: tNow("chat.toolActivity.setWakeupAtDone", {time}),
+              }
+            : {
+                  running: tNow("chat.toolActivity.setWakeupRunning"),
+                  done: tNow("chat.toolActivity.setWakeupDone"),
+              },
+    )
+}
+
 const describeWaitForSessions = (input: unknown): ToolActivity => {
     const ids = isRecord(input) && Array.isArray(input.session_ids) ? input.session_ids : []
     const count = Math.max(ids.length, 1)
@@ -435,6 +421,12 @@ const describeReadSession = (_input: unknown, output: unknown): ToolActivity => 
  * is in the language the reader has chosen at that moment. */
 type DefaultEntry = ToolDisplayEntry & {sentence?: SentenceId; verbId?: VerbId}
 
+/** The agent a builder tool on another agent reports it acted on; nothing before the result. */
+const resultAgentName = (_input: unknown, output: unknown): string | null => {
+    const agent = toolOutputRecord(output)?.agent
+    return (isRecord(agent) && stringAt(agent.name)) || null
+}
+
 /** An entry as the resolver reads it: a built-in one also carries its verb's frame. */
 type LookedUpEntry = ToolDisplayEntry & {frame?: ToolActivity}
 
@@ -466,8 +458,27 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     },
     create_agent: {sentence: "createAgent", verbId: "create", summary: summarizeAgentCall},
     edit_agent_config: {sentence: "editAgent", verbId: "commit", summary: summarizeAgentCall},
+    // The builder's tools on another agent read like the agent's own tool ("Created a schedule");
+    // the settled row names the other agent.
+    create_agent_schedule: {
+        activity: () => parseShape("create_schedule", undefined, true).activity?.activity,
+        summary: resultAgentName,
+    },
+    create_agent_subscription: {
+        activity: () => parseShape("create_subscription", undefined, true).activity?.activity,
+        summary: resultAgentName,
+    },
+    write_agent_file: {
+        icon: "file-write",
+        sentence: "writeFile",
+        verbId: "write",
+        summary: resultAgentName,
+    },
+    // "Wrote a volume" reads as if the volume were the thing written; the op writes a file into one.
+    write_drive: {sentence: "writeVolume"},
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
+    set_wakeup: {describe: describeSetWakeup},
     wait_for_sessions: {describe: describeWaitForSessions},
     cancel_session: {describe: describeCancelSession},
     read_session: {describe: describeReadSession},
@@ -535,6 +546,7 @@ const PLATFORM_ICONS: Record<string, ActivityIcon> = {
     read_config: "config",
     rename_agent: "rename",
     rename_session: "rename",
+    set_wakeup: "schedule",
     test_run: "test",
     test_subscription: "test",
 }
@@ -564,15 +576,20 @@ export const resolveActivityIcon = (kind: ToolKind, canonical: string): Activity
  * so `agent` is "the agent", never "an agent". */
 const PLATFORM_TERMS = {
     agent: "chat.toolActivity.termAgent",
+    // Drives were renamed volumes; the ops keep their wire names (`create_drive`, `list_agent_drives`).
+    "agent drives": "chat.toolActivity.termAgentDrives",
     "channel destinations": "chat.toolActivity.termChannelDestinations",
     "channel message": "chat.toolActivity.termChannelMessage",
     "channel messages": "chat.toolActivity.termChannelMessages",
     config: "chat.toolActivity.termConfig",
     connections: "chat.toolActivity.termConnections",
     deliveries: "chat.toolActivity.termDeliveries",
+    drive: "chat.toolActivity.termDrive",
+    drives: "chat.toolActivity.termDrives",
     revision: "chat.toolActivity.termRevision",
     schedule: "chat.toolActivity.termSchedule",
     schedules: "chat.toolActivity.termSchedules",
+    skill: "chat.toolActivity.termSkill",
     session: "chat.toolActivity.termSession",
     span: "chat.toolActivity.termSpan",
     spans: "chat.toolActivity.termSpans",
@@ -1039,7 +1056,7 @@ export const resolveToolDisplay = (
     // identically under all three harnesses.
     const wrapped = canonical !== raw
     // Wrapped names are ours by construction; a bare name only if we ship it under that name.
-    const ours = wrapped || PLATFORM_OPS.has(canonical.toLowerCase())
+    const ours = wrapped || SHIPPED_TOOL_NAMES.has(canonical.toLowerCase())
     // Until the catalog answers, the slug title-cased reads as a gateway name does ("Googlecalendar").
     const bare = !ours && isTokenName(raw) && !raw.includes("__") && !/^mcp(__|\.)/.test(raw)
     const hinted = bare ? hintedApp(canonical) : undefined

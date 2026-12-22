@@ -978,3 +978,55 @@ def infer_outputs_schema(
     if not inferrer:
         return None
     return inferrer(parameters)
+
+
+_PINNED_REVISION_REFERENCE_KEYS = (
+    "evaluator_revision",
+    "workflow_revision",
+    "application_revision",
+)
+
+
+def is_code_execution_uri(uri: Optional[str]) -> bool:
+    """Return True if *uri* resolves to a managed code-execution handler."""
+    if not uri:
+        return False
+    try:
+        provider, kind, key, _version = parse_uri(uri)
+    except Exception:
+        return False
+    if provider != "agenta":
+        return False
+    return (kind == "custom" and key == "code") or (
+        kind == "builtin" and key == "auto_custom_code_run"
+    )
+
+
+def has_pinned_revision_reference(references: Optional[Dict[str, Any]]) -> bool:
+    """Return True when *references* pins an exact revision by id or non-latest version.
+
+    An evaluator-, workflow-, application-, or variant-only reference resolves to
+    "latest" and does not count as pinned.
+    """
+    if not isinstance(references, dict):
+        return False
+
+    for key in _PINNED_REVISION_REFERENCE_KEYS:
+        ref = references.get(key)
+        if ref is None:
+            continue
+        if isinstance(ref, dict):
+            ref_id = ref.get("id")
+            ref_version = ref.get("version")
+        else:
+            ref_id = getattr(ref, "id", None)
+            ref_version = getattr(ref, "version", None)
+
+        if ref_id is not None and str(ref_id).strip():
+            return True
+        if ref_version is not None:
+            version_str = str(ref_version).strip()
+            if version_str and version_str.lower() != "latest":
+                return True
+
+    return False

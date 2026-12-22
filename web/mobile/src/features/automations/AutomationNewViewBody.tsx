@@ -8,11 +8,6 @@ import {useAtomValue} from "jotai"
 
 import type {AutomationNewViewParams} from "./automationView"
 
-/**
- * The body of "New automation": the create form, bound to the open agent. It opens as the kind
- * the opener passes and offers the switch to the other kind. "Create automation" is the view's Save; a press with something missing
- * creates nothing and marks the missing fields.
- */
 const AutomationNewViewBody = ({params}: ViewProps<AutomationNewViewParams>) => {
     const t = useT(automationsEditorCatalog, automationsScreensCatalog)
     useViewTitle(t("automations.editor.newAutomation"))

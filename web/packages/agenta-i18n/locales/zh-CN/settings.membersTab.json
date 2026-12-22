@@ -9,6 +9,10 @@
     "removeError": "无法移除该成员",
     "removeTitle": "移除成员",
     "removing": "正在移除…",
+    "resendAction": "重新发送",
+    "resendConfirm": "向 {{name}} 发送新的邀请？",
+    "resendError": "无法重新发送邀请",
+    "resendTitle": "重新发送邀请",
     "roleError": "无法更改角色",
     "sendInvitation": "发送邀请",
     "sending": "正在发送…"

@@ -1,5 +1,6 @@
 import {createElement, useCallback, useContext, useMemo} from "react"
 
+import type {SessionStream} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import {
@@ -10,6 +11,7 @@ import {
 } from "@agenta/navigation"
 import type {
     SidebarScope,
+    SidebarSessionFilters,
     SidebarSection,
     SidebarSelection,
     SidebarSlotContext,
@@ -21,9 +23,15 @@ import {
     SidebarToggleButton,
 } from "@agenta/navigation-ui"
 import {sessionRowVm} from "@agenta/sessions/row"
-import {pendingBySessionId, useActionableInteractions} from "@agenta/sessions/state"
-import {keepPreviousData, useQuery} from "@tanstack/react-query"
-import {useAtomValue} from "jotai"
+import {
+    pendingBySessionId,
+    pinnedSessionIdsAtom,
+    useActionableInteractions,
+} from "@agenta/sessions/state"
+import {useSessionTree} from "@agenta/sessions-ui"
+import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
+import {atom, useAtom, useAtomValue} from "jotai"
+import {atomFamily} from "jotai-family"
 import {useRouter} from "next/router"
 
 import {agentEntryHref} from "../agents/agentEntry"
@@ -31,7 +39,12 @@ import {startBlankSession} from "../chat/useStartBlankSession"
 import {useMobileBottomNavItems, useRailSessionRowWrapper} from "../nav/useMobileNavItems"
 import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
-import {agentSessionsNarrowing, agentSessionsQuery} from "./agentSessionsQuery"
+import {
+    agentSessionsNarrowing,
+    agentSessionsPinSplit,
+    agentSessionsQuery,
+    matchesAgentSessionsNarrowing,
+} from "./agentSessionsQuery"
 import {AgentSidebarHeader} from "./AgentSidebarHeader"
 import {
     agentSidebarItems,
@@ -41,21 +54,30 @@ import {
 import {ConnectedAgentSwitcher} from "./ConnectedAgentSwitcher"
 import {openMainSidebar, useSelectedSidebar} from "./selectedSidebar"
 
-/** The filter menu's facets in the agent sidebar. */
-const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity"] as const
+const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity", "childSessions"] as const
 
-/** How many latest sessions the agent sidebar lists; "Show N older sessions" opens the rest. */
+/** How many sessions one page of the agent sidebar adds. */
 export const AGENT_SIDEBAR_SESSION_LIMIT = 10
+
+/** Past this many pages the list stops growing; "Show N older sessions" opens the rest. */
+const AGENT_SIDEBAR_MAX_PAGES = 10
+
+/** Pages asked for under one set of filters; a filter change reads as one page again. */
+const agentSidebarPagesAtomFamily = atomFamily((_agentId: string) =>
+    atom<{filters: SidebarSessionFilters | null; pages: number}>({filters: null, pages: 1}),
+)
 
 /** The filter scope of one agent's sidebar: its own, so it never narrows the main sidebar. */
 export const agentSidebarFilterScope = (agentId: string) => `agent-sidebar:${agentId}`
 
 /**
  * The agent's latest sessions and the count of all its sessions, in one request, narrowed by
- * the sidebar's filter menu (Type, Status, Last activity).
+ * the sidebar's filter menu (Type, Status, Last activity). `loadMore` asks for one more page.
  */
 const useAgentSessions = (projectId: string, agentId: string) => {
     const filters = useAtomValue(sidebarSessionFiltersAtomFamily(agentSidebarFilterScope(agentId)))
+    const [paging, setPaging] = useAtom(agentSidebarPagesAtomFamily(agentId))
+    const pages = paging.filters === filters ? paging.pages : 1
     const interactions = useActionableInteractions(projectId)
     const pending = useMemo(() => pendingBySessionId(interactions.data), [interactions.data])
     // Joined, so a poll that returns the same waiting sessions keeps the same query. Read only
@@ -78,42 +100,117 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     // The waiting list failed to load (the lookup answers null): "Waiting" and "Idle" cannot be
     // answered.
     const waitingFailed = usesWaiting && interactions.data === null
+    // Pins have their own group: read by id with no filter, and left out of the list.
+    const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
+    const split = useMemo(() => agentSessionsPinSplit(narrowing, pinnedIds), [narrowing, pinnedIds])
+    const listNarrowing = split.rest
     const query = useQuery({
+        // One request for every loaded page, so a poll re-reads the whole list in one call.
         // Until the waiting list loads, a key of its own: never the unfiltered list's.
         ...agentSessionsQuery(
             projectId,
             agentId,
-            AGENT_SIDEBAR_SESSION_LIMIT,
-            narrowing ?? {sessionIds: []},
+            AGENT_SIDEBAR_SESSION_LIMIT * pages,
+            listNarrowing ?? {sessionIds: []},
         ),
         // "Waiting" waits for the waiting list: without it the query would not be narrowed.
-        enabled: Boolean(projectId) && narrowing !== null,
+        enabled: Boolean(projectId) && listNarrowing !== null,
         // A filter change keeps the rows on screen until the narrowed page arrives.
         placeholderData: keepPreviousData,
         refetchOnWindowFocus: true,
         // The main sidebar's cadence: faster while a session runs or is alive.
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
-    const sessions = useMemo(
-        () =>
-            (waitingFailed ? [] : (query.data?.sessions ?? [])).map((row): AgentSidebarSession => {
-                const vm = sessionRowVm(row, {
-                    pinned: false,
-                    pending: pending?.get(row.session_id),
-                })
-                return {
-                    sessionId: vm.id,
-                    appId: vm.agentId,
-                    name: row.name ?? null,
-                    archived: Boolean(row.archived_at),
-                    ownerUserId: row.owner_user_id ?? null,
-                    title: vm.title,
-                    activityAt: vm.activityAt,
-                    status: vm.status.status,
-                }
-            }),
-        [pending, query.data?.sessions, waitingFailed],
-    )
+    const pinnedNarrowing = split.pinned
+    const pinnedQuery = useQuery({
+        ...agentSessionsQuery(
+            projectId,
+            agentId,
+            pinnedNarrowing?.sessionIds?.length ?? 1,
+            pinnedNarrowing ?? {sessionIds: []},
+        ),
+        enabled: Boolean(projectId) && pinnedNarrowing !== null,
+        placeholderData: keepPreviousData,
+        refetchOnWindowFocus: true,
+        refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
+    })
+    // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
+    // the previous page count's cached list.
+    const queryClient = useQueryClient()
+    const data =
+        query.data ??
+        (query.isError && pages > 1 && listNarrowing
+            ? queryClient.getQueryData<typeof query.data>(
+                  agentSessionsQuery(
+                      projectId,
+                      agentId,
+                      AGENT_SIDEBAR_SESSION_LIMIT * (pages - 1),
+                      listNarrowing,
+                  ).queryKey,
+              )
+            : undefined)
+    const {isPlaceholderData} = query
+    const {sessions, pinned, listCount} = useMemo(() => {
+        const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
+        const toSession = (row: SessionStream): AgentSidebarSession => {
+            const vm = sessionRowVm(row, {
+                pinned: pinnedSet.has(row.session_id),
+                pending: pending?.get(row.session_id),
+            })
+            return {
+                sessionId: vm.id,
+                appId: vm.agentId,
+                name: row.name ?? null,
+                archived: Boolean(row.archived_at),
+                ownerUserId: row.owner_user_id ?? null,
+                title: vm.title,
+                activityAt: vm.activityAt,
+                status: vm.status.status,
+                parentId: row.calling_session?.id ?? null,
+                running: Boolean(row.flags?.is_running),
+            }
+        }
+        // A failed waiting list empties the filtered list, not the pins: they ignore the filter.
+        const listRows = waitingFailed ? [] : (data?.sessions ?? [])
+        // A row pinned a moment ago is still in the list until the pinned read lands: show it
+        // pinned from the list's copy, so it moves at once.
+        const pinnedRows = new Map<string, SessionStream>()
+        for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
+            if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
+        const listed = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
+        // read's copy in the list until then, so the row does not blink out. Only when the list's
+        // filters would return it: the pinned read ignores them, so under Waiting it can hold a
+        // session that is not waiting, which must leave at once rather than when the list lands.
+        const listedIds = new Set(listRows.map((row) => row.session_id))
+        const held =
+            isPlaceholderData && !waitingFailed && listNarrowing
+                ? (pinnedQuery.data?.sessions ?? []).filter(
+                      (row) =>
+                          !pinnedIds.includes(row.session_id) &&
+                          !listedIds.has(row.session_id) &&
+                          matchesAgentSessionsNarrowing(row, listNarrowing),
+                  )
+                : []
+        const byActivity = (a: AgentSidebarSession, b: AgentSidebarSession) =>
+            Date.parse(b.activityAt ?? "") - Date.parse(a.activityAt ?? "") || 0
+        return {
+            sessions: held.length
+                ? [...listed, ...held].map(toSession).sort(byActivity)
+                : listed.map(toSession),
+            listCount: listed.length,
+            pinned: [...pinnedRows.values()].map(toSession).sort(byActivity),
+        }
+    }, [
+        pending,
+        data?.sessions,
+        pinnedQuery.data?.sessions,
+        isPlaceholderData,
+        pinnedNarrowing,
+        pinnedIds,
+        waitingFailed,
+        listNarrowing,
+    ])
     const status = waitingFailed
         ? "error"
         : query.isPending
@@ -122,26 +219,54 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             ? "error"
             : "ready"
     const {refetch} = query
+    const {refetch: refetchPinned} = pinnedQuery
     const {refetch: refetchInteractions} = interactions
     const retry = useCallback(
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
-    return {sessions, total: query.data?.total ?? null, status, retry, filtered} as const
+    // Shown in the Pinned group, so a failed pin read does not stop the list from paging.
+    const pinnedFailed = pinnedNarrowing !== null && pinnedQuery.isError && pinned.length === 0
+    const retryPinned = useCallback(() => void refetchPinned(), [refetchPinned])
+    const total = data?.total ?? null
+    const canLoadMore =
+        status === "ready" && pages < AGENT_SIDEBAR_MAX_PAGES && total !== null && total > listCount
+    // Placeholder rows mean the last page asked for has not landed yet.
+    const loadMore = useCallback(() => {
+        if (isPlaceholderData) return
+        setPaging({filters, pages: pages + 1})
+    }, [filters, isPlaceholderData, pages, setPaging])
+    // A pinned session's id is not in the list: until the pins load, the list cannot say it is new.
+    const pinsLoading = pinnedNarrowing !== null && pinnedQuery.isPending
+    return {
+        sessions,
+        pinned,
+        pinsLoading,
+        pinnedFailed,
+        retryPinned,
+        total,
+        loadMore: canLoadMore ? loadMore : undefined,
+        status,
+        retry,
+        filtered,
+        tree: filters.childSessions,
+    } as const
 }
 
-/**
- * One agent's own sidebar (A01). `railScope` loads this module only while an agent sidebar
- * shows.
- */
+const sessionKey = (session: AgentSidebarSession) => session.sessionId
+const parentKey = (session: AgentSidebarSession) => session.parentId
+const isRunning = (session: AgentSidebarSession) => session.running
+const sessionTitle = (session: AgentSidebarSession) => session.title
+
+/** One agent's own sidebar. `railScope` loads this module only while an agent sidebar shows. */
 export const createAgentSidebarScope = (
     workspaceId: string,
     projectId: string,
     agentId: string,
 ): SidebarScope => {
     const projectURL = `/w/${workspaceId}/p/${projectId}`
-    // Unfiltered by default: the list shows the agent's latest sessions of every kind and age,
-    // as before the menu existed. Reset returns here.
+    // Unfiltered by default: the list shows the agent's latest sessions of every kind and age.
+    // Reset returns here.
     setSidebarSessionFilterDefaults(agentSidebarFilterScope(agentId), {
         type: "all",
         activity: "all",
@@ -151,13 +276,16 @@ export const createAgentSidebarScope = (
     const useSelection = (): SidebarSelection => {
         const router = useRouter()
         // A filtered or loading list cannot say a session is new.
-        const {sessions, status, filtered} = useAgentSessions(projectId, agentId)
+        const {sessions, pinned, pinsLoading, pinnedFailed, status, filtered} = useAgentSessions(
+            projectId,
+            agentId,
+        )
         const listed = useMemo(
             () =>
-                status === "ready" && !filtered
-                    ? new Set(sessions.map((row) => row.sessionId))
+                status === "ready" && !filtered && !pinsLoading && !pinnedFailed
+                    ? new Set([...pinned, ...sessions].map((row) => row.sessionId))
                     : null,
-            [filtered, sessions, status],
+            [filtered, pinned, pinsLoading, pinnedFailed, sessions, status],
         )
         const selectedKeyOverride = agentSidebarSelectedKey(router.query, agentId, listed)
         return useMemo(
@@ -167,13 +295,38 @@ export const createAgentSidebarScope = (
     }
 
     // The phone sheet ends after the session list: no Templates, Settings, workspace switcher,
-    // credits or row menus there (M02).
+    // credits or row menus there.
     const useSections = (): SidebarSection[] => {
         const t = useT(agentSidebarCatalog)
         const phone = useContext(SidebarLayoutContext) === "phone"
         const bottomItems = useMobileBottomNavItems(projectURL)
         const wrapSessionRow = useRailSessionRowWrapper(projectURL)
-        const {sessions, total, status, retry, filtered} = useAgentSessions(projectId, agentId)
+        const {
+            sessions,
+            pinned,
+            pinnedFailed,
+            pinsLoading,
+            retryPinned,
+            total,
+            loadMore,
+            status,
+            retry,
+            filtered,
+            tree: treeOn,
+        } = useAgentSessions(projectId, agentId)
+        const router = useRouter()
+        const openSessionId =
+            typeof router.query.session_id === "string" ? router.query.session_id : null
+        const tree = useSessionTree({
+            items: sessions,
+            id: sessionKey,
+            parentId: parentKey,
+            running: isRunning,
+            title: sessionTitle,
+            list: `agent-sidebar:${agentId}`,
+            enabled: treeOn,
+            focusId: openSessionId,
+        })
         // The main sidebar's filter, without Group by and Agent: the agent is this one. No search
         // button: the command palette covers it.
         const sessionsActions = useMemo(
@@ -192,7 +345,12 @@ export const createAgentSidebarScope = (
                 newSessionHref: agentEntryHref(projectURL, agentId),
                 onNewSession: () => startBlankSession(projectURL, agentId),
                 sessions,
+                pinned,
+                pinnedFailed,
+                pinsLoading,
+                onRetryPinned: retryPinned,
                 total,
+                onLoadMore: loadMore,
                 status,
                 onRetry: retry,
                 t,
@@ -200,6 +358,7 @@ export const createAgentSidebarScope = (
                 wrapSessionRow: phone ? undefined : wrapSessionRow,
                 sessionsActions,
                 filtered,
+                tree: treeOn ? tree : undefined,
             })
             const top: SidebarSection[] = [
                 {key: "agent", items: pages},
@@ -214,13 +373,20 @@ export const createAgentSidebarScope = (
         }, [
             bottomItems,
             filtered,
+            loadMore,
             phone,
+            pinned,
+            pinnedFailed,
+            pinsLoading,
             retry,
+            retryPinned,
             sessions,
             sessionsActions,
             status,
             t,
             total,
+            tree,
+            treeOn,
             wrapSessionRow,
         ])
     }

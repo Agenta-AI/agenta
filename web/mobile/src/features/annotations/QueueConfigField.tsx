@@ -1,6 +1,5 @@
 import type {ReactNode} from "react"
 
-/** A read-only label and value pair of the Configuration tab. */
 export const QueueConfigField = ({label, children}: {label: string; children: ReactNode}) => (
     <div className="flex flex-col gap-1.5">
         <span className="text-label text-foreground">{label}</span>

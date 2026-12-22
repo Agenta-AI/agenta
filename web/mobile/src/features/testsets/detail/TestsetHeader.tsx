@@ -2,6 +2,7 @@ import {useState, type ReactNode} from "react"
 
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
 import type {TestsetRevisionHeader} from "@agenta/entities/testset"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -13,14 +14,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@agenta/ui/ui"
-import {
-    Archive,
-    DotsThreeVertical,
-    FileCsv,
-    FileJs,
-    Info,
-    PencilSimple,
-} from "@phosphor-icons/react"
+import {Archive, FileCsv, FileJs, Info, PencilSimple} from "@phosphor-icons/react"
 
 import {EditTestsetDetailsDialog} from "./EditTestsetDetailsDialog"
 import {TestsetCopyControl} from "./TestsetCopyControl"
@@ -108,7 +102,7 @@ export const TestsetHeader = ({
                                 variant="ghost"
                                 aria-label="Test set actions"
                             >
-                                <DotsThreeVertical aria-hidden size={16} />
+                                <DotsVerticalIcon aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="start" className="w-60">

@@ -285,8 +285,12 @@ export interface ChannelsActions {
     turnOn: (platform: ChannelPlatform, connectionId: string) => Promise<void>
     /** The places this connection already answers in. */
     listSpaces: (connectionId: string) => Promise<ChannelSpace[]>
-    /** The places the connected app can see, for the "Add channel" picker. */
-    discoverSpaces: (connectionId: string) => Promise<ChannelSpaceCandidate[]>
+    /** The places the connected app can see, for the "Add channel" picker. `memberOnly` lists
+     * only the places the bot is in, which is much faster on a large Slack workspace. */
+    discoverSpaces: (
+        connectionId: string,
+        options?: {memberOnly?: boolean},
+    ) => Promise<ChannelSpaceCandidate[]>
     /** Turn a discovered candidate into a space the agent answers in. */
     addSpace: (connectionId: string, candidate: ChannelSpaceCandidate) => Promise<void>
     /** Read where the agent answers from its grants. */

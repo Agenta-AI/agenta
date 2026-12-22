@@ -17,11 +17,8 @@ export default function SessionPage() {
     ) {
         return null
     }
-    // NO `key={sessionId}`. It remounted the entire subtree on every session switch — including
-    // AppShell, so the nav rail, the split geometry and the files pane were all torn down and
-    // rebuilt to change which transcript is on screen. Everything per-session is already keyed by
-    // sessionId (the revision pin, the executed-tool cache, the transcript query) or re-derives in
-    // render (the poll cadence), so React can reconcile instead.
+    // NO `key={sessionId}`: it would remount AppShell (nav rail, split, files pane) on every switch.
+    // Per-session state is already keyed by sessionId or re-derives in render.
     return (
         <ChatScreen
             sessionId={sessionId}

@@ -8,7 +8,7 @@
 // ids and two navigations, and the second landing remounted the workspace under whatever the
 // first had already opened. That is how an open model picker or a New MCP server sheet vanished
 // by itself seconds after it appeared, at an interval that varied with how long the navigation
-// took to settle (round 4, D7).
+// took to settle.
 import {act, createElement} from "react"
 
 import {createRoot, type Root} from "react-dom/client"

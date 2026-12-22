@@ -26,64 +26,6 @@ export class TriggersClient {
     }
 
     /**
-     * Receive a Composio provider event; verify, demux, ack-fast, enqueue.
-     *
-     * Public (no Agenta auth) — mirrors the Stripe events receiver. Scope and
-     * attribution are recovered downstream from the resolved subscription row.
-     *
-     * @param {TriggersClient.RequestOptions} requestOptions - Request-specific configuration.
-     *
-     * @example
-     *     await client.triggers.ingestComposioEvent()
-     */
-    public ingestComposioEvent(
-        requestOptions?: TriggersClient.RequestOptions,
-    ): core.HttpResponsePromise<AgentaApi.TriggerEventAck> {
-        return core.HttpResponsePromise.fromPromise(this.__ingestComposioEvent(requestOptions));
-    }
-
-    private async __ingestComposioEvent(
-        requestOptions?: TriggersClient.RequestOptions,
-    ): Promise<core.WithRawResponse<AgentaApi.TriggerEventAck>> {
-        const _authRequest: core.AuthRequest = await this._options.authProvider.getAuthRequest();
-        const _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-            _authRequest.headers,
-            this._options?.headers,
-            requestOptions?.headers,
-        );
-        const _response = await core.fetcher({
-            url: core.url.join(
-                (await core.Supplier.get(this._options.baseUrl)) ??
-                    (await core.Supplier.get(this._options.environment)) ??
-                    environments.AgentaApiEnvironment.Default,
-                "triggers/composio/events/",
-            ),
-            method: "POST",
-            headers: _headers,
-            queryParameters: requestOptions?.queryParams,
-            timeoutMs: (requestOptions?.timeoutInSeconds ?? this._options?.timeoutInSeconds ?? 30) * 1000,
-            maxRetries: requestOptions?.maxRetries ?? this._options?.maxRetries,
-            withCredentials: true,
-            abortSignal: requestOptions?.abortSignal,
-            fetchFn: this._options?.fetch,
-            logging: this._options.logging,
-        });
-        if (_response.ok) {
-            return { data: _response.body as AgentaApi.TriggerEventAck, rawResponse: _response.rawResponse };
-        }
-
-        if (_response.error.reason === "status-code") {
-            throw new errors.AgentaApiError({
-                statusCode: _response.error.statusCode,
-                body: _response.error.body,
-                rawResponse: _response.rawResponse,
-            });
-        }
-
-        return handleNonStatusCodeError(_response.error, _response.rawResponse, "POST", "/triggers/composio/events/");
-    }
-
-    /**
      * @param {TriggersClient.RequestOptions} requestOptions - Request-specific configuration.
      *
      * @example
@@ -1950,8 +1892,7 @@ export class TriggersClient {
      *     await client.triggers.createTriggerSchedule({
      *         schedule: {
      *             data: {
-     *                 event_key: "event_key",
-     *                 schedule: "schedule"
+     *                 event_key: "event_key"
      *             }
      *         }
      *     })
@@ -2170,8 +2111,7 @@ export class TriggersClient {
      *         schedule_id: "schedule_id",
      *         schedule: {
      *             data: {
-     *                 event_key: "event_key",
-     *                 schedule: "schedule"
+     *                 event_key: "event_key"
      *             }
      *         }
      *     })

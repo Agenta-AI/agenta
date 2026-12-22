@@ -1,4 +1,4 @@
-import {ChatDotsIcon, NoteIcon} from "@phosphor-icons/react"
+import {ChatDotsIcon, TextboxIcon} from "@phosphor-icons/react"
 
 /**
  * The icon in front of an app's name: a chat bubble for a chat app, a note for every other
@@ -11,6 +11,6 @@ export const AppTypeIcon = ({
     appType: string | null | undefined
     size?: number
 }) => {
-    const Icon = appType === "chat" ? ChatDotsIcon : NoteIcon
+    const Icon = appType === "chat" ? ChatDotsIcon : TextboxIcon
     return <Icon size={size} className="shrink-0 text-muted-foreground" />
 }

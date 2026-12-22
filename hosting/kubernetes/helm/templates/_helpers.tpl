@@ -950,6 +950,55 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
+   ================================================================ */}}
+{{- define "agenta.smtpWebEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+- name: SMTP_HOST
+  value: {{ $smtp.host | quote }}
+- name: SMTP_PORT
+  value: {{ $smtp.port | default 587 | quote }}
+- name: SMTP_FROM_EMAIL
+  value: {{ $smtp.fromEmail | default "" | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "agenta.smtpEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+{{- include "agenta.smtpWebEnv" . }}
+{{- if $smtp.username }}
+- name: SMTP_USERNAME
+  value: {{ $smtp.username | quote }}
+{{- end }}
+- name: SMTP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SMTP_PASSWORD
+      optional: true
+{{- if hasKey $smtp "useTls" }}
+- name: SMTP_USE_TLS
+  value: {{ $smtp.useTls | quote }}
+{{- end }}
+{{- if hasKey $smtp "useSsl" }}
+- name: SMTP_USE_SSL
+  value: {{ $smtp.useSsl | quote }}
+{{- end }}
+{{- if $smtp.timeout }}
+- name: SMTP_TIMEOUT
+  value: {{ $smtp.timeout | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
    Shared web env vars (public-facing / derived flags)
    ================================================================ */}}
 {{- define "agenta.webOptionalEnv" -}}
@@ -958,6 +1007,7 @@ failureThreshold: 3
 {{- $sendgrid := default dict $values.sendgrid -}}
 {{- $composio := default dict $values.composio -}}
 {{- $cf := default dict (default dict $values.cloudflare).turnstile -}}
+{{- $access := default dict (default dict $values.agenta).access -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- /* The web entrypoint turns AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS into the browser's
        NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS. Without it the web falls back to "local",
@@ -968,6 +1018,10 @@ failureThreshold: 3
   value: {{ join "," (default (list "local") $runnerProviders.enabled) | quote }}
 - name: AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER
   value: {{ default "local" $runnerProviders.default | quote }}
+{{- if hasKey $access "emailDisabled" }}
+- name: AGENTA_ACCESS_EMAIL_DISABLED
+  value: {{ $access.emailDisabled | quote }}
+{{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- /* The web entrypoint turns CRISP_WEBSITE_ID into the browser's NEXT_PUBLIC_CRISP_WEBSITE_ID.
@@ -997,6 +1051,7 @@ failureThreshold: 3
 {{- end }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $composio.apiKey }}
 - name: COMPOSIO_API_KEY
   valueFrom:
@@ -1029,27 +1084,6 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
-   AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED — whether a gateway credential
-   may cross a plain-http hop to a routable host.
-
-   Read by the agenta SDK inside the services container
-   (sdks/python/agenta/sdk/agents/connections/models.py) and by the
-   runner (services/runner/src/engines/sandbox_agent/run-plan.ts), and
-   by nothing in the API image. Those two legs re-validate the same
-   rule, so a value set on one but not the other admits a run and then
-   strands it inside the sandbox. Kept out of commonEnv for that
-   reason: commonEnv would put it on the API, workers, cron and
-   alembic, none of which read it, and still miss the runner.
-   ================================================================ */}}
-{{- define "agenta.gatewayInsecureHttpEnv" -}}
-{{- $gatewayEgress := default dict .Values.gatewayEgress -}}
-{{- if hasKey $gatewayEgress "insecureHttpAllowed" }}
-- name: AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-  value: {{ $gatewayEgress.insecureHttpAllowed | quote }}
-{{- end }}
-{{- end }}
-
-{{/* ================================================================
    Credential used only by the API and Services for trusted grant
    exchange. Keep it separate from commonEnv, which is also rendered
    into workers, cron, and alembic.
@@ -1060,6 +1094,56 @@ failureThreshold: 3
     secretKeyRef:
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_SERVICES_INTERNAL_KEY
+{{- end }}
+
+{{/* ================================================================
+   The part of commonEnv that the services workload reads. It does not
+   get the whole block: no admin or sign-in keys,
+   no database, Redis or store credentials, no crypt key, no OAuth or
+   email secrets. The LLM provider keys stay, from llm.* and from
+   secrets.llmProviders. A name added to commonEnv that services needs
+   must also be added here.
+   ================================================================ */}}
+{{- define "agenta.servicesCommonEnv" -}}
+{{- $allowed := list
+  "AGENTA_LICENSE"
+  "AGENTA_API_URL"
+  "AGENTA_API_INTERNAL_URL"
+  "AGENTA_INSECURE_EGRESS_ALLOWED"
+  "AGENTA_SERVICES_CODE_SANDBOX_RUNNER"
+  "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED"
+  "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED"
+  "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
+  "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+  "DAYTONA_API_KEY"
+  "DAYTONA_API_URL"
+  "DAYTONA_SNAPSHOT"
+  "DAYTONA_TARGET"
+  "ALEPHALPHA_API_KEY"
+  "ANTHROPIC_API_KEY"
+  "ANYSCALE_API_KEY"
+  "COHERE_API_KEY"
+  "DEEPINFRA_API_KEY"
+  "GEMINI_API_KEY"
+  "GROQ_API_KEY"
+  "MINIMAX_API_KEY"
+  "MISTRAL_API_KEY"
+  "OPENAI_API_KEY"
+  "OPENROUTER_API_KEY"
+  "PERPLEXITYAI_API_KEY"
+  "TOGETHERAI_API_KEY"
+  "XAI_API_KEY"
+-}}
+{{- $allowed = concat $allowed (keys (default dict (default dict .Values.secrets).llmProviders)) -}}
+{{- $kept := list -}}
+{{- range (include "agenta.commonEnv" . | fromYamlArray) -}}
+{{- if has .name $allowed -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- if $kept -}}
+{{ toYaml $kept }}
+{{- end }}
 {{- end }}
 
 {{/* ================================================================
@@ -1232,6 +1316,7 @@ failureThreshold: 3
   value: {{ ternary "true" "false" (ne $releases.updateCheckEnabled false) | quote }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpEnv" . }}
 - name: COMPOSIO_API_URL
   value: {{ $composio.apiUrl | default "" | quote }}
 - name: CLOUDFLARE_TURNSTILE_SITE_KEY
@@ -1350,6 +1435,11 @@ failureThreshold: 3
 - name: AGENTA_API_CACHING_ENABLED
   value: {{ $apiCaching.enabled | quote }}
 {{- end }}
+{{- /* agenta.api.docsEnabled — interactive API docs pages */}}
+{{- if hasKey $agentaApi "docsEnabled" }}
+- name: AGENTA_API_DOCS_ENABLED
+  value: {{ $agentaApi.docsEnabled | quote }}
+{{- end }}
 {{- /* agenta.logging — log destination + levels */}}
 {{- if hasKey $logging "consoleEnabled" }}
 - name: AGENTA_LOGGING_CONSOLE_ENABLED
@@ -1401,8 +1491,7 @@ failureThreshold: 3
      commonEnv because that is this chart's equivalent of the one env file compose hands to
      api, workers and cron: the settings object is a module-level singleton in the API image,
      so a worker or the cron container that resolved a different value than the API would be
-     the bug. AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED is deliberately NOT here — no API code
-     reads it, and it has its own helper below.
+     the bug.
      Until this block existed the documented keys were accepted and ignored: the schema's root
      is additionalProperties:true, so `mcpGateway: {enabled: false}` installed cleanly and
      changed nothing. */}}
@@ -1786,4 +1875,21 @@ failureThreshold: 3
       {{- include "agenta.selectorLabels" $root | nindent 6 }}
       app.kubernetes.io/component: {{ .component }}
 {{- end }}
+{{- end }}
+
+{{/* ================================================================
+   A checksum of the whole rendered chart Secret, for the pod annotations
+   of the SuperTokens core and of the pods that call it. A change of the
+   core key (or of any other value in that Secret) changes the pod
+   templates, so helm upgrade restarts those pods with the new values. The
+   Secret also holds other random chart values, so the checksum does not
+   reveal the key. Empty with secrets.existingSecret: the chart does not
+   render that Secret, and the operator restarts the pods.
+   ================================================================ */}}
+{{- define "agenta.supertokensApiKeyChecksum" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $secrets := default dict $values.secrets -}}
+{{- if not $secrets.existingSecret -}}
+{{- include (print .Template.BasePath "/secrets.yaml") . | sha256sum -}}
+{{- end -}}
 {{- end }}

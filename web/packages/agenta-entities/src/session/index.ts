@@ -62,6 +62,7 @@ export {
     projectScopedRequest,
     callFern,
     isAbortError,
+    isConflictError,
 } from "./api/client"
 export {
     sessionRecordSchema,

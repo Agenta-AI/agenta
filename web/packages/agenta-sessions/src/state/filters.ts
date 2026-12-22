@@ -1,6 +1,7 @@
 import {createContext, useContext} from "react"
 
 import {atom} from "jotai"
+import {atomWithStorage} from "jotai/utils"
 
 /**
  * Every filter here maps to a server predicate — see `useSessionList`. Nothing narrows a fetched
@@ -39,10 +40,9 @@ export const createSessionFilterAtoms = () => {
     /** Automation runs are sessions too, so without this they sit in the list indistinguishable
      * from your own work. Hidden by default; the chip opts back in. */
     const showTriggered = atom(false)
-    /** Sessions that an agent in another session created (origin `calling_session`). A builder's
-     * test runs would otherwise fill the list, so they are hidden by default; the switch opts back
-     * in and adds them to the list. */
-    const showChildSessions = atom(false)
+    /** Sessions that an agent in another session created (origin `calling_session`), shown under
+     * their parent by default. Off hides them. Kept across reloads: it is a way to read the list. */
+    const showChildSessions = atomWithStorage("agenta:sessions:show-child-sessions", true)
 
     /** Everything the agent-scoped page can still narrow by — its agent comes from the route. */
     const activeExceptAgent = atom(
@@ -62,7 +62,7 @@ export const createSessionFilterAtoms = () => {
         set(showArchived, false)
         set(archivedOnly, false)
         set(showTriggered, false)
-        set(showChildSessions, false)
+        set(showChildSessions, true)
     })
 
     return {

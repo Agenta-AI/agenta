@@ -2,7 +2,7 @@ import type {SimpleQueue} from "@agenta/entities/simpleQueue"
 import {atom} from "jotai"
 
 /** The picker's items and what runs with the queue the create sheet made for them. */
-export interface CreateQueueFollowUp {
+interface CreateQueueFollowUp {
     /** The kind of the items the picker adds: the new queue must hold that kind. */
     itemType: "traces" | "testcases"
     run: (queue: SimpleQueue) => void

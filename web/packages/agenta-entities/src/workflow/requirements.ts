@@ -25,7 +25,7 @@ export const agentRequirementSchema = z.object({
             ask: z.object({role: z.string()}).passthrough().nullish(),
         })
         .nullish(),
-    detail: z.object({code: z.string()}).passthrough().nullish(),
+    detail: z.object({code: z.string(), message: z.string().nullish()}).passthrough().nullish(),
 })
 
 export const agentRequirementsSchema = z.object({
@@ -50,6 +50,12 @@ export type AgentRequirementsResult = z.infer<typeof agentRequirementsSchema>
 
 /** The run failure class and the delivery skip reason the server uses for this problem. */
 export const AGENT_NEEDS_SETUP_CODE = "agent_needs_setup"
+
+/**
+ * The server's general sentence for that problem (`AGENT_NEEDS_SETUP_MESSAGE` in the SDK). A
+ * failure with any other text names the exact fix, which the client shows instead.
+ */
+export const AGENT_NEEDS_SETUP_MESSAGE = "The model needs setup before this agent can run."
 
 /** A config path relative to the agent template (`agent.tools[2].connection` -> `tools[2].connection`). */
 const templatePath = (path: string): string =>
@@ -90,6 +96,10 @@ export const requirementForItem = (
 export const modelRequirement = (
     requirements: readonly AgentRequirementItem[],
 ): AgentRequirementItem | undefined => requirements.find((req) => req.blocks_run)
+
+/** The server's exact fix for a requirement, when it wrote one for the person. */
+export const requirementFixMessage = (req: AgentRequirementItem | undefined): string | undefined =>
+    req?.detail?.message?.trim() || undefined
 
 /** Whether the viewer can act on a requirement: edit the agent, or sign in again. */
 export const canFixRequirement = (req: AgentRequirementItem | undefined): boolean =>

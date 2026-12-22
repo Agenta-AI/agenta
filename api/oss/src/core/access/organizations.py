@@ -5,11 +5,11 @@ and nowhere else. The rule is the same in OSS and EE, and it reads no entitlemen
 row, project role or custom role, so the organization-owner shortcut of project RBAC
 never applies.
 
-1. A browser-session human acting as itself, with no run envelope. Every API key (an M6
-   personal key included, whose principal is a human), every run credential, an admin
-   `Access` request (no request access) and an unknown credential are refused.
-   A Bearer request carries an authority built from the session (M2), so the run marker
-   is the envelope, not the authority.
+1. A person acting as themselves (`is_person_request`): a browser session of a human,
+   or a personal key, which acts fully as its user (owner decision, 2026-12-02). A
+   service key, a legacy key, every run credential (also one exchanged from a personal
+   key), an admin `Access` request (no request access) and an unknown credential are
+   refused.
 2. The human has an `organization_members` row in the organization (read uncached, one
    statement, so a role change applies to the next request).
 3. The row's role is `owner` or `admin`.
@@ -24,10 +24,9 @@ from uuid import UUID
 from oss.src.core.access.dtos import (
     Decision,
     DecisionReason,
-    PrincipalKind,
     RequestAccess,
-    RequestCredentialKind,
 )
+from oss.src.core.access.principals import is_person_request
 from oss.src.core.memberships.service import get_memberships_service
 from oss.src.utils.logging import get_module_logger
 
@@ -64,13 +63,7 @@ async def decide_organization(
     organization_id: UUID,
     action: OrganizationAction,
 ) -> Decision:
-    if (
-        access is None
-        or access.credential_kind != RequestCredentialKind.BEARER_SESSION
-        or access.envelope is not None
-        or access.principal.kind != PrincipalKind.HUMAN
-        or access.principal.id != access.acting_user_id
-    ):
+    if not is_person_request(access):
         return _denied(
             access=access,
             organization_id=organization_id,

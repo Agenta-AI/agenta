@@ -1,3 +1,5 @@
+import {useState} from "react"
+
 import {useT} from "@agenta/i18n"
 import agentPagesChannelsCatalog from "@agenta/i18n/catalogs/agentPages.channels"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
@@ -30,6 +32,9 @@ export const AgentChannelsScreen = ({
     useBindProjectContext(projectId)
     const {row} = useAgentRow(agentId)
     const agent = row?.name || row?.slug || t("channels.page.yourAgent")
+    // An open channel view fills the page: its crumb and actions stay while its body scrolls.
+    const [viewOpen, setViewOpen] = useState(false)
+    const fill = viewOpen && !phone
     return (
         <PageLayout
             workspaceId={workspaceId}
@@ -38,14 +43,20 @@ export const AgentChannelsScreen = ({
             description={t("agentPages.channels.intro", {agent})}
             actions={<AgentBuilderButton />}
             headClassName={OPEN_VIEW_HIDES_HEAD}
+            fillBody={fill}
         >
-            {/* On a phone the channel rows run edge to edge (M13). */}
-            <div className={phone ? PAGE_GUTTERS_BLEED : undefined}>
+            {/* On a phone the channel rows run edge to edge. */}
+            <div
+                className={
+                    phone ? PAGE_GUTTERS_BLEED : fill ? "flex min-h-0 flex-1 flex-col" : undefined
+                }
+            >
                 <AgentChannels
                     agentId={agentId}
                     workspaceId={workspaceId}
                     projectId={projectId}
                     page
+                    onOpenViewChange={setViewOpen}
                 />
             </div>
         </PageLayout>

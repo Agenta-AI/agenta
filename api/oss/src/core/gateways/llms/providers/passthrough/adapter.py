@@ -1,6 +1,8 @@
 """Relay LLM requests while preserving provider request and response bodies."""
 
 import json
+import re
+import ssl
 from collections import OrderedDict
 from typing import Any, AsyncIterator, Dict, Optional, Tuple
 from urllib.parse import urlparse
@@ -34,6 +36,7 @@ from oss.src.core.gateways.llms.dtos import (
 from oss.src.core.gateways.llms.interfaces import LLMRelayResult, LLMUpstreamInterface
 from oss.src.core.gateways.llms.providers.passthrough.auth import build_auth_headers
 from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    ai_studio_gemini_native_url,
     build_url,
     vertex_gemini_native_url,
 )
@@ -51,7 +54,11 @@ from oss.src.core.gateways.llms.providers.passthrough.static_fields import (
     nudge_stalled_gemini,
     stream_gemini_thoughts,
 )
-from oss.src.core.gateways.llms.types import LLMUpstreamError, LLMUpstreamTimeoutError
+from oss.src.core.gateways.llms.types import (
+    LLMUpstreamError,
+    LLMUpstreamTimeoutError,
+    LLMUpstreamUnreachableError,
+)
 from oss.src.core.gateways.policy.dtos import (
     GatewayUsage,
     ResolvedSecret,
@@ -89,12 +96,37 @@ class LLMUpstreamCredentialEchoError(LLMUpstreamError):
         )
 
 
+_PLAIN_HOST = re.compile(r"^[A-Za-z0-9.:-]+$")
+
+
+def _unreachable_host(
+    url: str, *, route: LLMResolvedRoute, exc: BaseException
+) -> Optional[str]:
+    """The provider host to name when the API container cannot reach it, or None.
+
+    None keeps the generic text: for the platform's own models (the person cannot change
+    the API's network), for a TLS failure (the network is fine), and for a host that is
+    not a plain name or address (it is shown verbatim)."""
+    if route.provider_key == AGENTA_PROVIDER:
+        return None
+    cause: Optional[BaseException] = exc
+    for _ in range(8):
+        if cause is None:
+            break
+        if isinstance(cause, ssl.SSLError):
+            return None
+        cause = cause.__cause__ or cause.__context__
+    host = urlparse(url).hostname or ""
+    return host if _PLAIN_HOST.match(host) else None
+
+
 async def _outbound_target(
     *,
     url: str,
     headers: Dict[str, str],
     route: LLMResolvedRoute,
     secret: Optional[ResolvedSecret],
+    protocol: LLMProtocol,
 ) -> Tuple[EgressTarget, Tuple[bytes, ...]]:
     """The checked, pinned target and the credential values its headers carry.
 
@@ -103,7 +135,7 @@ async def _outbound_target(
     goes through the shared egress boundary, which admits only the allowlisted caller
     headers and pins the connection to an address it checked (OD26).
     """
-    auth_headers = await build_auth_headers(route, secret)
+    auth_headers = await build_auth_headers(route, secret, protocol=protocol)
     target = await open_egress(
         url,
         caller_headers=headers,
@@ -421,11 +453,19 @@ class RelayLLMAdapter(LLMUpstreamInterface):
         headers: Dict[str, str],
     ) -> LLMRelayResult:
         if context.protocol == LLMProtocol.GEMINI:
-            # The built-in Gemini endpoint's native door (`docs/design/gemini-native-door`):
-            # the body is Vertex's own request, relayed with a thinking level its model
-            # accepts, and varied after a stall like the chat door's.
-            url = vertex_gemini_native_url(route)
-            body = normalize_gemini_thinking(body)
+            # The native Gemini door (`docs/design/gemini-native-door`). The built-in
+            # endpoint's request goes to Vertex with a thinking level its models accept. A
+            # Gemini provider key's goes to AI Studio as Pi wrote it: Pi knows that model's
+            # thinking settings, as it does with the gateway off. Any other endpoint has no
+            # native route. A request sent again after a stall is varied.
+            if (
+                route.provider_key == AGENTA_PROVIDER
+                and route.deployment_kind == LLMDeploymentKind.VERTEX
+            ):
+                url = vertex_gemini_native_url(route)
+                body = normalize_gemini_thinking(body)
+            else:
+                url = ai_studio_gemini_native_url(route)
             if context.stalled_attempts:
                 body = nudge_stalled_gemini(body, attempts=context.stalled_attempts)
         else:
@@ -456,9 +496,18 @@ class RelayLLMAdapter(LLMUpstreamInterface):
                 body = nudge_stalled_chat(body, attempts=context.stalled_attempts)
         try:
             target, injected_secrets = await _outbound_target(
-                url=url, headers=headers, route=route, secret=secret
+                url=url,
+                headers=headers,
+                route=route,
+                secret=secret,
+                protocol=context.protocol,
             )
         except EgressRefusedError as exc:
+            host = _unreachable_host(url, route=route, exc=exc)
+            if exc.unresolvable and host:
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key, host=host
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
@@ -490,6 +539,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             # The provider key is in these headers, and a refusal raised while building
             # the request quotes them (OR86).
             failure = classify_transport_error(exc)
+            host = _unreachable_host(target.original_url or url, route=route, exc=exc)
+            if failure.cause == "connect_error" and host:
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key, host=host
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,

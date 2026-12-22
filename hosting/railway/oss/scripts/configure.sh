@@ -13,15 +13,19 @@ SKIP_UNSETS="${CONFIGURE_SKIP_UNSETS:-false}"
 
 POSTGRES_REF_NS="${RAILWAY_POSTGRES_REF_NS:-Postgres}"
 REDIS_SERVICE="${RAILWAY_REDIS_SERVICE:-redis}"
-AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-replace-me}"
-AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-replace-me}"
-AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-replace-me}"
-AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-replace-me}"
+# No defaults: this script writes these keys into every service, so a default would
+# overwrite the values an environment already has. main() stops when one is missing.
+AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-}"
+AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-}"
+AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-}"
+AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 AGENTA_STORE_ACCESS_KEY="${AGENTA_STORE_ACCESS_KEY:-}"
 AGENTA_STORE_SECRET_KEY="${AGENTA_STORE_SECRET_KEY:-}"
 AGENTA_STORE_BUCKET="${AGENTA_STORE_BUCKET:-agenta-store}"
 AGENTA_STORE_SIGNING_KEY="${AGENTA_STORE_SIGNING_KEY:-}"
+# Key the API sends to the SuperTokens core; the core reads the same value as API_KEYS.
+SUPERTOKENS_API_KEY="${SUPERTOKENS_API_KEY:-}"
 # RSA key the API signs its store web-identity token with; the bundled SeaweedFS verifies it
 # against the API's JWKS.
 AGENTA_STORE_JWT_PRIVATE_KEY="${AGENTA_STORE_JWT_PRIVATE_KEY:-}"
@@ -56,13 +60,20 @@ _store_variable_from_json() {
         <<<"$variables_json"
 }
 
-resolve_store_configuration() {
-    local api_variables
-    api_variables="$(railway_call variable list --json --service api --environment "$ENV_NAME")"
-    if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$api_variables"; then
-        printf "Unable to read existing mount storage configuration from the Railway API service.\n" >&2
+# The API service's variables, read once by main(): the API service is the canonical
+# durable copy of the shared credentials.
+API_VARIABLES_JSON=""
+
+read_api_variables() {
+    API_VARIABLES_JSON="$(railway_call variable list --json --service api --environment "$ENV_NAME")"
+    if ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$API_VARIABLES_JSON"; then
+        printf "Unable to read the variables of the Railway API service.\n" >&2
         return 1
     fi
+}
+
+resolve_store_configuration() {
+    local api_variables="$API_VARIABLES_JSON"
 
     if [ -z "$AGENTA_STORE_ACCESS_KEY" ]; then
         AGENTA_STORE_ACCESS_KEY="$(_store_variable_from_json "$api_variables" AGENTA_STORE_ACCESS_KEY)"
@@ -83,6 +94,17 @@ resolve_store_configuration() {
     AGENTA_STORE_JWT_PRIVATE_KEY="${AGENTA_STORE_JWT_PRIVATE_KEY:-$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null)}"
 
     printf "Mount storage credentials are configured for this Railway environment.\n"
+}
+
+# The key the API sends to the SuperTokens core. An explicit operator value wins;
+# otherwise reuse the API service's current value, or generate one for a new project.
+resolve_supertokens_api_key() {
+    if [ -n "$SUPERTOKENS_API_KEY" ]; then
+        return 0
+    fi
+
+    SUPERTOKENS_API_KEY="$(_store_variable_from_json "$API_VARIABLES_JSON" SUPERTOKENS_API_KEY)"
+    SUPERTOKENS_API_KEY="${SUPERTOKENS_API_KEY:-$(openssl rand -hex 32)}"
 }
 
 require_cmd() {
@@ -272,6 +294,35 @@ set_optional_vars() {
     fi
 }
 
+# Removes settings that must not stay on a service, whatever CONFIGURE_SKIP_UNSETS says,
+# then reads the service's variables back and stops when one of them is still there.
+# Prints names only.
+remove_required_vars() {
+    local service="$1"
+    shift
+
+    local key
+    for key in "$@"; do
+        railway_call variable delete "$key" --service "$service" --environment "$ENV_NAME" >/dev/null 2>&1 || true
+    done
+
+    local present
+    if ! present="$(railway_call variable list -k --service "$service" --environment "$ENV_NAME")"; then
+        echo "Could not read the variables of $service to check that these are removed: $*" >&2
+        return 1
+    fi
+    local left=()
+    for key in "$@"; do
+        if grep -q "^${key}=" <<<"$present"; then
+            left+=("$key")
+        fi
+    done
+    if [ "${#left[@]}" -gt 0 ]; then
+        echo "$service still has ${left[*]}. Remove them from $service in Railway, then run this again." >&2
+        return 1
+    fi
+}
+
 unset_vars() {
     if [ "$SKIP_UNSETS" = "true" ]; then
         return 0
@@ -340,13 +391,33 @@ clear_healthcheck() {
     printf "Healthcheck cleared for '%s'.\n" "$service"
 }
 
+# Stops before any change when a key is unset, blank or the placeholder `replace-me`.
+# The API and workers refuse to start with such a value, and writing it would replace
+# the value the environment already has. Export the environment's current values
+# (or new ones from `openssl rand -hex 32` for a new environment) and run again.
+require_configured_keys() {
+    local name value missing=""
+    for name in AGENTA_AUTH_KEY AGENTA_CRYPT_KEY AGENTA_SERVICES_INTERNAL_KEY AGENTA_RUNNER_TOKEN; do
+        # Trim the whole value (newlines too) for the check only; the key itself is unchanged.
+        value="${!name}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
+        if [ -z "$value" ] || [ "$value" = "replace-me" ]; then
+            missing="$missing $name"
+        fi
+    done
+    if [ -n "$missing" ]; then
+        printf "ERROR: these keys are unset, blank or 'replace-me':%s\n" "$missing" >&2
+        printf "Export the values the environment already uses (keep AGENTA_CRYPT_KEY unchanged, or stored secrets become unreadable). For a new environment, generate each one with: openssl rand -hex 32\n" >&2
+        exit 1
+    fi
+}
+
 main() {
     require_cmd railway
     require_railway_auth
 
-    if [ "$AGENTA_AUTH_KEY" = "replace-me" ] || [ "$AGENTA_CRYPT_KEY" = "replace-me" ] || [ "$AGENTA_SERVICES_INTERNAL_KEY" = "replace-me" ] || [ "$AGENTA_RUNNER_TOKEN" = "replace-me" ]; then
-        printf "WARNING: Using default placeholder secrets. Set AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY and AGENTA_RUNNER_TOKEN for production deployments.\n" >&2
-    fi
+    require_configured_keys
 
     railway_call link --project "$PROJECT_NAME" --environment "$ENV_NAME" --json >/dev/null
 
@@ -356,7 +427,9 @@ main() {
 
     # The API service is the canonical durable copy. Explicit operator values win;
     # otherwise reuse the current values and generate only what a fresh project lacks.
+    read_api_variables
     resolve_store_configuration
+    resolve_supertokens_api_key
 
     railway_call domain --service gateway --json >/dev/null 2>&1 || true
 
@@ -426,6 +499,7 @@ main() {
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
         POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
+        SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY" \
         AGENTA_RUNNER_INTERNAL_URL="$agent_runner_url" \
         AGENTA_RUNNER_TOKEN="$AGENTA_RUNNER_TOKEN" \
         AGENTA_STORE_ENDPOINT_URL="$seaweedfs_endpoint_url" \
@@ -454,25 +528,20 @@ main() {
         AGENTA_STORE_SIGNING_KEY="$AGENTA_STORE_SIGNING_KEY" \
         AGENTA_STORE_JWT_ISSUER="$store_jwt_issuer"
 
+    # The services program does not read the admin, encryption, database or store settings
+    # (see the services environment in the Compose files), so services does not get them,
+    # and a project that had them loses them.
     set_vars services \
         AGENTA_WEB_URL="https://${public_domain_ref}" \
         AGENTA_API_URL="https://${public_domain_ref}/api" \
         AGENTA_SERVICES_URL="https://${public_domain_ref}/services" \
-        AGENTA_AUTH_KEY="$AGENTA_AUTH_KEY" \
-        AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         AGENTA_SERVICES_INTERNAL_KEY="$AGENTA_SERVICES_INTERNAL_KEY" \
-        POSTGRES_URI_CORE="$pg_async_core" \
-        POSTGRES_URI_TRACING="$pg_async_tracing" \
-        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
         AGENTA_RUNNER_INTERNAL_URL="$agent_runner_url" \
-        AGENTA_RUNNER_TOKEN="$AGENTA_RUNNER_TOKEN" \
-        AGENTA_STORE_ENDPOINT_URL="$seaweedfs_endpoint_url" \
-        AGENTA_STORE_ACCESS_KEY="$AGENTA_STORE_ACCESS_KEY" \
-        AGENTA_STORE_SECRET_KEY="$AGENTA_STORE_SECRET_KEY" \
-        AGENTA_STORE_BUCKET="$AGENTA_STORE_BUCKET" \
-        AGENTA_STORE_SIGNING_KEY="$AGENTA_STORE_SIGNING_KEY"
+        AGENTA_RUNNER_TOKEN="$AGENTA_RUNNER_TOKEN"
 
-    unset_vars services AGENTA_LICENSE PORT SCRIPT_NAME REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_INTERNAL_URL
+    unset_vars services AGENTA_LICENSE PORT SCRIPT_NAME REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_INTERNAL_URL AGENTA_STORE_ENDPOINT_URL AGENTA_STORE_BUCKET
+
+    remove_required_vars services AGENTA_AUTH_KEY AGENTA_CRYPT_KEY SUPERTOKENS_API_KEY POSTGRES_URI_CORE POSTGRES_URI_TRACING POSTGRES_URI_SUPERTOKENS AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY
 
     set_optional_vars services \
         "DAYTONA_API_KEY=${DAYTONA_API_KEY:-}"
@@ -512,7 +581,8 @@ main() {
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
-        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens"
+        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
+        SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY"
 
     unset_vars worker-streams AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
@@ -526,7 +596,8 @@ main() {
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
-        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens"
+        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
+        SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY"
 
     unset_vars worker-queues AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
@@ -540,7 +611,8 @@ main() {
         AGENTA_CRYPT_KEY="$AGENTA_CRYPT_KEY" \
         POSTGRES_URI_CORE="$pg_async_core" \
         POSTGRES_URI_TRACING="$pg_async_tracing" \
-        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens"
+        POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
+        SUPERTOKENS_API_KEY="$SUPERTOKENS_API_KEY"
 
     unset_vars cron AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_URL AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
@@ -559,9 +631,11 @@ main() {
 
     unset_vars alembic AGENTA_LICENSE REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING AGENTA_API_INTERNAL_URL PORT SCRIPT_NAME
 
+    # The core reads its key from API_KEYS; the API and workers read it as SUPERTOKENS_API_KEY.
     set_vars supertokens \
         POSTGRES_URI_SUPERTOKENS="$pg_sync_supertokens" \
-        POSTGRESQL_CONNECTION_URI="$pg_sync_supertokens"
+        POSTGRESQL_CONNECTION_URI="$pg_sync_supertokens" \
+        API_KEYS="$SUPERTOKENS_API_KEY"
 
     if railway service "$REDIS_SERVICE" >/dev/null 2>&1; then
         set_vars "$REDIS_SERVICE" \
@@ -606,4 +680,7 @@ main() {
     printf "Configuration completed for project '%s' environment '%s'\n" "$PROJECT_NAME" "$ENV_NAME"
 }
 
-main "$@"
+# Run main only when executed; a test sources the file to call one function.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi

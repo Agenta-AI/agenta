@@ -155,9 +155,9 @@
       "source": "curated",
       "name": "GPT-5.6 Terra",
       "pricing": {
-        "input_per_mtok": 2.5,
-        "output_per_mtok": 15.0,
-        "cache_read_per_mtok": 0.25,
+        "input_per_mtok": 2.0,
+        "output_per_mtok": 12.0,
+        "cache_read_per_mtok": 0.2,
         "currency": "USD"
       },
       "context_window": 1050000,
@@ -172,9 +172,9 @@
       "source": "curated",
       "name": "GPT-5.6 Luna",
       "pricing": {
-        "input_per_mtok": 1.0,
-        "output_per_mtok": 6.0,
-        "cache_read_per_mtok": 0.1,
+        "input_per_mtok": 0.2,
+        "output_per_mtok": 1.2,
+        "cache_read_per_mtok": 0.02,
         "currency": "USD"
       },
       "context_window": 1050000,

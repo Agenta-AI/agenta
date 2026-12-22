@@ -1,10 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
+import {ViewModeDropdown} from "@agenta/editor/drill-in"
 import {createT, useT} from "@agenta/i18n"
 import testcaseCatalog from "@agenta/i18n/catalogs/entityUi.testcase"
-import {copyToClipboard} from "@agenta/ui"
 import {DropdownButton, type DropdownButtonOption} from "@agenta/ui/components"
-import {ViewModeDropdown} from "@agenta/ui/drill-in"
 import {
     Alert,
     Button,
@@ -20,15 +19,16 @@ import {
     TooltipProvider,
     TooltipTrigger,
 } from "@agenta/ui/ui"
+import {copyToClipboard} from "@agenta/ui/utils"
 import {
+    ArrowsInSimple,
     ArrowsInLineVertical,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretDown,
     CaretUp,
     Check,
     Copy,
-    CornersIn,
-    CornersOut,
 } from "@phosphor-icons/react"
 
 import type {RootDrawerViewMode} from "./codeFormat"
@@ -292,9 +292,9 @@ function TestcaseDrawer<TData = unknown>({
                                         onClick={() => setIsDrawerExpanded((value) => !value)}
                                     >
                                         {isDrawerExpanded ? (
-                                            <CornersIn size={14} />
+                                            <ArrowsInSimple size={14} />
                                         ) : (
-                                            <CornersOut size={14} />
+                                            <ArrowsOutSimple size={14} />
                                         )}
                                     </Button>
                                 </TooltipTrigger>

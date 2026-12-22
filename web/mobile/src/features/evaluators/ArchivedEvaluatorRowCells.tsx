@@ -1,22 +1,14 @@
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
-import {evaluatorTemplatesDataAtom} from "@agenta/entities/workflow"
 import type {EvaluatorCategory} from "@agenta/entities/workflow"
 import {WorkflowTypeTag} from "@agenta/entity-ui/workflow"
-import {useAtomValue} from "jotai"
 
 import {formatDay} from "../archived-apps/archivedAppsView"
 
 import {EvaluatorKeyTags} from "./EvaluatorKeyTags"
 import {EvaluatorRowMenu} from "./EvaluatorRowMenu"
 import type {EvaluatorArchivedRow} from "./evaluatorsView"
+import {EvaluatorTemplateTags} from "./EvaluatorTemplateTags"
 
-const TemplateTags = ({evaluatorKey}: {evaluatorKey: string | null}) => {
-    const templates = useAtomValue(evaluatorTemplatesDataAtom)
-    const template = evaluatorKey ? templates.find((entry) => entry.key === evaluatorKey) : null
-    return <EvaluatorKeyTags names={template?.categories ?? []} />
-}
-
-/** One archived evaluator's cells, in column order. */
 export const ArchivedEvaluatorRowCells = ({
     row,
     category,
@@ -55,7 +47,7 @@ export const ArchivedEvaluatorRowCells = ({
                 </span>
             )}
             {narrow ? null : automatic ? (
-                <TemplateTags evaluatorKey={row.evaluatorKey} />
+                <EvaluatorTemplateTags evaluatorKey={row.evaluatorKey} />
             ) : (
                 <EvaluatorKeyTags names={row.feedbackKeys} />
             )}

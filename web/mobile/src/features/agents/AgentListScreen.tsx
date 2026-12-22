@@ -10,13 +10,17 @@ import agentsList from "@agenta/i18n/catalogs/agents.list"
 import {useWaitingByAgent} from "@agenta/sessions/state"
 import {userAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {ListTableViewToggle} from "@agenta/ui/list-table"
-import {Button, PageToolbar} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtom, useAtomValue} from "jotai"
 
 import {openAgentFromList} from "../agent-pages/openAgentFromList"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {startBlankSession} from "../chat/useStartBlankSession"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
@@ -40,15 +44,11 @@ import {useAgentRowActions} from "./useAgentRowActions"
 import {useArchivedAgents} from "./useArchivedAgents"
 import {useNewAgentAction} from "./useNewAgentAction"
 
+const ASK_SUBJECT: BuilderSubject = {kind: "agents"}
+
 /**
- * The full agent roster — where the nav's Agents entry lands.
- *
- * The roster is the shared `ListTable` — the frame the sessions and automations lists use — with
- * this app's columns and the shared agent kebab, so a row and an agent's own header offer the
- * same verbs. It offers the frame's card view too, switched from the toolbar as on skills.
- *
- * Search and the filter menu sit in one toolbar above the results, the same row the automations
- * list opens with.
+ * The full agent roster — where the nav's Agents entry lands. It uses the shared agent kebab, so
+ * a row and an agent's own header offer the same verbs.
  */
 export const AgentListScreen = ({
     workspaceId,
@@ -87,6 +87,18 @@ export const AgentListScreen = ({
     // can from an id alone. An id outside it is a former member.
     const {owners, ownerNames} = useAgentOwners()
     const me = useAtomValue(userAtom)
+    usePublishPickOptions(
+        useMemo(
+            () =>
+                (query.data ?? []).map((agent) => ({
+                    id: agent.id,
+                    name: agent.name || agent.slug || "",
+                })),
+            [query.data],
+        ),
+        query.isPending,
+        query.isError,
+    )
 
     // This list is already resolved client-side, so the term filters it in place — no refetch.
     // Matched on the WORKFLOW, not on the row: the shared rule reads the slug too, and the row
@@ -116,8 +128,8 @@ export const AgentListScreen = ({
     const projectHasAgents = (query.data ?? []).length > 0
     const openRow = useCallback(
         (row: AgentListRow) => {
-            // An archived agent has no agent sidebar (the sidebar shows only listed agents): it
-            // opens a new session, as before.
+            // An archived agent has no agent sidebar (the sidebar shows only listed agents), so
+            // it opens a new session.
             if (row.archived) startBlankSession(base, row.id)
             else void openAgentFromList({queryClient, base, projectId, agentId: row.id})
         },
@@ -199,8 +211,13 @@ export const AgentListScreen = ({
                 actions={
                     <>
                         {projectEmpty ? null : (
-                            <HowThisWorksButton guide="agents" className="max-sm:hidden" />
+                            <HowThisWorksButton guide="agents" className="max-lg:hidden" />
                         )}
+                        <AskBuilder
+                            subject={ASK_SUBJECT}
+                            workspaceId={workspaceId}
+                            projectId={projectId}
+                        />
                         <NewAgentAction newAgent={newAgent} base={base} align="end" />
                     </>
                 }

@@ -5,7 +5,7 @@
     "tsx": true,
     "tailwind": {
         "config": "",
-        "css": "src/styles/theme-variables.css",
+        "css": "src/foundation/styles/theme-variables.css",
         "baseColor": "neutral",
         "cssVariables": true,
         "prefix": ""
@@ -13,7 +13,7 @@
     "aliases": {
         "components": "@agenta/ui/ui",
         "utils": "@agenta/ui/ui",
-        "ui": "src/components/ui"
+        "ui": "src/primitives"
     },
     "iconLibrary": "lucide"
 }

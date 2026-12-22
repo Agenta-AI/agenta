@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
-import {Button, Checkbox, LoadingButton} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Button, Checkbox} from "@agenta/ui/ui"
 import {CheckIcon, PencilSimpleIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 

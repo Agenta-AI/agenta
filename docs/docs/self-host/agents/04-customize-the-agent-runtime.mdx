@@ -2,7 +2,6 @@
 title: "Customize the agent runtime"
 sidebar_label: "Customize the agent runtime"
 description: "Add binaries, dependencies, folders, or more compute to the environment agents run in, on Daytona and on local runs."
-slug: /self-host/agent-execution/customize-the-agent-runtime
 sidebar_position: 4
 ---
 
@@ -38,8 +37,8 @@ This page shows how to add each of those. The mechanism depends on where your ag
 
 Both paths below are self-contained. If you do not know which provider your deployment runs, check
 `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS` in the
-[runner reference](/self-host/configuration#agent-runner), and see
-[How agents run](/self-host/agent-execution/how-agents-run) for the model behind the two.
+[runner reference](/self-host/reference/configuration#agent-runner), and see
+[How agents run](/self-host/concepts/how-agents-run) for the model behind the two.
 
 ## Daytona
 
@@ -192,7 +191,7 @@ a custom runner image with the steps above, or patch the runner Deployment yours
 :::warning
 Every local run sees every folder you mount into the runner container, and a mount with `:rw` is
 writable by any of them. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 :::
 
 ### Container resources
@@ -225,6 +224,6 @@ agentRunner:
 
 ## Related
 
-- [Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona)
-- [Run agents locally](/self-host/agent-execution/run-agents-locally)
-- [Runner and sandbox configuration](/self-host/configuration#agent-runner)
+- [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona)
+- [Run agents locally](/self-host/agents/run-agents-locally)
+- [Runner and sandbox configuration](/self-host/reference/configuration#agent-runner)

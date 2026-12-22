@@ -7,6 +7,7 @@
     "saveChanges": "Salvar alterações",
     "saveFailed": "Não foi possível salvar a alteração. Tente novamente.",
     "saving": "Salvando…",
-    "widen": "Alargar o painel",
+    "expandFull": "Expandir para a página inteira",
+    "exitFull": "Sair da página inteira",
     "unsavedChanges": "Você tem alterações não salvas"
 }

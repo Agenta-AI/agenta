@@ -54,6 +54,26 @@ describe("Pi trace spool protocol", () => {
     }
   });
 
+  it("carries the selected model, and the substitution flag only when it is true", () => {
+    const base = { version: 2, channelId: CHANNEL };
+    const parsed = parsePiTurnTraceControl({
+      ...base,
+      selectedModel: "google/gemini-4-neon",
+      modelSubstituted: true,
+    });
+    assert.equal(parsed.selectedModel, "google/gemini-4-neon");
+    assert.equal(parsed.modelSubstituted, true);
+    for (const value of [false, "true", 1, undefined]) {
+      const other = parsePiTurnTraceControl({
+        ...base,
+        selectedModel: 7,
+        modelSubstituted: value,
+      });
+      assert.equal("modelSubstituted" in other, false);
+      assert.equal("selectedModel" in other, false);
+    }
+  });
+
   it("rejects unknown versions and malformed channel ids", () => {
     assert.throws(
       () => parsePiTurnTraceControl({ version: 1, channelId: CHANNEL }),

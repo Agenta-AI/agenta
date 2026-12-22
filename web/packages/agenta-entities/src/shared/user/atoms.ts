@@ -50,6 +50,11 @@ export interface UserAtomConfig {
      * Atom that provides the current logged-in user.
      */
     currentUserAtom: Atom<UserInfo | null>
+
+    /**
+     * Service account id to name. A service key writes the account's id where a person's id goes.
+     */
+    serviceAccountNamesAtom?: Atom<ReadonlyMap<string, string>>
 }
 
 // ============================================================================
@@ -133,23 +138,53 @@ export const userByIdFamily = atomFamily((userId: string | null | undefined) =>
     }),
 )
 
+/**
+ * The name of an actor id (a `created_by_id` and the like): a member's name, else a service
+ * account's name, else null so the caller shows its unknown-author fallback. Service accounts are
+ * read only on a member miss, so a screen of people's items does not fetch them.
+ */
+export const actorNameFamily = atomFamily((actorId: string | null | undefined) =>
+    atom<string | null>((get) => {
+        if (!actorId) return null
+        const user = get(userByIdFamily(actorId))
+        if (user) {
+            const named = [user.username, user.name, user.email]
+                .map((value) => (typeof value === "string" ? value.trim() : ""))
+                .find(Boolean)
+            return named || null
+        }
+        // Until the members have loaded every id is a miss; service accounts wait for a real one.
+        if (get(workspaceMembersAtom).length === 0) return null
+        const names = atomConfig?.serviceAccountNamesAtom
+        return names ? (get(names).get(String(actorId)) ?? null) : null
+    }),
+)
+
 // ============================================================================
 // HOOKS
 // ============================================================================
 
-/**
- * Resolves the display name for a user ID.
- * Returns username, name, or email (in that order of preference).
- * Returns null if user not found.
- */
-export function useUserDisplayName(userId: string | null | undefined): string | null {
-    const userAtom = useMemo(() => userByIdFamily(userId), [userId])
-    const user = useAtomValue(userAtom)
+/** The display name of an actor id; see `actorNameFamily`. */
+export function useActorName(actorId: string | null | undefined): string | null {
+    return useAtomValue(useMemo(() => actorNameFamily(actorId), [actorId]))
+}
 
-    if (!user) return null
-
-    const candidate = user.username ?? user.name ?? user.email
-    return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : null
+/** The names of several actor ids at once (a list that sorts by them); unknown ids are left out. */
+export function useActorNames(actorIds: readonly string[]): ReadonlyMap<string, string> {
+    const key = [...new Set(actorIds)].sort().join(",")
+    const namesAtom = useMemo(
+        () =>
+            atom((get) => {
+                const names = new Map<string, string>()
+                for (const id of key ? key.split(",") : []) {
+                    const name = get(actorNameFamily(id))
+                    if (name) names.set(id, name)
+                }
+                return names as ReadonlyMap<string, string>
+            }),
+        [key],
+    )
+    return useAtomValue(namesAtom)
 }
 
 /**

@@ -1,7 +1,8 @@
 """Omitted visibility (M3, CONTRACT 7), against a running API.
 
 A request that names no visibility gets `private` when the owner rule gives the item
-an owner (a person's browser session), else `project` (an API key). `/w` sends
+an owner (a person's browser session or personal API key), else `project` (a service
+key). `/w` sends
 `visibility=project` on the header call that creates a chat.
 """
 
@@ -16,6 +17,7 @@ from oss.tests.pytest.acceptance.sharing.support import (
     listed_sessions,
     new_agent,
     new_session_id,
+    service_key,
     stream_is_readable,
 )
 
@@ -64,8 +66,43 @@ def test_omitted_visibility_human_agent_private(sharing_cast):
     assert hidden.json().get("count") == 0
 
 
-def test_omitted_visibility_api_key_project(sharing_cast):
+def test_omitted_visibility_personal_key_private(sharing_cast):
     alice_key, bob = sharing_cast.alice_key, sharing_cast["bob"]
+
+    agent = new_agent(alice_key)
+    assert agent["access"] == {
+        "visibility": "private",
+        "owner_user_id": alice_key.user_id,
+    }
+    assert agent["id"] not in listed_agents(bob)
+
+    session_id = new_session_id()
+    response = create_header(alice_key, session_id)
+    assert response.status_code == 200, response.text
+    assert _policy(alice_key, session_id) == {
+        "visibility": "private",
+        "owner_user_id": alice_key.user_id,
+    }
+    assert session_id not in listed_sessions(bob)
+
+
+def test_personal_key_names_project_visibility(sharing_cast):
+    alice_key, bob = sharing_cast.alice_key, sharing_cast["bob"]
+    session_id = new_session_id()
+
+    response = create_header(alice_key, session_id, visibility="project")
+    assert response.status_code == 200, response.text
+
+    assert _policy(alice_key, session_id) == {
+        "visibility": "project",
+        "owner_user_id": alice_key.user_id,
+    }
+    assert session_id in listed_sessions(bob)
+
+
+def test_omitted_visibility_service_key_project(sharing_cast):
+    alice_key = service_key(sharing_cast["dana"])
+    bob = sharing_cast["bob"]
 
     agent = new_agent(alice_key)
     assert agent["access"]["visibility"] == "project"
@@ -143,8 +180,8 @@ def test_a_person_asking_for_a_private_artifact_gets_it(sharing_cast):
     assert workflow["id"] not in listed_agents(bob)
 
 
-def test_an_api_key_asking_for_a_private_artifact_gets_a_project_one(sharing_cast):
-    workflow = _create_artifact(sharing_cast.alice_key, visibility="private")
+def test_a_service_key_asking_for_a_private_artifact_gets_a_project_one(sharing_cast):
+    workflow = _create_artifact(service_key(sharing_cast["dana"]), visibility="private")
 
     assert workflow["access"]["visibility"] == "project"
     assert workflow["access"].get("owner_user_id") is None

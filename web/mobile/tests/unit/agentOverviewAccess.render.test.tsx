@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The agent overview page and privacy (QA D6). An agent the reader cannot see (private to
+ * The agent overview page and privacy. An agent the reader cannot see (private to
  * someone else, or unknown) shows the one not-found screen; the overview's Publish panel of the
  * reader's own private agent is in its private state (no Connect), as in the playground.
  */

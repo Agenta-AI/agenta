@@ -3,7 +3,7 @@ title: "A guided start for your first agent"
 slug: first-agent-onboarding-and-automation-fixes
 date: 2026-10-29
 tags: [v0.127.0]
-upgrade_notes: /self-host/upgrading#upgrading-to-01270-workspaces-are-removed
+upgrade_notes: /self-host/upgrade-and-migrate/upgrading#upgrading-to-01270-workspaces-are-removed
 description: "New signups enter first-agent onboarding, event automation delivery is repaired, and organizations replace workspace records."
 ---
 
@@ -31,7 +31,7 @@ New accounts enter the [first-agent flow](https://github.com/Agenta-AI/agenta/pu
 
 Organizations now answer where a workspace used to. New workspace records are no longer written, and workspace-shaped API fields carry the organization identity. The classic app keeps its route shape, while workspace create and rename requests return `410`. [See the migration](https://github.com/Agenta-AI/agenta/pull/7798).
 
-**Self-hosting:** Read the [v0.127.0 upgrade notes](/self-host/upgrading#upgrading-to-01270-workspaces-are-removed) and take a database dump first. The data migrations have no down migration. Run v0.126.0 on every pod before rolling out v0.127.0; a rolling upgrade from v0.124.x or older is not supported.
+**Self-hosting:** Read the [v0.127.0 upgrade notes](/self-host/upgrade-and-migrate/upgrading#upgrading-to-01270-workspaces-are-removed) and take a database dump first. The data migrations have no down migration. Run v0.126.0 on every pod before rolling out v0.127.0; a rolling upgrade from v0.124.x or older is not supported.
 
 ## Bug fixes
 

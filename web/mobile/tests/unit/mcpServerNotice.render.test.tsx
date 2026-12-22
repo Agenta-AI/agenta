@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// A turn against a disconnected MCP server, as `/m` draws it (UI QA round 3, D2).
+// A turn against a disconnected MCP server, as `/m` draws it.
 //
 // The runner emits the handshake failure with the remedy attached and the SDK projects it to the
 // browser. Before this the chat read that part nowhere, so what a person saw was the harness's
@@ -33,7 +33,7 @@ vi.mock("next/router", () => import("../support/nextRouter").then((m) => m.nextR
 // SEED THIS IN ANY NEW NOTICE CASE. Without it `findCustomMcpEndpoint` resolves nothing,
 // `canConnect` is false, and the card renders its sentence with no action — so a case that
 // asserts only the copy passes whether or not the reader has a way back, which is the half of
-// this card that does anything. Every case here did exactly that until this one.
+// this card that does anything.
 vi.mock("@agenta/entities/mcpEndpoint", async (importOriginal) => {
     const {atom} = await import("jotai")
     const original = await importOriginal<typeof import("@agenta/entities/mcpEndpoint")>()
@@ -158,11 +158,9 @@ describe("mobile TurnRow: an MCP server that did not join the run", () => {
         // hides a failed call by product rule, so hiding this one too leaves the turn saying
         // nothing at all: no card, no row, no error text.
         //
-        // No live path is known to reach that state. A finding once read as this one was
-        // retracted: the model had declined the call, so there was no failure to report and no
-        // notice was warranted. The guarantee is the point rather than a repair — silence is the
-        // one outcome a reader can neither act on nor ask about, and nothing in the timeline's
-        // rules was keeping a turn out of it.
+        // No live path is known to reach that state. The guarantee is the point rather than a
+        // repair — silence is the one outcome a reader can neither act on nor ask about, and
+        // nothing in the timeline's rules was keeping a turn out of it.
         const html = renderTurn([failedToolPart("mcp__mock-mcp__echo")])
 
         expect(html).not.toContain("data-mcp-server-notice")

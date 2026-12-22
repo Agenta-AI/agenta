@@ -12,6 +12,8 @@ whose key is deleted (it happens at the schedule's next tick).
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 import pytest
 
 from oss.tests.pytest.utils.membership_accounts import (
@@ -106,9 +108,17 @@ def _remove_member(admin_api, team):
             "project_id": team["project_id"],
             "organization_id": team["organization_id"],
         },
-        headers={"Authorization": team["owner_key"]},
+        headers=_owner_session(admin_api, team),
     )
     assert response.status_code == 200, response.text
+
+
+def _owner_session(admin_api, team):
+    """Organization writes (member removal, role changes) refuse every API key: the
+    owner signs in."""
+    return session_headers(
+        admin_api, user_id=team["owner_id"], email=team["owner_email"]
+    )
 
 
 def _change_role(admin_api, team, *, role):
@@ -121,7 +131,7 @@ def _change_role(admin_api, team, *, role):
             "role": role,
             "organization_id": team["organization_id"],
         },
-        headers={"Authorization": team["owner_key"]},
+        headers=_owner_session(admin_api, team),
     )
     assert response.status_code == 200, response.text
 
@@ -209,6 +219,7 @@ def team(admin_api):
         yield {
             "owner_key": f"ApiKey {owner['api_keys']['key']}",
             "owner_id": owner["user"]["id"],
+            "owner_email": owner_email,
             "member_key": f"ApiKey {key}",
             "member_key_id": key_id,
             "member_id": member_id,
@@ -236,7 +247,11 @@ class TestRunPrincipal:
         projects = admin_api("GET", "/projects/", headers={"Authorization": secret})
         assert projects.status_code == 200, projects.text
 
-    def test_key_deletion_is_refused_at_next_refresh(self, admin_api, team):
+    def test_key_deletion_stops_the_key_not_its_runs(self, admin_api, team):
+        """A personal key's run acts as its user (service-identity, decision 7):
+        deleting the key refuses the key at once, and the run it started keeps its
+        principal, as a run started in the browser outlives a sign-out."""
+
         secret = _secret(admin_api, team["member_key"])
         _secret(admin_api, secret)  # warm
 
@@ -245,11 +260,8 @@ class TestRunPrincipal:
         )
         assert deleted.status_code in (200, 204), deleted.text
 
-        assert _exchange(admin_api, secret).status_code == 403
-        refused = _gateway_credentials(admin_api, secret)
-        assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"]["code"] == "access_denied"
-        assert refused.json()["detail"]["details"]["reason"] == "principal_inactive"
+        assert _exchange(admin_api, team["member_key"]).status_code == 401
+        assert _exchange(admin_api, secret).status_code == 200
 
     def test_membership_removal_is_refused_at_next_refresh(self, admin_api, team):
         secret = _secret(admin_api, team["member_key"])
@@ -370,12 +382,12 @@ def _create_schedule(admin_api, credentials, *, workflow_id):
 
 
 class TestSchedulePrincipal:
-    def test_key_created_schedule_stores_api_key(self, admin_api, team):
+    def test_personal_key_schedule_stores_its_user(self, admin_api, team):
         workflow_id = _create_workflow(admin_api, team["member_key"])
         schedule = _create_schedule(
             admin_api, team["member_key"], workflow_id=workflow_id
         )
-        assert schedule["principal"]["kind"] == "api_key"
+        assert schedule["principal"] == {"kind": "human", "id": team["member_id"]}
         assert schedule["artifact_id"] == workflow_id
 
     def test_archived_agent_pauses_the_schedule(self, admin_api, team):
@@ -422,7 +434,10 @@ class TestWorkspaceRoutesWithKeys:
     key of the default project; a key of another project in the workspace is
     refused. Browser sessions are not confined."""
 
-    def test_invite_needs_a_key_of_the_default_project(self, admin_api, team):
+    def test_invite_needs_a_person(self, admin_api, team):
+        """An invite adds a person to the organization. The owner's personal key and
+        the owner signed in invite; a run credential exchanged from that key is
+        refused, and so is a key confined to another project."""
         project_id = _second_project(admin_api, team, name="m2-c")
         other_key, _ = _project_key(
             admin_api,
@@ -434,33 +449,37 @@ class TestWorkspaceRoutesWithKeys:
             f"{team['workspace_id']}/invite"
         )
 
-        refused = admin_api(
-            "POST",
-            path,
-            params={"project_id": project_id},
-            json=[
-                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
-            ],
-            headers={"Authorization": f"ApiKey {other_key}"},
-        )
+        def _invite(headers, project):
+            return admin_api(
+                "POST",
+                path,
+                params={"project_id": project},
+                json=[
+                    {
+                        "email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai",
+                        "roles": ["member"],
+                    }
+                ],
+                headers=headers,
+            )
+
+        refused = _invite({"Authorization": f"ApiKey {other_key}"}, project_id)
+        assert refused.status_code == 403, refused.text
+        run = {"Authorization": _secret(admin_api, team["owner_key"])}
+        refused = _invite(run, team["project_id"])
         assert refused.status_code == 403, refused.text
 
-        allowed = admin_api(
-            "POST",
-            path,
-            params={"project_id": team["project_id"]},
-            json=[
-                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
-            ],
-            headers={"Authorization": team["owner_key"]},
-        )
-        assert allowed.status_code == 200, allowed.text
+        for headers in (
+            {"Authorization": team["owner_key"]},
+            _owner_session(admin_api, team),
+        ):
+            allowed = _invite(headers, team["project_id"])
+            assert allowed.status_code == 200, allowed.text
 
-    def test_organization_writes_need_a_key_of_the_default_project(
-        self, admin_api, team
-    ):
-        """Organization-level writes follow the same rule as the workspace routes: a
-        key of a non-default project of the organization is refused."""
+    def test_organization_writes_need_a_person(self, admin_api, team):
+        """Organization-level writes accept a person: the owner signed in, or the
+        owner's personal key, of any project of the organization (it acts fully as
+        its user). A run credential, also one exchanged from that key, is refused."""
 
         project_id = _second_project(admin_api, team, name="m2-o")
         other_key, _ = _project_key(
@@ -470,22 +489,24 @@ class TestWorkspaceRoutesWithKeys:
         )
         other = {"Authorization": f"ApiKey {other_key}"}
         default = {"Authorization": team["owner_key"]}
+        run = {"Authorization": _secret(admin_api, team["owner_key"])}
         organization = f"/organizations/{team['organization_id']}"
 
         rename = {"name": f"m2-org-{uuid4().hex[:6]}"}
-        refused = admin_api("PATCH", organization, json=rename, headers=other)
+        refused = admin_api("PATCH", organization, json=rename, headers=run)
         assert refused.status_code == 403, refused.text
-        allowed = admin_api("PATCH", organization, json=rename, headers=default)
-        assert allowed.status_code == 200, allowed.text
+        for headers in (other, default, _owner_session(admin_api, team)):
+            allowed = admin_api("PATCH", organization, json=rename, headers=headers)
+            assert allowed.status_code == 200, allowed.text
 
         refused = admin_api(
             "POST",
             f"{organization}/transfer/{team['member_id']}",
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 403, refused.text
 
-        refused = admin_api("DELETE", organization, headers=other)
+        refused = admin_api("DELETE", organization, headers=run)
         assert refused.status_code == 403, refused.text
 
         # Workspace removal step 2: workspace create answers 410 to every caller.
@@ -493,7 +514,7 @@ class TestWorkspaceRoutesWithKeys:
             "POST",
             f"{organization}/workspaces/",
             json={"name": "m2-ws"},
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 410, refused.text
 
@@ -501,16 +522,20 @@ class TestWorkspaceRoutesWithKeys:
             "POST",
             "/organizations/domains/",
             json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 403, refused.text
-        # The default project's key passes the key rule; the route may still
-        # refuse on its own validation or entitlement, never with the
-        # permission refusal the other key got.
-        allowed = admin_api(
-            "POST",
-            "/organizations/domains/",
-            json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
-            headers=default,
-        )
-        assert allowed.text != refused.text, allowed.text
+        # A person passes the rule. The route creates the domain (201) or refuses on
+        # its own validation or entitlement (400, 403, 409, 422), never with the
+        # permission refusal the run credential got.
+        permission_refusal = refused.json()["detail"]
+        for headers in (default, _owner_session(admin_api, team)):
+            allowed = admin_api(
+                "POST",
+                "/organizations/domains/",
+                json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
+                headers=headers,
+            )
+            assert allowed.status_code in (201, 400, 403, 409, 422), allowed.text
+            if allowed.status_code == 403:
+                assert allowed.json().get("detail") != permission_refusal, allowed.text

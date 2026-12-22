@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The conversation lifetime (design D6, task 7.2, QA plan T4): a move from a session to an agent
+ * The conversation lifetime (design D6): a move from a session to an agent
  * page changes the page file, so the conversation unmounts. When the person comes back, the remount
  * puts back the composer text and the transcript position, by session id.
  *
@@ -12,7 +12,7 @@
 import {act, type RefObject, useMemo} from "react"
 
 import {useComposerDraft} from "@agenta/chat/hooks"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"

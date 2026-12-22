@@ -2,7 +2,6 @@ import {useT} from "@agenta/i18n"
 import galleryCatalog from "@agenta/i18n/catalogs/onboarding.gallery"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-/** The template rows while the catalog loads. */
 export const OnboardingGallerySkeleton = () => {
     const t = useT(galleryCatalog)
     return (

@@ -15,11 +15,12 @@ Admin endpoints are protected by a shared secret key. Before using the API, set 
 
 ```bash
 # In your deployment environment (e.g. docker-compose, Kubernetes, .env)
-AGENTA_AUTH_KEY=your-secure-secret-key
+# Use the output of: openssl rand -hex 32
+AGENTA_AUTH_KEY=<output of openssl rand -hex 32>
 ```
 
 :::warning
-The default value is `replace-me`. **You must change this before using admin endpoints in production.** Use a long, random string (e.g. 32+ characters generated with `openssl rand -hex 32`).
+`AGENTA_AUTH_KEY` has no default value. Example `.env` files ship the placeholder `replace-me`, and the API refuses to start while `AGENTA_AUTH_KEY` is unset or still `replace-me`. Generate a strong random value (for example with `openssl rand -hex 32`).
 :::
 
 ## Authentication
@@ -31,6 +32,8 @@ Authorization: Access <AGENTA_AUTH_KEY>
 ```
 
 This is separate from regular user authentication and API keys. Only requests with a valid admin key can access `/admin/` endpoints.
+
+A request to an `/admin/` path without a valid admin key gets `404 Not Found`, the same answer as a path that does not exist. The admin endpoints are not part of the public API reference.
 
 ## Quick start
 
@@ -218,7 +221,7 @@ For complex provisioning scenarios (e.g. multiple organizations, custom workspac
 POST /admin/accounts/
 ```
 
-This endpoint accepts a detailed specification of the entire account graph including organizations, workspaces, projects, memberships, and API keys. See the [API reference](/reference/api/create-accounts-admin-accounts-post) for the full request schema.
+This endpoint accepts a detailed specification of the entire account graph including organizations, workspaces, projects, memberships, and API keys. The request models are in [`api/oss/src/apis/fastapi/accounts/models.py`](https://github.com/Agenta-AI/agenta/blob/main/api/oss/src/apis/fastapi/accounts/models.py).
 
 ### Options
 
@@ -254,10 +257,3 @@ The following login identity methods are supported:
 | `social:github` | GitHub OAuth |
 | `saml` | SAML-based SSO |
 | `oidc` | OpenID Connect SSO |
-
-## API reference
-
-For complete request/response schemas, see the auto-generated API reference:
-
-- [Create Account](/reference/api/create-simple-accounts-admin-simple-accounts-post) &mdash; single account creation
-- [Create Accounts](/reference/api/create-accounts-admin-accounts-post) &mdash; batch account creation

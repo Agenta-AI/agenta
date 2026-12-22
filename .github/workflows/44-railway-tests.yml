@@ -77,9 +77,11 @@ on:
         required: false
         type: string
         default: ""
+    # The secret comes from the railway-preview environment of the test jobs,
+    # not from the caller, so it is not required at the call.
     secrets:
       AGENTA_TEST_OSS_AUTH_KEY:
-        required: true
+        required: false
   workflow_dispatch:
     inputs:
       agenta_web_url:
@@ -171,10 +173,11 @@ jobs:
     steps:
       - name: Derive deployment URLs
         id: urls
+        env:
+          AGENTA_WEB_URL_INPUT: ${{ inputs.agenta_web_url }}
+          AGENTA_API_URL_INPUT: ${{ inputs.agenta_api_url }}
+          AGENTA_SERVICES_URL_INPUT: ${{ inputs.agenta_services_url }}
         run: |
-          AGENTA_WEB_URL_INPUT="${{ inputs.agenta_web_url }}"
-          AGENTA_API_URL_INPUT="${{ inputs.agenta_api_url }}"
-          AGENTA_SERVICES_URL_INPUT="${{ inputs.agenta_services_url }}"
 
           # The origin of the web URL, whatever its path: /m, /m/, /w, or none.
           BASE_URL="$(printf "%s" "$AGENTA_WEB_URL_INPUT" | sed -E 's|^([a-z]+://[^/]+).*|\1|')"
@@ -189,8 +192,10 @@ jobs:
 
       - name: Resolve test layers
         id: layers
+        env:
+          LAYERS_INPUT: ${{ inputs.layers }}
         run: |
-          RAW_LAYERS="$(printf "%s" "${{ inputs.layers }}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          RAW_LAYERS="$(printf "%s" "$LAYERS_INPUT" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
           RAW_LAYERS="$RAW_LAYERS" python - <<'PY'
           import json
           import os
@@ -211,17 +216,23 @@ jobs:
           PY
 
       - name: Summary
+        env:
+          PACKAGES_INPUT: ${{ inputs.packages }}
+          LAYERS_INPUT: ${{ inputs.layers }}
+          WEB_URL: ${{ steps.urls.outputs.agenta_web_url }}
+          API_URL: ${{ steps.urls.outputs.agenta_api_url }}
+          SERVICES_URL: ${{ steps.urls.outputs.agenta_services_url }}
         run: |
           {
             echo "## Railway Preview Test Inputs"
             echo
             echo "| Item | Value |"
             echo "| --- | --- |"
-            echo "| AGENTA_WEB_URL | \`${{ steps.urls.outputs.agenta_web_url }}\` |"
-            echo "| AGENTA_API_URL | \`${{ steps.urls.outputs.agenta_api_url }}\` |"
-            echo "| AGENTA_SERVICES_URL | \`${{ steps.urls.outputs.agenta_services_url }}\` |"
-            echo "| Packages | \`${{ inputs.packages }}\` |"
-            echo "| Layers | \`${{ inputs.layers }}\` |"
+            echo "| AGENTA_WEB_URL | \`${WEB_URL}\` |"
+            echo "| AGENTA_API_URL | \`${API_URL}\` |"
+            echo "| AGENTA_SERVICES_URL | \`${SERVICES_URL}\` |"
+            echo "| Packages | \`${PACKAGES_INPUT}\` |"
+            echo "| Layers | \`${LAYERS_INPUT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   wait-for-readiness:
@@ -270,9 +281,11 @@ jobs:
         (needs.prepare.outputs.needs_deployment != 'true' || needs.wait-for-readiness.result == 'success')
       }}
     runs-on: ubuntu-latest
+    # These jobs run pull request code and send the key to the URL in the
+    # inputs, so they get only preview credentials, also on a manual start.
+    environment: railway-preview
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     strategy:
       fail-fast: false
@@ -295,22 +308,15 @@ jobs:
       # and `no`, as no declaration at all.
       AGENTA_TEST_NO_DATABASE: ${{ contains(fromJSON('["integration","acceptance"]'), matrix.layer) && '1' || '' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-
-      - name: Cache Python dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-railway-api-uv-${{ hashFiles('api/pyproject.toml', 'api/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-railway-api-uv-
 
       - name: Install API dependencies
         run: |
@@ -320,26 +326,37 @@ jobs:
           uv pip install --python .venv/bin/python --editable ../sdks/python/
 
       - name: Run API tests
+        env:
+          TEST_LAYER: ${{ matrix.layer }}
+          TEST_COVERAGE: ${{ inputs.coverage }}
+          TEST_LENS: ${{ inputs.lens }}
+          TEST_PATH: ${{ inputs.path }}
+          TEST_CASE: ${{ inputs.case }}
+          TEST_SCOPE: ${{ inputs.scope }}
+          TEST_SPEED: ${{ inputs.speed }}
+          TEST_COST: ${{ inputs.cost }}
+          TEST_ROLE: ${{ inputs.role }}
+          TEST_PLAN: ${{ inputs.plan }}
         run: |
           cd api
 
-          CMD=(uv run --no-sync python run-tests.py --layer "${{ matrix.layer }}")
+          CMD=(uv run --no-sync python run-tests.py --layer "$TEST_LAYER")
 
-          if [ -n "${{ inputs.coverage }}" ]; then CMD+=(--coverage "${{ inputs.coverage }}"); fi
-          if [ -n "${{ inputs.lens }}" ]; then CMD+=(--lens "${{ inputs.lens }}"); fi
-          if [ -n "${{ inputs.path }}" ]; then CMD+=(--path "${{ inputs.path }}"); fi
-          if [ -n "${{ inputs.case }}" ]; then CMD+=(--case "${{ inputs.case }}"); fi
-          if [ -n "${{ inputs.scope }}" ]; then CMD+=(--scope "${{ inputs.scope }}"); fi
-          if [ -n "${{ inputs.speed }}" ]; then CMD+=(--speed "${{ inputs.speed }}"); fi
-          if [ -n "${{ inputs.cost }}" ]; then CMD+=(--cost "${{ inputs.cost }}"); fi
-          if [ -n "${{ inputs.role }}" ]; then CMD+=(--role "${{ inputs.role }}"); fi
-          if [ -n "${{ inputs.plan }}" ]; then CMD+=(--plan "${{ inputs.plan }}"); fi
+          if [ -n "$TEST_COVERAGE" ]; then CMD+=(--coverage "$TEST_COVERAGE"); fi
+          if [ -n "$TEST_LENS" ]; then CMD+=(--lens "$TEST_LENS"); fi
+          if [ -n "$TEST_PATH" ]; then CMD+=(--path "$TEST_PATH"); fi
+          if [ -n "$TEST_CASE" ]; then CMD+=(--case "$TEST_CASE"); fi
+          if [ -n "$TEST_SCOPE" ]; then CMD+=(--scope "$TEST_SCOPE"); fi
+          if [ -n "$TEST_SPEED" ]; then CMD+=(--speed "$TEST_SPEED"); fi
+          if [ -n "$TEST_COST" ]; then CMD+=(--cost "$TEST_COST"); fi
+          if [ -n "$TEST_ROLE" ]; then CMD+=(--role "$TEST_ROLE"); fi
+          if [ -n "$TEST_PLAN" ]; then CMD+=(--plan "$TEST_PLAN"); fi
 
           "${CMD[@]}"
 
       - name: Publish API test results
         if: always()
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: api/ee/tests/results/junit.xml
           check_name: Railway API Test Results
@@ -347,7 +364,7 @@ jobs:
 
       - name: Upload API test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: railway-api-test-results-${{ matrix.layer }}
           path: |
@@ -364,9 +381,11 @@ jobs:
         (needs.prepare.outputs.needs_deployment != 'true' || needs.wait-for-readiness.result == 'success')
       }}
     runs-on: ubuntu-latest
+    # These jobs run pull request code and send the key to the URL in the
+    # inputs, so they get only preview credentials, also on a manual start.
+    environment: railway-preview
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     strategy:
       fail-fast: false
@@ -376,22 +395,15 @@ jobs:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
       AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-
-      - name: Cache Python dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-railway-sdk-uv-${{ hashFiles('sdks/python/pyproject.toml', 'sdks/python/uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-railway-sdk-uv-
 
       - name: Install SDK dependencies
         run: |
@@ -400,26 +412,37 @@ jobs:
           uv sync --locked --python 3.13
 
       - name: Run SDK tests
+        env:
+          TEST_LAYER: ${{ matrix.layer }}
+          TEST_COVERAGE: ${{ inputs.coverage }}
+          TEST_LENS: ${{ inputs.lens }}
+          TEST_PATH: ${{ inputs.path }}
+          TEST_CASE: ${{ inputs.case }}
+          TEST_SCOPE: ${{ inputs.scope }}
+          TEST_SPEED: ${{ inputs.speed }}
+          TEST_COST: ${{ inputs.cost }}
+          TEST_ROLE: ${{ inputs.role }}
+          TEST_PLAN: ${{ inputs.plan }}
         run: |
           cd sdks/python
 
-          CMD=(uv run --no-sync python run-tests.py --layer "${{ matrix.layer }}")
+          CMD=(uv run --no-sync python run-tests.py --layer "$TEST_LAYER")
 
-          if [ -n "${{ inputs.coverage }}" ]; then CMD+=(--coverage "${{ inputs.coverage }}"); fi
-          if [ -n "${{ inputs.lens }}" ]; then CMD+=(--lens "${{ inputs.lens }}"); fi
-          if [ -n "${{ inputs.path }}" ]; then CMD+=(--path "${{ inputs.path }}"); fi
-          if [ -n "${{ inputs.case }}" ]; then CMD+=(--case "${{ inputs.case }}"); fi
-          if [ -n "${{ inputs.scope }}" ]; then CMD+=(--scope "${{ inputs.scope }}"); fi
-          if [ -n "${{ inputs.speed }}" ]; then CMD+=(--speed "${{ inputs.speed }}"); fi
-          if [ -n "${{ inputs.cost }}" ]; then CMD+=(--cost "${{ inputs.cost }}"); fi
-          if [ -n "${{ inputs.role }}" ]; then CMD+=(--role "${{ inputs.role }}"); fi
-          if [ -n "${{ inputs.plan }}" ]; then CMD+=(--plan "${{ inputs.plan }}"); fi
+          if [ -n "$TEST_COVERAGE" ]; then CMD+=(--coverage "$TEST_COVERAGE"); fi
+          if [ -n "$TEST_LENS" ]; then CMD+=(--lens "$TEST_LENS"); fi
+          if [ -n "$TEST_PATH" ]; then CMD+=(--path "$TEST_PATH"); fi
+          if [ -n "$TEST_CASE" ]; then CMD+=(--case "$TEST_CASE"); fi
+          if [ -n "$TEST_SCOPE" ]; then CMD+=(--scope "$TEST_SCOPE"); fi
+          if [ -n "$TEST_SPEED" ]; then CMD+=(--speed "$TEST_SPEED"); fi
+          if [ -n "$TEST_COST" ]; then CMD+=(--cost "$TEST_COST"); fi
+          if [ -n "$TEST_ROLE" ]; then CMD+=(--role "$TEST_ROLE"); fi
+          if [ -n "$TEST_PLAN" ]; then CMD+=(--plan "$TEST_PLAN"); fi
 
           "${CMD[@]}"
 
       - name: Publish SDK test results
         if: always()
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: sdks/python/ee/tests/results/junit.xml
           check_name: Railway SDK Test Results
@@ -427,7 +450,7 @@ jobs:
 
       - name: Upload SDK test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: railway-sdk-test-results-${{ matrix.layer }}
           path: |
@@ -444,9 +467,11 @@ jobs:
         (needs.prepare.outputs.needs_deployment != 'true' || needs.wait-for-readiness.result == 'success')
       }}
     runs-on: ubuntu-latest
+    # These jobs run pull request code and send the key to the URL in the
+    # inputs, so they get only preview credentials, also on a manual start.
+    environment: railway-preview
     permissions:
       checks: write
-      pull-requests: write
       contents: read
     strategy:
       fail-fast: false
@@ -456,25 +481,16 @@ jobs:
       AGENTA_API_URL: ${{ needs.prepare.outputs.agenta_api_url }}
       AGENTA_SERVICES_URL: ${{ needs.prepare.outputs.agenta_services_url }}
       AGENTA_AUTH_KEY: ${{ secrets.AGENTA_TEST_OSS_AUTH_KEY }}
-      # remove once the Railway template apply enables the plane on previews
-      AGENTA_TESTS_EXPECT_LLM_GATEWAY: "off"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-
-      - name: Cache Python dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-railway-services-uv-${{ hashFiles('services/pyproject.toml', 'services/uv.lock', 'sdks/python/pyproject.toml', 'sdks/python/uv.lock', 'clients/python/pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-railway-services-uv-
 
       - name: Install services dependencies
         run: |
@@ -484,26 +500,37 @@ jobs:
           uv pip install --python .venv/bin/python --editable ../sdks/python/
 
       - name: Run services tests
+        env:
+          TEST_LAYER: ${{ matrix.layer }}
+          TEST_COVERAGE: ${{ inputs.coverage }}
+          TEST_LENS: ${{ inputs.lens }}
+          TEST_PATH: ${{ inputs.path }}
+          TEST_CASE: ${{ inputs.case }}
+          TEST_SCOPE: ${{ inputs.scope }}
+          TEST_SPEED: ${{ inputs.speed }}
+          TEST_COST: ${{ inputs.cost }}
+          TEST_ROLE: ${{ inputs.role }}
+          TEST_PLAN: ${{ inputs.plan }}
         run: |
           cd services
 
-          CMD=(uv run --no-sync python run-tests.py --layer "${{ matrix.layer }}")
+          CMD=(uv run --no-sync python run-tests.py --layer "$TEST_LAYER")
 
-          if [ -n "${{ inputs.coverage }}" ]; then CMD+=(--coverage "${{ inputs.coverage }}"); fi
-          if [ -n "${{ inputs.lens }}" ]; then CMD+=(--lens "${{ inputs.lens }}"); fi
-          if [ -n "${{ inputs.path }}" ]; then CMD+=(--path "${{ inputs.path }}"); fi
-          if [ -n "${{ inputs.case }}" ]; then CMD+=(--case "${{ inputs.case }}"); fi
-          if [ -n "${{ inputs.scope }}" ]; then CMD+=(--scope "${{ inputs.scope }}"); fi
-          if [ -n "${{ inputs.speed }}" ]; then CMD+=(--speed "${{ inputs.speed }}"); fi
-          if [ -n "${{ inputs.cost }}" ]; then CMD+=(--cost "${{ inputs.cost }}"); fi
-          if [ -n "${{ inputs.role }}" ]; then CMD+=(--role "${{ inputs.role }}"); fi
-          if [ -n "${{ inputs.plan }}" ]; then CMD+=(--plan "${{ inputs.plan }}"); fi
+          if [ -n "$TEST_COVERAGE" ]; then CMD+=(--coverage "$TEST_COVERAGE"); fi
+          if [ -n "$TEST_LENS" ]; then CMD+=(--lens "$TEST_LENS"); fi
+          if [ -n "$TEST_PATH" ]; then CMD+=(--path "$TEST_PATH"); fi
+          if [ -n "$TEST_CASE" ]; then CMD+=(--case "$TEST_CASE"); fi
+          if [ -n "$TEST_SCOPE" ]; then CMD+=(--scope "$TEST_SCOPE"); fi
+          if [ -n "$TEST_SPEED" ]; then CMD+=(--speed "$TEST_SPEED"); fi
+          if [ -n "$TEST_COST" ]; then CMD+=(--cost "$TEST_COST"); fi
+          if [ -n "$TEST_ROLE" ]; then CMD+=(--role "$TEST_ROLE"); fi
+          if [ -n "$TEST_PLAN" ]; then CMD+=(--plan "$TEST_PLAN"); fi
 
           "${CMD[@]}"
 
       - name: Publish services test results
         if: always()
-        uses: EnricoMi/publish-unit-test-result-action@v2
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           files: services/ee/tests/results/junit.xml
           check_name: Railway Services Test Results
@@ -511,7 +538,7 @@ jobs:
 
       - name: Upload services test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: railway-services-test-results-${{ matrix.layer }}
           path: |

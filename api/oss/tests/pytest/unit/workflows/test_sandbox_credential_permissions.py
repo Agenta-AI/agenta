@@ -1,5 +1,8 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
+
+import pytest
 
 from oss.src.apis.fastapi.workflows import router as router_module
 from oss.src.apis.fastapi.workflows.models import WorkflowVariantForkRequest
@@ -169,3 +172,104 @@ async def test_fork_of_credential_bearing_revision_requires_edit_secret(monkeypa
         project_id="00000000-0000-0000-0000-000000000001",
         permission=Permission.EDIT_SECRET,
     )
+
+
+_CREDENTIAL = {
+    "secret": {"slug": "github"},
+    "binding": {"type": "env", "name": "TOKEN"},
+}
+_SELECTOR = ["parameters", "agent", "sandbox", {"list": "credentials", "key": "TOKEN"}]
+
+
+def _credential_operations():
+    """Item operations that reach one existing credential through a selector."""
+    return {
+        "remove_item": {"operation": "remove_item", "target": _SELECTOR},
+        "replace_item": {
+            "operation": "replace_item",
+            "target": _SELECTOR,
+            "value": _CREDENTIAL,
+        },
+        "nested_set": {
+            "operation": "set",
+            "target": [*_SELECTOR, "secret", "slug"],
+            "value": "other",
+        },
+    }
+
+
+@pytest.mark.parametrize("name", list(_credential_operations()))
+def test_detects_a_selector_on_one_credential(name):
+    operation = _credential_operations()[name]
+    assert _changes_sandbox_credentials({"delta": {"operations": [operation]}})
+
+
+def test_ignores_a_selector_on_another_list():
+    assert not _changes_sandbox_credentials(
+        {
+            "delta": {
+                "operations": [
+                    {
+                        "operation": "remove_item",
+                        "target": [
+                            "parameters",
+                            "agent",
+                            {"list": "skills", "key": "credentials"},
+                        ],
+                    }
+                ]
+            }
+        }
+    )
+
+
+def _route_router(*, builder: bool):
+    from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
+
+    workflows_service = AsyncMock()
+    workflows_service.fetch_workflow_revision.return_value = None
+    workflows_service.static_editable_paths = Mock(
+        return_value={"parameters.agent.sandbox.credentials": "extend"}
+        if builder
+        else {}
+    )
+    router = WorkflowsRouter(
+        workflows_service=workflows_service, environments_service=AsyncMock()
+    )
+    router._allow_variant_agent = AsyncMock(return_value=True)
+    return router
+
+
+@pytest.mark.parametrize("builder", [True, False], ids=["builder", "normal_agent"])
+@pytest.mark.parametrize("name", list(_credential_operations()))
+async def test_the_route_refuses_a_credential_selector_without_edit_secret(
+    monkeypatch, builder, name
+):
+    from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+    from oss.src.apis.fastapi.workflows.models import WorkflowRevisionCommitRequest
+
+    async def access(*, permission, **_):
+        return permission != Permission.EDIT_SECRET
+
+    monkeypatch.setattr(router_module, "check_action_access", access)
+    router = _route_router(builder=builder)
+    commit = WorkflowRevisionCommitRequest.model_validate(
+        {
+            "workflow_revision": {
+                "workflow_variant_id": str(uuid4()),
+                "base_revision_id": str(uuid4()),
+                "delta": {"operations": [_credential_operations()[name]]},
+            }
+        }
+    )
+    request = SimpleNamespace(
+        state=SimpleNamespace(project_id=str(uuid4()), user_id=str(uuid4()))
+    )
+
+    with pytest.raises(Exception) as caught:
+        await router.commit_workflow_revision(
+            request, workflow_revision_commit_request=commit
+        )
+
+    assert caught.value is FORBIDDEN_EXCEPTION
+    router.workflows_service.commit_workflow_revision_checked.assert_not_awaited()

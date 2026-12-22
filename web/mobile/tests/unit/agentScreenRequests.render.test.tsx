@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Opening an agent screen adds no request (M3 gate, latency finding 4). The privacy control in
+ * Opening an agent screen adds no request. The privacy control in
  * the top bar shows Private/Shared from the agent list row's policy, which the screen already
  * reads; the agent's sharing state and the members load when the panel opens.
  */

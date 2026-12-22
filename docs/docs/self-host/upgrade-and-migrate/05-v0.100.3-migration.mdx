@@ -1,6 +1,5 @@
 ---
 title: Migrate to v0.100.3 (Helm chart relocation + config reshape)
-slug: /self-host/upgrades/v0.100.3-migration
 sidebar_label: pre-v0.100.3 → v0.100.3 (Helm)
 description: 'Step-by-step migration for self-hosted Agenta Helm deployments going from the pre-v0.100.3 chart (`hosting/helm/agenta-oss/`) to the v0.100.3 layout (`hosting/kubernetes/helm/`). Covers folder relocation, `values.yaml` key reshape, env-var aliases, and the new `defaultPlanOverlay` knob.'
 ---
@@ -8,7 +7,7 @@ description: 'Step-by-step migration for self-hosted Agenta Helm deployments goi
 :::info When you need this guide
 You're on this page if your existing deployment uses the **pre-v0.100.3** Helm chart at `hosting/helm/agenta-oss/` and you want to move to v0.100.3 (or any v0.100.x ≥ .2). v0.100.3 relocates the chart, restructures `values.yaml`, and renames many environment variables. **Every renamed env var keeps its old name as a legacy alias**, so encrypted data and existing pods stay readable. The Helm `values.yaml` key reshape is also backwards-compatible: the chart ships a compat layer that accepts your pre-v0.100.3 file as-is, folds it into the canonical v0.100.3 shape at render time, and warns once at `helm install`. You can upgrade today with no values rewrite, then migrate to the new shape at your own pace.
 
-If you're already on v0.100.3+, this guide does not apply. Use [Helm Chart Upgrade](/self-host/upgrading#helm-chart-upgrade) instead.
+If you're already on v0.100.3+, this guide does not apply. Use [Helm Chart Upgrade](/self-host/upgrade-and-migrate/upgrading#helm-chart-upgrade) instead.
 :::
 
 :::caution Compat layer is transitional
@@ -65,12 +64,12 @@ Before, settings were bucketed under `global.*`, `secrets.*`, `accessControl.*`,
 | `captcha.turnstile.siteKey` | `cloudflare.turnstile.siteKey` |
 | `captcha.turnstile.secretKey` | `cloudflare.turnstile.secretKey` |
 
-Full mapping: [Environment configuration reference](/self-host/configuration).
+Full mapping: [Environment configuration reference](/self-host/reference/configuration).
 
 :::note `secrets.oauth.*` and `secrets.llmProviders.*` — rewrite is optional
 The v0.100.3 chart still reads the legacy `secrets.oauth.*` and `secrets.llmProviders.*` flat maps as-is. You can leave them in place and the chart will produce the same Kubernetes Secret keys as before — the new `identity.<provider>.*` and `llm.<provider>` shapes are presentational improvements, not breaking renames.
 
-Plan to rewrite them when you have time, but it's safe to defer: these will be removed in a future major release alongside the rest of the compat layer (track the deprecation timeline in [Deprecated environment variables](/self-host/configuration#deprecated-environment-variables)).
+Plan to rewrite them when you have time, but it's safe to defer: these will be removed in a future major release alongside the rest of the compat layer (track the deprecation timeline in [Deprecated environment variables](/self-host/reference/configuration#deprecated-environment-variables)).
 :::
 
 The `secrets.existingSecret` Helm-only escape hatch (point a pre-created Kubernetes Secret at the chart) is unchanged. If you used it pre-v0.100.3, keep using it — just make sure the Secret carries the v0.100.3 env-var key names (e.g. `GOOGLE_OAUTH_CLIENT_SECRET` and `OPENAI_API_KEY`, not the legacy nested-map keys).
@@ -103,7 +102,7 @@ The Pydantic env loader reads the new name first and falls back to the old one w
 | `ACTIVE_DIRECTORY_OAUTH_CLIENT_ID` / `_SECRET` / `_DIRECTORY_ID` | `AZURE_AD_OAUTH_*` |
 | `AGENTA_RUNTIME_PREFIX` | _(removed — was unused; safe to delete)_ |
 
-Full deprecation table: [Deprecated environment variables](/self-host/configuration#deprecated-environment-variables).
+Full deprecation table: [Deprecated environment variables](/self-host/reference/configuration#deprecated-environment-variables).
 
 ## Migration steps
 
@@ -264,7 +263,7 @@ v0.100.3 introduces `agenta.access.defaultPlanOverlay` — a JSON object that pa
 #           scope: user
 ```
 
-Uncomment and edit to set per-tenant entitlement overrides. See [Dynamic access controls](/self-host/dynamic-access-controls) for the full schema.
+Uncomment and edit to set per-tenant entitlement overrides. See [Dynamic access controls](/self-host/access-control/dynamic-access-controls) for the full schema.
 :::
 
 ### 5. Run the upgrade
@@ -328,7 +327,7 @@ Your `pre-v0.100.3-values.yaml` from step 1 can be re-applied directly with the 
 
 ## Reference
 
-- [Environment configuration](/self-host/configuration) — canonical env vars + values paths + deprecation table
-- [Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes) — fresh-install flow
-- [Helm Chart Upgrade](/self-host/upgrading#helm-chart-upgrade) — evergreen upgrade flow (use after this one-time migration)
-- [Dynamic access controls](/self-host/dynamic-access-controls) — `plans`, `roles`, `defaultPlanOverlay` schema
+- [Environment configuration](/self-host/reference/configuration) — canonical env vars + values paths + deprecation table
+- [Deploy on Kubernetes](/self-host/deploy/deploy-to-kubernetes) — fresh-install flow
+- [Helm Chart Upgrade](/self-host/upgrade-and-migrate/upgrading#helm-chart-upgrade) — evergreen upgrade flow (use after this one-time migration)
+- [Dynamic access controls](/self-host/access-control/dynamic-access-controls) — `plans`, `roles`, `defaultPlanOverlay` schema

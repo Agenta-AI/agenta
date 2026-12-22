@@ -12,7 +12,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 vi.mock("@agenta/entities/shared", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/shared")>()),
-    useUserDisplayName: () => null,
+    useActorName: () => null,
 }))
 
 import {

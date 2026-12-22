@@ -79,7 +79,9 @@ AFTER = {
     "D": (2, 0),  # relay, custom project endpoint row (lookup + bound secret)
     "E": (0, 1),  # relay, organization custom provider named by scope
     "E2": (1, 0),  # relay, unknown custom slug
-    "F": (0, 0),  # resolve, provider only
+    # resolve, provider only: reads the rows to choose, and the project's custom
+    # provider that lists the model wins, so its endpoint row is read too.
+    "F": (1, 1),
     "G": (1, 0),  # resolve, project custom slug
     "H": (1, 1),  # resolve, project standard slug
     "H2": (1, 0),  # resolve, provider-family slug, project with a key
@@ -265,6 +267,13 @@ BEFORE = {
 # (relay in the `organization` namespace, resolve with scope `organization`) and the list
 # with organization rows. Their cost is pinned exactly; there is no main request to compare.
 NEW_PATHS = {"C", "E", "I", "I2", "K"}
+
+# Rows that cost more than before, on purpose (PR #8770, approved by the owner on
+# 2026-12-01): an agent that names no connection gets the connection the direct route
+# would choose, so the resolve reads the project's rows once
+# (`SecretsResolver.unnamed_connection`). In F the project's custom provider lists the
+# model and wins, so its endpoint row is read too. Pinned exactly in `AFTER`.
+UNNAMED_RESOLVE_PATHS = {"F"}
 
 ORG_SCOPE = SecretOwnerKind.ORGANIZATION
 
@@ -569,8 +578,8 @@ async def test_existing_and_new_paths_cost_no_more_than_before(
     # Every row answers as intended; any other error fails the test.
     assert outcome == ("not_found" if row in NOT_FOUND else "ok"), (row, mode)
     assert (statements, redis) == _expected(row, mode), (row, mode)
-    if row in NEW_PATHS:
-        return  # a request shape main has no answer for; pinned exactly above
+    if row in NEW_PATHS or row in UNNAMED_RESOLVE_PATHS:
+        return  # pinned exactly above; see NEW_PATHS and UNNAMED_RESOLVE_PATHS
     before = BEFORE[row][mode]
     assert statements <= before[0] and redis <= before[1], (row, mode, before)
 

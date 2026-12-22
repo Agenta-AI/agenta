@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The automation run conversation mounts with the conversation role "embedded" (PR 8389 rule),
+ * The automation run conversation mounts with the conversation role "embedded",
  * and an automation's run is read only (F05): no composer, unless the host asks for one.
  */
 import {act, createElement} from "react"

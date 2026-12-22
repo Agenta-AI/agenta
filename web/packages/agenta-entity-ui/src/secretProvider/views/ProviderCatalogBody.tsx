@@ -21,17 +21,8 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
 import settingsProvidersCatalog from "@agenta/i18n/catalogs/settings.providers"
-import {
-    Button,
-    Empty,
-    EmptyContent,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-    IconTile,
-    SearchInput,
-    SimpleTooltip,
-} from "@agenta/ui/ui"
+import {IconTile, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
+import {Button, Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle} from "@agenta/ui/ui"
 import type {ViewDef} from "@agenta/ui/view-stack"
 import {MagnifyingGlass, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -235,8 +226,8 @@ export const ProviderCatalogBody = ({open}: {open: OpenProviderView}) => {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            {/* Fixed above the scroll; pt-1 keeps the focus ring inside the body's clip. */}
-            <div className="flex shrink-0 px-4 pb-2 pt-1">
+            {/* Fixed above the scroll; the top padding keeps the focus ring inside the body's clip. */}
+            <div className="flex shrink-0 px-4 pb-2 pt-3">
                 <SearchInput
                     className="min-w-0 flex-1 border-border-muted"
                     placeholder={t("entityUi.providerDrawer.searchProviders")}

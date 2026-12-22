@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The Builder content of the panel (tasks 8.1, 24.1 to 24.3): the 2-day rule over the chats this
+ * The Builder content of the panel: the 2-day rule over the chats this
  * browser links to the agent, a new chat with quick actions and recent chats, the history, the
  * context chip, the page context of each message as a snapshot, and a switch to another session
  * of the same agent that renders nothing in the builder but the chip.
  */
-import {act, useContext, useState, type ReactNode} from "react"
+import {act, useCallback, useContext, useMemo, useState, type ReactNode} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
@@ -30,6 +30,7 @@ interface SeenProps {
 }
 const seen = vi.hoisted(() => ({
     props: null as null | SeenProps,
+    testSessionCards: null as null | {onView: (test: never) => void},
     role: null as string | null,
     renders: 0,
     mounts: 0,
@@ -38,9 +39,11 @@ const seen = vi.hoisted(() => ({
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useEffect} = await import("react")
     const {ConversationRoleContext} = await import("@/features/chat/conversationRole")
+    const {TestSessionCardsContext} = await import("@/features/chat/testSessionCards")
     return {
         LiveConversation: (props: SeenProps) => {
             seen.props = props
+            seen.testSessionCards = useContext(TestSessionCardsContext)
             seen.role = useContext(ConversationRoleContext)
             seen.renders += 1
             useEffect(() => {
@@ -67,6 +70,8 @@ vi.mock("@/features/chat/LiveConversation", async () => {
     }
 })
 const live = vi.hoisted(() => ({running: [] as string[]}))
+const nav = vi.hoisted(() => ({push: vi.fn(async () => true)}))
+vi.mock("next/router", () => ({default: {push: nav.push}}))
 vi.mock("@/features/sessions/useLivenessPoll", () => ({
     useLivenessPoll: () => ({
         data: live.running.map((id) => ({session_id: id, flags: {is_running: true}})),
@@ -77,15 +82,6 @@ vi.mock("@/features/agent-layout/useAgentRow", () => ({
     useAgentRow: () => ({row: {id: "agent-1", name: "Support triage"}}),
 }))
 const panel = vi.hoisted(() => ({phone: false, closed: 0}))
-vi.mock("@/features/agent-layout/agentPanelContext", () => ({
-    useAgentPanel: () => ({
-        phone: panel.phone,
-        close: async () => {
-            panel.closed += 1
-            return true
-        },
-    }),
-}))
 vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     return {
@@ -95,6 +91,13 @@ vi.mock("@agenta/entities/workflow", async () => {
             isFetching: false,
             refetch: () => undefined,
         }),
+        // The builder's test session cards resolve their agent in the agent list.
+        agentWorkflowsListQueryStateAtom: atom({data: []}),
+        // No workflow names an agent here: the agent list does.
+        workflowMolecule: (() => {
+            const none = atom(null)
+            return {selectors: {artifactName: () => none, artifactSlug: () => none}}
+        })(),
     }
 })
 // The chat list: the stored ids it was asked for, answered from `list.rows`.
@@ -175,7 +178,21 @@ const Layout = ({agentId}: {agentId: string}) => {
         setSessionId(sessionId)
         store.set(pageSessionIdAtom, sessionId)
     }
-    return <BuilderPanel agentId={agentId} workspaceId="w1" projectId="p1" />
+    const subject = useMemo(() => ({kind: "agent" as const, id: agentId, name: ""}), [agentId])
+    const close = useCallback(() => void (panel.closed += 1), [])
+    const [full, setFull] = useState(false)
+    // Stable like BuilderAskPane's, so a page change does not render the memoized panel.
+    const expand = useMemo(() => ({full, onToggle: () => setFull((value) => !value)}), [full])
+    return (
+        <BuilderPanel
+            subject={subject}
+            workspaceId="w1"
+            projectId="p1"
+            onClose={close}
+            phone={panel.phone}
+            expand={panel.phone ? undefined : expand}
+        />
+    )
 }
 
 const render = async (agentId = "agent-1") => {
@@ -392,10 +409,17 @@ describe("BuilderPanel: new chat", () => {
         expect(seen.mounts).toBe(mounts)
     })
 
-    it("links Open in the builder to the same chat with the agent in its pane", async () => {
+    it("expands the pane to the full page and back, keeping the same chat", async () => {
         await render()
-        const href = byTestId("builder-open-in-builder")?.getAttribute("href")
-        expect(href).toBe(`/w/w1/p/p1/builder/${seen.props!.sessionId}?tab=agent%3Aagent-1`)
+        const sessionId = seen.props!.sessionId
+        const expand = () => byTestId("builder-expand-full")
+        expect(expand()?.getAttribute("aria-label")).toBe("Expand to full page")
+        await click(expand())
+        expect(expand()?.getAttribute("aria-pressed")).toBe("true")
+        expect(expand()?.getAttribute("aria-label")).toBe("Exit full page")
+        await click(expand())
+        expect(expand()?.getAttribute("aria-pressed")).toBe("false")
+        expect(seen.props?.sessionId).toBe(sessionId)
     })
 })
 
@@ -415,12 +439,13 @@ describe("BuilderPanel: page context", () => {
         onSession()
         await render()
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Charged twice for March",
+            "Support triage · Session: Charged twice for March",
         )
         const send = seen.props!.beforeSend!
         let first = ""
         act(() => void (first = send("Make replies shorter")!))
         expect(parseContextLine(first, "Make replies shorter")).toEqual({
+            subject: {kind: "agent", id: "agent-1", name: "Support triage"},
             agent: {id: "agent-1", name: "Support triage"},
             page: {kind: "session", session: {id: "s1", name: "Charged twice for March"}},
             has_unsaved_draft: false,
@@ -439,6 +464,7 @@ describe("BuilderPanel: page context", () => {
             store.set(viewFormDirtyAtom, false)
         })
         expect(parseContextLine(second, "Why is it slow?")).toEqual({
+            subject: {kind: "agent", id: "agent-1", name: "Support triage"},
             agent: {id: "agent-1", name: "Support triage"},
             page: configuration,
             has_unsaved_draft: true,
@@ -455,7 +481,7 @@ describe("BuilderPanel: page context", () => {
         let sent = ""
         act(() => void (sent = seen.props!.beforeSend!("Hi")!))
         expect(parseContextLine(sent, "Hi")?.page).toBeUndefined()
-        expect(parseContextLine(sent, "Hi")?.agent.name).toBe("Support triage")
+        expect(parseContextLine(sent, "Hi")?.agent?.name).toBe("Support triage")
         await click(byTestId("builder-context-add"))
         expect(byTestId("builder-context-chip")?.textContent).toContain("Charged twice for March")
     })
@@ -476,7 +502,7 @@ describe("BuilderPanel: page context", () => {
         headers.rows.s2 = {name: "Login fails on Safari"}
         await act(async () => switchSession("s2"))
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
     })
 
@@ -522,39 +548,42 @@ describe("BuilderPanel: page context", () => {
             const dividers = await renderDividers([message(onPage(configuration))])
             expect(dividers).toHaveLength(1)
             expect(dividers[0].getAttribute("role")).toBe("separator")
-            expect(dividers[0].getAttribute("aria-label")).toContain(
-                "Support triage · ticket-triage",
-            )
-            expect(dividers[0].textContent).toBe("Support triage · ticket-triage")
+            // An agent is named alone: its page part changes under one divider.
+            expect(dividers[0].getAttribute("aria-label")).toContain("Support triage")
+            expect(dividers[0].textContent).toBe("Support triage")
         })
 
-        it("shows none for the same context, and one where it changes", async () => {
+        it("shows none for the same agent on another page part, and one for another agent", async () => {
             const dividers = await renderDividers([
                 message(onPage(configuration)),
                 message(onPage(configuration)),
                 message(onPage(session("s1"))),
+                message(onPage(configuration, {id: "agent-2", name: "Billing"})),
             ])
-            expect(dividers).toHaveLength(2)
+            expect(dividers.map((divider) => divider.textContent)).toEqual([
+                "Support triage",
+                "Billing",
+            ])
         })
 
-        it("keys on ids: two unnamed sessions get one each, a late name none", async () => {
-            const named = {kind: "session" as const, session: {id: "s1", name: "Charged twice"}}
+        it("keys on ids: two agents of one name get one each, a late name none", async () => {
             const dividers = await renderDividers([
+                message(onPage(session("s1"), {id: "agent-1", name: ""})),
                 message(onPage(session("s1"))),
-                message(onPage(named)),
-                message(onPage(session("s2"))),
+                message(onPage(session("s1"), {id: "agent-2", name: "Support triage"})),
             ])
             expect(dividers).toHaveLength(2)
         })
 
-        it("skips a message with the agent only or no line, and it does not break the run", async () => {
+        it("keeps the run for the agent only, and marks a message sent with no chip", async () => {
             const dividers = await renderDividers([
                 message(onPage(configuration)),
                 message({agent, has_unsaved_draft: false}),
                 message(null),
                 message(onPage(configuration)),
             ])
-            expect(dividers).toHaveLength(1)
+            expect(dividers).toHaveLength(3)
+            expect(dividers[1].textContent).toBe("No agent")
         })
 
         it("shows one on the first shown message whatever came before it", async () => {
@@ -582,7 +611,7 @@ describe("BuilderPanel: same-agent switch", () => {
         await act(async () => switchSession("s2"))
 
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
         // No render and no remount of the conversation: its composer text, scroll position and
         // running answer are untouched.
@@ -608,14 +637,14 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         panel.phone = true
     })
 
-    it("has the phone header: back to the session, the title menu and +, no Open in the builder and no close", async () => {
+    it("has the phone header: back to the session, the title menu and +, no expand and no close", async () => {
         store.set(pageSessionIdAtom, "s1")
         await render()
         const back = container.querySelector('[aria-label="Back to Session"]')
         expect(back?.textContent).toBe("Session")
         expect(byTestId("builder-chat-title")?.textContent).toContain("New chat")
         expect(container.querySelector('[aria-label="New chat"]')).not.toBeNull()
-        expect(byTestId("builder-open-in-builder")).toBeNull()
+        expect(byTestId("builder-expand-full")).toBeNull()
         expect(container.querySelector('[aria-label="Close the builder"]')).toBeNull()
         await click(back)
         expect(panel.closed).toBe(1)
@@ -627,13 +656,13 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(container.querySelector('[aria-label="Back to Session"]')).toBeNull()
     })
 
-    it("shows 48 px ready requests and 44 px recent chats", async () => {
+    it("shows 48 px ready requests and recent chats at the list row height (SIZE-02)", async () => {
         rememberBuilderChat(user(), "p1", "agent-1", "old-chat")
         list.rows = [{session_id: "old-chat", name: "Daily summary", updated_at: hoursAgo(100)}]
         await render()
         const row = byTestId("builder-ready-requests")?.querySelector("button")
         expect(row?.className).toContain("min-h-row-double")
-        expect(byTestId("builder-chat-row")?.className).toContain("h-11")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         // M04: the intro, composer and quick actions at the top, Recent chats at the bottom.
         expect(byTestId("new-chat-footer")?.getAttribute("data-layout")).toBe("top")
         expect(
@@ -650,11 +679,28 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(
             [...container.querySelectorAll('[role="heading"], h1')].map((h) => h.textContent),
         ).toContain("Chat history")
-        expect(byTestId("builder-chat-row")?.className).toContain("min-h-14")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         await click(container.querySelector('[aria-label="Back to the chat"]'))
         expect(byTestId("builder-chat-history")).toBeNull()
         expect(seen.props?.sessionId).toBe(sessionId)
         // The history's back arrow returns to the chat; it does not close the builder.
         expect(panel.closed).toBe(0)
+    })
+})
+
+describe("BuilderPanel: test session cards", () => {
+    it("opens the test session on the agent's session page, as the page's session", async () => {
+        await render()
+        nav.push.mockClear()
+        act(() =>
+            seen.testSessionCards!.onView({
+                toolCallId: "call-1",
+                agentRef: "email-summary",
+                agent: {id: "agent-email", name: "Email Summary"},
+                status: "completed",
+                session: {project_id: "p1", session_id: "s-test"},
+            } as never),
+        )
+        expect(nav.push).toHaveBeenCalledWith("/w/w1/p/p1/sessions/s-test?agent=agent-email")
     })
 })

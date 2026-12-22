@@ -29,7 +29,17 @@ from oss.src.core.channels.dtos import (
     ChannelSetupIdentity,
     ChannelSpaceCandidate,
 )
-from oss.src.core.channels.types import ChannelSignatureInvalid
+from oss.src.core.channels.types import (
+    ChannelSetupFieldInvalid,
+    ChannelSignatureInvalid,
+    ChannelsError,
+)
+from oss.src.core.gateways.egress import (
+    EgressRefusedError,
+    egress_client,
+    open_egress,
+    validate_egress_url_format,
+)
 
 _DELIVER_TIMEOUT_SECONDS = 10.0
 
@@ -59,6 +69,44 @@ def _bridge_url(connection: ChannelConnection) -> str:
     return url
 
 
+class BridgeDeliveryBlocked(ChannelsError):
+    """The egress guard stopped a delivery before anything was sent. A blocked
+    target is blocked again on a retry, so it carries `status_code` 400 and
+    the outbox reads it as a refusal. A DNS miss or a busy resolver may pass
+    later, so it carries no status code and stays retryable."""
+
+    def __init__(self, *, reason: str, retryable: bool):
+        super().__init__(f"bridge: delivery blocked ({reason})")
+        self.reason = reason
+        if not retryable:
+            self.status_code = 400
+
+
+def validate_bridge_delivery_url(data: Optional[Dict[str, Any]]) -> None:
+    """Validate `data["delivery_url"]` at save time under the gateway egress
+    policy (`validate_egress_url_format`), matching what `BridgeAdapter._deliver`
+    enforces via `open_egress` at send time. Raises `ChannelSetupFieldInvalid`."""
+    if not isinstance(data, dict) or "delivery_url" not in data:
+        return
+    url = data.get("delivery_url")
+    if url is None:
+        return
+    if not isinstance(url, str):
+        raise ChannelSetupFieldInvalid(
+            channel="bridge",
+            field="delivery_url",
+            message="connection.data.delivery_url is invalid: URL must be a string.",
+        )
+    try:
+        validate_egress_url_format(url, label="URL")
+    except ValueError as exc:
+        raise ChannelSetupFieldInvalid(
+            channel="bridge",
+            field="delivery_url",
+            message=f"connection.data.delivery_url is invalid: {exc}",
+        ) from exc
+
+
 def _declared_source(connection: ChannelConnection) -> str:
     """The bare `source` this connection was registered under -- the one field
     the bridge declares as its identity, read from the recorded locator."""
@@ -79,7 +127,14 @@ class BridgeAdapter(ChannelAdapterInterface):
     channel = "bridge"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = http_client or httpx.AsyncClient()
+        # A caller (every test) passes a client to install its transport. Only
+        # the transport is adopted. Each delivery opens its own client: the
+        # pinned URL names the checked address, and a pool keyed on that address
+        # would reuse one bridge host's TLS connection for another host that
+        # resolves to the same address.
+        self._transport: Optional[httpx.AsyncBaseTransport] = getattr(
+            http_client, "_transport", None
+        )
 
     # --- declaration --- #
 
@@ -241,16 +296,32 @@ class BridgeAdapter(ChannelAdapterInterface):
         )
         body = json.dumps(command).encode("utf-8")
         headers = sign_outbound(secret=_bridge_secret(connection), body=body)
+        url = _bridge_url(connection)
 
-        response = await self._client.post(
-            _bridge_url(connection),
-            content=body,
-            headers={**headers, "content-type": "application/json"},
-            timeout=_DELIVER_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
+        try:
+            target = await open_egress(
+                url,
+                above_caller={**headers, "content-type": "application/json"},
+            )
+        except EgressRefusedError as exc:
+            raise BridgeDeliveryBlocked(
+                reason=exc.relay_detail,
+                retryable=exc.saturated or exc.unresolvable,
+            ) from exc
 
-        return read_delivery_response(response.json())
+        async with egress_client(
+            timeout=_DELIVER_TIMEOUT_SECONDS, transport=self._transport
+        ) as client:
+            response = await client.post(
+                target.url,
+                content=body,
+                headers=target.headers,
+                extensions=target.extensions,
+            )
+            response.raise_for_status()
+            payload = response.json()
+
+        return read_delivery_response(payload)
 
 
 def build_bridge_create_document(*, request_url: str, secret: str) -> ChannelSetupDoc:

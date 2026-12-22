@@ -11,17 +11,17 @@ import {type SessionDriveData} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
-import {CopyButton} from "@agenta/ui/components/presentational"
+import {CopyTooltip, SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {
     Button,
     Empty,
+    EmptyContent,
     EmptyDescription,
     EmptyHeader,
     EmptyMedia,
     EmptyTitle,
-    SimpleTooltip as Tooltip,
 } from "@agenta/ui/ui"
-import {Folder, FolderSimple, GitBranch} from "@phosphor-icons/react"
+import {Copy, Folder, GitBranch, UploadSimple} from "@phosphor-icons/react"
 import {AnimatePresence, motion} from "motion/react"
 
 import {DriveBreadcrumb} from "./DriveBreadcrumb"
@@ -159,7 +159,7 @@ export const FolderView = ({
                     />
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <FolderSimple size={16} className="shrink-0 text-muted-foreground" />
+                            <Folder size={16} className="shrink-0 text-muted-foreground" />
                             <span className="truncate font-mono text-label font-medium">
                                 {folderName}
                             </span>
@@ -171,17 +171,19 @@ export const FolderView = ({
                             toggle joins it when this folder is a git repo. Root ("") has no path. */}
                         <div className="flex shrink-0 items-center gap-1">
                             {folderPath ? (
-                                <Tooltip title={t("entityUi.driveExplorer.copyPath")}>
-                                    <CopyButton
-                                        text={folderPath}
-                                        buttonText={null}
-                                        icon
+                                <CopyTooltip
+                                    copyText={folderPath}
+                                    title={t("entityUi.driveExplorer.copyPath")}
+                                >
+                                    <Button
+                                        variant="outline"
                                         size="icon-sm"
                                         aria-label={t("entityUi.driveBrowser.copyFolderPath")}
-                                        successMessage=""
-                                        className="!h-7 !w-7 !p-0 !text-muted-foreground hover:!text-foreground"
-                                    />
-                                </Tooltip>
+                                        className="!text-muted-foreground hover:!text-foreground"
+                                    >
+                                        <Copy size={14} />
+                                    </Button>
+                                </CopyTooltip>
                             ) : null}
                             {repo.isRepo ? (
                                 <Tooltip title={t("entityUi.driveBrowser.repositoryDetails")}>
@@ -387,6 +389,22 @@ export const FolderView = ({
                                         {t("entityUi.driveBrowser.dropFilesHint")}
                                     </EmptyDescription>
                                 </EmptyHeader>
+                                {folderMenu?.actions && !folderMenu.readOnly ? (
+                                    <EmptyContent>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={folderMenu.actions.onUpload}
+                                        >
+                                            <UploadSimple />
+                                            {folderMenu.actions.stagedCount
+                                                ? t("entityUi.driveBrowser.uploadStagedHere", {
+                                                      count: folderMenu.actions.stagedCount,
+                                                  })
+                                                : t("entityUi.driveBrowser.uploadFiles")}
+                                        </Button>
+                                    </EmptyContent>
+                                ) : null}
                             </Empty>
                         </motion.div>
                     )}

@@ -1,10 +1,10 @@
 import {useState} from "react"
 
+import {useDrillInUI} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import skillViewCatalog from "@agenta/i18n/catalogs/entityUi.skillView"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {UploadSimple} from "@phosphor-icons/react"
 
@@ -13,7 +13,8 @@ import {SkillFormView} from "../../SkillFormView"
 import {skillDraftError} from "../../skillName"
 import {useSkillViewForm} from "../../SkillUploadStep"
 import {SkillViewHeader, useSkillDownloadAction, type SkillAction} from "../../SkillViewHeader"
-import {isEmbedRefSkill, isStaticSkill, staticEmbedSlug} from "../itemDescriptors"
+import {isReadOnlySkill, useAgentConfigScope} from "../agentConfigScope"
+import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
 import {useAgentConfigWriter, type AgentConfigWriter} from "../useAgentConfigWriter"
 
 import {RemovedItemState} from "./RemovedItemState"
@@ -63,7 +64,8 @@ const AgentOnlySkillBody = ({
     const [publishError, setPublishError] = useState<string | null>(null)
     // Values as text: the host or the editor gives no edit right.
     const asText = viewReadOnly || writer.readOnly
-    const readOnly = asText || isStaticSkill(entry)
+    const scope = useAgentConfigScope()
+    const readOnly = asText || isReadOnlySkill(entry, scope)
     const dirty = JSON.stringify(draft) !== JSON.stringify(original)
     const invalid =
         skillDraftError(draft) !== undefined || firstBadFile(skillFilesOf(draft)) !== undefined

@@ -2,6 +2,15 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {
+    frameRectToRoot,
+    PreviewCommentLayer,
+    toPinQueries,
+    usePreviewComments,
+    type PreviewPick,
+    type PreviewPinRect,
+    type PreviewRect,
+} from "@agenta/editor/quote-selection"
+import {
     SANDBOX_FLAGS,
     buildRunFrame,
     isFrameNavigated,
@@ -12,17 +21,9 @@ import {
 import {createT, useT} from "@agenta/i18n"
 import driveAppCatalog from "@agenta/i18n/catalogs/entityUi.driveApp"
 import type {PickerRect} from "@agenta/shared/previewPicker"
-import {
-    frameRectToRoot,
-    PreviewCommentLayer,
-    toPinQueries,
-    usePreviewComments,
-    type PreviewPick,
-    type PreviewPinRect,
-    type PreviewRect,
-} from "@agenta/ui/quote-selection"
-import {Button, SimpleTooltip as Tooltip, Skeleton, cn} from "@agenta/ui/ui"
-import {ArrowsClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {Button, Skeleton, cn} from "@agenta/ui/ui"
+import {ArrowClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
 import {createPortal} from "react-dom"
 
 import {ROW_ICON_BTN} from "../DriveHeader"
@@ -384,7 +385,7 @@ export function RunView({
                     <button
                         type="button"
                         onClick={onAllowEditing}
-                        className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-solid border-border bg-secondary px-2 text-caption text-muted-foreground hover:text-foreground"
+                        className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-solid border-border bg-secondary px-2 text-caption text-muted-foreground hover:text-foreground"
                     >
                         <LockSimple className="size-3" />
                         {t("entityUi.driveApp.readOnlyAllowEditing")}
@@ -397,7 +398,7 @@ export function RunView({
                     type="button"
                     onClick={reload}
                     title={changedPaths.join("\n")}
-                    className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-solid border-warning/40 bg-warning/10 px-2 text-caption text-warning"
+                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-solid border-warning/40 bg-warning/10 px-2 text-caption text-warning"
                 >
                     {t("entityUi.driveApp.filesChangedReload")}
                 </button>
@@ -409,7 +410,7 @@ export function RunView({
                     onClick={() => setErrorsOpen((v) => !v)}
                     aria-expanded={errorsOpen}
                     aria-label={t("entityUi.driveApp.errorsCount", {count: errors.length})}
-                    className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-solid border-destructive/40 bg-destructive/10 px-2 text-caption text-destructive"
+                    className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-md border border-solid border-destructive/40 bg-destructive/10 px-2 text-caption text-destructive"
                 >
                     <Warning weight="fill" className="size-3" />
                     {errors.length}
@@ -424,7 +425,7 @@ export function RunView({
                     aria-label={t("entityUi.driveApp.refresh")}
                     className={ROW_ICON_BTN}
                 >
-                    <ArrowsClockwise size={14} />
+                    <ArrowClockwise size={14} />
                 </Button>
             </Tooltip>
         </>

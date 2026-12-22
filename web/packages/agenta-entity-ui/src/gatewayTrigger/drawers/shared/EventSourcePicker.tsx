@@ -9,7 +9,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ClockCountdown, X} from "@phosphor-icons/react"
+import {Hourglass, X} from "@phosphor-icons/react"
 
 /**
  * A real event sampled from the provider — used to build the inputs mapping against
@@ -155,7 +155,7 @@ export function EventSourcePicker({
                                 <span className="relative inline-flex size-1.5 rounded-round bg-info" />
                             </span>
                         ) : (
-                            <ClockCountdown size={14} className="mt-0.5 text-muted-foreground" />
+                            <Hourglass size={14} className="mt-0.5 text-muted-foreground" />
                         )}
                         <span className="min-w-0 flex-1">
                             <span className="block text-meta">

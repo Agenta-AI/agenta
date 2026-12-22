@@ -34,6 +34,10 @@ def _make_request(project_id=None, user_id=None, method="GET") -> Request:
         request.state.project_id = str(project_id)
     if user_id is not None:
         request.state.user_id = str(user_id)
+    from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+
+    # The caller is a person unless a test says otherwise.
+    request.state.principal = PrincipalRef(kind=PrincipalKind.HUMAN, id=uuid4())
     return request
 
 
@@ -268,7 +272,11 @@ async def test_install_route_signs_whether_a_person_started_it(monkeypatch):
 
     _configure_hosted_app(monkeypatch)
     router = _router()
-    for kind, expected in ((PrincipalKind.HUMAN, True), (PrincipalKind.API_KEY, None)):
+    for kind, expected in (
+        (PrincipalKind.HUMAN, True),
+        (PrincipalKind.API_KEY, None),
+        (PrincipalKind.SERVICE_ACCOUNT, None),
+    ):
         request = _make_request(project_id=uuid4(), user_id=uuid4())
         request.state.principal = PrincipalRef(kind=kind, id=uuid4())
         with _patched_access(True):

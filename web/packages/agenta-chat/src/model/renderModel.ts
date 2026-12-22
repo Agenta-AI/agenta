@@ -1,3 +1,4 @@
+import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import type {FileUIPart, ToolUIPart, UIMessage} from "ai"
 
 import {
@@ -55,6 +56,9 @@ export interface BuildTurnRenderItemsOptions {
     isClientToolPart: (part: ToolUIPart) => boolean
 }
 
+/** Tools whose only render is a block of their own below the answer: no row in the fold. */
+const BLOCK_ONLY_TOOLS = new Set(["suggest_next_steps"])
+
 // Takes `parts` and the registry-backed client-tool predicate as parameters, so this layer stays
 // registry-free and each app supplies its own registry.
 export const buildTurnRenderItems = (
@@ -75,6 +79,8 @@ export const buildTurnRenderItems = (
             // The answered gate whose execution already landed on a sibling part — drop it so the
             // turn doesn't show a stuck approval spinner beside the real, completed call.
             if (isSupersededGate(part as ToolUIPart, executed)) return
+            if (BLOCK_ONLY_TOOLS.has(canonicalClientToolName(partToolName(part as ToolUIPart))))
+                return
             // A call to a server the turn already says needs authorizing. It could not have run —
             // the server never joined — and its harness error says so in the harness's own words,
             // which contradict the notice and are louder than it (UI QA round 3, D2).

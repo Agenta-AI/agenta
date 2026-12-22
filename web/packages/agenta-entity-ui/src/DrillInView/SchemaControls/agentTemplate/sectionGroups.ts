@@ -17,6 +17,7 @@ const GROUP_OF_SECTION: Record<string, ConfigSectionGroupKey> = {
     subagents: "uses",
     mcp: "uses",
     skills: "uses",
+    drives: "uses",
     secrets: "uses",
     permissions: "more",
     advanced: "more",

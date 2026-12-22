@@ -6,7 +6,6 @@ import {AssistantMarkdown} from "../chat/AssistantMarkdown"
 
 import {SectionLabel} from "./SectionLabel"
 
-/** The template's AGENTS.md, rendered as markdown under a file header. */
 export const TemplateInstructions = ({markdown}: {markdown: string}) => {
     const t = useT(marketplaceCatalog)
     return (

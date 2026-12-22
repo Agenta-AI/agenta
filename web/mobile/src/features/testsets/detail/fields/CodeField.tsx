@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
 import {
     codeParseError,
     parseCodeString,
@@ -8,8 +10,6 @@ import {
     type CodeFormat,
     type CodeParseError,
 } from "@agenta/entity-ui/testcase"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
 import {cn} from "@agenta/ui/ui"
 
 import {CodeErrorLine} from "./CodeErrorLine"

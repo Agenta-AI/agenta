@@ -109,7 +109,7 @@ Turn on developer mode in **Settings > Preferences**. Then open **Evaluation** f
 
 ## For self-hosted installs
 
-- The classic web service is removed. Read the [upgrade guide](/self-host/upgrading) before you upgrade. If you upgrade with `docker compose` directly, add `--remove-orphans`.
+- The classic web service is removed. Read the [upgrade guide](/self-host/upgrade-and-migrate/upgrading) before you upgrade. If you upgrade with `docker compose` directly, add `--remove-orphans`.
 - Open source installs that upgraded to v0.131.1 give organization owners their owner role back.
 - Docker Compose keeps sign-ins in the bundled database, so an upgrade no longer signs everyone out.
 - The Helm chart pins its Postgres image, so a restart cannot pull a new major version.

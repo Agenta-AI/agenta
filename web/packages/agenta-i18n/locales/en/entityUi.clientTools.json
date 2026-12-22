@@ -49,5 +49,7 @@
     "environmentVariable": "Environment variable",
     "onlyYou": "· only you",
     "checking": "Checking...",
-    "secretOptions": "Secret options"
+    "secretOptions": "Secret options",
+    "forAgent": "For <agent>{{agent}}</agent>",
+    "agentNotFound": "No agent matches {{agent}}."
 }

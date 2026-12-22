@@ -326,7 +326,7 @@ describe("the session screen on the agent layout", () => {
         files.open = false
     })
 
-    it("opens Files at the width Configuration and Builder use, and Expand widens it over the page", async () => {
+    it("opens Files at the width Configuration and Builder use, and Expand fills the page and back", async () => {
         files.open = true
         localStorage.setItem(
             panelStateKey("anonymous", "proj-1"),
@@ -337,14 +337,16 @@ describe("the session screen on the agent layout", () => {
         expect(panel.style.width).toBe("520px")
         expect(panel.className).toContain("relative")
         await act(async () => screen.getByRole("button", {name: "Expand"}).click())
-        expect(panel.style.width).toBe("760px")
-        expect(panel.className).not.toContain("relative")
+        expect(panel.getAttribute("data-mode")).toBe("full")
+        expect(panel.className).toContain("inset-0")
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
         await act(async () => screen.getByRole("button", {name: "Expand"}).click())
+        expect(panel.getAttribute("data-mode")).toBe("push")
         expect(panel.style.width).toBe("520px")
         files.open = false
     })
 
-    it("opens another session at the stored width after a widen", async () => {
+    it("opens another session at the stored width after a full page", async () => {
         files.open = true
         localStorage.setItem(
             panelStateKey("anonymous", "proj-1"),
@@ -369,8 +371,9 @@ describe("the session screen on the agent layout", () => {
         await mount("session-1")
         await act(async () => screen.getByRole("button", {name: "Expand"}).click())
         const panel = q("agent-panel")[0]?.parentElement as HTMLElement
-        expect(panel.style.width).toBe("760px")
+        expect(panel.getAttribute("data-mode")).toBe("full")
         await mount("session-2")
+        expect(panel.getAttribute("data-mode")).toBe("push")
         expect(panel.style.width).toBe("520px")
         files.open = false
     })

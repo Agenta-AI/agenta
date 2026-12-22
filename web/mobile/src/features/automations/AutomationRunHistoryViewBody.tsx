@@ -16,7 +16,6 @@ import {AutomationRunConversation} from "./AutomationRunConversation"
 import type {AutomationRunHistoryViewParams} from "./automationRunHistoryView"
 import {AutomationRunNowButton} from "./AutomationRunNowButton"
 
-/** The body of the run history view: the shared view in its panel frame, with this app's chat. */
 const AutomationRunHistoryViewBody = ({params}: ViewProps<AutomationRunHistoryViewParams>) => {
     const t = useT(automationsEditorCatalog)
     const phone = useIsPhone()

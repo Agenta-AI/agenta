@@ -14,8 +14,10 @@ import copy
 
 import pytest
 
+from oss.src.core.workflows.service import _validate_persisted_shape
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     PARAMETERS_ONLY,
     Reason,
@@ -2298,6 +2300,154 @@ class TestAgentCommitScope:
         assert error.retryable is False
 
 
+class TestTheSelfCommitScopeRefusesDriveSelectors:
+    """`drives` is keyed, so an entry is reached through a selector. The self-commit scope
+    refuses `drives`, and a selector in its place is the same list."""
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            {
+                "operation": "remove_item",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}],
+            },
+            {
+                "operation": "set",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}, "access"],
+                "value": "read-write",
+            },
+            {
+                "operation": "add_item",
+                "target": AGENT + ["drives"],
+                "value": {"slug": "other"},
+            },
+        ],
+    )
+    def test_a_drive_selector_is_refused(self, operation):
+        base = {
+            "parameters": {
+                "agent": {
+                    "drives": [
+                        {"slug": "own"},
+                        {"slug": "playbooks", "access": "read"},
+                    ],
+                    "home_drive": "own",
+                }
+            }
+        }
+        error = failure(ops(operation), base, scope_policy=AGENT_COMMIT_SCOPE)
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+
+class TestOtherAgentCommitScope:
+    """The builder's edit of another agent may write `drives`; nothing else widens."""
+
+    def test_the_builder_may_attach_detach_and_change_drives(self):
+        drives = [
+            {"slug": "agent-files", "access": "read-write"},
+            {"slug": "playbooks", "access": "read"},
+        ]
+        result = apply(
+            ops({"operation": "set", "target": AGENT + ["drives"], "value": drives}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives
+
+        result = apply(
+            ops(
+                {"operation": "set", "target": AGENT + ["drives"], "value": drives[:1]}
+            ),
+            {"parameters": {"agent": {"drives": drives}}},
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives[:1]
+
+    def test_drives_are_a_list_keyed_by_slug(self):
+        base = {"parameters": {"agent": {"drives": [{"slug": "agent-files"}]}}}
+        entry = AGENT + [{"list": "drives", "key": "playbooks"}]
+
+        added = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "playbooks", "access": "read"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert added["parameters"]["agent"]["drives"][1] == {
+            "slug": "playbooks",
+            "access": "read",
+        }
+
+        changed = apply(
+            ops(
+                {
+                    "operation": "set",
+                    "target": entry + ["access"],
+                    "value": "read-write",
+                }
+            ),
+            added,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert changed["parameters"]["agent"]["drives"][1]["access"] == "read-write"
+
+        removed = apply(
+            ops({"operation": "remove_item", "target": entry}),
+            changed,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert removed["parameters"]["agent"]["drives"] == [{"slug": "agent-files"}]
+
+        duplicate = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "agent-files"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert duplicate.reason == Reason.ITEM_ALREADY_EXISTS
+
+    @pytest.mark.parametrize(
+        "target",
+        [
+            ["uri"],
+            ["parameters", "agent", "harness", "kind"],
+            ["parameters", "agent", "sandbox", "credentials"],
+            ["parameters", "agent", "home_drive"],
+            ["parameters", "agent", "has_session_drive"],
+        ],
+    )
+    def test_the_other_platform_owned_targets_stay_refused(self, target):
+        error = failure(
+            ops({"operation": "set", "target": target, "value": "x"}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+    def test_a_whole_agent_object_cannot_change_the_home_drive(self):
+        base = {"parameters": {"agent": {"drives": [], "home_drive": "a-files"}}}
+        error = failure(
+            ops(
+                {
+                    "operation": "set",
+                    "target": AGENT,
+                    "value": {"drives": [], "home_drive": "other"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+
 class TestMalformedEntriesAndBounds:
     """Three ways a payload used to leave the engine's own error vocabulary."""
 
@@ -3395,8 +3545,9 @@ class TestGatewayConnectionItemIdentity:
     `item_key_undefined` — "'add_item' cannot derive a key for the new 'tools' entry".
     `_tool_name` had no branch for the type, and the entry has no `name` BY DESIGN: it
     is the integration, not one action. Its identity is the connection it routes
-    through, and `coerce_tool_configs` admits at most one entry per integration, so
-    provider plus integration is unique within the list.
+    through: provider plus integration, plus `account` when the entry has one.
+    `coerce_tool_configs` admits one entry without `account` per integration, or several
+    entries each with a distinct `account`, so the key is unique within the list.
     """
 
     KEY = "gateway_connection:composio:googledrive"
@@ -3549,6 +3700,119 @@ class TestGatewayConnectionItemIdentity:
             if t.get("type") == "gateway_connection"
         }
         assert keys == {self.KEY, "gateway_connection:composio:gmail"}
+
+    def account(self, account, slug, integration="gmail"):
+        value = self.entry(integration=integration, slug=slug)
+        value["account"] = account
+        return value
+
+    def test_an_entry_with_an_account_adds_it_to_the_key(self):
+        assert (
+            item_key("tools", self.account("work", "gmail-main-7mx"))
+            == "gateway_connection:composio:gmail:work"
+        )
+        assert item_key("tools", self.entry()) == self.KEY
+
+    def test_a_second_account_is_added_and_each_is_addressed_by_its_own_key(self):
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("work", "gmail-main-7mx"),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("personal", "gmail-secondary-xyz"),
+                },
+            )
+        )
+        swapped = self.account("work", "gmail-other-1ab")
+
+        tree = apply(
+            ops(
+                {
+                    "operation": "replace_item",
+                    "target": AGENT
+                    + [
+                        {
+                            "list": "tools",
+                            "key": "gateway_connection:composio:gmail:work",
+                        }
+                    ],
+                    "value": swapped,
+                }
+            ),
+            base=base,
+        )
+
+        slugs = {
+            t["account"]: t["connection"]["slug"]
+            for t in tree["parameters"]["agent"]["tools"]
+            if t.get("type") == "gateway_connection"
+        }
+        assert slugs == {"work": "gmail-other-1ab", "personal": "gmail-secondary-xyz"}
+
+    def valid(self, value):
+        """The class fixture's policy is not one the SDK accepts; the commit gate parses it."""
+        return {**value, "policy": {"permissions": {"default": "allow", "tools": {}}}}
+
+    def test_an_account_beside_an_entry_without_one_fails_the_commit_gate(self):
+        """The engine adds it; the commit gate runs the SDK's list rules and refuses it."""
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(
+                        self.entry(integration="gmail", slug="gmail-main-7mx")
+                    ),
+                }
+            )
+        )
+        for value, message in (
+            (
+                self.valid(self.account("personal", "gmail-secondary-xyz")),
+                "needs an `account`",
+            ),
+            (
+                self.valid(self.account("Work", "gmail-secondary-xyz")),
+                "string_pattern_mismatch",
+            ),
+        ):
+            error = failure(
+                ops(
+                    {
+                        "operation": "add_item",
+                        "target": AGENT + ["tools"],
+                        "value": value,
+                    }
+                ),
+                base=base,
+                validate=_validate_persisted_shape,
+            )
+            assert error.reason == Reason.FINAL_VALIDATION_FAILED
+            assert message in error.message
+
+    def test_two_accounts_on_one_connection_fail_the_commit_gate(self):
+        error = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("work", "gmail-main-7mx")),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("personal", "gmail-main-7mx")),
+                },
+            ),
+            validate=_validate_persisted_shape,
+        )
+        assert error.reason == Reason.FINAL_VALIDATION_FAILED
+        assert "Duplicate connection 'gmail-main-7mx'" in error.message
 
     def test_an_entry_with_no_connection_identity_is_still_refused(self):
         """Fail closed: without provider AND integration there is no key to address."""
@@ -3718,3 +3982,36 @@ class TestSharedNextStepsNameNoTool:
         # They are shared by `commit_revision`, `edit_agent_config` and `create_agent`, so a
         # tool name here would send two of them to the wrong agent.
         assert not [step for step in NEXT_STEPS.values() if "read_config" in step]
+
+
+# --------------------------------------------------------------------------------------
+# Credentials are keyed by the variable they set
+# --------------------------------------------------------------------------------------
+
+
+def _credential(name):
+    return {"secret": {"slug": "token"}, "binding": {"type": "env", "name": name}}
+
+
+def test_a_credential_is_keyed_by_its_binding_name():
+    assert item_key("credentials", _credential("GITHUB_TOKEN")) == "GITHUB_TOKEN"
+    assert item_key("credentials", {"secret": {"slug": "token"}}) is None
+
+
+def test_a_credential_is_addressed_by_its_binding_name():
+    base = base_config()
+    base["parameters"]["agent"]["sandbox"] = {
+        "credentials": [_credential("A_TOKEN"), _credential("B_TOKEN")]
+    }
+    target = [
+        "parameters",
+        "agent",
+        "sandbox",
+        {"list": "credentials", "key": "A_TOKEN"},
+    ]
+
+    result = apply(ops({"operation": "remove_item", "target": target}), base)
+
+    assert result["parameters"]["agent"]["sandbox"]["credentials"] == [
+        _credential("B_TOKEN")
+    ]

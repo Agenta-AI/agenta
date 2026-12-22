@@ -12,6 +12,7 @@ vi.mock("@agenta/entities/workflow", () => ({
         slack: {label: "Slack", logo: "slack.svg"},
     },
     composioLogo: (slug: string) => slug,
+    isDefaultAgentTool: () => false,
     templateBuilderMessage: () => "Build a PR reviewer that comments inline.",
     templateCategories: (templates: {category: string}[]) => [
         ...new Set(templates.map((item) => item.category)),
@@ -528,13 +529,12 @@ describe("first agent onboarding", () => {
         expect(message("Describe the agent")).toBe("Review my open pull requests")
         render(props)
         expect(message("Describe the agent")).toBe("Review my open pull requests")
-        vi.spyOn(Math, "random").mockReturnValue(0)
         await send()
         expect(props.onCreate).toHaveBeenCalledWith({
             name: "",
             firstMessage: "Review my open pull requests",
             templateKey: null,
-            icon: {icon: "robot", color: "#111111"},
+            icon: null,
             apps: [],
         })
     })

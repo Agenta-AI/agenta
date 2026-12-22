@@ -7,7 +7,7 @@ import {Button, Spinner} from "@agenta/ui/ui"
 import {
     ArrowClockwise,
     ArrowLeft,
-    ArrowUpRight,
+    ArrowSquareOut,
     CheckCircle,
     PaperPlaneTilt,
     Tray,
@@ -117,6 +117,14 @@ export const OtpVerifyForm = ({
                 setMessage({message: failureText(outcome.failure), type: "error"})
                 onFail?.()
                 inputRef.current?.focus()
+                return
+            }
+            if (outcome.kind === "not-allowed") {
+                // Keep the message on screen: a restart would clear it.
+                setCode("")
+                setMessage({message: outcome.message, type: "error"})
+                onFail?.()
+                await clearEmailCodeAttempt()
                 return
             }
             setCode("")
@@ -257,7 +265,7 @@ export const OtpVerifyForm = ({
                             {t("auth.otpVerify.sentTo", {email})}
                         </span>
                     </span>
-                    <ArrowUpRight size={15} className="mt-0.5 flex-none text-muted-foreground" />
+                    <ArrowSquareOut size={15} className="mt-0.5 flex-none text-muted-foreground" />
                 </a>
             ) : null}
         </div>

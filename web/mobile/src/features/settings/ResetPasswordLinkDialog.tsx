@@ -17,7 +17,7 @@ import {
 import {copyToClipboard} from "@agenta/ui/utils"
 import {Check, Copy} from "@phosphor-icons/react"
 
-export interface ResetPasswordLinkDialogProps {
+interface ResetPasswordLinkDialogProps {
     /** The member whose link is being minted; null closes the dialog. */
     target: WorkspaceMember | null
     /**

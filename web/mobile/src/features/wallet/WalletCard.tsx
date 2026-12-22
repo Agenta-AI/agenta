@@ -26,18 +26,15 @@ const STATUS_DOT = {
     error: "bg-destructive",
 } as const
 
-export interface WalletCardProps {
+interface WalletCardProps {
     /** Spendable balance in micro-USD; `null` shows `emptyHint` in its place. */
     balanceMusd: number | null
-    /** Shown when there is no balance to report. */
     emptyHint?: ReactNode
     /** Footer status; `null` hides it. */
     status?: ReactNode
-    /** The status dot's color. */
     statusTone?: "success" | "warning" | "error"
     /** Count the balance up from zero on mount. */
     countUp?: boolean
-    /** Fade in on mount. */
     entrance?: boolean
     /** Kept for callers; the card is calm and no longer follows the pointer (LOUD-01). */
     interactive?: boolean

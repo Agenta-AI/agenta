@@ -8,8 +8,8 @@
 # change merged without being applied.
 #
 # It never mutates anything: --dry-run only reads. Reads cost ~18 API calls
-# against the shared token's hourly budget (Hobby tier: 1000/hour), so the
-# schedule is offset from workflow 45's 06:00 UTC cleanup cron.
+# against the Railway token's hourly budget (Hobby tier: 1000/hour), so the
+# schedule runs once a day.
 #
 # Auth traps (same as workflow 46):
 #   1. The secret must be exported as RAILWAY_API_TOKEN, never RAILWAY_TOKEN:
@@ -22,8 +22,7 @@ name: "47 - railway template drift"
 
 on:
   schedule:
-    # Daily at 06:30 UTC — offset from workflow 45's 06:00 cleanup cron so the
-    # two never contend for the same hourly API budget window.
+    # Daily at 06:30 UTC.
     - cron: "30 6 * * *"
   workflow_dispatch:
     inputs:
@@ -36,21 +35,27 @@ on:
 permissions:
   contents: read
 
-env:
-  # Trap 1: account token exported as RAILWAY_API_TOKEN, never RAILWAY_TOKEN.
-  RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-
 jobs:
   drift-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: railway
+    env:
+      # Trap 1: account token exported as RAILWAY_API_TOKEN, never RAILWAY_TOKEN.
+      RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Check template environment against committed definition
+        env:
+          ENV_NAME_INPUT: ${{ inputs.env_name || 'pr-template' }}
         run: |
           set -uo pipefail
-          env_name='${{ inputs.env_name || 'pr-template' }}'
+          env_name="$ENV_NAME_INPUT"
+          if ! [[ "$env_name" =~ ^[a-z0-9-]+$ ]]; then
+            echo "::error::env_name must match ^[a-z0-9-]+$"
+            exit 1
+          fi
           rc=0
           hosting/railway/oss/template/apply.sh --dry-run --env-name "$env_name" || rc=$?
           if [ "$rc" -eq 0 ]; then

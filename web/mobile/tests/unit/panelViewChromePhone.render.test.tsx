@@ -21,7 +21,7 @@ afterEach(cleanup)
 
 const controls = (phone: boolean): PanelChromeControls => ({
     phone,
-    widen: {wide: false, setWide: vi.fn()},
+    expand: {full: false, setFull: vi.fn()},
     onClose: vi.fn(),
 })
 
@@ -62,26 +62,26 @@ const tree = (phone: boolean, def: ViewDef<object> = view) => (
 const renderChrome = (phone: boolean) => render(tree(phone))
 
 describe("PanelViewChrome", () => {
-    it("on a phone draws the phone chrome: back arrow to Configuration, no widen and no Close", async () => {
+    it("on a phone draws the phone chrome: back arrow to Configuration, no full-page toggle and no Close", async () => {
         renderChrome(true)
         expect(await screen.findByRole("button", {name: "Back to Configuration"})).toBeTruthy()
         expect(screen.getByTestId("phone-screen-header")).toBeTruthy()
-        expect(screen.queryByRole("button", {name: "Widen the panel"})).toBeNull()
+        expect(screen.queryByRole("button", {name: "Expand to full page"})).toBeNull()
         expect(screen.queryByRole("button", {name: "Close"})).toBeNull()
     })
 
-    it("on the desktop keeps the breadcrumb, widen and Close", async () => {
+    it("on the desktop keeps the breadcrumb, full-page toggle and Close", async () => {
         renderChrome(false)
-        expect(await screen.findByRole("button", {name: "Widen the panel"})).toBeTruthy()
+        expect(await screen.findByRole("button", {name: "Expand to full page"})).toBeTruthy()
         expect(screen.getByRole("button", {name: "Close"})).toBeTruthy()
         expect(screen.getByRole("button", {name: "Agent"})).toBeTruthy()
         expect(screen.queryByTestId("phone-screen-header")).toBeNull()
     })
 
-    it("on the desktop every view offers widen and Close, a form view too", async () => {
+    it("on the desktop every view offers the full-page toggle and Close, a form view too", async () => {
         render(tree(false, readOnlyView))
         expect(await screen.findByRole("button", {name: "Close"})).toBeTruthy()
-        expect(screen.getByRole("button", {name: "Widen the panel"})).toBeTruthy()
+        expect(screen.getByRole("button", {name: "Expand to full page"})).toBeTruthy()
     })
 
     it("a resize across the phone width keeps the open view and its edits", async () => {

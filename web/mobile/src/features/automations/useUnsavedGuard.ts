@@ -19,8 +19,6 @@ interface ConfirmRequest {
  * The retry sets a bypass flag rather than unbinding the listener: the effect is keyed on `dirty`,
  * which has not changed by then. `leave` is that same bypass, for the navigations that are not a
  * question — after a delete there is no longer anything to save.
- *
- * `title` and `message` are the question; each screen words it for what it would lose.
  */
 export const useUnsavedGuard = ({
     dirty,

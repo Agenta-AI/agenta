@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -7,7 +8,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {CloudArrowUp, Copy, DotsThreeVertical, Eye, Play, Trash} from "@phosphor-icons/react"
+import {CloudArrowUp, Copy, Eye, Play, Trash} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import type {AppRevisionRow} from "./useAppRevisions"
@@ -40,7 +41,7 @@ export const VariantRowMenu = ({
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Revision actions">
-                <DotsThreeVertical aria-hidden className="size-3.5" />
+                <DotsVerticalIcon aria-hidden />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

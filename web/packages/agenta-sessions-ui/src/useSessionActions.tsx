@@ -21,7 +21,7 @@ import {
     PushPinIcon,
     PushPinSlashIcon,
     TrashIcon,
-    UsersIcon,
+    UsersThreeIcon,
 } from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -308,7 +308,7 @@ export const useSessionActions = ({
                           {
                               key: "share",
                               label: tNow("sessions.rows.share"),
-                              icon: <UsersIcon size={14} />,
+                              icon: <UsersThreeIcon size={14} />,
                           },
                       ]
                     : []

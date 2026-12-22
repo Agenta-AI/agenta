@@ -1,7 +1,7 @@
 {
     "label": "Novo agente",
     "scratchTitle": "Começar do zero",
-    "scratchHint": "Comece com um agente vazio e dê forma a ele no chat",
+    "scratchHint": "O Builder o cria com você no chat",
     "uploadTitle": "Enviar",
     "uploadHint": "Um .zip de modelo de agente",
     "importTitle": "Importar de um repositório",

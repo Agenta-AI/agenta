@@ -152,6 +152,10 @@ const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
         name: "entityUi.buildKit.sendSessionMessageName",
         description: "entityUi.buildKit.sendSessionMessageDescription",
     },
+    set_wakeup: {
+        name: "entityUi.buildKit.setWakeupName",
+        description: "entityUi.buildKit.setWakeupDescription",
+    },
     wait_for_sessions: {
         name: "entityUi.buildKit.waitForSessionsName",
         description: "entityUi.buildKit.waitForSessionsDescription",
@@ -171,6 +175,27 @@ const BUILD_KIT_TOOL_COPY: Record<string, BuildKitCopyKeys> = {
     read_session_spans: {
         name: "entityUi.buildKit.readSessionSpansName",
         description: "entityUi.buildKit.readSessionSpansDescription",
+    },
+    // Drives were renamed volumes. The ops keep their wire names; only the copy says "volume".
+    create_drive: {
+        name: "entityUi.buildKit.createDriveName",
+        description: "entityUi.buildKit.createDriveDescription",
+    },
+    list_drives: {
+        name: "entityUi.buildKit.listDrivesName",
+        description: "entityUi.buildKit.listDrivesDescription",
+    },
+    list_agent_drives: {
+        name: "entityUi.buildKit.listAgentDrivesName",
+        description: "entityUi.buildKit.listAgentDrivesDescription",
+    },
+    read_drive: {
+        name: "entityUi.buildKit.readDriveName",
+        description: "entityUi.buildKit.readDriveDescription",
+    },
+    write_drive: {
+        name: "entityUi.buildKit.writeDriveName",
+        description: "entityUi.buildKit.writeDriveDescription",
     },
 }
 

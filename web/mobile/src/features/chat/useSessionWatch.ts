@@ -60,7 +60,7 @@ export const isSidebarSessionHeadQuery = (queryKey: readonly unknown[]) =>
     queryKey[0] === "sidebar-sessions" && queryKey[2] !== "older"
 
 /**
- * One EventSource per foregrounded chat screen (M3 live relay). Most events invalidate existing
+ * One EventSource per foregrounded chat screen. Most events invalidate existing
  * queries; interaction events also carry committed row state for immediate gate retirement:
  *
  * - `records-changed` (and every `open`, for missed-event coverage) → `onRecordsChanged`,
@@ -140,7 +140,8 @@ export const useSessionWatch = ({
         })
 
         // One session switch opens more than one stream (the replay screen, then the live one),
-        // and each `ready` used to re-read the whole rail and cancel the read before it.
+        // and a full re-read on each `ready` would re-read the whole rail and cancel the read
+        // before it.
         let connectedBefore = false
         const badgesOnConnect = () => {
             const options = {cancelRefetch: false}

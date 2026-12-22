@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The builder tabs of the builder page (tasks 27.2, 40.1 to 40.3): the first tab from a builder
+ * The builder tabs of the builder page: the first tab from a builder
  * result, the page context or the browser link; the dot of a later result; the closed-tab
  * memory; the cap of 50; closing the active tab; the address; storage per chat; the row fit
- * with "N more"; the 10 second rule (task 41.1); and the changed sections (task 41.2).
+ * with "N more"; the 10 second rule; and the changed sections.
  */
 import {createElement, type ReactNode} from "react"
 
@@ -30,7 +30,6 @@ import {
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
 import {sectionsOfOperations} from "@/features/builder-page/changedSections"
-import {fitTabs} from "@/features/builder-page/fitTabs"
 import {followAction} from "@/features/builder-page/followBuilder"
 import type {AgentResult} from "@/features/builder-page/paneAgent"
 import {useBuilderTabs} from "@/features/builder-page/useBuilderTabs"
@@ -276,25 +275,6 @@ describe("builder tab storage", () => {
     })
 })
 
-describe("fitTabs", () => {
-    const keys = ["lead", "email", "daily", "enrich", "dentist"]
-    const widths = {lead: 120, email: 130, daily: 140, enrich: 140, dentist: 200}
-    it("shows every tab that fits", () => {
-        expect(
-            fitTabs({keys, active: "email", widths, room: 2000, moreWidth: 90, gap: 4}).hidden,
-        ).toEqual([])
-    })
-
-    it("puts the tabs that do not fit into the list, keeping the active tab", () => {
-        const fit = fitTabs({keys, active: "email", widths, room: 520, moreWidth: 90, gap: 4})
-        expect(fit.visible).toEqual(["lead", "email", "daily"])
-        expect(fit.hidden).toEqual(["enrich", "dentist"])
-        const picked = fitTabs({keys, active: "enrich", widths, room: 520, moreWidth: 90, gap: 4})
-        expect(picked.visible).toContain("enrich")
-        expect(picked.hidden).toHaveLength(2)
-    })
-})
-
 describe("follow the builder: the 10 second rule", () => {
     const at = (seconds: number) => ({
         paneTab: "sessions" as const,
@@ -302,6 +282,7 @@ describe("follow the builder: the 10 second rule", () => {
         now: 100_000 + seconds * 1000,
         lastPointerDown: 100_000,
         dirty: false,
+        following: true,
     })
     it("keeps the view and marks the Agent pane tab after a click 9 seconds ago", () => {
         expect(followAction<"agent" | "sessions">(at(9))).toBe("dot")
@@ -315,6 +296,20 @@ describe("follow the builder: the 10 second rule", () => {
     it("keeps an open form with edits, and does nothing when the Agent pane tab shows", () => {
         expect(followAction<"agent" | "sessions">({...at(60), dirty: true})).toBe("dot")
         expect(followAction<"agent" | "sessions">({...at(60), paneTab: "agent"})).toBe("none")
+    })
+
+    it("only marks the pane tab while following is off", () => {
+        expect(followAction<"agent" | "sessions">({...at(60), following: false})).toBe("dot")
+        expect(
+            followAction<"agent" | "sessions">({
+                ...at(60),
+                lastPointerDown: null,
+                following: false,
+            }),
+        ).toBe("dot")
+        expect(
+            followAction<"agent" | "sessions">({...at(60), paneTab: "agent", following: false}),
+        ).toBe("none")
     })
 })
 

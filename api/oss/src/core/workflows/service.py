@@ -44,9 +44,11 @@ from oss.src.core.gateways.egress import EgressRefusedError, open_egress
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
     infer_flags_from_data,
     infer_url_from_uri,
     infer_outputs_schema,
+    is_code_execution_uri,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
@@ -63,6 +65,7 @@ from agenta.sdk.agents import (
     ToolConfigurationError,
     InvalidHomeDriveError as HomeDriveShapeError,
     InvalidSessionDriveError as SessionDriveShapeError,
+    MAX_AGENT_DRIVES,
     validate_agent_drives,
     validate_agent_instructions,
     validate_has_session_drive,
@@ -70,6 +73,11 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
+from agenta.sdk.agents.tools import (
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
+    AgentaToolsConfig,
+    coerce_tool_configs,
+)
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -164,15 +172,19 @@ from oss.src.core.git.types import (
     validate_retrieve_refs_consistent,
 )
 from oss.src.core.workflows.change_set import (
-    AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     Reason,
-    _MISSING,
-    _value_at,
     apply_change_set,
     editable_scope,
+    item_key,
 )
-from oss.src.core.workflows.new_agent import new_agent_revision_data, new_agent_slug
+from oss.src.core.workflows.new_agent import (
+    new_agent_revision_data,
+    new_agent_slug,
+    operations_set_model,
+    with_caller_model,
+)
 from oss.src.core.workflows.read_config import (
     ReadConfigError,
     clamp_max_bytes,
@@ -184,7 +196,10 @@ from oss.src.core.workflows.commit_support import (
     find_platform_tool_entries,
     normalize_operations,
 )
-from oss.src.core.workflows.build_kit import BUILD_KIT_WORKFLOW_SLUG
+from oss.src.core.workflows.build_kit import (
+    BUILD_KIT_WORKFLOW_SLUG,
+    DEFAULT_BUILD_KIT_OPS,
+)
 from oss.src.core.workflows.interfaces import (
     StaticWorkflowProvider,
     WorkflowsDAOInterface,
@@ -198,14 +213,25 @@ from oss.src.core.sharing.dtos import (
 )
 from oss.src.core.mounts.agent_drives import fill_agent_drive_keys
 from oss.src.core.mounts.types import is_static_agent_drive_slug
-from oss.src.core.sharing.admission import bind_run_session
+from oss.src.core.sharing.admission import agent_check_context, bind_run_session
 from oss.src.core.sharing.service import (
     get_sharing_service,
     invalidate_sharing_caches,
 )
-from oss.src.core.workflows.static_catalog import normalize_static_version
+from oss.src.core.workflows.static_catalog import (
+    is_builder_agent,
+    normalize_static_version,
+)
+from oss.src.core.workflows.static_editable import (
+    MergeMode,
+    check_project_item_key,
+    merge_stored,
+    new_project_embeds,
+    stored_changes,
+)
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 from oss.src.core.workflows.types import (
+    AgentaToolNotAllowedError,
     AgentDriveNotFoundError,
     AgentDriveNotSharedError,
     AgentReferenceUnresolved,
@@ -222,6 +248,7 @@ from oss.src.core.workflows.types import (
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
+    ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
@@ -250,7 +277,12 @@ from oss.src.core.embeds.utils import (
     find_string_embeds,
 )
 
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
+from oss.src.middlewares.auth import (
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    RunCredentialDeadlineReached,
+    sign_secret_token,
+)
 from oss.src.services.db_manager import get_project_by_id
 
 from agenta.sdk.decorators.running import (
@@ -455,14 +487,30 @@ def _with_agent_config(data: Any, agent: dict) -> Any:
     return {**data, "parameters": {**(data.get("parameters") or {}), "agent": agent}}
 
 
-def _validate_persisted_shape(data: dict) -> None:
+def _validate_persisted_shape(data: dict) -> list[str]:
     """The engine's final gate: the finished tree must be storable as it stands.
 
-    The revision DTO is the only closed shape the server owns here, so this asserts that
-    and nothing more. Without it the same failure surfaces later as an uncaught pydantic
-    error rather than a 422 naming the field (contract commit-transaction.md 3, step 5).
+    It asserts the revision DTO, so the failure is a 422 naming the field rather than a
+    later uncaught pydantic error (contract commit-transaction.md 3, step 5). It also runs
+    the SDK's rules for ``gateway_connection`` entries, which span the list (an `account`
+    on each entry of an integration with several, distinct accounts and connections), so
+    an entry the next run would refuse is refused at commit. Only those entries: other
+    tool types keep the shapes they were stored with. It checks every such entry, not only
+    the ones the change touched, so a stored entry the SDK refuses also fails an unrelated
+    edit; the fix is to replace or remove that entry, which the next run needs anyway.
     """
     WorkflowRevisionData(**data)
+    agent = (data.get("parameters") or {}).get("agent")
+    tools = agent.get("tools") if isinstance(agent, dict) else None
+    if not isinstance(tools, list):
+        return []
+    connections = [
+        entry
+        for entry in tools
+        if isinstance(entry, dict) and entry.get("type") == "gateway_connection"
+    ]
+    result = coerce_tool_configs(connections, on_error="collect")
+    return [diagnostic.message for diagnostic in result.diagnostics]
 
 
 def _effective_port(parsed) -> Optional[int]:
@@ -528,7 +576,27 @@ def _holds_embed(value: Any) -> bool:
     )
 
 
-def _reject_unrunnable_agent(data: Any) -> None:
+# The builder's own ops that another agent may not list. The build-kit ops are left out:
+# every playground agent already runs them.
+_BUILDER_ONLY_REFUSED = frozenset(ADDITIONAL_BUILDER_AGENT_TOOLS) - set(
+    DEFAULT_BUILD_KIT_OPS
+)
+
+
+def _reject_builder_only_tools(template: AgentTemplate) -> None:
+    """Refuse an ``agenta_tools`` entry that lists an op only the builder may hold."""
+    listed = [
+        op
+        for tool in template.tools
+        if isinstance(tool, AgentaToolsConfig)
+        for op in tool.tools
+        if op in _BUILDER_ONLY_REFUSED
+    ]
+    if listed:
+        raise AgentaToolNotAllowedError(tools=listed)
+
+
+def _reject_unrunnable_agent(data: Any, *, is_builder: bool = False) -> None:
     """Refuse a configuration the agent runtime cannot run.
 
     Called by `_build_revision_commit`, which builds every revision a commit stores, and by
@@ -596,7 +664,7 @@ def _reject_unrunnable_agent(data: Any) -> None:
         parsed = {**parameters, "agent": kept} if wrapped else kept
 
     try:
-        AgentTemplate.from_params(parsed)
+        template = AgentTemplate.from_params(parsed)
     except InvalidHarnessKindError as e:
         raise InvalidAgentHarnessError(value=e.value, message=e.message) from e
     # The parse's refusals: the entry errors, the template shape error, and the
@@ -614,6 +682,9 @@ def _reject_unrunnable_agent(data: Any) -> None:
                 break
         log.info("[workflows] agent configuration refused", issues=issues)
         raise InvalidAgentConfigurationError(issues=issues) from e
+    # Read from the parsed template, so every shape the runtime reads is checked.
+    if not is_builder:
+        _reject_builder_only_tools(template)
 
 
 def read_revision_config(
@@ -652,6 +723,26 @@ def new_agent_policy(access: Optional[AccessPolicy], *, is_agent: bool) -> Acces
     ):
         return access
     return AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=None)
+
+
+def reject_no_place_for_own_drive(agent: dict) -> None:
+    """A new agent's first commit adds its own drive unless it states `home_drive`, so a
+    stated `drives` list must leave one of the `MAX_AGENT_DRIVES` places for it."""
+    drives = agent.get("drives")
+    if (
+        "home_drive" not in agent
+        and isinstance(drives, list)
+        and len(drives) >= MAX_AGENT_DRIVES
+    ):
+        raise InvalidAgentDrivesError(
+            field="drives",
+            value=len(drives),
+            message=(
+                f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own drive "
+                "takes one of them."
+            ),
+            next_step="Remove a drive from parameters.agent.drives, then commit again.",
+        )
 
 
 class WorkflowsService:
@@ -891,6 +982,7 @@ class WorkflowsService:
             )
             is None
         ):
+            reject_no_place_for_own_drive(agent)
             own = await self.ensure_agent_drive(
                 project_id=project_id,
                 user_id=user_id,
@@ -982,7 +1074,7 @@ class WorkflowsService:
                     field=f"drives[{index}].slug",
                     value=drive.slug,
                     message=f"The drive '{drive.slug}' does not exist in this project.",
-                    next_step="Create the drive with POST /mounts/, then commit again.",
+                    next_step="Create the drive first, then commit again.",
                 )
             if not check_visibility:
                 continue
@@ -1091,40 +1183,41 @@ class WorkflowsService:
         if stored is not None:
             self._reject_static_id(stored.artifact_id)
 
-    def static_editable_paths(self, entity_id: Optional[UUID]) -> List[str]:
-        """The editable paths of the static workflow ``entity_id`` names (artifact, variant
-        or catalogue revision id). Empty for any other id."""
+    def static_editable_paths(self, entity_id: Optional[UUID]) -> Dict[str, MergeMode]:
+        """The editable paths, with their merge modes, of the static workflow ``entity_id``
+        names (artifact, variant or catalogue revision id). Empty for any other id."""
         if self.static_catalog is None or entity_id is None:
-            return []
+            return {}
         return self.static_catalog.editable_paths(id=entity_id)
 
     def _merge_static_revision(
         self,
         stored: WorkflowRevision,
     ) -> Optional[WorkflowRevision]:
-        """A stored revision of a static workflow, read as the code version with the stored
-        editable fields on top. None for a revision of any other workflow.
+        """A stored revision of a static workflow, read as the current code version with the
+        stored changes of its editable fields applied by merge mode. None for a revision of
+        any other workflow.
 
         Keyed on the artifact id, never on the revision slug: a stored revision has a random
         slug. The result keeps the reserved slug and the fixed ids, so every reader treats it
         as the static workflow; its ``id`` and ``version`` are the stored revision's.
         """
         artifact_id = stored.workflow_id or stored.artifact_id
-        paths = self.static_editable_paths(artifact_id)
-        if not paths:
+        editable = self.static_editable_paths(artifact_id)
+        if not editable:
             return None
         code = self.static_catalog.retrieve_revision(id=artifact_id)
         if code is None or code.data is None:
             return None
 
-        parameters = copy.deepcopy(code.data.parameters or {})
-        stored_parameters = (stored.data.parameters if stored.data else None) or {}
-        for path in paths:
-            # Catalogue paths start at `data`, and all of them sit under `parameters`.
-            segments = path.split(".")[1:]
-            value = _value_at(stored_parameters, segments)
-            if value is not _MISSING:
-                _set_at(parameters, segments, copy.deepcopy(value))
+        # Catalogue paths start at `data`, and all of them sit under `parameters`.
+        parameters = merge_stored(
+            code={"parameters": code.data.parameters or {}},
+            stored={
+                "parameters": (stored.data.parameters if stored.data else None) or {}
+            },
+            editable=editable,
+        )["parameters"]
 
         return code.model_copy(
             update={
@@ -1597,6 +1690,13 @@ class WorkflowsService:
         return None
 
     @staticmethod
+    def _service_audience(service_url: Optional[str]) -> Optional[str]:
+        """The audience confining a credential sent to ``service_url``."""
+        if WorkflowsService._is_platform_service_url(service_url):
+            return None
+        return SERVICE_CALLBACK_TOKEN_AUDIENCE
+
+    @staticmethod
     async def _open_service(
         *,
         url: str,
@@ -1891,8 +1991,13 @@ class WorkflowsService:
         if (slug and is_static_workflow_slug(slug)) or getattr(
             flags, "is_static", False
         ):
+            # A stored change to its editable fields has an author in the project.
+            author = getattr(revision, "author", None)
             return ResolvedTarget(
-                artifact_id=revision.artifact_id, revision_id=revision.id
+                artifact_id=revision.artifact_id,
+                revision_id=revision.id,
+                author=author,
+                is_static=author is None,
             )
         workflow = await self.fetch_workflow(
             project_id=project_id,
@@ -1902,6 +2007,7 @@ class WorkflowsService:
             artifact_id=revision.artifact_id,
             revision_id=revision.id,
             archived=workflow is None or workflow.deleted_at is not None,
+            author=revision.author,
         )
 
     async def is_agent_artifact(
@@ -1960,6 +2066,22 @@ class WorkflowsService:
                 homes.append(mount)
         return drives, homes
 
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive, by slug. One read,
+        never cached."""
+
+        return await self.workflows_dao.fetch_drives_used_by(
+            project_id=project_id,
+            slugs=slugs,
+            read_scope=read_scope,
+        )
+
     async def fetch_agents_using_drives(
         self,
         *,
@@ -1977,6 +2099,22 @@ class WorkflowsService:
             artifact_id=artifact_id,
             slugs=slugs,
             read_scope=read_scope,
+        )
+
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent the caller cannot see. One read, never cached."""
+
+        return await self.workflows_dao.has_other_agents_using_drives(
+            project_id=project_id,
+            artifact_id=artifact_id,
+            slugs=slugs,
         )
 
     async def has_revision_with_drives(
@@ -2007,6 +2145,7 @@ class WorkflowsService:
         references: Any,
         resolved_revision: Optional[WorkflowRevision] = None,
         admitted_agent_id: Optional[UUID] = None,
+        session_id: Optional[str] = None,
     ) -> Optional[UUID]:
         """The `run_agent_id` claim of a run credential: the agent the API resolved
         itself (the revision it resolved, else the agent `RunAdmission.admit_request`
@@ -2050,7 +2189,8 @@ class WorkflowsService:
             principal=envelope.authority.principal,
             action=Permission.RUN_WORKFLOWS,
             resource=ResourceRef(kind=ResourceKind.AGENT, id=str(artifact_id)),
-            context=envelope.context,
+            # The same context as the run's admission in `session_id`.
+            context=await agent_check_context(envelope=envelope, session_id=session_id),
         )
         if not decision.allowed:
             return None
@@ -3285,6 +3425,37 @@ class WorkflowsService:
                 checks.append(check(refs))
         await asyncio.gather(*checks)
 
+    async def _reject_reserved_embed_names(
+        self,
+        *,
+        project_id: UUID,
+        stored: Dict[str, Any],
+        previous: Dict[str, Any],
+        editable: Dict[str, MergeMode],
+    ) -> None:
+        """Refuse a new project embed whose resolved name has the reserved prefix: the run
+        uses that name, not the reference. It resolves as the committing caller, through
+        the same visibility check as every other resolve, so the refusal never shows content
+        the caller may not read. An embed that does not resolve, or that names a workflow
+        the caller may not read, is not checked and is stored as sent."""
+        embeds = new_project_embeds(stored=stored, previous=previous, editable=editable)
+        if not embeds or self.embeds_service is None:
+            return
+        resolved = await asyncio.gather(
+            *(
+                self.embeds_service.resolve_configuration(
+                    project_id=project_id,
+                    configuration={"item": item},
+                    error_policy=ErrorPolicy.KEEP,
+                )
+                for _, item in embeds
+            )
+        )
+        for (path, _), (configuration, _) in zip(embeds, resolved):
+            check_project_item_key(
+                path=path, key=item_key(path.split(".")[-1], configuration["item"])
+            )
+
     def _ref_has_static_id(self, ref: Optional[Reference]) -> bool:
         return (
             ref is not None
@@ -4084,18 +4255,20 @@ class WorkflowsService:
     ) -> "CommitOutcome":
         """Commit a project's values of a static workflow's editable fields.
 
-        Only three steps are the static workflow's own: a delta may target only the
-        editable fields, the result is the code version with the commit's editable fields
-        on top, and the stored revision keeps only those fields (in rows created at the
-        project's first commit). The rest is the normal commit: the base check, the
-        enrichment and the checks of `_build_revision_commit` on the merged data, and the
-        no-change decision under the variant lock.
+        Only three steps are the static workflow's own: a delta may change only the
+        editable fields and only the project's own items, a full-data commit keeps only the
+        project-owned parts of what it sends and ignores the rest (a client that read the
+        builder before a release still saves), and the stored revision keeps only the
+        project's changes (in rows created at the project's first commit; see
+        `static_editable`).
+        The rest is the normal commit: the base check, the enrichment and the checks of
+        `_build_revision_commit` on the merged data, and the no-change decision under the
+        variant lock.
 
-        A full-data commit keeps the editable fields of what it sends and ignores the rest,
-        so a client that sends the whole configuration it read can still save. The revision
-        slug is always the server's: the catalogue slug is reserved.
+        The revision slug is always the server's: the catalogue slug is reserved.
         """
-        paths = self.static_editable_paths(code_revision.workflow_id)
+        editable = self.static_editable_paths(code_revision.workflow_id)
+        paths = list(editable)
         variant_ref = Reference(id=code_revision.workflow_variant_id)
         head = await self.fetch_workflow_revision(
             project_id=project_id,
@@ -4136,7 +4309,33 @@ class WorkflowsService:
                 else {}
             )
 
-        stored_data = _editable_fields(data, paths)
+        code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
+        # The project's stored changes before this commit, read raw: the head is merged.
+        previous = (
+            await self.workflows_dao.fetch_revision(
+                project_id=project_id, revision_ref=Reference(id=head.id)
+            )
+            if has_stored_head
+            else None
+        )
+        previous_data = (
+            (previous.model_dump(mode="json", exclude_none=True).get("data") or {})
+            if previous is not None
+            else {}
+        )
+        stored_data = stored_changes(
+            code=code_data,
+            result=data,
+            previous=previous_data,
+            editable=editable,
+            full_data=workflow_revision_commit.delta is None,
+        )
+        await self._reject_reserved_embed_names(
+            project_id=project_id,
+            stored=stored_data,
+            previous=previous_data,
+            editable=editable,
+        )
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}
@@ -4160,8 +4359,12 @@ class WorkflowsService:
         # with. A commit that only repeats the code version stores nothing, so it does not
         # create the rows or pin the harness kind.
         if not has_stored_head and self._canonical_revision_record(
-            data=_editable_fields(
-                code_revision.data.model_dump(mode="json", exclude_none=True), paths
+            data=stored_changes(
+                code=code_data,
+                result=code_data,
+                previous={},
+                editable=editable,
+                full_data=True,
             ),
             flags=None,
         ) == self._canonical_revision_record(data=stored_data, flags=None):
@@ -4563,7 +4766,13 @@ class WorkflowsService:
         # Here, and not only on the checked commit, because every writer (the builder's
         # tool, the commit endpoint, simple application and workflow create/edit) builds
         # its revision through this method.
-        _reject_unrunnable_agent(data)
+        _reject_unrunnable_agent(
+            data,
+            is_builder=is_builder_agent(
+                workflow_revision_commit.workflow_id
+                or workflow_revision_commit.artifact_id
+            ),
+        )
 
         _revision_slug = workflow_revision_commit.slug or uuid4().hex[-12:]
         return RevisionCommit(
@@ -4727,8 +4936,9 @@ class WorkflowsService:
             operations, warnings = normalize_operations(delta["operations"])
             delta = {**delta, "operations": operations}
 
-        # The scope is the caller's: only the agent's builder tool is confined to
-        # `parameters.agent` (read-config.md 11.2), so it passes AGENT_COMMIT_SCOPE.
+        # The scope is the caller's: an agent's tools are confined to `parameters.agent`
+        # (read-config.md 11.2), so they pass AGENT_COMMIT_SCOPE or
+        # OTHER_AGENT_COMMIT_SCOPE.
         result = apply_change_set(
             base,
             delta,
@@ -4883,6 +5093,7 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
+        run_deadline_at: Optional[int] = None,
         admitted_agent_id: Optional[UUID] = None,
     ) -> tuple[str, Optional[str]]:
         """Shared invoke prelude for batch + detached: auth + ref-resolution + service URL.
@@ -4893,6 +5104,10 @@ class WorkflowsService:
         service_url case is left to the caller (batch returns a 400 body; detached raises).
         `admitted_agent_id` is the agent `RunAdmission.admit_request` resolved for this
         request, so the `run_agent_id` claim costs no second read of the references.
+        `run_deadline_at` is the run credential deadline of the caller when a run
+        credential starts this run as its child (`run_deadline_at_of_request`), so the
+        child's credential never expires after its parent's. `None` when the API starts
+        the run for a user, a trigger or a worker: the run gets its own deadline.
         """
         project = await get_project_by_id(
             project_id=str(project_id),
@@ -4942,6 +5157,7 @@ class WorkflowsService:
             references=getattr(request, "references", None),
             resolved_revision=resolved_revision,
             admitted_agent_id=admitted_agent_id,
+            session_id=request.session_id,
         )
         if run_agent_id is not None:
             # Before the runner signs the run's drives.
@@ -4949,25 +5165,32 @@ class WorkflowsService:
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
 
+        is_platform_service = self._is_platform_service_url(service_url)
+
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
             project_id=str(project_id),
             organization_id=str(project.organization_id),
-            gateway_run_id=gateway_run_id,
+            gateway_run_id=gateway_run_id if is_platform_service else None,
             grants=self._service_grants(service_url),
+            audience=self._service_audience(service_url),
             envelope=envelope,
             # The accounts of the revision's "user" items, for the run person: one read,
-            # and none for a revision without "user" items.
-            run_accounts=await sign_run_accounts(
-                envelope=envelope,
-                items=user_items_of_revision(revision_data),
-                artifact_id=(
-                    resolved_revision.workflow_id
-                    if resolved_revision is not None
-                    else _artifact_id_of_references(
-                        getattr(request, "references", None)
-                    )
-                ),
+            # and none for a revision without "user" items or a non-platform service URL.
+            run_accounts=(
+                await sign_run_accounts(
+                    envelope=envelope,
+                    items=user_items_of_revision(revision_data),
+                    artifact_id=(
+                        resolved_revision.workflow_id
+                        if resolved_revision is not None
+                        else _artifact_id_of_references(
+                            getattr(request, "references", None)
+                        )
+                    ),
+                )
+                if is_platform_service
+                else None
             ),
             run_agent_id=run_agent_id,
             # The session the run belongs to, when the run authority may run it.
@@ -4975,6 +5198,7 @@ class WorkflowsService:
                 envelope=envelope,
                 session_id=request.session_id,
             ),
+            run_deadline_at=run_deadline_at,
         )
 
         credentials = f"Secret {secret_token}"
@@ -5110,6 +5334,7 @@ class WorkflowsService:
         #
         timeout: float = 60.0,
         admitted_agent_id: Optional[UUID] = None,
+        run_deadline_at: Optional[int] = None,
         **kwargs,
     ) -> Union[
         WorkflowServiceBatchResponse,
@@ -5128,11 +5353,17 @@ class WorkflowsService:
                     ),
                 )
             )
+        caller_supplied_config = bool(
+            request.data and (request.data.revision or request.data.parameters)
+        )
+        caller_had_pinned_ref = has_pinned_revision_reference(request.references)
+
         credentials, service_url = await self._prepare_invoke(
             project_id=project_id,
             user_id=user_id,
             request=request,
             envelope=envelope,
+            run_deadline_at=run_deadline_at,
             admitted_agent_id=admitted_agent_id,
         )
 
@@ -5145,14 +5376,32 @@ class WorkflowsService:
                 )
             )
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+        revision_data = self._get_revision_data(request=request)
+        if (
+            not caller_supplied_config
+            and caller_had_pinned_ref
+            and self._is_platform_service_url(service_url)
+            and revision_data is not None
+            and is_code_execution_uri(revision_data.uri)
+            and isinstance(payload.get("data"), dict)
+        ):
+            # Keep stored code evaluators by-reference on the wire so the services
+            # container fetches the pinned revision itself instead of treating the
+            # API-embedded revision as untrusted inline code. Only for the platform
+            # services: a service at another URL gets a callback credential that cannot
+            # read revisions, so it keeps the configuration inline.
+            payload["data"].pop("revision", None)
+            payload["data"].pop("parameters", None)
+
         try:
             _response, _body = await self._post_service_json(
                 url=f"{service_url}/invoke",
                 credentials=credentials,
-                payload=request.model_dump(
-                    mode="json",
-                    exclude_none=True,
-                ),
+                payload=payload,
                 timeout=timeout,
             )
         except EgressRefusedError as error:
@@ -5210,13 +5459,19 @@ class WorkflowsService:
             meta["control_command_id"] = str(control_command_id)
         request.meta = meta
 
-        credentials, service_url = await self._prepare_invoke(
-            project_id=project_id,
-            user_id=user_id,
-            request=request,
-            envelope=envelope,
-            admitted_agent_id=admitted_agent_id,
-        )
+        try:
+            credentials, service_url = await self._prepare_invoke(
+                project_id=project_id,
+                user_id=user_id,
+                request=request,
+                envelope=envelope,
+                run_deadline_at=envelope.context.parent_run_deadline_at,
+                admitted_agent_id=admitted_agent_id,
+            )
+        except RunCredentialDeadlineReached as error:
+            if envelope.context.parent_run_deadline_at is None:
+                raise
+            raise ParentRunExpired() from error
 
         if not service_url:
             raise WorkflowServiceUrlMissing()
@@ -6051,13 +6306,20 @@ class SimpleWorkflowsService:
         return simple_workflow
 
     def compose_new_agent(
-        self, operations: Optional[List[Any]]
+        self,
+        operations: Optional[List[Any]],
+        *,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
-        """The first data of a new agent: the "New agent" template with ``operations``
-        applied the way an agent's own commit applies them. Returns the data, the derived
-        message clauses and the engine's warnings. Writes nothing: `create_agent` saves
-        it, and the approval preview of `create_agent` shows it."""
-        data = new_agent_revision_data()
+        """The first data of a new agent: the "New agent" template with the creating
+        agent's model (``caller_agent`` is its ``parameters.agent``, see
+        ``with_caller_model``), then ``operations`` applied the way an agent's edit of another
+        agent applies them. Returns the data, the derived message clauses and the engine's
+        warnings. Writes nothing: `create_agent` saves it, and the approval preview of
+        `create_agent` shows it."""
+        if operations_set_model(operations):
+            caller_agent = None
+        data = with_caller_model(new_agent_revision_data(), caller_agent)
         if not operations:
             return data, None, []
         return self.workflows_service._apply_delta(
@@ -6065,7 +6327,7 @@ class SimpleWorkflowsService:
             workflow_revision_commit=WorkflowRevisionCommit(
                 delta={"operations": operations}
             ),
-            scope_policy=AGENT_COMMIT_SCOPE,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
             agent_context=True,
         )
 
@@ -6084,10 +6346,11 @@ class SimpleWorkflowsService:
         session_id: str,
         read_scope: AgentReadScope,
         first_agent_owner_user_id: Optional[UUID] = None,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> CreatedAgent:
         """A new agent from the "New agent" template, with an agent's operations applied.
 
-        The operations run in memory, under the agent's commit scope, BEFORE anything is
+        The operations run in memory, under the scope of another agent's edit, BEFORE anything is
         written, so one that fails creates nothing. The first saved revision then holds the
         template and the operations together, and ``message`` (plus the derived clauses) is
         its commit message. Returns the agent, that message, the engine's warnings and the
@@ -6105,7 +6368,9 @@ class SimpleWorkflowsService:
         template data. A retry across a deploy that changed the "New agent" template
         therefore finishes the same agent with the new template. This edge case is accepted.
         """
-        data, derived, warnings = self.compose_new_agent(operations)
+        data, derived, warnings = self.compose_new_agent(
+            operations, caller_agent=caller_agent
+        )
         if derived:
             message = f"{message}; {derived}"
 
@@ -6113,6 +6378,9 @@ class SimpleWorkflowsService:
         # the content commit, they would leave the artifact, variant and blank revision
         # behind, and the corrected call would make a second agent.
         revision_data = WorkflowRevisionData(**data)
+        # The first commit adds the agent's own drive; refused here, before the first
+        # write, so a corrected call does not make a second agent.
+        reject_no_place_for_own_drive(_agent_config(data) or {})
         self.workflows_service._reject_non_embeddable_workflow_embeds(revision_data)
         await self.workflows_service._reject_inconsistent_workflow_embeds(
             project_id=project_id, data=revision_data
@@ -6541,27 +6809,3 @@ _NO_CHANGE_WARNING = CommitWarning(
         "revision was created."
     ),
 )
-
-
-def _set_at(tree: Dict[str, Any], path: List[str], value: Any) -> None:
-    """Set ``value`` at ``path``, creating the objects on the way. A non-object on the way
-    is replaced by an object."""
-    node = tree
-    for key in path[:-1]:
-        child = node.get(key)
-        if not isinstance(child, dict):
-            child = {}
-            node[key] = child
-        node = child
-    node[path[-1]] = value
-
-
-def _editable_fields(data: Dict[str, Any], paths: List[str]) -> Dict[str, Any]:
-    """Only the fields of ``data`` at the dotted ``paths`` that it holds."""
-    kept: Dict[str, Any] = {}
-    for path in paths:
-        segments = path.split(".")
-        value = _value_at(data, segments)
-        if value is not _MISSING:
-            _set_at(kept, segments, copy.deepcopy(value))
-    return kept

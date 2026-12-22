@@ -1,8 +1,8 @@
 import type {AppEnvironmentDeployment} from "@agenta/entities/environment"
 import {setUserAtoms} from "@agenta/entities/shared/user"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {DotsThreeVertical} from "@phosphor-icons/react"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {atom} from "jotai"
 
@@ -167,7 +167,7 @@ const Header = ({title}: {title: string | null}) => (
             </h1>
         )}
         <Button type="button" size="icon-sm" variant="ghost" aria-label="App actions">
-            <DotsThreeVertical aria-hidden className="size-4" weight="bold" />
+            <DotsVerticalIcon aria-hidden />
         </Button>
     </div>
 )

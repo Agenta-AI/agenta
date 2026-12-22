@@ -7,6 +7,7 @@
     "history": "Histórico",
     "loadFailed": "Não foi possível carregar as sessões",
     "newSession": "Nova sessão",
+    "noSessions": "Ainda não há sessões com este agente.",
     "rename": "Renomear",
     "retry": "Tentar novamente",
     "sessions": "Sessões",

@@ -7,6 +7,7 @@
     "history": "History",
     "loadFailed": "Could not load sessions",
     "newSession": "New session",
+    "noSessions": "No sessions with this agent yet.",
     "rename": "Rename",
     "retry": "Retry",
     "sessions": "Sessions",

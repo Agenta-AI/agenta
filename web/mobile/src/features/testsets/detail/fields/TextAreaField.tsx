@@ -1,7 +1,7 @@
 import {useCallback, useState} from "react"
 
 import {FieldFold, needsFold} from "@agenta/chat/value-view"
-import {TextField} from "@agenta/ui/drill-in"
+import {TextField} from "@agenta/editor/drill-in"
 
 /**
  * A text of several lines: the drill-in text editor (it grows with the text and marks

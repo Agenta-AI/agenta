@@ -48,5 +48,7 @@
     "environmentVariable": "環境変数",
     "onlyYou": "· 自分のみ",
     "checking": "確認中...",
-    "secretOptions": "シークレットのオプション"
+    "secretOptions": "シークレットのオプション",
+    "forAgent": "<agent>{{agent}}</agent> 用",
+    "agentNotFound": "{{agent}} に一致するエージェントはありません。"
 }

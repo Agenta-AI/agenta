@@ -51,7 +51,7 @@
     "loadFailedHint": "Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
     "tryAgain": "Erneut versuchen",
     "archiveTitle": "{{name}} archivieren?",
-    "archiveBody": "Der Skill verschwindet aus der Registry und Agents können ihn nicht mehr ausführen. Sein Name bleibt reserviert, und beim Wiederherstellen kehrt der gesamte Verlauf zurück.",
+    "archiveBody": "Der Skill verschwindet aus der Registry und Agents können ihn nicht mehr ausführen. Beim Wiederherstellen kehrt der gesamte Verlauf zurück.",
     "agentsReference_one": "{{count}} Agent verweist noch auf diesen Skill – Ausführungen können ihn nicht auflösen, bis er wiederhergestellt oder aus der Konfiguration entfernt wird.",
     "agentsReference_other": "{{count}} Agents verweisen noch auf diesen Skill – Ausführungen können ihn nicht auflösen, bis er wiederhergestellt oder aus der Konfiguration entfernt wird.",
     "archiveSkill": "Skill archivieren",

@@ -7,11 +7,9 @@ import {cn} from "@/lib/utils"
 import {ContentRailCapContext} from "./contentRailCap"
 
 /**
- * The responsive content column — the breakpoint story for an app that now serves every
- * viewport, not just phones. Full-bleed chrome (borders, backgrounds, the scroller) stays on
- * the screen edge; the CONTENT inside it rides this centered, width-capped rail. On a phone
- * the cap never bites (`w-full`), so the phone layout is untouched by construction; on tablet
- * and desktop the reading surfaces stop stretching edge-to-edge.
+ * The responsive content column. Full-bleed chrome (borders, backgrounds, the scroller) stays on
+ * the screen edge; the CONTENT inside it rides this centered, width-capped rail. On a phone the
+ * cap never bites (`w-full`); on tablet and desktop the reading surfaces stop stretching.
  *
  * Default cap is the shared `CHAT_COLUMN`, `content-md` (760px), the chat and document width
  * (LAYOUT-02). Screens with a wider composition pass their own cap via className.

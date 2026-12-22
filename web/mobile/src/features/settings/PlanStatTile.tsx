@@ -4,7 +4,6 @@ import {AnalyticsCard} from "@agenta/observability-ui/analytics"
 
 import {AnimatedNumber} from "@/components/AnimatedNumber"
 
-/** One plan limit: what it is, its value, and the line that qualifies it. */
 export const PlanStatTile = ({
     label,
     value,

@@ -45,6 +45,7 @@ import {projectIdAtom} from "@agenta/shared/state"
 import {McpServerMark} from "@agenta/ui/agent-icon"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
+import {Segmented} from "@agenta/ui/composed"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
@@ -52,13 +53,13 @@ import {
     type ListTableColumn,
 } from "@agenta/ui/list-table"
 import {useIsPhone} from "@agenta/ui/phone"
-import {Button, Segmented} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {
-    ArrowsClockwise,
+    ArrowClockwise,
     CheckCircle,
     LinkBreak,
     MagnifyingGlass,
-    PencilSimpleLine,
+    PencilSimple,
     Plus,
     SignIn,
     SignOut,
@@ -587,7 +588,7 @@ export default function McpServersSection({
                                 {
                                     key: "reconnect",
                                     label: t("common.reconnect"),
-                                    icon: <ArrowsClockwise size={14} />,
+                                    icon: <ArrowClockwise size={14} />,
                                     hidden: readOnly,
                                     onClick: () => openReconnect(record),
                                 },
@@ -601,7 +602,7 @@ export default function McpServersSection({
                                 {
                                     key: "rename",
                                     label: t("common.rename"),
-                                    icon: <PencilSimpleLine size={14} />,
+                                    icon: <PencilSimple size={14} />,
                                     deferred: true,
                                     hidden: readOnly,
                                     onClick: () => setRenamingKey(rowKey(record)),

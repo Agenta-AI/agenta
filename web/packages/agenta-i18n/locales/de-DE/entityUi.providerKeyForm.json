@@ -23,11 +23,6 @@
     "update": "Aktualisieren",
     "updatingList": "Liste wird aktualisiert…",
     "unreachable": "Agenta konnte {{provider}} nicht erreichen. Die gespeicherte Liste bleibt.",
-    "signInWith": "Anmelden mit",
-    "bedrockApiKey": "API-Schlüssel",
-    "bedrockApiKeyHint": "Ein Bedrock-API-Schlüssel.",
-    "bedrockAccessKeys": "Zugriffsschlüssel",
-    "bedrockAccessKeysHint": "Eine Zugriffsschlüssel-ID und ein geheimer Zugriffsschlüssel.",
     "secretAccessKey": "Geheimer Zugriffsschlüssel",
     "apiKeyOptional": "API-Schlüssel (optional)",
     "theCustomEndpoint": "den OpenAI-kompatiblen Endpunkt"

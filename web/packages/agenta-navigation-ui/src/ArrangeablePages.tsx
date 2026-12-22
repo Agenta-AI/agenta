@@ -10,6 +10,8 @@ import {
 import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import type {SidebarArrange, SidebarConfig} from "@agenta/navigation"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     MENU_ITEM,
@@ -17,10 +19,9 @@ import {
     Popover,
     PopoverContent,
     PopoverTrigger,
-    SimpleTooltip,
     cn,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, DotsThree, PushPin} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, PushPin, SlidersHorizontal} from "@phosphor-icons/react"
 import {
     AnimatePresence,
     Reorder,
@@ -179,12 +180,14 @@ const MoreMenu = ({
     onPick,
     onPin,
     onReset,
+    onEdit,
 }: {
     hidden: SidebarConfig[]
     onPull?: (item: SidebarConfig, event: PointerEvent) => void
     onPick: () => void
     onPin: (key: string) => void
     onReset: () => void
+    onEdit?: () => void
 }) => {
     const t = useT(navigationCatalog)
     const go = (item: SidebarConfig) => (event: ReactMouseEvent) => {
@@ -268,6 +271,12 @@ const MoreMenu = ({
                 </p>
             )}
             <div className="my-1 h-px bg-border-muted" />
+            {onEdit ? (
+                <button type="button" className={MENU_ROW} onClick={onEdit}>
+                    <SlidersHorizontal className="shrink-0" />
+                    <span>{t("navigation.arrange.editSidebar")}</span>
+                </button>
+            ) : null}
             <button type="button" className={MENU_ROW} onClick={onReset}>
                 <ArrowCounterClockwise className="shrink-0" />
                 <span>{t("navigation.arrange.reset")}</span>
@@ -424,6 +433,13 @@ export const ArrangeablePages = ({
         arrange.onReset()
     }
 
+    const edit = arrange.onEdit
+        ? () => {
+              setMoreOpen(false)
+              arrange.onEdit?.()
+          }
+        : undefined
+
     if (collapsed) {
         return (
             <>
@@ -442,8 +458,8 @@ export const ArrangeablePages = ({
                                         moreOpen && ROW_SELECTED,
                                     )}
                                 >
-                                    <span data-row-icon className="flex">
-                                        <DotsThree size={16} />
+                                    <span data-row-icon className="flex text-muted-foreground">
+                                        <DotsIcon />
                                     </span>
                                 </button>
                             </PopoverTrigger>
@@ -461,6 +477,7 @@ export const ArrangeablePages = ({
                             onPick={() => setMoreOpen(false)}
                             onPin={pin}
                             onReset={reset}
+                            onEdit={edit}
                         />
                     </PopoverContent>
                 </Popover>
@@ -527,7 +544,7 @@ export const ArrangeablePages = ({
                             dropping && DROP_TARGET,
                         )}
                     >
-                        <DotsThree size={16} className="shrink-0 text-muted-foreground" />
+                        <DotsIcon className="shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate">
                             {keepsLast
                                 ? t("navigation.arrange.keepOne")
@@ -551,6 +568,7 @@ export const ArrangeablePages = ({
                         onPick={() => setMoreOpen(false)}
                         onPin={pin}
                         onReset={reset}
+                        onEdit={edit}
                     />
                 </PopoverContent>
             </Popover>

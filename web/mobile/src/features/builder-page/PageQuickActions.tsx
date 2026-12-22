@@ -33,9 +33,8 @@ export const PageQuickActions = ({
     const t = useT(builderPageCatalog)
     return (
         <div
-            // A phone shows one row that scrolls sideways. The 7 px above and below keep the
-            // 44 px tap areas inside the scroll box, so it does not cut them.
-            className="flex flex-wrap justify-center gap-1.5 max-md:flex-nowrap max-md:justify-start max-md:overflow-x-auto max-md:[scrollbar-width:none]"
+            // A narrow chat column shows one row that scrolls sideways.
+            className="flex flex-wrap justify-center gap-1.5 @max-content-sm/builder-chat:flex-nowrap @max-content-sm/builder-chat:justify-start @max-content-sm/builder-chat:overflow-x-auto @max-content-sm/builder-chat:[scrollbar-width:none]"
             data-testid="builder-page-quick-actions"
         >
             {READY.map((action) => (

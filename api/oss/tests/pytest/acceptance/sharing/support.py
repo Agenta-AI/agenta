@@ -177,6 +177,29 @@ def project_key(admin_api, *, project_id, user_id):
     )
 
 
+def service_key(manager: "Caller", *, role="admin", name="ci") -> "Caller":
+    """A service account of the manager's project with one key: a caller that acts as
+    the account. `user_id` is the account id (the request's actor id)."""
+
+    response = manager(
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": name, "role": role}},
+    )
+    assert response.status_code == 200, response.text
+    account_id = response.json()["service_account"]["id"]
+    response = manager("POST", f"/service-accounts/{account_id}/keys/")
+    assert response.status_code == 200, response.text
+    caller = Caller(
+        api_url=manager.api_url,
+        credentials="ApiKey " + response.json()["value"],
+        project_id=manager.project_id,
+        user_id=account_id,
+    )
+    caller.key_id = response.json()["api_key"]["id"]
+    return caller
+
+
 def bearer(api_url, *, email, password):
     response = requests.post(
         f"{api_url}/auth/signin",
@@ -217,20 +240,34 @@ def mock_parameters(behavior: str = "reply", **kwargs) -> dict:
 
 
 def new_agent(
-    caller, *, visibility=None, behavior="reply", name=None, **behavior_kwargs
+    caller,
+    *,
+    visibility=None,
+    behavior="reply",
+    name=None,
+    home_drive=True,
+    **behavior_kwargs,
 ) -> dict:
     """An agent on the mock harness, created through `/simple/workflows/` (one call:
     artifact, variant and first revision). Returns the created workflow: `id`,
-    `variant_id`, `revision_id`, `slug`, `access`."""
+    `variant_id`, `revision_id`, `slug`, `access`.
+
+    By default the API creates the agent's own drive with the agent's visibility and
+    sets it as home. With `home_drive=False` the first revision states `"drives": []`
+    and `"home_drive": null`, so the API creates no drive."""
 
     slug = f"m3-{uuid4().hex[:12]}"
+    parameters = mock_parameters(behavior, **behavior_kwargs)
+    if not home_drive:
+        parameters["agent"]["drives"] = []
+        parameters["agent"]["home_drive"] = None
     workflow = {
         "slug": slug,
         "name": name or slug,
         "flags": {"is_agent": True},
         "data": {
             "uri": "agenta:builtin:agent:v0",
-            "parameters": mock_parameters(behavior, **behavior_kwargs),
+            "parameters": parameters,
         },
     }
     if visibility is not None:

@@ -66,6 +66,8 @@ def _service(*, recurring=None, due=None):
         return_value=[(uuid4(), s) for s in (due or [])]
     )
     dao.purge_stale_hidden_schedules = AsyncMock(return_value=[])
+    dao.complete_delivered_stale_wakeups = AsyncMock(return_value=[])
+    dao.pause_stale_wakeup_schedules = AsyncMock(return_value=[])
     service = TriggersService(
         adapter_registry=MagicMock(),
         catalog_service=MagicMock(),
@@ -183,10 +185,14 @@ class TestNormalizeRunAt:
 
 class TestOneTimePass:
     async def test_fires_on_time_with_the_run_at_event_id(self):
+        # The router passes the minute that just ended (tick - interval), so the
+        # 10:30 tick arrives as timestamp=10:29. A run_at of 10:30 is due then.
         sched = _one_time()
         service, dao = _service(due=[sched])
 
-        assert await service.refresh_schedules(timestamp=_RUN_AT, interval=1)
+        assert await service.refresh_schedules(
+            timestamp=_RUN_AT - timedelta(minutes=1), interval=1
+        )
 
         assert dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"] == _RUN_AT
         kwargs = service.schedule_dispatch_task.kiq.await_args.kwargs
@@ -200,11 +206,34 @@ class TestOneTimePass:
         service, dao = _service(due=[sched])
         late_tick = datetime(2026, 6, 22, 12, 1, tzinfo=timezone.utc)
 
-        assert await service.refresh_schedules(timestamp=late_tick, interval=1)
+        assert await service.refresh_schedules(
+            timestamp=late_tick - timedelta(minutes=1), interval=1
+        )
 
         assert dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"] == late_tick
         kwargs = service.schedule_dispatch_task.kiq.await_args.kwargs
         assert kwargs["event_id"] == f"{sched.id}:{_RUN_AT.isoformat()}"
+
+    async def test_the_tick_before_run_at_does_not_reach_it(self):
+        # The 10:29 tick arrives as timestamp=10:28 and must not reach 10:30.
+        service, dao = _service()
+
+        await service.refresh_schedules(
+            timestamp=_RUN_AT - timedelta(minutes=2), interval=1
+        )
+
+        due_by = dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"]
+        assert due_by == _RUN_AT - timedelta(minutes=1)
+
+    async def test_the_tick_time_adds_the_whole_interval(self):
+        # A 5-minute cron sends trigger_datetime=10:30 as timestamp=10:25.
+        service, dao = _service()
+
+        await service.refresh_schedules(
+            timestamp=_RUN_AT - timedelta(minutes=5), interval=5
+        )
+
+        assert dao.fetch_due_one_time_schedules.await_args.kwargs["due_by"] == _RUN_AT
 
     async def test_a_tick_in_the_future_uses_the_server_time(self):
         service, dao = _service()

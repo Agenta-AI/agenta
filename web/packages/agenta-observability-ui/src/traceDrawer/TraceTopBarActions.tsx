@@ -12,6 +12,7 @@ import {
     traceDrawerBaseAppURLAtom,
     traceDrawerNavigate,
 } from "@agenta/observability/traceDrawer"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -21,7 +22,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {CopyIcon, DotsThree, ListPlus, Play, Trash} from "@phosphor-icons/react"
+import {CopyIcon, ListPlus, Play, Trash} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {deleteTraceModalAtom} from "../delete/store/atom"
@@ -211,7 +212,7 @@ const TraceTopBarActions = ({activeTrace, traces, setSelectedTraceId}: TraceTopB
                             size="icon"
                             aria-label={t("observabilityUi.traceDrawer.moreActions")}
                         >
-                            <DotsThree size={16} weight="bold" />
+                            <DotsIcon />
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent

@@ -38,7 +38,6 @@
     "instructions": "Anweisungen",
     "integrations": "Integrationen",
     "addIntegration": "Integration hinzufügen",
-    "integrationStarter": "Ich möchte Folgendes verbinden:",
     "subagents": "Subagents",
     "addSubagent": "Subagent hinzufügen",
     "mcpServers": "MCP-Server",
@@ -53,5 +52,6 @@
     "publishToRegistry": "In Registry veröffentlichen",
     "publishToRegistryHint": "Verschiebt diesen Inline-Skill in die Registry; der Agent verweist dann darauf (folgt der neuesten Version).",
     "subagent": "Subagent",
-    "changesApply": "Änderungen gelten für diese Agent-Konfiguration"
+    "changesApply": "Änderungen gelten für diese Agent-Konfiguration",
+    "learnMore": "Mehr erfahren"
 }

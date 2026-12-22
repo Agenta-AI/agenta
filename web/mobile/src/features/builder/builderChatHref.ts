@@ -2,20 +2,20 @@
 export const builderChatPath = (sessionId: string) => `/builder/${encodeURIComponent(sessionId)}`
 
 /**
- * The builder page link of one builder chat, with the agent of the screen in its agent pane
- * (`?tab=agent:<id>`). The builder page (task 27) reads the same link.
+ * The builder page link of one builder chat, with the item of the screen in its pane
+ * (`?tab=agent:<id>`, `?tab=automation:<id>`). The builder page (task 27) reads the same link.
  */
 export const builderChatHref = ({
     workspaceId,
     projectId,
     sessionId,
-    agentId,
+    tab,
 }: {
     workspaceId: string
     projectId: string
     sessionId: string
-    agentId?: string | null
+    tab?: {kind: "agent" | "automation"; id: string} | null
 }) => {
     const path = `/w/${workspaceId}/p/${projectId}${builderChatPath(sessionId)}`
-    return agentId ? `${path}?tab=${encodeURIComponent(`agent:${agentId}`)}` : path
+    return tab ? `${path}?tab=${encodeURIComponent(`${tab.kind}:${tab.id}`)}` : path
 }

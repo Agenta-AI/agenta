@@ -29,6 +29,7 @@ from oss.src.core.gateways.egress import classify_transport_error
 from oss.src.core.gateways.llms.dtos import LLMCallContext, LLMProtocol
 from oss.src.core.gateways.llms.errors import (
     UPSTREAM_ERROR,
+    UPSTREAM_REJECTED,
     connection_lost_message,
     google_error,
 )
@@ -47,6 +48,7 @@ from oss.src.core.gateways.llms.types import (
     LLMCapabilityNotAllowedError,
     LLMUpstreamError,
     LLMUpstreamTimeoutError,
+    LLMUpstreamUnreachableError,
 )
 from oss.src.core.gateways.policy.types import (
     CeilingExceededError,
@@ -336,6 +338,16 @@ def _map_domain_exception(exc: Exception) -> JSONResponse:
             code="upstream_timeout",
             marked=False,
         )
+    if isinstance(exc, LLMUpstreamUnreachableError):
+        # A fixed sentence that names only the provider host, so it is safe to show. Not
+        # retryable as is: the API container's network has to change first.
+        return _openai_error(
+            status_code=424,
+            message=exc.message,
+            error_type="api_error",
+            code=UPSTREAM_REJECTED,
+            headers=_NOT_RETRYABLE,
+        )
     # This is a transport/adapter failure, not an upstream protocol response (those
     # are relayed as LLMRelayResult without reaching this mapper). Do not expose
     # adapter or provider exception text to the caller.
@@ -510,10 +522,59 @@ class LLMGatewayProxy:
             operation_id="llm_gateway_gemini_stream_builtin",
         )
         self.router.add_api_route(
+            "/standard/{provider}/v1beta/models/{model}:streamGenerateContent",
+            self.gemini_stream_standard,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_standard",
+        )
+        self.router.add_api_route(
+            "/organization/{slug}/v1beta/models/{model}:streamGenerateContent",
+            self.gemini_stream_organization,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_organization",
+        )
+        # For agent service versions that build a `/v1` base for `gemini`.
+        self.router.add_api_route(
+            "/standard/{provider}/v1/models/{model}:streamGenerateContent",
+            self.gemini_stream_standard,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_standard_v1",
+        )
+        self.router.add_api_route(
+            "/organization/{slug}/v1/models/{model}:streamGenerateContent",
+            self.gemini_stream_organization,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_organization_v1",
+        )
+        self.router.add_api_route(
             "/organization/{slug}/v1/messages",
             self.messages_organization,
             methods=["POST"],
             operation_id="llm_gateway_messages_organization",
+        )
+        # An Anthropic-style client appends `/v1/messages` to its base URL. Pi gives every
+        # model of a provider one base, and for OpenRouter (Claude models) and MiniMax that is
+        # the `/v1` base its OpenAI-style models need, so the Messages call arrives here.
+        self.router.add_api_route(
+            "/standard/{provider}/v1/v1/messages",
+            self.messages_standard,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_standard_on_v1_base",
+            include_in_schema=False,
+        )
+        self.router.add_api_route(
+            "/custom/{slug}/v1/v1/messages",
+            self.messages_custom,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_custom_on_v1_base",
+            include_in_schema=False,
+        )
+        self.router.add_api_route(
+            "/organization/{slug}/v1/v1/messages",
+            self.messages_organization,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_organization_on_v1_base",
+            include_in_schema=False,
         )
         self.router.add_api_route(
             "/builtin/{provider}/v1/models",
@@ -656,7 +717,43 @@ class LLMGatewayProxy:
     async def gemini_stream_builtin(
         self, request: Request, provider: str, model: str
     ) -> Response:
-        """Google's native `streamGenerateContent`, for the built-in Gemini models only.
+        return await self._gemini_stream(
+            request,
+            namespace=GatewayEndpointNamespace.BUILTIN,
+            name=provider,
+            model=model,
+        )
+
+    async def gemini_stream_standard(
+        self, request: Request, provider: str, model: str
+    ) -> Response:
+        return await self._gemini_stream(
+            request,
+            namespace=GatewayEndpointNamespace.STANDARD,
+            name=provider,
+            model=model,
+        )
+
+    async def gemini_stream_organization(
+        self, request: Request, slug: str, model: str
+    ) -> Response:
+        return await self._gemini_stream(
+            request,
+            namespace=GatewayEndpointNamespace.ORGANIZATION,
+            name=slug,
+            model=model,
+        )
+
+    async def _gemini_stream(
+        self,
+        request: Request,
+        *,
+        namespace: GatewayEndpointNamespace,
+        name: str,
+        model: str,
+    ) -> Response:
+        """Google's native `streamGenerateContent`, for the built-in Gemini models and for a
+        Gemini provider key.
 
         Pi's Google client calls this with the bare model id in the path
         (`docs/design/gemini-native-door`). The model is named `google/<model>` so the
@@ -669,8 +766,8 @@ class LLMGatewayProxy:
             )
         return await self._relay(
             request,
-            namespace=GatewayEndpointNamespace.BUILTIN,
-            name=provider,
+            namespace=namespace,
+            name=name,
             parser=lambda body: parse_gemini_call_context(body=body, model=model),
             protocol=LLMProtocol.GEMINI,
         )

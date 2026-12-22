@@ -39,6 +39,8 @@ agenta:
   runnerToken: "..."
 postgres:
   password: "..."
+supertokens:
+  apiKey: "..."   # with the bundled SuperTokens core
 ingress:
   enabled: true
   host: agenta.example.com
@@ -47,9 +49,10 @@ ingress:
 The public URLs are derived from `ingress.host`. Set `agenta.webUrl`,
 `agenta.apiUrl` and `agenta.servicesUrl` only if you route them somewhere else.
 
-Instead of the four keys and the password you can pre-create one Secret and set
+Instead of the keys and the password you can pre-create one Secret and set
 `secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`,
-`AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and `POSTGRES_PASSWORD`.
+`AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and `POSTGRES_PASSWORD`, and
+`SUPERTOKENS_API_KEY` with the bundled SuperTokens core.
 With the bundled PostgreSQL you must point the subchart at the same Secret:
 
 ```yaml
@@ -328,8 +331,8 @@ requests open, with no bytes sent, until the other agent finishes its turn, for 
 - the runner's `POST /api/tools/call` to the api, and
 - the api's `POST /services/<workflow>/invoke` to services.
 
-Both go through the ingress unless `agenta.apiInternalUrl` is set (the first hop) and the
-services URL is internal (the second hop). The usual response timeouts in front of them
+The first hop stays inside the cluster: the chart points the runner at the api's in-cluster
+address. The second hop goes through the ingress unless the services URL is internal. The usual response timeouts in front of them
 are 30 to 60 seconds, so the call fails after that time. Raise the response timeout to
 1820 seconds on those two routes. The api answers by 30 minutes, and the runner gives up
 at 30 minutes and 10 seconds.
@@ -346,6 +349,22 @@ controller or the load balancer:
 
 A rollout also cuts the call: a stopping api worker keeps its open requests for at most
 `api.gunicorn.gracefulTimeout` seconds (900 by default).
+
+### Long model calls through the gateway
+
+With the LLM gateway on (the default), an agent's model calls go to the api on the
+gateway relay paths:
+
+- `/api/gateways/llms/{builtin,standard,custom,organization}/...`
+- `/api/gateways/mcps/{builtin,standard,custom}/...`
+
+A model can send nothing for minutes while it thinks. The api waits up to 600 seconds
+between two parts of an answer. A run on the local sandbox calls the api inside the
+cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<port>`), so
+it does not pass the ingress. A Daytona run calls the public `agenta.apiUrl`, so it does.
+Raise the response timeout on the relay paths to 1820 seconds with the same ingress
+annotation or load balancer setting as above. ingress-nginx cuts a response after 60
+seconds by default. Traefik, the chart's default class, sets no response timeout.
 
 ### api pods and the cluster autoscaler
 

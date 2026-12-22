@@ -2,7 +2,6 @@
 title: Telemetry
 sidebar_label: Telemetry
 description: What a self-hosted Agenta instance sends to Agenta, and how to turn it off
-slug: /self-host/telemetry
 sidebar_position: 3
 ---
 
@@ -59,7 +58,7 @@ The three events set `$geoip_disable` to `true`, so PostHog does not look up a l
 | `AGENTA_DEPLOYMENT_METHOD` | detected | How you deployed Agenta. The compose files, the Helm chart and the Railway template set it. |
 | `AGENTA_TELEMETRY_INSTANCE_KIND` | detected | `production`, `development`, `ci` or `test`. Overrides the detected `instance_kind`. Set `test` on an instance that only runs tests. In Helm, set `telemetry.instanceKind`. |
 
-All settings are listed in [Configuration](/self-host/configuration#telemetry).
+All settings are listed in [Configuration](/self-host/reference/configuration#telemetry).
 
 ## Install ping
 

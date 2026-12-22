@@ -8,6 +8,7 @@ from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.utils.lazy import _load_litellm
 
 from agenta.sdk.litellm.mocks import MOCKS
+from agenta.sdk.litellm import egress
 from agenta.sdk.contexts.routing import RoutingContext
 
 AGENTA_LITELLM_MOCK = environ.get("AGENTA_LITELLM_MOCK") or None
@@ -23,7 +24,7 @@ AWS_PROVIDERS = frozenset(
 # The litellm argument for each AWS credential, then the other spellings a stored
 # connection may use for it. The credentials travel with the call, never through
 # `os.environ`, which every concurrent request in the process shares.
-_AWS_CREDENTIAL_SPELLINGS = {
+AWS_CREDENTIAL_SPELLINGS = {
     "aws_access_key_id": ("AWS_ACCESS_KEY_ID",),
     "aws_secret_access_key": ("AWS_SECRET_ACCESS_KEY",),
     "aws_session_token": ("AWS_SESSION_TOKEN",),
@@ -36,11 +37,54 @@ _AWS_CREDENTIAL_SPELLINGS = {
 }
 
 
-def _aws_provider(
+# LiteLLM providers that sign their calls with a Google identity.
+GOOGLE_PROVIDERS = frozenset({"vertex_ai", "vertex_ai_beta"})
+
+# The litellm providers that a project's connections and Agenta's model catalog name. Where
+# the deployment does not share its provider keys, a call to any other provider is refused.
+CONNECTION_PROVIDERS = (
+    frozenset(
+        {
+            "openai",
+            "azure",
+            "anthropic",
+            "cohere",
+            "cohere_chat",
+            "deepinfra",
+            "gemini",
+            "groq",
+            "minimax",
+            "mistral",
+            "openrouter",
+            "perplexity",
+            "together_ai",
+            "xai",
+        }
+    )
+    | AWS_PROVIDERS
+    | GOOGLE_PROVIDERS
+)
+# Providers that sign in with the host's Azure identity when a call carries no key.
+AZURE_PROVIDERS = frozenset({"azure", "azure_ai"})
+
+# The two names litellm reads a Vertex credential from.
+VERTEX_CREDENTIAL_KEYS = ("vertex_credentials", "vertex_ai_credentials")
+
+
+def _call_provider(
     *, args: tuple[Any, ...], kwargs: dict[str, Any], litellm: Any = None
 ) -> Optional[str]:
     model = _get_model_from_call(args=args, kwargs=kwargs) or ""
     custom_llm_provider = kwargs.get("custom_llm_provider")
+
+    if isinstance(custom_llm_provider, str) and custom_llm_provider:
+        return custom_llm_provider.lower()
+
+    # A provider prefix names the provider without asking litellm, whose lookup for some
+    # providers reads files or starts a sign-in flow.
+    prefix = model.split("/", 1)[0] if "/" in model else ""
+    if prefix and prefix in set(getattr(litellm, "provider_list", None) or ()):
+        return prefix.lower()
 
     provider = None
     # litellm also routes bare Bedrock ids (`anthropic.claude-...`, `us.anthropic...`).
@@ -53,13 +97,12 @@ def _aws_provider(
         except Exception:  # pylint: disable=broad-exception-caught
             provider = None
 
-    if not isinstance(provider, str) or not provider:
-        provider = custom_llm_provider
-    if not isinstance(provider, str) or not provider:
+    if (not isinstance(provider, str) or not provider) and "/" in model:
         provider = model.split("/", 1)[0]
+    if not isinstance(provider, str) or not provider:
+        return None
 
-    provider = provider.lower()
-    return provider if provider in AWS_PROVIDERS else None
+    return provider.lower()
 
 
 def _has_value(value: Any) -> bool:
@@ -94,27 +137,239 @@ def _signs_with_own_aws_credentials(provider: str, kwargs: dict[str, Any]) -> bo
     )
 
 
-def prepare_aws_call_kwargs(
+def _refuse_call(
+    *,
+    rule: str,
+    expected: str,
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    provider: Optional[str],
+) -> None:
+    from agenta.sdk.engines.running.errors import InvalidSecretsV0Error
+    from agenta.sdk.litellm.refusals import log_refused, safe_text
+
+    log_refused(
+        rule=rule,
+        field="provider",
+        provider=safe_text(provider),
+    )
+    raise InvalidSecretsV0Error(
+        expected=expected,
+        got=None,
+        model=_get_model_from_call(args=args, kwargs=kwargs),
+    )
+
+
+# Host identity settings (a profile, a role, a web identity, an Azure user or service
+# principal). Calls to a connection's own endpoint need none of them to be present.
+_AMBIENT_IDENTITY_SELECTORS = {
+    "aws": (
+        "AWS_PROFILE",
+        "AWS_PROFILE_NAME",
+        "AWS_ROLE_NAME",
+        "AWS_ROLE_ARN",
+        "AWS_SESSION_NAME",
+        "AWS_WEB_IDENTITY_TOKEN",
+        "AWS_WEB_IDENTITY_TOKEN_FILE",
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+        "AWS_BATCH_ROLE_ARN",
+        "ANTHROPIC_AWS_API_KEY",
+        "AGENTCORE_GATEWAY_TOKEN",
+    ),
+    "azure": (
+        "AZURE_USERNAME",
+        "AZURE_PASSWORD",
+        "AZURE_CLIENT_ID",
+        "AZURE_CLIENT_SECRET",
+        "AZURE_TENANT_ID",
+        "AZURE_FEDERATED_TOKEN_FILE",
+        "AZURE_CLIENT_CERTIFICATE_PATH",
+        "AZURE_CREDENTIAL",
+        "AZURE_CERTIFICATE_PATH",
+        "AZURE_CERTIFICATE_PASSWORD",
+        "IDENTITY_ENDPOINT",
+        "IDENTITY_HEADER",
+        "MSI_ENDPOINT",
+        "MSI_SECRET",
+        "BING_GROUNDING_TOKEN",
+    ),
+}
+
+
+def _names_endpoint(kwargs: dict[str, Any]) -> bool:
+    return any(
+        _has_value(kwargs.get(key))
+        for key in (
+            "api_base",
+            "base_url",
+            "aws_bedrock_runtime_endpoint",
+            "aws_sts_endpoint",
+        )
+    )
+
+
+def _refuse_ambient_identity_at_endpoint(
+    *, cloud: str, args: tuple[Any, ...], kwargs: dict[str, Any], provider: str
+) -> None:
+    """Calls to a connection's own endpoint run only on the connection's credentials and
+    only when no host identity setting is present."""
+    if not _names_endpoint(kwargs):
+        return
+    if any(environ.get(name) for name in _AMBIENT_IDENTITY_SELECTORS[cloud]):
+        _refuse_call(
+            rule="host_identity",
+            expected="no host identity settings for a call to the connection's endpoint",
+            args=args,
+            kwargs=kwargs,
+            provider=provider,
+        )
+
+
+def _refuse_host_identity(
+    *, expected: str, args: tuple[Any, ...], kwargs: dict[str, Any], provider: str
+) -> None:
+    """Refuse a call without its own credentials.
+
+    A deployment that shares its provider keys may serve such a call with the host's
+    identity, except a call to an endpoint the connection names.
+    """
+    from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
+
+    if env_provider_keys_enabled() and not _names_endpoint(kwargs):
+        return
+    _refuse_call(
+        rule="host_identity",
+        expected=expected,
+        args=args,
+        kwargs=kwargs,
+        provider=provider,
+    )
+
+
+def prepare_provider_call_kwargs(
     *, args: tuple[Any, ...], kwargs: dict[str, Any], litellm: Any = None
 ) -> dict[str, Any]:
-    """Return the call's arguments with its AWS credentials as litellm arguments.
+    """Return the call's arguments with its cloud credentials as litellm arguments.
 
-    A call whose AWS identity does not come from its own arguments signs with whatever
-    the host provides (environment, profile, role, instance metadata). That is allowed
-    only where the host's provider credentials may serve requests, as in a self-hosted
-    deployment.
+    A Bedrock, SageMaker or Vertex AI call whose identity does not come from its own
+    arguments signs with whatever the host provides (environment, profile, role, instance
+    metadata, the Google default identity). That is allowed only where the host's provider
+    credentials may serve requests, as in a self-hosted deployment.
     """
-    provider = _aws_provider(args=args, kwargs=kwargs, litellm=litellm)
-    if provider is None:
+    from agenta.sdk.litellm.literals import inline_service_account
+    from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
+    from agenta.sdk.utils.net import insecure_egress_allowed
+
+    # litellm's proxy switch sends every call to a litellm proxy, with the host's proxy key,
+    # whatever provider the call names. The services program does not use it.
+    if (
+        (environ.get("USE_LITELLM_PROXY") or "").strip().lower()
+        in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+        or getattr(litellm, "use_litellm_proxy", False) is True
+        or kwargs.get("use_litellm_proxy")
+    ):
+        _refuse_call(
+            rule="provider_not_allowed",
+            expected="no litellm proxy switch",
+            args=args,
+            kwargs=kwargs,
+            provider="litellm_proxy",
+        )
+    provider = _call_provider(args=args, kwargs=kwargs, litellm=litellm)
+    # Other litellm providers reach local runtimes, device sign-in flows or endpoints and
+    # credentials from the environment. Only a deployment that shares its provider keys and
+    # allows private egress may use them. A provider litellm cannot place is refused where
+    # the deployment does not share its keys.
+    shares_host = env_provider_keys_enabled() and insecure_egress_allowed()
+    if not shares_host and (
+        (provider is not None and provider not in CONNECTION_PROVIDERS)
+        or (provider is None and not env_provider_keys_enabled())
+    ):
+        _refuse_call(
+            rule="provider_not_allowed",
+            expected="a provider that a project connection can name",
+            args=args,
+            kwargs=kwargs,
+            provider=provider,
+        )
+    # A provider that signs with an API key needs the call's own key where the deployment
+    # does not share its keys, whatever name the host stores a key under.
+    if (
+        provider in CONNECTION_PROVIDERS
+        and provider not in GOOGLE_PROVIDERS | AWS_PROVIDERS | AZURE_PROVIDERS
+        and not _has_value(kwargs.get("api_key"))
+        and not env_provider_keys_enabled()
+    ):
+        _refuse_call(
+            rule="missing_credential",
+            expected="the connection's own API key",
+            args=args,
+            kwargs=kwargs,
+            provider=provider,
+        )
+    if provider in GOOGLE_PROVIDERS:
+        present = [
+            kwargs[key]
+            for key in VERTEX_CREDENTIAL_KEYS
+            if kwargs.get(key) not in (None, "", {})
+        ]
+        if any(not inline_service_account(value) for value in present):
+            _refuse_call(
+                rule="credential_format",
+                expected="the connection's own Google service-account credential",
+                args=args,
+                kwargs=kwargs,
+                provider=provider,
+            )
+        if not present:
+            _refuse_host_identity(
+                expected="the connection's own Google service-account credential",
+                args=args,
+                kwargs=kwargs,
+                provider=provider,
+            )
+        return kwargs
+    if provider in AZURE_PROVIDERS:
+        _refuse_ambient_identity_at_endpoint(
+            cloud="azure", args=args, kwargs=kwargs, provider=provider
+        )
+        if not (
+            _has_value(kwargs.get("api_key"))
+            or _has_value(kwargs.get("azure_ad_token"))
+        ):
+            _refuse_host_identity(
+                expected="the connection's own Azure key or token",
+                args=args,
+                kwargs=kwargs,
+                provider=provider,
+            )
+        return kwargs
+    if provider not in AWS_PROVIDERS:
         return kwargs
 
     kwargs = dict(kwargs)
-    for name, spellings in _AWS_CREDENTIAL_SPELLINGS.items():
+    for name, spellings in AWS_CREDENTIAL_SPELLINGS.items():
         values = [kwargs.pop(spelling, None) for spelling in spellings]
         if kwargs.get(name) is None:
             kwargs[name] = next((value for value in values if value), None)
         if kwargs[name] is None:
             kwargs.pop(name)
+
+    # litellm reads a Bedrock API key only from `api_key`; the connection stores it under
+    # its own name.
+    bearer_token = kwargs.pop("aws_bearer_token_bedrock", None)
+    if (
+        provider == "bedrock"
+        and _has_value(bearer_token)
+        and not _has_value(kwargs.get("api_key"))
+    ):
+        kwargs["api_key"] = bearer_token
 
     # litellm fills a missing session token from `AWS_SESSION_TOKEN`. A key pair the call
     # carries must not sign with a token the host set for its own identity.
@@ -125,17 +380,16 @@ def prepare_aws_call_kwargs(
     ):
         kwargs["aws_session_token"] = ""
 
+    _refuse_ambient_identity_at_endpoint(
+        cloud="aws", args=args, kwargs=kwargs, provider=provider
+    )
     if not _signs_with_own_aws_credentials(provider, kwargs):
-        from agenta.sdk.middlewares.running.vault import env_provider_keys_enabled
-
-        if not env_provider_keys_enabled():
-            from agenta.sdk.engines.running.errors import InvalidSecretsV0Error
-
-            raise InvalidSecretsV0Error(
-                expected="the connection's own AWS credentials",
-                got=None,
-                model=_get_model_from_call(args=args, kwargs=kwargs),
-            )
+        _refuse_host_identity(
+            expected="the connection's own AWS credentials",
+            args=args,
+            kwargs=kwargs,
+            provider=provider,
+        )
 
     return kwargs
 
@@ -284,7 +538,7 @@ async def acompletion(*args, **kwargs):
     if not litellm:
         raise ValueError("litellm not found")
 
-    kwargs = prepare_aws_call_kwargs(args=args, kwargs=kwargs, litellm=litellm)
+    kwargs = prepare_provider_call_kwargs(args=args, kwargs=kwargs, litellm=litellm)
 
     # Retry logic for litellm's httpx client caching.
     #
@@ -297,7 +551,7 @@ async def acompletion(*args, **kwargs):
     max_retries = 2
     for attempt in range(max_retries):
         try:
-            return await litellm.acompletion(*args, **kwargs)
+            return await egress.acompletion(litellm, *args, **kwargs)
         except Exception as e:
             should_retry, reason = _should_retry_litellm_call(
                 attempt=attempt,

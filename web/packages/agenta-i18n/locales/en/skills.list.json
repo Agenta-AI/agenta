@@ -37,7 +37,7 @@
     "archive": "Archive",
     "archiveSkill": "Archive skill",
     "archiveTitle": "Archive {{name}}?",
-    "archiveMessage": "It leaves the registry and agents can no longer run it. Its name stays reserved, and restoring it brings back its full history.",
+    "archiveMessage": "It leaves the registry and agents can no longer run it. Restoring it brings back its full history.",
     "filterAria": "Filter skills",
     "filterSource": "Source",
     "filterAllSources": "All sources",

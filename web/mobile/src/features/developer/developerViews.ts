@@ -1,16 +1,15 @@
 import {
     Archive,
-    Plugs as PlugsIcon,
+    CodeIcon,
+    DatabaseIcon,
+    FlaskIcon,
+    GavelIcon,
     type Icon,
-    Tray,
-    TableIcon,
+    ListChecksIcon,
     GitBranchIcon,
-    FolderSimpleIcon,
-    ChartDonut,
-    ChartBar,
+    TextboxIcon,
 } from "@phosphor-icons/react"
 
-/** The nav group a developer view's link sits in. */
 export type DeveloperNavSection = "developer"
 
 export interface DeveloperViewNav {
@@ -39,7 +38,7 @@ export interface DeveloperView {
 }
 
 /**
- * Every developer view /m has, rebuilt from the old app one at a time.
+ * Every developer view /m has.
  *
  * Only beta developer mode shows them, unless a deployment forces a view on for everyone: see
  * `enabledDeveloperViewsAtom` and `readForcedDeveloperViewIds`. Keep this file free of view code:
@@ -57,7 +56,7 @@ export const DEVELOPER_VIEWS: readonly DeveloperView[] = [
         id: "endpoints",
         label: "Endpoints",
         routes: ["/endpoints"],
-        nav: {icon: PlugsIcon, section: "developer"},
+        nav: {icon: CodeIcon, section: "developer"},
     },
     {
         id: "playground",
@@ -73,7 +72,7 @@ export const DEVELOPER_VIEWS: readonly DeveloperView[] = [
         id: "evaluations",
         label: "Evaluations",
         routes: ["/evaluations", "/evaluations/results/[evaluation_id]"],
-        nav: {icon: ChartBar, section: "developer"},
+        nav: {icon: FlaskIcon, section: "developer"},
     },
     {
         id: "observability-app-filter",
@@ -83,13 +82,13 @@ export const DEVELOPER_VIEWS: readonly DeveloperView[] = [
         id: "annotation-queues",
         label: "Annotation queues",
         routes: ["/annotations", "/annotations/[queue_id]"],
-        nav: {icon: Tray, section: "developer"},
+        nav: {icon: ListChecksIcon, section: "developer"},
     },
     {
         id: "testsets",
         label: "Test sets",
         routes: ["/testsets", "/testsets/archived", "/testsets/[testset_id]"],
-        nav: {icon: TableIcon, section: "developer"},
+        nav: {icon: DatabaseIcon, section: "developer"},
     },
     {
         id: "variants",
@@ -101,13 +100,13 @@ export const DEVELOPER_VIEWS: readonly DeveloperView[] = [
         id: "prompts",
         label: "Prompts",
         routes: ["/prompts"],
-        nav: {icon: FolderSimpleIcon, section: "developer"},
+        nav: {icon: TextboxIcon, section: "developer"},
     },
     {
         id: "evaluators",
         label: "Evaluators",
         routes: ["/evaluators", "/evaluators/archived"],
-        nav: {icon: ChartDonut, section: "developer"},
+        nav: {icon: GavelIcon, section: "developer"},
     },
     {
         id: "app-overview",

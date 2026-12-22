@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "em todo o drive",
+    "acrossDrive": "em todo o volume",
     "agent": "Agente",
     "back": "voltar",
     "dismiss": "dispensar",
@@ -8,7 +8,7 @@
     "items": "{{count}} itens",
     "listing": "listando…",
     "navigate": "navegar",
-    "noFiles": "Ainda não há arquivos neste drive",
+    "noFiles": "Ainda não há arquivos neste volume",
     "noMatch": "Nenhum arquivo ou pasta corresponde a “{{query}}”",
     "open": "abrir",
     "openFolder": "abrir pasta",

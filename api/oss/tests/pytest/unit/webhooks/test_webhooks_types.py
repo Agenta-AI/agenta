@@ -24,11 +24,23 @@ from oss.src.core.webhooks.types import (
     WebhookSubscriptionEdit,
 )
 from oss.src.core.webhooks.service import WebhooksService
+from oss.src.utils import crypting
+from oss.src.utils.env import env
 
 
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+@pytest.fixture
+def _configured_crypt_key(monkeypatch):
+    monkeypatch.setattr(env.agenta, "crypt_key", "unit-test-crypt-key-32-bytes-000")
+    crypting._get_fernet.cache_clear()
+    try:
+        yield
+    finally:
+        crypting._get_fernet.cache_clear()
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +106,9 @@ def test_generate_secret_is_random():
 
 
 @pytest.mark.anyio
-async def test_test_subscription_persists_delivery_for_saved_subscription():
+async def test_test_subscription_persists_delivery_for_saved_subscription(
+    _configured_crypt_key,
+):
     project_id = uuid4()
     user_id = uuid4()
     subscription_id = uuid4()
@@ -225,7 +239,9 @@ async def test_test_subscription_raises_when_saved_subscription_missing_even_wit
 
 
 @pytest.mark.anyio
-async def test_test_subscription_does_not_persist_for_new_subscription():
+async def test_test_subscription_does_not_persist_for_new_subscription(
+    _configured_crypt_key,
+):
     dao = MagicMock()
     dao.fetch_subscription = AsyncMock()
     dao.create_delivery = AsyncMock()

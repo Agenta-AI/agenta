@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import {useActorNames} from "@agenta/entities/shared/user"
 import type {SkillUploadScan} from "@agenta/entity-ui/drill-in"
 import {formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -15,6 +16,7 @@ import {
 } from "@agenta/skills/state"
 import {buildRegistrySections, SkillCreateWays} from "@agenta/skills-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {LoadingButton, PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {ListTableSelectionToolbar, ListTableViewToggle} from "@agenta/ui/list-table"
@@ -28,16 +30,18 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
-    LoadingButton,
-    PageToolbar,
 } from "@agenta/ui/ui"
-import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
+import {Archive, ArrowCounterClockwise, Plus} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {useAgentOwners} from "../agents/useAgentOwners"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
+import {useBindWorkspaceMembers} from "../members/useBindWorkspaceMembers"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
@@ -59,6 +63,8 @@ import {useSkillBulkArchiveAgents} from "./useSkillBulkArchiveAgents"
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
+const ASK_SUBJECT: BuilderSubject = {kind: "skills"}
+
 /** The skills registry: rows or cards in the shared list frame; a row opens the skill page. */
 export const SkillListScreen = ({
     workspaceId,
@@ -79,6 +85,20 @@ export const SkillListScreen = ({
     const setShowArchived = useSetAtom(skillsShowArchivedAtom)
     // Shared with the agents roster: resolves a creator id to a name.
     const {ownerNames} = useAgentOwners()
+    // A creator the roster does not hold (a service account) goes through the actor resolver, once
+    // the roster has loaded, so a list made only by people fetches no service accounts.
+    const unknownCreators = useMemo(
+        () =>
+            ownerNames.size === 0
+                ? []
+                : projectSkills
+                      .map((item) => String(item.created_by_id ?? ""))
+                      .filter((id) => id && id !== String(me?.id ?? "") && !ownerNames.has(id)),
+        [me?.id, ownerNames, projectSkills],
+    )
+    // The resolver reads service accounts only once the members have loaded.
+    useBindWorkspaceMembers()
+    const actorNames = useActorNames(unknownCreators)
 
     // Only grouping and view mode survive a reload.
     const [view, setView] = useFilterMenuView<SkillListView>({
@@ -97,7 +117,9 @@ export const SkillListScreen = ({
         // The sections drop the raw item, so the author and the date are read from it here.
         const raw = new Map(projectSkills.map((item) => [item.workflow_id ?? item.id ?? "", item]))
         const creatorName = (id: string) =>
-            me?.id && id === String(me.id) ? youLabel : (ownerNames.get(id) ?? "")
+            me?.id && id === String(me.id)
+                ? youLabel
+                : (ownerNames.get(id) ?? actorNames.get(id) ?? "")
         return buildRegistrySections(projectSkills)
             .sections.flatMap((section) => section.skills)
             .map((item) => {
@@ -109,8 +131,13 @@ export const SkillListScreen = ({
                     Number.isNaN(date) ? 0 : date,
                 )
             })
-    }, [me?.id, ownerNames, projectSkills, youLabel])
+    }, [actorNames, me?.id, ownerNames, projectSkills, youLabel])
     const repositories = useMemo(() => listRepositories(rows), [rows])
+    usePublishPickOptions(
+        useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
+        query.isPending,
+        query.isError,
+    )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const groups = useMemo(() => deriveSkillList(rows, view), [rows, t, view])
@@ -174,7 +201,6 @@ export const SkillListScreen = ({
         [setView, view],
     )
 
-    // A row opens the skill's page; New skill opens the create page on the way picked.
     const router = useRouter()
     const setPendingUpload = useSetAtom(pendingSkillUploadAtom)
     const openRow = useCallback(
@@ -296,7 +322,7 @@ export const SkillListScreen = ({
                                     loading={bulkPending}
                                     onClick={() => void runBulk(restoreMany)}
                                 >
-                                    {bulkPending ? null : <ArrowUUpLeft aria-hidden />}
+                                    {bulkPending ? null : <ArrowCounterClockwise aria-hidden />}
                                     {t("skills.list.restore")}
                                 </LoadingButton>
                             ) : (
@@ -329,10 +355,17 @@ export const SkillListScreen = ({
                 )
             }
             actions={
-                <Button type="button" onClick={onNew}>
-                    <Plus aria-hidden />
-                    {compact ? t("skills.list.new") : t("skills.list.newSkill")}
-                </Button>
+                <>
+                    <AskBuilder
+                        subject={ASK_SUBJECT}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                    />
+                    <Button type="button" onClick={onNew}>
+                        <Plus aria-hidden />
+                        {compact ? t("skills.list.new") : t("skills.list.newSkill")}
+                    </Button>
+                </>
             }
         >
             {projectEmpty ? (

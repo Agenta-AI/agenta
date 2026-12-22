@@ -29,9 +29,6 @@ import {EvaluatorTemplatesSkeleton} from "./states/EvaluatorTemplatesSkeleton"
 import {useEvaluatorTemplates} from "./useEvaluatorTemplates"
 
 /**
- * "Create evaluator": the template catalog in a dialog. A search, one tab per category, and each
- * template with its whole description. Enter in the search picks the first match.
- *
  * The dialog mounts its body only while open, so the catalog loads on the first open.
  */
 export const EvaluatorTemplatePicker = ({

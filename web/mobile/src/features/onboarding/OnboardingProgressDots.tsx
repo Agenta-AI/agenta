@@ -17,7 +17,6 @@ export const OnboardingProgressDots = ({
     registrationStep = false,
 }: {
     steps: readonly OnboardingStep[]
-    /** Index of the current dot. */
     current: number
     /** Whether a dot's step can be opened from here. */
     reached: (step: OnboardingStep) => boolean

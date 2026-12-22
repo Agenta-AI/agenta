@@ -8,8 +8,8 @@ import {
 import {useT} from "@agenta/i18n"
 import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
 import {BarChart, RadarChart} from "@agenta/ui/components/presentational/charts"
+import {Segmented} from "@agenta/ui/composed"
 import {useIsNarrowScreen} from "@agenta/ui/hooks"
-import {Segmented} from "@agenta/ui/ui"
 
 import {MetricPicker} from "./MetricPicker"
 import {chartValueText, KIND_COLOR, runColor} from "./metricsChartText"

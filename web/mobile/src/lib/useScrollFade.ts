@@ -1,9 +1,8 @@
 import {useCallback, useEffect, useRef, useState, type CSSProperties} from "react"
 
 /**
- * The list's own scroll state, as an edge fade — Home's list region, extracted. A hard edge at
- * the bottom of a capped box reads as the end of the list; the fade is the signal that there is
- * more below, and the top one that there is more above.
+ * The list's own scroll state, as an edge fade. A hard edge at the bottom of a capped box reads
+ * as the end of the list; the fade signals that there is more below, and the top one more above.
  *
  * Measured on every render, not only on scroll: content height changes under a capped box
  * without resizing it, so a list that overflows on arrival has to show the fade before it is

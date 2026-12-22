@@ -6,6 +6,7 @@ value stripping and value_status), and the postgres mappings (the flag rides ins
 JSON and never leaks into the payload DTOs).
 """
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -148,6 +149,17 @@ def _provider_key_create(key="sk-test-openai-key-bc", write_only=True):
     )
 
 
+def _custom_secret_create(content="readable-secret-value", write_only=True):
+    return CreateSecretDTO(
+        header={"name": "Custom Secret"},
+        secret={
+            "kind": "custom_secret",
+            "data": {"secret": {"format": "text", "content": content}},
+        },
+        write_only=write_only,
+    )
+
+
 # --- service: create ------------------------------------------------------------------
 
 
@@ -165,7 +177,7 @@ async def test_create_defaults_to_write_only(service):
 async def test_an_explicit_create_value_is_preserved(service, explicit):
     created = await service.create_secret(
         project_id=PROJECT_ID,
-        create_secret_dto=_provider_key_create(write_only=explicit),
+        create_secret_dto=_custom_secret_create(write_only=explicit),
     )
 
     assert created.write_only is explicit
@@ -411,7 +423,7 @@ async def test_update_without_custom_provider_key_and_extras_keeps_stored_values
             "kind": "custom_provider",
             "data": {
                 "kind": "openai",
-                "provider": {"url": "https://gateway.example.com/v2"},
+                "provider": {"url": "https://gateway.example.com/v1/"},
                 "models": [{"slug": "gpt-5"}],
             },
         },
@@ -420,11 +432,193 @@ async def test_update_without_custom_provider_key_and_extras_keeps_stored_values
         secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
     )
 
-    assert updated.data.provider.url == "https://gateway.example.com/v2"
+    # A trailing "/" names the same URL, so the stored key stays.
+    assert updated.data.provider.url == "https://gateway.example.com/v1/"
     assert updated.data.provider.key == "gw-test-key"
     # Omitted extras carry over whole: replace-only forms must not wipe them.
     assert updated.data.provider.extras["api_key"] == "extra-key-123456"
     assert updated.data.provider.extras["region"] == "eu-west-1"
+
+
+async def _create_gateway(service):
+    return await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "my-gateway"},
+            secret={
+                "kind": "custom_provider",
+                "data": {
+                    "kind": "custom",
+                    "provider": {
+                        "url": "https://gateway.example.com/v1",
+                        "key": "gw-test-key",
+                        "extras": {
+                            "api_key": "extra-key-123456",
+                            "aws_region_name": "eu-west-1",
+                            "note": "not on the configuration list",
+                        },
+                    },
+                    "models": [{"slug": "gpt-5"}],
+                },
+            },
+        ),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", [None, "", "https://other.example.net/v1"])
+async def test_a_url_change_without_a_new_key_is_rejected(service, url):
+    # The stored key is never sent to a URL other than the one it was saved with.
+    created = await _create_gateway(service)
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {"url": url},
+                "models": [{"slug": "gpt-5"}],
+            },
+        },
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+        )
+    stored = await service.get_secret_by_id(secret_id=created.id, project_id=PROJECT_ID)
+    assert stored.data.provider.url == "https://gateway.example.com/v1"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_url_change_names_the_caller_and_the_secret(
+    service, monkeypatch
+):
+    created = await _create_gateway(service)
+    caller = uuid4()
+    lines = []
+    monkeypatch.setattr(
+        secrets_services_module,
+        "get_request_access",
+        lambda: SimpleNamespace(acting_user_id=caller, credential_kind="ApiKey"),
+    )
+    monkeypatch.setattr(
+        secrets_services_module.log,
+        "warning",
+        lambda message, **fields: lines.append((message, fields)),
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id,
+            project_id=PROJECT_ID,
+            update_secret_dto=UpdateSecretDTO(
+                secret={
+                    "kind": "custom_provider",
+                    "data": {
+                        "kind": "custom",
+                        "provider": {"url": "https://other.example.net/v1"},
+                        "models": [{"slug": "gpt-5"}],
+                    },
+                },
+            ),
+        )
+
+    ((message, fields),) = lines
+    assert fields["rule"] == "url_change_needs_key"
+    assert fields["secret_id"] == str(created.id)
+    assert fields["user_id"] == str(caller)
+    assert fields["credential_kind"] == "ApiKey"
+    assert "gw-test-key" not in repr(lines)
+
+
+@pytest.mark.asyncio
+async def test_a_url_change_with_a_new_key_carries_no_stored_credential(service):
+    created = await _create_gateway(service)
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {
+                    "url": "https://gateway2.example.com/v1",
+                    "key": "gw-new-key",
+                },
+                "models": [{"slug": "gpt-5"}],
+            },
+        },
+    )
+    updated = await service.update_secret(
+        secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+    )
+
+    assert updated.data.provider.url == "https://gateway2.example.com/v1"
+    assert updated.data.provider.key == "gw-new-key"
+    # Only configuration extras on the allow-list carry over.
+    assert updated.data.provider.extras == {"aws_region_name": "eu-west-1"}
+
+
+@pytest.mark.asyncio
+async def test_a_url_change_on_a_connection_without_a_key_needs_no_key(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "local-model"},
+            secret={
+                "kind": "custom_provider",
+                "data": {
+                    "kind": "custom",
+                    "provider": {"url": "https://models.example.com/v1"},
+                    "models": [{"slug": "m"}],
+                },
+            },
+        ),
+    )
+
+    update = UpdateSecretDTO(
+        secret={
+            "kind": "custom_provider",
+            "data": {
+                "kind": "custom",
+                "provider": {"url": "https://models2.example.com/v1"},
+                "models": [{"slug": "m"}],
+            },
+        },
+    )
+    updated = await service.update_secret(
+        secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+    )
+
+    assert updated.data.provider.url == "https://models2.example.com/v1"
+
+
+@pytest.mark.asyncio
+async def test_an_issuer_change_without_a_new_client_secret_is_rejected(service):
+    provider = {
+        "client_id": "client-1",
+        "client_secret": "oauth-client-secret-123456",
+        "issuer_url": "https://issuer.example.com",
+        "scopes": ["openid"],
+    }
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "oauth"},
+            secret={"kind": "oauth_provider", "data": {"provider": provider}},
+        ),
+    )
+
+    moved = {**provider, "issuer_url": "https://issuer2.example.net"}
+    del moved["client_secret"]
+    update = UpdateSecretDTO(
+        secret={"kind": "oauth_provider", "data": {"provider": moved}},
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id, project_id=PROJECT_ID, update_secret_dto=update
+        )
 
 
 @pytest.mark.asyncio
@@ -646,28 +840,78 @@ async def test_bedrock_update_within_one_way_keeps_its_omitted_keys(service):
         secret_id=created.id,
         project_id=PROJECT_ID,
         update_secret_dto=UpdateSecretDTO(
-            secret=_bedrock({"aws_region_name": "us-east-1"})
+            secret=_bedrock({"aws_region_name": "eu-west-1"})
         ),
     )
-    assert region_only.data.provider.extras == {
-        **_ACCESS_KEYS,
-        "aws_region_name": "us-east-1",
-    }
+    assert region_only.data.provider.extras == _ACCESS_KEYS
 
     new_key_id = await service.update_secret(
         secret_id=created.id,
         project_id=PROJECT_ID,
         update_secret_dto=UpdateSecretDTO(
             secret=_bedrock(
-                {"aws_access_key_id": "AKIA789", "aws_region_name": "us-east-1"}
+                {"aws_access_key_id": "AKIA789", "aws_region_name": "eu-west-1"}
             )
         ),
     )
     assert new_key_id.data.provider.extras == {
         **_ACCESS_KEYS,
         "aws_access_key_id": "AKIA789",
-        "aws_region_name": "us-east-1",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extras",
+    [
+        {"aws_region_name": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "vertex_ai_location": "europe-west4"},
+        {"aws_region_name": "eu-west-1", "AWS_REGION": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "aws_region": "us-east-1"},
+        {"aws_region_name": "eu-west-1", "aws_default_region": "us-east-1"},
+    ],
+)
+async def test_a_new_region_needs_the_key_again(service, extras):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    with pytest.raises(SecretValueRequiredError):
+        await service.update_secret(
+            secret_id=created.id,
+            project_id=PROJECT_ID,
+            update_secret_dto=UpdateSecretDTO(secret=_bedrock(extras)),
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_new_region_with_new_keys_is_saved(service):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Bedrock"}, secret=_bedrock(dict(_ACCESS_KEYS))
+        ),
+    )
+
+    moved = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_bedrock(
+                {
+                    "aws_access_key_id": "AKIA789",
+                    "aws_secret_access_key": "new-secret",
+                    "aws_region_name": "us-east-1",
+                }
+            )
+        ),
+    )
+
+    assert moved.data.provider.extras["aws_region_name"] == "us-east-1"
+    assert moved.data.provider.extras["aws_secret_access_key"] == "new-secret"
 
 
 @pytest.mark.asyncio
@@ -1157,15 +1401,15 @@ def test_redacts_json_custom_secret_without_a_preview():
 
 def test_readable_secret_passes_through_unchanged():
     secret = _response(
-        "provider_key",
-        {"kind": "openai", "provider": {"key": "sk-test-openai-key-bc"}},
+        "custom_secret",
+        {"secret": {"format": "text", "content": "readable-secret-value"}},
         write_only=False,
     )
 
     redacted = redact_secret_response(secret)
 
     assert redacted is not secret
-    assert redacted.data.provider.key == "sk-test-openai-key-bc"
+    assert redacted.data.secret.content == "readable-secret-value"
     assert redacted.value_status.configured is True
     assert redacted.value_status.preview is None
 
@@ -1215,7 +1459,7 @@ def test_mapping_reads_legacy_rows_as_readable():
     dbe = map_secrets_dto_to_dbe(
         project_id=PROJECT_ID,
         organization_id=None,
-        secret_dto=_provider_key_create(write_only=False),
+        secret_dto=_custom_secret_create(write_only=False),
     )
     dbe.id = uuid4()
 
@@ -1419,3 +1663,42 @@ def test_channel_secret_rotation_rejects_a_blank_secondary_secret():
         _carry_over_saved_value(
             kind="channel_secret", stored_data=stored, update_data=update
         )
+
+
+def _vertex(extras):
+    secret = _bedrock(extras)
+    secret["data"]["kind"] = "vertex_ai"
+    return secret
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "stored, brought",
+    [
+        ("vertex_credentials", "vertex_ai_credentials"),
+        ("vertex_ai_credentials", "vertex_credentials"),
+    ],
+)
+async def test_a_vertex_credential_under_one_name_replaces_the_other(
+    service, stored, brought
+):
+    created = await service.create_secret(
+        project_id=PROJECT_ID,
+        create_secret_dto=CreateSecretDTO(
+            header={"name": "Vertex"},
+            secret=_vertex({stored: '{"old": 1}', "vertex_ai_project": "p"}),
+        ),
+    )
+
+    updated = await service.update_secret(
+        secret_id=created.id,
+        project_id=PROJECT_ID,
+        update_secret_dto=UpdateSecretDTO(
+            secret=_vertex({brought: '{"new": 1}', "vertex_ai_project": "p"})
+        ),
+    )
+
+    assert updated.data.provider.extras == {
+        brought: '{"new": 1}',
+        "vertex_ai_project": "p",
+    }

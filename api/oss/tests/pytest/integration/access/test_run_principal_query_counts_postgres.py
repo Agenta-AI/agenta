@@ -174,7 +174,7 @@ async def test_cold_principal_adds_one_access_statement(edition, seeded, fake_ca
     project_id = seeded.project_ids[0]
     await _decide(service, editor, project_id)
 
-    for name in fake_cache.names("fetch_principal"):
+    for name in fake_cache.names("principal_record"):
         del fake_cache.store[name]
     with count_statements_by_phase(get_transactions_engine()) as s:
         assert (await _decide(service, editor, project_id)).allowed

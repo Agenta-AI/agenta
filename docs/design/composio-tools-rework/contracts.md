@@ -43,14 +43,29 @@ Readers: the API (it imports the SDK class), and the frontend (it parses the raw
 | Field | Role | Rules |
 | --- | --- | --- |
 | `type` | Routing | Exactly `gateway_connection`. |
+| `account` | Config | Optional. The author's name for this entry, such as `work`. Matches `^[a-z0-9][a-z0-9_-]{0,31}$`. The model passes it as `run_tool.account`. |
 | `connection.provider` | Routing | Non-empty. Only `composio` is supported. |
 | `connection.integration` | Routing | Non-empty. |
-| `connection.slug` | Routing | Non-empty. Names a project connection. |
+| `connection.slug` | Routing | Non-empty. Names a project connection. Absent when `connection.account_source` is `user`. |
+| `connection.account_source` | Routing | Optional. `user` means the run person's own connection fills the entry. |
 | `policy.permissions.default` | Policy | Required. One of `inherit`, `allow`, `ask`, `deny`. |
 | `policy.permissions.tools` | Policy | Object. Keys are non-empty tool keys. Values are the same four. |
 
 Unknown fields are rejected. The model uses `extra="forbid"`, as every other tool config
-does. One agent revision holds at most one entry for the same provider and integration.
+does.
+
+One agent revision may hold several entries for the same provider and integration, one per
+account. `coerce_tool_configs` checks these rules, because they span the list:
+
+- When an integration has two or more entries, every one of them has an `account`.
+- The `account` names of one integration are different.
+- Two entries of one integration do not name the same connection slug.
+- An integration has at most one entry with `connection.account_source: "user"`.
+
+An integration with one entry may leave `account` out. Then its saved shape, its change-set
+key (`gateway_connection:<provider>:<integration>`) and its run payload are the same as
+before accounts existed. An entry with `account` has the change-set key
+`gateway_connection:<provider>:<integration>:<account>`.
 
 The entry never holds credentials, provider account IDs, tool schemas, or `read_only`.
 
@@ -183,6 +198,10 @@ The model-facing input schemas are fixed by `runtime-tools.md`.
 }
 ```
 
+When at least one entry of the agent has an `account`, `run_tool` also takes an optional
+`account` string, placed after `integration`. `required` does not change. Every other agent
+keeps the schema above, so its session fingerprint does not change.
+
 ## 5. The resolved gateway policy
 
 Owner: the Python SDK. Reader: the runner. Never reaches the harness or the sandbox.
@@ -210,12 +229,55 @@ This rides the run request as one new top-level field, `gatewayPolicy`.
 
 | Field | Role | Rules |
 | --- | --- | --- |
-| `integrations` | Policy and routing | Keyed by integration. Only configured integrations appear. |
+| `integrations` | Policy and routing | Keyed by an opaque policy key: the integration, or `<integration>:<account>` for an account entry. Only configured entries appear. |
+| `.integration` | Routing | Present only on an account entry. The entry's integration. |
+| `.account` | Routing | Present only on an account entry. The author's name for the entry. |
 | `.provider` | Routing | Selects the provider adapter at the API. |
 | `.connection` | Routing | The selected connection slug. |
 | `.toolkitVersion` | Execution context | The concrete toolkit version. `latest` never crosses this boundary. |
 | `.tools[key].permission` | Policy | One of `allow`, `ask`, `deny`. Never `inherit`. |
 | `.tools[key].readOnly` | Data | `true`, `false`, or `null`. Carried for the approval card and for logs. |
+
+An entry's integration is its `integration` field when present, else its key. A reader never
+splits the key on `:`. The runner applies this rule in one helper (`policyEntryIntegration`)
+at intake, and every reader uses the result: the run plan, the scoped search lookup and its
+refusal text, the unscoped search `toolkit_versions` map, and `connected_integrations`.
+
+An account entry, with two Gmail accounts beside a Slack entry without one:
+
+```json
+{
+  "gatewayPolicy": {
+    "integrations": {
+      "gmail:work": {
+        "integration": "gmail",
+        "account": "work",
+        "provider": "composio",
+        "connection": "gmail-main-7mx",
+        "toolkitVersion": "20250901_00",
+        "tools": {"SEND_EMAIL": {"permission": "ask", "readOnly": false}}
+      },
+      "gmail:personal": {
+        "integration": "gmail",
+        "account": "personal",
+        "provider": "composio",
+        "connection": "gmail-secondary-xyz",
+        "toolkitVersion": "20250901_00",
+        "tools": {"SEND_EMAIL": {"permission": "deny", "readOnly": false}}
+      },
+      "slack": {
+        "provider": "composio",
+        "connection": "slack-main-q2c",
+        "toolkitVersion": "20250827_00",
+        "tools": {"SEND_MESSAGE": {"permission": "ask", "readOnly": false}}
+      }
+    }
+  }
+}
+```
+
+A runner older than this form finds no `gmail` key for an account entry and refuses the call
+as not connected, so a version mismatch fails closed. Release the runner first.
 
 Input schemas are deliberately absent. They are large, the policy rides every run request,
 and the runner needs a schema only for the at most five results one search returns. The
@@ -251,7 +313,9 @@ Mirror sites that change together:
   neutral environment/backend session boundary rather than through a harness template.
 - `sdks/python/agenta/sdk/agents/utils/wire.py`, where `request_to_wire` emits the top-level
   field.
-- The golden files under `sdks/python/oss/tests/pytest/unit/agents/golden/`.
+- The golden files under `sdks/python/oss/tests/pytest/unit/agents/golden/`:
+  `run_request.gateway_connection.json` for the plain form and
+  `run_request.gateway_connection.multi_account.json` for the account form.
 
 The field is omitted when the agent has no `gateway_connection` entry. A run without one
 must produce a byte-identical payload to today.
@@ -342,10 +406,14 @@ matched:
 | Field | Role | Rules |
 | --- | --- | --- |
 | `results` | Data | At most five, already filtered. Empty when nothing survived. |
-| `message` | Data | Present only when `results` is empty. Names the connected integrations when there are any. |
-| `connected_integrations` | Data | Every configured integration NAME, sorted. Always present. Never a slug, a permission, or a tool key. |
+| `results[].accounts` | Data | Present only for an integration whose entries carry `account`. The sorted account names where the tool is `allow` or `ask`. Names only, never a permission value. |
+| `message` | Data | Present only when `results` is empty. Names the connected integrations when there are any, with account names in brackets, for example `gmail (personal, work)`. |
+| `connected_integrations` | Data | Every configured integration NAME, once, sorted. Always present. Never an account, a slug, a permission, or a tool key. |
 
-The runner derives it from the resolved policy's keys, so it costs no round trip and cannot
+A result survives when at least one account of its integration may reach the tool. A result
+of an integration without accounts keeps the shape above.
+
+The runner derives `connected_integrations` from each policy entry's integration (section 5), so it costs no round trip and cannot
 drift from what the agent is actually connected to. It rides the matched case too: a search
 that answered from one integration is where a model most easily assumes a neighbouring app
 it does not have.

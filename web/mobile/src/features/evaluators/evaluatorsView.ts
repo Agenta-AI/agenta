@@ -17,7 +17,6 @@ export const EVALUATOR_CATEGORIES: readonly {key: EvaluatorCategory; label: stri
 export const isEvaluatorCategory = (value: unknown): value is EvaluatorCategory =>
     value === "automatic" || value === "human"
 
-/** One revision of an evaluator, reduced to what its row shows. */
 export interface EvaluatorRevisionRow {
     /** The revision id: the drawer opens on it. */
     id: string
@@ -73,7 +72,6 @@ export const toArchivedRow = ({
     archivedById: workflow.deleted_by_id ?? null,
 })
 
-/** The evaluator's name for a heading, a dialog or a toast. */
 export const evaluatorLabel = (entry: EvaluatorEntry): string =>
     entry.workflow.name?.trim() || entry.workflow.slug?.trim() || "Untitled evaluator"
 

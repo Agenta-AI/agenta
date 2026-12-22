@@ -156,6 +156,8 @@ function piTracePort(options: {
       ...(servedByCustomConnection(request.modelConnection)
         ? { customConnection: true }
         : {}),
+      ...(env.model ? { selectedModel: env.model } : {}),
+      ...(env.modelSubstituted ? { modelSubstituted: true } : {}),
       // Only secret values visible inside the sandbox cross this boundary. Approved public
       // model configuration and the runner OTLP authorization never enter the control file.
       redaction: {

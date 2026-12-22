@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {ChatActionIconButton, MetaSeparator} from "@agenta/ui/components/presentational"
-import {ArrowClockwise, Check, Copy, TreeStructure} from "@phosphor-icons/react"
+import {ArrowClockwise, Check, Copy, PencilSimple, TreeStructure} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {MessageUsageMetrics} from "../assets"
@@ -138,7 +138,7 @@ export const TurnFooter = ({
                     label={
                         isUser ? t("chat.turnFooter.editAndRerun") : t("chat.turnFooter.rerunTurn")
                     }
-                    icon={<ArrowClockwise size={14} />}
+                    icon={isUser ? <PencilSimple size={14} /> : <ArrowClockwise size={14} />}
                     onClick={onRewind}
                 />
             ) : null}

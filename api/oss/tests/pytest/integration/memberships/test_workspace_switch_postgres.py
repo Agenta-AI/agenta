@@ -460,10 +460,7 @@ async def test_step1_stale_project_read_keeps_a_default():
 
 # --- one default-project rule (R1, R2, R4) ------------------------------------ #
 
-import oss.src.core.access.permissions.service as permissions_service  # noqa: E402
 import oss.src.services.db_manager as db_manager  # noqa: E402
-from oss.src.core.access.dtos import RequestCredentialKind  # noqa: E402
-from oss.src.core.access.permissions.types import Permission  # noqa: E402
 from oss.tests.pytest.utils.statements import count_statements  # noqa: E402
 
 
@@ -646,82 +643,10 @@ async def test_default_lookups_are_one_statement():
         await delete_seeded_organization(seeded)
 
 
-# --- check_organization_write follows the organization default (owner question 1,
-# option (a): the D-11 default) ------------------------------------------------ #
-
-
-class _KeyAccess:
-    def __init__(self, project_id):
-        self.credential_kind = RequestCredentialKind.API_KEY
-        self.project_id = project_id
-
-
-async def _organization_write(monkeypatch, organization_id, key_project_id) -> bool:
-    checked = []
-
-    async def check_action_access(*, user_uid, project_id, permission):
-        checked.append(project_id)
-        return str(project_id) == str(key_project_id)
-
-    monkeypatch.setattr(
-        permissions_service, "get_request_access", lambda: _KeyAccess(key_project_id)
-    )
-    monkeypatch.setattr(permissions_service, "check_action_access", check_action_access)
-    allowed = await permissions_service.check_organization_write(
-        user_uid="u",
-        organization_id=str(organization_id),
-        permission=Permission.EDIT_WORKSPACE,
-    )
-    assert len(checked) == 1
-    return allowed
-
-
-async def test_check_organization_write_uses_the_organization_default(monkeypatch):
-    # The oldest default (project 0) is not in the `default`-type workspace (project 1).
-    seeded = await _consolidated(await _multi_default_organization())
-    try:
-        engine = get_transactions_engine()
-        with count_statements(engine) as statements:
-            kept = await _organization_write(
-                monkeypatch, seeded.organization_id, seeded.project_ids[1]
-            )
-        assert kept is True
-        assert len(statements) == 1
-        assert (
-            await _organization_write(
-                monkeypatch, seeded.organization_id, seeded.project_ids[0]
-            )
-            is False
-        )
-    finally:
-        await delete_seeded_organization(seeded)
-
-
-async def test_kept_default_key_can_update_organization_settings(monkeypatch):
-    seeded = await _consolidated(await _multi_default_organization())
-    try:
-        # Newly allowed: before step 2 the oldest default (project 0) decided.
-        assert await _organization_write(
-            monkeypatch, seeded.organization_id, seeded.project_ids[1]
-        )
-    finally:
-        await delete_seeded_organization(seeded)
-
-
-async def test_cleared_default_key_cannot_update_organization_settings(monkeypatch):
-    seeded = await _consolidated(await _multi_default_organization())
-    try:
-        # Newly refused: the key of the oldest default, which 053 cleared.
-        assert not await _organization_write(
-            monkeypatch, seeded.organization_id, seeded.project_ids[0]
-        )
-    finally:
-        await delete_seeded_organization(seeded)
-
-
 def test_organization_write_callers_go_through_check_organization_write():
-    # Organization settings, domains, SSO providers and billing all decide through
-    # `check_organization_write`, so the two tests above cover them.
+    # Organization settings, member writes, invites, domains, SSO providers and
+    # billing all decide through `check_organization_write`, which accepts only a
+    # person signed in (unit test `access/test_organization_write.py`).
     from pathlib import Path
 
     api = Path(__file__).resolve().parents[5]

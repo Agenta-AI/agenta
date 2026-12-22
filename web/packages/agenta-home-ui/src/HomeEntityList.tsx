@@ -4,7 +4,7 @@ import {templateProviderSlugs, type AgentStarterTemplate} from "@agenta/entities
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import entityListCatalog from "@agenta/i18n/catalogs/home.entityList"
-import {ArrowRightIcon, CheckIcon, ListBulletsIcon} from "@phosphor-icons/react"
+import {ArrowRightIcon, CheckIcon, SquaresFourIcon} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {TemplateProviderMarks} from "./TemplateProviderMarks"
@@ -264,7 +264,7 @@ export const HomeEntityList = ({
                             a raw href does not — this 404'd there. */}
                         <Link href={templatesHref} className={`${ROW} no-underline`}>
                             <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                                <ListBulletsIcon aria-hidden size={16} />
+                                <SquaresFourIcon aria-hidden size={16} />
                             </span>
                             <span className="flex-1 text-label text-foreground">
                                 {t("home.entityList.browseAll", {total: templates.length})}

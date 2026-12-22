@@ -24,6 +24,7 @@
         "./api/hostQueryClient": "./src/api/hostQueryClient.ts",
         "./api/persist": "./src/api/persist/index.ts",
         "./clientTools": "./src/clientTools/index.ts",
+        "./shippedTools": "./src/shippedTools.ts",
         "./state": "./src/state/index.ts",
         "./utils": "./src/utils/index.ts",
         "./utils/mobileGate": "./src/utils/mobileGate/index.ts",

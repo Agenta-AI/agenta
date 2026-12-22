@@ -164,7 +164,6 @@ describe("the annotation form panel", () => {
         expect(toggle.getAttribute("aria-expanded")).toBe("true")
         await act(async () => action.click())
         expect(remove).toHaveBeenCalledWith("tone")
-        // The click does not fold the section.
         expect(toggle.getAttribute("aria-expanded")).toBe("true")
     })
 
@@ -191,7 +190,6 @@ describe("the annotation form panel", () => {
         ) as HTMLButtonElement
         await act(async () => toggle.click())
         expect(toggle.textContent).toContain("Tone check1 field")
-        // The description stays under a folded section.
         expect(host.textContent).toContain("Is it kind?")
     })
 

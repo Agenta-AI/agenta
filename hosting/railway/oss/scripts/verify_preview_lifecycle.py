@@ -80,7 +80,7 @@ def main():
         # successful build's manifests to its own unique tag to avoid building
         # the identical application a second time just for lifecycle evidence.
         for name in ["api", "web-mobile", "services", "runner"]:
-            image = f"ghcr.io/agenta-ai/agenta-{name}"
+            image = f"ghcr.io/agenta-ai/agenta-preview-{name}"
             subprocess.run(
                 [
                     "docker",

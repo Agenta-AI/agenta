@@ -507,7 +507,7 @@ async def test_a_cached_messages_stream_is_stored_and_priced_with_its_cache_spli
         "cache_write_tokens": 50,
         "output_tokens": 380,
     }
-    # 200 x 1.00 + 1000 x 0.10 + 50 x 1.25 + 380 x 4.00 dollars per million tokens
-    # = 1_882.5 musd, rounded up.
+    # The mock vendor rates x 1.05: 200 x 1.05 + 1000 x 0.105 + 50 x 1.3125 + 380 x 4.20
+    # dollars per million tokens = 210 + 105 + 65.625 + 1_596 = 1_976.625 musd, rounded up.
     [debit] = publisher.published
-    assert debit.amount_musd == 1883
+    assert debit.amount_musd == 1977

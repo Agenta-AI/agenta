@@ -14,6 +14,8 @@ export const Permission = {
     EditFolders: "edit_folders",
     ViewApiKeys: "view_api_keys",
     EditApiKeys: "edit_api_keys",
+    ViewServiceAccounts: "view_service_accounts",
+    EditServiceAccounts: "edit_service_accounts",
     ViewWorkspace: "view_workspace",
     EditWorkspace: "edit_workspace",
     CreateWorkspace: "create_workspace",

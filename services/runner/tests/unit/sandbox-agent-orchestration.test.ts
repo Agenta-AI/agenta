@@ -2750,6 +2750,9 @@ describe("runSandboxAgent orchestration", () => {
     // slow command is stopped and reported to the model instead of the watchdog ending the turn.
     assert.equal(env.BASH_MAX_TIMEOUT_MS, String(DEFAULT_TOOL_CALL_TIMEOUT_MS));
     assert.equal(env.BASH_DEFAULT_TIMEOUT_MS, "120000");
+    // Claude Code's own 60 s MCP tool limit would cut a long `wait_for_sessions` short: an MCP
+    // tool call gets the per-tool-call limit too.
+    assert.equal(env.MCP_TOOL_TIMEOUT, String(DEFAULT_TOOL_CALL_TIMEOUT_MS));
   });
 
   it("does not set ENABLE_TOOL_SEARCH for a non-claude (pi) run", async () => {
@@ -2771,6 +2774,7 @@ describe("runSandboxAgent orchestration", () => {
     assert.equal(env.ENABLE_TOOL_SEARCH, undefined);
     assert.equal(env.MCP_PROTOCOL_NEGOTIATION, undefined);
     assert.equal(env.BASH_MAX_TIMEOUT_MS, undefined);
+    assert.equal(env.MCP_TOOL_TIMEOUT, undefined);
     // Pi's own shell tool is capped by the Agenta extension instead.
     assert.equal(env.AGENTA_AGENT_COMMAND_TIMEOUT_SECONDS, String(DEFAULT_TOOL_CALL_TIMEOUT_MS / 1000));
   });

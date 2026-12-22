@@ -18,7 +18,10 @@ from oss.src.core.webhooks.types import (
     WebhookDeliveryData,
     WebhookEventType,
 )
-from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
+from oss.src.core.webhooks.utils import (
+    is_internal_ip,
+    resolve_validated_webhook_ip,
+)
 from oss.src.utils.crypting import decrypt
 from oss.src.utils.logging import get_module_logger
 
@@ -181,6 +184,17 @@ def prepare_webhook_request(
         request_headers=request_headers,
         resolved_ip=resolved_ip,
     )
+
+
+def format_webhook_response_body(
+    response: httpx.Response,
+    *,
+    resolved_ip: str,
+) -> Optional[str]:
+    """Return a bounded response body for public targets, or None for internal targets."""
+    if is_internal_ip(resolved_ip):
+        return None
+    return response.text[:2000]
 
 
 async def send_webhook_request(

@@ -375,6 +375,37 @@ function applyInteractionRowStates(
     return changed
 }
 
+/**
+ * A gate the runner never saved a row for, in a paused turn that a later user turn followed. That
+ * later turn's start cancels every older unanswered row, so a saved gate there would replay as a
+ * cancelled row. With no row nothing cancels it, and left `approval-requested` it stays docked
+ * above the composer for good. It settles the way a cancelled row does. An empty map (a session
+ * with no rows, or a failed rows read) settles it too: no row stays pending past a later user
+ * turn, so the read has nothing to add. Only a row read as pending keeps its gate open.
+ */
+function settleLostApprovals(drafts: DraftMessage[], rowStates: SessionInteractionRowStates) {
+    const saved = new Set<string>()
+    for (const row of rowStates.values()) {
+        saved.add(row.token)
+        if (row.toolCallId) saved.add(row.toolCallId)
+    }
+    let laterUserTurn = false
+    for (let i = drafts.length - 1; i >= 0; i--) {
+        const draft = drafts[i]
+        if (draft.role === "user") laterUserTurn = true
+        if (!laterUserTurn || !draft.paused) continue
+        for (const part of draft.parts) {
+            const approvalId = (part.approval as {id?: unknown} | undefined)?.id
+            if (
+                part.state === "approval-requested" &&
+                !saved.has(approvalId as string) &&
+                !saved.has(part.toolCallId as string)
+            )
+                part.state = "output-denied"
+        }
+    }
+}
+
 /** Apply row lifecycle changes to an already-rendered transcript without waiting for a record. */
 export function reconcileInteractionRowStates(
     messages: UIMessage[],
@@ -623,6 +654,43 @@ function applyEvent(
                     data: {toolCallId, approvalId: str(payload.id), preview: reqPayload.preview},
                 })
             }
+            // A gateway `run_tool` gate's integration, configured tool key and account, as the
+            // live egress sends them (stream.py `data-approval-gateway-tool`): the card's grant
+            // writes that entry's policy under that key. The runner names the key `tool`.
+            if (typeof reqPayload.integration === "string" && typeof reqPayload.tool === "string") {
+                draft.parts.push({
+                    type: "data-approval-gateway-tool",
+                    id: `${toolCallId}:gateway-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        gatewayTool: {
+                            integration: reqPayload.integration,
+                            toolKey: reqPayload.tool,
+                            ...(typeof reqPayload.account === "string"
+                                ? {account: reqPayload.account}
+                                : {}),
+                        },
+                    },
+                })
+            }
+            // A user MCP tool's server and the tool name that server advertises, as the live
+            // egress sends them (stream.py `data-approval-mcp-tool`): the card's grant writes that
+            // server's per-tool policy under that name.
+            if (
+                typeof reqPayload.mcpServer === "string" &&
+                typeof reqPayload.mcpToolName === "string"
+            ) {
+                draft.parts.push({
+                    type: "data-approval-mcp-tool",
+                    id: `${toolCallId}:mcp-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpToolName},
+                    },
+                })
+            }
             return
         }
         case "interaction_response": {
@@ -663,19 +731,6 @@ function applyEvent(
                 mediaType: str(payload.mediaType),
                 filename: str(payload.filename) || undefined,
             })
-            return
-        }
-        case "data": {
-            // The runner's mark of a call the person's approval choice ran with no card. The
-            // live stream projects the same event as a `data-auto-approved` part; replay rebuilds
-            // it so the call keeps its approved-automatically row (design D32).
-            if (
-                payload.name === "auto-approved" &&
-                payload.data &&
-                typeof payload.data === "object"
-            ) {
-                draft.parts.push({type: "data-auto-approved", data: payload.data})
-            }
             return
         }
         case "mcp_server_failed": {
@@ -889,6 +944,7 @@ export function transcriptToMessages(
 
     // Recorded results win; otherwise saved answers, neutral terminal state, then pending.
     applyInteractionRowStates(index, options?.interactionRowStates)
+    if (options?.interactionRowStates) settleLostApprovals(drafts, options.interactionRowStates)
 
     // A finished turn (done, not paused, or cancelled) runs no more tools.
     for (const d of drafts) {

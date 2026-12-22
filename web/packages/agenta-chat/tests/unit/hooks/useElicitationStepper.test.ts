@@ -170,7 +170,7 @@ describe("validation", () => {
     it("uses pick-one wording on an enum", () => {
         const {result} = setup()
 
-        act(() => result.current.goTo(2))
+        act(() => result.current.goTo(1))
         act(() => result.current.primary())
         expect(result.current.error).toBe("Pick one to continue")
     })
@@ -178,15 +178,15 @@ describe("validation", () => {
     it("lets an optional question through untouched", () => {
         const {result} = setup()
 
-        act(() => result.current.goTo(1))
+        act(() => result.current.goTo(2))
         act(() => result.current.primary())
-        expect(result.current.index).toBe(2)
+        expect(result.current.index).toBe(3)
     })
 
     it("enforces the schema's numeric bounds", () => {
         const {result} = setup()
 
-        act(() => result.current.goTo(1))
+        act(() => result.current.goTo(2))
         act(() => result.current.setValue("days", 200))
         act(() => result.current.primary())
         expect(result.current.error).toBe("Must be 90 or less")
@@ -415,7 +415,7 @@ describe("draft", () => {
         vi.useFakeTimers()
         const first = setup()
         act(() => first.result.current.setValue("name", "Ada"))
-        act(() => first.result.current.goTo(2))
+        act(() => first.result.current.goTo(1))
         expect(first.result.current.step?.name).toBe("colour")
         act(() => void vi.advanceTimersByTime(500))
         first.unmount()
@@ -431,7 +431,7 @@ describe("draft", () => {
         })
         const {result} = setup(reordered)
         expect(result.current.step?.name).toBe("colour")
-        expect(result.current.index).toBe(4)
+        expect(result.current.index).toBe(3)
         expect(result.current.values.name).toBe("Ada")
     })
 

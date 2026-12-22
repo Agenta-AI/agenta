@@ -3,16 +3,7 @@ import {useMemo} from "react"
 import {useT} from "@agenta/i18n"
 import agentsList from "@agenta/i18n/catalogs/agents.list"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
-import {
-    Archive,
-    Clock,
-    Minus,
-    Rows,
-    SquaresFour,
-    User,
-    Users,
-    Waveform,
-} from "@phosphor-icons/react"
+import {Archive, Asterisk, Clock, Minus, Pulse, Rows, User} from "@phosphor-icons/react"
 
 import {
     ALL_OWNERS,
@@ -72,7 +63,7 @@ export const AgentFilterMenu = ({
                     {
                         value: ALL_OWNERS,
                         label: t("agents.list.filterAnyone"),
-                        icon: <Users size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     ...owners.map((owner) => ({
                         value: owner.id,
@@ -86,14 +77,14 @@ export const AgentFilterMenu = ({
             {
                 key: "status",
                 label: t("agents.list.filterStatus"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: view.status,
                 defaultValue: DEFAULT_AGENT_LIST_VIEW.status,
                 options: [
                     {
                         value: "all",
                         label: t("agents.list.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "waiting",
@@ -137,7 +128,7 @@ export const AgentFilterMenu = ({
                     {
                         value: "status",
                         label: t("agents.list.filterStatus"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "activity",

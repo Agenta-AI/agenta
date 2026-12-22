@@ -61,6 +61,7 @@ function DrawerHost({tools = [] as unknown[]}) {
                 adding={{
                     integrationRows: buildIntegrationRows(tools),
                     onAddIntegration: noop,
+                    onAddAccount: noop,
                     onAddPersonalIntegration: noop,
                 }}
                 onConnect={noop}

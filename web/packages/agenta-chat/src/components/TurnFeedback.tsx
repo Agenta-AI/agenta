@@ -3,7 +3,8 @@ import {useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {ChatActionIconButton} from "@agenta/ui/components/presentational"
-import {AutosizeTextarea, Button, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
+import {AutosizeTextarea} from "@agenta/ui/composed"
+import {Button, Popover, PopoverAnchor, PopoverContent} from "@agenta/ui/ui"
 import {ThumbsDown, ThumbsUp} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -86,7 +87,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                 </PopoverAnchor>
                 <PopoverContent
                     align="end"
-                    className="flex w-[280px] flex-col gap-2 p-3"
+                    className="flex w-popover-md flex-col gap-2 p-3"
                     aria-label={t("chat.turnFooter.whyPrompt")}
                 >
                     <div className="text-xs font-medium text-foreground">

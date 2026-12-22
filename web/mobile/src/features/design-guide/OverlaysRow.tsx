@@ -1,3 +1,4 @@
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     Dialog,
@@ -18,7 +19,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {CopyIcon, DotsThreeIcon, PencilSimpleIcon, TrashIcon} from "@phosphor-icons/react"
+import {CopyIcon, PencilSimpleIcon, TrashIcon} from "@phosphor-icons/react"
 
 export function OverlaysRow() {
     return (
@@ -26,7 +27,7 @@ export function OverlaysRow() {
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline">
-                        <DotsThreeIcon /> Menu
+                        <DotsIcon /> Menu
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>

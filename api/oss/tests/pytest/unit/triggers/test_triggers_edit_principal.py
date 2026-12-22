@@ -96,6 +96,7 @@ def _service(*, schedule=None, subscription=None):
         workflows_service=MagicMock(),
     )
     service._validate_references = AsyncMock(return_value=uuid4())
+    service._current_target = AsyncMock(return_value=None)
     service._require_connection = AsyncMock(return_value=connection)
     return service, dao
 
@@ -224,6 +225,7 @@ async def test_edit_routes_pass_the_request_principal(editor):
     subscription = _subscription()
     service = MagicMock()
     service.edit_schedule = AsyncMock(return_value=schedule)
+    service.fetch_schedule_including_deleted = AsyncMock(return_value=schedule)
     service.edit_subscription = AsyncMock(return_value=subscription)
     router = TriggersRouter(triggers_service=service)
     router._check = AsyncMock()

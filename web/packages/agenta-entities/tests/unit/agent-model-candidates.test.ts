@@ -217,6 +217,168 @@ describe("a custom endpoint's declared protocol", () => {
     })
 })
 
+describe("a Bedrock connection", () => {
+    const capabilities = {
+        pi_core: {
+            providers: ["openai", "anthropic", "mistral"],
+            deployments: ["direct", "custom", "bedrock"],
+            model_selection: "provider/id",
+        },
+        claude: {
+            providers: ["anthropic"],
+            deployments: ["direct", "custom", "bedrock"],
+            model_selection: "alias",
+        },
+    }
+
+    // The connection test lists the foundation models classic prompts call and the Claude
+    // inference profiles agents run; the gateway serves agents only the profiles.
+    it("offers agents only the Claude inference profiles of its model list", () => {
+        const bedrock: ProviderConnection = {
+            id: "b1",
+            slug: "my-bedrock",
+            name: "Bedrock",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {
+                name: "Bedrock",
+                provider: "bedrock",
+                modelKeys: [
+                    "my-bedrock/bedrock/mistral.pixtral-large-2502-v1:0",
+                    "my-bedrock/bedrock/meta.llama3-70b-instruct-v1:0",
+                    "my-bedrock/bedrock/anthropic.claude-haiku-4-5-20251001-v1:0",
+                    "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    "my-bedrock/bedrock/us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0",
+                ],
+            } as never,
+        }
+
+        const routes = buildAgentModelCandidates({
+            connections: [bedrock],
+            capabilities,
+            harnessIds: ["pi_core", "claude"],
+            showSubscriptions: false,
+        }).map((candidate) => [candidate.harness, candidate.provider, candidate.modelId])
+
+        const haiku = "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        const gov = "my-bedrock/bedrock/us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        expect(routes).toEqual([
+            ["pi_core", "anthropic", haiku],
+            ["pi_core", "anthropic", gov],
+            ["claude", "anthropic", haiku],
+            ["claude", "anthropic", gov],
+        ])
+    })
+})
+
+describe("a Bedrock connection named like a Claude profile", () => {
+    it("judges the model id, not the connection name in its key", () => {
+        const named: ProviderConnection = {
+            id: "b2",
+            slug: "us.anthropic.claude-team",
+            name: "us.anthropic.claude-team",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {
+                name: "us.anthropic.claude-team",
+                provider: "bedrock",
+                modelKeys: ["us.anthropic.claude-team/bedrock/meta.llama3-70b-instruct-v1:0"],
+            } as never,
+        }
+
+        expect(
+            buildAgentModelCandidates({
+                connections: [named],
+                capabilities: {
+                    claude: {
+                        providers: ["anthropic"],
+                        deployments: ["bedrock"],
+                        model_selection: "alias",
+                    },
+                },
+                harnessIds: ["claude"],
+                showSubscriptions: false,
+            }),
+        ).toEqual([])
+    })
+})
+
+describe("a legacy Bedrock connection with a slash in its name", () => {
+    it("still finds the model id after the kind segment", () => {
+        const key = "team/bedrock-prod/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        const named: ProviderConnection = {
+            id: "b3",
+            slug: "team-bedrock-prod",
+            name: "team/bedrock-prod",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {
+                name: "team/bedrock-prod",
+                provider: "bedrock",
+                modelKeys: [key],
+            } as never,
+        }
+
+        const candidates = buildAgentModelCandidates({
+            connections: [named],
+            capabilities: {
+                claude: {
+                    providers: ["anthropic"],
+                    deployments: ["bedrock"],
+                    model_selection: "alias",
+                },
+            },
+            harnessIds: ["claude"],
+            showSubscriptions: false,
+        })
+        expect(candidates.map((c) => c.modelId)).toEqual([key])
+    })
+})
+
+describe("a Bedrock connection named like another provider", () => {
+    it("records the provider of the model id, not of the connection name", () => {
+        const key = "openai/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        const named: ProviderConnection = {
+            id: "b4",
+            slug: "openai",
+            name: "openai",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {name: "openai", provider: "bedrock", modelKeys: [key]} as never,
+        }
+
+        const candidates = buildAgentModelCandidates({
+            connections: [named],
+            capabilities: {
+                claude: {
+                    providers: ["anthropic"],
+                    deployments: ["bedrock"],
+                    model_selection: "alias",
+                },
+                pi_core: {
+                    providers: ["anthropic", "openai"],
+                    deployments: ["bedrock"],
+                    model_selection: "alias",
+                },
+            },
+            harnessIds: ["claude", "pi_core"],
+            showSubscriptions: false,
+        })
+        expect(candidates.map((c) => [c.harness, c.provider])).toEqual([
+            ["claude", "anthropic"],
+            ["pi_core", "anthropic"],
+        ])
+    })
+})
+
 describe("selectableAgentHarnesses", () => {
     it("hides the mock test harness and the removed pi_agenta from every picker", () => {
         expect(

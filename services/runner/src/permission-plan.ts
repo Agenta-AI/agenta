@@ -30,6 +30,16 @@ export interface GateDescriptor {
   readOnlyHint?: boolean;
   /** Canonicalizable call arguments (used by stored-decision matching, not by effectivePermission). */
   args?: unknown;
+  /**
+   * The user MCP server (its configured `mcps[].name`) and the tool name that server advertises,
+   * when the gate resolved the call to exactly one configured server. The decision never reads
+   * it: the approval card's "Always auto-approve" does, to write
+   * `policy.tool_permissions[toolName]` on that server. It rides the descriptor because the
+   * descriptor is the one object both the ACP and the Pi gate build and hand to the pause that
+   * emits the card; carrying it beside the descriptor would thread a second value through both
+   * builders and every caller.
+   */
+  mcpTool?: { server: string; toolName: string };
 }
 
 export interface PermissionPlan {
@@ -68,8 +78,6 @@ export type Verdict =
       interactionToken?: string;
       /** Set when the server answered at the gate (`resolve_gate`), not the configuration. */
       byGateAnswer?: true;
-      /** The server's `allow` came from the person's approval choice (`basis: approval_choice`). */
-      autoApproved?: true;
     }
   | { kind: "pendingApproval" };
 

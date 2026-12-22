@@ -1,7 +1,7 @@
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 /** A chat with activity in the last 2 days opens again (design rule 1.3). */
-export const REOPEN_WINDOW_MS = 48 * 60 * 60 * 1000
+const REOPEN_WINDOW_MS = 48 * 60 * 60 * 1000
 
 /**
  * The chat the panel opens for an agent: the newest stored chat when its last activity is less

@@ -71,6 +71,10 @@ beforeEach(() => {
         setItem: (key, value) => void store.set(key, String(value)),
     }
     Object.defineProperty(window, "localStorage", {value: stub, configurable: true})
+    // This file covers the one-at-a-time layout. A form of several questions opens all on one
+    // screen unless the person picked "One at a time"; elicitationQuestionnaire.test.tsx covers
+    // that layout.
+    stub.setItem("agenta:elicitation-layout", "one")
 })
 
 const setup = (input: unknown = TWO_QUESTIONS, state: Partial<ElicitationDockState> = {}) => {

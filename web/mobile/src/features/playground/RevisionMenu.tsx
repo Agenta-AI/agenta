@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -6,14 +7,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    ArrowCounterClockwise,
-    Copy,
-    DotsThreeVertical,
-    Rocket,
-    Trash,
-    X,
-} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, Copy, Rocket, Trash, X} from "@phosphor-icons/react"
 
 /** A menu item's name, with the reason under it when the reader may not use it. */
 const MenuLabel = ({hint, children}: {hint: string | null; children: string}) => (
@@ -57,7 +51,7 @@ export const RevisionMenu = ({
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="icon-sm" variant="ghost" aria-label="Revision actions">
-                <DotsThreeVertical aria-hidden />
+                <DotsVerticalIcon aria-hidden />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

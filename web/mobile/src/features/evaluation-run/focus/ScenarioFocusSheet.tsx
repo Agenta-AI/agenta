@@ -15,9 +15,10 @@ import {isDrawerOpenAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {SplitPane} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
-import {Sheet, SheetContent, SheetDescription, SheetTitle, SplitPane} from "@agenta/ui/ui"
+import {Sheet, SheetContent, SheetDescription, SheetTitle} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
@@ -136,7 +137,8 @@ const ScenarioFocusContent = ({
 /** The Annotate panel's width at `lg` and up, and the bounds of a drag (the queue panel's). */
 const PANEL_WIDTH = 380
 const PANEL_MIN = 320
-const PANEL_MAX = 560
+/** The list keeps `fillMin` beside the panel, so that room is the real limit. */
+const PANEL_MAX = 2400
 /** The panel width the user dragged to, kept per browser. */
 const PANEL_WIDTH_KEY = "agenta:evaluation-run:annotate-panel-width"
 /** Tailwind's `lg`: the panel sits beside the drawer content from here up. */

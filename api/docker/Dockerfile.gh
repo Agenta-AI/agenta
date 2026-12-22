@@ -43,7 +43,7 @@ RUN --mount=type=cache,id=pip-api,target=/root/.cache/pip \
     && printf 'class Client:\n    def __init__(self,*a,**k):raise NotImplementedError("twilio stub")\n' \
         > ${SITE}/twilio/__init__.py \
     && cp ${SITE}/twilio/__init__.py ${SITE}/twilio/rest/__init__.py \
-    && find /opt/venv -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null; true
+    && { find /opt/venv -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true; }
 
 # Copy app code last (changes more frequently)
 COPY ./api/ee /app/ee/
@@ -63,6 +63,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app:/sdks/python:/clients/python \
     GUNICORN_CMD_ARGS="--config python:entrypoints.gunicorn_conf" \
+    LITELLM_OFFLINE_MODE=True \
     PATH="/opt/venv/bin:${PATH}"
 
 # Hardcode trixie codename to avoid pulling in lsb-release (+ perl ~56MB).
@@ -108,6 +109,8 @@ COPY --chmod=755 ./api/ee/src/crons/spans.sh /spans.sh
 COPY --chmod=644 ./api/ee/src/crons/spans.txt /etc/cron.d/spans-cron
 COPY --chmod=755 ./api/ee/src/crons/events.sh /events.sh
 COPY --chmod=644 ./api/ee/src/crons/events.txt /etc/cron.d/events-cron
+COPY --chmod=755 ./api/ee/src/crons/records.sh /records.sh
+COPY --chmod=644 ./api/ee/src/crons/records.txt /etc/cron.d/records-cron
 
 # Copy dependencies from builder
 COPY --from=builder /opt/venv /opt/venv
@@ -121,10 +124,10 @@ COPY --chown=agenta:agenta --from=builder /clients/python /clients/python
 
 # Generate supercronic-compatible crontab (strip user field and /proc redirects)
 RUN set -eux; \
-    for cron_file in /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron; do \
+    for cron_file in /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron /etc/cron.d/records-cron; do \
         sed -i -e '$a\' "${cron_file}"; \
     done; \
-    cat /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron \
+    cat /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron /etc/cron.d/records-cron \
         | sed -E 's/^(([^[:space:]]+[[:space:]]+){5})root[[:space:]]+/\1/' \
         | sed 's| >> /proc/1/fd/1 2>&1||' > /app/crontab && \
     chown agenta:agenta /app/crontab

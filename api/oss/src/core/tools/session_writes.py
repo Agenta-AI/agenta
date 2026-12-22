@@ -34,12 +34,14 @@ message to a session that another session started never takes over its
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 from uuid import UUID
 
+from agenta.sdk.agents.requirements import AGENT_NEEDS_SETUP, AGENT_NEEDS_SETUP_MESSAGE
 from agenta.sdk.agents.tools.models import ReferenceToolConfig, target_permission
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 
@@ -93,6 +95,7 @@ from oss.src.core.sessions.types import (
     SessionCallingSessionQuery,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
+from oss.src.core.shared.idempotency import resource_identity
 from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY
 from oss.src.core.sharing.dtos import (
     AccessPolicy,
@@ -104,9 +107,13 @@ from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.sharing.types import SharingConflict
 from oss.src.core.tools.dtos import AgentError, PlatformHandlerResult
 from oss.src.core.tools.exceptions import PlatformToolHandlerRefused
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 from oss.src.core.tools.platform_handlers import (
     START_SEND_TIMEOUT_MS,
+    WAIT_FOR_SESSIONS_TIMEOUT_MS,
     SessionCaller,
     _ArgumentsRefused,
     _FIND_AGENT_STEP,
@@ -118,7 +125,11 @@ from oss.src.core.tools.platform_handlers import (
     _refuse_unknown_arguments,
     caller_may,
 )
-from oss.src.core.triggers.dtos import TriggerScheduleSessionInput
+from oss.src.core.triggers.dtos import (
+    TriggerSchedule,
+    TriggerScheduleSessionInput,
+    TriggerScheduleSetBy,
+)
 from oss.src.core.workflows.static_catalog import is_builder_agent
 from oss.src.dbs.redis.sessions.contract import validate_session_id
 from oss.src.utils.env import env
@@ -140,6 +151,13 @@ SESSION_NAME_MAX_CHARS = 200
 # A start or a send answers inside its tool call limit: the short wait gets only the
 # time that the lock, the dispatch and the schedule left, less this reserve.
 _CALL_RESERVE_MS = 5_000
+
+# The harness that runs the calling agent gives up on one tool call after its own limit,
+# and an answer that comes later reaches nobody. The runner names that limit in this
+# header. Without the header, every wait fits in the 60 s that Claude Code and Codex use
+# by default, so an older runner or an unknown harness still gets its answer.
+TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms"
+CALLER_BUDGET_DEFAULT_MS = 60_000
 
 # The waits read the calling session's queue once per second (design D4).
 _POLL_SECONDS = 1.0
@@ -177,6 +195,19 @@ _START_FIELDS = (
 _SEND_FIELDS = ("session_id", "text", "wait_ms", "update_after_minutes", "tool_call_id")
 _WAIT_FIELDS = ("session_ids", "wait_ms")
 _CANCEL_FIELDS = ("session_id",)
+_WAKEUP_FIELDS = ("run_in", "run_at", "text", "session_id", "tool_call_id")
+
+WAKEUP_TIME_INVALID = "wakeup_time_invalid"
+SESSION_WAKEUP_LIMIT_REACHED = "session_wakeup_limit_reached"
+PROJECT_WAKEUP_LIMIT_REACHED = "project_wakeup_limit_reached"
+WAKEUP_TEXT_MAX_CHARS = 8_000
+# A constant, not a setting: it stops a typo such as the year 2062 from holding a limit
+# slot for years.
+WAKEUP_AHEAD_MAX = timedelta(days=30)
+_RUN_IN_PATTERN = re.compile(r"[1-9][0-9]{0,4}[mhd]")
+_RUN_IN_UNITS = {"m": "minutes", "h": "hours", "d": "days"}
+_WAKEUP_NAMESPACE = "set_wakeup"
+WAKEUP_CANCEL_NOTE = "Cancel it with `remove_schedule` and this `schedule_id`."
 
 
 @dataclass
@@ -304,6 +335,18 @@ def _calling_turn_not_found(message: str) -> _Refusal:
 
 
 DISPATCH_NOT_CONFIRMED = "dispatch_not_confirmed"
+
+
+def _agent_needs_setup(details: Optional[Dict[str, Any]]) -> _Refusal:
+    """The child's first turn did not start: its agent's model needs setup. A retry fails
+    the same way until a person sets the model up."""
+    return _refusal(
+        AGENT_NEEDS_SETUP,
+        AGENT_NEEDS_SETUP_MESSAGE,
+        "Set up the model of this agent (or ask the person to), then start the session "
+        "again.",
+        details=details if isinstance(details, dict) else None,
+    )
 
 
 def _dispatch_not_confirmed(*, is_start: bool) -> _Refusal:
@@ -807,18 +850,24 @@ async def message_target(
     caller: SessionCaller,
     project_id: UUID,
     session_id: str,
+    check_turn_origin: bool = True,
 ) -> MessageTarget:
     """The one check of `send_session_message`: the run authority, that is the person
     behind the calling turn, may send to the session as that person could send in the
     app (`RUN_SESSIONS`), whoever started it. A hidden session reads as unknown; a
     session the person may see but not run answers `session_not_writable`. A turn
     that answers a message of the target may not message it back: its ending already
-    goes there."""
+    goes there. `set_wakeup` passes `check_turn_origin=False`: a later wake-up does
+    not compete with that ending."""
     stream = await _visible_stream(
         services, caller=caller, project_id=project_id, session_id=session_id
     )
     context = caller.envelope.context
-    if context.origin == RunOrigin.CALLING_SESSION and context.origin_id == session_id:
+    if (
+        check_turn_origin
+        and context.origin == RunOrigin.CALLING_SESSION
+        and context.origin_id == session_id
+    ):
         raise _session_is_turn_origin(session_id)
     if not await caller_may(
         caller, session_id=session_id, action=Permission.RUN_SESSIONS
@@ -829,6 +878,38 @@ async def message_target(
         and stream.calling_session.id == caller.run_session_id
     )
     return MessageTarget(stream=stream, is_child=is_child)
+
+
+async def _check_target_agent(
+    services: SessionWriteServices,
+    *,
+    caller: SessionCaller,
+    project_id: UUID,
+    calling: CallingTurn,
+    target: MessageTarget,
+) -> Optional[ChildTurnAgent]:
+    """The agent rule of a message to a session, for a configured agent (the builder
+    has none). A child: only a `deny` entry stops a message. Another session: the same
+    agents as `start_session`, its own agent and its allowed Subagents. Returns the
+    target session's agent."""
+    agent = await _agent_of(services, project_id, target.stream)
+    if is_builder_agent(caller.run_agent_id):
+        return agent
+    entries = await subagent_entries(
+        services=services, project_id=project_id, turn=calling.turn
+    )
+    entry = _entry_for(entries, agent.slug if agent else None)
+    is_own = (
+        agent is not None
+        and caller.run_agent_id is not None
+        and agent.id == caller.run_agent_id
+    )
+    if _denied(entry) or (not target.is_child and not is_own and entry is None):
+        raise _agent_not_allowed(
+            (agent.slug if agent else None) or target.stream.session_id,
+            await _allowed_agents(services, caller, project_id, entries),
+        )
+    return agent
 
 
 async def watch_target(
@@ -929,6 +1010,7 @@ def child_envelope(*, caller: SessionCaller, calling_execution_id: str) -> RunEn
             origin=RunOrigin.CALLING_SESSION,
             origin_id=caller.run_session_id,
             parent_run_id=calling_execution_id,
+            parent_run_deadline_at=caller.run_deadline_at,
         ),
         approved_by=None,
     )
@@ -1040,6 +1122,48 @@ async def _consume(
     return {child: "\n\n".join(blocks) for child, blocks in texts.items()}
 
 
+def caller_budget_ms(headers: Any) -> int:
+    """The calling harness's limit for one tool call, from the runner's header. A
+    missing or unreadable value gives the default that fits every known harness."""
+    raw = None
+    try:
+        raw = headers.get(TOOL_CALL_BUDGET_HEADER) if headers is not None else None
+    except Exception:  # noqa: BLE001 - any header object without `get` reads as absent
+        raw = None
+    try:
+        value = int(str(raw).strip()) if raw is not None else None
+    except ValueError:
+        value = None
+    if value is None or value <= 0:
+        return CALLER_BUDGET_DEFAULT_MS
+    return value
+
+
+def _fitted_wait_ms(
+    services: SessionWriteServices,
+    *,
+    started_at: float,
+    wait_ms: int,
+    limit_ms: int,
+) -> int:
+    """`wait_ms`, cut so that the call answers inside `limit_ms`: less the time this
+    call already used and a reserve for the answer."""
+    used_ms = int((services.clock() - started_at) * 1000)
+    return max(0, min(wait_ms, limit_ms - _CALL_RESERVE_MS - used_ms))
+
+
+async def _caller_gone(
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]],
+) -> bool:
+    """Whether the caller closed the request. A failed check reads as still there."""
+    if is_disconnected is None:
+        return False
+    try:
+        return bool(await is_disconnected())
+    except Exception:  # noqa: BLE001 - the wait goes on as if the caller were there
+        return False
+
+
 async def wait_for_updates(
     services: SessionWriteServices,
     *,
@@ -1050,6 +1174,7 @@ async def wait_for_updates(
     wait_ms: int,
     turn_ids: Optional[Dict[str, str]] = None,
     settled: Optional[Callable[[], Awaitable[List[str]]]] = None,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> Dict[str, str]:
     """Read the calling session's queue once per second until a named child has an
     update that reports an ending or a pause, or `wait_ms` passes. Returns the text of
@@ -1058,13 +1183,26 @@ async def wait_for_updates(
     `turn_ids` limits a child to the update of one turn (the short wait: the turn that
     the call started). `settled` names the children that no longer run; when one of
     them has had no update for the grace, the wait ends, because its update was
-    delivered before."""
+    delivered before.
+
+    `is_disconnected` says whether the caller closed the request: its harness gave up
+    on the call, or its turn stopped. The wait then ends at once and consumes nothing,
+    so the update stays in the queue and starts the calling session's next turn. It is
+    read before every consume, because an update that this call removes and cannot
+    return is lost."""
     deadline = services.clock() + wait_ms / 1000
     settled_since: Dict[str, float] = {}
     while True:
         pending = await services.inputs_dao.list_pending(
             project_id=project_id, session_id=calling_session_id
         )
+        if await _caller_gone(is_disconnected):
+            log.info(
+                "[SESSION-TOOLS] wait ended: the caller closed the request",
+                project_id=str(project_id),
+                session_id=calling_session_id,
+            )
+            return {}
         rows = [
             row
             for row in _update_rows(pending, children)
@@ -1328,12 +1466,21 @@ def _running_block(
 
 
 def _remaining_wait_ms(
-    services: SessionWriteServices, *, started_at: float, wait_ms: int
+    services: SessionWriteServices,
+    *,
+    started_at: float,
+    wait_ms: int,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
 ) -> int:
-    """The short wait that still fits in the call: `wait_ms`, cut to the tool call
-    limit less the time this call already used and a reserve for the answer."""
-    used_ms = int((services.clock() - started_at) * 1000)
-    return max(0, min(wait_ms, START_SEND_TIMEOUT_MS - _CALL_RESERVE_MS - used_ms))
+    """The short wait that still fits in the call: `wait_ms`, cut to the lower of the
+    op's limit and the calling harness's limit, less the time this call already used
+    and a reserve for the answer."""
+    return _fitted_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        limit_ms=min(START_SEND_TIMEOUT_MS, call_budget_ms),
+    )
 
 
 def _queued_result(session_id: str) -> Dict[str, str]:
@@ -1395,6 +1542,8 @@ async def start_session(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     started_at = services.clock()
     try:
@@ -1522,6 +1671,7 @@ async def start_session(
                     agent_id=caller.run_agent_id,
                     # None for a calling turn that ran an unsaved configuration.
                     revision_id=calling_revision_id(calling.turn),
+                    tool_call_id=tool_call_id,
                 ),
                 calling_turn_id=calling.first_execution_id,
                 boundary=CHILD_RUN_BOUNDARY,
@@ -1531,6 +1681,19 @@ async def start_session(
         return PlatformHandlerResult.failure(e.error)
     except AccessDenied as e:
         return PlatformHandlerResult.failure(_access_denied_from(caller, e))
+    except SessionStartRejected as e:
+        if e.failure_code != AGENT_NEEDS_SETUP:
+            return PlatformHandlerResult.failure(
+                _dispatch_not_confirmed(is_start=True).error
+            )
+        # No turn ran in the session the start wrote: remove it, so no empty session
+        # stays behind for each try.
+        await services.streams_dao.abandon_claimed_session(
+            project_id=project_id, session_id=e.session_id
+        )
+        return PlatformHandlerResult.failure(
+            _agent_needs_setup(e.failure_details).error
+        )
     except SessionStartNotDurable:
         return PlatformHandlerResult.failure(
             _dispatch_not_confirmed(is_start=True).error
@@ -1563,7 +1726,12 @@ async def start_session(
         revision=child_revision,
         minutes=minutes,
     )
-    wait_ms = _remaining_wait_ms(services, started_at=started_at, wait_ms=wait_ms)
+    wait_ms = _remaining_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        call_budget_ms=call_budget_ms,
+    )
     texts = (
         await wait_for_updates(
             services,
@@ -1573,6 +1741,7 @@ async def start_session(
             children=[started.session_id],
             wait_ms=wait_ms,
             turn_ids={started.session_id: started.execution_id},
+            is_disconnected=is_disconnected,
         )
         if wait_ms > 0
         else {}
@@ -1643,6 +1812,8 @@ async def send_session_message(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     started_at = services.clock()
     try:
@@ -1665,24 +1836,13 @@ async def send_session_message(
         calling = await calling_turn(
             services=services, caller=caller, project_id=project_id
         )
-        agent = await _agent_of(services, project_id, child)
-        if not is_builder_agent(caller.run_agent_id):
-            entries = await subagent_entries(
-                services=services, project_id=project_id, turn=calling.turn
-            )
-            entry = _entry_for(entries, agent.slug if agent else None)
-            # A child: only a `deny` entry stops a message. Another session: the same
-            # agents as `start_session`, its own agent and its allowed Subagents.
-            is_own = (
-                agent is not None
-                and caller.run_agent_id is not None
-                and agent.id == caller.run_agent_id
-            )
-            if _denied(entry) or (not target.is_child and not is_own and entry is None):
-                raise _agent_not_allowed(
-                    (agent.slug if agent else None) or session_id,
-                    await _allowed_agents(services, caller, project_id, entries),
-                )
+        agent = await _check_target_agent(
+            services,
+            caller=caller,
+            project_id=project_id,
+            calling=calling,
+            target=target,
+        )
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
 
@@ -1758,7 +1918,12 @@ async def send_session_message(
     )
     if started_turn is None:
         return PlatformHandlerResult(content=_queued_result(session_id))
-    wait_ms = _remaining_wait_ms(services, started_at=started_at, wait_ms=wait_ms)
+    wait_ms = _remaining_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        call_budget_ms=call_budget_ms,
+    )
     texts = (
         await wait_for_updates(
             services,
@@ -1768,6 +1933,7 @@ async def send_session_message(
             children=[session_id],
             wait_ms=wait_ms,
             turn_ids={session_id: started_turn},
+            is_disconnected=is_disconnected,
         )
         if wait_ms > 0
         else {}
@@ -1790,7 +1956,10 @@ async def wait_for_sessions(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
+    started_at = services.clock()
     try:
         _check_project(caller, project_id)
         parsed = _parse_arguments(arguments)
@@ -1836,15 +2005,32 @@ async def wait_for_sessions(
                 idle.append(session_id)
         return idle
 
-    texts = await wait_for_updates(
+    # The wait ends inside the calling harness's tool call limit, so the answer reaches
+    # the caller. A longer `wait_ms` returns the current `status: running` block, and the
+    # model waits again or ends its turn; the child update then starts its next turn.
+    wait_ms = _fitted_wait_ms(
         services,
-        project_id=project_id,
-        user_id=user_id,
-        calling_session_id=caller.run_session_id,
-        children=session_ids,
+        started_at=started_at,
         wait_ms=wait_ms,
-        settled=settled,
+        limit_ms=min(WAIT_FOR_SESSIONS_TIMEOUT_MS, call_budget_ms),
     )
+    texts = (
+        await wait_for_updates(
+            services,
+            project_id=project_id,
+            user_id=user_id,
+            calling_session_id=caller.run_session_id,
+            children=session_ids,
+            wait_ms=wait_ms,
+            settled=settled,
+            is_disconnected=is_disconnected,
+        )
+        if wait_ms > 0
+        else {}
+    )
+    if await _caller_gone(is_disconnected):
+        # Nobody reads the answer; the status reads below would be wasted work.
+        return PlatformHandlerResult(content="")
     blocks = []
     for session_id in session_ids:
         if session_id in texts:
@@ -1936,3 +2122,252 @@ async def cancel_session(
     return PlatformHandlerResult(
         content={"session_id": session_id, "cancel_requested": requested}
     )
+
+
+# -- set_wakeup ---------------------------------------------------------------------------
+
+
+def _wakeup_time_invalid(message: str) -> _Refusal:
+    return _refusal(
+        WAKEUP_TIME_INVALID,
+        message,
+        'Send exactly one of `run_in` (for example "30m", "2h" or "1d") and `run_at` '
+        '(for example "2026-12-05T16:00:00Z").',
+    )
+
+
+def wakeup_run_at(arguments: Dict[str, Any], *, now: datetime) -> datetime:
+    """The time of a wake-up, from exactly one of `run_in` (a whole number and one unit,
+    `m`, `h` or `d`) and `run_at` (ISO 8601 with an offset), from 1 minute to 30 days
+    after `now`. The server clock sets it, never the model's."""
+    run_in = arguments.get("run_in")
+    run_at = arguments.get("run_at")
+    if (run_in is None) == (run_at is None):
+        raise _wakeup_time_invalid("Send exactly one of `run_in` and `run_at`.")
+    if run_in is not None:
+        if not isinstance(run_in, str) or not _RUN_IN_PATTERN.fullmatch(run_in):
+            raise _wakeup_time_invalid(
+                "`run_in` must be a whole number and one unit, m, h or d."
+            )
+        delay = timedelta(**{_RUN_IN_UNITS[run_in[-1]]: int(run_in[:-1])})
+        if delay > WAKEUP_AHEAD_MAX:
+            raise _wakeup_time_invalid("`run_in` may be at most 30 days.")
+        return now + delay
+    try:
+        when = datetime.fromisoformat(run_at) if isinstance(run_at, str) else None
+    except ValueError:
+        when = None
+    if when is None or when.tzinfo is None:
+        raise _wakeup_time_invalid(
+            "`run_at` must be an ISO 8601 time with a time zone offset."
+        )
+    if when <= now:
+        raise _wakeup_time_invalid("`run_at` is not in the future.")
+    if when - now > WAKEUP_AHEAD_MAX:
+        raise _wakeup_time_invalid("`run_at` may be at most 30 days ahead.")
+    return when
+
+
+def _wakeup_text(arguments: Dict[str, Any]) -> str:
+    text = arguments.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise _ArgumentsRefused(
+            "`text` is required: the instruction for the turn the wake-up starts.",
+            next_step="Send `text` as a non-empty string.",
+        )
+    if len(text) > WAKEUP_TEXT_MAX_CHARS:
+        raise _ArgumentsRefused(
+            f"`text` is longer than {WAKEUP_TEXT_MAX_CHARS} characters.",
+            next_step="Send a shorter `text`, or put the long part in a file.",
+        )
+    return text
+
+
+def wakeup_schedule_id(
+    *,
+    project_id: UUID,
+    calling_session_id: str,
+    calling_execution_id: str,
+    tool_call_id: str,
+) -> UUID:
+    """One wake-up per tool call: a retried call finds the schedule by this id."""
+    return resource_identity(
+        project_id,
+        _WAKEUP_NAMESPACE,
+        f"{calling_session_id}:{calling_execution_id}:{tool_call_id}",
+        "schedule",
+    )
+
+
+async def wakeup_target(
+    services: SessionWriteServices,
+    *,
+    caller: SessionCaller,
+    project_id: UUID,
+    calling: CallingTurn,
+    session_id: str,
+) -> SessionStream:
+    """The check of `send_session_message`, except that the calling session is a valid
+    target and the turn-origin rule does not apply: a later wake-up does not compete
+    with the automatic reply. An archived target reads as unknown."""
+    if session_id == caller.run_session_id:
+        if calling.stream.archived_at is not None:
+            raise _session_not_found(session_id)
+        return calling.stream
+    target = await message_target(
+        services=services,
+        caller=caller,
+        project_id=project_id,
+        session_id=session_id,
+        check_turn_origin=False,
+    )
+    if target.stream.archived_at is not None:
+        raise _session_not_found(session_id)
+    await _check_target_agent(
+        services, caller=caller, project_id=project_id, calling=calling, target=target
+    )
+    return target.stream
+
+
+async def _check_wakeup_limits(
+    services: SessionWriteServices, *, project_id: UUID, session_id: str
+) -> None:
+    triggers = services.triggers_service
+    limit = env.triggers.wakeups_max_per_session
+    if (
+        await triggers.count_scheduled_wakeups(
+            project_id=project_id, session_id=session_id
+        )
+        >= limit
+    ):
+        raise _refusal(
+            SESSION_WAKEUP_LIMIT_REACHED,
+            f"The session '{session_id}' already has {limit} scheduled wake-ups, the "
+            "most it may have.",
+            "Cancel a wake-up with `remove_schedule`, or wait until one fires.",
+            details={"limit": limit},
+        )
+    limit = env.triggers.wakeups_max_per_project
+    if await triggers.count_scheduled_wakeups(project_id=project_id) >= limit:
+        raise _refusal(
+            PROJECT_WAKEUP_LIMIT_REACHED,
+            f"This project already has {limit} scheduled wake-ups, the most it may "
+            "have.",
+            "Cancel a wake-up with `remove_schedule`, or wait until one fires.",
+            details={"limit": limit},
+        )
+
+
+async def _wakeup_set_by(
+    services: SessionWriteServices, *, caller: SessionCaller, project_id: UUID
+) -> TriggerScheduleSetBy:
+    workflow = (
+        await services.workflows_service.fetch_workflow(
+            project_id=project_id,
+            workflow_ref=Reference(id=caller.run_agent_id),
+            include_archived=True,
+        )
+        if caller.run_agent_id is not None
+        else None
+    )
+    if workflow is not None:
+        name = workflow.name or workflow.slug
+    else:
+        # A static catalog agent (the Builder) has no workflow row: its name is in code.
+        catalog = services.workflows_service.static_catalog
+        revision = (
+            catalog.retrieve_revision(id=caller.run_agent_id)
+            if catalog is not None and catalog.is_static_id(caller.run_agent_id)
+            else None
+        )
+        name = revision.name if revision is not None else None
+    # No name from either source: the prefix line names no agent, never its id.
+    return TriggerScheduleSetBy(agent_id=caller.run_agent_id, agent_name=name or None)
+
+
+def _wakeup_result(schedule: TriggerSchedule) -> Dict[str, Any]:
+    return {
+        "schedule_id": str(schedule.id),
+        "session_id": schedule.data.session_id,
+        "run_at": schedule.data.run_at.isoformat(),
+        "note": WAKEUP_CANCEL_NOTE,
+    }
+
+
+async def set_wakeup(
+    services: SessionWriteServices,
+    *,
+    caller: SessionCaller,
+    project_id: UUID,
+    user_id: UUID,
+    arguments: Any,
+) -> PlatformHandlerResult:
+    """Store one visible one-time schedule that sends `text` into the target session
+    (the calling session by default) at the given time. A retried call with the same
+    tool call id answers the first schedule and creates nothing."""
+    try:
+        _check_project(caller, project_id)
+        parsed = _parse_arguments(arguments)
+        _refuse_unknown_arguments(parsed, _WAKEUP_FIELDS, tool="set_wakeup")
+        tool_call_id = _tool_call_id(parsed)
+        text = _wakeup_text(parsed)
+        session_id = (
+            _session_id_value(parsed["session_id"])
+            if parsed.get("session_id") is not None
+            else caller.run_session_id
+        )
+        calling = await calling_turn(
+            services=services, caller=caller, project_id=project_id
+        )
+        schedule_id = wakeup_schedule_id(
+            project_id=project_id,
+            calling_session_id=caller.run_session_id,
+            calling_execution_id=calling.execution_id,
+            tool_call_id=tool_call_id,
+        )
+        earlier = await services.triggers_service.fetch_schedule_including_deleted(
+            project_id=project_id, schedule_id=schedule_id
+        )
+        if earlier is not None:
+            return PlatformHandlerResult(content=_wakeup_result(earlier))
+        run_at = wakeup_run_at(parsed, now=datetime.now(timezone.utc))
+        await wakeup_target(
+            services,
+            caller=caller,
+            project_id=project_id,
+            calling=calling,
+            session_id=session_id,
+        )
+        await _check_wakeup_limits(
+            services, project_id=project_id, session_id=session_id
+        )
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    schedule = await services.triggers_service.create_wakeup(
+        project_id=project_id,
+        user_id=user_id,
+        schedule_id=schedule_id,
+        run_at=run_at,
+        session_id=session_id,
+        text=text,
+        set_by=await _wakeup_set_by(services, caller=caller, project_id=project_id),
+        # The calling turn's authority and sender; the triggers service sets the
+        # origin `schedule` and the schedule id.
+        run_envelope=RunEnvelope(
+            authority=caller.envelope.authority,
+            sender=caller.envelope.sender,
+            context=RunContext(origin=RunOrigin.SCHEDULE),
+        ),
+        # The calling turn's revision is the one its owner runs now. A wake-up into
+        # another session confirms none: it runs only a revision the owner committed.
+        references=(
+            {
+                **(keyed_references(calling.stream.references) or {}),
+                **(keyed_references(calling.turn.references) or {}),
+            }
+            if session_id == caller.run_session_id
+            else None
+        ),
+    )
+    return PlatformHandlerResult(content=_wakeup_result(schedule))

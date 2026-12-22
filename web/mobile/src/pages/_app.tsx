@@ -14,6 +14,7 @@ import {AppProviders} from "@/features/app/AppProviders"
 import {BareProviders} from "@/features/app/BareProviders"
 import {GlobalDrawers} from "@/features/app/GlobalDrawers"
 import {ICON_DEFAULTS} from "@/features/app/iconDefaults"
+import {PwaRegistrar} from "@/features/app/PwaRegistrar"
 import {TabRunFavicon} from "@/features/app/TabRunFavicon"
 import {DriveMarkdownRenderer} from "@/features/chat/DriveMarkdownRenderer"
 import {isEmbedPath} from "@/features/embed/embedRoute"
@@ -80,6 +81,7 @@ export default function App({Component, pageProps, router}: AppProps) {
                     reimplementation of that API, not antd's App context. */}
                 <AppMessageContext />
                 <GlobalDrawers />
+                <PwaRegistrar />
                 <TabRunFavicon />
             </AppProviders>
         </IconContext.Provider>

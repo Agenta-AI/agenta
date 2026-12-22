@@ -170,6 +170,52 @@ async def test_a_run_with_no_session_id_asserts_the_first_turn_without_reading(
     ]
 
 
+async def test_the_agent_slug_is_read_with_the_name(connection, routed):
+    """`start_session` takes a slug or an id. The turn context carries the agent's own slug,
+    so a model that starts a session of itself does not pass its display name."""
+    routed(
+        {
+            f"/workflows/{WORKFLOW_ID}": _FakeResponse(
+                200,
+                {
+                    "count": 1,
+                    "workflow": {"name": "qa-spawn", "slug": "qa-spawn-a22093df"},
+                },
+            ),
+            "/sessions/streams/": _stream(None),
+            "/sessions/turns/query": _turns(0),
+        }
+    )
+
+    context = await resolve_session_context(
+        session_id="session-1", workflow_id=WORKFLOW_ID, connection=connection
+    )
+
+    assert context.agent_name == "qa-spawn"
+    assert context.agent_slug == "qa-spawn-a22093df"
+
+
+async def test_a_slug_alone_keeps_the_context(connection, routed):
+    """An agent with a blank name and a failed session read still gets its slug."""
+    routed(
+        {
+            f"/workflows/{WORKFLOW_ID}": _FakeResponse(
+                200, {"count": 1, "workflow": {"name": "", "slug": "qa-spawn-a22093df"}}
+            ),
+            "/sessions/streams/": _FakeResponse(500, {}),
+            "/sessions/turns/query": _FakeResponse(500, {}),
+        }
+    )
+
+    context = await resolve_session_context(
+        session_id="session-1", workflow_id=WORKFLOW_ID, connection=connection
+    )
+
+    assert context is not None
+    assert context.agent_name is None
+    assert context.agent_slug == "qa-spawn-a22093df"
+
+
 async def test_a_draft_run_reports_no_agent_name(connection, routed):
     """A run with no workflow artifact has no name to report, and reads none."""
     calls = routed(

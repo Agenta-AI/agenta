@@ -3,7 +3,6 @@ import {cn} from "@/lib/utils"
 import {AppTile} from "./AppTile"
 import type {TemplateToolRow} from "./marketplaceView"
 
-/** The tools a template's agent can call, each under the app it belongs to. */
 export const TemplateToolList = ({
     tools,
     columns = 1,

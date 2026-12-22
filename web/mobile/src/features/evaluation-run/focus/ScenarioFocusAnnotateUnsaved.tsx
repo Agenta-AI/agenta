@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import obsAnnotateCatalog from "@agenta/i18n/catalogs/observability.annotate"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -11,7 +12,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
-    LoadingButton,
 } from "@agenta/ui/ui"
 
 /**

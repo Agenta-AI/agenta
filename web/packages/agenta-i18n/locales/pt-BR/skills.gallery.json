@@ -54,7 +54,7 @@
     "loadFailedHint": "Verifique sua conexão e tente novamente.",
     "tryAgain": "Tentar novamente",
     "archiveTitle": "Arquivar {{name}}?",
-    "archiveBody": "A habilidade sai do registro e os agentes não podem mais executá-la. O nome continua reservado e, ao restaurá-la, todo o histórico volta.",
+    "archiveBody": "A habilidade sai do registro e os agentes não podem mais executá-la. Ao restaurá-la, todo o histórico volta.",
     "agentsReference_one": "{{count}} agente ainda faz referência a esta habilidade: as execuções não conseguirão resolvê-la até que ela seja restaurada ou removida da configuração.",
     "agentsReference_many": "{{count}} agentes ainda fazem referência a esta habilidade: as execuções não conseguirão resolvê-la até que ela seja restaurada ou removida da configuração.",
     "agentsReference_other": "{{count}} agentes ainda fazem referência a esta habilidade: as execuções não conseguirão resolvê-la até que ela seja restaurada ou removida da configuração.",

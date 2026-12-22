@@ -58,7 +58,7 @@ const INITIAL_VALUES: FormValues = {
 const tNow = createT(customProviderFormCatalog)
 type FormKey = CatalogKey<typeof customProviderFormCatalog>
 
-/** The either/or credential message, by provider kind. */
+/** The credential-requirement message, by provider kind. */
 const AUTH_MESSAGE_TEXT: Record<string, FormKey> = {
     bedrock: "entityUi.customProviderForm.bedrockAuthRequired",
 }
@@ -189,7 +189,7 @@ const CustomProviderForm = ({
     const shouldFilter = validProviders.includes(normalizedProviderKind)
     const hasSelectedProvider = !!(providerValue && providerValue.toString().trim().length)
 
-    // Fields that belong to this provider's either/or auth sets — validated as a group, not each
+    // Fields that belong to this provider's auth sets — validated as a group, not each
     // individually required. Derived from PROVIDER_AUTH_REQUIREMENTS so nothing is hardcoded here.
     const eitherOrAuthKeys = useMemo(
         () =>

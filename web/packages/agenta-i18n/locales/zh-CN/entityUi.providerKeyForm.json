@@ -22,11 +22,6 @@
     "update": "更新",
     "updatingList": "正在更新列表…",
     "unreachable": "Agenta 无法连接到 {{provider}}。已保存的列表保持不变。",
-    "signInWith": "登录方式",
-    "bedrockApiKey": "API 密钥",
-    "bedrockApiKeyHint": "一个 Bedrock API 密钥。",
-    "bedrockAccessKeys": "访问密钥",
-    "bedrockAccessKeysHint": "一个访问密钥 ID 和一个秘密访问密钥。",
     "secretAccessKey": "秘密访问密钥",
     "apiKeyOptional": "API 密钥（可选）",
     "theCustomEndpoint": "OpenAI 兼容端点"

@@ -38,7 +38,6 @@
     "instructions": "指示",
     "integrations": "インテグレーション",
     "addIntegration": "インテグレーションを追加",
-    "integrationStarter": "次のものに接続したい:",
     "subagents": "サブエージェント",
     "addSubagent": "サブエージェントを追加",
     "mcpServers": "MCP サーバー",
@@ -53,5 +52,6 @@
     "publishToRegistry": "レジストリに公開",
     "publishToRegistryHint": "このインラインのスキルをレジストリに移動します。エージェントはそれを参照します（最新バージョンに追従）。",
     "subagent": "サブエージェント",
-    "changesApply": "変更はこのエージェントの設定に適用されます"
+    "changesApply": "変更はこのエージェントの設定に適用されます",
+    "learnMore": "詳細"
 }

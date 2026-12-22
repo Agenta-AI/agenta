@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     cn,
     DropdownMenu,
@@ -12,11 +13,10 @@ import {
     Archive,
     Broadcast,
     Copy,
-    DotsThree,
     ArrowCounterClockwise,
-    Note,
     PencilSimple,
     Rocket,
+    SlidersHorizontal,
     TextAlignLeft,
 } from "@phosphor-icons/react"
 
@@ -95,7 +95,7 @@ export const AgentActionsMenu = ({
                         className,
                     )}
                 >
-                    <DotsThree size={16} />
+                    <DotsIcon />
                 </button>
             </DropdownMenuTrigger>
             {/* Sized to its longest verb rather than to a number: at a fixed 180 "Open
@@ -107,7 +107,7 @@ export const AgentActionsMenu = ({
             >
                 {onOpen ? (
                     <DropdownMenuItem onSelect={onOpen}>
-                        <Note size={16} />
+                        <SlidersHorizontal size={16} />
                         {t("entityUi.agentActions.openConfiguration")}
                     </DropdownMenuItem>
                 ) : null}

@@ -4,8 +4,8 @@ import {act, type ComponentProps} from "react"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {TableDisplayMenu} from "../../src/InfiniteVirtualTable/view/TableDisplayMenu"
-import {useTableView} from "../../src/InfiniteVirtualTable/view/useTableView"
+import {TableDisplayMenu} from "../../src/data/infinite-virtual-table/view/TableDisplayMenu"
+import {useTableView} from "../../src/data/infinite-virtual-table/view/useTableView"
 ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
 
 globalThis.ResizeObserver ??= class {

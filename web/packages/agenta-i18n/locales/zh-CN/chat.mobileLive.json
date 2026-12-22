@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "无法识别要停止的运行。请重试。",
     "couldNotLoadEarlier": "无法加载此会话较早的消息。",
     "couldNotStopRun": "无法停止运行。它可能仍在运行。",
+    "peekApproval": "等待你的批准",
+    "peekChildApproval": "另一个会话需要你的批准",
+    "peekQuestion": "有一个问题要问你",
+    "peekSecret": "需要一个密钥",
+    "peekSetup": "你的账户需要设置",
     "rewindAnyway": "仍然回退",
-    "rewindBody": "{{tools}} 已执行。回退会从这里重新运行对话，但不会撤销已执行的操作。",
-    "rewindTitle": "要回退到已运行过的工具之前吗？",
+    "rewindBody": "回退会删除此处之后的消息，但不会撤销智能体已执行的操作：{{tools}}。",
+    "rewindTitle": "要回退此对话吗？",
     "runAlreadyFinished": "那次运行已经结束。会话现在正在运行其他内容。",
     "tryAgain": "重试"
 }

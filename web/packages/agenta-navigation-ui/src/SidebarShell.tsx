@@ -29,7 +29,7 @@ import {useAtom, useSetAtom} from "jotai"
 import {useReducedMotion} from "motion/react"
 
 import {NavMenu} from "./NavMenu"
-import {SidebarLayoutContext} from "./sidebarLayout"
+import {SidebarCollapsedContext, SidebarLayoutContext} from "./sidebarLayout"
 
 /** Fallback for the rail's width transition, which runs on `--duration-slow`. */
 const RAIL_MS = 320
@@ -431,34 +431,36 @@ const SidebarShell: React.FC<SidebarShellProps> = ({
                         isOverlay ? "h-[min(100%,var(--ag-viewport-height,100dvh))]" : "h-full",
                     )}
                 >
-                    {renderSlot(scope.header, shown, scope.lastPath, onDismiss)}
-                    <SidebarErrorBoundary>
-                        {/* One scroller: the top section (the scrolling group owns it when there is one). */}
-                        <div className="flex flex-col justify-between items-center h-full min-h-0">
-                            <div
-                                className={clsx(
-                                    "w-full min-h-0 flex-1",
-                                    scrollsWithinAGroup
-                                        ? "flex flex-col overflow-y-auto"
-                                        : "overflow-y-auto",
-                                )}
-                            >
-                                {topSections.map(renderSection)}
+                    <SidebarCollapsedContext.Provider value={shown}>
+                        {renderSlot(scope.header, shown, scope.lastPath, onDismiss)}
+                        <SidebarErrorBoundary>
+                            {/* One scroller: the top section (the scrolling group owns it when there is one). */}
+                            <div className="flex flex-col justify-between items-center h-full min-h-0">
+                                <div
+                                    className={clsx(
+                                        "w-full min-h-0 flex-1",
+                                        scrollsWithinAGroup
+                                            ? "flex flex-col overflow-y-auto"
+                                            : "overflow-y-auto",
+                                    )}
+                                >
+                                    {topSections.map(renderSection)}
+                                </div>
+                                <div
+                                    className={clsx(
+                                        "w-full flex flex-col shrink-0",
+                                        !shown && "pt-2",
+                                        // The home indicator sits inside `dvh`; reserve it.
+                                        isOverlay && "pb-[env(safe-area-inset-bottom)]",
+                                    )}
+                                >
+                                    {renderSlot(scope.footer, shown, scope.lastPath)}
+                                    {bottomSections.map(renderSection)}
+                                    {renderSlot(scope.afterBottom, shown, scope.lastPath)}
+                                </div>
                             </div>
-                            <div
-                                className={clsx(
-                                    "w-full flex flex-col shrink-0",
-                                    !shown && "pt-2",
-                                    // The home indicator sits inside `dvh`; reserve it.
-                                    isOverlay && "pb-[env(safe-area-inset-bottom)]",
-                                )}
-                            >
-                                {renderSlot(scope.footer, shown, scope.lastPath)}
-                                {bottomSections.map(renderSection)}
-                                {renderSlot(scope.afterBottom, shown, scope.lastPath)}
-                            </div>
-                        </div>
-                    </SidebarErrorBoundary>
+                        </SidebarErrorBoundary>
+                    </SidebarCollapsedContext.Provider>
                 </div>
             </aside>
             {/* No resizer in an overlay mount: the sheet is a fixed width, so the handle would

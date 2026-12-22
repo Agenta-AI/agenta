@@ -66,6 +66,8 @@ describe("what a person is shown (R15, R16)", () => {
       assert.equal(payload.integration, "slack");
       assert.equal(payload.tool, "SEND_MESSAGE");
       assert.equal(payload.display, "slack.SEND_MESSAGE");
+      // An integration without accounts names none.
+      assert.equal("account" in payload, false);
 
       // Identity: the coarse name and the FULL outer arguments, which the egress persists as
       // the cold-replay key. They carry the integration, the tool key, and the tool's own

@@ -7,6 +7,7 @@
     "saveChanges": "Änderungen speichern",
     "saveFailed": "Die Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "saving": "Speichern…",
-    "widen": "Bereich verbreitern",
+    "expandFull": "Auf ganze Seite erweitern",
+    "exitFull": "Ganze Seite verlassen",
     "unsavedChanges": "Sie haben nicht gespeicherte Änderungen"
 }

@@ -1,6 +1,5 @@
 ---
 title: Deploying Agenta on a Remote Server
-slug: /self-host/guides/deploy-remotely
 sidebar_label: Deploying Remotely
 description: 'Learn how to deploy Agenta on a remote server with Docker. Step-by-step guide covers environment setup, installation, and configuration for cloud or dedicated hosting environments.'
 ---
@@ -95,7 +94,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
 
 ### Additional Configuration Options
 
-For more advanced settings like SSL, authentication, or custom ports, see our [complete configuration guide](/self-host/configuration).
+For more advanced settings like SSL, authentication, or custom ports, see our [complete configuration guide](/self-host/reference/configuration).
 
 ## Step 3: Secure the Deployment
 
@@ -119,6 +118,7 @@ POSTGRES_PASSWORD=<a password you generate>
 AGENTA_AUTH_KEY=<a random string>
 AGENTA_CRYPT_KEY=<a random string>
 AGENTA_SERVICES_INTERNAL_KEY=<a random string>
+SUPERTOKENS_API_KEY=<a random string>
 ```
 
 Generate each key with:
@@ -127,9 +127,11 @@ Generate each key with:
 openssl rand -hex 32
 ```
 
-- `AGENTA_AUTH_KEY` authenticates the admin API and signs the tokens Agenta issues. A caller who knows it is an admin on your deployment.
-- `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Any non-empty string works: Agenta derives the encryption key from it with SHA-256. Changing it later makes already-stored secrets undecryptable.
+- `AGENTA_AUTH_KEY` authenticates the admin API and signs the internal `Secret` tokens Agenta issues. A caller who knows it is an admin on your deployment. The API and workers refuse to start while this is unset or still `replace-me`.
+- `AGENTA_CRYPT_KEY` encrypts the secrets Agenta stores, such as the model provider keys you add in the web interface. Agenta refuses to start while this is unset or still `replace-me`. Changing it later makes already-stored secrets undecryptable.
 - `AGENTA_SERVICES_INTERNAL_KEY` proves to the API that a caller is the platform runtime (the Services container), so a run can be issued a credential that reads write-only secret values. Set the same value on the API and the Services container; there is no fallback to `AGENTA_AUTH_KEY`. The API refuses to start while this is unset or still `replace-me`.
+
+- `SUPERTOKENS_API_KEY` is the key the API sends to the SuperTokens core. The Compose file gives the same value to the core as `API_KEYS`, and the core then refuses calls without it. Docker Compose refuses to start while it is unset or empty. The core needs at least 20 characters, with only letters, digits, `=` and `-`; `openssl rand -hex 32` gives a valid key. To add it to a running deployment, set it and run the `docker compose up -d` command from Step 4 again. Compose then recreates the containers whose configuration changed, including the core. Sign-in is unavailable for the few seconds the core takes to restart.
 
 The API builds its database URLs from `POSTGRES_USER` and `POSTGRES_PASSWORD`. If you also set `POSTGRES_URI_CORE`, `POSTGRES_URI_TRACING`, or `POSTGRES_URI_SUPERTOKENS` yourself, update the credentials in those URLs too.
 
@@ -282,7 +284,7 @@ docker compose logs nginx
 
 
 :::info
-This guide uses HTTP for initial setup. For production environments, configure HTTPS using our [SSL setup guide](/self-host/guides/using-ssl) for automatic certificate management.
+This guide uses HTTP for initial setup. For production environments, configure HTTPS using our [SSL setup guide](/self-host/deploy/using-ssl) for automatic certificate management.
 :::
 
 ## Getting Help

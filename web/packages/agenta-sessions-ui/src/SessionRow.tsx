@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {pendingGateLabel, type SessionRowVm} from "@agenta/sessions/row"
 import {timeAgo} from "@agenta/shared/utils"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -12,7 +13,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThreeIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 import InlineRenameInput from "./InlineRenameInput"
@@ -186,7 +186,7 @@ const SessionRowImpl = ({
                                 className="relative shrink-0 after:absolute after:inset-[-10px] after:content-[''] [@media(hover:hover)]:after:inset-[-4px]"
                                 onClick={(event) => event.stopPropagation()}
                             >
-                                <DotsThreeIcon size={14} />
+                                <DotsIcon />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent

@@ -98,6 +98,44 @@ const GATEWAY_POLICY: NonNullable<AgentRunRequest["gatewayPolicy"]> = {
   },
 };
 
+// The account form: keyed `<integration>:<account>` with both fields, beside an entry without an
+// account that keeps the plain form. Typed, so a dropped `integration` or `account` on
+// `GatewayIntegrationPolicy` stops `tsc`.
+const MULTI_ACCOUNT_GATEWAY_POLICY: NonNullable<AgentRunRequest["gatewayPolicy"]> = {
+  integrations: {
+    "gmail:work": {
+      integration: "gmail",
+      account: "work",
+      provider: "composio",
+      connection: "gmail-main-7mx",
+      toolkitVersion: "20250901_00",
+      tools: {
+        FETCH_EMAILS: { permission: "allow", readOnly: true },
+        SEND_EMAIL: { permission: "ask", readOnly: false },
+      },
+    },
+    "gmail:personal": {
+      integration: "gmail",
+      account: "personal",
+      provider: "composio",
+      connection: "gmail-secondary-xyz",
+      toolkitVersion: "20250901_00",
+      tools: {
+        FETCH_EMAILS: { permission: "allow", readOnly: true },
+        SEND_EMAIL: { permission: "deny", readOnly: false },
+      },
+    },
+    slack: {
+      provider: "composio",
+      connection: "slack-main-q2c",
+      toolkitVersion: "20250827_00",
+      tools: {
+        SEND_MESSAGE: { permission: "ask", readOnly: false },
+      },
+    },
+  },
+};
+
 describe("wire contract: requests (vs Python golden)", () => {
   for (const name of [
     "run_request.pi_core.json",
@@ -105,6 +143,7 @@ describe("wire contract: requests (vs Python golden)", () => {
     "run_request.codex.json",
     "run_request.attachment.json",
     "run_request.gateway_connection.json",
+    "run_request.gateway_connection.multi_account.json",
     "run_request.subscription_connection.json",
   ]) {
     it(`${name}: every top-level key is known to AgentRunRequest`, () => {
@@ -369,6 +408,29 @@ describe("wire contract: requests (vs Python golden)", () => {
       req.customTools!.map((tool) => tool.permission),
       ["allow", "allow"],
     );
+  });
+
+  it("multi-account gateway request: account entries arrive exactly as Python sent them", () => {
+    const req = loadGolden(
+      "run_request.gateway_connection.multi_account.json",
+    ) as AgentRunRequest;
+    assert.deepEqual(req.gatewayPolicy, MULTI_ACCOUNT_GATEWAY_POLICY);
+    // An entry without an account carries neither field, so its shape is the old one.
+    assert.equal("integration" in req.gatewayPolicy!.integrations.slack, false);
+    assert.equal("account" in req.gatewayPolicy!.integrations.slack, false);
+    // `run_tool` gains `account`; `search_tools` does not change.
+    const [search, run] = req.customTools!;
+    assert.deepEqual(Object.keys(search.inputSchema!.properties as object), [
+      "query",
+      "integration",
+    ]);
+    assert.deepEqual(Object.keys(run.inputSchema!.properties as object), [
+      "integration",
+      "account",
+      "tool",
+      "arguments",
+    ]);
+    assert.deepEqual(run.inputSchema!.required, ["integration", "tool", "arguments"]);
   });
 
   it("subscription connection request: the login arrives exactly as Python sent it", () => {

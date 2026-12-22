@@ -120,7 +120,10 @@ class FakeWorkflowsService:
             warnings=[],
         )
 
-    async def _prepare_invoke(self, *, project_id, user_id, request, envelope):
+    async def _prepare_invoke(
+        self, *, project_id, user_id, request, envelope, run_deadline_at=None
+    ):
+        self.run_deadline_at = run_deadline_at
         self.prepare_calls.append(
             {
                 "project_id": project_id,
@@ -1131,3 +1134,44 @@ async def test_test_run_into_a_private_agent_is_access_denied(monkeypatch):
     content = json.loads(response.call.data.content)
     assert content["code"] == "access_denied"
     assert response.call.status.code == "STATUS_CODE_ERROR"
+
+
+def test_every_handler_op_of_the_catalog_is_registered():
+    """A handler-mode op the server does not register would answer every call with a
+    missing-handler error, so the drive ops and the rest are checked together."""
+    from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
+    from oss.src.core.tools.platform_handlers import PLATFORM_TOOL_HANDLERS
+
+    handlers = {op.handler for op in PLATFORM_OPS.values() if op.handler}
+
+    assert handlers <= set(PLATFORM_TOOL_HANDLERS)
+    assert {
+        "tools.agenta.list_drives",
+        "tools.agenta.create_drive",
+        "tools.agenta.write_drive",
+    } <= handlers
+
+
+async def test_test_run_child_keeps_the_run_credential_deadline_of_its_caller(
+    monkeypatch,
+):
+    from oss.src.core.tools.platform_handlers import dispatch_platform_tool_handler
+
+    outputs = {"messages": [{"role": "assistant", "content": "ok"}]}
+    HttpxController(monkeypatch, response=_response(outputs))
+    workflows = FakeWorkflowsService()
+
+    await dispatch_platform_tool_handler(
+        call_ref="tools.agenta.test_run",
+        arguments=_args(),
+        headers={},
+        project_id=uuid4(),
+        user_id=uuid4(),
+        workflows_service=workflows,
+        tracing_service=FakeTracingService(),
+        run_admission=NoopRunAdmission(),
+        envelope=make_envelope(),
+        run_deadline_at=1_800_043_200,
+    )
+
+    assert workflows.run_deadline_at == 1_800_043_200

@@ -8,7 +8,7 @@ import {AnalyticsTab} from "../settings/AnalyticsTab"
 
 import {AgentBuilderButton} from "./AgentBuilderButton"
 
-/** The Analytics page of one agent (A09): today's Analytics page, locked to the agent. */
+/** The Analytics page of one agent: today's Analytics page, locked to the agent. */
 export const AgentAnalyticsScreen = ({
     workspaceId,
     projectId,

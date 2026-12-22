@@ -7,6 +7,7 @@
     "saveChanges": "保存更改",
     "saveFailed": "无法保存更改。请重试。",
     "saving": "正在保存…",
-    "widen": "加宽面板",
+    "expandFull": "扩展到整页",
+    "exitFull": "退出整页",
     "unsavedChanges": "你有未保存的更改"
 }

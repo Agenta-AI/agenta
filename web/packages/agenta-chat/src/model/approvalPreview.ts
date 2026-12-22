@@ -112,12 +112,14 @@ const genericPreview = (approval: PendingApproval, homeSlug: string | null): App
 /** The plain-English copy for one gate. Never throws: a describer that fails falls back.
  * `appName` answers late, so the card resolves twice — same shape as `resolveToolDisplay`.
  * `homeSlug` names the home drive, whose files show under `agent-files/`. `agentName` is the
- * name of the agent that the preview's `agentRef` names, once the card has looked it up. */
+ * name of the agent that the preview's `agentRef` names, once the card has looked it up;
+ * `driveNames` names the drives of its `driveRefs` the same way. */
 export const describeApproval = (
     approval: PendingApproval,
     appName?: string,
     homeSlug: string | null = null,
     agentName?: string,
+    driveNames?: Readonly<Record<string, string>>,
 ): ApprovalPreview => {
     // Canonical for the lookup: the same platform tool must resolve under every harness, so a
     // `mcp__agenta-tools__commit_revision` gate gets the commit describer too.
@@ -131,6 +133,7 @@ export const describeApproval = (
                 appName,
                 approval.changePreview,
                 agentName,
+                driveNames,
             )
             if (preview) return preview
         } catch {

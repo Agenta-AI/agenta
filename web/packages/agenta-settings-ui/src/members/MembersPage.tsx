@@ -8,7 +8,7 @@ import {getSettingsSidebarIcon} from "@agenta/settings"
 import {StatusIndicator, Tag} from "@agenta/ui/components/presentational"
 import {formatListDateTime, ListTable, type ListTableColumn} from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {ArrowClockwise, Key, PencilSimpleLine, Plus, Trash} from "@phosphor-icons/react"
+import {ArrowClockwise, Key, PencilSimple, Plus, Trash} from "@phosphor-icons/react"
 
 import {SettingsPageActions} from "../SettingsPageShell"
 import {hoverableRow} from "../shared/hoverableRow"
@@ -197,7 +197,7 @@ export const MembersPage = ({
                                     {
                                         key: "rename",
                                         label: t("common.rename"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !canRenameSelf(record),
                                         deferred: true,
                                         onClick: () => setRenamingSelf(true),

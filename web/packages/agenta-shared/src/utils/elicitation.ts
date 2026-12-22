@@ -246,7 +246,8 @@ export function parseElicitationPayload(input: unknown): ElicitationParseResult 
             return {ok: false, reason: "requestedSchema.required must be a string array"}
         const names = new Set(Object.keys(requestedSchema.properties))
         const unknown = required.find((r) => !names.has(r))
-        if (unknown) return {ok: false, reason: `required field "${unknown}" is not a property`}
+        if (unknown !== undefined)
+            return {ok: false, reason: `required field "${unknown}" is not a property`}
     }
 
     // Canonicalize once at the boundary so the renderer and the serializer never diverge:

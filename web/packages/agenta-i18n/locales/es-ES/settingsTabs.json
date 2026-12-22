@@ -1,12 +1,13 @@
 {
     "accountDescription": "Tu perfil personal. Estos datos son visibles para los demás miembros de tus organizaciones.",
     "analyticsDescription": "Consulta cuánto cuestan tus agentes, con qué frecuencia se ejecutan y con qué fiabilidad terminan.",
-    "apiKeysDescription": "Gestiona las claves de API que se usan para autenticar solicitudes.",
+    "apiKeysDescription": "Una clave personal actúa como tú en este proyecto. Tiene tu rol, ve tus agentes y chats privados, y lo que crea te pertenece.",
     "apiKeysDocs": "Más información sobre la API",
     "auditLogDescription": "Revisa los cambios realizados en toda tu organización.",
     "billingDescription": "Sigue cuánto has usado de tu plan.",
     "billingPlanDescription": "Tu plan, sus límites y los datos de pago.",
     "channelsDescription": "Deja que la gente chatee con tus agentes en aplicaciones como Slack y WhatsApp.",
+    "drivesDescription": "Carpetas de archivos que tus agentes guardan y comparten.",
     "creditsDescription": "Lo que le queda a tu organización, en qué se ha gastado y cómo añadir más.",
     "integrationsDescription": "Conecta las aplicaciones que pueden usar tus agentes.",
     "integrationsDocs": "Más información sobre las integraciones",
@@ -26,5 +27,6 @@
     "toolsDocs": "Más información sobre las herramientas",
     "webhooksDescription": "Envía eventos de flujos de trabajo a tus propios endpoints HTTP, con cargas firmadas y reintentos de entrega.",
     "workspaceDescription": "Gestiona miembros, invitaciones y accesos.",
-    "workspaceDocs": "Más información sobre los roles"
+    "workspaceDocs": "Más información sobre los roles",
+    "serviceAccountsDescription": "Cuentas para trabajos de CI e integraciones en este proyecto. Sus claves siguen funcionando cuando la persona que las creó se va."
 }

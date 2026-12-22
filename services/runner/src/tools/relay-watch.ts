@@ -158,7 +158,10 @@ export function localRelayActivitySource(
 
 function hasRelayRequest(dir: string): boolean {
   try {
-    return readdirSync(dir).some((name) => name.endsWith(".req.json"));
+    // A cancel marker wakes the loop too, so an abandoned call stops promptly.
+    return readdirSync(dir).some(
+      (name) => name.endsWith(".req.json") || name.endsWith(".cancel.json"),
+    );
   } catch {
     return false;
   }
@@ -215,7 +218,7 @@ try {
 function hasReq() {
   try {
     return fs.readdirSync(dir).some(function (n) {
-      return n.endsWith(".req.json");
+      return n.endsWith(".req.json") || n.endsWith(".cancel.json");
     });
   } catch (e) {
     return false;
