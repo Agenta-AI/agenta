@@ -179,6 +179,29 @@ describe("the package budget", () => {
         expect(packageBudget(fewer, tight, entries).over).toBe(false)
     })
 
+    it("leaves room for the manifest files the server adds to the total", () => {
+        const agentFiles = Array.from({length: 4}, (_, i) => ({
+            path: `notes/n${i}.md`,
+            is_folder: false,
+            size: 1024 * 1024,
+            is_selectable: true,
+            reason: null,
+        }))
+        const full = {
+            ...preview,
+            contents: {...preview.contents, skills: [], agent_files: agentFiles},
+            limits: {...preview.limits, max_total_bytes: 4 * 1024 * 1024},
+        }
+        const tree = buildExportFileTree(agentFiles)
+        const pick = (count: number) => ({
+            ...initialChoices(full),
+            includeInstructions: false,
+            files: new Set(agentFiles.slice(0, count).map((file) => file.path)),
+        })
+        expect(packageBudget(pick(4), full, tree.entries).over).toBe(true)
+        expect(packageBudget(pick(3), full, tree.entries).over).toBe(false)
+    })
+
     it("is over the limit on the file count too", () => {
         const tight = {...preview, limits: {...preview.limits, max_files: 3}}
         expect(packageBudget(initialChoices(tight), tight, entries).over).toBe(true)

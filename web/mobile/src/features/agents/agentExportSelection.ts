@@ -134,6 +134,9 @@ export interface PackageBudget {
 /** plugin.json, ai.agenta/agents.json and the instructions file (empty when not included). */
 const ALWAYS_WRITTEN_FILES = 3
 
+/** The least that plugin.json and agents.json take of the total; the real files are larger. */
+const MIN_MANIFEST_BYTES = 512
+
 const utf8 = new TextEncoder()
 
 /**
@@ -168,7 +171,10 @@ export const packageBudget = (
         files,
         bytes,
         instructionsTooLarge,
-        over: instructionsTooLarge || files > limits.max_files || bytes > limits.max_total_bytes,
+        over:
+            instructionsTooLarge ||
+            files > limits.max_files ||
+            bytes + MIN_MANIFEST_BYTES > limits.max_total_bytes,
     }
 }
 
