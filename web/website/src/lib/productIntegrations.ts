@@ -1,8 +1,7 @@
 // Content of the Integrations product page (/product/integrations).
 
 export const START_FREE = "https://cloud.agenta.ai/";
-export const DOCS =
-  "https://agenta.ai/docs/guides/add-an-mcp-server";
+export const DOCS = "https://agenta.ai/docs/guides/add-an-mcp-server";
 
 export interface CatalogApp {
   mark:
