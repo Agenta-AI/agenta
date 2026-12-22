@@ -103,6 +103,8 @@ _ZIP_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
 _ZIP_FILE_MODE = 0o100644
 _ZIP_UNIX_SYSTEM = 3
 _PLATFORM_SLUG_PREFIX = "__ag__"
+# The package files that hold saved automation inputs, trigger settings and MCP URLs.
+_MANIFEST_FILES = ("ai.agenta/agents.json", "mcp.json")
 _RUNTIME_SETTINGS = ("llm", "harness", "runner", "sandbox")
 _UNPORTABLE_TOOL_TYPES = {"code", "client", "reference"}
 _TEMPLATE_PERMISSIONS = {"inherit", "allow", "ask", "deny", "allow_reads"}
@@ -1084,6 +1086,21 @@ class AgentTemplateExporter:
                     size=sum(len(body) for body in files.values()),
                 )
             )
+        manifests = self._package_files(
+            plan,
+            plan.metadata,
+            _Selected(
+                include_instructions=False,
+                skills=[],
+                mcp_servers=sorted(plan.mcp_servers),
+                connections=sorted(plan.connections),
+                automations=sorted(plan.automations),
+                agent_files={},
+            ),
+        )
+        for path in _MANIFEST_FILES:
+            if path in manifests:
+                found.scan(manifests[path].decode("utf-8"), path=path)
         selected_servers = set(plan.mcp_servers)
         contents = AgentTemplateExportContents(
             instructions=AgentTemplateExportInstructions(
@@ -1713,6 +1730,7 @@ class AgentTemplateExporter:
             if (
                 path.startswith("skills/")
                 or path == _instructions_path(key)
+                or path in _MANIFEST_FILES
                 or path.startswith(files_prefix)
             ):
                 found.scan(files[path].decode("utf-8"), path=path)
