@@ -109,6 +109,9 @@ def test_preflight():
             "worker-streams.REDIS_URI",
             "api.SLACK_CLIENT_SECRET",
             "services.STRIPE_API_KEY",
+            "services.OPENAI_API_KEY",
+            "web-mobile.AGENTA_CRYPT_KEY",
+            "web-mobile.GOOGLE_OAUTH_CLIENT_SECRET",
             "supertokens.POSTGRESQL_USER",
             "supertokens.POSTGRESQL_CONNECTION_URI",
             "postgres.POSTGRES_PASSWORD",
@@ -149,6 +152,7 @@ def test_preflight():
             "AGENTA_STARTER_CREDITS_BRIDGE_ALERT_WEBHOOK",
             "SLACK_SIGNING_SECRET",
             "TELEGRAM_HOSTED_BOT_TOKEN",
+            "OPENAI_API_KEY",
         ):
             run(KEYS, {name: "!s3n!"}, name)
             run(KEYS | {name: "other"}, {name: "!s3n!"}, name)

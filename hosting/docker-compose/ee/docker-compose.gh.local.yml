@@ -13,11 +13,10 @@ services:
         # === EXECUTION ============================================ #
         command: sh -c "node ./mobile/server.js"
         # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
+        extends:
+            file: ../web-mobile-environment.yml
+            service: .web-mobile-environment
         environment:
-            AGENTA_SERVICES_INTERNAL_KEY: ""
-            SUPERTOKENS_API_KEY: ""
             # The embed page fetches its config from the server side, where AGENTA_API_URL
             # (often http://localhost/api) points at this container, not at the API.
             AGENTA_API_INTERNAL_URL: ${AGENTA_API_INTERNAL_URL:-http://api:8000}

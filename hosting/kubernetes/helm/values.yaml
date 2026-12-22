@@ -666,6 +666,8 @@ redisDurable:
 secretAccess:
   enforce: true
   keys:
+    # The API makes no model call with a key from its environment: services runs
+    # those calls. So the API list has no model provider key.
     api:
       - POSTGRES_PASSWORD
       - REDIS_VOLATILE_PASSWORD
@@ -722,21 +724,6 @@ secretAccess:
       - TWITTER_OAUTH_CLIENT_SECRET
       - secrets.oauth
       - DAYTONA_API_KEY
-      - ALEPHALPHA_API_KEY
-      - ANTHROPIC_API_KEY
-      - ANYSCALE_API_KEY
-      - COHERE_API_KEY
-      - DEEPINFRA_API_KEY
-      - GEMINI_API_KEY
-      - GROQ_API_KEY
-      - MINIMAX_API_KEY
-      - MISTRAL_API_KEY
-      - OPENAI_API_KEY
-      - OPENROUTER_API_KEY
-      - PERPLEXITYAI_API_KEY
-      - TOGETHERAI_API_KEY
-      - XAI_API_KEY
-      - secrets.llmProviders
     # The workers check AGENTA_AUTH_KEY at start and use it to sign internal
     # tokens. They decrypt stored secrets, read and write session files in the
     # store, and send e-mail.
@@ -786,12 +773,47 @@ secretAccess:
       - TOGETHERAI_API_KEY
       - XAI_API_KEY
       - secrets.llmProviders
+    # The web entrypoint only tests whether SENDGRID_API_KEY, COMPOSIO_API_KEY,
+    # CLOUDFLARE_TURNSTILE_SECRET_KEY and the sign-in provider secrets are set, to
+    # turn features on. It puts the sign-in client ids into the page. The chart
+    # gives the web app the sign-in keys of secrets.oauth. To give it a key of
+    # identity.*, read that key with webMobile.extraEnv.
     webMobile:
-      - AGENTA_AUTH_KEY
-      - AGENTA_CRYPT_KEY
       - SENDGRID_API_KEY
       - COMPOSIO_API_KEY
       - CLOUDFLARE_TURNSTILE_SECRET_KEY
+      - APPLE_OAUTH_CLIENT_ID
+      - APPLE_OAUTH_CLIENT_SECRET
+      - APPLE_KEY_ID
+      - APPLE_PRIVATE_KEY
+      - APPLE_TEAM_ID
+      - AZURE_AD_OAUTH_CLIENT_ID
+      - AZURE_AD_OAUTH_CLIENT_SECRET
+      - AZURE_AD_DIRECTORY_ID
+      - BITBUCKET_OAUTH_CLIENT_ID
+      - BITBUCKET_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_OAUTH_CLIENT_ID
+      - BOXY_SAML_OAUTH_CLIENT_SECRET
+      - BOXY_SAML_URL
+      - DISCORD_OAUTH_CLIENT_ID
+      - DISCORD_OAUTH_CLIENT_SECRET
+      - FACEBOOK_OAUTH_CLIENT_ID
+      - FACEBOOK_OAUTH_CLIENT_SECRET
+      - GITHUB_OAUTH_CLIENT_ID
+      - GITHUB_OAUTH_CLIENT_SECRET
+      - GITLAB_OAUTH_CLIENT_ID
+      - GITLAB_OAUTH_CLIENT_SECRET
+      - GOOGLE_OAUTH_CLIENT_ID
+      - GOOGLE_OAUTH_CLIENT_SECRET
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
+      - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
+      - LINKEDIN_OAUTH_CLIENT_ID
+      - LINKEDIN_OAUTH_CLIENT_SECRET
+      - OKTA_OAUTH_CLIENT_ID
+      - OKTA_OAUTH_CLIENT_SECRET
+      - OKTA_DOMAIN
+      - TWITTER_OAUTH_CLIENT_ID
+      - TWITTER_OAUTH_CLIENT_SECRET
       - secrets.oauth
     # When agentRunner.providers.daytona.apiKeySecretRef points at a key of
     # the platform Secret, add that key here.

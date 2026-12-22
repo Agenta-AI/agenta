@@ -1149,31 +1149,6 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
-   Platform Secret keys that the web container template adds itself.
-   secretAccess.keys.webMobile decides which of them it gets.
-   ================================================================ */}}
-{{- define "agenta.webMobile.platformEnv" -}}
-- name: AGENTA_AUTH_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_AUTH_KEY
-- name: AGENTA_CRYPT_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: AGENTA_CRYPT_KEY
-- name: SUPERTOKENS_URI_CORE
-  value: {{ include "agenta.supertokensUri" . | quote }}
-- name: SUPERTOKENS_API_KEY
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "agenta.secretName" . }}
-      key: SUPERTOKENS_API_KEY
-      optional: true
-{{- end }}
-
-{{/* ================================================================
    Credential used only by the API and Services for trusted grant
    exchange. Keep it separate from commonEnv, which is also rendered
    into workers, cron, and alembic.

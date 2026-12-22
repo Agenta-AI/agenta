@@ -43,6 +43,14 @@ def selected_inputs(path):
             "SLACK_CLIENT_ID",
         }
     )
+    # Only services gets the model provider keys, so api-environment.yml does not name them.
+    names.update(
+        f"{provider}_API_KEY"
+        for provider in (
+            "ALEPHALPHA ANTHROPIC ANYSCALE COHERE DEEPINFRA GEMINI GROQ MINIMAX MISTRAL"
+            " OPENAI OPENROUTER PERPLEXITYAI TOGETHERAI XAI"
+        ).split()
+    )
     # These inputs already supported explicit shell interpolation.
     names -= {
         "AGENTA_RUNNER_TOKEN",

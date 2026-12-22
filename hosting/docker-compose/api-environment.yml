@@ -311,9 +311,6 @@ services:
             - AGENTA_STORE_JWT_PRIVATE_KEY
             - AGENTA_STORE_SECRET_KEY
             - AGENTA_STORE_SIGNING_KEY
-            - ALEPHALPHA_API_KEY
-            - ANTHROPIC_API_KEY
-            - ANYSCALE_API_KEY
             - APPLE_KEY_ID
             - APPLE_OAUTH_CLIENT_ID
             - APPLE_OAUTH_CLIENT_SECRET
@@ -328,15 +325,12 @@ services:
             - BOXY_SAML_OAUTH_CLIENT_SECRET
             - BOXY_SAML_URL
             - CLOUDFLARE_TURNSTILE_SECRET_KEY
-            - COHERE_API_KEY
             - COMPOSIO_API_KEY
             - DAYTONA_API_KEY
-            - DEEPINFRA_API_KEY
             - DISCORD_OAUTH_CLIENT_ID
             - DISCORD_OAUTH_CLIENT_SECRET
             - FACEBOOK_OAUTH_CLIENT_ID
             - FACEBOOK_OAUTH_CLIENT_SECRET
-            - GEMINI_API_KEY
             - GITHUB_OAUTH_CLIENT_ID
             - GITHUB_OAUTH_CLIENT_SECRET
             - GITLAB_BASE_URL
@@ -347,18 +341,12 @@ services:
             - GOOGLE_WORKSPACES_HD
             - GOOGLE_WORKSPACES_OAUTH_CLIENT_ID
             - GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET
-            - GROQ_API_KEY
             - LINKEDIN_OAUTH_CLIENT_ID
             - LINKEDIN_OAUTH_CLIENT_SECRET
             - LOOPS_API_KEY
-            - MINIMAX_API_KEY
-            - MISTRAL_API_KEY
             - OKTA_DOMAIN
             - OKTA_OAUTH_CLIENT_ID
             - OKTA_OAUTH_CLIENT_SECRET
-            - OPENAI_API_KEY
-            - OPENROUTER_API_KEY
-            - PERPLEXITYAI_API_KEY
             - POSTGRES_PASSWORD
             - POSTGRES_URI
             - POSTGRES_URI_CORE
@@ -372,10 +360,8 @@ services:
             - SENDGRID_API_KEY
             - SMTP_PASSWORD
             - SUPERTOKENS_API_KEY
-            - TOGETHERAI_API_KEY
             - TWITTER_OAUTH_CLIENT_ID
             - TWITTER_OAUTH_CLIENT_SECRET
-            - XAI_API_KEY
 
     .worker-streams-environment:
         extends:

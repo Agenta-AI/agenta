@@ -54,7 +54,6 @@ EXPECTED: dict[str, set[str]] = {
         "AGENTA_STORE_JWT_PRIVATE_KEY",
         "AGENTA_STORE_SECRET_KEY",
         "AGENTA_STORE_SIGNING_KEY",
-        "ANTHROPIC_API_KEY",
         "CLOUDFLARE_TURNSTILE_SECRET_KEY",
         "COMPOSIO_API_KEY",
         "DAYTONA_API_KEY",
@@ -62,9 +61,7 @@ EXPECTED: dict[str, set[str]] = {
         "GITHUB_OAUTH_CLIENT_SECRET",
         "GOOGLE_OAUTH_CLIENT_ID",
         "GOOGLE_OAUTH_CLIENT_SECRET",
-        "GROQ_API_KEY",
         "LOOPS_API_KEY",
-        "OPENAI_API_KEY",
         "POSTGRES_PASSWORD",
         "REDIS_DURABLE_PASSWORD",
         "REDIS_VOLATILE_PASSWORD",
@@ -124,12 +121,59 @@ EXPECTED["services"] = {
 }
 
 EXPECTED["web-mobile"] = {
-    "AGENTA_AUTH_KEY",
-    "AGENTA_CRYPT_KEY",
     "CLOUDFLARE_TURNSTILE_SECRET_KEY",
     "COMPOSIO_API_KEY",
     "SENDGRID_API_KEY",
 } | LEGACY_OAUTH
+
+# The default lists of services and web, entry by entry: a key added to a list fails here even
+# when no template reads it.
+DEFAULT_LISTS = {
+    "services": {
+        "AGENTA_RUNNER_TOKEN",
+        "AGENTA_SERVICES_INTERNAL_KEY",
+        "DAYTONA_API_KEY",
+        "secrets.llmProviders",
+    },
+    "webMobile": {
+        "APPLE_KEY_ID",
+        "APPLE_OAUTH_CLIENT_ID",
+        "APPLE_OAUTH_CLIENT_SECRET",
+        "APPLE_PRIVATE_KEY",
+        "APPLE_TEAM_ID",
+        "AZURE_AD_DIRECTORY_ID",
+        "AZURE_AD_OAUTH_CLIENT_ID",
+        "AZURE_AD_OAUTH_CLIENT_SECRET",
+        "BITBUCKET_OAUTH_CLIENT_ID",
+        "BITBUCKET_OAUTH_CLIENT_SECRET",
+        "BOXY_SAML_OAUTH_CLIENT_ID",
+        "BOXY_SAML_OAUTH_CLIENT_SECRET",
+        "BOXY_SAML_URL",
+        "CLOUDFLARE_TURNSTILE_SECRET_KEY",
+        "COMPOSIO_API_KEY",
+        "DISCORD_OAUTH_CLIENT_ID",
+        "DISCORD_OAUTH_CLIENT_SECRET",
+        "FACEBOOK_OAUTH_CLIENT_ID",
+        "FACEBOOK_OAUTH_CLIENT_SECRET",
+        "GITHUB_OAUTH_CLIENT_ID",
+        "GITHUB_OAUTH_CLIENT_SECRET",
+        "GITLAB_OAUTH_CLIENT_ID",
+        "GITLAB_OAUTH_CLIENT_SECRET",
+        "GOOGLE_OAUTH_CLIENT_ID",
+        "GOOGLE_OAUTH_CLIENT_SECRET",
+        "GOOGLE_WORKSPACES_OAUTH_CLIENT_ID",
+        "GOOGLE_WORKSPACES_OAUTH_CLIENT_SECRET",
+        "LINKEDIN_OAUTH_CLIENT_ID",
+        "LINKEDIN_OAUTH_CLIENT_SECRET",
+        "OKTA_DOMAIN",
+        "OKTA_OAUTH_CLIENT_ID",
+        "OKTA_OAUTH_CLIENT_SECRET",
+        "SENDGRID_API_KEY",
+        "TWITTER_OAUTH_CLIENT_ID",
+        "TWITTER_OAUTH_CLIENT_SECRET",
+        "secrets.oauth",
+    },
+}
 
 WORKLOAD_KINDS = {"Deployment", "StatefulSet", "Job"}
 
@@ -178,7 +222,7 @@ NARROWED_OUT = [
         "services": "OPENAI_API_KEY",
         "workerStreams": "SMTP_PASSWORD",
         "workerQueues": "SMTP_PASSWORD",
-        "webMobile": "AGENTA_CRYPT_KEY",
+        "webMobile": "SENDGRID_API_KEY",
         "agentRunner": "DAYTONA_API_KEY",
     },
 ]
@@ -537,6 +581,13 @@ def collect_failures() -> list[str]:
     docs = render()
     check_required_inputs(docs)
     failures = compare(keys_per_workload(docs))
+    defaults = yaml.safe_load((CHART_DIR / "values.yaml").read_text())["secretAccess"]
+    for name, expected in DEFAULT_LISTS.items():
+        wanted = expected | (PROVIDER_KEYS if name == "services" else set())
+        if set(defaults["keys"][name]) != wanted:
+            failures.append(f"the default {name} list changed")
+    for key in sorted(PROVIDER_KEYS & set(defaults["keys"]["api"])):
+        failures.append(f"the default api list has the model provider key {key}")
     workloads = workload_containers(docs)
     core = {c["name"]: c for c in workloads["supertokens"]}
     assert not core["wait-for-postgres"].get("env")
