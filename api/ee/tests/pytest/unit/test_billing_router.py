@@ -57,7 +57,44 @@ async def test_fetch_subscription_reads_periods_from_stripe_objects(monkeypatch)
         "period_start": 1710000000,
         "period_end": 1712592000,
         "free_trial": True,
+        "monthly_credits_musd": 29_000_000,
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "plan,monthly_credits_musd",
+    [
+        # A free plan has none, also while an old paid grant still runs in the wallet.
+        (DefaultPlan.CLOUD_V0_HOBBY.value, 0),
+        (DefaultPlan.CLOUD_V0_PRO.value, 29_000_000),
+        (DefaultPlan.CLOUD_V0_BUSINESS.value, 320_000_000),
+    ],
+)
+async def test_fetch_subscription_states_the_monthly_credits_of_the_current_plan(
+    monkeypatch, plan, monthly_credits_musd
+):
+    router = BillingRouter(
+        subscription_service=SimpleNamespace(
+            read=AsyncMock(
+                return_value=SimpleNamespace(
+                    plan=plan, anchor=12, subscription_id="sub_123"
+                )
+            )
+        ),
+        meters_service=SimpleNamespace(),
+    )
+    monkeypatch.setattr(billing_router_module, "_load_stripe", lambda: None)
+    monkeypatch.setattr(
+        billing_router_module,
+        "get_free_plan",
+        lambda: DefaultPlan.CLOUD_V0_HOBBY.value,
+    )
+
+    result = await router.fetch_subscription(organization_id="org_123")
+
+    assert result["plan"] == plan
+    assert result["monthly_credits_musd"] == monthly_credits_musd
 
 
 class DummyRequest:

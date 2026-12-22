@@ -48,7 +48,7 @@ export const PlanSummaryCard = ({
     subscription?: BillingSubscription | null
     /** The catalog's entry for the current plan, for its title and price. */
     plan?: BillingPlanOption | null
-    /** The plan's monthly credit grant, where the wallet runs one. */
+    /** The plan's monthly credits, where the wallet runs. */
     monthlyCreditsMusd: number | null
     isOnFreePlan: boolean
     isCustomPlan: boolean
@@ -62,7 +62,7 @@ export const PlanSummaryCard = ({
     const renews = renewal(subscription, isOnFreePlan, selfHosted)
 
     const price = planPrice(plan)
-    // The wallet's live grant wins; the catalog's line covers plans the wallet does not grant.
+    // The plan's own amount wins; the catalog's line covers plans with no monthly credits.
     const credits = monthlyCreditsMusd
         ? t("billing.planSummaryCard.creditsAMonth", {credits: formatCredits(monthlyCreditsMusd)})
         : plan
