@@ -587,14 +587,10 @@ async def test_invalidate_scope_clears_keys_bindings_and_members_project_wide(
     assert len(cache.scans) == len(memberships_module.ACCESS_CACHE_NAMESPACES)
 
 
-async def test_principal_deletes_use_bounded_pipelines(monkeypatch):
+async def test_principal_deletes_use_batches(monkeypatch):
     monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     monkeypatch.setattr(caching, "AGENTA_CACHE_DELETE_BATCH_SIZE", 2)
-    monkeypatch.setattr(caching, "AGENTA_CACHE_WRITE_BATCH_SIZE", 2)
-    engine = MagicMock()
-    pipe = engine.pipeline.return_value.__aenter__.return_value
-    pipe.delete = MagicMock()
-    pipe.execute = AsyncMock()
+    engine = SimpleNamespace(delete=AsyncMock())
     monkeypatch.setattr(caching, "_cache_engine", engine)
     keys = [_key(uuid4()) for _ in range(3)]
     account = PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4())
@@ -603,10 +599,8 @@ async def test_principal_deletes_use_bounded_pipelines(monkeypatch):
         principals=[*keys, account]
     )
 
-    assert engine.pipeline.call_count == pipe.execute.await_count == 2
-    engine.pipeline.assert_called_with(transaction=False)
-    assert [len(call.args) for call in pipe.delete.call_args_list] == [2, 2, 2, 1]
-    assert [name for call in pipe.delete.call_args_list for name in call.args] == [
+    assert [len(call.args) for call in engine.delete.await_args_list] == [2, 2, 2, 1]
+    assert [name for call in engine.delete.await_args_list for name in call.args] == [
         caching._pack(namespace=namespace, key={"k": ref.kind.value, "id": str(ref.id)})
         for ref in [*keys, account]
         for namespace in ("principal_record", "fetch_principal")
