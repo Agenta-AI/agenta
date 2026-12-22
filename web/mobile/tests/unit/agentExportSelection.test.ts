@@ -293,6 +293,9 @@ describe("the Builder hand-off message", () => {
         })
         expect(message.text).toBe("Prepare this agent as a shareable template.")
         expect(message.executionText).toContain("export_agent_package")
+        // The Builder has no create-template skill, and that skill exports the running agent.
+        expect(message.executionText).toContain("Making a template from an agent")
+        expect(message.executionText).not.toContain("create-template")
         expect(dataOf(message.executionText)).toEqual({
             agent: "agent-1",
             metadata: preview.metadata,
