@@ -269,7 +269,7 @@ describe("callAgentaTool result capping (RUN-TOOLCAP-1)", () => {
 // `status.message` (api/oss/src/apis/fastapi/tools/router.py `call_tool`). A non-2xx is an
 // infrastructure/config fault the model cannot fix by rewriting an argument.
 describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
-  it("does NOT leak a non-2xx upstream body to the model, and logs it server-side", async () => {
+  it("keeps a non-2xx upstream body out of the model's text and out of the log", async () => {
     const secret = "connected-account-email: victim@example.com";
     stubFetch(502, `upstream exploded: ${secret}`);
 
@@ -299,9 +299,11 @@ describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
       console.error = realError;
     }
 
-    // The detail is not lost — it is kept server-side for the operator.
-    assert.ok(logged.some((line) => line.includes(secret)));
-    assert.ok(logged.some((line) => line.includes("HTTP 502")));
+    // The operator reads which call failed and how, never the answer's text.
+    const bytes = Buffer.byteLength(`upstream exploded: ${secret}`);
+    assert.deepEqual(logged, [
+      `tool call send-email returned HTTP 502 bytes=${bytes}`,
+    ]);
   });
 
   it("THROWS a 200/STATUS_CODE_ERROR so the model reads a failed call as failed", async () => {
