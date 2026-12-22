@@ -967,6 +967,20 @@ async def test_admin_keyed_batch_counts_the_identities_first(
     assert simple_accounts_made == []
 
 
+async def test_admin_keyed_batch_counts_an_address_of_two_accounts_once(
+    redis, admin_service, simple_accounts_made
+):
+    # Each account names the address of the second account as an identity.
+    payload = _simple_payload(
+        _email(0), _email(1), user_identities=[_admin_identity(1)]
+    )
+
+    await admin_service.service.create_simple_accounts(dto=payload)
+
+    assert simple_accounts_made == [_email(0), _email(1)]
+    assert redis.counts["auth:total:signup:admin"] == 2
+
+
 @pytest.mark.parametrize("last", [0, 1], ids=["repeated", "existing"])
 async def test_admin_keyed_batch_with_a_known_address_makes_no_account(
     redis, admin_service, simple_accounts_made, last
