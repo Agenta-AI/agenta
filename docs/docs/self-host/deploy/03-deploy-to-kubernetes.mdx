@@ -255,7 +255,7 @@ The chart refuses to render a `supertokens.apiKey` shorter than 20 characters or
 
 The API pod listens on a second port, the private port, for its admin routes and for the routes that the scheduled jobs call. See [the private port](/self-host/reference/configuration#the-private-port) for the two classes of routes and their keys.
 
-In this section, `<fullname>` is the name that the chart gives its resources: the release name when it contains `agenta`, and `<release>-agenta` when it does not. For a release named `prod`, the Service is `prod-agenta-api-private`. `fullnameOverride` replaces this name.
+In this section, `<fullname>` is the name that the chart gives its resources: the release name when it contains `agenta`, and `<release>-agenta` when it does not. For a release named `prod`, the Service is `prod-agenta-api-private`. If you set `nameOverride`, its value takes the place of `agenta` in this rule. `fullnameOverride` replaces the whole name.
 
 | Value | Purpose | Default |
 |-------|---------|---------|
