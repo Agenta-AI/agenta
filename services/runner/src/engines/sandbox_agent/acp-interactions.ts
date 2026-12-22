@@ -427,7 +427,7 @@ export function attachPermissionResponder({
       );
       return;
     }
-    // The failure's code and place. The reason itself names the user's files, so it stays out.
+    // The failure's code and operation. The reason itself names the user's files, so it stays out.
     //
     // WHAT THIS LINE CANNOT DO, STATED SO NOBODY BUILDS ON A WRONG ASSUMPTION. It reaches the
     // OPERATOR, not the model. Answering a gate is `session.respondPermission(id, reply)` where
@@ -759,7 +759,10 @@ export function attachPermissionResponder({
             toolCallId: toolCall?.toolCallId,
             anchor: loggableToolName(gate.toolName, args),
             specName: spec?.name,
-            title: loggableToolName(toolCall?.title, args),
+            titleLength:
+              typeof toolCall?.title === "string"
+                ? toolCall.title.length
+                : undefined,
             kind: toolCall?.kind,
             executor: gate.executor,
             argKeys:
@@ -1215,16 +1218,16 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * One greppable line from a marker-resolution detail. Operator-facing: the failure code and where
- * in the call it is. Not the path the model named and not the names of the files that exist,
- * because both are the user's.
+ * One greppable line from a marker-resolution detail. Operator-facing: the failure code and which
+ * operation of the call it is in. Not the path the model named, not its place in the arguments and
+ * not the names of the files that exist: all three can hold the user's words.
  */
 export function formatResolutionDetail(
   detail: Record<string, unknown> | undefined,
 ): string {
   const at =
-    typeof detail?.value_pointer === "string"
-      ? ` at=${detail.value_pointer}`
+    typeof detail?.operation_index === "number"
+      ? ` operation=${detail.operation_index}`
       : "";
   return `code=${loggableCode(detail?.code) ?? "none"}${at}`;
 }

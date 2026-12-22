@@ -177,6 +177,7 @@ describe("tool names in approval lines", () => {
       assert.equal(loggableToolName(name, { command: "ls" }), name);
     }
     assert.equal(loggableToolName("cat notes.txt", {}), "<display text, 13 characters>");
+    assert.equal(loggableToolName("notes.txt", { path: "notes.txt" }), "<display text, 9 characters>");
     assert.equal(loggableToolName(undefined, undefined), "?");
   });
 

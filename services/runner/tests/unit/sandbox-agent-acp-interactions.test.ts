@@ -2477,7 +2477,7 @@ describe("attachPermissionResponder: Pi dialog gate", () => {
 });
 
 describe("the marker-resolution log detail", () => {
-  it("names the failure and where it sat, not the user's file names", () => {
+  it("names the failure and its operation, not the user's file names", () => {
     assert.equal(
       formatResolutionDetail({
         code: "source_not_found",
@@ -2489,7 +2489,7 @@ describe("the marker-resolution log detail", () => {
         operation_index: 0,
         available: ["gstack-autoplan/"],
       }),
-      "code=source_not_found at=/workflow_revision/delta/operations/0/value/body",
+      "code=source_not_found operation=0",
     );
   });
 

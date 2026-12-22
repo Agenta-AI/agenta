@@ -114,12 +114,13 @@ export function approvalKeyDigest(key: string | undefined): string {
 /**
  * A gate's tool name as the log may show it. A harness can name a call by its display title or,
  * for a Codex command, by the command line itself, so anything but a plain name becomes its length.
- * `args` are the gated call's: a one-word command looks like a plain name.
+ * `args` are the gated call's: a one-word command or a file name looks like a plain name.
  */
 export function loggableToolName(name: unknown, args: unknown): string {
   if (typeof name !== "string" || !name) return "?";
-  const command = (args as { command?: unknown } | null | undefined)?.command;
-  return name !== command && /^[A-Za-z0-9_.:-]{1,128}$/.test(name)
+  const isArgument =
+    !!args && typeof args === "object" && Object.values(args).includes(name);
+  return !isArgument && /^[A-Za-z0-9_.:-]{1,128}$/.test(name)
     ? name
     : `<display text, ${name.length} characters>`;
 }
