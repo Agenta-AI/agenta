@@ -7,6 +7,7 @@ from re import sub
 from typing import (
     AsyncIterator,
     TYPE_CHECKING,
+    Callable,
     List,
     Optional,
     Protocol,
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 from oss.src.core.mounts.dtos import (
     MountArchiveSource,
     Mount,
+    MountBoundedTree,
     MountCreate,
     MountCredentials,
     MountEdit,
@@ -34,6 +36,7 @@ from oss.src.core.mounts.dtos import (
     MountFileWritten,
     MountFolderCreated,
     MountQuery,
+    MountShallowEntries,
 )
 from oss.src.core.mounts.agent_drives import agent_drive_slug
 from oss.src.core.mounts.interfaces import MountsDAOInterface
@@ -547,6 +550,42 @@ class MountsService:
             project_id=project_id,
             user_id=user_id,
             mount_create=mount_create,
+        )
+
+    async def fetch_session_mount(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+        name: str = _SESSION_CWD_NAME,
+    ) -> Optional[Mount]:
+        """The session's live mount with this name, or None. Reads only: an archived row
+        is not returned and is not reactivated."""
+        return await self.mounts_dao.fetch_mount_by_slug(
+            project_id=project_id,
+            slug=mint_session_slug(
+                session_id=session_id, name=slugify_mount_name(name)
+            ),
+        )
+
+    async def create_session_mount(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        session_id: str,
+        name: str = _SESSION_CWD_NAME,
+    ) -> Mount:
+        """Create the session's mount with this name. Insert only: an existing row, live
+        or archived, raises `MountSlugConflict` and is left unchanged."""
+        return await self.create_mount(
+            project_id=project_id,
+            user_id=user_id,
+            mount_create=MountCreate(
+                slug=slugify_mount_name(name),
+                name=slugify_mount_name(name),
+                session_id=session_id,
+            ),
         )
 
     @asynccontextmanager
@@ -1629,13 +1668,115 @@ class MountsService:
         project_id: UUID,
         mount_id: UUID,
         path: str,
+        max_bytes: Optional[int] = None,
     ) -> bytes:
-        """Raw object bytes — the basis for binary download (no lossy decode)."""
+        """Raw object bytes — the basis for binary download (no lossy decode).
+
+        With `max_bytes`, a larger object raises `StoreObjectTooLarge` after buffering at
+        most `max_bytes + 1` bytes of it."""
         validate_file_path(path)
         mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
 
         key = self._storage_key(mount=mount, path=path)
-        return await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+        if max_bytes is None:
+            return await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+        body, _ = await self.mounts_store.get_object_with_etag(
+            bucket=self._bucket(), key=key, max_bytes=max_bytes
+        )
+        return body
+
+    def _level_prefix(self, *, mount: Mount, path: str) -> str:
+        folder = path.strip("/")
+        if not folder:
+            return self._storage_key(mount=mount)
+        validate_file_path(folder)
+        return self._storage_key(mount=mount, path=folder) + "/"
+
+    async def list_shallow_entries(
+        self,
+        *,
+        project_id: UUID,
+        mount_id: UUID,
+        path: str = "",
+        max_keys: Optional[int] = None,
+    ) -> MountShallowEntries:
+        """One directory level under `path` ("" is the mount root), reading at most
+        `max_keys` entries from the store."""
+        mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
+        return await self._shallow_entries(
+            mount=mount,
+            prefix=self._level_prefix(mount=mount, path=path),
+            max_keys=max_keys,
+        )
+
+    async def _shallow_entries(
+        self, *, mount: Mount, prefix: str, max_keys: Optional[int]
+    ) -> MountShallowEntries:
+        base = self._storage_key(mount=mount)
+        files, subdirs = await self.mounts_store.list_objects_shallow(
+            bucket=self._bucket(), prefix=prefix, max_keys=max_keys
+        )
+        entries = MountShallowEntries()
+        for obj in files:
+            rel = obj.key[len(base) :] if obj.key.startswith(base) else obj.key
+            if rel:
+                entries.files.append(
+                    MountFile(path=rel, size=obj.size, mtime=obj.mtime, etag=obj.etag)
+                )
+        for subdir in subdirs:
+            if subdir == prefix:
+                continue
+            rel = (subdir[len(base) :] if subdir.startswith(base) else subdir).strip(
+                "/"
+            )
+            if rel:
+                entries.folders.append(rel)
+        return entries
+
+    async def list_tree_bounded(
+        self,
+        *,
+        project_id: UUID,
+        mount_id: UUID,
+        max_keys: int,
+        skip_folder: Callable[[str], bool],
+    ) -> MountBoundedTree:
+        """Walk the mount breadth-first, ONE directory at a time, under one entry budget.
+
+        Each listing asks the store for `remaining + 1` entries, so the extra entry proves
+        the budget is exceeded without reading further: a level with 50,000 objects costs at
+        most `max_keys + 1` of them. A folder `skip_folder` accepts is listed once and
+        never descended."""
+        mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
+        tree = MountBoundedTree()
+        remaining = max_keys
+        queue: deque[str] = deque([self._storage_key(mount=mount)])
+        visited: set[str] = set(queue)
+        while queue:
+            prefix = queue.popleft()
+            level = await self._shallow_entries(
+                mount=mount, prefix=prefix, max_keys=remaining + 1
+            )
+            folders = sorted(level.folders)
+            files = sorted(level.files, key=lambda f: f.path)
+            if len(files) + len(folders) > remaining:
+                tree.is_truncated = True
+                kept_folders = folders[:remaining]
+                files = files[: remaining - len(kept_folders)]
+                folders = kept_folders
+            for folder in folders:
+                tree.entries.append(MountFile(path=folder, is_folder=True))
+            tree.entries.extend(files)
+            remaining -= len(folders) + len(files)
+            if tree.is_truncated:
+                break
+            for folder in folders:
+                child = self._storage_key(mount=mount, path=folder) + "/"
+                if child in visited or skip_folder(folder):
+                    continue
+                visited.add(child)
+                queue.append(child)
+        return tree
 
     async def stat_file(
         self,

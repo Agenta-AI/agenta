@@ -171,6 +171,9 @@ def test_tool_approvals():
     assert tools["read_skill"] == "allow"
     for op in _ITEM_WRITES:
         assert tools[op] == "ask", op
+    # Template export writes only into the builder's own session; the check only reads.
+    assert tools["export_agent_package"] == "allow"
+    assert tools["validate_template"] == "allow"
 
     for op in tools:
         assert op in PLATFORM_OPS
@@ -182,6 +185,8 @@ def test_tool_approvals():
             "rename_session",
             "create_drive",
             "write_drive",
+            # Writes a new package folder in this session's own drive only.
+            "export_agent_package",
             *_SESSION_WRITES,
             *_ITEM_WRITES,
             *_AGENT_WRITES,
