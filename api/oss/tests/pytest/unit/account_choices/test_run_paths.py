@@ -66,6 +66,7 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
     claim = [{"item_key": GMAIL, "gateway_connection_id": connection_id}]
     envelope = envelope_for_claims(user_id=U, project_id=P, organization_id=O)
     token = await auth.sign_secret_token(
+        run_deadline_at=None,
         user_id=U,
         project_id=P,
         organization_id=O,
@@ -82,7 +83,11 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
     assert run_accounts(request) == claim
 
     plain = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=envelope
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=envelope,
     )
     payload = decode(
         plain, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}
@@ -93,7 +98,11 @@ async def test_the_claim_survives_sign_verify_and_re_mint(signing_key):
 async def test_a_token_with_a_malformed_claim_is_refused(signing_key):
     envelope = envelope_for_claims(user_id=U, project_id=P, organization_id=O)
     token = await auth.sign_secret_token(
-        user_id=U, project_id=P, organization_id=O, envelope=envelope
+        run_deadline_at=None,
+        user_id=U,
+        project_id=P,
+        organization_id=O,
+        envelope=envelope,
     )
     payload = decode(
         token, SECRET_KEY, algorithms=["HS256"], options={"verify_exp": False}

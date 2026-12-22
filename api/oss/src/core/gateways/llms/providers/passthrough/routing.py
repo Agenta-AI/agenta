@@ -115,12 +115,12 @@ _BEDROCK_PROTOCOL_PATHS: Dict[LLMProtocol, str] = {
 
 
 # A region becomes part of the host, so it may hold nothing that ends the host name.
-_AWS_REGION = re.compile(r"[a-z0-9-]{1,32}")
+_REGION = re.compile(r"[a-z0-9-]{1,32}")
 
 
 def bedrock_route_known(*, base_url: Optional[str], region: Optional[str]) -> bool:
     """Whether a Bedrock endpoint names a host the gateway can call."""
-    return bool(base_url or (region and _AWS_REGION.fullmatch(region)))
+    return bool(base_url or (region and _REGION.fullmatch(region)))
 
 
 def _bedrock_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
@@ -142,7 +142,7 @@ def _vertex_base_prefix(route: LLMResolvedRoute) -> str:
     if route.base_url:
         return route.base_url.rstrip("/")
     project = (route.extras or {}).get("vertex_project")
-    if not (route.region and project):
+    if not (route.region and _REGION.fullmatch(route.region) and project):
         raise _no_route(
             provider_key=route.provider_key,
             detail="vertex endpoint needs region and extras.vertex_project (or a base_url)",

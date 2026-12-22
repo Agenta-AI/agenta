@@ -15,6 +15,7 @@ from oss.src.core.gateways.dtos import (
     GatewayEndpointNamespace,
     GatewayEndpointRoute,
     GatewayEndpointSettings,
+    GatewaySecretBindings,
 )
 from oss.src.core.gateways.policy.dtos import ResolvedSecret
 from oss.src.core.shared.dtos import (
@@ -222,6 +223,8 @@ class MCPEndpointData(BaseModel):
     oauth: Optional[MCPOAuthData] = None
     oauth_config: Optional[MCPOAuthConfig] = None
     check: Optional[MCPEndpointCheck] = None
+    # Set by the service from the check of each saved secret, never by the caller.
+    secret_bindings: Optional[GatewaySecretBindings] = None
 
 
 class MCPEndpointFlags(BaseModel):

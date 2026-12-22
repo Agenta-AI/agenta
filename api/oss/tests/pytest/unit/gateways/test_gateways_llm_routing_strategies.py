@@ -132,6 +132,24 @@ def test_vertex_with_no_project_raises():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
 
 
+@pytest.mark.parametrize(
+    "region", ["other.example.net/x", "other.example.net#", "us@other.example.net"]
+)
+@pytest.mark.parametrize(
+    "protocol", [LLMProtocol.CHAT_COMPLETIONS, LLMProtocol.MESSAGES]
+)
+def test_vertex_refuses_a_region_that_is_not_a_region(region, protocol):
+    """Vertex routes accept only regions that match the region format."""
+    route = _route(
+        deployment_kind=LLMDeploymentKind.VERTEX,
+        region=region,
+        extras={"vertex_project": "acme-prod"},
+        model="claude-3-5-sonnet",
+    )
+    with pytest.raises(LLMUpstreamError):
+        build_url(route, protocol)
+
+
 def test_bedrock_messages_door_composes_the_anthropic_path():
     """No model in the URL: bedrock-runtime's Messages route reads it from the body."""
     route = _route(

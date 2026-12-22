@@ -7,6 +7,9 @@ from oss.src.utils.caching import get_cache, set_cache, invalidate_cache
 from oss.src.middlewares.auth import is_interactive_session
 
 from oss.src.utils.common import APIRouter
+from supertokens_python.framework.fastapi.fastapi_request import FastApiRequest
+
+from oss.src.utils.client_ip import get_client_ip
 from oss.src.models.api.user_models import User
 from oss.src.models.api.user_models import UserUpdate
 from oss.src.services import db_manager, user_service
@@ -191,8 +194,17 @@ async def reset_user_password(request: Request, user_id: str):
             status_code=403,
         )
 
-    user_password = await user_service.generate_user_password_reset_link(
-        user_id=user_id,
-        admin_user_id=request.state.user_id,
-    )
+    try:
+        user_password = await user_service.generate_user_password_reset_link(
+            user_id=user_id,
+            admin_user_id=request.state.user_id,
+            project_id=str(request.state.project_id),
+            organization_id=str(project.organization_id),
+            client_ip=get_client_ip(FastApiRequest(request)),
+        )
+    except user_service.PasswordResetNotAllowedError:
+        return JSONResponse(
+            {"detail": "Access Denied."},
+            status_code=403,
+        )
     return user_password

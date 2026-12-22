@@ -1,4 +1,5 @@
 import {AUTH_FAILURE_COPY} from "./authError"
+import {SIGNUPS_PAUSED_MESSAGE} from "./signupsPaused"
 
 /**
  * Pure state machine + status mapping for the passwordless (email OTP) flow.
@@ -92,9 +93,13 @@ export function describeCreateCode(
 }
 
 export function describeResendCode(
-    result: {status: string} | null,
-): {kind: "ok"} | {kind: "restart"; message: string} {
+    result: {status: string; reason?: string} | null,
+): {kind: "ok"} | {kind: "failed"; message: string} | {kind: "restart"; message: string} {
     if (result?.status === "OK") return {kind: "ok"}
+    // Only the paused sign-up rule refuses a resend.
+    if (result?.status === "SIGN_IN_UP_NOT_ALLOWED") {
+        return {kind: "failed", message: result.reason || SIGNUPS_PAUSED_MESSAGE}
+    }
     if (result?.status === "RESTART_FLOW_ERROR") {
         return {kind: "restart", message: "That code expired. Request a new one."}
     }

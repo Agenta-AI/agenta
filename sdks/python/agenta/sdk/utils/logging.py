@@ -95,6 +95,41 @@ def add_logger_info(
     return event_dict
 
 
+def _escape_char(char: str) -> str:
+    code = ord(char)
+    if code <= 0xFF:
+        return f"\\x{code:02x}"
+    if code <= 0xFFFF:
+        return f"\\u{code:04x}"
+    return f"\\U{code:08x}"
+
+
+def escape_controls(text: str) -> str:
+    """One line: every character that is not printable (controls, format characters,
+    line and paragraph separators) is written as an escape."""
+    if text.isprintable():
+        return text
+    return "".join(char if char.isprintable() else _escape_char(char) for char in text)
+
+
+def escape_multiline(text: str) -> str:
+    """Like `escape_controls`, but keeps line breaks and indents every continuation
+    line by four spaces."""
+    return "\n    ".join(escape_controls(part) for part in text.split("\n"))
+
+
+class EscapingFormatter(logging.Formatter):
+    """Wraps a stdlib formatter (or the plain message format) and applies
+    `escape_multiline` to what it returns."""
+
+    def __init__(self, inner: Optional[logging.Formatter] = None):
+        super().__init__()
+        self._inner = inner or logging.Formatter("%(message)s")
+
+    def format(self, record: logging.LogRecord) -> str:
+        return escape_multiline(self._inner.format(record))
+
+
 def colored_console_renderer() -> Processor:
     hidden = {
         "SeverityText",
@@ -108,16 +143,22 @@ def colored_console_renderer() -> Processor:
     def render(_, __, event_dict: EventDict) -> str:
         ts = event_dict.pop("Timestamp", "")[:23] + "Z"
         level = event_dict.pop("level", "INFO")
-        msg = event_dict.pop("event", "")
+        msg = escape_multiline(_safe_str(event_dict.pop("event", "")))
+        exception = event_dict.pop("exception", None)
         color = LEVEL_COLORS.get(level, "")
         padded = f"[{level:<5}]"
-        logger = f"\033[38;5;245m[{event_dict.pop('logger', '')}]\033[0m"
+        logger_name = escape_controls(_safe_str(event_dict.pop("logger", "")))
+        logger = f"\033[38;5;245m[{logger_name}]\033[0m"
         extras = " ".join(
-            f"\033[38;5;245m{k}={_safe_str(v)}\033[0m"
+            f"\033[38;5;245m{escape_controls(_safe_str(k))}="
+            f"{escape_controls(_safe_str(v))}\033[0m"
             for k, v in event_dict.items()
             if k not in hidden
         )
-        return f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        line = f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        if exception is not None:
+            line += "\n    " + escape_multiline(_safe_str(exception))
+        return line
 
     return render
 
@@ -319,6 +360,28 @@ def gunicorn_logconfig(
             "gunicorn.access": {"handlers": ["console"], "propagate": False},
         },
     }
+
+
+# The stdlib loggers of gunicorn and uvicorn. Plain uvicorn attaches its error handler
+# to `uvicorn`, and `uvicorn.error` reaches it by propagation.
+SERVER_LOGGER_NAMES = (
+    "gunicorn.error",
+    "gunicorn.access",
+    "uvicorn",
+    "uvicorn.error",
+    "uvicorn.access",
+)
+
+
+def format_server_logs() -> None:
+    """Set the output format of the gunicorn and uvicorn handlers, which log outside
+    structlog: JSON for `AGENTA_LOG_FORMAT=json`, escaped text otherwise."""
+    for name in SERVER_LOGGER_NAMES:
+        for handler in logging.getLogger(name).handlers:
+            if AGENTA_LOG_FORMAT == "json":
+                handler.setFormatter(JsonFormatter(GOOGLE_CLOUD_PROJECT))
+            elif not isinstance(handler.formatter, EscapingFormatter):
+                handler.setFormatter(EscapingFormatter(handler.formatter))
 
 
 def capture_warnings_as_json(project: Optional[str] = None) -> None:

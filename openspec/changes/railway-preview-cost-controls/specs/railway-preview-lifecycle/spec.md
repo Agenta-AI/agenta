@@ -89,7 +89,7 @@ The system SHALL distinguish a CI run's use from a manual review hold. A matchin
 #### Scenario: A different revision needs the shared preview
 
 - **WHEN** a new CI run targets a newer revision while an older run or manual review owns the preview
-- **THEN** the old CI work is cancelled and any old manual hold is explicitly marked superseded before replacing the deployed contents; the new revision receives no automatic manual renewal.
+- **THEN** the new revision takes ownership, the old CI work can no longer act on the preview, and any old manual hold is explicitly marked superseded before replacing the deployed contents; the new revision receives no automatic manual renewal.
 
 ### Requirement: Make cleanup safe against replacement and overlapping events
 
@@ -126,7 +126,7 @@ Cleanup MUST target only positively identified PR preview environments in the co
 #### Scenario: PR closes during manual review
 
 - **WHEN** a PR closes with manual time remaining
-- **THEN** remaining work is cancelled, the manual hold ends and the preview is deleted without waiting for its expiry.
+- **THEN** the manual hold ends and the preview is deleted without waiting for its expiry; remaining work can no longer act on it.
 
 #### Scenario: Repeated cleanup
 
