@@ -22,7 +22,7 @@ From this release, the API serves its admin and maintenance routes on a second p
 - `AGENTA_ADMIN_KEY` opens the admin routes (accounts and billing) on the private port.
 - `AGENTA_MAINTENANCE_KEY` opens the routes that the scheduled jobs call, on the private port.
 
-Nothing that works today stops. The public port keeps its behavior in this release: the scheduled jobs and your scripts still call `/admin/` there with `AGENTA_AUTH_KEY`. A later release moves the scheduled jobs to the private port, and the release after that removes the admin routes from the public port and retires `AGENTA_AUTH_KEY`. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
+The public port still serves the same routes with the same key in this release: the scheduled jobs and your scripts still call `/admin/` there with `AGENTA_AUTH_KEY`. A later release moves the scheduled jobs to the private port, and the release after that removes the admin routes from the public port and retires `AGENTA_AUTH_KEY`. Move your own admin scripts to the private port and `AGENTA_ADMIN_KEY` before then. See [the private port](/self-host/reference/configuration#the-private-port).
 
 Before you upgrade, create one new value for each key:
 
@@ -33,7 +33,7 @@ openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
 
 Each value needs at least 32 characters. Do not reuse a value: the API refuses to start when one of the two keys equals the other, or equals `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`. In particular, do not copy `AGENTA_AUTH_KEY` into a new key. The start message names the variable to fix, never a value.
 
-The admin account requests also refuse `"dry_run": null` with a `422`. Before, a `null` counted as `false`, so a delete request with it deleted the accounts. Send `true` or `false`, or leave the field out to use its default.
+One admin request check is stricter, on both ports. The API refuses a `null` with a `422` in `dry_run` of the account delete requests and in `options.dry_run` of the account create requests. Before, a `null` counted as `false`, so a delete request with it deleted the accounts. Send `true` or `false`, or leave the field out to use its default.
 
 ### Docker Compose {#upgrading-private-port-keys-docker-compose}
 

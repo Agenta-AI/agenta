@@ -61,8 +61,8 @@ In this release the public port SHALL keep serving every `/admin/` route with `A
 - **THEN** the route handles the request, as before this change
 
 #### Scenario: A null dry run
-- **WHEN** an admin account request sends `"dry_run": null`, on either port
-- **THEN** the API answers 422 and creates or deletes nothing. This is the one request that the public port treats differently: before, a null counted as `false`
+- **WHEN** an account delete request sends a null `dry_run`, or an account create request sends a null `options.dry_run`, on either port
+- **THEN** the API answers 422 and does not run the request. The public port accepted this before, and a null counted as `false`
 
 #### Scenario: A new key on the public port
 - **WHEN** a request with the admin key or the maintenance key calls an `/admin/` route on the public port, and the test-stack setting is off

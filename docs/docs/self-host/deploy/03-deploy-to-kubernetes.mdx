@@ -85,6 +85,8 @@ agenta:
   apiUrl: "https://agenta.example.com/api"
   servicesUrl: "https://agenta.example.com/services"
   authKey: "<openssl rand -hex 32>"
+  adminKey: "<openssl rand -hex 32>"
+  maintenanceKey: "<openssl rand -hex 32>"
   cryptKey: "<openssl rand -hex 32>"
   servicesInternalKey: "<openssl rand -hex 32>"
   runnerToken: "<openssl rand -hex 32>"
@@ -266,7 +268,7 @@ In this section, `<fullname>` is the name that the chart gives its resources: th
 The chart keeps the private port away from the internet in three ways:
 
 - The Ingress never names the Service `<fullname>-api-private`.
-- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The other workloads do not get the admin key or the maintenance key.
+- The chart stores `agenta.adminKey` in a Secret of its own, `<fullname>-admin-key`, and only the API Deployment reads it. The other workloads of the chart do not get the admin key or the maintenance key. One exception: with `secrets.existingSecret` and the bundled PostgreSQL, the PostgreSQL pod mounts the shared Secret, which holds the maintenance key, unless you set `postgresql.auth.usePasswordFiles=false`.
 - The chart refuses to render with `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED` or `AGENTA_TEST_STACK_ENABLED` in `api.env` or `api.extraEnv`. These settings are for test stacks.
 
 To call an admin route, forward the private port to your machine and send the admin key:
