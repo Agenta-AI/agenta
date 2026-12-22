@@ -7,6 +7,13 @@
 3. One shared key may read the tool catalog.
 4. Each project key gets limits. The function limits need a live check first (see Open work).
 
+5. Old connections stop at the first API start with the setting. There is no period in which both work. The operator picks a quiet moment.
+6. Automations stop with their connection and are set up again after the reconnect. Events in between are not run.
+7. The Composio project is made at the first use, a tool search included.
+8. The limit by outbound address stays an optional setting. A hosted deployment uses it after a staging check.
+9. The limit by function waits until a test project shows which functions a key needs, before people use the setting.
+10. The way back is to remove the setting and run the statement under "Way back". The old shared project is kept for a time after the switch.
+
 ## Where a call goes
 
 `ComposioProjects.credentials(scope, ...)` is the only place that picks a key for a call with tenant data.
