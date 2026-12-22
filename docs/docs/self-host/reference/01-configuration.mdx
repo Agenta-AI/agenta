@@ -150,6 +150,8 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 
 These limits apply across all IP addresses and email addresses in the deployment.
 Set a request or sign-up count to `0` to block all requests or sign-ups in that group.
+On Kubernetes, the chart passes a setting to the API only when you set its `values.yaml` path. A setting that you load
+with `api.envFrom` keeps its value until you set that path.
 
 | Env var | env.py path | values.yaml path | Default | Description |
 |---|---|---|---|---|
@@ -171,10 +173,12 @@ Set a request or sign-up count to `0` to block all requests or sign-ups in that 
 
 | Env var | env.py path | values.yaml path | Default | Description |
 |---|---|---|---|---|
-| `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS` | `agenta.run_credential.deadline_seconds` | `agenta.runCredential.deadlineSeconds` | `43200` (12 hours) | Seconds from when the API signs the first token of a run until the run credential expires. Renewal does not extend this deadline. |
+| `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS` | `run_credential.deadline_seconds` | `agenta.runCredential.deadlineSeconds` | `43200` (12 hours) | Seconds from when the API signs the first token of a run until the run credential expires. Renewal does not extend this deadline. |
 
 Set the deadline to at least the runner's total run time (`AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS`, in milliseconds).
-If the deadline is shorter, the API does not start.
+If the deadline is shorter, the API does not start. The API reads the run time from its own environment, so when you
+change `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` on the runner, set the same value on the API. On Kubernetes, set it in both
+`agentRunner.env` and `api.env`.
 
 ## Agenta AI services
 

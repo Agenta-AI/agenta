@@ -68,7 +68,7 @@
               "type": "integer",
               "minimum": 1,
               "default": 43200,
-              "description": "Seconds from the first token of a run until the run credential expires. Renewal does not extend the deadline. The API does not start if the deadline is shorter than the runner's total run time (AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS). AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS."
+              "description": "Seconds from the first token of a run until the run credential expires. Renewal does not extend the deadline. The API does not start if the deadline is shorter than the runner's total run time, which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS."
             }
           }
         },
