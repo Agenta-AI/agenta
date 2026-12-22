@@ -102,3 +102,66 @@ async def test_accepted_token_passes(monkeypatch):
     await verify_turnstile_or_raise(
         request=_Request({TURNSTILE_TOKEN_HEADER: "token"}), auth_flow="signin"
     )
+
+
+@pytest.mark.asyncio
+async def test_wrong_action_raises_401_when_actions_are_configured(monkeypatch):
+    monkeypatch.setattr(env.cloudflare.turnstile, "allowed_actions", {"signin-code"})
+    _mock_siteverify(
+        monkeypatch,
+        json_body={
+            "success": True,
+            "hostname": "cloud.agenta.ai",
+            "action": "other",
+        },
+    )
+
+    with pytest.raises(UnauthorizedException) as exc_info:
+        await verify_turnstile_or_raise(
+            request=_Request({TURNSTILE_TOKEN_HEADER: "token"}), auth_flow="signin"
+        )
+
+    assert exc_info.value.detail == {"message": TURNSTILE_FAILURE_MESSAGE}
+
+
+@pytest.mark.asyncio
+async def test_missing_action_raises_401_when_actions_are_configured(monkeypatch):
+    monkeypatch.setattr(env.cloudflare.turnstile, "allowed_actions", {"signin-code"})
+    _mock_siteverify(
+        monkeypatch, json_body={"success": True, "hostname": "cloud.agenta.ai"}
+    )
+
+    with pytest.raises(UnauthorizedException):
+        await verify_turnstile_or_raise(
+            request=_Request({TURNSTILE_TOKEN_HEADER: "token"}), auth_flow="signin"
+        )
+
+
+@pytest.mark.asyncio
+async def test_allowed_action_passes(monkeypatch):
+    monkeypatch.setattr(env.cloudflare.turnstile, "allowed_actions", {"signin-code"})
+    _mock_siteverify(
+        monkeypatch,
+        json_body={
+            "success": True,
+            "hostname": "cloud.agenta.ai",
+            "action": "signin-code",
+        },
+    )
+
+    await verify_turnstile_or_raise(
+        request=_Request({TURNSTILE_TOKEN_HEADER: "token"}), auth_flow="signin"
+    )
+
+
+@pytest.mark.asyncio
+async def test_no_configured_actions_accept_any_action(monkeypatch):
+    monkeypatch.setattr(env.cloudflare.turnstile, "allowed_actions", set())
+    _mock_siteverify(
+        monkeypatch,
+        json_body={"success": True, "hostname": "cloud.agenta.ai", "action": ""},
+    )
+
+    await verify_turnstile_or_raise(
+        request=_Request({TURNSTILE_TOKEN_HEADER: "token"}), auth_flow="signin"
+    )

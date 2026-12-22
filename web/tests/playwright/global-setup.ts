@@ -21,7 +21,7 @@ type TestmailClient = ReturnType<typeof getTestmailClient>
 
 /**
  * Read the auth method the backend serves from the `/auth/discover` response.
- * The payload is `{exists, methods: {"email:password"?: true, "email:otp"?: true, ...}}`
+ * The payload is `{methods: {"email:password"?: true, "email:otp"?: true, ...}}`
  * — only available methods are present. Prefer password (local dev / no SMTP does a
  * direct signup with no email verification); fall back to otp only when password is
  * absent. Returns null when discovery was missing/unparseable so the caller keeps `auto`.

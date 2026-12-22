@@ -125,6 +125,13 @@ class LLMGatewayRouter:
         if not has_permission:
             raise FORBIDDEN_EXCEPTION
 
+    async def _can_view_secrets(self, scope: AuthScope) -> bool:
+        return await check_action_access(
+            user_uid=str(scope.user_id),
+            project_id=str(scope.project_id),
+            permission=Permission.VIEW_SECRET,
+        )
+
     @intercept_exceptions()
     @handle_gateway_exceptions()
     async def resolve_agent_connection(
@@ -165,6 +172,8 @@ class LLMGatewayRouter:
         endpoint = await self.service.create_endpoint(
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )
@@ -264,6 +273,8 @@ class LLMGatewayRouter:
         endpoint = await self.service.edit_endpoint(
             project_id=scope.project_id,
             user_id=scope.user_id,
+            scope=scope,
+            can_view_secrets=await self._can_view_secrets(scope),
             #
             endpoint=body.endpoint,
         )

@@ -1,6 +1,6 @@
 """Queued work runs under its stored envelope and is rechecked at delivery (F5)."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -9,6 +9,9 @@ import oss.src.core.access.service as access_module
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.types import AccessDenied, MissingEnvelope
 from oss.src.core.sessions.commands.delivery import deliver_continue_input
+from oss.src.core.sessions.commands.service import SessionCommandsService
+from oss.src.core.workflows.types import ParentRunExpired
+from oss.src.dbs.http.sessions.control_delivery_direct import DirectControlDelivery
 from oss.src.core.sessions.commands.dtos import (
     SessionCommand,
     SessionCommandKind,
@@ -143,3 +146,31 @@ async def test_refused_queued_input_raises_admission_denied_and_runs_nothing(
             run_admission=admission,
         )
     workflows.invoke_workflow_detached.assert_not_awaited()
+
+
+async def test_expired_parent_settles_queued_child_on_first_delivery():
+    command = _command(make_envelope(origin="calling_session", origin_id="parent"))
+    commands = AsyncMock()
+    commands.record_delivery_attempt.return_value = command
+    commands.transaction = MagicMock()
+    executions = AsyncMock()
+    executions.settle.return_value.won = True
+    invoke = AsyncMock(side_effect=ParentRunExpired())
+    service = SessionCommandsService(
+        commands_dao=commands,
+        executions_dao=executions,
+        streams_service=None,
+        interactions_service=AsyncMock(),
+        lock_engine=AsyncMock(),
+        delivery=DirectControlDelivery(continue_input=invoke),
+    )
+
+    receipt = await service._deliver(command)
+
+    assert receipt.status == "refused"
+    invoke.assert_awaited_once_with(command)
+    assert commands.settle_command.await_args.kwargs["settle"].outcome == "failed"
+    error = executions.set_state.await_args.kwargs["error"]
+    assert error["retryable"] is False
+    assert error["details"]["reason"] == "parent_run_expired"
+    assert executions.settle.await_args.kwargs["terminal_outcome"] == "failed"

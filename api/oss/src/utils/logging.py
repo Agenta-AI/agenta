@@ -102,6 +102,36 @@ def _safe_str(value) -> str:
         return f"<unprintable {type(value).__name__}>"
 
 
+# The same rule as `escape_controls` in `agenta.sdk.utils.logging`; the API keeps a copy
+# because importing the SDK loads the whole agenta package.
+def _escape_char(char: str) -> str:
+    code = ord(char)
+    if code <= 0xFF:
+        return f"\\x{code:02x}"
+    if code <= 0xFFFF:
+        return f"\\u{code:04x}"
+    return f"\\U{code:08x}"
+
+
+def _escape_controls(text: str) -> str:
+    """One line: every character that is not printable (controls, format characters,
+    line and paragraph separators) is written as an escape. Spaces stay."""
+    if text.isprintable():
+        return text
+    return "".join(char if char.isprintable() else _escape_char(char) for char in text)
+
+
+def _escape_multiline(text: str) -> str:
+    """Like `_escape_controls`, but keeps line breaks and indents every continuation
+    line by four spaces."""
+    return "\n    ".join(_escape_controls(part) for part in text.split("\n"))
+
+
+class _EscapingFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        return _escape_multiline(super().format(record))
+
+
 def colored_console_renderer() -> Processor:
     hidden = {
         "SeverityText",
@@ -116,16 +146,22 @@ def colored_console_renderer() -> Processor:
         event_dict.pop("pid", None)
         ts = event_dict.pop("Timestamp", "")[:23] + "Z"
         level = event_dict.pop("level", "INFO")
-        msg = event_dict.pop("event", "")
+        msg = _escape_multiline(_safe_str(event_dict.pop("event", "")))
+        exception = event_dict.pop("exception", None)
         color = LEVEL_COLORS.get(level, "")
         padded = f"[{level:<5}]"
-        logger = f"\033[38;5;245m[{event_dict.pop('logger', '')}]\033[0m"
+        logger_name = _escape_controls(_safe_str(event_dict.pop("logger", "")))
+        logger = f"\033[38;5;245m[{logger_name}]\033[0m"
         extras = " ".join(
-            f"\033[38;5;245m{k}={_safe_str(v)}\033[0m"
+            f"\033[38;5;245m{_escape_controls(_safe_str(k))}="
+            f"{_escape_controls(_safe_str(v))}\033[0m"
             for k, v in event_dict.items()
             if k not in hidden
         )
-        return f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        line = f"{ts} {color}{padded}{RESET} {msg} {logger} {extras}"
+        if exception is not None:
+            line += "\n    " + _escape_multiline(_safe_str(exception))
+        return line
 
     return render
 
@@ -167,7 +203,7 @@ def _plain_formatter() -> logging.Formatter:
         from agenta.sdk.utils.logging import JsonFormatter
 
         return JsonFormatter(GOOGLE_CLOUD_PROJECT)
-    return logging.Formatter("%(message)s")
+    return _EscapingFormatter("%(message)s")
 
 
 if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
@@ -212,11 +248,9 @@ if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
         capture_warnings_as_json(GOOGLE_CLOUD_PROJECT)
 
     # structlog lines are already rendered; plain stdlib SDK records still need a format
-    sdk_handler = console_handler
-    if AGENTA_LOG_FORMAT == "json":
-        sdk_handler = logging.StreamHandler(sys.stdout)
-        sdk_handler.setLevel(console_handler.level)
-        sdk_handler.setFormatter(_plain_formatter())
+    sdk_handler = logging.StreamHandler(sys.stdout)
+    sdk_handler.setLevel(console_handler.level)
+    sdk_handler.setFormatter(_plain_formatter())
 
     # Intercept agenta SDK loggers to prevent duplicate output
     for sdk_name in ("agenta", "agenta.sdk"):

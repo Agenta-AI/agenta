@@ -193,6 +193,7 @@ class BillingRouter:
             self.handle_events,
             methods=["POST"],
             operation_id="handle_events",
+            include_in_schema=False,
         )
 
         self.router.add_api_route(

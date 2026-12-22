@@ -10,7 +10,7 @@ reference-resolution logic.
 from __future__ import annotations
 
 import uuid as _uuid_mod
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
@@ -21,6 +21,10 @@ from oss.src.core.access.service import (
     invalidate_user_after_delete,
     read_scope_principals_before_delete,
     read_user_principals_before_delete,
+)
+from oss.src.core.auth.rate_limit import (
+    SIGNUP_PATH_ADMIN,
+    enforce_signup_total_limit,
 )
 from oss.src.services.api_key_service import create_api_key as _create_raw_api_key
 from oss.src.services.db_manager import (
@@ -139,6 +143,7 @@ from oss.src.core.accounts.dtos import (
     AdminSimpleAccountsOrganizationsTransferOwnershipResponse,
     AdminStructuredError,
     AdminUserCreate,
+    AdminUserIdentityCreate,
     AdminUserIdentityRead,
     AdminUserRead,
     AdminWorkspaceCreate,
@@ -229,6 +234,32 @@ class _Tracker:
 # ---------------------------------------------------------------------------
 # DTO mapping helpers
 # ---------------------------------------------------------------------------
+
+
+def _sign_in_address(email: str) -> str:
+    """The address a login made for `email` signs in with: the sign-in recipes strip
+    and lowercase it (`parse_auth_info`)."""
+    return email.strip().lower()
+
+
+def _identity_addresses(identities: Iterable[AdminUserIdentityCreate]) -> List[str]:
+    """The addresses that the e-mail identities sign in with."""
+    return [
+        _sign_in_address(identity.email or identity.subject)
+        for identity in identities
+        if identity.email or identity.subject
+    ]
+
+
+async def _count_admin_signup(email: str) -> None:
+    """Count `email` on the admin sign-up path when no user has that exact address."""
+    if await _db_get_user_by_email(email) is None:
+        await enforce_signup_total_limit(
+            path=SIGNUP_PATH_ADMIN,
+            email=email,
+            request=None,
+            caller="admin_key",
+        )
 
 
 def _user_db_to_read_dto(user: UserDB) -> AdminUserRead:
@@ -669,6 +700,23 @@ class PlatformAdminAccountsService:
         *,
         dto: AdminAccountsCreate,
     ) -> AdminAccountsResponse:
+        # Each new address counts on the admin sign-up path, over all callers: the
+        # users, and the e-mail identities, whose first sign-in makes a user. All are
+        # counted before the first one is made, so a refusal makes nothing.
+        new_emails = [user_create.email for user_create in (dto.users or {}).values()]
+        if dto.options and dto.options.create_identities:
+            new_emails += _identity_addresses((dto.user_identities or {}).values())
+        for email in dict.fromkeys(new_emails):
+            await _count_admin_signup(email)
+
+        return await self._create_counted_accounts(dto=dto)
+
+    async def _create_counted_accounts(
+        self,
+        *,
+        dto: AdminAccountsCreate,
+    ) -> AdminAccountsResponse:
+        """Create the accounts of `dto`. The caller has counted the sign-ups."""
         options = dto.options or AdminAccountCreateOptions()
         tracker = _Tracker()
         account = AdminAccountRead()
@@ -1164,6 +1212,20 @@ class PlatformAdminAccountsService:
         global_options = dto.options or AdminAccountCreateOptions()
         result = AdminSimpleAccountsResponse()
 
+        # Check and count every account before the first one is made, so that an
+        # existing user or a sign-up limit makes nothing.
+        new_emails: List[str] = []
+        for entry in dto.accounts.values():
+            if entry.user.email in new_emails or await _db_get_user_by_email(
+                entry.user.email
+            ):
+                raise AdminUserAlreadyExistsError(entry.user.email)
+            new_emails.append(entry.user.email)
+        for entry in dto.accounts.values():
+            new_emails += _identity_addresses(entry.user_identities or [])
+        for email in dict.fromkeys(new_emails):
+            await _count_admin_signup(email)
+
         for account_ref, entry in dto.accounts.items():
             existing = await _db_get_user_by_email(entry.user.email)
             if existing:
@@ -1323,7 +1385,7 @@ class PlatformAdminAccountsService:
                 )
             }
 
-        return await self.create_accounts(dto=graph_dto)
+        return await self._create_counted_accounts(dto=graph_dto)
 
     async def delete_simple_accounts(
         self,
@@ -1428,6 +1490,10 @@ class PlatformAdminAccountsService:
             if not u:
                 raise AdminUserNotFoundError(dto.user_ref.email)
             user_id_str = str(u.id)
+
+        # An identity for an address without a user makes a user at its first
+        # sign-in, so it counts on the admin sign-up path.
+        await _count_admin_signup(_sign_in_address(email))
 
         rid, created_method, err_code, err_msg = await _create_st_email_identity(
             tenant_id="public",

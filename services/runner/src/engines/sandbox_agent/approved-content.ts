@@ -71,8 +71,9 @@ function workspaceReaderFor(input: {
     } catch (error) {
       // The sandbox transport failing is not the same as the command saying no, and a bare
       // `Stream Error` on the deny path told nobody which command died. Name it, then rethrow.
+      // The command only: its arguments hold the paths of the user's files.
       input.log?.(
-        `[commit-auth] workspace read failed argv=${JSON.stringify(argv)}: ` +
+        `[commit-auth] workspace read failed command=${argv[0]}: ` +
           `${error instanceof Error ? error.message : String(error)}`,
       );
       throw error;
@@ -199,7 +200,7 @@ export function buildApprovedContentWiring(input: {
           return { ok: false, reason: error.message, detail: error.toDetail() };
         }
         if (error instanceof CommitAuthorizationError) {
-          return { ok: false, reason: error.message };
+          return { ok: false, reason: error.message, detail: { code: error.code } };
         }
         if (error instanceof RunCredentialExpiredError) {
           return { ok: false, reason: error.message, detail: { ...error.envelope } };

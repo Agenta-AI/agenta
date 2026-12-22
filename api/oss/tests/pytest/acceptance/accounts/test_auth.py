@@ -2,7 +2,7 @@
 Auth-guard tests for every platform-admin endpoint.
 
 All /admin/* routes must reject requests that carry no
-Authorization header (or a wrong one) with 401.
+Authorization header (or a wrong one) with the 404 of a path that does not exist.
 """
 
 import pytest
@@ -55,24 +55,27 @@ _ADMIN_ENDPOINTS = [
 
 @pytest.mark.parametrize("method,endpoint", _ADMIN_ENDPOINTS)
 class TestAdminAuthRequired:
-    def test_no_auth_header_returns_401(self, unauthed_api, method, endpoint):
+    def test_no_auth_header_returns_404(self, unauthed_api, method, endpoint):
         response = unauthed_api(method, endpoint, json={})
-        assert response.status_code == 401
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Not Found"}
 
-    def test_wrong_auth_scheme_returns_401(self, unauthed_api, method, endpoint):
+    def test_wrong_auth_scheme_returns_404(self, unauthed_api, method, endpoint):
         response = unauthed_api(
             method,
             endpoint,
             json={},
             headers={"Authorization": "Bearer not-a-valid-token"},
         )
-        assert response.status_code == 401
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Not Found"}
 
-    def test_wrong_access_key_returns_401(self, unauthed_api, method, endpoint):
+    def test_wrong_access_key_returns_404(self, unauthed_api, method, endpoint):
         response = unauthed_api(
             method,
             endpoint,
             json={},
             headers={"Authorization": "Access definitely-wrong-key"},
         )
-        assert response.status_code == 401
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Not Found"}

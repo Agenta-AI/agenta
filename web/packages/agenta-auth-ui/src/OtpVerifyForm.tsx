@@ -119,6 +119,14 @@ export const OtpVerifyForm = ({
                 inputRef.current?.focus()
                 return
             }
+            if (outcome.kind === "not-allowed") {
+                // Keep the message on screen: a restart would clear it.
+                setCode("")
+                setMessage({message: outcome.message, type: "error"})
+                onFail?.()
+                await clearEmailCodeAttempt()
+                return
+            }
             setCode("")
             shake()
             inputRef.current?.focus()

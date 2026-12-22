@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
@@ -21,6 +21,7 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracing
 from oss.src.utils.helpers import (
     validate_platform_runtime_key,
+    validate_run_credential_deadline,
     validate_required_env_vars,
     warn_deprecated_env_vars,
 )
@@ -48,12 +49,14 @@ from oss.databases.postgres.migrations.tracing.utils import (
     check_for_new_migrations as check_for_new_tracing_migrations,
 )
 
-from oss.src.middlewares.auth import auth_middleware
+from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
+from oss.src.middlewares.access_log import AccessLogMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
+from oss.src.core.auth.supertokens.overrides import drain_code_emails
 
 # DBEs
 from oss.src.dbs.postgres.queries.dbes import (
@@ -394,6 +397,7 @@ async def lifespan(*args, **kwargs):
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+    validate_run_credential_deadline()
 
     await check_for_new_core_migrations()
     await check_for_new_tracing_migrations()
@@ -463,6 +467,8 @@ async def lifespan(*args, **kwargs):
             )
 
     yield
+
+    await drain_code_emails(timeout=10)
 
     for task in (
         _orphan_sweep_task,
@@ -631,11 +637,6 @@ _OPENAPI_TAGS = [
     # --
     # --
     {
-        "name": "Admin",
-        "description": "Internal administration endpoints — restricted to platform operators.",
-    },
-    # --
-    {
         "name": "Legacy",
         "description": "Stable legacy endpoints retained for existing integrations — not deprecated, but new integrations should prefer the canonical surface.",
     },
@@ -650,6 +651,8 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_tags=_OPENAPI_TAGS,
     root_path="/api",
+    docs_url="/docs" if env.agenta.api.docs_enabled else None,
+    redoc_url="/redoc" if env.agenta.api.docs_enabled else None,
 )
 # MIDDLEWARE -------------------------------------------------------------------
 
@@ -663,7 +666,10 @@ app = FastAPI(
 app.add_middleware(SupportHeadersMiddleware)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
+from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
 
+# Registered before throttling, so it runs after it: the plan's rate refuses first.
+app.middleware("http")(cost_limits_middleware)
 app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)
@@ -735,6 +741,11 @@ app.add_middleware(
 # The middleware resolves trailing slashes against the route table instead, so no redirect
 # is emitted: Starlette's would be built from the post-strip path and lose the /api prefix.
 app.router.redirect_slashes = False
+
+# Inside the prefix strip, which copies the scope: the router and the auth middleware
+# write the route and the request state into the scope this middleware reads.
+if env.agenta.logging.access_enabled:
+    app.add_middleware(AccessLogMiddleware)
 
 # Added last => outermost: normalizes the path before auth/routing see it.
 _ROUTED_APP = app
@@ -2274,6 +2285,7 @@ app.include_router(
 app.include_router(
     router=triggers.admin_router,
     prefix="/admin/triggers",
+    dependencies=[Depends(require_admin)],
     tags=["Triggers", "Admin"],
     include_in_schema=False,
 )
@@ -2311,6 +2323,7 @@ app.include_router(
 app.include_router(
     router=mcp_gateway_router.admin_router,
     prefix="/admin/gateways",
+    dependencies=[Depends(require_admin)],
     tags=["Gateway: MCP", "Admin"],
     include_in_schema=False,
 )
@@ -2325,6 +2338,7 @@ app.include_router(
 app.include_router(
     router=evaluations.admin_router,
     prefix="/admin/evaluations",
+    dependencies=[Depends(require_admin)],
     tags=["Evaluations", "Admin"],
     include_in_schema=False,
 )
@@ -2340,6 +2354,7 @@ app.include_router(
 app.include_router(
     router=telemetry.admin_router,
     prefix="/admin/telemetry",
+    dependencies=[Depends(require_admin)],
     tags=["Instance", "Admin"],
     include_in_schema=False,
 )
@@ -2422,7 +2437,9 @@ app.include_router(
 app.include_router(
     router=platform_admin_accounts.router,
     prefix="/admin",
+    dependencies=[Depends(require_admin)],
     tags=["Admin"],
+    include_in_schema=False,
 )
 
 licenses = LicensesRouter()

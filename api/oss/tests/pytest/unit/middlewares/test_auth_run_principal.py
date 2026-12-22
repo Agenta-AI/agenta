@@ -75,7 +75,10 @@ def bearer_world(monkeypatch, cache):
     )
 
     async def _get_session(request):
-        return SimpleNamespace(get_user_id=lambda: "supertokens-user")
+        return SimpleNamespace(
+            get_user_id=lambda: "supertokens-user",
+            get_handle=lambda: "session-handle",
+        )
 
     async def _project(project_id):
         return SimpleNamespace(
@@ -523,3 +526,34 @@ async def test_request_run_envelope_for_each_credential(
     assert auth.request_run_envelope(request) == envelope
 
     assert auth.request_run_envelope(_request()) is None
+
+
+async def test_a_renewed_run_credential_is_named_by_its_envelope_run(cache):
+    from datetime import datetime as _datetime
+
+    from oss.src.middlewares.access_log import access_fields
+
+    project_id, organization_id = uuid4(), uuid4()
+    envelope = make_envelope(
+        project_id=project_id, organization_id=organization_id, run_id="turn-7"
+    )
+    # A renewal mints the credential again from the verified envelope, with no
+    # gateway run id.
+    request = _request()
+    await auth.verify_secret_token(
+        request=request,
+        secret_token=_secret(
+            envelope=envelope, project_id=project_id, organization_id=organization_id
+        ),
+    )
+    assert getattr(request.state, "gateway_run_id", None) is None
+
+    fields = access_fields(
+        scope=request.scope,
+        status=200,
+        started_at=_datetime.now(timezone.utc),
+        duration_ms=1.0,
+    )
+
+    assert fields["credential_kind"] == "run_credential"
+    assert fields["credential_id"] == "turn-7"

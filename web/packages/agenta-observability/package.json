@@ -28,7 +28,7 @@
         "@agenta/entities": "workspace:../agenta-entities",
         "@agenta/shared": "workspace:../agenta-shared",
         "dayjs": "^1.11.20",
-        "papaparse": "^5.5.3"
+        "papaparse": "^5.7.1"
     },
     "peerDependencies": {
         "@tanstack/react-query": ">=5.0.0",
