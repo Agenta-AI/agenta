@@ -100,9 +100,14 @@ WORKLOADS: dict[str, set[str]] = {
 # their lists.
 KEEPS_ENV_FILE = {"web-mobile"}
 # Names a container must pass on from the env file. SuperTokens reads its own API key setting.
-REQUIRED_NAMES = {"supertokens": {"API_KEYS"}}
-# The cron jobs read two settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
-CRON_NAMES = {"AGENTA_API_INTERNAL_URL", "AGENTA_AUTH_KEY", "DOCKER_NETWORK_MODE"}
+REQUIRED_NAMES = {"supertokens": {"API_KEYS"}, "cron": {"AGENTA_HEARTBEAT_FILE"}}
+# The cron jobs read three settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
+CRON_NAMES = {
+    "AGENTA_API_INTERNAL_URL",
+    "AGENTA_AUTH_KEY",
+    "AGENTA_HEARTBEAT_FILE",
+    "DOCKER_NETWORK_MODE",
+}
 # Quoted names in env.py that are not settings from the env file: log level words, and two
 # names that the platform sets.
 NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}

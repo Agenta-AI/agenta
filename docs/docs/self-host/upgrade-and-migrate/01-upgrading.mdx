@@ -32,8 +32,8 @@ To find out before you upgrade, render the new chart with your values:
 helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
 ```
 
-`hosting/kubernetes/run.sh` passes the default lists on every upgrade. Keep your own lists in a values
-file, which `run.sh` applies after them. If you run `helm upgrade --reuse-values` yourself, copy the
+`hosting/kubernetes/run.sh` adds the default lists when the installed release has no `secretAccess`
+values of its own. It keeps the ones that you saved. If you run `helm upgrade --reuse-values` yourself, copy the
 `secretAccess` block from the chart's `values.yaml` into your values file first. `--reuse-values`
 leaves out the new default lists, and the render fails without them.
 
@@ -49,7 +49,7 @@ reads, and takes their values from the file you pass with `--env-file`. Pass `--
 commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
 in its Secret) or a connection string only when the key is on its workload's list
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY`, the internal API address and no other setting. Other settings that the API image
+`AGENTA_AUTH_KEY`, the internal API address and the heartbeat file path, and no other setting of the API image. Other settings that the API image
 reads, including other credentials such as Stripe, Slack or Telegram settings, still reach `api`,
 both workers and `alembic`. The `web-mobile` container still loads the whole env file.
 
