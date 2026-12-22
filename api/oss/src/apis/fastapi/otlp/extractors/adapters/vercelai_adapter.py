@@ -146,6 +146,15 @@ def _extract_anthropic_cache_metadata(
     ):
         transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
 
+    # The marker covers all cache writes of the span, so a mix of both TTLs keeps the default.
+    writes_by_ttl = anthropic_usage.get("cache_creation")
+    if (
+        isinstance(writes_by_ttl, dict)
+        and _first_non_negative_int(writes_by_ttl.get("ephemeral_1h_input_tokens"))
+        and not _first_non_negative_int(writes_by_ttl.get("ephemeral_5m_input_tokens"))
+    ):
+        transformed["ag.meta.usage.cache_write_ttl"] = "1h"
+
     has_v6_details = any(
         k.startswith("ai.usage.inputTokenDetails.") for k in span_attributes
     )

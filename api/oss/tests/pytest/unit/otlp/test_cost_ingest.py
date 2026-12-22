@@ -6,6 +6,7 @@ gpt-4o input 2.5e-6, output 1e-5.
 """
 
 from datetime import datetime, timezone
+from json import dumps
 
 import pytest
 
@@ -302,3 +303,45 @@ def test_vercelai_anthropic_prompt_caching_matches_bill(attributes):
     assert _costs(span)["prompt"] == pytest.approx(0.02685)
     assert _costs(span)["completion"] == pytest.approx(0.0075)
     assert _costs(span)["total"] == pytest.approx(0.03435)
+
+
+@pytest.mark.parametrize(
+    "writes_5m, writes_1h, prompt_cost",
+    [
+        # 5000 * 3e-6 + 2000 * 0.3e-6 + 3000 * 6e-6 (1h) or 3.75e-6 (5m).
+        (0, 3000, 0.0336),
+        (3000, 0, 0.02685),
+        # Both TTLs on one span: the default rate.
+        (1000, 2000, 0.02685),
+    ],
+)
+def test_vercelai_anthropic_cache_writes_are_priced_at_their_ttl(
+    writes_5m, writes_1h, prompt_cost
+):
+    span = _ingest(
+        {
+            "ai.operationId": "ai.generateText.doGenerate",
+            "ai.model.id": "claude-sonnet-4-5",
+            "ai.usage.inputTokens": 10000,
+            "ai.usage.outputTokens": 500,
+            "ai.usage.inputTokenDetails.cacheReadTokens": 2000,
+            "ai.usage.inputTokenDetails.cacheWriteTokens": 3000,
+            "ai.response.providerMetadata": dumps(
+                {
+                    "anthropic": {
+                        "usage": {
+                            "input_tokens": 5000,
+                            "cache_read_input_tokens": 2000,
+                            "cache_creation_input_tokens": 3000,
+                            "cache_creation": {
+                                "ephemeral_5m_input_tokens": writes_5m,
+                                "ephemeral_1h_input_tokens": writes_1h,
+                            },
+                        }
+                    }
+                }
+            ),
+        }
+    )
+
+    assert _costs(span)["prompt"] == pytest.approx(prompt_cost)
