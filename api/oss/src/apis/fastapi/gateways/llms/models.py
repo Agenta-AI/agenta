@@ -7,9 +7,10 @@ under a named field, queries add `Windowing`, responses carry `count` plus the e
 from typing import Literal, List, Optional
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_serializer, model_validator
 
 from oss.src.apis.fastapi.gateways.exceptions import gateway_error_envelope
+from oss.src.apis.fastapi.gateways.utils import without_secret_bindings
 from oss.src.core.gateways.llms.dtos import (
     LLMDeploymentKind,
     LLMGatewayConnectionResolution,
@@ -77,10 +78,18 @@ class LLMEndpointResponse(BaseModel):
     count: int = 0
     endpoint: Optional[LLMEndpoint] = None
 
+    @field_serializer("endpoint", mode="wrap")
+    def _public(self, endpoint, handler):
+        return without_secret_bindings(handler(endpoint))
+
 
 class LLMEndpointsResponse(BaseModel):
     count: int = 0
     endpoints: List[LLMEndpoint] = Field(default_factory=list)
+
+    @field_serializer("endpoints", mode="wrap")
+    def _public(self, endpoints, handler):
+        return [without_secret_bindings(item) for item in handler(endpoints)]
 
 
 class LLMGatewayConnectionResolveRequest(BaseModel):

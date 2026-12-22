@@ -75,6 +75,11 @@ const nextConfig: NextConfig = {
     typescript: {
         ignoreBuildErrors: true,
     },
+    // Every `<Image>` in the app already sets `unoptimized`, so nothing uses the image
+    // optimizer. This turns the `/m/_next/image` route off: it answers 404.
+    images: {
+        unoptimized: true,
+    },
     // Desktop root URLs. Always 307: a cached 308 would loop if /m later moves to basePath "/".
     async redirects() {
         const legacy = (source: string, destination: string) => ({

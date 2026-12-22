@@ -91,6 +91,7 @@ _DEPLOYED_PROVIDER_KEY_NAMES = (
     "VERTEX_CREDENTIALS",
     "AWS_BEARER_TOKEN_BEDROCK",
     "BEDROCK_MANTLE_API_KEY",
+    "AZURE_SPEECH_API_KEY",
 )
 
 
@@ -147,6 +148,7 @@ _HOST_AWS_CREDENTIAL_NAMES = (
     "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
     "AWS_SHARED_CREDENTIALS_FILE",
     "AWS_CONFIG_FILE",
+    "AWS_BATCH_ROLE_ARN",
 )
 
 
@@ -164,6 +166,95 @@ def drop_host_aws_credentials() -> List[str]:
     return sorted(
         name
         for name in _HOST_AWS_CREDENTIAL_NAMES
+        if environ.pop(name, None) is not None
+    )
+
+
+# The variables litellm and the Azure identity library read to sign a call in as the host's
+# Azure identity when the call carries no key of its own, or alongside the key it carries.
+_HOST_AZURE_CREDENTIAL_NAMES = (
+    "AZURE_USERNAME",
+    "AZURE_PASSWORD",
+    "AZURE_CLIENT_ID",
+    "AZURE_CLIENT_SECRET",
+    "AZURE_TENANT_ID",
+    "AZURE_CLIENT_CERTIFICATE_PATH",
+    "AZURE_FEDERATED_TOKEN_FILE",
+    "AZURE_AUTHORITY_HOST",
+    "AZURE_SCOPE",
+    "AZURE_CREDENTIAL",
+    "AZURE_CERTIFICATE_PATH",
+    "AZURE_CERTIFICATE_PASSWORD",
+    "IDENTITY_ENDPOINT",
+    "IDENTITY_HEADER",
+    "MSI_ENDPOINT",
+    "MSI_SECRET",
+)
+
+
+def drop_host_azure_credentials() -> List[str]:
+    """Remove the host's Azure identity from this process's environment in hosted mode.
+
+    Same rule as `drop_host_aws_credentials`: where the host's provider keys may not serve
+    requests, an Azure call signs only with what it carries. Returns the names removed.
+    """
+    if env_provider_keys_enabled():
+        return []
+
+    return sorted(
+        name
+        for name in _HOST_AZURE_CREDENTIAL_NAMES
+        if environ.pop(name, None) is not None
+    )
+
+
+# Other names under which litellm reads a provider key, or a workload identity setting, for a
+# provider a connection can name.
+_HOST_ALTERNATE_PROVIDER_KEY_NAMES = (
+    "ANTHROPIC_AUTH_TOKEN",
+    "GOOGLE_API_KEY",
+    "CO_API_KEY",
+    "OR_API_KEY",
+    "PERPLEXITY_API_KEY",
+    "MISTRAL_AZURE_API_KEY",
+    "TOGETHER_API_KEY",
+    "TOGETHER_AI_TOKEN",
+    "PALM_API_KEY",
+    "ANTHROPIC_AWS_API_KEY",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "AGENTCORE_GATEWAY_TOKEN",
+    "BING_GROUNDING_TOKEN",
+    "OPENAI_ADMIN_KEY",
+    "ANTHROPIC_AWS_WORKSPACE_ID",
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_FEDERATION_WORKSPACE_ID",
+    "ANTHROPIC_IDENTITY_SOURCE",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "BING_GROUNDING_CONNECTION_ID",
+    "OPENAI_IDENTITY_PROVIDER_ID",
+    "OPENAI_IDENTITY_TOKEN_FILE",
+    "OPENAI_SERVICE_ACCOUNT_ID",
+    "XAI_OAUTH_AUTH_FILE",
+    "OPENAI_LIKE_API_KEY",
+    "LITELLM_PROXY_API_KEY",
+    "XAI_OAUTH_TOKEN_DIR",
+)
+
+
+def drop_host_alternate_provider_keys() -> List[str]:
+    """Remove the provider keys stored under litellm's other names, in hosted mode.
+
+    Same rule as `drop_host_aws_credentials`. Returns the names removed.
+    """
+    if env_provider_keys_enabled():
+        return []
+
+    return sorted(
+        name
+        for name in _HOST_ALTERNATE_PROVIDER_KEY_NAMES
         if environ.pop(name, None) is not None
     )
 

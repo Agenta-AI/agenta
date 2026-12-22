@@ -36,7 +36,8 @@ from oss.src.core.webhooks.utils import validate_url_format_and_literal_ip
 
 
 class SecretValueRequiredError(Exception):
-    """Raised when an update changes a secret's kind or provider family without a new value.
+    """Raised when an update changes a secret's kind, provider family or provider URL
+    without a new value.
 
     Keep-on-omit is identity-local: carrying a stored credential across a kind or provider
     change would silently hand one provider's key to another.
@@ -864,6 +865,10 @@ class SecretResponseDTO(_SecretResponseBaseDTO):
     """Trusted internal representation. Credential material remains available."""
 
     management: Optional[SecretManagementDTO] = None
+    # The user who typed the stored credential value, or None when nobody alone did (a
+    # row written before this field, a value written by the platform, or an update that
+    # kept part of an earlier value). Never in a response. See `may_send_secret_to`.
+    value_set_by: Optional[UUID] = None
 
 
 class PublicSecretResponseDTO(_SecretResponseBaseDTO):

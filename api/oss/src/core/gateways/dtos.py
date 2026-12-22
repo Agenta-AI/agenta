@@ -9,6 +9,7 @@ import json
 from enum import Enum
 from http.cookiejar import CookieJar
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from uuid import UUID
 
 import httpx
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
@@ -519,3 +520,22 @@ class GatewayEndpointSettings(BaseModel):
     """Shared endpoint settings."""
 
     timeout_seconds: Optional[float] = None
+
+
+class GatewaySecretBinding(BaseModel):
+    """Who approved sending one stored secret to an endpoint's address, and for which value.
+
+    The gateway sends the secret's current value there only while `binding_allows` holds:
+    the approver typed it, the address is the secret's saved one, or it is still the value
+    the approver saw. Set by the service on every create and edit, never by the caller. A
+    row saved before bindings existed has none, and keeps working as it did.
+    """
+
+    by: Optional[UUID] = None
+    # A keyed fingerprint of the credential value when it was approved
+    # (`value_fingerprint`). Never the value.
+    value_id: Optional[str] = None
+
+
+# One binding per secret id the row names.
+GatewaySecretBindings = Dict[UUID, GatewaySecretBinding]

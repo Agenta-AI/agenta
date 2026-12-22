@@ -1,11 +1,13 @@
 from typing import Optional
 from uuid import UUID
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from oss.src.utils.env import env
+from oss.src.core.cost_limits.service import cost_limits_enabled
 from oss.src.utils.logging import get_module_logger
+from oss.src.middlewares.auth import require_admin
 
 from oss.src.dbs.postgres.shared.engine import (
     get_transactions_engine,
@@ -226,9 +228,19 @@ def extend_main(app: FastAPI):
     app.include_router(
         router=billing_router.admin_router,
         prefix="/admin/billing",
+        dependencies=[Depends(require_admin)],
         tags=["Admin"],
         include_in_schema=False,
     )
+
+    # Served while either the wallet or the cost limits are on. With both off there is no
+    # limit to apply: the runner gets a 404 and runs the turn.
+    if env.wallets.enabled or cost_limits_enabled():
+        app.include_router(
+            router=wallets_router.admission_router,
+            prefix="/wallets",
+            tags=["Wallets"],
+        )
 
     # Absent, not refused, while the wallet is off: every route here is then a 404.
     if env.wallets.enabled:
@@ -241,6 +253,7 @@ def extend_main(app: FastAPI):
     app.include_router(
         router=spans_retention_router.admin_router,
         prefix="/admin/spans",
+        dependencies=[Depends(require_admin)],
         tags=["Admin"],
         include_in_schema=False,
     )
@@ -248,6 +261,7 @@ def extend_main(app: FastAPI):
     app.include_router(
         router=events_retention_router.admin_router,
         prefix="/admin/events",
+        dependencies=[Depends(require_admin)],
         tags=["Admin"],
         include_in_schema=False,
     )
@@ -255,6 +269,7 @@ def extend_main(app: FastAPI):
     app.include_router(
         router=records_retention_router.admin_router,
         prefix="/admin/records",
+        dependencies=[Depends(require_admin)],
         tags=["Admin"],
         include_in_schema=False,
     )
@@ -293,21 +308,21 @@ def extend_app_schema(app: FastAPI):
             return app.openapi_schema
 
         oss_tags = list(app.openapi_tags or [])
-        # Insert Access then Billing right before the Admin tag so the final
-        # order is: ...domain tags..., Access, Billing, Admin, Deprecated.
-        admin_idx = next(
-            (i for i, t in enumerate(oss_tags) if t.get("name") == "Admin"),
+        # Insert Access then Billing right before the Legacy tag so the final
+        # order is: ...domain tags..., Access, Billing, Legacy, Deprecated.
+        legacy_idx = next(
+            (i for i, t in enumerate(oss_tags) if t.get("name") == "Legacy"),
             len(oss_tags),
         )
         oss_tags.insert(
-            admin_idx,
+            legacy_idx,
             {
                 "name": "Access",
                 "description": "Authentication discovery, organization access checks, and SSO callback endpoints.",
             },
         )
         oss_tags.insert(
-            admin_idx + 1,
+            legacy_idx + 1,
             {
                 "name": "Billing",
                 "description": "Subscription, plan, and usage endpoints for workspace billing.",

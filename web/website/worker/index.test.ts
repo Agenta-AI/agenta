@@ -142,6 +142,131 @@ describe("R2 media", () => {
   });
 });
 
+describe("media without the R2 binding (preview)", () => {
+  const PREVIEW = { ASSETS: SITE, MEDIA_ORIGIN: "https://agenta.ai" };
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const realFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    calls.length = 0;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      calls.push({ url: String(input), init });
+      return new Response(init?.method === "HEAD" ? null : "medi", {
+        status: 206,
+        headers: {
+          "Content-Type": "image/webp",
+          "Content-Range": "bytes 0-3/5",
+          "Set-Cookie": "session=abc; Domain=agenta.ai",
+        },
+      });
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+
+  it("answers 404 when no media origin is set", async () => {
+    const response = await worker.fetch(
+      new Request("https://preview.example/media/blog/example/image.webp"),
+      { ASSETS: SITE },
+    );
+
+    expect(response.status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+
+  it("reads the public copy and forwards only the Range header", async () => {
+    const response = await worker.fetch(
+      new Request(
+        "https://preview.example/media/blog/example/image-abc123.webp?x=1",
+        { headers: { Range: "bytes=0-3", Cookie: "session=abc" } },
+      ),
+      PREVIEW,
+    );
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(
+      "https://agenta.ai/media/blog/example/image-abc123.webp",
+    );
+    expect(calls[0].init?.method).toBe("GET");
+    expect(calls[0].init?.redirect).toBe("manual");
+    expect([...new Headers(calls[0].init?.headers).entries()]).toEqual([
+      ["range", "bytes=0-3"],
+    ]);
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-type")).toBe("image/webp");
+    expect(response.headers.get("content-range")).toBe("bytes 0-3/5");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(await response.text()).toBe("medi");
+  });
+
+  it("forwards HEAD as HEAD", async () => {
+    await worker.fetch(
+      new Request("https://preview.example/media/blog/example/a.webp", {
+        method: "HEAD",
+      }),
+      PREVIEW,
+    );
+
+    expect(calls[0].init?.method).toBe("HEAD");
+  });
+
+  it.each([["/media/license-registrations/caps/email/abc"], ["/media/"]])(
+    "never fetches %s",
+    async (path) => {
+      const response = await worker.fetch(
+        new Request(`https://preview.example${path}`),
+        PREVIEW,
+      );
+
+      expect(response.status).toBe(404);
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it.each([
+    // The URL parser resolves these to paths outside /media/ before the worker runs.
+    ["/media/blog/../../secret", null],
+    ["/media/blog/%2e%2e/%2e%2e/secret", null],
+    // These stay under /media/ on the media origin.
+    ["/media//other.example/x", "https://agenta.ai/media//other.example/x"],
+    ["/media/a%2F..%2F..%2Fx", "https://agenta.ai/media/a%2F..%2F..%2Fx"],
+  ])("keeps %s on the media origin", async (path, expected) => {
+    await worker.fetch(new Request(`https://preview.example${path}`), PREVIEW);
+
+    expect(calls.map((call) => call.url)).toEqual(expected ? [expected] : []);
+  });
+
+  it("does not proxy other methods", async () => {
+    await worker.fetch(
+      new Request("https://preview.example/media/blog/example/a.webp", {
+        method: "POST",
+      }),
+      PREVIEW,
+    );
+
+    expect(calls).toEqual([]);
+  });
+
+  it("answers 503 to a license registration", async () => {
+    const response = await worker.fetch(
+      new Request("https://preview.example/api/license-registrations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "a@example.com", instance_id: "i" }),
+      }),
+      PREVIEW,
+    );
+
+    expect(response.status).toBe(503);
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("markdown negotiation", () => {
   it("serves the markdown twin when markdown is preferred", async () => {
     const response = await get("/pricing", "text/markdown");

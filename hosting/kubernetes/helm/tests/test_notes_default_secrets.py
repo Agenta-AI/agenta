@@ -51,6 +51,8 @@ REAL_KEY_ARGS = [
     "--set",
     "agenta.authKey=0000000000000000000000000000000000000000000000000000000000000000",
     "--set",
+    "supertokens.apiKey=test-only-supertokens-core-key-0000",  # gitleaks:allow
+    "--set",
     "agenta.cryptKey=1111111111111111111111111111111111111111111111111111111111111111",
     "--set",
     "agenta.servicesInternalKey=2222222222222222222222222222222222222222222222222222222222222222",

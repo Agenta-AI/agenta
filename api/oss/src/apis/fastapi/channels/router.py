@@ -247,6 +247,7 @@ class ChannelsRouter:
             self.slack_install_callback,
             methods=["GET"],
             operation_id="slack_install_callback",
+            include_in_schema=False,
         )
 
         # --- The hosted Telegram bot: tap-to-connect bind link ---------------- #

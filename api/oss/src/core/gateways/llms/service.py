@@ -13,7 +13,7 @@ from agenta.sdk.agents.connections import AmbiguousConnectionError
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.gateways.cleanup import run_shielded
-from oss.src.core.gateways.dtos import GatewayEndpointNamespace
+from oss.src.core.gateways.dtos import GatewayEndpointNamespace, GatewaySecretBindings
 from oss.src.core.gateways.llms.catalog import (
     AGENTA_PROVIDER,
     BUILTIN_LLM_PROVIDERS,
@@ -79,6 +79,11 @@ from oss.src.core.gateways.policy.dtos import (
     SecretOwnerKind,
 )
 from oss.src.core.gateways.policy.interfaces import SecretsResolverInterface
+from oss.src.core.gateways.secret_destinations import (
+    bound_destination,
+    check_secret_destinations,
+    kept_destinations,
+)
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.core.gateways.policy.types import (
     SecretNotFoundError,
@@ -186,6 +191,8 @@ class _ResolvedLlmTarget:
     # An organization target carries the row it was built from (read from the project's
     # one cache entry), so the relay reads nothing more. In process only.
     resolved_secret: Optional[ResolvedSecret] = None
+    # A saved row's bindings (`GatewaySecretBinding`), checked when its secret is sent.
+    secret_bindings: Optional[GatewaySecretBindings] = None
     # The namespace whose model rules the target follows, when it differs from its own: an
     # organization `provider_key` follows `standard`, an organization `custom_provider`
     # follows `custom`.
@@ -215,7 +222,13 @@ class _ResolvedLlmTarget:
         # provider family — is not what the caller asked for.
         if self.secret_id is not None:
             return BoundSecretRef(
-                secret_id=self.secret_id, owner_kind=self.secret_owner_kind
+                secret_id=self.secret_id,
+                owner_kind=self.secret_owner_kind,
+                destination=bound_destination(
+                    secret_id=self.secret_id,
+                    url=self.route_data.base_url,
+                    bindings=self.secret_bindings,
+                ),
             )
         if self.namespace == GatewayEndpointNamespace.STANDARD:
             return ProviderKeyRef(provider_key=self.provider_key)
@@ -652,6 +665,23 @@ def _person_fix(exc: Exception, code: str) -> Optional[Dict[str, str]]:
     return {"code": code, "message": fix} if fix else None
 
 
+def _same_derived_address(current: LLMEndpoint, edit: LLMEndpointEdit) -> bool:
+    """Whether an edit keeps the fields that pick the host of a route without a base_url:
+    the provider, the region and the Vertex project. An omitted provider_key keeps the
+    stored one; every other route field is a full overwrite. A stored row with neither a
+    provider nor a base_url names no address, so nothing in it is kept."""
+    if edit.provider_key not in (None, current.provider_key):
+        return False
+    route, stored = edit.data.route, current.data.route
+    if route.base_url:
+        return True
+    if current.provider_key is None:
+        return False
+    return route.region == stored.region and (route.extras or {}).get(
+        "vertex_project"
+    ) == (stored.extras or {}).get("vertex_project")
+
+
 class LLMGatewayService:
     def __init__(
         self,
@@ -673,9 +703,24 @@ class LLMGatewayService:
         *,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: LLMEndpointCreate,
     ) -> Optional[LLMEndpoint]:
+        bindings = await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=[(endpoint.secret_id, endpoint.data.route.base_url)],
+        )
+        endpoint = endpoint.model_copy(
+            update={
+                "data": endpoint.data.model_copy(
+                    update={"secret_bindings": bindings or None}
+                )
+            }
+        )
         return await self.llm_endpoints_dao.create_endpoint(
             project_id=project_id, user_id=user_id, endpoint=endpoint
         )
@@ -696,9 +741,39 @@ class LLMGatewayService:
         *,
         project_id: UUID,
         user_id: UUID,
+        scope: AuthScope,
+        can_view_secrets: bool,
         #
         endpoint: LLMEndpointEdit,
     ) -> Optional[LLMEndpoint]:
+        current = await self.llm_endpoints_dao.fetch_endpoint(
+            project_id=project_id, endpoint_id=endpoint.id
+        )
+        if current is None:
+            return None
+        bindings = await check_secret_destinations(
+            resolver=self.resolver,
+            scope=scope,
+            can_view_secrets=can_view_secrets,
+            wanted=[(endpoint.secret_id, endpoint.data.route.base_url)],
+            kept=(
+                kept_destinations(
+                    [(current.secret_id, current.data.route.base_url)],
+                    current.data.secret_bindings,
+                )
+                if _same_derived_address(current, endpoint)
+                else []
+            ),
+        )
+        # Write the provider that was checked, not the one stored at write time.
+        endpoint = endpoint.model_copy(
+            update={
+                "provider_key": endpoint.provider_key or current.provider_key,
+                "data": endpoint.data.model_copy(
+                    update={"secret_bindings": bindings or None}
+                ),
+            }
+        )
         return await self.llm_endpoints_dao.edit_endpoint(
             project_id=project_id, user_id=user_id, endpoint=endpoint
         )
@@ -1388,6 +1463,7 @@ class LLMGatewayService:
             settings=row.data.settings,
             endpoint_id=row.id,
             secret_id=row.secret_id,
+            secret_bindings=row.data.secret_bindings,
             is_active=row.flags.is_active,
         )
 

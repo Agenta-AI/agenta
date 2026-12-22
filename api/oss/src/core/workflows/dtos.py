@@ -694,6 +694,10 @@ class ResolvedTarget(BaseModel):
     artifact_id: UUID
     revision_id: UUID
     archived: bool = False
+    # The user who committed the revision. A static revision with no stored change
+    # is platform code: no author, and `is_static`.
+    author: Optional[UUID] = None
+    is_static: bool = False
 
 
 # The reference keys that name an agent: the `workflow` and `application` families, each

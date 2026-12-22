@@ -33,7 +33,7 @@
 #                  tag parameter (gateway_tag/redis_tag/seaweedfs_tag). Same
 #                  'latest'/pr-* guard.
 #
-# Env vars: RAILWAY_API_TOKEN (account token; auto-sourced from
+# Env vars: RAILWAY_API_TOKEN (account or workspace token; auto-sourced from
 # ~/.agenta-railway.env), RAILWAY_PROJECT_NAME / RAILWAY_ENVIRONMENT_NAME /
 # AGENTA_TEMPLATE_APP_TAG / AGENTA_PREVIEW_WRAPPER_TAG as flag fallbacks.
 #

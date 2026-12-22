@@ -1,6 +1,6 @@
 qdrant-client
 python-dotenv
-litellm
+litellm==1.109.1
 python-frontmatter
 tiktoken
 agenta

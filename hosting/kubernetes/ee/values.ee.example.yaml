@@ -91,6 +91,7 @@ agenta:
 #   api:
 #     caching:
 #       enabled: true
+#     docsEnabled: true
 
 # ================================================================== #
 # === agenta.logging ===
@@ -358,8 +359,11 @@ posthog:
 # ================================================================== #
 # === supertokens ===
 # ================================================================== #
-# supertokens:
-#   apiKey:
+supertokens:
+  # Required with the bundled core. The core then refuses calls without the key.
+  # Use one key of at least 20 characters (letters, digits, "=" and "-"):
+  # openssl rand -hex 32
+  apiKey: "replace-me"
 #   application: default
 #   passwordMaxLength:
 #   passwordMinLength: 8
