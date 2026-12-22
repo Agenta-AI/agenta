@@ -1237,7 +1237,11 @@ async def test_thirdparty_api_loads_browser_session_for_the_recipe(monkeypatch):
 
     user_context = {}
     await impl.sign_in_up_post(
-        provider=SimpleNamespace(id="google"),
+        provider=SimpleNamespace(
+            id="google",
+            exchange_auth_code_for_oauth_tokens=AsyncMock(),
+            get_user_info=AsyncMock(),
+        ),
         tenant_id="public",
         api_options=_api_options(),
         user_context=user_context,

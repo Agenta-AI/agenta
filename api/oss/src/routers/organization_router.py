@@ -45,7 +45,14 @@ from oss.src.core.access.permissions.types import Permission
 from oss.src.core.organizations.exceptions import (
     OrganizationCreationNotAllowedError,
 )
+from oss.src.core.cost_limits.service import enforce_cost_limit
+from oss.src.core.cost_limits.types import (
+    CostLimitExceeded,
+    CostLimitGroup,
+    CostLimitUnavailable,
+)
 from oss.src.core.memberships.service import get_memberships_service
+from oss.src.middlewares.cost_limits import cost_limit_response
 from oss.src.core.memberships.types import MemberNotFound, OrganizationNotFound
 
 
@@ -196,6 +203,15 @@ async def invite_user_to_organization(
                 },
             )
 
+        try:
+            await enforce_cost_limit(
+                group=CostLimitGroup.EMAILS,
+                organization_id=organization_id,
+                user_id=request.state.user_id,
+            )
+        except (CostLimitExceeded, CostLimitUnavailable) as e:
+            return cost_limit_response(e)
+
         # Before the user gauge moves, so a refused role reserves no seat.
         role = await organization_service.resolve_workspace_invite_role(
             payload[0], organization_id=organization_id
@@ -284,6 +300,15 @@ async def resend_user_invitation_to_organization(
                 "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
             },
         )
+
+    try:
+        await enforce_cost_limit(
+            group=CostLimitGroup.EMAILS,
+            organization_id=organization_id,
+            user_id=request.state.user_id,
+        )
+    except (CostLimitExceeded, CostLimitUnavailable) as e:
+        return cost_limit_response(e)
 
     invite_user = await organization_service.resend_user_organization_invite(
         payload,

@@ -297,7 +297,9 @@ def _app(publisher, scope):
         finally:
             reset_auth_context(token)
 
-    app.include_router(_router(publisher=publisher).router, prefix="/wallets")
+    router = _router(publisher=publisher)
+    app.include_router(router.admission_router, prefix="/wallets")
+    app.include_router(router.router, prefix="/wallets")
     return app
 
 
