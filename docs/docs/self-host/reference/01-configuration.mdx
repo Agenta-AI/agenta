@@ -1789,6 +1789,10 @@ SendGrid is used only when SMTP is not fully configured.
 | `STRIPE_WEBHOOK_SECRET` | `stripe.webhook_secret` | `stripe.webhookSecret` |
 | `STRIPE_WEBHOOK_TARGET` | `stripe.webhook_target` | `stripe.webhookTarget` |
 
+With `STRIPE_API_KEY` set, the Stripe webhook route accepts only events signed with
+`STRIPE_WEBHOOK_SECRET`. While the secret is unset or blank, the route refuses every event and
+checkout does not start.
+
 Stripe is for Agenta cloud billing. Do not set `STRIPE_API_KEY` on a self-hosted instance: the API
 and the workers refuse to start when `STRIPE_API_KEY` is set and `AGENTA_LICENSE_KEY` is not a
 cloud license key.
