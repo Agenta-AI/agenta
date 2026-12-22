@@ -34,6 +34,53 @@ def test_empty_container_does_not_hide_a_dotted_key_with_the_same_path(gold, out
     assert _compare_jsons(gold, output, {}) == 0.0
 
 
+@pytest.mark.parametrize(
+    "gold,output",
+    [
+        ({"a.b": [], "a": {"b": {}}}, {"a": {"b": {}}, "a.b": []}),
+        ({"rows.0": [], "rows": [{}]}, {"rows": [{}], "rows.0": []}),
+    ],
+)
+def test_two_empty_containers_at_one_path_do_not_depend_on_key_order(gold, output):
+    assert _flatten_json(gold) == _flatten_json(output)
+    assert _compare_jsons(gold, output, {}) == 1.0
+
+
+@pytest.mark.parametrize(
+    "gold,output",
+    [
+        ({"A": 1, "a": []}, {"A": 2, "a": []}),
+        ({"a": [], "A": 1}, {"a": [], "A": 2}),
+        ({"Rows.0": 1, "rows": [[]]}, {"Rows.0": 2, "rows": [[]]}),
+        ({"rows": [{}], "Rows.0": 1}, {"rows": [{}], "Rows.0": 2}),
+    ],
+)
+def test_empty_container_does_not_hide_a_scalar_after_case_folding(gold, output):
+    settings = {"case_insensitive_keys": True}
+
+    assert _compare_jsons(gold, output, settings) == 0.0
+    assert _json_diff(
+        parameters={"threshold": 1.0, "case_insensitive_keys": True},
+        inputs={"correct_answer": gold},
+        outputs=output,
+    ) == {"score": 0.0, "success": False}
+
+
+def test_case_folded_empty_containers_do_not_depend_on_key_order():
+    gold = {"A": [], "a": {}}
+    output = {"a": {}, "A": []}
+
+    assert _compare_jsons(gold, output, {"case_insensitive_keys": True}) == 1.0
+
+
+def test_case_insensitive_keys_still_match_empty_containers():
+    gold = {"Name": "Ann", "Tags": [], "Meta": {}}
+    output = {"name": "Ann", "tags": [], "meta": {}}
+
+    assert _compare_jsons(gold, output, {"case_insensitive_keys": True}) == 1.0
+    assert _compare_jsons(gold, output, {}) == 0.0
+
+
 def test_expected_empty_list_does_not_match_a_non_empty_list():
     gold = {"a": 1, "tags": []}
     output = {"a": 1, "tags": ["spam"]}
