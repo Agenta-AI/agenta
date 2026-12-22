@@ -110,6 +110,7 @@
 .pc .pc-talk {
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 .pc .pc-act2 {
   align-items: center;

@@ -99,6 +99,16 @@
 .pb .pb-why .fg-table {
   margin: 0 -16px;
 }
+/* the half-width card is narrower than the three columns on one line */
+@media (max-width: 1180px) {
+  .pb .pb-why .fg-table {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 0.85fr);
+  }
+  .pb .pb-why .fg-table > div {
+    align-items: start;
+    white-space: normal;
+  }
+}
 @media (max-width: 860px) {
   .pb .pb-why .fg-table {
     margin: 0;

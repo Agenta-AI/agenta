@@ -568,6 +568,7 @@
   text-transform: uppercase;
 }
 .pm .pm-uc .fg-row b {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -714,6 +715,11 @@
 .pm .pm-cfg .fg-tl span {
   flex: none;
   white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .pm .pm-uc .pm-k {
+    min-width: 0;
+  }
 }
 @media (max-width: 860px) {
   .pm .pm-kv2 .fg-lbl {
