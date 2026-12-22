@@ -633,7 +633,7 @@ services:
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
-            # turn and reports its sandbox seconds; off, it makes neither call.
+            # turn and reports its sandbox seconds; off, it only asks for admission.
             AGENTA_WALLETS_ENABLED: ${AGENTA_WALLETS_ENABLED:-}
         # === STORAGE ============================================== #
         volumes:

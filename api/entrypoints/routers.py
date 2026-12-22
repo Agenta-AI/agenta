@@ -667,7 +667,10 @@ app = FastAPI(
 app.add_middleware(SupportHeadersMiddleware)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
+from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
 
+# Registered before throttling, so it runs after it: the plan's rate refuses first.
+app.middleware("http")(cost_limits_middleware)
 app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)

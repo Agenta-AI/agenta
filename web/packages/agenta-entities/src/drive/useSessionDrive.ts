@@ -522,8 +522,9 @@ interface CountQuery {
 
 /**
  * The drives' share of a drive summary (the home drive aside): their file count, and whether the
- * lookup or any count is still resolving or failed. A failed request answers null, which is a
- * failure, not an empty drive, so the summary flags it as a partial error and its retry reruns it.
+ * lookup or any count is still resolving or failed. A failed count is an error once the query
+ * client's own retries fail too (never an empty drive), so the summary flags it as a partial error
+ * and its retry reruns it.
  */
 export const summarizeDrives = (
     lookup: Pick<AgentDrivesState, "isPending" | "isFetching" | "isError">,

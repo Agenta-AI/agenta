@@ -168,6 +168,8 @@ On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is
 |---|---|---|
 | `AGENTA_API_CACHING_ENABLED` | `agenta.api.caching.enabled` | `agenta.api.caching.enabled` |
 | `AGENTA_API_DOCS_ENABLED` | `agenta.api.docs_enabled` | `agenta.api.docsEnabled` |
+| `AGENTA_API_COST_LIMITS_ENABLED` | `agenta.api.cost_limits.enabled` | Not mapped; set it in the API's environment |
+| `AGENTA_API_COST_LIMITS` | `agenta.api.cost_limits.limits` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_CAPACITY` | `agenta.api.throttling.bookkeeping_capacity` | Not mapped; set it in the API's environment |
 | `AGENTA_API_THROTTLING_BOOKKEEPING_RATE` | `agenta.api.throttling.bookkeeping_rate` | Not mapped; set it in the API's environment |
 | `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` | `agenta.api.tracing.query_default_limit` | Not mapped; set it in the API's environment |
@@ -187,6 +189,46 @@ minute per organization, and the default for both is `60000`. When an organizati
 more for these requests, the plan's larger budget applies. The routes that count as these calls are listed in `api/ee/src/middlewares/throttling.py`
 (`_BOOKKEEPING_ROUTES`). Every other request, including tool calls the model makes, spends the
 plan's budget.
+
+The two cost limit variables cap the actions that make the deployment pay a vendor. Each group of
+actions has one limit per user and one per organization, counted in a fixed window. A request above
+a limit gets `429` with a `Retry-After` header. The counters live in the durable Redis
+(`REDIS_URI_DURABLE`), which does not evict keys. When it cannot count, the request gets `503`.
+A request refused for its user does not count against its organization. The sandbox admission check is
+different: in both cases it answers `200` with `allowed: false`, and the runner refuses the turn with a message.
+
+`AGENTA_API_COST_LIMITS_ENABLED` turns the limits on or off. When it is unset or empty, the limits are on
+only where Stripe billing is on (`STRIPE_API_KEY` is set). A clear off value (`false`, `0`, `no`,
+`off`, `f`, `n`, `disable`, `disabled`) turns them off. Any other value turns them on.
+
+Each group counts requests. A request that acts on several items, such as several evaluation
+runs, counts once. Sandbox admission requests count even when the wallet or a concurrency limit later refuses the turn.
+
+`AGENTA_API_COST_LIMITS` is a JSON object that changes the values of one or more groups. Each group
+takes integer values for `user`, `organization` and `window_seconds`. A field you leave out keeps its default. A user or organization limit
+of `0` refuses every action of the group. The window must be positive. An unknown group or an invalid value stops the API at
+start. For example, `{"model_calls": {"user": 3000}}` allows each user 3000 built-in model calls an
+hour.
+
+| Group | What it counts | User | Organization | Window |
+|---|---|---|---|---|
+| `model_calls` | Calls to built-in models through the LLM gateway | 1500 | 6000 | 1 hour |
+| `sandbox_turns` | Sandbox admission requests on the platform's provider account | 120 | 600 | 1 hour |
+| `ai_services` | AI services such as refine prompt | 60 | 300 | 1 hour |
+| `evaluations` | Evaluation runs created, started, processed or reopened, and items added to evaluation queues | 60 | 300 | 1 hour |
+| `emails` | Invitations, invitation resends and password resets sent by a member. Invitations count against the organization they invite to. | 50 | 200 | 1 day |
+| `uploads` | Files uploaded to drives and session attachments | 1000 | 5000 | 1 hour |
+| `tools` | Tool calls, tool and trigger connections, trigger subscriptions and built-in MCP calls | 3000 | 15000 | 1 hour |
+
+The routes of each group are listed in `api/oss/src/core/cost_limits/types.py`
+(`COST_LIMIT_ROUTES`).
+
+The runner asks the API to admit every turn that runs a sandbox on the platform's provider
+account. The API serves this check while `AGENTA_WALLETS_ENABLED` or the cost limits are on.
+When the API answers with an error or does not answer, the runner does not start the turn. When
+the API does not serve the check, the runner starts the turn, unless `AGENTA_WALLETS_ENABLED` is
+on for the runner. The same applies to a turn that carries no platform credential: the runner cannot
+ask for it, so the turn does not count. Set `AGENTA_WALLETS_ENABLED` to the same value for the API and the runner.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no
@@ -1518,8 +1560,34 @@ The migration job picks its migration chains itself and does not read `ALEMBIC_C
 | Env var | env.py path | values.yaml path |
 |---|---|---|
 | `CLOUDFLARE_TURNSTILE_ALLOWED_HOSTNAMES` | `cloudflare.turnstile.allowed_hostnames` | `cloudflare.turnstile.allowedHostnames` |
+| `CLOUDFLARE_TURNSTILE_REQUIRED` | `cloudflare.turnstile.required` | Not mapped; set it in the API's environment |
 | `CLOUDFLARE_TURNSTILE_SECRET_KEY` | `cloudflare.turnstile.secret_key` | `cloudflare.turnstile.secretKey` |
 | `CLOUDFLARE_TURNSTILE_SITE_KEY` | `cloudflare.turnstile.site_key` | `cloudflare.turnstile.siteKey` |
+
+The Turnstile bot check runs on these requests:
+
+- sign-up and sign-in with an email and a password
+- sign-up and sign-in with an OAuth or SSO provider
+- the request that sends a sign-in code by email
+
+It does not run when a user enters the code or asks for the code again.
+
+The check is off when neither key is set and `CLOUDFLARE_TURNSTILE_REQUIRED` is off. When both keys
+are set, each of these requests needs a valid Turnstile token. When only one of the two keys is set,
+the setup is incomplete and the API refuses these requests instead of skipping the check.
+
+Set `CLOUDFLARE_TURNSTILE_REQUIRED=true` to refuse them also when both keys are missing. The Helm
+chart has no dedicated values key for it. Set it through `api.env`:
+
+```yaml
+api:
+  env:
+    CLOUDFLARE_TURNSTILE_REQUIRED: "true"
+```
+
+The setting is off when it is unset or empty, or when its value is `false`, `0`, `no`, `n`, `off`,
+`f`, `disable` or `disabled`, in any letter case. Any other value turns it on. When both keys are
+set, the check runs whatever the value of this setting.
 
 ## composio
 
@@ -1808,6 +1876,10 @@ SendGrid is used only when SMTP is not fully configured.
 | `STRIPE_API_KEY` | `stripe.api_key` | `stripe.apiKey` |
 | `STRIPE_WEBHOOK_SECRET` | `stripe.webhook_secret` | `stripe.webhookSecret` |
 | `STRIPE_WEBHOOK_TARGET` | `stripe.webhook_target` | `stripe.webhookTarget` |
+
+With `STRIPE_API_KEY` set, the Stripe webhook route accepts only events signed with
+`STRIPE_WEBHOOK_SECRET`. While the secret is unset or blank, the route refuses every event and
+checkout does not start.
 
 Stripe is for Agenta cloud billing. Do not set `STRIPE_API_KEY` on a self-hosted instance: the API
 and the workers refuse to start when `STRIPE_API_KEY` is set and `AGENTA_LICENSE_KEY` is not a

@@ -10,7 +10,10 @@ import {
 } from "../../tools/denial-text.ts";
 import type { ApprovedExecutionGrants, Responder } from "../../responder.ts";
 import type { AgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
-import type { AttachPermissionResponderInput } from "./acp-interactions.ts";
+import {
+  formatResolutionDetail,
+  type AttachPermissionResponderInput,
+} from "./acp-interactions.ts";
 import type {
   ExecutableToolGate,
   ExecutableToolGateRequest,
@@ -126,8 +129,8 @@ export function buildExecutableToolGate({
           });
           if (!outcome.ok) {
             log(
-              `[executable-tool] approved-content resolution failed tool=${request.spec.name}: ` +
-                `${outcome.reason}; deny (fail closed)`,
+              `[executable-tool] approved-content resolution failed tool=${request.spec.name} ` +
+                `${formatResolutionDetail(outcome.detail)}; deny (fail closed)`,
             );
             return { kind: "deny", reason: outcome.reason };
           }

@@ -105,6 +105,9 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
           repositories: agenta
           permission-contents: write
+          # GitHub may refuse a tag on a commit whose workflow files differ
+          # from main unless the token can write workflows.
+          permission-workflows: write
 
       - name: Token of the release App for agenta_cloud
         id: cloud-token
@@ -153,8 +156,12 @@ jobs:
           case "$rc" in
             0) [ "$existing" = "commit $SHA" ] || fail "The tag $tag exists and does not point at $SHA." ;;
             4)
-              gh api "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >/dev/null ||
-                fail "Cannot create the tag $tag."
+              tag_response="$(mktemp)"
+              if ! gh api -i "repos/$REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$SHA" >"$tag_response" 2>&1; then
+                # The status and these two headers let GitHub support trace the refusal.
+                grep -iE '^(HTTP/|x-github-request-id:|x-accepted-github-permissions:)' "$tag_response" || true
+                fail "Cannot create the tag $tag. Create it by hand on $SHA, then start a new run of this workflow (not a re-run)."
+              fi
               ;;
             *) fail "Cannot read the tag $tag." ;;
           esac
