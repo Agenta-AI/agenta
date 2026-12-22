@@ -200,8 +200,9 @@ export async function validateUserMcpUrl(
   }
   if (
     isOwnApiEndpoint(rawUrl) &&
-    // URL drops tab, LF and CR and normalizes encoded dot segments, so check the original string.
-    !/[\t\n\r]/.test(rawUrl) &&
+    // URL drops tab, LF and CR, reads a backslash as a slash and normalizes encoded dot
+    // segments, so check the original string.
+    !/[\t\n\r\\]/.test(rawUrl) &&
     !/%2f|%5c|%2e%2e/i.test(rawUrl.split(/[?#]/, 1)[0]) &&
     ownApiBasePaths(parsed.origin).some((path) =>
       parsed.pathname.startsWith(path + GATEWAY_MCP_ROUTE),

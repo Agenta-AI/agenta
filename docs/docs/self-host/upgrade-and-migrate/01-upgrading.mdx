@@ -21,7 +21,7 @@ From this release, an unset `AGENTA_INSECURE_EGRESS_ALLOWED` means `false` in th
 
 If an organization signs in through an OIDC provider on a private address or over plain HTTP, set the value to `true` before you upgrade. Otherwise its members cannot sign in through that provider.
 
-If you set `AGENTA_INSECURE_EGRESS_ALLOWED` already, the API keeps its behavior. The runner now follows the same value. Before, the runner did not get the value and its guard was off. So with `false`, an agent can no longer call an MCP server on a private address or over plain HTTP. The Docker Compose `.gh` templates and the Helm example values files set it to `false`. The Docker Compose `.dev` templates set it to `true`.
+If you set `AGENTA_INSECURE_EGRESS_ALLOWED` already, the API keeps its behavior. The runner now follows the same value. With `false`, an agent can call an MCP server only over HTTPS and on a public address. The Docker Compose `.gh` templates and the Helm example values files set it to `false`. The Docker Compose `.dev` templates set it to `true`.
 
 If your deployment must reach a private address, such as a webhook receiver, a sign-in provider or an MCP server on your network, set the value on purpose:
 
