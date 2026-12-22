@@ -189,6 +189,9 @@ def generate_vectors() -> List[Dict[str, object]]:
     vectors = []
     for host in HOSTS:
         ip = ipaddress.ip_address(host)
+        # An IPv4-mapped address is labeled as the IPv4 address it carries, the same on
+        # every Python version, as every copy of the guard judges it.
+        ip = getattr(ip, "ipv4_mapped", None) or ip
         blocked = (
             ip.is_private
             or ip.is_loopback

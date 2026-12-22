@@ -690,7 +690,7 @@ class WebhooksConfig(BaseModel):
         os.getenv("AGENTA_INSECURE_EGRESS_ALLOWED")
         or os.getenv("AGENTA_WEBHOOKS_ALLOW_INSECURE")
         or os.getenv("AGENTA_WEBHOOK_ALLOW_INSECURE")
-        or "true"
+        or "false"
     ).lower() in _TRUTHY
 
     model_config = ConfigDict(extra="ignore")
@@ -701,8 +701,8 @@ class WebhooksConfig(BaseModel):
         if self.allow_insecure and not _EGRESS_INSECURE_WARNED:
             _EGRESS_INSECURE_WARNED = True
             warnings.warn(
-                "AGENTA_INSECURE_EGRESS_ALLOWED is on (default): webhook/egress targets may "
-                "include http and private/loopback/metadata hosts. Set it to false to harden "
+                "AGENTA_INSECURE_EGRESS_ALLOWED is on: webhook/egress targets may include "
+                "http and private/loopback/metadata hosts. Unset it, or set it to false, on "
                 "a shared/multi-tenant deployment.",
                 stacklevel=2,
             )
@@ -1542,8 +1542,8 @@ class GatewayEgressConfig(BaseModel):
     """Whether the gateway's outbound boundary (`core/gateways/egress.py`) enforces.
 
     Separate from `AGENTA_INSECURE_EGRESS_ALLOWED`, which governs webhook delivery, OIDC
-    issuer probes and provider-endpoint checks and defaults to permissive so a zero-config
-    self-host works. The gateway cannot inherit that default: its targets are tenant data
+    issuer probes and provider-endpoint checks. The gateway does not inherit that switch: its
+    targets are tenant data
     and upstream-supplied URLs reached with a provider credential attached, so the range
     check and the https requirement are on unless an operator turns them off deliberately.
 

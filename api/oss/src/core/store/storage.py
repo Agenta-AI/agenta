@@ -300,10 +300,11 @@ class ObjectStore:
             are S3 API calls, NOT distinct IAM actions — geesefs uploads multipart, but those
             names are invalid in an AWS policy and would be rejected). Only Abort and
             ListMultipartUploadParts exist as their own actions.
-          - BktMeta: GetBucketLocation + ListBucketMultipartUploads, UNCONDITIONED. These
-            are bucket-level preflights (the S3 client issues GetBucketLocation on first use);
-            they carry no `s3:prefix`, so gating them on one denies the preflight and aborts
-            every op. They leak only region / in-progress upload ids, not object data.
+          - BktMeta: GetBucketLocation, UNCONDITIONED. It is a bucket-level preflight (the S3
+            client issues it on first use) and carries no `s3:prefix`, so gating it on one
+            denies the preflight and aborts every op. It gives only the region.
+            ListBucketMultipartUploads is not granted: it takes no prefix condition, and a
+            mount does not use it (geesefs runs with `--no-expire-multipart`).
           - BktListScoped: ListBucket narrowed by `s3:prefix` — the only op where the prefix
             condition is both populated and load-bearing.
         Isolation is enforced by ObjRW's prefix-scoped ARN; a cross-prefix write is denied at
@@ -343,10 +344,7 @@ class ObjectStore:
                     {
                         "Sid": "BktMeta",
                         "Effect": "Allow",
-                        "Action": [
-                            "s3:GetBucketLocation",
-                            "s3:ListBucketMultipartUploads",
-                        ],
+                        "Action": ["s3:GetBucketLocation"],
                         "Resource": [f"arn:aws:s3:::{bucket}"],
                     },
                     {

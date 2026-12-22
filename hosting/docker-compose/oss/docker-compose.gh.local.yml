@@ -441,6 +441,9 @@ services:
         # === CONFIGURATION ======================================== #
         environment:
             AGENTA_RUNNER_PORT: "8765"
+            # The outbound address guard for user MCP servers. The same value as the api, so one
+            # line in the env file opens or closes both. Unset means false: the guard is on.
+            AGENTA_INSECURE_EGRESS_ALLOWED: ${AGENTA_INSECURE_EGRESS_ALLOWED:-false}
             AGENTA_RUNNER_HOST: ${AGENTA_RUNNER_HOST:-0.0.0.0}
             # The API binds each turn to one runner by this id, so two runners must never share
             # it. A fixed default is safe because compose runs a single runner.
