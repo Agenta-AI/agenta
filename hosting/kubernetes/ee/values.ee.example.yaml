@@ -227,6 +227,8 @@ agenta:
 # mcpGateway.hostAllowlist. Set it to true only when you trust every user who can
 # create a custom provider or an MCP connection: true lets them make the API call
 # addresses inside your network.
+# To save and test such a custom provider, also set agenta.insecureEgressAllowed
+# to true, under the same condition.
 gatewayEgress:
   insecureAllowed: false
 
