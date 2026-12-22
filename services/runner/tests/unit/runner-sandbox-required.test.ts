@@ -226,7 +226,7 @@ describe("per run: the plan refuses the local provider before any mount or file"
         log: (line) => lines.push(line),
         createLocalCwd: () => "/tmp",
       });
-      assert.ok(built.ok || built.error !== UNSANDBOXED_RUN_REFUSED_MESSAGE);
+      assert.equal(built.ok, true, built.ok ? "" : built.error);
       assert.ok(!lines.some((line) => line.includes("event=unsandboxed_provider_refused")));
     });
   }

@@ -353,7 +353,9 @@ services container and to the runner. Without `--env-file`, the services contain
 runner do not get the value. The Helm chart renders the value into every container and refuses
 an `env` or `extraEnv` entry of this name on any component. A runner that you run outside the
 chart (`agentRunner.externalUrl`) needs the line in its own environment. On Railway, set the
-variable on the `api`, `services` and `runner` services.
+variable on the `api`, `services` and `runner` services. Set the Daytona selectors on them too:
+the API reads `AGENTA_SERVICES_CODE_SANDBOX_RUNNER` and `AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER`
+to decide whether a run is sandboxed.
 
 **Helm.** `agenta.unsandboxedCodeAllowed: false` turns the setting off. `agenta.sandboxRequired:
 true` is the strict form: the chart sets the variable to `false` in every container and refuses
@@ -369,7 +371,8 @@ The errors when the setting is off:
 | services | `AGENTA_SERVICES_CODE_SANDBOX_RUNNER is '<runner>', which does not run evaluator code in a sandbox. Set AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona (with DAYTONA_API_KEY) to run it in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create evaluators is trusted.` |
 | runner, at start | `Sandbox provider 'local' runs agent commands inside the runner container with no sandbox, and AGENTA_UNSANDBOXED_CODE_ALLOWED is off. Set AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona (with AGENTA_RUNNER_DAYTONA_API_KEY) to run them in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create or run agents is trusted.` |
 | API, when a run would execute outside a sandbox | `This cannot run on this deployment. Ask your deployment operator to check the sandbox settings.` The API log has a warning that names the setting that caused the refusal. |
-| runner, when a run asks for such a provider | `This agent cannot run on this deployment. Ask your deployment operator to check the runner settings.` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
+| runner, when a run asks for a provider that is not enabled | `Sandbox provider 'local' is not enabled on this deployment (enabled: <list>).` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
+| runner, when the services container starts it for one run and such a provider is enabled | `This agent cannot run on this deployment. Ask your deployment operator to check the runner settings.` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
 
 ## Agenta services
 

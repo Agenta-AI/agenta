@@ -18,6 +18,7 @@ Requires the `helm` binary on PATH.
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -266,6 +267,27 @@ def collect_failures() -> list[str]:
             )
     if with_runner < 7:
         failures.append(f"found {with_runner} Compose files with a runner, expected 7")
+
+    # The Railway apply script deletes a variable that the template does not list. The API checks
+    # the same selectors as the services container and the runner, so it must keep them too.
+    railway = json.loads(
+        (REPO / "hosting/railway/oss/template/template.json").read_text()
+    )["services"]
+    selectors = (
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER",
+    )
+    for component, names in (
+        ("api", (FLAG, *selectors)),
+        ("services", (FLAG, *selectors)),
+        ("runner", (FLAG, *selectors[1:])),
+    ):
+        service = railway[component]
+        kept = {*service["variables"], *service.get("optionalVariables", [])}
+        for name in names:
+            if name not in kept:
+                failures.append(f"railway template: {component} does not keep {name}")
 
     # The env examples document the setting and do not set it.
     for path in sorted((REPO / "hosting/docker-compose").glob("*/env.*.example")):
