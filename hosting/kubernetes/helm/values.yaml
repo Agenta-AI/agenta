@@ -179,9 +179,9 @@ llmGateway:
 # everyone who can create those connections is trusted, for example to use a
 # custom provider such as Ollama on a private address. To admit one server
 # only, name it in mcpGateway.hostAllowlist instead. The example values files
-# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to true for a
-# single-team install. The connection test of a custom provider in Settings
-# follows agenta.insecureEgressAllowed instead. Workflow URLs under
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to false. The
+# connection test of a custom provider in Settings follows
+# agenta.insecureEgressAllowed instead. Workflow URLs under
 # AGENTA_SERVICES_URL are your own services and are not affected.
 # gatewayEgress:
 #   insecureAllowed: true
