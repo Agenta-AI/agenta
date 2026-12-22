@@ -168,7 +168,9 @@ else
         if [[ -n "$EXISTING_LICENSE" && "$EXISTING_LICENSE" != "$LICENSE" ]]; then
             error_exit "Release '$RELEASE' was installed as '$EXISTING_LICENSE'; refusing to switch to '$LICENSE'. Use --nuke to reinstall or pass --license $EXISTING_LICENSE."
         fi
-        HELM_CMD+=(--reuse-values)
+        # Take the new chart's defaults first: --reuse-values alone leaves out settings that a
+        # newer chart adds, such as the secretAccess lists.
+        HELM_CMD+=(--reset-then-reuse-values)
     fi
 fi
 

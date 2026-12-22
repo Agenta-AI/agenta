@@ -511,8 +511,8 @@ def check_required_inputs(docs: list[dict]) -> None:
         )
         check(
             [
-                "api.env.DB_HOST=db",
-                "api.env.POSTGRES_URI_CORE=postgresql://$(DB_HOST)/core",
+                "api.env.DB-HOST=db",
+                "api.env.POSTGRES_URI_CORE=postgresql://$(DB-HOST)/core",
             ]
         )
         check(

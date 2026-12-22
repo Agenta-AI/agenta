@@ -32,6 +32,9 @@ To find out before you upgrade, render the new chart with your values:
 helm template agenta hosting/kubernetes/helm -f my-values.yaml > /dev/null
 ```
 
+If you upgrade with `--reuse-values`, use `--reset-then-reuse-values` (Helm v3.14 or newer) instead.
+`--reuse-values` alone leaves out the new default lists, and the render fails.
+
 If it fails, the error names the setting, the key and the list. Add the key to that list in your
 values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
 for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-production#secret-keys-per-workload).

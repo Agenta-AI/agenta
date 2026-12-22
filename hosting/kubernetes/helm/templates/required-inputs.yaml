@@ -1,6 +1,6 @@
 {{- /* Expand once. Kubernetes never scans escaped dollars or substituted values again. */ -}}
 {{- define "agenta.expandEnvValue" -}}
-{{- range $token := regexFindAll `\$\$|\$\([A-Za-z_][A-Za-z0-9_]*\)|[^$]+|\$` .value -1 -}}
+{{- range $token := regexFindAll `\$\$|\$\([^$()]+\)|[^$]+|\$` .value -1 -}}
   {{- $name := trimSuffix ")" (trimPrefix "$(" $token) -}}
   {{- if eq $token "$$" -}}
     {{- "$" -}}
