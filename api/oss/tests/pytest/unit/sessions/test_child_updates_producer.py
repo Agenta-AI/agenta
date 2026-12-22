@@ -75,6 +75,7 @@ class _Inputs:
 
     def __init__(self):
         self.items: List[PendingInput] = []
+        self.list_raises: Optional[Exception] = None
         self.remove_raises: Optional[Exception] = None
 
     def add_child_input(
@@ -139,6 +140,8 @@ class _Inputs:
         )
 
     async def list_pending(self, *, project_id, session_id, **_):
+        if self.list_raises is not None:
+            raise self.list_raises
         return [
             item
             for item in self.items
@@ -1265,11 +1268,14 @@ async def test_the_ending_keeps_other_turns_and_promoted_still_running_updates()
 
 
 @pytest.mark.asyncio
-async def test_a_failed_remove_of_the_still_running_update_still_sends_the_update():
+@pytest.mark.parametrize("failing", ["list_raises", "remove_raises"])
+async def test_a_failed_removal_of_the_still_running_update_still_sends_the_update(
+    failing,
+):
     harness = _Harness()
     child_input = harness.inputs.add_child_input()
     stale = harness.inputs.add_still_running(schedule_id=_schedule_of(child_input))
-    harness.inputs.remove_raises = RuntimeError("database unavailable")
+    setattr(harness.inputs, failing, RuntimeError("database unavailable"))
     _completed(harness)
 
     await harness.ended()

@@ -394,12 +394,20 @@ class SessionChildUpdatesService:
         """Remove the still-running update that the schedule already queued in the
         calling session. The turn it reports on has ended, so the row would run later
         as a turn that says a finished child is still running. A row that a settle
-        promoted already runs as a turn, and a failed remove leaves the row as it was:
-        the update of the ending is written either way."""
+        promoted already runs as a turn. A failed list or remove leaves the row as it
+        was: the update of the ending is written either way."""
         prefix = f"{SCHEDULE_INPUT_KEY_PREFIX}{schedule_id}:"
-        pending = await self._inputs.list_pending(
-            project_id=project_id, session_id=calling_session_id
-        )
+        try:
+            pending = await self._inputs.list_pending(
+                project_id=project_id, session_id=calling_session_id
+            )
+        except Exception:  # noqa: BLE001 - the row stays queued; the update still goes
+            log.warning(
+                "[CHILD-UPDATES] queue not listed; still-running update not removed",
+                exc_info=True,
+                **context,
+            )
+            return
         for row in pending:
             if row.state != PendingInputState.pending or not (
                 row.idempotency_key or ""
