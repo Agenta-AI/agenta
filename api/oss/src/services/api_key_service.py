@@ -178,11 +178,15 @@ async def delete_api_key(user_id: str, key_prefix: str):
 
     async with engine.session() as session:
         result = await session.execute(
-            select(APIKeyDB).filter_by(
+            select(APIKeyDB)
+            .filter_by(
                 created_by_id=uuid.UUID(user_id),
                 prefix=key_prefix,
                 service_account_id=None,
             )
+            # A second delete of the same key waits here and then finds no key, so it
+            # never replaces the refusal of the first.
+            .with_for_update()
         )
         existing_key = result.scalars().first()
         if not existing_key:

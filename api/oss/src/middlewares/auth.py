@@ -22,7 +22,7 @@ from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.middlewares.access_log import client_text
 from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
-from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.caching import delete_cache_many_if_equal, get_cache, set_cache
 from oss.src.utils.context import (
     AuthContext,
     AuthScope,
@@ -1616,6 +1616,11 @@ async def verify_apikey_token(
             and not state.get("deny")
             and _principal_from_state(state.get("principal")) is None
         ):
+            # An entry of an older pod. Remove it, or the write below, which only fills
+            # an empty entry, never replaces it.
+            await delete_cache_many_if_equal(
+                namespace=API_KEY_STATE_NAMESPACE, keys=[cache_key], value=state
+            )
             state = None
 
         if state is not None:

@@ -338,6 +338,9 @@ async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cac
     assert again.state.principal.id == creator
     assert len(world.calls) == 2
 
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert len(world.calls) == 2  # the refreshed entry answers
+
 
 async def test_a_cold_personal_key_request_reuses_the_user_row_for_its_decision(
     monkeypatch, cache
