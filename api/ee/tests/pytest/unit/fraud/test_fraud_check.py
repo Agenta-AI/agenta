@@ -2,6 +2,7 @@
 Jev HTTP call (mocked at the transport), both check points, and fail-open."""
 
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Optional
@@ -30,6 +31,7 @@ from ee.src.core.fraud.types import (
 )
 from ee.src.core.wallets.service import WalletsService
 from ee.src.core.wallets.types import CreditCandidateDTO, WalletBalanceDTO
+from oss.src.utils.caching import AGENTA_CACHE_TTL
 from oss.src.utils.env import env
 from ee.tests.pytest.utils.wallets.fakes import FakeWalletsDAO
 
@@ -215,20 +217,195 @@ async def test_flag_missing_gives_enforce_defaults(flag):
     )
 
 
+@pytest.fixture
+def cache(monkeypatch):
+    """An in-memory stand-in for the flag cache. The test reads and clears `store`."""
+    store = {}
+
+    async def _get_cache(*, namespace, key, retry=True, **kwargs):
+        return store.get(json.dumps(key, sort_keys=True))
+
+    async def _set_cache(*, namespace, key, value, **kwargs):
+        store[json.dumps(key, sort_keys=True)] = value
+
+    monkeypatch.setattr(fraud_config, "get_cache", _get_cache)
+    monkeypatch.setattr(fraud_config, "set_cache", _set_cache)
+    return store
+
+
+def _expire_short_cache(store):
+    store.pop(json.dumps({"ff": "fraud-check"}, sort_keys=True), None)
+
+
+class _ErrorLogStub:
+    def __init__(self):
+        self.errors = []
+
+    def error(self, message, **fields):
+        self.errors.append((message, fields))
+
+    def warning(self, message, **fields):
+        pass
+
+
+@pytest.fixture
+def error_log(monkeypatch):
+    stub = _ErrorLogStub()
+    monkeypatch.setattr(fraud_config, "log", stub)
+    monkeypatch.setattr(fraud_config, "_last_invalid", None)
+    return stub
+
+
 @pytest.mark.asyncio
-async def test_flag_lookup_failure_turns_the_check_off(flag):
+async def test_flag_lookup_failure_keeps_the_check_on(flag, cache, error_log):
     flag(RuntimeError("posthog down"))
     config = await fraud_config.read_fraud_check_config()
-    assert config.mode == FraudCheckMode.OFF
+    assert config == FraudCheckConfig()
+    ((message, fields),) = error_log.errors
+    assert message == "[fraud] flag unreadable; using fallback settings"
+    assert fields["reason"] == "RuntimeError"
+    assert fields["fallback"] == "defaults"
+    assert fields["mode"] == "enforce"
+
+
+@pytest.mark.parametrize(
+    "payload, reason",
+    [("not json", "malformed"), ({"mode": "of"}, "invalid_mode")],
+)
+@pytest.mark.asyncio
+async def test_flag_malformed_keeps_the_check_on(
+    flag, cache, error_log, payload, reason
+):
+    flag(payload)
+    assert (await fraud_config.read_fraud_check_config()) == FraudCheckConfig()
+    ((_, fields),) = error_log.errors
+    assert fields["reason"] == reason
 
 
 @pytest.mark.asyncio
-async def test_flag_malformed_turns_the_check_off(flag):
-    flag("not json")
+async def test_flag_lookup_failure_keeps_the_last_known_settings(
+    flag, cache, error_log
+):
+    flag({"mode": "enforce", "signup_threshold": 0.6, "policy": "Tuned policy."})
+    await fraud_config.read_fraud_check_config()
+
+    _expire_short_cache(cache)
+    flag(RuntimeError("posthog down"))
+    config = await fraud_config.read_fraud_check_config()
+    assert config.mode == FraudCheckMode.ENFORCE
+    assert config.signup_threshold == 0.6
+    assert config.policy == "Tuned policy."
+    ((_, fields),) = error_log.errors
+    assert fields["fallback"] == "last_known"
+
+    # The fallback is cached: PostHog is not asked again until the cache expires.
+    flag(AssertionError("asked again"))
+    assert (await fraud_config.read_fraud_check_config()).signup_threshold == 0.6
+    assert len(error_log.errors) == 1
+
+
+@pytest.mark.asyncio
+async def test_flag_lookup_failure_keeps_a_deliberate_off(flag, cache, error_log):
+    flag({"mode": "off"})
+    await fraud_config.read_fraud_check_config()
+
+    for broken in (RuntimeError("posthog down"), "not json", {"mode": "of"}):
+        _expire_short_cache(cache)
+        flag(broken)
+        assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
+
+
+@pytest.mark.asyncio
+async def test_flag_with_an_invalid_mode_is_never_kept_as_last_known(
+    flag, cache, error_log
+):
+    tuned = {"mode": "enforce", "signup_threshold": 0.4}
+    flag(tuned)
+    await fraud_config.read_fraud_check_config()
+    last_known = json.dumps(fraud_config._LAST_KNOWN_KEY, sort_keys=True)
+    assert cache[last_known] == tuned
+
+    _expire_short_cache(cache)
+    flag({"mode": "of", "signup_threshold": 0.99})
+    assert (await fraud_config.read_fraud_check_config()).signup_threshold == 0.4
+    assert cache[last_known] == tuned
+
+    _expire_short_cache(cache)
+    flag(RuntimeError("posthog down"))
+    assert (await fraud_config.read_fraud_check_config()).signup_threshold == 0.4
+
+
+@pytest.mark.asyncio
+async def test_invalid_last_known_payload_gives_the_defaults(flag, cache, error_log):
+    """An older version stored payloads with an invalid mode as the last known one."""
+    cache[json.dumps(fraud_config._LAST_KNOWN_KEY, sort_keys=True)] = {"mode": "of"}
+    flag(RuntimeError("posthog down"))
+    assert (await fraud_config.read_fraud_check_config()) == FraudCheckConfig()
+    ((_, fields),) = error_log.errors
+    assert fields["fallback"] == "defaults"
+
+
+@pytest.mark.asyncio
+async def test_a_kept_off_expires_with_the_last_known_payload(
+    flag, error_log, monkeypatch
+):
+    """A failing flag keeps a deliberate `off` only for the life of the last known
+    payload. Fallback reads never extend that life."""
+    clock = [0.0]
+    store = {}
+
+    async def _get_cache(*, namespace, key, retry=True, ttl=None, **kwargs):
+        assert ttl is None, "a read must not renew a cache entry"
+        value, expires_at = store.get(json.dumps(key, sort_keys=True), (None, 0.0))
+        return value if clock[0] < expires_at else None
+
+    async def _set_cache(*, namespace, key, value, ttl=AGENTA_CACHE_TTL, **kwargs):
+        store[json.dumps(key, sort_keys=True)] = (value, clock[0] + ttl)
+
+    monkeypatch.setattr(fraud_config, "get_cache", _get_cache)
+    monkeypatch.setattr(fraud_config, "set_cache", _set_cache)
+    day = 24 * 3600
+
+    flag({"mode": "off"})
     assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
-    # A typo in an `off` payload must not switch enforcement on.
-    flag({"mode": "of"})
-    assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
+
+    flag(RuntimeError("posthog down"))
+    for now in (1 * day, 3 * day, 6 * day, 7 * day - 1):
+        clock[0] = now
+        assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
+
+    clock[0] = 7 * day + 1
+    assert (await fraud_config.read_fraud_check_config()) == FraudCheckConfig()
+
+
+@pytest.mark.asyncio
+async def test_invalid_payload_already_in_the_cache_is_read_again(flag, cache):
+    cache[json.dumps({"ff": "fraud-check"}, sort_keys=True)] = {"mode": "of"}
+    flag({"mode": "enforce", "signup_threshold": 0.4})
+    assert (await fraud_config.read_fraud_check_config()).signup_threshold == 0.4
+
+
+@pytest.mark.asyncio
+async def test_slow_flag_lookup_keeps_the_check_on(flag, cache, error_log, monkeypatch):
+    release = threading.Event()
+
+    def _slow(feature_flag, distinct_id):
+        release.wait(5)
+        return {"mode": "off"}
+
+    monkeypatch.setattr(fraud_config, "FLAG_READ_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(
+        fraud_config,
+        "_load_posthog",
+        AsyncMock(side_effect=lambda: SimpleNamespace(get_feature_flag_payload=_slow)),
+    )
+    try:
+        config = await fraud_config.read_fraud_check_config()
+    finally:
+        release.set()
+    assert config.mode == FraudCheckMode.ENFORCE
+    ((_, fields),) = error_log.errors
+    assert fields["reason"] == "TimeoutError"
 
 
 @pytest.mark.asyncio
@@ -381,30 +558,20 @@ def test_config_repr_never_carries_the_policy():
 
 
 @pytest.mark.asyncio
-async def test_flag_read_returning_none_keeps_the_last_known_payload(flag, monkeypatch):
+async def test_flag_read_returning_none_keeps_the_last_known_payload(flag, cache):
     """The PostHog client returns None both for a missing flag and for a failed
     request. After one good read, a None keeps that payload instead of the defaults."""
-    store = {}
-
-    async def _get_cache(*, namespace, key, retry=True, **kwargs):
-        return store.get(json.dumps(key, sort_keys=True))
-
-    async def _set_cache(*, namespace, key, value, **kwargs):
-        store[json.dumps(key, sort_keys=True)] = value
-
-    monkeypatch.setattr(fraud_config, "get_cache", _get_cache)
-    monkeypatch.setattr(fraud_config, "set_cache", _set_cache)
 
     # Never seen: defaults, and the empty payload is cached.
     flag(None)
     assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.ENFORCE
 
-    store.clear()
+    cache.clear()
     flag({"mode": "off"})
     assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
 
     # The short cache expires, then PostHog fails and the client returns None.
-    store.pop(json.dumps({"ff": "fraud-check"}, sort_keys=True))
+    _expire_short_cache(cache)
     flag(None)
     assert (await fraud_config.read_fraud_check_config()).mode == FraudCheckMode.OFF
 
@@ -564,6 +731,26 @@ async def test_signup_fails_open_when_jev_times_out(service, flag, jev):
     assert verdict.flagged is False
     assert verdict.score is None
     assert service.fraud_dao.marks == []
+
+
+@pytest.mark.asyncio
+async def test_signup_is_scored_when_posthog_fails(service, flag, jev):
+    flag(RuntimeError("posthog down"))
+    jev.answer = 0.99
+    verdict = await service.check_signup(
+        organization_id=ORGANIZATION_ID, email="qzxvbn@mail-drop.example"
+    )
+    assert verdict.flagged is True
+    assert service.fraud_dao.marks == [(ORGANIZATION_ID, FraudCheckpoint.SIGNUP, 0.99)]
+
+
+@pytest.mark.asyncio
+async def test_api_key_creation_is_scored_when_posthog_fails(service, flag, jev):
+    flag(RuntimeError("posthog down"))
+    jev.answer = 0.99
+    verdict = await service.check_api_key_creation(user_id=uuid4(), project_id=uuid4())
+    assert verdict.flagged is True
+    assert service.fraud_dao.marks == [(ORGANIZATION_ID, FraudCheckpoint.API_KEY, 0.99)]
 
 
 @pytest.mark.asyncio
