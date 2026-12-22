@@ -88,7 +88,7 @@ def generate(topic="witches", genre="comedy"):
     OpenAIInstrumentor().instrument()
 
     response = openai.chat.completions.create(
-        model="gpt-5",
+        model="gpt-6.2-sol",
         messages=[
             {"role": "system", "content": "You are a helpful assistant."},
             {

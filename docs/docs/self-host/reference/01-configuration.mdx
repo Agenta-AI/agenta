@@ -146,6 +146,43 @@ writes and account choices, and a run leaves every `user` item out. During an up
 `false` until every API pod, services pod and runner runs a release that supports personal accounts.
 On Kubernetes, set `agenta.access.personalAccountsEnabled`. The chart default is `true`, and the chart renders it into the API, worker, cron, services and alembic pods. To keep the old behavior during an upgrade, set it to `false`, and set it back to `true` once every pod runs the release.
 
+### Sign-up and sign-in rate limits
+
+These limits apply across all IP addresses and email addresses in the deployment.
+Set a request or sign-up count to `0` to block all requests or sign-ups in that group.
+On Kubernetes, the chart passes a setting to the API only when you set its `values.yaml` path. A setting that you load
+with `api.envFrom` keeps its value until you set that path.
+
+| Env var | env.py path | values.yaml path | Default | Description |
+|---|---|---|---|---|
+| `AGENTA_AUTH_TOTAL_LIMIT_ENABLED` | `agenta.auth_total_limit.enabled` | `agenta.authTotalLimit.enabled` | `true` | Enable sign-up and sign-in rate limits across the deployment. |
+| `AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS` | `agenta.auth_total_limit.route_window_seconds` | `agenta.authTotalLimit.routeWindowSeconds` | `60` | Sign-in request window in seconds. |
+| `AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW` | `agenta.auth_total_limit.discover_per_window` | `agenta.authTotalLimit.discoverPerWindow` | `60` | Maximum requests to look up sign-in methods per window. |
+| `AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW` | `agenta.auth_total_limit.code_requests_per_window` | `agenta.authTotalLimit.codeRequestsPerWindow` | `30` | Maximum sign-in code requests per window, including resends. |
+| `AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW` | `agenta.auth_total_limit.code_entries_per_window` | `agenta.authTotalLimit.codeEntriesPerWindow` | `60` | Maximum sign-in code submissions per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS` | `agenta.auth_total_limit.signup_window_seconds` | `agenta.authTotalLimit.signupWindowSeconds` | `3600` | Sign-up window in seconds. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW` | `agenta.auth_total_limit.signups_email_otp_per_window` | `agenta.authTotalLimit.signupsEmailOtpPerWindow` | `20` | Maximum sign-ups with an email code per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW` | `agenta.auth_total_limit.signups_email_password_per_window` | `agenta.authTotalLimit.signupsEmailPasswordPerWindow` | `20` | Maximum sign-ups with an email and password per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW` | `agenta.auth_total_limit.signups_social_per_window` | `agenta.authTotalLimit.signupsSocialPerWindow` | `20` | Maximum sign-ups per social provider per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW` | `agenta.auth_total_limit.signups_sso_per_window` | `agenta.authTotalLimit.signupsSsoPerWindow` | `50` | Maximum sign-ups through organization SSO per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW` | `agenta.auth_total_limit.signups_invitation_per_window` | `agenta.authTotalLimit.signupsInvitationPerWindow` | `30` | Maximum sign-ups with a pending invitation per window, regardless of sign-in method. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW` | `agenta.auth_total_limit.signups_admin_per_window` | `agenta.authTotalLimit.signupsAdminPerWindow` | `1000` | Maximum accounts that admins can create per window. |
+| `AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY` | `agenta.auth_total_limit.signups_open_per_day` | `agenta.authTotalLimit.signupsOpenPerDay` | `200` | Maximum sign-ups per day across email codes, email and password, and all social providers combined. |
+
+### Run credential deadline
+
+| Env var | env.py path | values.yaml path | Default | Description |
+|---|---|---|---|---|
+| `AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS` | `run_credential.deadline_seconds` | `agenta.runCredential.deadlineSeconds` | `43200` (12 hours) | Seconds from when the API signs the first token of a run until the run credential expires. Renewal does not extend this deadline. |
+
+Set the deadline to at least the runner's total run time (`AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS`, in milliseconds).
+If the deadline is shorter, the API does not start. The API reads the run time from its own environment, so when you
+change `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` on the runner, set the same value on the API. On Kubernetes, set it in both
+`agentRunner.env` and `api.env`, as a quoted string such as `"39600000"`.
+
+The queue worker also signs run credentials. `agenta.runCredential.deadlineSeconds` reaches both the API and the worker.
+If you load the deadline with `envFrom` instead, load it in both `api.envFrom` and `workerQueues.envFrom`.
+
 ## Agenta AI services
 
 | Env var | env.py path | values.yaml path |
@@ -847,7 +884,7 @@ provider.
 
 | Variable | Role | Default | Secret | Helm |
 |---|---|---|---|---|
-| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `2700000` (45 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
+| `AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` | Hard deadline for one run, measured from the first message | `39600000` (11 hours) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` | Longest gap between two progress events before the run is abandoned | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_IDLE_TIMEOUT_MS` |
 | `AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` | Longest wait for the first response after the run starts | `480000` (8 minutes) | no | `agentRunner.env.AGENTA_RUNNER_RUN_TTFB_TIMEOUT_MS` |
 | `AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` | Longest a single tool call may take. Also the longest a shell command may run | `1800000` (30 minutes) | no | `agentRunner.env.AGENTA_RUNNER_TOOL_CALL_TIMEOUT_MS` |
