@@ -1623,6 +1623,11 @@ async def verify_apikey_token(
             )
             state = None
 
+        if state is not None and state.get("deny") and state.get("attempt"):
+            # A delete that has not reported its commit. The database says whether the
+            # key still exists. The entry stays, so a valid state is not cached here.
+            state = None
+
         if state is not None:
             if state.get("deny") or _api_key_expired(state.get("expires_at")):
                 await refuse_api_key(

@@ -94,7 +94,8 @@ async def deny_api_key_states(
     """Replace the cached middleware state of each key with a refusal, on a key delete.
     A request that read the key before the delete writes its state only where no entry
     exists (`set_cache(nx=True)` in the middleware), so it cannot put the deleted key
-    back. Returns False when a write failed."""
+    back. With `attempt` the refusal is provisional: the delete is not committed yet, and
+    the middleware asks the database. Returns False when a write failed."""
 
     keys = [api_key_state_cache_key(key) for key in hashed_keys if key]
     if not keys:
@@ -133,7 +134,8 @@ async def commit_key_delete(
     the refusal and cannot cache the key as valid.
 
     On a pre-commit failure, remove this attempt's refusals after rollback.
-    Once commit starts, keep them because the database outcome may be unknown.
+    Once commit starts, keep them because the database outcome may be unknown. They are
+    provisional, so one that stays never refuses a key that the database still has.
 
     The commit must come within `_REFUSAL_COMMIT_BUDGET_SECONDS` of the first refusal;
     a slower delete rolls back and raises `ApiKeyStatesUnavailable`. After the commit the

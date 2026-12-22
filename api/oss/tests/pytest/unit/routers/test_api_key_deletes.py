@@ -326,7 +326,8 @@ async def test_a_rollback_removes_only_the_refusal_of_this_delete(
     delete, other_delete, world, monkeypatch
 ):
     """Redis stores the refusal, then the call reports a failure: the delete rolls back,
-    answers 503 and removes its refusal. The refusal of another delete stays."""
+    answers 503 and removes its refusal. The refusal of another delete stays, and as it
+    is provisional the key works while the database has it."""
 
     monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     assert await _request_with_key() == 200
@@ -341,16 +342,24 @@ async def test_a_rollback_removes_only_the_refusal_of_this_delete(
     assert await _status(delete, world, monkeypatch) == 503
 
     assert HASHED_KEY in world.keys
-    assert await _request_with_key() == (401 if other_delete else 200)
+    assert len(world.cache.store) == (1 if other_delete else 0)
+    assert await _request_with_key() == 200
 
 
+@pytest.mark.parametrize("reached_the_database", [False, True])
 @pytest.mark.parametrize("delete", _DELETES)
-async def test_a_failed_commit_keeps_the_refusal(delete, world, monkeypatch):
-    """The commit may have reached the database, so the key stays refused."""
+async def test_after_a_failed_commit_the_database_decides(
+    delete, reached_the_database, world, monkeypatch
+):
+    """The commit reports a failure, but it may have reached the database. No valid state
+    is cached, so each request reads what the database has."""
 
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
     assert await _request_with_key() == 200
 
     async def _failed_commit(self):
+        if reached_the_database:
+            world.keys.clear()
         raise RuntimeError("commit failed")
 
     monkeypatch.setattr(_Session, "commit", _failed_commit)
@@ -361,6 +370,9 @@ async def test_a_failed_commit_keeps_the_refusal(delete, world, monkeypatch):
 
     assert status == 500
     assert world.session.rolled_back
+    if not reached_the_database:
+        assert await _request_with_key() == 200
+        world.keys.clear()
     assert await _request_with_key() == 401
 
 

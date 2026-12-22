@@ -142,6 +142,9 @@ async def test_the_rewrite_after_the_commit_renews_an_aged_refusal(
     from oss.src.utils import caching
 
     class _Session:
+        async def flush(self):
+            pass
+
         async def commit(self):
             # The refusal written before the commit has aged to 1 second.
             await client.pexpire(name, 1000)
