@@ -33,6 +33,8 @@ openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
 
 Each value needs at least 32 characters. Do not reuse a value: the API refuses to start when one of the two keys equals the other, or equals `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or `AGENTA_RUNNER_TOKEN`. In particular, do not copy `AGENTA_AUTH_KEY` into a new key. The start message names the variable to fix, never a value.
 
+The admin account requests also refuse `"dry_run": null` with a `422`. Before, a `null` counted as `false`, so a delete request with it deleted the accounts. Send `true` or `false`, or leave the field out to use its default.
+
 ### Docker Compose {#upgrading-private-port-keys-docker-compose}
 
 1. Add both keys to your env file (`.env.oss.gh` or `.env.ee.gh`).

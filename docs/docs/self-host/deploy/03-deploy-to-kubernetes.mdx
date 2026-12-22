@@ -221,10 +221,11 @@ When `secrets.existingSecret` is set **and** the bundled PostgreSQL is enabled (
 helm install agenta hosting/kubernetes/helm \
   -f hosting/kubernetes/oss/.values.oss.yaml \
   --set secrets.existingSecret=my-secret \
+  --set secrets.existingAdminKeySecret=my-admin-key-secret \
   --set global.postgresql.auth.existingSecret=my-secret
 ```
 
-The chart aborts with a clear error if you set only one of the two. If you are using an external PostgreSQL (`postgresql.enabled=false`), only `secrets.existingSecret` is required.
+The chart aborts with a clear error if you set `secrets.existingSecret` without one of the other two. If you are using an external PostgreSQL (`postgresql.enabled=false`), leave out `global.postgresql.auth.existingSecret`.
 
 By default the Bitnami subchart mounts the whole Secret as files in the PostgreSQL pod. Set `postgresql.auth.usePasswordFiles=false` so that the pod reads only `POSTGRES_PASSWORD` from it. Changing this setting restarts the PostgreSQL pod.
 :::

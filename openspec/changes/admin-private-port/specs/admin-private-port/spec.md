@@ -60,6 +60,10 @@ In this release the public port SHALL keep serving every `/admin/` route with `A
 - **WHEN** a scheduled job or an operator script calls an `/admin/` route on the public port with `AGENTA_AUTH_KEY`
 - **THEN** the route handles the request, as before this change
 
+#### Scenario: A null dry run
+- **WHEN** an admin account request sends `"dry_run": null`, on either port
+- **THEN** the API answers 422 and creates or deletes nothing. This is the one request that the public port treats differently: before, a null counted as `false`
+
 #### Scenario: A new key on the public port
 - **WHEN** a request with the admin key or the maintenance key calls an `/admin/` route on the public port, and the test-stack setting is off
 - **THEN** the answer is `404 {"detail":"Not Found"}`
@@ -113,6 +117,10 @@ In Compose, Helm and Railway, only the `api` container SHALL receive `AGENTA_ADM
 #### Scenario: Helm
 - **WHEN** the chart renders
 - **THEN** only the api Deployment references the two keys, and the admin key comes from a Secret of its own (`<release>-admin-key`, or `secrets.existingAdminKeySecret` with `secrets.existingSecret`)
+
+#### Scenario: Shared Secret with the bundled PostgreSQL
+- **WHEN** `secrets.existingSecret` is used with the bundled PostgreSQL and `postgresql.auth.usePasswordFiles` is not `false`
+- **THEN** the PostgreSQL pod mounts the whole shared Secret, which includes `AGENTA_MAINTENANCE_KEY` but never `AGENTA_ADMIN_KEY`. This is a documented limit of this step, and the docs tell operators to set the value to `false`
 
 #### Scenario: Runner sandbox
 - **WHEN** a credential binding names `AGENTA_ADMIN_KEY` or `AGENTA_MAINTENANCE_KEY`

@@ -62,6 +62,7 @@ With the bundled PostgreSQL you must point the subchart at the same Secret:
 ```yaml
 secrets:
   existingSecret: agenta
+  existingAdminKeySecret: agenta-admin-key
 global:
   postgresql:
     auth:
