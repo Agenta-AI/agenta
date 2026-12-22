@@ -15,6 +15,7 @@ from oss.src.utils.exceptions import (
     TooManyRequestsException,
 )
 from oss.src.utils.logging import get_module_logger
+from oss.src.core.auth.helper import email_domain
 
 log = get_module_logger(__name__)
 
@@ -323,4 +324,223 @@ async def enforce_auth_code_guess_limit(
         ],
         email=email,
         client_ip=client_ip,
+    )
+
+
+async def enforce_auth_discover_rate_limit(
+    *,
+    request: BaseRequest,
+) -> None:
+    """Allow at most `discover_requests_per_window` discover requests per client IP per
+    `window_seconds`, in a counter of its own."""
+    config = env.agenta.auth_code_rate_limit
+    await _enforce_ip_limit(
+        request=request,
+        api_name="discover",
+        key_prefix=_KEY_PREFIX + "discover:",
+        limit=config.discover_requests_per_window,
+        fail_closed=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Limits over all client IPs together
+# ---------------------------------------------------------------------------
+#
+# One counter per route, and one per sign-up path, for the whole deployment, whatever
+# the client IP and the e-mail address. They fail closed: when Redis does not answer,
+# the request is refused.
+
+SIGNUP_LIMIT_MESSAGE = "Too many sign-ups right now. Try again later."
+SIGNUP_UNAVAILABLE_MESSAGE = "Sign-up is not available right now. Try again later."
+
+_TOTAL_KEY_PREFIX = "auth:total:"
+
+ROUTE_DISCOVER = "discover"
+ROUTE_CODE_REQUEST = "code_request"
+ROUTE_CODE_ENTRY = "code_entry"
+
+SIGNUP_PATH_EMAIL_OTP = "email:otp"
+SIGNUP_PATH_EMAIL_PASSWORD = "email:password"
+SIGNUP_PATH_SSO = "sso"
+SIGNUP_PATH_INVITATION = "invitation"
+SIGNUP_PATH_ADMIN = "admin"
+
+
+def _log_total_refusal(
+    *,
+    kind: str,
+    name: str,
+    reason: str,
+    source: Optional[str],
+    count: Optional[int] = None,
+    limit: Optional[int] = None,
+    window_seconds: Optional[int] = None,
+    email: Optional[str] = None,
+    request: Optional[BaseRequest] = None,
+    caller: Optional[str] = None,
+) -> None:
+    """One line per refusal, with the reason. It names the e-mail domain, never the
+    address. A refusal because a check could not run is an error."""
+    write = log.warning if reason == "over_limit" else log.error
+    write(
+        "[AUTH] Total auth limit refused the request kind=%s name=%s reason=%s source=%s count=%s max=%s window_seconds=%s email_domain=%r client_ip=%r caller=%s",
+        kind,
+        name,
+        reason,
+        source,
+        count,
+        limit,
+        window_seconds,
+        email_domain(email),
+        (get_client_ip(request) or _peer_ip(request)) if request is not None else None,
+        caller,
+    )
+
+
+async def _enforce_totals(
+    *,
+    kind: str,
+    source: str,
+    limits: list[tuple[str, str, int, int]],
+    limit_message: str,
+    unavailable_message: str,
+    email: Optional[str] = None,
+    request: Optional[BaseRequest] = None,
+    caller: Optional[str] = None,
+) -> None:
+    """Count one call against each (name, key, limit, window). Refuse above a limit,
+    and when Redis does not answer. Each refusal writes one log line."""
+    for name, key, limit, window_seconds in limits:
+        fields = dict(
+            kind=kind,
+            name=name,
+            source=source,
+            window_seconds=window_seconds,
+            email=email,
+            request=request,
+            caller=caller,
+        )
+        try:
+            count = await _count_in_window(_TOTAL_KEY_PREFIX + key, window_seconds)
+        except Exception:
+            _log_total_refusal(reason="redis_unavailable", **fields)
+            raise ServiceUnavailableException(message=unavailable_message) from None
+
+        if count > limit:
+            _log_total_refusal(reason="over_limit", count=count, limit=limit, **fields)
+            raise TooManyRequestsException(message=limit_message)
+
+
+async def enforce_auth_route_total_limit(
+    *,
+    route: str,
+    api_name: str,
+    request: Optional[BaseRequest],
+) -> None:
+    """Allow at most the configured number of requests to `route` per window, from all
+    client IPs together. The answer does not depend on the e-mail address."""
+    config = env.agenta.auth_total_limit
+    if not config.enabled:
+        return
+
+    limits = {
+        ROUTE_DISCOVER: config.discover_per_window,
+        ROUTE_CODE_REQUEST: config.code_requests_per_window,
+        ROUTE_CODE_ENTRY: config.code_entries_per_window,
+    }
+    await _enforce_totals(
+        kind="route",
+        source=api_name,
+        limits=[(route, "route:" + route, limits[route], config.route_window_seconds)],
+        limit_message=AUTH_CODE_RATE_LIMIT_MESSAGE,
+        unavailable_message=AUTH_CODE_UNAVAILABLE_MESSAGE,
+        request=request,
+    )
+
+
+def refuse_signup_unavailable(
+    *,
+    reason: str,
+    source: str,
+    email: Optional[str],
+    request: Optional[BaseRequest],
+) -> None:
+    """Refuse a sign-up whose limit cannot be checked, with one log line."""
+    _log_total_refusal(
+        kind="signup",
+        name=source,
+        reason=reason,
+        source=source,
+        email=email,
+        request=request,
+    )
+    raise ServiceUnavailableException(message=SIGNUP_UNAVAILABLE_MESSAGE)
+
+
+def signup_path(method: str, *, invited: bool) -> str:
+    """The sign-up path a new account counts on. `method` is the sign-in method name:
+    email:otp, email:password, social:<provider> or sso:<organization>:<provider>. A new
+    user with a pending invitation counts on the invitation path."""
+    if invited:
+        return SIGNUP_PATH_INVITATION
+    if method.startswith("sso:"):
+        return SIGNUP_PATH_SSO
+    return method
+
+
+def _signup_limit(path: str) -> tuple[int, bool]:
+    """The limit per window of a sign-up path, and whether the path is open to
+    everyone and so also counts in the day total of the open paths."""
+    config = env.agenta.auth_total_limit
+    if path == SIGNUP_PATH_EMAIL_OTP:
+        return config.signups_email_otp_per_window, True
+    if path == SIGNUP_PATH_EMAIL_PASSWORD:
+        return config.signups_email_password_per_window, True
+    if path.startswith("social:"):
+        return config.signups_social_per_window, True
+    if path == SIGNUP_PATH_SSO:
+        return config.signups_sso_per_window, False
+    if path == SIGNUP_PATH_INVITATION:
+        return config.signups_invitation_per_window, False
+    if path == SIGNUP_PATH_ADMIN:
+        return config.signups_admin_per_window, False
+    raise ValueError(f"Unknown sign-up path: {path}")
+
+
+async def enforce_signup_total_limit(
+    *,
+    path: str,
+    email: Optional[str],
+    request: Optional[BaseRequest],
+    caller: Optional[str] = None,
+) -> None:
+    """Count one new account on its sign-up path, from all client IPs together, and on
+    the day total when the path is open to everyone. Refuse above a limit."""
+    config = env.agenta.auth_total_limit
+    if not config.enabled:
+        return
+
+    path_limit, is_open = _signup_limit(path)
+    limits = [
+        (path, "signup:" + path, path_limit, config.signup_window_seconds),
+    ]
+    if is_open:
+        limits.append(
+            (
+                "open_per_day",
+                "signup:open:day",
+                config.signups_open_per_day,
+                _DAY_SECONDS,
+            )
+        )
+    await _enforce_totals(
+        kind="signup",
+        source=path,
+        limits=limits,
+        limit_message=SIGNUP_LIMIT_MESSAGE,
+        unavailable_message=SIGNUP_UNAVAILABLE_MESSAGE,
+        email=email,
+        request=request,
+        caller=caller,
     )

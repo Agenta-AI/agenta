@@ -22,6 +22,8 @@ from agenta.sdk.engines.running.utils import (  # noqa: F401
 )
 from agenta.sdk.agents import HarnessKind
 
+from oss.src.core.access.dtos import Decision, DecisionReason
+from oss.src.core.access.types import AccessDenied
 from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
 
 
@@ -485,6 +487,15 @@ class WorkflowServiceUrlMissing(WorkflowError):
         super().__init__(message or "Workflow revision has no runnable service URL.")
 
 
+class ParentRunExpired(AccessDenied):
+    """The child could not obtain a credential before dispatch."""
+
+    def __init__(self):
+        super().__init__(
+            decision=Decision(allowed=False, reason=DecisionReason.PARENT_RUN_EXPIRED)
+        )
+
+
 class WorkflowDetachedStartFailed(WorkflowError):
     """Raised when a detached invoke could not obtain the started/accepted handshake."""
 
@@ -622,12 +633,12 @@ def transport_never_sent(error: Exception, *, url: str) -> bool:
     return httpx.URL(url) == attempted
 
 
-# What the caller of a detached invoke may treat as never dispatched. Both are raised by this
-# domain, from the one scope that can prove it: the URL check before any request is built, and
-# the transport and response classification inside the detached start. A bare httpx error is
+# Only credential signing, the URL check and the detached transport can prove the
+# invoke never reached the service. A bare httpx error is
 # deliberately not here. Reaching the caller unclassified, it can only have come from a redirect
 # hop or from outside the send, and neither proves anything.
 _NEVER_DISPATCHED = (
+    ParentRunExpired,
     WorkflowServiceUrlMissing,
     WorkflowDetachedStartNeverSent,
 )

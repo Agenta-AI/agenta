@@ -244,6 +244,25 @@ def validate_unsandboxed_code_setting():
     )
 
 
+def validate_run_credential_deadline():
+    """Stop startup when the run credential deadline is below the runner's total run
+    deadline: a run's credential would stop working while the runner lets it continue."""
+    deadline_seconds = env.run_credential.deadline_seconds
+    run_total_timeout_ms = env.runner.run_total_timeout_ms
+
+    if deadline_seconds * 1000 >= run_total_timeout_ms:
+        return
+
+    raise RuntimeError(
+        f"AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS ({deadline_seconds}) is below the "
+        f"runner's total run deadline AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS ({run_total_timeout_ms} ms). "
+        "A run's credential would stop working while the runner still lets the run "
+        "continue. Raise AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS to at least "
+        f"{-(-run_total_timeout_ms // 1000)}, or lower AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS on the "
+        "runner and on the API."
+    )
+
+
 def validate_required_env_vars():
     """
     Ensure required configuration values are present.

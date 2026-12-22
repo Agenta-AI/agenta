@@ -435,11 +435,12 @@ async def test_plus_forms_on_any_domain_share_the_code_request_budget(redis, tur
 async def test_resend_for_an_unknown_device_writes_no_counter(redis, turnstile):
     api, originals = _api()
 
-    await _resend(api, device_email=None)
+    response = await _resend(api, device_email=None)
 
     assert redis.keys() == []
-    # SuperTokens answers RESTART_FLOW_ERROR for the unknown device.
-    originals.resend_code_post.assert_awaited_once()
+    # The guard answers RESTART_FLOW_ERROR for the unknown device, as SuperTokens does.
+    assert isinstance(response, ResendCodePostRestartFlowError)
+    originals.resend_code_post.assert_not_awaited()
 
 
 async def test_code_requests_per_email_per_day(redis, turnstile):

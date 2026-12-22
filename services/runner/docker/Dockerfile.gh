@@ -13,7 +13,7 @@
 #   - No credential is baked: no API key, no OAuth login. Auth is injected at runtime
 #     (ANTHROPIC_API_KEY / request secrets; OAuth self-host is a mounted opt-in only).
 
-FROM node:24-slim
+FROM node:24.24.0-slim
 
 WORKDIR /app
 

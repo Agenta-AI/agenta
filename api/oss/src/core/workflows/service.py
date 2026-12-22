@@ -248,6 +248,7 @@ from oss.src.core.workflows.types import (
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
+    ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowDetachedStartRejected,
@@ -280,6 +281,7 @@ from oss.src.core.embeds.utils import (
 from oss.src.middlewares.auth import (
     SECRET_RESOLVE_GRANT,
     SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    RunCredentialDeadlineReached,
     sign_secret_token,
 )
 from oss.src.services.db_manager import get_project_by_id
@@ -5115,6 +5117,7 @@ class WorkflowsService:
         #
         request: WorkflowServiceRequest,
         envelope: RunEnvelope,
+        run_deadline_at: Optional[int] = None,
         admitted_agent_id: Optional[UUID] = None,
     ) -> tuple[str, Optional[str]]:
         """Shared invoke prelude for batch + detached: auth + ref-resolution + service URL.
@@ -5125,6 +5128,10 @@ class WorkflowsService:
         service_url case is left to the caller (batch returns a 400 body; detached raises).
         `admitted_agent_id` is the agent `RunAdmission.admit_request` resolved for this
         request, so the `run_agent_id` claim costs no second read of the references.
+        `run_deadline_at` is the run credential deadline of the caller when a run
+        credential starts this run as its child (`run_deadline_at_of_request`), so the
+        child's credential never expires after its parent's. `None` when the API starts
+        the run for a user, a trigger or a worker: the run gets its own deadline.
         """
         project = await get_project_by_id(
             project_id=str(project_id),
@@ -5256,6 +5263,7 @@ class WorkflowsService:
                 envelope=envelope,
                 session_id=request.session_id,
             ),
+            run_deadline_at=run_deadline_at,
         )
 
         credentials = f"Secret {secret_token}"
@@ -5391,6 +5399,7 @@ class WorkflowsService:
         #
         timeout: float = 60.0,
         admitted_agent_id: Optional[UUID] = None,
+        run_deadline_at: Optional[int] = None,
         **kwargs,
     ) -> Union[
         WorkflowServiceBatchResponse,
@@ -5419,6 +5428,7 @@ class WorkflowsService:
             user_id=user_id,
             request=request,
             envelope=envelope,
+            run_deadline_at=run_deadline_at,
             admitted_agent_id=admitted_agent_id,
         )
 
@@ -5514,13 +5524,19 @@ class WorkflowsService:
             meta["control_command_id"] = str(control_command_id)
         request.meta = meta
 
-        credentials, service_url = await self._prepare_invoke(
-            project_id=project_id,
-            user_id=user_id,
-            request=request,
-            envelope=envelope,
-            admitted_agent_id=admitted_agent_id,
-        )
+        try:
+            credentials, service_url = await self._prepare_invoke(
+                project_id=project_id,
+                user_id=user_id,
+                request=request,
+                envelope=envelope,
+                run_deadline_at=envelope.context.parent_run_deadline_at,
+                admitted_agent_id=admitted_agent_id,
+            )
+        except RunCredentialDeadlineReached as error:
+            if envelope.context.parent_run_deadline_at is None:
+                raise
+            raise ParentRunExpired() from error
 
         if not service_url:
             raise WorkflowServiceUrlMissing()

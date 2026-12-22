@@ -37,8 +37,8 @@ export const RevisionConfig = ({
     /** A commit of this revision made a new revision. */
     onCommitted: (fromRevisionId: string, toRevisionId: string) => void
     onArchived: (revisionId: string) => void
-    /** The wand on one of this revision's prompts: opens the refine dialog for it. */
-    onRefinePrompt: (revisionId: string, promptKey: string) => void
+    /** The wand on one of this revision's prompts: opens the refine dialog for it. Without it, no wand. */
+    onRefinePrompt?: (revisionId: string, promptKey: string) => void
     onClose?: (revisionId: string) => void
 }) => (
     // `{{$.inputs.` in a prompt offers its variables and the test case columns, as in /w.
@@ -48,7 +48,9 @@ export const RevisionConfig = ({
             readOnly={readOnly}
             viewMode={viewMode}
             onViewModeChange={onViewModeChange}
-            onRefinePrompt={(promptKey) => onRefinePrompt(revisionId, promptKey)}
+            onRefinePrompt={
+                onRefinePrompt ? (promptKey) => onRefinePrompt(revisionId, promptKey) : undefined
+            }
             switcher={
                 <RevisionSwitcher
                     appId={appId}

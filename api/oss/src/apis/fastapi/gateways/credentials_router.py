@@ -34,6 +34,7 @@ from oss.src.middlewares.auth import (
     GATEWAY_TOKEN_AUDIENCE,
     request_is_platform_runtime,
     request_run_envelope,
+    run_deadline_at_of_request,
     sign_secret_token,
 )
 from oss.src.utils.context import get_auth_scope
@@ -168,6 +169,9 @@ class GatewayCredentialsRouter:
             # how long a turn could reach a gateway rather than a bound on exposure.
             expires_in=env.gateway_credentials.ttl_seconds,
             envelope=envelope,
+            # Signed from a run credential, it expires at the run credential deadline
+            # at the latest, whatever the lifetime above says.
+            run_deadline_at=run_deadline_at_of_request(request),
             # A run's "user" accounts travel with it, never more. A first mint resolves
             # the caller's own accounts of the items it names.
             run_accounts=await exchange_run_accounts(

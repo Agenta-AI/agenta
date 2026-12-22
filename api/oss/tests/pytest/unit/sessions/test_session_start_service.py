@@ -19,6 +19,7 @@ from oss.src.core.sessions.starts.service import SessionStartsService
 from oss.src.core.sessions.starts.types import SessionStartNotDurable
 import oss.src
 from oss.src.core.workflows.types import (
+    ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
     WorkflowSandboxRefused,
@@ -535,22 +536,24 @@ async def test_never_sent_invoke_releases_the_claim_and_one_retry_dispatches_aga
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "start_error",
+    "start_error, expected",
     [
-        # The two the workflows domain raises from the only scopes that can prove it: before a
-        # request is built, and from the transport and response classification inside the start.
-        WorkflowServiceUrlMissing(),
-        WorkflowDetachedStartNeverSent("Workflow service returned HTTP 404"),
+        (ParentRunExpired(), ParentRunExpired),
+        (WorkflowServiceUrlMissing(), SessionStartNotDurable),
+        (
+            WorkflowDetachedStartNeverSent("Workflow service returned HTTP 404"),
+            SessionStartNotDurable,
+        ),
     ],
 )
-async def test_every_never_sent_failure_releases_the_claim(start_error):
+async def test_every_never_sent_failure_releases_the_claim(start_error, expected):
     inputs = _ClaimFlag()
     executions = AsyncMock()
     executions.fetch_execution.return_value = None
     workflows = AsyncMock()
     workflows.invoke_workflow_detached.side_effect = start_error
 
-    with pytest.raises(SessionStartNotDurable):
+    with pytest.raises(expected):
         await _service(
             inputs=inputs, executions=executions, workflows=workflows
         ).start_once(**_args())
