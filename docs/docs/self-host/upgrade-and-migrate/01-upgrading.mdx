@@ -15,7 +15,7 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading past 0.133.7: the outbound address guard is on by default {#upgrading-outbound-address-guard}
+## Upgrading past 0.133.8: the outbound address guard is on by default {#upgrading-outbound-address-guard}
 
 From this release, an unset `AGENTA_INSECURE_EGRESS_ALLOWED` means `false` in the API and in the runner. With the guard on, Agenta refuses plain HTTP and refuses private, loopback, link-local, shared (`100.64.0.0/10`) and cloud metadata addresses, also in their IPv4-mapped IPv6 form such as `::ffff:10.0.0.1`. The guard applies to webhooks, workflow hooks, saving and testing a custom provider in **Settings**, organization single sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner.
 
