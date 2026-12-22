@@ -98,6 +98,12 @@ class _Session:
     async def delete(self, obj):
         self.deleted.append(obj)
 
+    async def flush(self):
+        pass
+
+    async def rollback(self):
+        pass
+
     async def commit(self):
         self.committed = True
 
@@ -106,7 +112,7 @@ class _Session:
 async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch):
     key_id = uuid4()
     states = AsyncMock()
-    monkeypatch.setattr(access_module, "invalidate_api_key_states", states)
+    monkeypatch.setattr(access_module, "deny_api_key_states", states)
     if path == "services.api_key_service":
         session = _Session(SimpleNamespace(id=key_id, hashed_key="abc.hash"))
         monkeypatch.setattr(
@@ -579,3 +585,24 @@ async def test_invalidate_scope_clears_keys_bindings_and_members_project_wide(
     assert cache.names("resolve_membership") == []
     # One pattern call per namespace for the project, never one per member.
     assert len(cache.scans) == len(memberships_module.ACCESS_CACHE_NAMESPACES)
+
+
+async def test_principal_deletes_use_batches(monkeypatch):
+    monkeypatch.setattr(env.agenta.api.caching, "enabled", True)
+    monkeypatch.setattr(caching, "AGENTA_CACHE_DELETE_BATCH_SIZE", 2)
+    engine = SimpleNamespace(delete=AsyncMock())
+    monkeypatch.setattr(caching, "_cache_engine", engine)
+    keys = [_key(uuid4()) for _ in range(3)]
+    account = PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4())
+
+    assert await PrincipalsDAO(engine=None).invalidate_principals(
+        principals=[*keys, account]
+    )
+
+    assert [len(call.args) for call in engine.delete.await_args_list] == [2, 2, 2, 1]
+    assert [name for call in engine.delete.await_args_list for name in call.args] == [
+        caching._pack(namespace=namespace, key={"k": ref.kind.value, "id": str(ref.id)})
+        for ref in [*keys, account]
+        for namespace in ("principal_record", "fetch_principal")
+        if ref != account or namespace == "principal_record"
+    ]

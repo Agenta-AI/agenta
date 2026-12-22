@@ -4,6 +4,7 @@ from collections.abc import Callable, Sequence
 from starlette.routing import BaseRoute, Match
 
 API_PREFIX = "/api"
+ORIGINAL_RAW_PATH_SCOPE_KEY = "agenta.original_raw_path"
 AMBIGUOUS_RAW_PATH = re.compile(rb"\\|%(?:2f|5c)", re.IGNORECASE)
 
 
@@ -58,6 +59,7 @@ class ApiPrefixStripMiddleware:
             scope["path"] = path
             # Auth needs the original bytes to reject ambiguous paths.
             if isinstance(raw, (bytes, bytearray)):
+                scope.setdefault(ORIGINAL_RAW_PATH_SCOPE_KEY, bytes(raw))
                 if AMBIGUOUS_RAW_PATH.search(raw):
                     return scope
                 scope["raw_path"] = path.encode("utf-8")

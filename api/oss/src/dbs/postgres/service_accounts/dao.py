@@ -4,6 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import select, text
 
+from oss.src.core.access.api_keys import commit_key_delete
 from oss.src.dbs.postgres.access.api_keys import insert_api_key
 from oss.src.core.service_accounts.dtos import (
     DeletedServiceAccount,
@@ -200,7 +201,9 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
                     {"project_id": project_id, "service_account_id": dbe.id},
                 )
             ).all()
-            await session.commit()
+            await commit_key_delete(
+                session, hashed_keys=[row.hashed_key for row in keys]
+            )
             return DeletedServiceAccount(
                 id=service_account_id,
                 api_key_ids=[row.id for row in keys],
@@ -265,7 +268,9 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
                     },
                 )
             ).first()
-            await session.commit()
+            await commit_key_delete(
+                session, hashed_keys=[row.hashed_key] if row is not None else []
+            )
             return row.hashed_key if row is not None else None
 
     async def list_binding_ids(

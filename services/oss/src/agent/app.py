@@ -46,6 +46,7 @@ from agenta.sdk.utils.logging import get_module_logger
 
 from agenta.sdk.agents.tracing import record_usage, run_context, trace_context
 
+from oss.src import forward_user_runs_enabled
 from oss.src.agent.config import (
     load_config,
     runner_dir,
@@ -151,7 +152,7 @@ AGENT_URI = "agenta:builtin:agent:v0"
 
 
 def create_agent_app():
-    app = ag.create_app()
+    app = ag.create_app(forward_user_runs=forward_user_runs_enabled())
     # Bind the live `_agent` handler to the builtin URI `agenta:builtin:agent:v0` (issue 2: one
     # canonical identity for the agent workflow). The SDK seeds the registries for this URI with a
     # minimal default interface; the service is the authoritative live owner in its own process, so:

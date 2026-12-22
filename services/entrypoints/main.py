@@ -17,6 +17,7 @@ from agenta.sdk.decorators.routing import (
     create_app,
     apply_invoke_prelude,
     admit_session_input,
+    forward_user_invoke,
     record_inband_approval_answers,
     get_request_tracing_context,
     handle_invoke_success,
@@ -33,6 +34,7 @@ from agenta.sdk.litellm.egress import require_litellm_egress_guard
 from agenta.sdk.engines.running.runners.registry import require_sandboxed_code_runner
 from agenta.sdk.litellm.literals import require_secret_references_restricted
 from agenta.sdk.litellm.mocks import MOCKS
+from agenta.sdk.middlewares.routing.forwarding import ForwardStreamErrorMiddleware
 from agenta.sdk.middlewares.running.vault import (
     drop_host_aws_credentials,
     drop_host_alternate_provider_keys,
@@ -40,6 +42,7 @@ from agenta.sdk.middlewares.running.vault import (
     env_provider_keys_enabled,
     hold_env_provider_keys,
 )
+from oss.src import forward_user_runs_enabled
 from oss.src.managed import (
     builtin_auto_ai_critique_app,
     builtin_auto_contains_all_app,
@@ -153,11 +156,15 @@ class MockMiddleware(BaseHTTPMiddleware):
 # /services — dispatch endpoints (invoke/inspect by URI)
 # ---------------------------------------------------------------------------
 
-services_app = create_app()
+services_app = create_app(forward_user_runs=forward_user_runs_enabled())
 
 
 @services_app.post("/invoke")
 async def services_invoke(req: Request, request: WorkflowInvokeRequest):
+    auth_state = getattr(req.state, "auth", None)
+    if isinstance(auth_state, dict) and auth_state.get("forward") is True:
+        return await forward_user_invoke(req, request)
+
     credentials = req.state.auth.get("credentials")
     apply_invoke_prelude(req, request)
     try:
@@ -216,6 +223,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if forward_user_runs_enabled():
+    app.add_middleware(ForwardStreamErrorMiddleware)
 
 
 @app.get("/health")
