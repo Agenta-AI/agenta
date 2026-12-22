@@ -105,6 +105,7 @@ import { formatPlan, type ReconcilePlan } from "./reconcile-plan.ts";
 import { normalizeRequestModel } from "../engines/sandbox_agent/model.ts";
 import { runCredential } from "../engines/sandbox_agent/runtime-policy.ts";
 import { TurnApprovalRows } from "../sessions/interactions.ts";
+import { loggableToolName } from "../responder.ts";
 
 export function klog(message: string): void {
   process.stderr.write(`[keepalive] ${message}\n`);
@@ -887,7 +888,7 @@ export async function runWithKeepalive(
 
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName)}`,
       );
       env.parkedTurnId = request.turnId;
       if (!(await seat(config.approvalTtlMs, "awaiting_approval"))) {
@@ -944,7 +945,7 @@ export async function runWithKeepalive(
     };
     if (approvalToPark(env, result)) {
       klog(
-        `park-approval key=${key} tool=${env.parkedApproval?.toolName ?? "?"}`,
+        `park-approval key=${key} tool=${loggableToolName(env.parkedApproval?.toolName)}`,
       );
       env.parkedTurnId = request.turnId;
       if (
@@ -1485,7 +1486,7 @@ export async function runWithKeepalive(
         `${freshUserTail ? "decision-then-prompt" : "resume"} key=${key} ` +
           `gates=${parkedList.length} answered=${resumeDecisions.length} ` +
           `carried=${carriedForward.length} ` +
-          `approve=${approveCount} reject=${rejectCount} tool=${parked?.toolName ?? "?"}`,
+          `approve=${approveCount} reject=${rejectCount} tool=${loggableToolName(parked?.toolName)}`,
       );
       let result: AgentRunResult;
       try {

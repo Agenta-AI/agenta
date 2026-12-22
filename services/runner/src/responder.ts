@@ -112,6 +112,17 @@ export function approvalKeyDigest(key: string | undefined): string {
 }
 
 /**
+ * A gate's tool name as the log may show it. A harness can name a call by its display title or,
+ * for a Codex command, by the command line itself, so anything but a plain name becomes its length.
+ */
+export function loggableToolName(name: unknown): string {
+  if (typeof name !== "string" || !name) return "?";
+  return /^[A-Za-z0-9_.:-]{1,128}$/.test(name)
+    ? name
+    : `<display text, ${name.length} characters>`;
+}
+
+/**
  * The top-level argument names of a gated call, sorted, with no values.
  *
  * Narrow on purpose. The failure this is here to separate is identity drift — a stored key
@@ -377,7 +388,7 @@ export class ApprovalResponder implements Responder {
         : await this.serverVerdict(request);
     }
     this.log(
-      `[HITL] gate toolName=${JSON.stringify(request.gate.toolName)} ` +
+      `[HITL] gate toolName=${JSON.stringify(loggableToolName(request.gate.toolName))} ` +
         `permission=${permission} outcome=${verdict.kind}`,
     );
     return verdict;

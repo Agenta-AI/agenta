@@ -12,6 +12,7 @@
 export type { ResolvedToolSpec, ToolCallbackContext } from "../protocol.ts";
 import type { Agent } from "undici";
 
+import { describeFailedAnswer } from "./failure-log.ts";
 import type { GatewayCallContext } from "./gateway-policy.ts";
 import {
   RunCredentialExpiredError,
@@ -317,14 +318,14 @@ export async function callAgentaTool(
 
   const { text: bodyText } = await readBoundedResponseText(response);
   dbg?.(
-    `[tool-call] <- ${callRef} HTTP ${response.status} body=${bodyText.slice(0, 300)}`,
+    `[tool-call] <- ${callRef} HTTP ${response.status} bytes=${Buffer.byteLength(bodyText, "utf-8")}`,
   );
   if (!response.ok) {
-    // Keep the upstream response body server-side; the model gets only the status code
+    // The response body goes neither to the model nor to the log; the model gets the status code
     // (mirrors tools/direct.ts). A non-2xx here is an infrastructure/config fault — a
     // correctable tool failure arrives as 200 + STATUS_CODE_ERROR and is surfaced below.
     console.error(
-      `tool call ${callRef} returned HTTP ${response.status}: ${bodyText.slice(0, 500)}`,
+      `tool call ${callRef} returned ${describeFailedAnswer(response.status, bodyText)}`,
     );
     if (isExpiredSignatureResponse(response.status, bodyText)) {
       throw new RunCredentialExpiredError();

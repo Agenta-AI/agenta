@@ -6,6 +6,7 @@ import type {
 } from "../../protocol.ts";
 import {
   decisionToReply,
+  loggableToolName,
   type ClientToolVerdict,
   type PermissionDecision,
   type Responder,
@@ -375,7 +376,7 @@ export function attachPermissionResponder({
     if (verdict.kind !== "allow") return false;
     if (!shouldRegateStaleApproval?.({ gate, toolCallId })) return false;
     log?.(
-      `[HITL] a replayed approval cannot answer this gate tool=${gate.toolName}; ` +
+      `[HITL] a replayed approval cannot answer this gate tool=${loggableToolName(gate.toolName)}; ` +
         `resolving again and asking once more`,
     );
     return true;
@@ -750,7 +751,7 @@ export function attachPermissionResponder({
       toolSpecsByName,
       isCodex,
     );
-    // Ground truth for HITL debugging: exactly what the harness handed us for this gate.
+    // Ground truth for HITL debugging: how the harness named this gate, without its arguments.
     // The stable anchor (gate.toolName) vs the drift-prone display fields is what a live
     // session needs to diagnose a resume-key mismatch; keep this greppable via `[HITL]`.
     if (log) {
@@ -759,9 +760,9 @@ export function attachPermissionResponder({
         `[HITL] ACP gate id=${id} ` +
           JSON.stringify({
             toolCallId: toolCall?.toolCallId,
-            anchor: gate.toolName,
+            anchor: loggableToolName(gate.toolName),
             specName: spec?.name,
-            title: toolCall?.title,
+            title: loggableToolName(toolCall?.title),
             kind: toolCall?.kind,
             executor: gate.executor,
             argKeys:

@@ -26,7 +26,9 @@ import {
   ApprovalResponder,
   ApprovedExecutionGrants,
   ConversationDecisions,
+  approvalKeyDigest,
   extractClientToolOutputs,
+  loggableToolName,
 } from "../../responder.ts";
 import {
   buildInteractionData,
@@ -1132,7 +1134,7 @@ export async function runTurn(
     const storedDecisionMap = decisionMapOf(opts.seededDecisions ?? []);
     // Logged even when empty: an empty map on a resume is the case worth seeing.
     logger(
-      `[HITL] resume state: decisions=${JSON.stringify([...storedDecisionMap.keys()])}`,
+      `[HITL] resume state: decisions=${JSON.stringify([...storedDecisionMap.keys()].map(approvalKeyDigest))}`,
     );
 
     activeTurn = turn;
@@ -1655,7 +1657,7 @@ export async function runTurn(
           toolCallId: decision.toolCallId,
         });
         logger(
-          `[keepalive] resume answered gate reply=${decision.reply} tool=${decision.toolName ?? "?"}`,
+          `[keepalive] resume answered gate reply=${decision.reply} tool=${loggableToolName(decision.toolName)}`,
         );
       }
       // The harness still holds carried gates inside the original prompt, so the turn must end
