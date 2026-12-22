@@ -1289,7 +1289,12 @@ To use a custom provider on a private address with Helm, such as Ollama at
 ```yaml
 gatewayEgress:
   insecureAllowed: true
+agenta:
+  insecureEgressAllowed: true
 ```
+
+The first setting opens the model calls. The second one opens the provider connection test. It
+also opens webhooks and the other outbound calls that `AGENTA_INSECURE_EGRESS_ALLOWED` covers.
 
 With the guard open, any user who can create a custom provider or an MCP connection can make
 the API call an address inside your network and read the answer. On a deployment where people
