@@ -108,6 +108,10 @@ def api_container(docs: list[dict]) -> dict:
 def test_pods_disable_service_links() -> None:
     for doc in render("agentRunner.enabled=true", "spareCapacity.enabled=true"):
         kind = doc["kind"]
+        # A change to the bundled PostgreSQL pod restarts the database while the migration
+        # job of the same upgrade runs. PostgreSQL does not read the service variables.
+        if doc["metadata"]["name"] == f"{RELEASE}-postgresql":
+            continue
         if kind == "Pod":
             spec = doc["spec"]
         elif kind == "CronJob":
