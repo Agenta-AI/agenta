@@ -1157,8 +1157,8 @@ itself makes to a tenant-configured endpoint are then refused when the URL uses 
 or resolves to a private, loopback, link-local, shared (`100.64.0.0/10`), cloud metadata or
 otherwise reserved IP address. An IPv4-mapped IPv6 address, such as `::ffff:10.0.0.1`, is
 judged as the IPv4 address it carries. The guard applies to webhooks, workflow hooks, the
-check of a custom model provider URL when the API saves or tests it, and the MCP servers
-that an agent calls through the runner. Public HTTPS URLs are not affected.
+check of a custom model provider URL when the API saves or tests it, organization single
+sign-on (OIDC) providers, and the MCP servers that an agent calls through the runner. Public HTTPS URLs are not affected.
 
 The setting does not control the calls that the Agenta gateway makes to a custom model
 provider URL or to an MCP server connection. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
@@ -1230,8 +1230,8 @@ agenta:
   insecureEgressAllowed: true
 ```
 
-The first setting opens the model calls. The second one opens the provider connection test. It
-also opens webhooks and the other outbound calls that `AGENTA_INSECURE_EGRESS_ALLOWED` covers.
+The first setting opens the model calls. The second one lets you save the provider and test its
+connection. It also opens webhooks and the other outbound calls that `AGENTA_INSECURE_EGRESS_ALLOWED` covers.
 
 With the guard open, any user who can create a custom provider or an MCP connection can make
 the API call an address inside your network and read the answer. On a deployment where people
