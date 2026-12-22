@@ -19,6 +19,7 @@ Requires the `helm` binary on PATH.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -285,7 +286,10 @@ def collect_failures() -> list[str]:
     for component, names in (
         ("api", (FLAG, *selectors)),
         ("worker-queues", (FLAG, *selectors)),
-        ("services", (FLAG, *selectors)),
+        (
+            "services",
+            (FLAG, *selectors, "DAYTONA_API_KEY", "DAYTONA_SNAPSHOT"),
+        ),
         ("runner", (FLAG, *selectors[1:])),
         ("web-mobile", (selectors[1],)),
     ):
@@ -303,6 +307,31 @@ def collect_failures() -> list[str]:
                 failures.append(
                     f"railway configure.sh: {component} does not get {name}"
                 )
+
+    # Every service gets the same providers as the runner, also when the shell exports none.
+    for name in selectors[1:]:
+        if f"${{{name}:-}}" in script:
+            failures.append(f"railway configure.sh: {name} has two different defaults")
+    helper = script[script.index("require_enabled_default_provider() {") :]
+    helper = helper[: helper.index("\n}\n") + 3]
+    for enabled, default, accepted in (
+        ("", "", True),
+        ("daytona", "daytona", True),
+        ("Daytona", "inprocess", True),
+        ("local, daytona", "daytona", True),
+        ("daytona", "", False),
+        ("", "daytona", False),
+    ):
+        result = subprocess.run(
+            ["bash", "-c", helper + "require_enabled_default_provider"],
+            env={**os.environ, selectors[1]: enabled, selectors[2]: default},
+            capture_output=True,
+        )
+        if (result.returncode == 0) != accepted:
+            failures.append(
+                f"railway configure.sh: enabled {enabled!r} with default {default!r} "
+                f"must be {'accepted' if accepted else 'refused'}"
+            )
 
     # The env examples document the setting and do not set it.
     for path in sorted((REPO / "hosting/docker-compose").glob("*/env.*.example")):

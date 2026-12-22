@@ -413,8 +413,26 @@ require_configured_keys() {
     fi
 }
 
+# The API, the queue worker and the runner refuse to start when the default sandbox provider is not
+# in the enabled list. Stop before any service gets such a pair.
+require_enabled_default_provider() {
+    local enabled default
+    enabled="$(printf '%s' "${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    default="$(printf '%s' "${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+    # `inprocess` is enabled together with `daytona`.
+    case ",$enabled," in *,daytona,*) enabled="$enabled,inprocess" ;; esac
+    case ",$enabled," in
+        *",$default,"*) ;;
+        *)
+            printf "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER is '%s', which is not in AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS ('%s'). Set both.\n" "$default" "$enabled" >&2
+            exit 1
+            ;;
+    esac
+}
+
 main() {
     require_cmd railway
+    require_enabled_default_provider
     require_railway_auth
 
     require_configured_keys
@@ -486,7 +504,7 @@ main() {
     set_optional_vars web-mobile \
         "POSTHOG_API_KEY=${POSTHOG_API_KEY:-}" \
         "SENDGRID_API_KEY=${SENDGRID_API_KEY:-}" \
-        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-}"
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}"
 
     unset_vars web-mobile AGENTA_MOBILE_GATE AGENTA_MOBILE_REVERSE_GATE AGENTA_MOBILE_ENABLED AGENTA_LICENSE PORT SCRIPT_NAME REDIS_URI REDIS_URI_VOLATILE REDIS_URI_DURABLE SUPERTOKENS_CONNECTION_URI AGENTA_API_INTERNAL_URL ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING
 
@@ -520,8 +538,8 @@ main() {
     set_optional_vars api \
         "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
         "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
-        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-}" \
-        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
         "COMPOSIO_API_KEY=${COMPOSIO_API_KEY:-}" \
         "AGENTA_STORE_NAMESPACE=${AGENTA_STORE_NAMESPACE:-}" \
         "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
@@ -553,9 +571,13 @@ main() {
     set_optional_vars services \
         "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
         "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
-        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-}" \
-        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-}" \
-        "DAYTONA_API_KEY=${DAYTONA_API_KEY:-}"
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
+        "DAYTONA_API_KEY=${DAYTONA_API_KEY:-}" \
+        "DAYTONA_API_URL=${DAYTONA_API_URL:-}" \
+        "DAYTONA_TARGET=${DAYTONA_TARGET:-}" \
+        "DAYTONA_SNAPSHOT=${DAYTONA_SNAPSHOT:-}" \
+        "DAYTONA_SNAPSHOT_CODE=${DAYTONA_SNAPSHOT_CODE:-}"
 
     set_vars runner \
         AGENTA_RUNNER_HOST=0.0.0.0 \
@@ -616,8 +638,8 @@ main() {
     set_optional_vars worker-queues \
         "AGENTA_UNSANDBOXED_CODE_ALLOWED=${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}" \
         "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=${AGENTA_SERVICES_CODE_SANDBOX_RUNNER:-}" \
-        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-}" \
-        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-}" \
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" \
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}" \
         "AGENTA_TELEMETRY_INSTANCE_KIND=${AGENTA_TELEMETRY_INSTANCE_KIND:-}"
 
     set_vars cron \

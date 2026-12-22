@@ -346,7 +346,7 @@ sandboxed: the code runs in a Daytona sandbox. So configure Daytona before you t
 off: set `AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona`,
 `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona` and
 `AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona`. The services container also needs
-`DAYTONA_API_KEY`, and the runner needs `AGENTA_RUNNER_DAYTONA_API_KEY`. See
+`DAYTONA_API_KEY` and `DAYTONA_SNAPSHOT`, and the runner needs `AGENTA_RUNNER_DAYTONA_API_KEY`. See
 [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
 
 Set the same value for the API, the services container and the runner. In Docker Compose, put
@@ -374,6 +374,7 @@ The errors when the setting is off:
 | Process | Error |
 |---|---|
 | services | `AGENTA_SERVICES_CODE_SANDBOX_RUNNER is '<runner>', which does not run evaluator code in a sandbox. Set AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona (with DAYTONA_API_KEY) to run it in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create evaluators is trusted.` |
+| services, when an agent run asks for such a provider | `This agent cannot run on this deployment. Ask your deployment operator to check the sandbox settings.` The services log has a warning that names the setting. |
 | runner, at start | `Sandbox provider 'local' runs agent commands inside the runner container with no sandbox, and AGENTA_UNSANDBOXED_CODE_ALLOWED is off. Set AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona (with AGENTA_RUNNER_DAYTONA_API_KEY) to run them in a sandbox, or remove AGENTA_UNSANDBOXED_CODE_ALLOWED=false when everyone who can create or run agents is trusted.` |
 | API, when a run would execute outside a sandbox | `This cannot run on this deployment. Ask your deployment operator to check the sandbox settings.` The API log has a warning that names the setting that caused the refusal. |
 | runner, when a run asks for a provider that is not enabled | `Sandbox provider 'local' is not enabled on this deployment (enabled: <list>).` The runner log has a line with `event=unsandboxed_provider_refused` and the fix. |
