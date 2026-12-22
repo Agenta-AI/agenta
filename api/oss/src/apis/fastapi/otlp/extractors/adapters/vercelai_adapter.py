@@ -1,5 +1,5 @@
 from typing import Dict, Optional, Any, Callable, Tuple, List
-from json import loads, JSONDecodeError
+from json import loads
 
 from oss.src.apis.fastapi.otlp.extractors.base_adapter import BaseAdapter
 from oss.src.apis.fastapi.otlp.extractors.canonical_attributes import (
@@ -20,21 +20,22 @@ def _try_parse_json(value: Any) -> Any:
     if isinstance(value, str):
         try:
             return loads(value)
-        except (JSONDecodeError, TypeError):
+        except (ValueError, RecursionError):
             return value
     return value
 
 
-# Operation ID -> node type mapping
+# Operation ID -> node type mapping. The `.do*` spans are the single model calls, which
+# are priced. Their parent span repeats the usage of all its steps, so it stays a task.
 OPERATION_TYPE_MAP: Dict[str, str] = {
     "ai.generateText": "task",
-    "ai.generateText.doGenerate": "task",
+    "ai.generateText.doGenerate": "chat",
     "ai.streamText": "task",
-    "ai.streamText.doStream": "task",
+    "ai.streamText.doStream": "chat",
     "ai.generateObject": "task",
-    "ai.generateObject.doGenerate": "task",
+    "ai.generateObject.doGenerate": "chat",
     "ai.streamObject": "task",
-    "ai.streamObject.doStream": "task",
+    "ai.streamObject.doStream": "chat",
     "ai.toolCall": "tool",
     "ai.embed": "embedding",
     "ai.embed.doEmbed": "embedding",
@@ -93,7 +94,7 @@ def _first_non_negative_int(*values: Any) -> Optional[int]:
         if (
             isinstance(value, (int, float))
             and not isinstance(value, bool)
-            and value >= 0
+            and 0 <= value < float("inf")
         ):
             return int(value)
     return None
@@ -104,7 +105,7 @@ def _extract_anthropic_cache_metadata(
     transformed: Dict[str, Any],
     span_attributes: Dict[str, Any],
     features: SpanFeatures,
-) -> bool:
+) -> None:
     """Fill Anthropic cache counts and exclusivity marker from `ai.response.providerMetadata`.
 
     Vercel AI SDK v5 omits cache-write counts (and in `generateText`, cache-read counts
@@ -118,7 +119,7 @@ def _extract_anthropic_cache_metadata(
         provider_meta.get("anthropic") if isinstance(provider_meta, dict) else None
     )
     if not isinstance(anthropic, dict):
-        return False
+        return
 
     anthropic_usage = (
         anthropic.get("usage") if isinstance(anthropic.get("usage"), dict) else {}
@@ -132,21 +133,18 @@ def _extract_anthropic_cache_metadata(
         anthropic_usage.get("cache_creation_input_tokens"),
     )
 
-    changed = False
     if (
         cache_read is not None
         and "ag.metrics.unit.tokens.cache_read" not in transformed
         and "unit.tokens.cache_read" not in features.metrics
     ):
         transformed["ag.metrics.unit.tokens.cache_read"] = cache_read
-        changed = True
     if (
         cache_write is not None
         and "ag.metrics.unit.tokens.cache_creation" not in transformed
         and "unit.tokens.cache_creation" not in features.metrics
     ):
         transformed["ag.metrics.unit.tokens.cache_creation"] = cache_write
-        changed = True
 
     has_v6_details = any(
         k.startswith("ai.usage.inputTokenDetails.") for k in span_attributes
@@ -156,7 +154,7 @@ def _extract_anthropic_cache_metadata(
         or (cache_read in (None, 0) and cache_write in (None, 0))
         or "usage.input_tokens_includes_cache" in features.meta
     ):
-        return changed
+        return
 
     raw_input = _first_non_negative_int(anthropic_usage.get("input_tokens"))
     prompt = _first_non_negative_int(
@@ -164,10 +162,10 @@ def _extract_anthropic_cache_metadata(
         features.metrics.get("unit.tokens.prompt"),
     )
     if raw_input is not None and prompt is not None and prompt != raw_input:
-        return changed
+        return
 
     transformed["ag.meta.usage.input_tokens_includes_cache"] = False
-    return True
+
 
 # ──────────────────────────────────────────────────────────────────────
 # Dynamic mappings  (source_key → transform(value) -> (ag_key, ag_value))
@@ -278,14 +276,15 @@ class VercelAIAdapter(BaseAdapter):
                         f"VercelAIAdapter: Error in dynamic transform for {key}: {e}"
                     )
 
-        if "ai.response.providerMetadata" in bag.span_attributes:
-            if _extract_anthropic_cache_metadata(
-                bag.span_attributes["ai.response.providerMetadata"],
+        # The parent span carries the metadata of its last step only, next to the usage of
+        # all steps, so the metadata is read from the model call spans.
+        if transformed_attributes.get("ag.type.node") == "chat":
+            _extract_anthropic_cache_metadata(
+                bag.span_attributes.get("ai.response.providerMetadata"),
                 transformed_attributes,
                 bag.span_attributes,
                 features,
-            ):
-                has_vercelai_data = True
+            )
 
         if not has_vercelai_data:
             return

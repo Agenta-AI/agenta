@@ -227,7 +227,7 @@ def test_provider_billed_cost_keeps_its_source():
     [
         # Vercel AI SDK v5 generateText: exclusive promptTokens, cache only in providerMetadata (camelCase).
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.generateText.doGenerate",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.promptTokens": 5000,
             "ai.usage.completionTokens": 500,
@@ -238,7 +238,7 @@ def test_provider_billed_cost_keeps_its_source():
         },
         # Vercel AI SDK v5 generateText: raw snake_case anthropic.usage shape.
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.generateText.doGenerate",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.promptTokens": 5000,
             "ai.usage.completionTokens": 500,
@@ -249,7 +249,7 @@ def test_provider_billed_cost_keeps_its_source():
         },
         # Vercel AI SDK v5 streamText: exclusive inputTokens, cache write only in providerMetadata.
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.streamText.doStream",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.inputTokens": 5000,
             "ai.usage.outputTokens": 500,
@@ -261,7 +261,7 @@ def test_provider_billed_cost_keeps_its_source():
         },
         # Vercel AI SDK v6 generateText / streamText: inclusive inputTokens + inputTokenDetails.
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.generateText.doGenerate",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.inputTokens": 10000,
             "ai.usage.outputTokens": 500,
@@ -270,7 +270,7 @@ def test_provider_billed_cost_keeps_its_source():
         },
         # Vercel AI SDK v6 with providerMetadata present too: must stay inclusive (no double-count).
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.streamText.doStream",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.inputTokens": 10000,
             "ai.usage.outputTokens": 500,
@@ -283,7 +283,7 @@ def test_provider_billed_cost_keeps_its_source():
         },
         # Inclusive inputTokens without inputTokenDetails, distinguished by raw anthropic.usage.input_tokens.
         {
-            "gen_ai.operation.name": "chat",
+            "ai.operationId": "ai.generateText.doGenerate",
             "ai.model.id": "claude-sonnet-4-5",
             "ai.usage.inputTokens": 10000,
             "ai.usage.outputTokens": 500,
