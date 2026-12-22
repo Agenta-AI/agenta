@@ -268,8 +268,9 @@ def collect_failures() -> list[str]:
     if with_runner < 7:
         failures.append(f"found {with_runner} Compose files with a runner, expected 7")
 
-    # The Railway apply script deletes a variable that the template does not list. The API checks
-    # the same selectors as the services container and the runner, so it must keep them too.
+    # The Railway apply script deletes a variable that the template does not list. The API and the
+    # queue worker check the same selectors as the services container and the runner, and the web
+    # app offers the enabled providers for a new agent, so they must keep them too.
     railway = json.loads(
         (REPO / "hosting/railway/oss/template/template.json").read_text()
     )["services"]
@@ -280,8 +281,10 @@ def collect_failures() -> list[str]:
     )
     for component, names in (
         ("api", (FLAG, *selectors)),
+        ("worker-queues", (FLAG, *selectors)),
         ("services", (FLAG, *selectors)),
         ("runner", (FLAG, *selectors[1:])),
+        ("web-mobile", (selectors[1],)),
     ):
         service = railway[component]
         kept = {*service["variables"], *service.get("optionalVariables", [])}

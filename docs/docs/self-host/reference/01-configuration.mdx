@@ -353,9 +353,11 @@ services container and to the runner. Without `--env-file`, the services contain
 runner do not get the value. The Helm chart renders the value into every container and refuses
 an `env` or `extraEnv` entry of this name on any component. A runner that you run outside the
 chart (`agentRunner.externalUrl`) needs the line in its own environment. On Railway, set the
-variable on the `api`, `services` and `runner` services. Set the Daytona selectors on them too:
-the API reads `AGENTA_SERVICES_CODE_SANDBOX_RUNNER` and `AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER`
-to decide whether a run is sandboxed.
+variable on the `api`, `worker-queues`, `services` and `runner` services. Set the three Daytona
+selectors above on `api`, `worker-queues` and `services`: the API and the worker read them to
+decide whether a run is sandboxed. The `runner` service needs only the two `AGENTA_RUNNER_*`
+selectors, and `web-mobile` needs only `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS`, so that a new
+agent uses Daytona.
 
 **Helm.** `agenta.unsandboxedCodeAllowed: false` turns the setting off. `agenta.sandboxRequired:
 true` is the strict form: the chart sets the variable to `false` in every container and refuses

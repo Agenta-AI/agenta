@@ -131,7 +131,8 @@
       },
       "optionalVariables": [
         "POSTHOG_API_KEY",
-        "SENDGRID_API_KEY"
+        "SENDGRID_API_KEY",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
       ]
     },
     "api": {
@@ -331,7 +332,13 @@
           "secret": "SUPERTOKENS_API_KEY"
         },
         "AGENTA_TELEMETRY_INSTANCE_KIND": "test"
-      }
+      },
+      "optionalVariables": [
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED",
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+      ]
     },
     "cron": {
       "image": "ghcr.io/agenta-ai/agenta-api:{app_tag}",
