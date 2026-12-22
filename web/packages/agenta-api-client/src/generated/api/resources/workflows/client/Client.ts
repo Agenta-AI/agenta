@@ -2812,6 +2812,7 @@ export class WorkflowsClient {
      *
      * @throws {@link AgentaApi.ForbiddenError}
      * @throws {@link AgentaApi.NotFoundError}
+     * @throws {@link AgentaApi.ConflictError}
      * @throws {@link AgentaApi.UnprocessableEntityError}
      *
      * @example
@@ -2877,6 +2878,8 @@ export class WorkflowsClient {
                     throw new AgentaApi.ForbiddenError(_response.error.body as unknown, _response.rawResponse);
                 case 404:
                     throw new AgentaApi.NotFoundError(_response.error.body as unknown, _response.rawResponse);
+                case 409:
+                    throw new AgentaApi.ConflictError(_response.error.body as unknown, _response.rawResponse);
                 case 422:
                     throw new AgentaApi.UnprocessableEntityError(
                         _response.error.body as unknown,
