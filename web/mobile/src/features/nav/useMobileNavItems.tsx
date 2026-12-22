@@ -330,7 +330,7 @@ export const useMobileNavPages = (projectURL: string): MobileNavPages => {
 }
 
 export const useMobileNavItems = (projectURL: string): MobileNavItems => {
-    const t = useT(navigationCatalog)
+    const t = useT(navigationCatalog, commonCatalog)
     // Sessions this client created ride the shared local seam until the server lists them.
     useSyncLocalSessionRefs(MOBILE_NAV_SCOPE_ID)
     const rawSource = useAtomValue(mobileSessionsEntity.activeSourceAtom)
@@ -398,6 +398,7 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
                 undefined,
                 undefined,
                 wrapSessionRow,
+                t("common.retry"),
             ),
         }),
         [loadMoreSessions, source, projectURL, wrapSessionRow, t],

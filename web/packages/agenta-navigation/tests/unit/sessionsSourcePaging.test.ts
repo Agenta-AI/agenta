@@ -22,6 +22,8 @@ vi.mock("@agenta/entities/session", () => ({
     querySessionsFlatPage: (...args: unknown[]) => querySessionsFlatPage(...args),
     queryInteractions: (...args: unknown[]) => queryInteractions(...args),
     livenessPollInterval: () => false,
+    MAX_SESSION_IDS_PER_QUERY: 500,
+    SESSION_IDLE_POLL_MS: 60_000,
 }))
 
 vi.mock("@agenta/entities/workflow", async () => {

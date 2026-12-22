@@ -8,6 +8,7 @@ import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agent
 import {
     agentSessionsNarrowing,
     agentSessionsPinSplit,
+    totalOutsidePins,
     matchesAgentSessionsNarrowing,
 } from "../../src/features/agent-sidebar/agentSessionsQuery"
 import {
@@ -355,6 +356,42 @@ describe("the agent sidebar's session rows", () => {
         expect(group.submenu![0]).toMatchObject({title: "agentSidebar.pinned", isGroupLabel: true})
     })
 
+    it("says under the pins when the read below them fails, with Retry", () => {
+        const at = new Date().toISOString()
+        const onRetryPinned = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({
+                ...base,
+                pinned: [
+                    {
+                        sessionId: "s1",
+                        appId: "a1",
+                        name: "Pinned one",
+                        archived: false,
+                        title: "Pinned one",
+                        activityAt: at,
+                        status: "idle" as const,
+                        parentId: null,
+                        running: false,
+                    },
+                ],
+                pinnedFailed: true,
+                onRetryPinned,
+            }),
+        )
+        const keys = group.submenu!.map((item) => item.key)
+        expect(keys.slice(0, 4)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-s1",
+            "agent-sidebar-pinned-error",
+            "agent-sidebar-pinned-retry",
+        ])
+        group.submenu!.find((item) => item.key === "agent-sidebar-pinned-retry")!.onClick!(
+            undefined as never,
+        )
+        expect(onRetryPinned).toHaveBeenCalled()
+    })
+
     it("says in the Pinned group when the pinned sessions fail to load, with Retry", () => {
         const onRetryPinned = vi.fn()
         const group = sessionsGroup(
@@ -433,6 +470,37 @@ describe("the agent sidebar's session tree", () => {
         })
         return items.sessions.submenu!.map((row) => row.key)
     }
+
+    it("draws the sessions below a pin under it in the Pinned group, and not in the day groups", () => {
+        const pinned = [session("pin", day(3))]
+        const underPins = [session("kid", day(0), "pin")]
+        const listed = [session("other", day(0))]
+        const inPinned = new Set(["pin", "kid"])
+        const rows = arrangeSessionTree([...pinned, ...underPins, ...listed], {
+            id: (row) => row.sessionId,
+            parentId: (row) => row.parentId,
+            groupOf: (row) => (inPinned.has(row.sessionId) ? "pinned" : ""),
+        })
+        const items = agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions: listed,
+            pinned,
+            pinnedGroupKeys: inPinned,
+            total: null,
+            t,
+            tree: {rows, toggle: () => undefined},
+        })
+        expect(items.sessions.submenu!.map((row) => row.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-pin",
+            "agent-sidebar-session-kid",
+            "agent-sidebar-day-today",
+            "agent-sidebar-session-other",
+        ])
+    })
 
     it("keeps a tree under its newest child's day when the parent is collapsed", () => {
         const open = headingOf(new Set())
@@ -698,5 +766,56 @@ describe("a row held on screen while the agent sidebar's list reloads", () => {
         expect(matchesAgentSessionsNarrowing(row({updated_at: "2026-09-10T08:00:00Z"}), day)).toBe(
             true,
         )
+    })
+})
+
+describe("the agent sidebar's older sessions with pins' trees", () => {
+    const row = (id: string, parent: string | null, origin?: string) =>
+        ({
+            session_id: id,
+            origin,
+            calling_session: parent ? {id: parent} : null,
+            updated_at: "2026-01-01T00:00:00Z",
+        }) as unknown as SessionStream
+    const t = ((key: string, values?: {count: number}) =>
+        values ? `${key}:${values.count}` : key) as never
+    const olderRow = (total: number | null, shown: number) =>
+        agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions: Array.from({length: shown}, (_, i) => ({
+                sessionId: `s${i}`,
+                appId: "a1",
+                name: null,
+                archived: false,
+                title: `s${i}`,
+                activityAt: null,
+                status: "idle" as const,
+                parentId: null,
+                running: false,
+            })),
+            total,
+            t,
+        }).sessions.submenu!.find((item) => item.key === "agent-sidebar-older")?.title
+
+    it("counts only the sessions the list does not show: the server's total less those under a pin", () => {
+        // The server has 5: three loaded (two of them under a pin), two not loaded (one under a pin).
+        const loaded = [row("k1", "pin"), row("k2", "pin"), row("plain", null)]
+        const subtree = [row("k1", "pin"), row("k2", "pin"), row("k3", "pin")]
+        const total = totalOutsidePins(5, loaded, subtree, {})
+        expect(total).toBe(2)
+        // One shown in the list, so one older session: the unloaded one not under a pin.
+        expect(olderRow(total, 1)).toBe("agentSidebar.showOlderSessions:1")
+    })
+
+    it("does not take off an unloaded child the list's filters would not return", () => {
+        const subtree = [row("k1", "pin", "calling_session")]
+        expect(totalOutsidePins(4, [], subtree, {excludeOrigins: ["calling_session"]})).toBe(4)
+        expect(totalOutsidePins(4, [], subtree, {})).toBe(3)
+        expect(totalOutsidePins(null, [], subtree, {})).toBeNull()
+        // A loaded row is in the server's total already, whatever the browser-side check says.
+        expect(totalOutsidePins(4, subtree, subtree, {excludeOrigins: ["calling_session"]})).toBe(3)
     })
 })
