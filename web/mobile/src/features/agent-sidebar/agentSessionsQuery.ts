@@ -5,6 +5,7 @@ import {
 } from "@agenta/entities/session"
 import {
     MAX_SESSION_IDS_PER_QUERY,
+    MAX_SESSION_QUERY_LIMIT,
     sidebarSessionRequestFilters,
     type SidebarSessionFilters,
 } from "@agenta/navigation"
@@ -121,7 +122,9 @@ export const agentSessionsQuery = (
         projectId,
         agentId,
         includeTotal: true,
-        limit,
+        // The pinned read asks for one row per pin, up to 500 ids. The server answers 422 above
+        // a page of 200, which failed the whole Pinned group instead of showing 200 of them.
+        limit: Math.min(limit, MAX_SESSION_QUERY_LIMIT),
         ...narrowing,
     })
     return {

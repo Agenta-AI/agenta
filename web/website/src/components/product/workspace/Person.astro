@@ -1,0 +1,16 @@
+---
+// A person in a figure: a small bust in one of three tones with the person's initial.
+interface Props {
+  letter: string;
+  tone?: 0 | 1 | 2;
+  size?: number;
+}
+const { letter, tone = 0, size = 36 } = Astro.props;
+const fill = ["#D97757", "#5B7FD1", "#4F9D7A"][tone];
+---
+
+<svg class="tw-person" width={size} height={Math.round((size * 40) / 36)} viewBox="0 0 36 40" aria-hidden="true">
+  <circle cx="18" cy="9" r="7.5" fill={fill}></circle>
+  <path d="M2 40v-6a14 14 0 0 1 14-14h4a14 14 0 0 1 14 14v6z" fill={fill}></path>
+  <text x="18" y="35" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#fff">{letter}</text>
+</svg>

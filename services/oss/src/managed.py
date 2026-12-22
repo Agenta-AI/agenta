@@ -1,6 +1,7 @@
 from typing import Any, Awaitable, Callable
 
 import agenta as ag
+from oss.src import forward_user_runs_enabled
 
 from agenta.sdk.engines.running.handlers import (
     auto_ai_critique_v0,
@@ -36,7 +37,7 @@ def _create_managed_service(
     *,
     uri: str | None = None,
 ):
-    service_app = ag.create_app()
+    service_app = ag.create_app(forward_user_runs=forward_user_runs_enabled())
     routed = ag.workflow(uri=uri)(handler) if uri else handler
     ag.route("/", app=service_app)(routed)
     return service_app

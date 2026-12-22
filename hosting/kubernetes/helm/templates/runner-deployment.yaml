@@ -113,6 +113,29 @@ spec:
             {{- end }}
             - name: AGENTA_RUNNER_PORT
               value: {{ include "agenta.agentRunner.port" . | quote }}
+            {{- /* The runner's outbound address guard (user MCP servers) reads the same value as
+                   the API (agenta.insecureEgressAllowed, or its deprecated keys), so one value
+                   opens or closes both. Left unset, nothing is rendered and the runner's own
+                   default applies: the guard is on. An agentRunner.env or extraEnv entry of the
+                   same name wins. */}}
+            {{- $runnerInsecureEgress := include "agenta.insecureEgressAllowed" . }}
+            {{- $runnerInsecureEgressSet := hasKey (default dict $runner.env) "AGENTA_INSECURE_EGRESS_ALLOWED" -}}
+            {{- range $runner.extraEnv -}}
+              {{- if eq .name "AGENTA_INSECURE_EGRESS_ALLOWED" -}}
+                {{- $runnerInsecureEgressSet = true -}}
+              {{- end -}}
+            {{- end -}}
+            {{- if and $runnerInsecureEgress (not $runnerInsecureEgressSet) }}
+            - name: AGENTA_INSECURE_EGRESS_ALLOWED
+              value: {{ $runnerInsecureEgress | quote }}
+            {{- end }}
+            {{- /* With "false" the runner refuses to start with the local provider.
+                   agenta.validateUnsandboxedCode refuses an override in env or extraEnv. */}}
+            {{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+            {{- if $unsandboxedCode }}
+            - name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+              value: {{ $unsandboxedCode | quote }}
+            {{- end }}
             {{- /* The replica and strategy checks read agentRunner.providers to keep the local
                    provider on one pod, so agenta.validateRunnerChartOwnedEnv refuses an
                    agentRunner.env or extraEnv override of these two. */}}

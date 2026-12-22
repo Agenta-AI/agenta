@@ -66,6 +66,53 @@ agenta:
   access:
     personalAccountsEnabled: true
 
+  # User code (code evaluators, agent commands, an agent's setup.sh) may run
+  # inside the services and runner containers: the `local` or `restricted` code
+  # runner (agenta.services.code.sandboxRunner) and the `local` runner provider
+  # (agentRunner.providers). That code can read those containers' environment
+  # and reach the cluster network. This is allowed by default, which suits an
+  # install where everyone who can create evaluators or agents is trusted.
+  #
+  # unsandboxedCodeAllowed: false makes the services container refuse to start
+  # with such a code runner, and the runner with such a provider, so user code
+  # runs only in Daytona. Rendered as AGENTA_UNSANDBOXED_CODE_ALLOWED when set;
+  # read by the API, services and runner containers.
+  # unsandboxedCodeAllowed: false
+  #
+  # sandboxRequired: true is the strict form for an install that must never run
+  # user code outside a sandbox (Agenta Cloud sets it). The chart then renders
+  # AGENTA_UNSANDBOXED_CODE_ALLOWED=false into every container and refuses
+  # unsandboxedCodeAllowed: true. It reaches only the containers this chart
+  # renders: a runner behind agentRunner.externalUrl needs the same variable
+  # set to false in its own environment.
+  sandboxRequired: false
+  # Sign-up and sign-in rate limits across the deployment, and the run credential
+  # deadline. The values below are the API's own defaults. They are commented out on
+  # purpose: the chart writes a key as an explicit env entry only when you set it, and
+  # an explicit entry wins over the same name loaded with api.envFrom.
+  #
+  # authTotalLimit:
+  #   enabled: true                      # AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  #   routeWindowSeconds: 60             # AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  #   discoverPerWindow: 60              # AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  #   codeRequestsPerWindow: 30          # AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  #   codeEntriesPerWindow: 60           # AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  #   signupWindowSeconds: 3600          # AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  #   signupsEmailOtpPerWindow: 20       # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  #   signupsEmailPasswordPerWindow: 20  # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  #   signupsSocialPerWindow: 20         # AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  #   signupsSsoPerWindow: 50            # AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  #   signupsInvitationPerWindow: 30     # AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  #   signupsAdminPerWindow: 1000        # AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  #   signupsOpenPerDay: 200             # AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  #
+  # The API does not start if the deadline is shorter than the runner's total run time,
+  # which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. If you change that
+  # variable on the runner, set the same value on the API with api.env, as a quoted string.
+  #
+  # runCredential:
+  #   deadlineSeconds: 43200             # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
+
   # ================================================================ #
   # Agenta — Core endpoints
   # ================================================================ #
@@ -155,9 +202,9 @@ llmGateway:
 # everyone who can create those connections is trusted, for example to use a
 # custom provider such as Ollama on a private address. To admit one server
 # only, name it in mcpGateway.hostAllowlist instead. The example values files
-# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to true for a
-# single-team install. The connection test of a custom provider in Settings
-# follows agenta.insecureEgressAllowed instead. Workflow URLs under
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to false. The
+# connection test of a custom provider in Settings follows
+# agenta.insecureEgressAllowed instead. Workflow URLs under
 # AGENTA_SERVICES_URL are your own services and are not affected.
 # gatewayEgress:
 #   insecureAllowed: true

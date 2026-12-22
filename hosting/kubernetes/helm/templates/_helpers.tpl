@@ -234,6 +234,43 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "agenta.deprecated" . -}}
 {{- end }}
 
+{{/* "true" when agenta.sandboxRequired is on, else empty. */}}
+{{- define "agenta.sandboxRequired" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if eq (toString $agenta.sandboxRequired) "true" -}}true{{- end -}}
+{{- end -}}
+
+{{/* The value of AGENTA_UNSANDBOXED_CODE_ALLOWED: "false" when agenta.sandboxRequired is on,
+   else agenta.unsandboxedCodeAllowed when it is set, else empty (the code default then applies:
+   allowed). One definition for the common env and the runner, so every container reads the
+   same. */}}
+{{- define "agenta.unsandboxedCodeAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- if include "agenta.sandboxRequired" . -}}
+false
+{{- else if and (hasKey $agenta "unsandboxedCodeAllowed") (not (kindIs "invalid" $agenta.unsandboxedCodeAllowed)) -}}
+{{- if eq (toString $agenta.unsandboxedCodeAllowed) "true" -}}true{{- else -}}false{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/* The value of AGENTA_INSECURE_EGRESS_ALLOWED, or empty when no key sets it (the code
+   default then applies: the outbound address guard is on). The canonical
+   agenta.insecureEgressAllowed wins; the deprecated agenta.webhooks.allowInsecure and
+   agenta.services.hook.allowInsecure keys still work, so values files that predate the rename
+   keep working. One definition for the common env and the runner, so both read the same. */}}
+{{- define "agenta.insecureEgressAllowed" -}}
+{{- $agenta := default dict (include "agenta.values" . | fromYaml).agenta -}}
+{{- $webhooksCfg := default dict $agenta.webhooks -}}
+{{- $svcHook := default dict (default dict $agenta.services).hook -}}
+{{- if hasKey $agenta "insecureEgressAllowed" -}}
+{{- $agenta.insecureEgressAllowed | toString -}}
+{{- else if hasKey $webhooksCfg "allowInsecure" -}}
+{{- $webhooksCfg.allowInsecure | toString -}}
+{{- else if hasKey $svcHook "allowInsecure" -}}
+{{- $svcHook.allowInsecure | toString -}}
+{{- end -}}
+{{- end }}
+
 {{/* ================================================================
    Secret name — either user-provided or chart-managed
    ================================================================ */}}
@@ -1201,6 +1238,7 @@ failureThreshold: 3
   "AGENTA_API_INTERNAL_URL"
   "AGENTA_INSECURE_EGRESS_ALLOWED"
   "AGENTA_SERVICES_CODE_SANDBOX_RUNNER"
+  "AGENTA_UNSANDBOXED_CODE_ALLOWED"
   "AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED"
   "AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED"
   "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
@@ -1243,6 +1281,8 @@ failureThreshold: 3
 {{- define "agenta.commonEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $agenta := default dict $values.agenta -}}
+{{- $runCredential := default dict $agenta.runCredential -}}
+{{- $authTotalLimit := default dict $agenta.authTotalLimit -}}
 {{- $access := default dict $agenta.access -}}
 {{- $aiServices := default dict $agenta.aiServices -}}
 {{- $agentaApi := default dict $agenta.api -}}
@@ -1250,10 +1290,8 @@ failureThreshold: 3
 {{- $logging := default dict $agenta.logging -}}
 {{- $otlp := default dict $agenta.otlp -}}
 {{- $agentaServices := default dict $agenta.services -}}
-{{- $svcHook := default dict $agentaServices.hook -}}
 {{- $svcCode := default dict $agentaServices.code -}}
 {{- $svcMiddleware := default dict $agentaServices.middleware -}}
-{{- $webhooksCfg := default dict $agenta.webhooks -}}
 {{- $rv := default dict .Values.redisVolatile -}}
 {{- $rd := default dict .Values.redisDurable -}}
 {{- $posthog := default dict $values.posthog -}}
@@ -1426,6 +1464,62 @@ failureThreshold: 3
 - name: AGENTA_ACCESS_EMAIL_DISABLED
   value: {{ $access.emailDisabled | quote }}
 {{- end }}
+{{- if hasKey $runCredential "deadlineSeconds" }}
+- name: AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
+  value: {{ $runCredential.deadlineSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "enabled" }}
+- name: AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  value: {{ $authTotalLimit.enabled | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "routeWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  value: {{ $authTotalLimit.routeWindowSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "discoverPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  value: {{ $authTotalLimit.discoverPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeRequestsPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  value: {{ $authTotalLimit.codeRequestsPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "codeEntriesPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  value: {{ $authTotalLimit.codeEntriesPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupWindowSeconds" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  value: {{ $authTotalLimit.signupWindowSeconds | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailOtpPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailOtpPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsEmailPasswordPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  value: {{ $authTotalLimit.signupsEmailPasswordPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSocialPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSocialPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsSsoPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  value: {{ $authTotalLimit.signupsSsoPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsInvitationPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  value: {{ $authTotalLimit.signupsInvitationPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsAdminPerWindow" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  value: {{ $authTotalLimit.signupsAdminPerWindow | int64 | quote }}
+{{- end }}
+{{- if hasKey $authTotalLimit "signupsOpenPerDay" }}
+- name: AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  value: {{ $authTotalLimit.signupsOpenPerDay | int64 | quote }}
+{{- end }}
 {{- if hasKey $access "personalAccountsEnabled" }}
 - name: AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED
   value: {{ $access.personalAccountsEnabled | quote }}
@@ -1571,18 +1665,20 @@ failureThreshold: 3
 - name: AGENTA_OTLP_MAX_BATCH_BYTES
   value: {{ $otlp.maxBatchBytes | quote }}
 {{- end }}
-{{- /* agenta.insecureEgressAllowed — SSRF guard override for webhooks/hooks/custom-provider egress.
-     Canonical key wins; falls back to the deprecated agenta.webhooks.allowInsecure /
-     agenta.services.hook.allowInsecure keys so values.yaml files predating the rename keep working. */}}
-{{- if hasKey $agenta "insecureEgressAllowed" }}
+{{- /* Whether user code may run outside a sandbox. See the agenta.unsandboxedCodeAllowed
+     helper above; the runner renders the same value, and agenta.validateUnsandboxedCode
+     refuses a per-component override. */}}
+{{- $unsandboxedCode := include "agenta.unsandboxedCodeAllowed" . }}
+{{- if $unsandboxedCode }}
+- name: AGENTA_UNSANDBOXED_CODE_ALLOWED
+  value: {{ $unsandboxedCode | quote }}
+{{- end }}
+{{- /* agenta.insecureEgressAllowed — the outbound address guard override. See
+     the agenta.insecureEgressAllowed helper above; the runner renders the same value. */}}
+{{- $insecureEgress := include "agenta.insecureEgressAllowed" . }}
+{{- if $insecureEgress }}
 - name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $agenta.insecureEgressAllowed | quote }}
-{{- else if hasKey $webhooksCfg "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $webhooksCfg.allowInsecure | quote }}
-{{- else if hasKey $svcHook "allowInsecure" }}
-- name: AGENTA_INSECURE_EGRESS_ALLOWED
-  value: {{ $svcHook.allowInsecure | quote }}
+  value: {{ $insecureEgress | quote }}
 {{- end }}
 {{- /* Agenta gateways — the four switches api/oss/src/utils/env.py resolves. They belong in
      commonEnv because that is this chart's equivalent of the one env file compose hands to

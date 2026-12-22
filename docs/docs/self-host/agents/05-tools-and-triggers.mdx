@@ -48,7 +48,7 @@ Pick the posture that matches your deployment.
 
 ### Posture 1: nobody untrusted can create MCP connections
 
-This is the posture the four Docker Compose env templates ship:
+This is the posture the two `.dev` Docker Compose env templates ship. The `.gh` templates and the Helm example values files ship posture 2. To use posture 1, set:
 
 ```bash
 AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true

@@ -7,7 +7,6 @@ from urllib.parse import urlsplit
 import agenta as ag
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
 from supertokens_python.framework.fastapi import (
     get_middleware as get_supertokens_middleware,
@@ -23,6 +22,7 @@ from oss.src.utils.helpers import (
     validate_platform_runtime_key,
     validate_run_credential_deadline,
     validate_required_env_vars,
+    validate_unsandboxed_code_setting,
     warn_deprecated_env_vars,
 )
 
@@ -52,7 +52,9 @@ from oss.databases.postgres.migrations.tracing.utils import (
 from oss.src.middlewares.auth import auth_middleware, require_admin
 from oss.src.middlewares.analytics import analytics_middleware
 from oss.src.middlewares.access_log import AccessLogMiddleware
+from oss.src.middlewares.gzip import ConditionalGZipMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
+from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
 from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
@@ -147,6 +149,7 @@ from oss.src.apis.fastapi.folders.router import FoldersRouter
 from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
+from oss.src.core.agent_templates.exporter import AgentTemplateExporter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
 from oss.src.core.skills.service import SkillsService
 from oss.src.core.skills.import_service import SkillImportService
@@ -332,6 +335,7 @@ from oss.src.routers import (
     workspace_router,
 )
 from oss.src.apis.fastapi.access.router import AccessRouter
+from oss.src.apis.fastapi.services.router import ServicesRouter
 
 from oss.src.utils.env import env
 from oss.src.core.evaluations.runtime.broker import (
@@ -403,6 +407,7 @@ async def lifespan(*args, **kwargs):
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
+    validate_unsandboxed_code_setting()
 
     await log_telemetry_status()
     schedule_install_ping()
@@ -565,6 +570,10 @@ _OPENAPI_TAGS = [
         "description": "Run an application against a payload and capture the resulting trace.",
     },
     {
+        "name": "Services",
+        "description": "Invoke platform services through the API.",
+    },
+    {
         "name": "Annotations",
         "description": "Attach evaluator-style feedback to existing traces and spans.",
     },
@@ -665,13 +674,26 @@ app = FastAPI(
 app.add_middleware(SupportHeadersMiddleware)
 
 from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
+from oss.src.middlewares.cost_limits import cost_limits_middleware  # noqa: E402
 
+# Registered before throttling, so it runs after it: the plan's rate refuses first.
+app.middleware("http")(cost_limits_middleware)
 app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)
 app.middleware("http")(analytics_middleware)
 
-app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
+app.add_middleware(
+    StreamingPassthroughMiddleware,
+    paths=("/services/invoke/", "/api/services/invoke/"),
+)
+
+app.add_middleware(
+    ConditionalGZipMiddleware,
+    excluded_prefixes=("/services/invoke/", "/api/services/invoke/"),
+    minimum_size=1000,
+    compresslevel=5,
+)
 
 app.add_middleware(get_supertokens_middleware())
 # Added right after SuperTokens => wraps it, inside CORS, so rejections keep CORS headers.
@@ -1783,6 +1805,15 @@ agent_template_loader = AgentTemplateLoader(
     session_starts_service=session_starts_service,
     attachments_service=session_attachments_service,
 )
+agent_template_exporter = AgentTemplateExporter(
+    workflows_service=workflows_service,
+    triggers_service=triggers_service,
+    mcp_service=mcp_gateway_service,
+    connections_service=connections_service,
+    mounts_service=mounts_service,
+    package_parser=agent_template_parser,
+)
+tools.agent_template_exporter = agent_template_exporter
 agent_templates = AgentTemplatesRouter(
     loader=agent_template_loader,
     catalog=AgentTemplateCatalog(catalog_path=agent_template_catalog_path),
@@ -1790,6 +1821,7 @@ agent_templates = AgentTemplatesRouter(
         source_resolver=agent_template_sources,
         package_parser=agent_template_parser,
     ),
+    exporter=agent_template_exporter,
 )
 workflows_service.set_session_continuation_resumer(
     session_commands_service.resume_recoverable_continuation
@@ -2478,6 +2510,13 @@ app.include_router(
     access_router.router,
     prefix="/access",
     tags=["Access"],
+)
+
+services_router = ServicesRouter(workflows_service=workflows_service)
+app.include_router(
+    services_router.router,
+    prefix="/services",
+    tags=["Services"],
 )
 
 app.include_router(

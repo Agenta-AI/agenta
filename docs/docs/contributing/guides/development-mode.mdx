@@ -25,7 +25,7 @@ Copy the example env file:
 cp hosting/docker-compose/oss/env.oss.dev.example hosting/docker-compose/oss/.env.oss.dev
 ```
 
-The dev stack reads this file. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, and `AGENTA_SERVICES_INTERNAL_KEY` in it first. The example file sets all three to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. Generate one distinct value per key and replace each `replace-me` with it:
+The dev stack reads this file. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, and `AGENTA_SERVICES_INTERNAL_KEY` in it first. The example file sets all three to `replace-me`, and the API refuses to start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`. It logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. Generate one distinct value per key and replace each `replace-me` with it:
 
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY

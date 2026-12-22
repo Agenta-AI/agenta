@@ -195,24 +195,44 @@ describe("insecureEgressAllowed + validateUserMcpUrl bypass", () => {
   });
 
   it("reads the canonical flag and its deprecated aliases", () => {
-    assert.equal(insecureEgressAllowed(), true, "unset -> true (permissive default)");
-    process.env.AGENTA_INSECURE_EGRESS_ALLOWED = "false";
-    assert.equal(insecureEgressAllowed(), false, "canonical false hardens");
+    assert.equal(insecureEgressAllowed(), false, "unset -> false (restricted default)");
+    process.env.AGENTA_INSECURE_EGRESS_ALLOWED = "true";
+    assert.equal(insecureEgressAllowed(), true, "canonical true opens");
     delete process.env.AGENTA_INSECURE_EGRESS_ALLOWED;
-    process.env.AGENTA_WEBHOOK_ALLOW_INSECURE = "0";
-    assert.equal(insecureEgressAllowed(), false, "deprecated alias false hardens");
+    process.env.AGENTA_WEBHOOK_ALLOW_INSECURE = "1";
+    assert.equal(insecureEgressAllowed(), true, "deprecated alias true opens");
   });
 
-  it("agrees with the Python side: unset is permissive, explicit false hardens", () => {
-    // Mirrors api/oss/src/utils/env.py's WebhooksConfig.allow_insecure default (`or "true"`).
-    assert.equal(insecureEgressAllowed(), true, "unset -> permissive on both sides");
-    for (const falsy of ["false", "0", "no", "off"]) {
+  it("agrees with the Python side: unset is restricted, only an explicit true opens", () => {
+    // Mirrors api/oss/src/utils/env.py's WebhooksConfig.allow_insecure default (`or "false"`).
+    assert.equal(insecureEgressAllowed(), false, "unset -> restricted on both sides");
+    for (const falsy of ["false", "0", "no", "off", ""]) {
       process.env.AGENTA_INSECURE_EGRESS_ALLOWED = falsy;
-      assert.equal(insecureEgressAllowed(), false, `"${falsy}" -> hardened`);
+      assert.equal(insecureEgressAllowed(), false, `"${falsy}" -> restricted`);
     }
   });
 
-  it("allows http and private MCP hosts when egress is unrestricted (default)", async () => {
+  it("blocks private, link-local, metadata and loopback MCP hosts when the flag is unset", async () => {
+    for (const url of [
+      "https://127.0.0.1/sse",
+      "https://10.0.0.1/sse",
+      "https://169.254.169.254/sse",
+      "https://[::1]/sse",
+      "https://[::ffff:127.0.0.1]/sse",
+      "https://[::ffff:169.254.169.254]/sse",
+      "https://[::ffff:10.0.0.1]/sse",
+    ]) {
+      assert.match(
+        (await validateUserMcpUrl(url)) ?? "",
+        /internal\/metadata host/,
+        `${url} must be refused`,
+      );
+    }
+    assert.match((await validateUserMcpUrl("http://example.com/sse")) ?? "", /must use https/);
+  });
+
+  it("allows http and private MCP hosts when egress is explicitly unrestricted", async () => {
+    process.env.AGENTA_INSECURE_EGRESS_ALLOWED = "true";
     assert.equal(await validateUserMcpUrl("http://example.com/sse"), undefined);
     assert.equal(await validateUserMcpUrl("http://127.0.0.1/sse"), undefined);
   });

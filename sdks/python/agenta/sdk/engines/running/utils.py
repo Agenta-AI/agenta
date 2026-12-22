@@ -644,6 +644,11 @@ _AGENTA_ROLE_TABLE: dict = {
 }
 
 
+def is_managed_key(key: Optional[str]) -> bool:
+    """Whether ``key`` names a workflow kind that the platform itself serves."""
+    return any(known == key for _, known in _AGENTA_ROLE_TABLE)
+
+
 # Slugs in this namespace are platform-owned: served from code by the catalogue, never the
 # database. A reserved slug is what makes a revision static; the detection is a pure function so
 # every layer (SDK flag inference, API write/read paths) shares one definition. The `__ag__`

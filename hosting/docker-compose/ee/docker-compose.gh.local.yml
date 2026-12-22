@@ -300,6 +300,7 @@ services:
             - AGENTA_USE_CORS
             - AGENTA_SERVICES_MIDDLEWARE_AUTH_ENABLED
             - AGENTA_SERVICES_MIDDLEWARE_CACHING_ENABLED
+            - AGENTA_SERVICES_FORWARD_USER_RUNS
             - AGENTA_SERVICE_MIDDLEWARE_AUTH_ENABLED
             - AGENTA_SERVICE_MIDDLEWARE_CACHE_ENABLED
             - AGENTA_MIDDLEWARE_CACHE_CAPACITY
@@ -309,6 +310,7 @@ services:
             - AGENTA_SERVICES_SANDBOX_RUNNER
             - AGENTA_SERVICES_CODE_SANDBOX_TIMEOUT
             - AGENTA_SERVICES_CODE_SANDBOX_WAIT_TIMEOUT
+            - AGENTA_UNSANDBOXED_CODE_ALLOWED
             - AGENTA_INSECURE_EGRESS_ALLOWED
             - AGENTA_SERVICES_HOOK_ALLOW_INSECURE
             - AGENTA_WEBHOOKS_ALLOW_INSECURE
@@ -447,6 +449,9 @@ services:
         # === CONFIGURATION ======================================== #
         environment:
             AGENTA_RUNNER_PORT: "8765"
+            # The outbound address guard for user MCP servers. The same value as the api, so one
+            # line in the env file opens or closes both. Unset means false: the guard is on.
+            AGENTA_INSECURE_EGRESS_ALLOWED: ${AGENTA_INSECURE_EGRESS_ALLOWED:-false}
             AGENTA_RUNNER_HOST: ${AGENTA_RUNNER_HOST:-0.0.0.0}
             # The API binds each turn to one runner by this id, so two runners must never share
             # it. A fixed default is safe because compose runs a single runner.
@@ -457,6 +462,7 @@ services:
             AGENTA_RUNNER_TOKEN: ${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
             AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS: ${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}
             AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER: ${AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER:-local}
+            AGENTA_UNSANDBOXED_CODE_ALLOWED: ${AGENTA_UNSANDBOXED_CODE_ALLOWED:-}
             # Worst-case turn duration. Keep AGENTA_MOUNTS_CREDENTIALS_TTL_SECONDS (API) above it
             # plus 60s of skew, or every dispatch rebuilds the environment cold.
             AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS: ${AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS:-}
@@ -476,7 +482,7 @@ services:
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
-            # turn and reports its sandbox seconds; off, it makes neither call.
+            # turn and reports its sandbox seconds; off, it only asks for admission.
             AGENTA_WALLETS_ENABLED: ${AGENTA_WALLETS_ENABLED:-}
         # === NETWORK ============================================== #
         networks:

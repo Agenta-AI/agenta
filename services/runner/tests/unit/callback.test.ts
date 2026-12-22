@@ -20,6 +20,8 @@ import {
   MAX_BODY_BYTES,
   MAX_GATEWAY_RESULT_BYTES,
   MAX_RAW_RESPONSE_BYTES,
+  TOOL_CALL_LIMITED_ERROR,
+  TOOL_CALL_UNAVAILABLE_ERROR,
   GATEWAY_RESULT_STEERING_MESSAGE,
 } from "../../src/tools/callback.ts";
 
@@ -269,7 +271,7 @@ describe("callAgentaTool result capping (RUN-TOOLCAP-1)", () => {
 // `status.message` (api/oss/src/apis/fastapi/tools/router.py `call_tool`). A non-2xx is an
 // infrastructure/config fault the model cannot fix by rewriting an argument.
 describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
-  it("does NOT leak a non-2xx upstream body to the model, and logs it server-side", async () => {
+  it("keeps a non-2xx upstream body out of the model's text and out of the log", async () => {
     const secret = "connected-account-email: victim@example.com";
     stubFetch(502, `upstream exploded: ${secret}`);
 
@@ -299,9 +301,42 @@ describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
       console.error = realError;
     }
 
-    // The detail is not lost — it is kept server-side for the operator.
-    assert.ok(logged.some((line) => line.includes(secret)));
-    assert.ok(logged.some((line) => line.includes("HTTP 502")));
+    // The operator reads which call failed and how, never the answer's text.
+    const bytes = Buffer.byteLength(`upstream exploded: ${secret}`);
+    assert.deepEqual(logged, [
+      `tool call send-email returned HTTP 502 bytes=${bytes}`,
+    ]);
+  });
+
+  it("a 429 or a 503 reaches the model as the error envelope, without the body", async () => {
+    const realError = console.error;
+    console.error = () => {};
+    try {
+      for (const [status, envelope] of [
+        [429, TOOL_CALL_LIMITED_ERROR],
+        [503, TOOL_CALL_UNAVAILABLE_ERROR],
+      ] as const) {
+        stubFetch(status, "upstream detail");
+        await assert.rejects(
+          () =>
+            callAgentaTool(
+              "http://agenta.local/tools/call",
+              "Bearer tok",
+              "send-email",
+              "call-1",
+              {},
+            ),
+          (err: Error) => {
+            assert.deepEqual(JSON.parse(err.message), envelope);
+            // A 503 also means a provider that is not configured: no retry fixes it.
+            assert.equal(JSON.parse(err.message).retryable, status === 429);
+            return true;
+          },
+        );
+      }
+    } finally {
+      console.error = realError;
+    }
   });
 
   it("THROWS a 200/STATUS_CODE_ERROR so the model reads a failed call as failed", async () => {
