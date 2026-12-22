@@ -1080,7 +1080,7 @@ class PlatformAdminAccountsService:
         user_ids: List[UUID] = []
 
         # A preview names users by id only and resolves no e-mail selector.
-        if dry_run and target.user_emails:
+        if dto.dry_run and target.user_emails:
             log.warning(
                 "[admin] account delete preview refused",
                 reason="email_selectors",
