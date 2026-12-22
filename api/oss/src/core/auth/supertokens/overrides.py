@@ -640,12 +640,16 @@ async def _create_account(
     ):
         raise SignupsPausedError()
 
-    log.info("[AUTH] _create_account start", email=auth_info.email, uid=uid)
+    log.info(
+        "[AUTH] _create_account start",
+        email_ref=email_log_ref(auth_info.email),
+        uid=uid,
+    )
     existing_user = await get_user_with_email(email=auth_info.email)
     if existing_user is not None and allow_existing:
         log.info(
             "[AUTH] _create_account skip existing user",
-            email=auth_info.email,
+            email_ref=email_log_ref(auth_info.email),
             uid=uid,
         )
         return False
@@ -695,7 +699,9 @@ async def _create_account(
                 "[AUTH] PostHog signup event capture skipped",
                 reason=str(exc),
             )
-    log.info("[AUTH] _create_account done", email=auth_info.email, uid=uid)
+    log.info(
+        "[AUTH] _create_account done", email_ref=email_log_ref(auth_info.email), uid=uid
+    )
     return True
 
 
@@ -1559,6 +1565,7 @@ def override_thirdparty_functions(
                 "[AUTH] SSO sign-in refused for unverified domain",
                 third_party_id=third_party_id,
                 email_domain=email_domain(auth_info.email),
+                email_ref=email_log_ref(auth_info.email),
             )
             return SignInUpNotAllowed("Access Denied.")
 
@@ -1650,6 +1657,7 @@ def override_thirdparty_functions(
                         "[AUTH] Refusing third-party sign-in link to unverified emailpassword account",
                         third_party_id=third_party_id,
                         email_domain=email_domain(auth_info.email),
+                        email_ref=email_log_ref(auth_info.email),
                     )
                     return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
 
@@ -2112,6 +2120,7 @@ def override_emailpassword_functions(
                     log.warning(
                         "[AUTH] Refusing recipe-level emailpassword sign-up for existing user",
                         email_domain=email_domain(auth_info.email),
+                        email_ref=email_log_ref(auth_info.email),
                     )
                     return EmailAlreadyExistsError()
 

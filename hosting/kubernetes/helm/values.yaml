@@ -66,6 +66,33 @@ agenta:
   access:
     personalAccountsEnabled: true
 
+  # Sign-up and sign-in rate limits across the deployment, and the run credential
+  # deadline. The values below are the API's own defaults. They are commented out on
+  # purpose: the chart writes a key as an explicit env entry only when you set it, and
+  # an explicit entry wins over the same name loaded with api.envFrom.
+  #
+  # authTotalLimit:
+  #   enabled: true                      # AGENTA_AUTH_TOTAL_LIMIT_ENABLED
+  #   routeWindowSeconds: 60             # AGENTA_AUTH_TOTAL_ROUTE_WINDOW_SECONDS
+  #   discoverPerWindow: 60              # AGENTA_AUTH_TOTAL_DISCOVER_PER_WINDOW
+  #   codeRequestsPerWindow: 30          # AGENTA_AUTH_TOTAL_CODE_REQUESTS_PER_WINDOW
+  #   codeEntriesPerWindow: 60           # AGENTA_AUTH_TOTAL_CODE_ENTRIES_PER_WINDOW
+  #   signupWindowSeconds: 3600          # AGENTA_AUTH_TOTAL_SIGNUP_WINDOW_SECONDS
+  #   signupsEmailOtpPerWindow: 20       # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_OTP_PER_WINDOW
+  #   signupsEmailPasswordPerWindow: 20  # AGENTA_AUTH_TOTAL_SIGNUPS_EMAIL_PASSWORD_PER_WINDOW
+  #   signupsSocialPerWindow: 20         # AGENTA_AUTH_TOTAL_SIGNUPS_SOCIAL_PER_WINDOW
+  #   signupsSsoPerWindow: 50            # AGENTA_AUTH_TOTAL_SIGNUPS_SSO_PER_WINDOW
+  #   signupsInvitationPerWindow: 30     # AGENTA_AUTH_TOTAL_SIGNUPS_INVITATION_PER_WINDOW
+  #   signupsAdminPerWindow: 1000        # AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW
+  #   signupsOpenPerDay: 200             # AGENTA_AUTH_TOTAL_SIGNUPS_OPEN_PER_DAY
+  #
+  # The API does not start if the deadline is shorter than the runner's total run time,
+  # which it reads from its own AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS. If you change that
+  # variable on the runner, set the same value on the API with api.env, as a quoted string.
+  #
+  # runCredential:
+  #   deadlineSeconds: 43200             # AGENTA_RUN_CREDENTIAL_DEADLINE_SECONDS
+
   # ================================================================ #
   # Agenta — Core endpoints
   # ================================================================ #

@@ -114,6 +114,8 @@ spec:
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          # A cold node can take close to 3 minutes to import the services app,
+          # so allow 5 minutes before the startup probe restarts the container.
           startupProbe:
             httpGet:
               path: /health
@@ -121,7 +123,7 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
             timeoutSeconds: 5
-            failureThreshold: 30
+            failureThreshold: 60
           livenessProbe:
             httpGet:
               path: /health

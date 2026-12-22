@@ -330,7 +330,11 @@ async def record_inband_approval_answers(
     if request.session_id is None or request.data is None:
         return False
     meta = request.meta if isinstance(request.meta, dict) else {}
-    if meta.get("control_command_id") or meta.get("promoted_input_id"):
+    if (
+        meta.get("control_command_id")
+        or meta.get("promoted_input_id")
+        or meta.get("inband_answers_recorded") is True
+    ):
         return False
     answers = _inband_approval_answers((request.data.inputs or {}).get("messages"))
     if not answers:
@@ -470,7 +474,9 @@ async def admit_session_input(
     if request.on_busy is None or request.session_id is None:
         return None
     if isinstance(request.meta, dict) and (
-        request.meta.get("promoted_input_id") or request.meta.get("control_command_id")
+        request.meta.get("promoted_input_id")
+        or request.meta.get("control_command_id")
+        or request.meta.get("inband_answers_recorded") is True
     ):
         # Already admitted: a promoted input, or the continuation of a paused turn.
         return None

@@ -4,7 +4,7 @@
  * product or landing page. The rules every part follows:
  *
  *   1. One idea per figure. Aim for 3 to 10 strings; cut meta, timestamps and footers.
- *   2. Two text tones only: ink (--fg-ink) and ink at 50% (--fg-sub) for labels.
+ *   2. Two text tones only: ink (--fg-ink) and a quiet grey (--fg-sub) for labels.
  *   3. Type is 14px (15px titles, 13px labels). Inter everywhere, mono only for code.
  *   4. No status colors. The only pill is neutral; one pill per figure may be inked.
  *      One alert element (.fg-alert) is allowed when the figure is about a failure.
@@ -19,7 +19,7 @@
  */
 .fg {
   --fg-ink: var(--lp-text);
-  --fg-sub: color-mix(in srgb, var(--lp-text) 50%, transparent);
+  --fg-sub: var(--lp-mut);
   --fg-card: var(--lp-surface);
   --fg-tray: var(--lp-surface-3);
   --fg-soft: var(--lp-surface-2);
@@ -34,6 +34,7 @@
   text-align: left;
 }
 [data-theme="dark"] .fg {
+  --fg-sub: color-mix(in srgb, var(--lp-text) 50%, transparent);
   --fg-ring: 0 0 0 1px rgb(255 255 255 / 0.1);
   --fg-lift: 0 0 0 1px rgb(255 255 255 / 0.12), 0 10px 15px -3px rgb(0 0 0 / 0.3);
 }
@@ -830,6 +831,6 @@
   }
 }
 .fg-ic.ink {
-  background: #242424;
+  background: var(--lp-fixed-ink);
   box-shadow: none;
 }

@@ -677,3 +677,81 @@ async def test_the_api_asking_to_slow_down_stops_the_recording():
 
     assert len(_responds(captured)) == 1
     assert request.meta is None
+
+
+@pytest.mark.asyncio
+async def test_inband_answers_recorded_marker_skips_inband_recording():
+    request = _resume(
+        ("tc-1", {"approved": True, "interactionToken": "tok-1"}),
+        meta={"inband_answers_recorded": True},
+    )
+    captured, accepted = await _record_with_result(
+        _request({"Authorization": "ApiKey person-key"}),
+        request,
+    )
+
+    assert accepted is False
+    assert captured == []
+
+
+@pytest.mark.asyncio
+async def test_inband_answers_recorded_marker_skips_session_input_admission():
+    request = _resume(
+        ("tc-1", {"approved": True, "interactionToken": "tok-1"}),
+        meta={"inband_answers_recorded": True},
+    )
+    request.on_busy = "queue"
+
+    with patch("agenta.sdk.decorators.routing.PlatformConnection") as connection:
+        result = await admit_session_input(_request(), request, "ApiKey person-key")
+
+    assert result is None
+    connection.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_inband_answers_recorded_non_boolean_does_not_skip():
+    for marker in ("true", 1):
+        record_request = _resume(
+            ("tc-1", {"approved": True, "interactionToken": "tok-1"}),
+            meta={"inband_answers_recorded": marker},
+        )
+        captured, accepted = await _record_with_result(
+            _request({"Authorization": "ApiKey person-key"}),
+            record_request,
+        )
+        assert accepted is True
+        assert _answered(captured) == [
+            ("id-tok-1", {"approved": True, "tool_call_id": "tc-1"})
+        ]
+
+        admit_request = _resume(
+            ("tc-1", {"approved": True, "interactionToken": "tok-1"}),
+            meta={"inband_answers_recorded": marker},
+        )
+        admit_request.on_busy = "queue"
+        admit_calls = []
+        connection = _platform()
+        connection.headers.return_value = {"Authorization": "ApiKey person-key"}
+        with (
+            patch(
+                "agenta.sdk.decorators.routing.PlatformConnection",
+                return_value=connection,
+            ),
+            patch(
+                "agenta.sdk.decorators.routing.httpx.AsyncClient",
+                return_value=_Client(
+                    [_Response(200, {"execution_id": "exec-admitted"})],
+                    admit_calls,
+                    {},
+                ),
+            ),
+        ):
+            result = await admit_session_input(
+                _request(), admit_request, "ApiKey person-key"
+            )
+
+        assert result is None
+        assert len(admit_calls) == 1
+        assert admit_calls[0]["url"] == f"{API}/sessions/control/inputs/admit"
+        assert admit_request.meta["run_id"] == "exec-admitted"

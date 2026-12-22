@@ -125,6 +125,21 @@ class FakeCache:
         self.store[name] = caching._serialize(value)
         return True
 
+    async def delete_cache_many_if_equal(
+        self, *, namespace: str, keys: Sequence[dict], value: Any
+    ) -> None:
+        if self.fail:
+            return
+        for key in keys:
+            name = caching._pack(namespace=namespace, key=key)
+            if self.store.get(name) == caching._serialize(value):
+                del self.store[name]
+
+    async def invalidate_cache_entries(self, entries):
+        for entry in entries:
+            await self.invalidate_cache(**entry)
+        return None if self.fail else True
+
     async def invalidate_cache(
         self,
         namespace: Optional[str] = None,
@@ -185,6 +200,8 @@ class FakeCache:
                 "get_cache",
                 "set_cache",
                 "invalidate_cache",
+                "invalidate_cache_entries",
+                "delete_cache_many_if_equal",
                 "invalidate_user_cache",
             ):
                 if hasattr(module, attr):

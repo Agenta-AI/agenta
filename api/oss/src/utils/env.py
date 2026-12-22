@@ -1126,6 +1126,37 @@ class AuthTotalLimitConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class ApiKeyRefusalLimitConfig(BaseModel):
+    """Limit on refused API keys, counted in Redis over all client addresses.
+
+    Each refused key counts once in three fixed windows: all refused keys, the refused
+    keys with one key prefix, and the refused keys for one project (the key's project
+    when known, else the project the request names). When a counter is above its limit,
+    a refused key gets 429 instead of 401. A valid key is never counted and never
+    refused by this limit. Above `total`, no new prefix or project counter is made, so
+    a client cannot fill Redis with counters.
+    """
+
+    enabled: bool = _parse_bool_env("AGENTA_API_KEY_REFUSAL_LIMIT_ENABLED", True)
+    window_seconds: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_WINDOW_SECONDS")
+        or 600
+    )
+    per_prefix: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PREFIX")
+        or 20
+    )
+    per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_PER_PROJECT")
+        or 200
+    )
+    total: int = (
+        _parse_optional_positive_int_env("AGENTA_API_KEY_REFUSAL_LIMIT_TOTAL") or 2000
+    )
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class AgentaConfig(BaseModel):
     """Agenta core configuration"""
 
@@ -1160,6 +1191,7 @@ class AgentaConfig(BaseModel):
     accounts: AccountsConfig = AccountsConfig()
     ai_services: AIServicesConfig = AIServicesConfig()
     api: ApiConfig = ApiConfig()
+    api_key_refusal_limit: ApiKeyRefusalLimitConfig = ApiKeyRefusalLimitConfig()
     auth_code_rate_limit: AuthCodeRateLimitConfig = AuthCodeRateLimitConfig()
     auth_total_limit: AuthTotalLimitConfig = AuthTotalLimitConfig()
     billing: BillingConfig = BillingConfig()
@@ -1352,6 +1384,10 @@ class CloudflareTurnstileConfig(BaseModel):
     )
     # Turnstile `action` values the API accepts. Empty accepts any action.
     allowed_actions: set = _comma_set("CLOUDFLARE_TURNSTILE_ALLOWED_ACTIONS")
+    # On, the bot check never turns itself off: missing keys refuse every check. Any
+    # value other than unset, empty or a false word (`_FALSY`) turns it on,
+    # so a typo cannot turn the requirement off.
+    required: bool = _parse_fail_closed_bool_env("CLOUDFLARE_TURNSTILE_REQUIRED")
 
     model_config = ConfigDict(extra="ignore")
 
@@ -1359,6 +1395,14 @@ class CloudflareTurnstileConfig(BaseModel):
     def enabled(self) -> bool:
         """Turnstile enabled if both site and secret keys are configured."""
         return bool(self.site_key and self.secret_key)
+
+    @property
+    def misconfigured(self) -> bool:
+        """Turnstile is required, or only one of its two keys is set, and it cannot
+        run. The bot check then refuses instead of turning itself off."""
+        if self.enabled:
+            return False
+        return self.required or bool(self.site_key or self.secret_key)
 
     @property
     def allowed_hostnames(self) -> set[str]:
