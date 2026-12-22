@@ -228,6 +228,12 @@ describe("toAcpMcpServers SSRF guard (http url scheme/host)", () => {
       "http://localhost/gateways/mcps/demo",
       "http://api:8000/api/gateways/mcps/demo",
       "http://other/api/gateways/mcps/demo",
+      "http://x@localhost/api/gateways/mcps/demo",
+      "http://localhost\\api\\gateways\\mcps\\demo",
+      "http://localhost:8080/api/gateways/mcps/demo",
+      "http://api:8001/api/gateways/mcps/demo",
+      "http://localhost.example/api/gateways/mcps/demo",
+      "http://localhost/api.example/gateways/mcps/demo",
     ])("still checks %s", async (url) => {
       await assert.rejects(() => validateUserMcpServers(http(url)), /must use https/);
     });
