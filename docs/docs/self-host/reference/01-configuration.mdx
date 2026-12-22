@@ -19,10 +19,11 @@ chart maps every value to the same canonical env var internally.
 :::
 
 :::note Docker Compose passes listed names only
-The containers that run the API image (`api`, `worker-streams`, `worker-queues`, `cron` and
-`alembic`) and the bundled data stores do not load your env file whole. Each one lists the names it
-reads in its `environment`, and Compose takes their values from the file you pass with `--env-file`.
-The API image's names are in `hosting/docker-compose/api-environment.yml`. A container gets a platform
+No container loads your env file whole. Each one lists the names it reads in its `environment`, and
+Compose takes their values from the file you pass with `--env-file`. The names of the containers that
+run the API image (`api`, `worker-streams`, `worker-queues`, `cron` and `alembic`) are in
+`hosting/docker-compose/api-environment.yml`. The names of the web container are in
+`hosting/docker-compose/web-mobile-environment.yml`. A container gets a platform
 Secret key or a connection string only when the key is on its workload's list in the Helm chart's
 `secretAccess.keys`. Other settings of the API image, including other credentials, reach
 `api`, both workers and `alembic`. Docker Compose uses exported shell values before values from the env file.

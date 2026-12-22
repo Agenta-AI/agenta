@@ -11,9 +11,12 @@ fails when:
   its own name (a name without a value) or through ${...} in a value;
 - a container gets a connection string (POSTGRES_URI_*, POSTGRESQL_CONNECTION_URI, REDIS_URI*)
   and its list does not have the password key of that string;
-- a container loads the env file whole with env_file, except the ones in KEEPS_ENV_FILE;
+- a container loads the env file whole with env_file;
 - a compose service has no row in WORKLOADS, so a new container cannot skip the rule;
-- the api container does not get a setting that api/oss/src/utils/env.py reads.
+- the api container does not get a setting that api/oss/src/utils/env.py reads, apart from the
+  model provider keys, which only services gets;
+- API code reads a model provider key;
+- the web-mobile container does not get a setting that web/entrypoint.sh reads.
 
 Run: uv run hosting/kubernetes/helm/tests/test_compose_secret_lists.py
 """
@@ -32,9 +35,10 @@ CHART_DIR = TESTS_DIR.parent
 REPO = CHART_DIR.parents[2]
 COMPOSE_DIR = REPO / "hosting" / "docker-compose"
 ENV_PY = REPO / "api" / "oss" / "src" / "utils" / "env.py"
+WEB_ENTRYPOINT = REPO / "web" / "entrypoint.sh"
 
 sys.path.insert(0, str(TESTS_DIR))
-from test_secret_lists import EXPECTED  # noqa: E402
+from test_secret_lists import EXPECTED, PROVIDER_KEYS  # noqa: E402
 
 # The keys of the platform Secret: every key templates/secrets.yaml writes, plus the runner's
 # Daytona key, which Compose reads from the env file.
@@ -96,9 +100,6 @@ WORKLOADS: dict[str, set[str]] = {
     "mock-mcp-gateway": set(),
     "otel-collector": set(),
 }
-# These containers still load the env file; their entries move with the change that sets
-# their lists.
-KEEPS_ENV_FILE = {"web-mobile"}
 # Names a container must pass on from the env file. SuperTokens reads its own API key setting.
 REQUIRED_NAMES = {"supertokens": {"API_KEYS"}, "cron": {"AGENTA_HEARTBEAT_FILE"}}
 # The cron jobs read three settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
@@ -219,6 +220,44 @@ def has_runner_default(value: str | None) -> bool:
     return bool(value and value.strip() and "$" not in value)
 
 
+def entrypoint_inputs() -> set[str]:
+    """The names web/entrypoint.sh reads and never sets. AGENTA_LICENSE and
+    AGENTA_MCP_GATEWAY_ENABLED are inputs too, but the script also sets them. So are
+    SUPERTOKENS_URI_CORE and SUPERTOKENS_CONNECTION_URI, which are left out: the script only
+    copies one to the other and no web code reads them."""
+    text = re.sub(r"^\s*#.*$", "", WEB_ENTRYPOINT.read_text(), flags=re.M)
+    names = {a or b for a, b in REF.findall(text)}
+    set_by_script = set(re.findall(r"\b([A-Z][A-Z0-9_]+)=", text))
+    return (names - set_by_script) | {"AGENTA_LICENSE", "AGENTA_MCP_GATEWAY_ENABLED"}
+
+
+def api_provider_key_readers() -> list[str]:
+    """API code that reads a model provider key. env.py and core/secrets/utils.py define the
+    readers; nothing may call them, because the api container gets no such key. A read inside
+    a library is not seen."""
+    names = "|".join(sorted(PROVIDER_KEYS))
+    reader = re.compile(
+        r"\benv\.llm\b|\bget_(?:system_|user_)?llm_providers_secrets\b"
+        rf"|\b(?:getenv\(|environ(?:\.get\(|\[))\s*[\"'](?:{names})[\"']"
+    )
+    api = REPO / "api"
+    return [
+        f"{path.relative_to(REPO)} reads a model provider key, which api does not get"
+        for folder in ("entrypoints", "oss/src", "ee/src")
+        for path in sorted((api / folder).rglob("*.py"))
+        if path not in (ENV_PY, api / "oss/src/core/secrets/utils.py")
+        and reader.search(path.read_text())
+    ]
+
+
+def missing_names(rel, name: str, wanted: set[str], service: dict) -> list[str]:
+    missing = sorted(wanted - set(service["environment"]))
+    if not missing:
+        return []
+    shown = ", ".join(missing[:10])
+    return [f"{rel}: {name} does not get {len(missing)} names: {shown}"]
+
+
 def check_file(path: Path) -> list[str]:
     failures: list[str] = []
     rel = (
@@ -245,7 +284,7 @@ def check_file(path: Path) -> list[str]:
             service["environment"].get("AGENTA_RUNNER_INTERNAL_URL")
         ):
             failures.append(f"{rel}: {name} lacks a runner address default")
-        if service["env_file"] and name not in KEEPS_ENV_FILE:
+        if service["env_file"]:
             failures.append(f"{rel}: {name} loads the env file whole (env_file)")
         # ${...} in command, entrypoint, healthcheck, labels, build args and the other fields.
         entries = list(service["environment"].items())
@@ -276,12 +315,11 @@ def check_file(path: Path) -> list[str]:
             env_py = set(
                 re.findall(r"[\"']([A-Z][A-Z0-9_]{2,})[\"']", ENV_PY.read_text())
             )
-            missing = sorted(env_py - NOT_FROM_ENV_FILE - set(service["environment"]))
-            if missing:
-                shown = ", ".join(missing[:10])
-                failures.append(
-                    f"{rel}: api does not get {len(missing)} names: {shown}"
-                )
+            failures += missing_names(
+                rel, name, env_py - NOT_FROM_ENV_FILE - PROVIDER_KEYS, service
+            )
+        if name == "web-mobile":
+            failures += missing_names(rel, name, entrypoint_inputs(), service)
     return failures
 
 
@@ -332,6 +370,11 @@ def self_check() -> list[str]:
                 "command": "run --key ${AGENTA_AUTH_KEY}",
                 "volumes": [{"source": "..", "target": "/hosting"}],
             },
+            "api": {"environment": ["OPENAI_API_KEY"]},
+            "web-mobile": {
+                "env_file": ["./.env"],
+                "environment": ["AGENTA_CRYPT_KEY", "SENDGRID_API_KEY"],
+            },
         },
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -362,6 +405,9 @@ def self_check() -> list[str]:
         "postgres.(other fields) reads AGENTA_AUTH_KEY, not on its list",
         "worker-streams.(other fields) reads AGENTA_SERVICES_INTERNAL_KEY, not on its list",
         "supertokens does not pass API_KEYS",
+        "api.OPENAI_API_KEY reads OPENAI_API_KEY, not on its list",
+        "web-mobile loads the env file whole",
+        "web-mobile.AGENTA_CRYPT_KEY reads AGENTA_CRYPT_KEY, not on its list",
         "uses top-level secrets",
     ):
         if expected not in found:
@@ -374,7 +420,7 @@ def collect_failures() -> list[str]:
     failures = [] if files else [f"no compose files under {COMPOSE_DIR}"]
     for path in files:
         failures += check_file(path)
-    return failures + self_check()
+    return failures + api_provider_key_readers() + self_check()
 
 
 def failure_report(failures: list[str]) -> str:
