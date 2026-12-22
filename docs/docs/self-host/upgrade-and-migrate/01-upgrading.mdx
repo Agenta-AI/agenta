@@ -15,13 +15,13 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading past 0.133.4 with Helm: each workload reads only its listed Secret keys {#upgrading-helm-secret-access-lists}
+## Upgrading past 0.133.8 with Helm: each workload reads only its listed Secret keys {#upgrading-helm-secret-access-lists}
 
 This applies to Helm installs. For Docker Compose, see the next section.
 
 The chart now gives each workload only the platform Secret keys on its list in `secretAccess.keys`.
 The cron jobs, the migration job and the two workers lose keys that their code does not read. The
-API and the web app keep their keys. Services now gets only the settings it reads. If `agentRunner.providers.daytona.apiKeySecretRef`
+API keeps its keys. The web app loses only `SUPERTOKENS_API_KEY`. Services now gets only the settings it reads. If `agentRunner.providers.daytona.apiKeySecretRef`
 points at a key of the platform Secret, add that key to `secretAccess.keys.agentRunner`. When you enable `daytona` or `inprocess`, the runner requires a Daytona key even with `secretAccess.enforce: false`.
 
 The upgrade fails at render time when your values give a workload a platform Secret key that is not
@@ -36,7 +36,7 @@ If it fails, the error names the setting, the key and the list. Add the key to t
 values file, or read it from another Secret. If you need more time, set `secretAccess.enforce: false`
 for one release. See [Secret keys per workload](/self-host/deploy/kubernetes-production#secret-keys-per-workload).
 
-## Upgrading past 0.133.4 with Docker Compose: containers get only the names they list {#upgrading-compose-environment-lists}
+## Upgrading past 0.133.8 with Docker Compose: containers get only the names they list {#upgrading-compose-environment-lists}
 
 The `api`, `services`, `worker-streams`, `worker-queues`, `cron` and `alembic` containers, Postgres, SeaweedFS,
 SuperTokens and the proxies no longer load the env file whole. Each container lists the names it
@@ -44,9 +44,9 @@ reads, and takes their values from the file you pass with `--env-file`. Pass `--
 commands in these guides do. A container gets a platform Secret key (the keys the Helm chart keeps
 in its Secret) or a connection string only when the key is on its workload's list
 (`secretAccess.keys` in the Helm chart's `values.yaml`). For example, `cron` gets
-`AGENTA_AUTH_KEY` and no database password. Other settings that the API image reads, including
-other credentials such as Stripe, Slack or Telegram settings, still reach every container that
-runs the API image.
+`AGENTA_AUTH_KEY`, the internal API address and no other setting. Other settings that the API image
+reads, including other credentials such as Stripe, Slack or Telegram settings, still reach `api`,
+both workers and `alembic`. The `web-mobile` container still loads the whole env file.
 
 Use `run.sh` with Bash and Python 3 for starts and migrations. Direct Compose commands skip the checks.
 Remove conflicting shell exports before you start.
@@ -59,15 +59,20 @@ or supply `SUPERTOKENS_API_KEY` in the existing Secret. Before you switch traffi
 verify that the API can sign in a test user through the core. A client-only
 `helm template` cannot verify existing Secret values.
 
-If you set a variable that Agenta does not list, for example one that a proxy or a library reads,
-add it to that container's `environment` in an override file. For OSS with `--gh`, `run.sh` automatically loads
+If you set a variable that Agenta does not list, for example `HTTPS_PROXY`, `NO_PROXY` or
+`SSL_CERT_FILE`, add it to the `environment` of each container that needs it in an override file. For OSS with `--gh`, `run.sh` automatically loads
 `hosting/docker-compose/oss/docker-compose.gh.proxy.local.yml`.
 
 ```yaml
 services:
     api:
         environment:
-            - MY_PROXY_SETTING
+            - HTTPS_PROXY
+            - NO_PROXY
+    worker-queues:
+        environment:
+            - HTTPS_PROXY
+            - NO_PROXY
 ```
 
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}

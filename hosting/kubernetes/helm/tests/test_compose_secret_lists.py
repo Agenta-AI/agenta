@@ -101,6 +101,8 @@ WORKLOADS: dict[str, set[str]] = {
 KEEPS_ENV_FILE = {"web-mobile"}
 # Names a container must pass on from the env file. SuperTokens reads its own API key setting.
 REQUIRED_NAMES = {"supertokens": {"API_KEYS"}}
+# The cron jobs read two settings. DOCKER_NETWORK_MODE is a setting of the Compose files.
+CRON_NAMES = {"AGENTA_API_INTERNAL_URL", "AGENTA_AUTH_KEY", "DOCKER_NETWORK_MODE"}
 # Quoted names in env.py that are not settings from the env file: log level words, and two
 # names that the platform sets.
 NOT_FROM_ENV_FILE = {"INFO", "TRACE", "WARNING", "KUBERNETES_SERVICE_HOST", "CI"}
@@ -172,7 +174,17 @@ RUNNER_PRIVILEGES = {
 }
 
 
-def isolation_errors(name: str, fields: dict) -> list[str]:
+def exposes_env_file(source: str | None, folder: Path) -> bool:
+    """A bind mount of an env file, or of a folder that holds the env files."""
+    if not source or not source.startswith((".", "/", "~")):
+        return False
+    path = (folder / source).resolve()
+    return path.name.startswith((".env", "env.")) or folder.resolve().is_relative_to(
+        path
+    )
+
+
+def isolation_errors(name: str, fields: dict, folder: Path) -> list[str]:
     errors = []
     for field in ("pid", "ipc", "network_mode"):
         mode = fields.get(field) or ""
@@ -190,6 +202,8 @@ def isolation_errors(name: str, fields: dict) -> list[str]:
         )
         if name != "traefik" and source == "/var/run/docker.sock":
             errors.append("mounts the Docker socket")
+        if exposes_env_file(source, folder):
+            errors.append("mounts the env file or its folder")
     return errors
 
 
@@ -219,7 +233,8 @@ def check_file(path: Path) -> list[str]:
         service = resolve(path, name)
         for fields in service["others"]:
             failures.extend(
-                f"{rel}: {name} {error}" for error in isolation_errors(name, fields)
+                f"{rel}: {name} {error}"
+                for error in isolation_errors(name, fields, path.parent)
             )
         if name in {"worker-streams", "worker-queues"} and not has_runner_default(
             service["environment"].get("AGENTA_RUNNER_INTERNAL_URL")
@@ -241,6 +256,12 @@ def check_file(path: Path) -> list[str]:
                 if password and password not in keys:
                     failures.append(
                         f"{rel}: {name}.{var} reads {read}, but the list lacks {password}"
+                    )
+        if name == "cron":
+            for var, value in sorted(service["environment"].items()):
+                if value != "" and var not in CRON_NAMES:
+                    failures.append(
+                        f"{rel}: cron gets {var}, which its jobs do not read"
                     )
         for required in sorted(
             REQUIRED_NAMES.get(name, set()) - set(service["environment"])
@@ -295,12 +316,17 @@ def self_check() -> list[str]:
                     "Y=${UNSET:-${REDIS_URI_DURABLE:-}}",
                     "Z=prefix-$AGENTA_STORE_SECRET_KEY",
                     "V=${POSTGRES_URI}",
-                ]
+                    "STRIPE_API_KEY",
+                ],
+                "volumes": ["./.env.oss.gh:/tmp/all-env:ro"],
             },
             "worker-streams": {
                 "extends": {"file": "helpers.yml", "service": ".middle"}
             },
-            "postgres": {"command": "run --key ${AGENTA_AUTH_KEY}"},
+            "postgres": {
+                "command": "run --key ${AGENTA_AUTH_KEY}",
+                "volumes": [{"source": "..", "target": "/hosting"}],
+            },
         },
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -314,8 +340,11 @@ def self_check() -> list[str]:
         "cron.Y reads REDIS_URI_DURABLE, but the list lacks REDIS_DURABLE_PASSWORD",
         "cron.Z reads AGENTA_STORE_SECRET_KEY, not on its list",
         "cron.V reads POSTGRES_URI, but the list lacks POSTGRES_PASSWORD",
+        "cron gets STRIPE_API_KEY, which its jobs do not read",
         ".runner.AGENTA_AUTH_KEY reads AGENTA_AUTH_KEY",
         ".unknown has no row",
+        "cron mounts the env file or its folder",
+        "postgres mounts the env file or its folder",
         "runner uses cap_add",
         "worker-queues uses privileged",
         "worker-queues shares pid",

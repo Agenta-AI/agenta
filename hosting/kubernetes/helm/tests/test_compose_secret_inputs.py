@@ -113,6 +113,7 @@ def test_preflight():
             "supertokens.POSTGRESQL_CONNECTION_URI",
             "postgres.POSTGRES_PASSWORD",
             "cron.AGENTA_AUTH_KEY",
+            "cron.STRIPE_API_KEY",
             "supertokens.API_KEYS",
             "services.AGENTA_SERVICES_INTERNAL_KEY",
             "web-mobile.CLOUDFLARE_TURNSTILE_SECRET_KEY",

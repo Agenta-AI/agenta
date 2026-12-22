@@ -92,9 +92,12 @@ agenta:
 # With `existingSecret` and the bundled SuperTokens core, `helm install` and
 # `helm upgrade` read that Secret from the cluster to check its
 # SUPERTOKENS_API_KEY. The identity that runs helm needs "get" on Secrets for
-# that. Set `lookupEnabled: false` when it cannot read Secrets: the chart then
-# does not read the Secret, and the SuperTokens core pod checks the key when
-# it starts. The docs page above has the details.
+# that. The chart also reads the other Secrets that hold a required key, and a
+# ConfigMap that holds a connection string. Set `lookupEnabled: false` when the
+# identity cannot read them, or when a tool such as Argo CD renders the chart
+# without access to the cluster: the chart then reads none of them, and the
+# SuperTokens core pod checks its key when it starts. The docs page above has
+# the details.
 # ================================================================== #
 # secrets:
 #   existingSecret: ""

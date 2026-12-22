@@ -466,7 +466,7 @@
         "lookupEnabled": {
           "type": "boolean",
           "default": true,
-          "description": "Read secrets.existingSecret from the cluster during helm install and helm upgrade, and stop when it has no valid SUPERTOKENS_API_KEY. Set to false when the identity that runs helm cannot read Secrets. Only this read is turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
+          "description": "Read the Secrets that hold required keys, and a ConfigMap that holds a connection string, from the cluster during helm install and helm upgrade, and stop when a required value is missing or invalid. Set to false when the identity that runs helm cannot read them. Only these reads are turned off: the SuperTokens core still refuses a missing or invalid key when its pod starts."
         },
         "oauth": {
           "type": "object",

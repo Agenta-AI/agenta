@@ -429,11 +429,11 @@ services:
             - SENDGRID_API_KEY
             - SMTP_PASSWORD
 
+    # The scheduled jobs only call admin routes of the API, so cron gets no .settings.
     .cron-environment:
-        extends:
-            service: .settings
         # secretAccess.keys.cron
         environment:
+            - AGENTA_API_INTERNAL_URL
             - AGENTA_AUTH_KEY
 
     .alembic-environment:

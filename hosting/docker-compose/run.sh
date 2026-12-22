@@ -75,7 +75,7 @@ show_usage() {
     echo "  --down                  Stop containers and exit (no up); keeps volumes unless --nuke"
     echo ""
     echo "  --up [OPTIONS] [SERVICE...]  Run Compose up after preflight (must be last)"
-    echo "  --migrate               Run Alembic after preflight"
+    echo "  --migrate               Run Alembic after preflight (must be last)"
     echo ""
     echo "Network:"
     echo "  --ssl                   Use SSL proxy stage (requires --image gh)"
@@ -197,6 +197,9 @@ while [[ "$#" -gt 0 ]]; do
         --up|--migrate)
             COMPOSE_ACTION="$1"
             shift
+            if [[ "$COMPOSE_ACTION" == "--migrate" && "$#" -gt 0 ]]; then
+                error_exit "--migrate must be the last option. Put other options before it."
+            fi
             break
             ;;
         --ssl)
