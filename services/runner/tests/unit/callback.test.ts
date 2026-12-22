@@ -20,6 +20,8 @@ import {
   MAX_BODY_BYTES,
   MAX_GATEWAY_RESULT_BYTES,
   MAX_RAW_RESPONSE_BYTES,
+  TOOL_CALL_LIMITED_ERROR,
+  TOOL_CALL_UNAVAILABLE_ERROR,
   GATEWAY_RESULT_STEERING_MESSAGE,
 } from "../../src/tools/callback.ts";
 
@@ -302,6 +304,35 @@ describe("callAgentaTool error disclosure (RUN-TOOLERR-1)", () => {
     // The detail is not lost — it is kept server-side for the operator.
     assert.ok(logged.some((line) => line.includes(secret)));
     assert.ok(logged.some((line) => line.includes("HTTP 502")));
+  });
+
+  it("a 429 or a 503 reaches the model as the error envelope, without the body", async () => {
+    const realError = console.error;
+    console.error = () => {};
+    try {
+      for (const [status, envelope] of [
+        [429, TOOL_CALL_LIMITED_ERROR],
+        [503, TOOL_CALL_UNAVAILABLE_ERROR],
+      ] as const) {
+        stubFetch(status, "upstream detail");
+        await assert.rejects(
+          () =>
+            callAgentaTool(
+              "http://agenta.local/tools/call",
+              "Bearer tok",
+              "send-email",
+              "call-1",
+              {},
+            ),
+          (err: Error) => {
+            assert.deepEqual(JSON.parse(err.message), envelope);
+            return true;
+          },
+        );
+      }
+    } finally {
+      console.error = realError;
+    }
   });
 
   it("THROWS a 200/STATUS_CODE_ERROR so the model reads a failed call as failed", async () => {

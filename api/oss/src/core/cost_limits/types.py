@@ -57,8 +57,9 @@ class CostLimitUnavailable(Exception):
 
 
 # The routes the middleware counts, before the handler runs, for the user and the
-# organization of the request. (method, path, group). Paths are the API paths without the `/api` root and without the
-# `/preview` prefix; `{}` matches one path segment and a trailing `/**` any rest.
+# organization of the request: (method, path, group). Paths are the API paths without the
+# `/api` root and without the `/preview` prefix; `{}` matches one path segment and a trailing
+# `/**` any rest.
 COST_LIMIT_ROUTES: tuple[tuple[str, str, CostLimitGroup], ...] = (
     ("post", "/gateways/llms/builtin/**", CostLimitGroup.MODEL_CALLS),
     #
@@ -95,6 +96,7 @@ COST_LIMIT_ROUTES: tuple[tuple[str, str, CostLimitGroup], ...] = (
     ("post", "/triggers/subscriptions/test", CostLimitGroup.TOOLS),
     ("post", "/triggers/subscriptions/{}/refresh", CostLimitGroup.TOOLS),
     ("post", "/triggers/subscriptions/{}/start", CostLimitGroup.TOOLS),
+    ("put", "/triggers/subscriptions/{}", CostLimitGroup.TOOLS),
     ("post", "/gateways/mcps/builtin/**", CostLimitGroup.TOOLS),
 )
 

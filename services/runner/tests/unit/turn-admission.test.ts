@@ -135,6 +135,21 @@ describe("runAdmittedTurn", () => {
     }
   });
 
+  it("a turn refused without a clear answer gives back a slot the platform may hold", async () => {
+    vi.stubEnv("AGENTA_WALLETS_ENABLED", "true");
+    const release = vi.fn();
+    const holdSlot = vi.fn(() => ({ release }));
+    const run = vi.fn();
+    const admit = admitting({ admitted: false, code: "sandbox_capacity", message: "m", outcomeUnknown: true });
+
+    const result = await runAdmittedTurn(RUN, "t-1", undefined, run, { admit, holdSlot });
+
+    expect(result).toEqual({ ok: false, error: "m" });
+    expect(run).not.toHaveBeenCalled();
+    expect(holdSlot).toHaveBeenCalledWith("Access run-token", "t-1", "conv-1", { heartbeat: false });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
   it("with the wallet switch off, a refused turn never runs", async () => {
     vi.stubEnv("AGENTA_WALLETS_ENABLED", "false");
     const run = vi.fn();

@@ -17,7 +17,8 @@ log = get_module_logger(__name__)
 
 _KEY_PREFIX = "cost_limit:"
 
-# Bounds the time the check adds to a request when Redis is slow; a slow answer refuses.
+# Bounds the time one check, with both its counters, adds to a request when Redis is slow;
+# a slow answer refuses.
 _REDIS_TIMEOUT_SECONDS = 0.5
 
 
@@ -32,13 +33,13 @@ def _counter_store():
     return get_streams_engine().get_redis()
 
 
-async def _count(key: str, window_seconds: int) -> int:
+async def _count(key: str, window_seconds: int, *, timeout: float) -> int:
     """Add one to the counter and return its new value, in one transaction so the counter
     is never left without its expiry."""
     pipe = _counter_store().pipeline(transaction=True)
     pipe.incr(key)
     pipe.expire(key, window_seconds)
-    count, _ = await asyncio.wait_for(pipe.execute(), timeout=_REDIS_TIMEOUT_SECONDS)
+    count, _ = await asyncio.wait_for(pipe.execute(), timeout=timeout)
     return int(count)
 
 
@@ -81,10 +82,13 @@ async def enforce_cost_limit(
 
     # The user counter first: a request refused for its user does not spend its
     # organization's allowance, so one user can use at most its own limit of it.
+    deadline = time.monotonic() + _REDIS_TIMEOUT_SECONDS
     for scope, owner_id, maximum in counted:
         key = f"{_KEY_PREFIX}{group.value}:{scope.value}:{owner_id}:{window}"
         try:
-            count = await _count(key, window_seconds)
+            count = await _count(
+                key, window_seconds, timeout=deadline - time.monotonic()
+            )
         except Exception as e:  # pylint: disable=broad-exception-caught
             # The error type only: a store error message can carry its connection details.
             log.error(

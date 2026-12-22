@@ -194,7 +194,8 @@ The two cost limit variables cap the actions that make the deployment pay a vend
 actions has one limit per user and one per organization, counted in a fixed window. A request above
 a limit gets `429` with a `Retry-After` header. The counters live in the durable Redis
 (`REDIS_URI_DURABLE`), which does not evict keys. When it cannot count, the request gets `503`.
-A request refused for its user does not count against its organization.
+A request refused for its user does not count against its organization. The sandbox admission check is
+different: in both cases it answers `200` with `allowed: false`, and the runner refuses the turn with a message.
 
 `AGENTA_API_COST_LIMITS_ENABLED` turns the limits on or off. When it is unset or empty, the limits are on
 only where Stripe billing is on (`STRIPE_API_KEY` is set). A clear off value (`false`, `0`, `no`,
@@ -226,7 +227,8 @@ The runner asks the API to admit every turn that runs a sandbox on the platform'
 account. The API serves this check while `AGENTA_WALLETS_ENABLED` or the cost limits are on.
 When the API answers with an error or does not answer, the runner does not start the turn. When
 the API does not serve the check, the runner starts the turn, unless `AGENTA_WALLETS_ENABLED` is
-on for the runner.
+on for the runner. The same applies to a turn that carries no platform credential: the runner cannot
+ask for it, so the turn does not count. Set `AGENTA_WALLETS_ENABLED` to the same value for the API and the runner.
 
 The two tracing variables bound one page of a span or trace list query: `POST /api/spans/query`,
 `POST /api/traces/query` and the legacy `POST /api/tracing/spans/query`. A request with no

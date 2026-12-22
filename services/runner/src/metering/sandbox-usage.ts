@@ -131,7 +131,13 @@ export type SandboxTurnAdmission =
       /** The platform counts this turn against the organization's running turns. */
       slotHeld?: boolean;
     }
-  | { admitted: false; code: RunErrorCode; message: string };
+  | {
+      admitted: false;
+      code: RunErrorCode;
+      message: string;
+      /** No clear answer arrived, so the platform may count this turn as running. */
+      outcomeUnknown?: true;
+    };
 
 const ADMITTED: SandboxTurnAdmission = { admitted: true };
 
@@ -154,6 +160,7 @@ const UNAVAILABLE: SandboxTurnAdmission = {
   code: ADMISSION_UNAVAILABLE_CODE,
   message: ADMISSION_UNAVAILABLE_MESSAGE,
 };
+const OUTCOME_UNKNOWN: SandboxTurnAdmission = { ...UNAVAILABLE, outcomeUnknown: true };
 const LIMITED: SandboxTurnAdmission = {
   admitted: false,
   code: RATE_LIMITED_CODE,
@@ -161,7 +168,7 @@ const LIMITED: SandboxTurnAdmission = {
 };
 
 function readAdmission(body: AdmissionBody): SandboxTurnAdmission {
-  if (body.allowed !== true && body.allowed !== false) return UNAVAILABLE;
+  if (body.allowed !== true && body.allowed !== false) return OUTCOME_UNKNOWN;
   if (body.allowed === false) {
     const code = REFUSAL_CODES.has(body.code as RunErrorCode)
       ? (body.code as RunErrorCode)
@@ -225,12 +232,12 @@ export async function admitSandboxTurn(
     // the platform then always serves it, so a 404 is a fault.
     if (res.status === 404) return sandboxMeteringEnabled() ? refuse("http_404") : ADMITTED;
     if (res.status === 429) return refuse("http_429", LIMITED);
-    if (!res.ok) return refuse(`http_${res.status}`);
+    if (!res.ok) return refuse(`http_${res.status}`, res.status >= 500 ? OUTCOME_UNKNOWN : UNAVAILABLE);
     const admission = readAdmission((await res.json()) as AdmissionBody);
     if (!admission.admitted) return refuse(`platform_${admission.code}`, admission);
     return admission;
   } catch {
-    return refuse("unanswered");
+    return refuse("unanswered", OUTCOME_UNKNOWN);
   }
 }
 

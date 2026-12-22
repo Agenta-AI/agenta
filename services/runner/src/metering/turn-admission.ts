@@ -56,6 +56,10 @@ export async function runAdmittedTurn(
   const authorization = platformCredentialForRequest(request);
   const admission = await (deps.admit ?? admitSandboxTurn)(authorization, turnId, sessionId);
   if (!admission.admitted) {
+    // The platform may have taken a slot and a session hold before its answer was lost.
+    if (admission.outcomeUnknown && sandboxMeteringEnabled()) {
+      (deps.holdSlot ?? holdTurnSlot)(authorization, turnId, sessionId, { heartbeat: false }).release();
+    }
     emit?.({ type: "error", message: admission.message, code: admission.code });
     return { ok: false, error: admission.message };
   }

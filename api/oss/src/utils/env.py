@@ -402,7 +402,7 @@ class CostLimitConfig(BaseModel):
 _HOUR_SECONDS = 3600
 _DAY_SECONDS = 86400
 
-# Proposed values; the owner of the deployment sets the real ones in `AGENTA_API_COST_LIMITS`.
+# The defaults; `AGENTA_API_COST_LIMITS` overrides them.
 _COST_LIMIT_DEFAULTS: dict[str, CostLimitConfig] = {
     "model_calls": CostLimitConfig(
         user=1500, organization=6000, window_seconds=_HOUR_SECONDS

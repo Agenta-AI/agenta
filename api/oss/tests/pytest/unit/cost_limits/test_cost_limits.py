@@ -190,6 +190,34 @@ async def test_a_slow_store_refuses(limits, monkeypatch):
         await _spend(CostLimitGroup.TOOLS, uuid4(), uuid4(), 1)
 
 
+async def test_the_two_counters_share_one_time_limit(limits, monkeypatch):
+    executed = []
+
+    class _Pipeline:
+        def incr(self, key):
+            pass
+
+        def expire(self, key, seconds):
+            pass
+
+        async def execute(self):
+            await asyncio.sleep(0.3)
+            executed.append(1)
+            return 1, True
+
+    class _Store:
+        def pipeline(self, transaction=True):
+            return _Pipeline()
+
+    monkeypatch.setattr(service, "_counter_store", lambda: _Store())
+    monkeypatch.setattr(service, "_REDIS_TIMEOUT_SECONDS", 0.5)
+
+    with pytest.raises(CostLimitUnavailable):
+        await _spend(CostLimitGroup.TOOLS, uuid4(), uuid4(), 1)
+    # The user's counter answered in time; the organization's did not.
+    assert executed == [1]
+
+
 async def test_a_full_store_refuses(limits, monkeypatch):
     from redis.exceptions import ResponseError
 
@@ -414,6 +442,8 @@ def test_every_group_has_a_default():
         ("POST", "/triggers/subscriptions/", "tools"),
         ("POST", "/triggers/subscriptions/test", "tools"),
         ("POST", "/triggers/subscriptions/s/start", "tools"),
+        ("PUT", "/triggers/subscriptions/s", "tools"),
+        ("PUT", "/preview/triggers/subscriptions/s", "tools"),
         ("POST", "/gateways/mcps/builtin/composio/mcp", "tools"),
     ],
 )

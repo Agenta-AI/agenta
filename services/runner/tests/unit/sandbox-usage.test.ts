@@ -217,21 +217,24 @@ describe("admitSandboxTurn", () => {
       admitted: false,
       code: "rate_limited",
     });
-    for (const status of [401, 500, 503]) {
-      expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(status) })).toEqual(unavailable);
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(401) })).toEqual(unavailable);
+    // No clear answer: the platform may already count the turn as running.
+    const unknown = { ...unavailable, outcomeUnknown: true };
+    for (const status of [500, 503]) {
+      expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(status) })).toEqual(unknown);
     }
     const down = (async () => {
       throw new Error("ECONNREFUSED secret-detail");
     }) as unknown as typeof fetch;
     const log = vi.fn();
-    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: down })).toEqual(unavailable);
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: down })).toEqual(unknown);
     // A fixed reason: no error text, no body and no credential reach the log.
     expect(log).toHaveBeenCalledWith("turn t-1 refused: unanswered");
     const notJson = (async () => new Response("<html>secret-body</html>", { status: 200 })) as unknown as typeof fetch;
-    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: notJson })).toEqual(unavailable);
+    expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, log, fetch: notJson })).toEqual(unknown);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret|ApiKey/);
     expect(await admitSandboxTurn("ApiKey k", "t-1", undefined, { ...deps, fetch: answer(200, {}) })).toEqual(
-      unavailable,
+      unknown,
     );
   });
 });
