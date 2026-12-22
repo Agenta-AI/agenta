@@ -1,6 +1,6 @@
 {{- /* Expand once. Kubernetes never scans escaped dollars or substituted values again. */ -}}
 {{- define "agenta.expandEnvValue" -}}
-{{- range $token := regexFindAll `\$\$|\$\([A-Za-z_][A-Za-z0-9_]*\)|[^$]+|\$` .value -1 -}}
+{{- range $token := regexFindAll `\$\$|\$\([^$()]+\)|[^$]+|\$` .value -1 -}}
   {{- $name := trimSuffix ")" (trimPrefix "$(" $token) -}}
   {{- if eq $token "$$" -}}
     {{- "$" -}}
@@ -110,17 +110,31 @@
     {{- end -}}
     {{- $entries = concat $entries (default list $settings.extraEnv) -}}
     {{- /* Kubernetes expands only earlier env entries, in declaration order.
-           Use a stand-in for required valueFrom entries so no secret is interpolated. */ -}}
+           Use a stand-in for required valueFrom entries so no secret is interpolated.
+           An optional entry can be absent, and Kubernetes then keeps $(NAME) as text.
+           Leave its name unresolved, so a URI that needs it fails the check. */ -}}
     {{- $resolved := dict -}}
     {{- $base := list -}}
     {{- if and $entries (has $component (list "api" "workerStreams" "workerQueues" "alembic" "supertokens")) -}}
       {{- $helper := ternary "agenta.supertokens.secretEnv" "agenta.commonEnv" (eq $component "supertokens") -}}
-      {{- $base = include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include $helper $)) | fromYamlArray -}}
+      {{- /* The same chart entries, in the same order, as the workload templates. */ -}}
+      {{- $helpers := list $helper -}}
+      {{- if eq $component "api" -}}
+        {{- $helpers = append $helpers "agenta.servicesInternalEnv" -}}
+      {{- end -}}
+      {{- if has $component (list "api" "workerStreams" "workerQueues") -}}
+        {{- $helpers = append $helpers "agenta.agentRunner.servicesEnv" -}}
+      {{- end -}}
+      {{- range $helpers -}}
+        {{- $base = concat $base (include "agenta.secretAccess.filter" (dict "ctx" $ "component" $component "env" (include . $)) | fromYamlArray) -}}
+      {{- end -}}
     {{- end -}}
     {{- range $index, $entry := concat $base $entries -}}
       {{- $from := default dict $entry.valueFrom -}}
       {{- $value := include "agenta.expandEnvValue" (dict "value" (default "" $entry.value) "resolved" $resolved) -}}
-      {{- $_ := set $resolved $entry.name (ternary "value" $value (and (not (empty $from)) (not (default dict $from.secretKeyRef).optional) (not (default dict $from.configMapKeyRef).optional))) -}}
+      {{- if not (or (default dict $from.secretKeyRef).optional (default dict $from.configMapKeyRef).optional) -}}
+        {{- $_ := set $resolved $entry.name (ternary $value "value" (empty $from)) -}}
+      {{- end -}}
       {{- if lt $index (len $base) -}}
         {{- continue -}}
       {{- end -}}
@@ -137,7 +151,7 @@
           {{- fail (printf "%s requires a nonoptional reference for %s" $component $entry.name) -}}
         {{- end -}}
         {{- $_ := set $inputs $entry.name $ref -}}
-        {{- if $.Capabilities.APIVersions.Has "v1/ConfigMap" -}}
+        {{- if and (ne (default dict $values.secrets).lookupEnabled false) ($.Capabilities.APIVersions.Has "v1/ConfigMap") -}}
           {{- $live := lookup "v1" "ConfigMap" $.Release.Namespace $ref.name -}}
           {{- $_ := set $overrides $entry.name (get (default dict $live.data) $ref.key) -}}
         {{- end -}}

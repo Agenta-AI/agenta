@@ -555,8 +555,8 @@ def check_required_inputs(docs: list[dict]) -> None:
         )
         check(
             [
-                "api.env.DB_HOST=db",
-                "api.env.POSTGRES_URI_CORE=postgresql://$(DB_HOST)/core",
+                "api.env.DB-HOST=db",
+                "api.env.POSTGRES_URI_CORE=postgresql://$(DB-HOST)/core",
             ]
         )
         check(
@@ -568,7 +568,32 @@ def check_required_inputs(docs: list[dict]) -> None:
             "api.extraEnv[0].valueFrom.configMapKeyRef.name=config",
             "api.extraEnv[0].valueFrom.configMapKeyRef.key=uri",
         ]
+        check(
+            [
+                uri[0],
+                "api.extraEnv[0].value=postgresql://user:$(AGENTA_SERVICES_INTERNAL_KEY)@db/core",
+            ]
+        )
+        check(
+            [
+                "workerQueues.extraEnv[0].name=POSTGRES_URI_CORE",
+                "workerQueues.extraEnv[0].value=postgresql://user:$(AGENTA_RUNNER_TOKEN)@db/core",
+            ]
+        )
+        optional = [
+            "api.extraEnv[0].name=DB_PASSWORD",
+            "api.extraEnv[0].valueFrom.secretKeyRef.name=connection",
+            "api.extraEnv[0].valueFrom.secretKeyRef.key=password",
+            "api.extraEnv[1].name=POSTGRES_URI_CORE",
+            "api.extraEnv[1].value=postgresql://user:$(DB_PASSWORD)@db/core",
+        ]
+        check(optional)
+        check(
+            optional + ["api.extraEnv[0].valueFrom.secretKeyRef.optional=true"],
+            "POSTGRES_URI_CORE",
+        )
         check(config_uri, config={"uri": "postgresql://db/core"})
+        check(config_uri + ["secrets.lookupEnabled=false"])
         check(config_uri, "POSTGRES_URI_CORE")
         check(config_uri, "POSTGRES_URI_CORE", config={"uri": "!s3n!"})
         check(uri, connection={"uri": "postgresql://db/core"})

@@ -130,7 +130,7 @@ CI SHALL check the merged model for every supported OSS and EE combination and p
 #### Scenario: Residual access
 
 - **WHEN** payment, channel and license settings are present
-- **THEN** acceptance SHALL record residual access by API, both workers, cron and Alembic by variable name only. The cron restriction covers platform keys only
+- **THEN** acceptance SHALL record residual access by API, both workers and Alembic by variable name only. Cron gets none of these settings
 
 ### Requirement: Recover an upgrade
 

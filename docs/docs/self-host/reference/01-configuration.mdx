@@ -25,8 +25,8 @@ run the API image (`api`, `worker-streams`, `worker-queues`, `cron` and `alembic
 `hosting/docker-compose/api-environment.yml`. The names of the web container are in
 `hosting/docker-compose/web-mobile-environment.yml`. A container gets a platform
 Secret key or a connection string only when the key is on its workload's list in the Helm chart's
-`secretAccess.keys`. Other settings of the API image, including other credentials, reach every
-container that runs it. Docker Compose uses exported shell values before values from the env file.
+`secretAccess.keys`. Other settings of the API image, including other credentials, reach
+`api`, both workers and `alembic`. Docker Compose uses exported shell values before values from the env file.
 `run.sh` stops before startup if an exported value for a protected input such as `AGENTA_CRYPT_KEY`
 differs from the env file. To pass an unlisted variable, add it to the container's `environment`
 in an override file. For OSS with `--gh`, `run.sh` automatically loads

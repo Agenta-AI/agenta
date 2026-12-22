@@ -22,7 +22,7 @@ Each workload of a deployment should hold only the secrets that its code reads. 
 - The platform Secret stays one document. Its split into one Secret per workload is a later change.
 - All workloads keep the service account they have today. One service account per workload is a later change.
 - The values of the secrets, the env file as the one source of Compose values, and the names of the variables do not change.
-- Other credentials that the api image reads from the Compose env file (payment, chat channels, the license key) still reach every container that runs the api image.
+- Other credentials that the api image reads from the Compose env file (payment, chat channels, the license key) still reach the api, both workers and the migration job. Cron gets none of them.
 
 ## Capabilities
 
