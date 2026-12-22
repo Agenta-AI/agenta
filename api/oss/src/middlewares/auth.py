@@ -1,3 +1,4 @@
+from urllib.parse import unquote
 from typing import Any, Dict, List, Optional
 from re import compile as re_compile
 from uuid import UUID
@@ -801,10 +802,20 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
 
 
 def _path_is_ambiguous(request: Request) -> bool:
-    path = request.scope.get("path") or ""
-    if "\\" in path or any(segment in (".", "..") for segment in path.split("/")):
+    if AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b""):
         return True
-    return AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b"") is not None
+
+    path = request.scope.get("path") or ""
+    if any(segment in (".", "..") for segment in path.split("/")):
+        return True
+    for _ in range(2):
+        if AMBIGUOUS_RAW_PATH.search(path.encode("utf-8", "surrogateescape")):
+            return True
+        decoded = unquote(path)
+        if decoded == path:
+            return False
+        path = decoded
+    return re.search(r"%[0-9a-fA-F]{2}", path) is not None
 
 
 async def _check_authentication_token(request: Request):
@@ -812,7 +823,7 @@ async def _check_authentication_token(request: Request):
         if _path_is_ambiguous(request):
             log.warning(
                 "[auth] ambiguous path refused",
-                path=client_text(request.url.path, 256),
+                path=client_text(request.scope.get("path") or "", 256),
                 method=request.method,
             )
             raise HTTPException(status_code=400, detail="This address is not valid.")

@@ -1,8 +1,12 @@
+from unittest.mock import patch
+from urllib.parse import quote, unquote
+
 import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
 from oss.src.middlewares.auth import _check_authentication_token, auth_middleware
+from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.utils.exceptions import UnauthorizedException
 
 
@@ -128,3 +132,69 @@ async def test_private_route_without_credentials_is_401(path):
 )
 async def test_public_paths_with_dots_inside_segments_pass(path):
     await _check_authentication_token(_raw_request(path, path.encode()))
+
+
+def _encode_character(character: str, depth: int) -> str:
+    encoded = f"%{ord(character):02x}"
+    for _ in range(1, depth):
+        encoded = quote(encoded)
+    return encoded
+
+
+def _ambiguous_path_cases(*, with_raw_path: bool):
+    for character in ("/", "\\", "."):
+        for depth in range(1, 4):
+            encoded = _encode_character(character, depth)
+            yield f"a{encoded}z"
+        if with_raw_path:
+            escaped = "".join(
+                _encode_character(c, 1) for c in _encode_character(character, 1)
+            )
+            yield f"a{escaped}z"
+            if character == ".":
+                yield f"{escaped * 2}/admin"
+
+    if with_raw_path:
+        for character in ("/", "A"):
+            yield f"a{quote(_encode_character(character, 3))}z"
+        separator = _encode_character("/", 2)
+        yield f"a{separator[:-1]}{_encode_character(separator[-1], 1)}z"
+        yield f"a{_encode_character('.', 1).upper()}z"
+    else:
+        yield f"a{_encode_character('/', 1).upper()}z"
+        yield f"a{_encode_character('A', 3)}z"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prefix", ["", "/api"])
+@pytest.mark.parametrize("suffix", _ambiguous_path_cases(with_raw_path=True))
+async def test_ambiguous_request_paths_are_refused(prefix, suffix):
+    raw = f"{prefix}/channels/embed/{suffix}"
+    request = _raw_request(unquote(raw), raw.encode())
+    scope = ApiPrefixStripMiddleware(None)._normalize(request.scope)
+    await _assert_invalid_path(Request(scope))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("suffix", _ambiguous_path_cases(with_raw_path=False))
+@pytest.mark.parametrize("raw", [None, b"", "absent"])
+async def test_ambiguous_paths_without_raw_bytes_are_refused(suffix, raw):
+    request = _request(f"/api/channels/embed/{suffix}")
+    if raw != "absent":
+        request.scope["raw_path"] = raw
+    await _assert_invalid_path(request)
+
+
+@pytest.mark.asyncio
+async def test_ordinary_encoded_paths_pass():
+    encoded = _encode_character("A", 2)
+    await _check_authentication_token(_request(f"/api/channels/embed/a{encoded}z"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("marker", ["%3F", "%23"])
+async def test_refusal_logs_full_scope_path(marker):
+    raw = f"/api/channels/embed/x{marker}/../../x/y"
+    with patch("oss.src.middlewares.auth.log.warning") as warning:
+        await _assert_invalid_path(_raw_request(unquote(raw), raw.encode()))
+    assert warning.call_args.kwargs["path"] == unquote(raw)
