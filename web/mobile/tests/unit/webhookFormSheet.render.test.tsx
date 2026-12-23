@@ -34,8 +34,7 @@ const STORED: WebhookSubscription = {
     secret_id: "secret-1",
     data: {
         url: "https://example.com/hook",
-        // A masked value is still sent back as it was read.
-        headers: {"X-Token": "****", "X-Source": "agenta"},
+        headers: {"X-Team": "team-a", "X-Source": "agenta"},
         payload_fields: {ref: "$.event.attributes.ref"},
         auth_mode: "authorization",
         event_types: ["environments.revisions.committed", "webhooks.subscriptions.tested"],
