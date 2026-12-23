@@ -1,3 +1,4 @@
+import re
 from typing import Dict, Optional
 
 import httpx
@@ -37,3 +38,22 @@ def composio_http_client() -> httpx.AsyncClient:
         transport=httpx.AsyncHTTPTransport(retries=COMPOSIO_CONNECT_RETRIES),
         mounts=_environment_proxy_mounts(),
     )
+
+
+_PATH_SEGMENT = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+class ComposioIdentifierError(httpx.HTTPError):
+    """An identifier that cannot be one segment of a Composio URL path.
+
+    An ``httpx.HTTPError``, so each adapter reports it as a failed Composio call."""
+
+
+def path_segment(value: str) -> str:
+    """Return an identifier for use in a Composio URL path, or refuse it.
+
+    The expected value is one path segment: letters, digits, ``_``, ``.`` and ``-``, and
+    not ``.`` or ``..`` alone. Any other value raises ``ComposioIdentifierError``."""
+    if not _PATH_SEGMENT.fullmatch(value) or value in (".", ".."):
+        raise ComposioIdentifierError("The identifier is not valid.")
+    return value

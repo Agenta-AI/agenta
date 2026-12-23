@@ -227,7 +227,7 @@ async def test_a_valid_admin_call_on_an_unknown_path_is_not_a_refusal(
     assert response.status_code == 404
     [line] = lines
     assert line["refusal_reason"] is None
-    assert line["credential_kind"] == "admin"
+    assert line["credential_kind"] == "auth_key"
 
 
 @pytest.mark.asyncio

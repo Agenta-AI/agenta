@@ -15,6 +15,7 @@ from itertools import chain
 from typing import Any, Callable, Dict, List, Optional, Union
 
 import agenta as ag
+from agenta.sdk.utils.header_masking import mask_recorded_values
 from agenta.sdk.contexts.tracing import (
     TracingContext,
     tracing_context_manager,
@@ -68,6 +69,19 @@ def auto_instrument(handler: Callable[..., Any]) -> Callable[..., Any]:
         return handler
 
     return instrument()(handler)
+
+
+# Handler arguments that carry a workflow's configuration. Their stored header values
+# (workflow `headers`, MCP `connection.headers`) are recorded masked, as every API read
+# returns them: a trace is read by everyone who may view the project.
+_CONFIGURATION_INPUTS = ("parameters", "revision", "request")
+
+
+def _with_masked_configuration(inputs: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        key: mask_recorded_values(value) if key in _CONFIGURATION_INPUTS else value
+        for key, value in inputs.items()
+    }
 
 
 class instrument:  # pylint: disable=invalid-name
@@ -623,7 +637,9 @@ class instrument:  # pylint: disable=invalid-name
                 # attribute limit and evict the oldest attributes (ag.refs.*).
                 if configuration or not is_agent:
                     span.set_attributes(
-                        attributes={"configuration": configuration},
+                        attributes={
+                            "configuration": mask_recorded_values(configuration)
+                        },
                         namespace="meta",
                         max_depth=3,
                     )
@@ -780,6 +796,10 @@ class instrument:  # pylint: disable=invalid-name
                         mode="json",
                         exclude_none=True,
                     )
+
+        # After the user-defined redaction, which gets the inputs in their own types.
+        if field == "inputs":
+            io = _with_masked_configuration(io)
 
         # Known-value credential/secret scrub, always on, after any user-defined redaction —
         # capture stays on, but a live secret can't survive to the span.

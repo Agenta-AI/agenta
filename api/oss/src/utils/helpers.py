@@ -189,25 +189,127 @@ def warn_deprecated_env_vars():
 
 
 def validate_platform_runtime_key():
-    """Stop startup when nothing can read a write-only secret.
-
-    A run reads a write-only secret only through a credential the platform runtime is
-    issued, and the runtime is recognized by a dedicated shared key. If that key is unset
-    or still uses the public placeholder from an example env file, platform runs cannot
-    read their write-only connections. The failure surfaces as "provide the provider key
-    in this run's environment", which is true for a standalone run and useless here, so
-    the cause has to be said where an operator will see it.
-    """
+    """Warn at startup when the platform runtime key is unset or placeholder."""
     if not is_unconfigured_key(env.agenta.services_internal_key):
         return
 
-    raise RuntimeError(
-        "AGENTA_SERVICES_INTERNAL_KEY is required and must not use the placeholder. "
-        "Without it, platform runs cannot receive the short-lived grant needed to read "
-        "write-only secrets. "
-        "Set AGENTA_SERVICES_INTERNAL_KEY to the same value on the API and the services "
-        "container, for example a value created with `openssl rand -hex 32`."
+    log.warning(
+        "AGENTA_SERVICES_INTERNAL_KEY is unset or uses the placeholder; "
+        "it is no longer needed to run user calls when services forwarding is on, "
+        "but the old direct-exchange path still needs it."
     )
+
+
+def validate_unsandboxed_code_setting():
+    """Stop startup on Agenta cloud unless user code is limited to a sandbox.
+
+    `AGENTA_UNSANDBOXED_CODE_ALLOWED` lets the services container and the runner run user
+    code inside their own containers. It is allowed when unset, which suits a self-hosted
+    install whose users are all trusted. Agenta cloud (a cloud license key) must turn it
+    off. Only the API can tell that an install is Agenta cloud, so the API refuses both an
+    explicit true value and a missing one: a cloud deploy that forgot the setting stops
+    here instead of running with the default.
+    """
+    if not env.agenta.unsandboxed_code_allowed:
+        return
+
+    from oss.src.utils.common import is_cloud  # noqa: PLC0415
+
+    if not is_cloud():
+        return
+
+    log.error(
+        "Refusing to start: user code may run outside a sandbox on a cloud install.",
+        component="api",
+        setting="AGENTA_UNSANDBOXED_CODE_ALLOWED",
+    )
+    raise RuntimeError(
+        "This install has a cloud license key, and AGENTA_UNSANDBOXED_CODE_ALLOWED is not "
+        "false. On Agenta cloud, evaluator code and agent commands must run in a sandbox. "
+        "Set AGENTA_UNSANDBOXED_CODE_ALLOWED=false on the API, the services container and "
+        "the runner (Helm: agenta.sandboxRequired: true), and set "
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=daytona, "
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS=daytona and "
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER=daytona."
+    )
+
+
+PRIVATE_PORT_KEY_MIN_LENGTH = 32
+_LIVE_STRIPE_KEY_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def validate_private_port_keys():
+    """Stop the API when a key of the private port is missing, weak or reused.
+
+    Each key needs a value of its own, distinct from the other key and from the listed
+    platform keys. The messages name variables, never values.
+    """
+    keys = {
+        "AGENTA_ADMIN_KEY": env.agenta.admin_key,
+        "AGENTA_MAINTENANCE_KEY": env.agenta.maintenance_key,
+    }
+    problems = []
+
+    for name, value in keys.items():
+        if is_unconfigured_key(value):
+            problems.append(
+                f"{name} is required and must not use the placeholder "
+                f"(`{PLACEHOLDER_KEY}`)."
+            )
+        elif value != value.strip():
+            # A request header never carries the surrounding space, so the key could
+            # not be used.
+            problems.append(f"{name} must not start or end with white space.")
+        elif len(value) < PRIVATE_PORT_KEY_MIN_LENGTH:
+            problems.append(
+                f"{name} must have at least {PRIVATE_PORT_KEY_MIN_LENGTH} characters."
+            )
+
+    others = {
+        "AGENTA_AUTH_KEY": env.agenta.auth_key,
+        "AGENTA_CRYPT_KEY": env.agenta.crypt_key,
+        "AGENTA_SERVICES_INTERNAL_KEY": env.agenta.services_internal_key,
+        "AGENTA_RUNNER_TOKEN": env.runner.token,
+    }
+    configured = {
+        name: value for name, value in keys.items() if not is_unconfigured_key(value)
+    }
+    if len(configured) == 2 and env.agenta.admin_key == env.agenta.maintenance_key:
+        problems.append(
+            "AGENTA_ADMIN_KEY and AGENTA_MAINTENANCE_KEY must be different values."
+        )
+    for name, value in configured.items():
+        for other_name, other_value in others.items():
+            if value == other_value:
+                problems.append(f"{name} must not have the value of {other_name}.")
+
+    if env.agenta.api.private_routes_on_public_port_enabled:
+        if not env.agenta.api.allow_private_routes_on_public_port:
+            problems.append(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
+                "only and needs AGENTA_TEST_STACK_ENABLED=true."
+            )
+        elif (env.stripe.api_key or "").startswith(_LIVE_STRIPE_KEY_PREFIXES):
+            problems.append(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is for test stacks "
+                "only and must be off when STRIPE_API_KEY is a live key."
+            )
+        else:
+            log.warning(
+                "AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED is on: the public "
+                "port also serves the admin and maintenance routes. Use this on test "
+                "stacks only."
+            )
+
+    if problems:
+        raise RuntimeError(
+            "The API cannot start. "
+            + " ".join(problems)
+            + " AGENTA_ADMIN_KEY opens the admin routes and AGENTA_MAINTENANCE_KEY "
+            "opens the routes of the scheduled jobs, both on the private port. Create "
+            "a new value for each with `openssl rand -hex 32`; do not reuse the value "
+            "of another key."
+        )
 
 
 def validate_run_credential_deadline():
@@ -227,6 +329,34 @@ def validate_run_credential_deadline():
         f"{-(-run_total_timeout_ms // 1000)}, or lower AGENTA_RUNNER_RUN_TOTAL_TIMEOUT_MS on the "
         "runner and on the API."
     )
+
+
+def _validate_bundled_store_keys():
+    """Check the four keys of the bundled store (AGENTA_STORE_SIGNING_KEY set). Each needs
+    a value of this installation: the access key, the secret key and the signing key are
+    not a placeholder, and the web-identity key is set."""
+    if not env.store.signing_key:
+        return
+
+    from oss.src.core.store.webidentity import jwt_key_missing
+
+    invalid = [
+        name
+        for name, value in (
+            ("AGENTA_STORE_ACCESS_KEY", env.store.access_key),
+            ("AGENTA_STORE_SECRET_KEY", env.store.secret_key),
+            ("AGENTA_STORE_SIGNING_KEY", env.store.signing_key),
+        )
+        if is_unconfigured_key(value)
+    ]
+    if jwt_key_missing():
+        invalid.append("AGENTA_STORE_JWT_PRIVATE_KEY")
+    if invalid:
+        raise RuntimeError(
+            f"The bundled store needs {', '.join(invalid)} set to your own values. "
+            "Generate the keys with `openssl rand -base64 32` and the private key with "
+            "`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`."
+        )
 
 
 def validate_required_env_vars():
@@ -256,6 +386,8 @@ def validate_required_env_vars():
             f"Set {names} to strong {noun} before starting Agenta, "
             "for example generated with `openssl rand -hex 32`."
         )
+
+    _validate_bundled_store_keys()
 
     required = {
         "AGENTA_API_URL": env.agenta.api_url,

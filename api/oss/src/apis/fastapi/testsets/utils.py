@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional, Literal, List
+from typing import TextIO, Dict, Any, Optional, Literal, List
 from uuid import UUID
 from datetime import datetime
 from json import dumps
@@ -6,6 +6,7 @@ from hashlib import blake2b as digest
 from copy import deepcopy
 
 import csv
+import re
 from io import StringIO
 
 import orjson as oj
@@ -845,6 +846,20 @@ async def csv_file_to_json_array(
         raise e
 
 
+def _quote_csv_cell(value: Any) -> Any:
+    if isinstance(value, str) and re.match(r"[\s\ufeff]*[=+\-@\t\r＝＋－＠]", value):
+        return "'" + value
+    return value
+
+
+def write_csv_rows(output: TextIO, rows: List[Dict[str, Any]]) -> None:
+    fields = sorted({key for row in rows for key in row})
+    writer = csv.writer(output)
+    writer.writerow(_quote_csv_cell(key) for key in fields)
+    for row in rows:
+        writer.writerow(_quote_csv_cell(row.get(key)) for key in fields)
+
+
 def json_array_to_csv_file(
     json_array,
     output_csv_file,
@@ -885,16 +900,8 @@ def json_array_to_csv_file(
                                 getattr(dtype, "__name__", str(dtype)),
                             )
 
-        # Collect all unique keys from all rows to handle heterogeneous data
-        all_keys = set()
-        for row in processed_array:
-            all_keys.update(row.keys())
-        fieldnames = sorted(all_keys)  # Sort for consistent column order
-
         with open(output_csv_file, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames, extrasaction="ignore")
-            writer.writeheader()
-            writer.writerows(processed_array)
+            write_csv_rows(f, processed_array)
 
     except Exception as e:
         log.error("[TESTSETS] Could not convert JSON array to CSV file", exc_info=True)

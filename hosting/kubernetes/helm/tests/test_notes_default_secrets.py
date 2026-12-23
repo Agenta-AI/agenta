@@ -55,6 +55,10 @@ REAL_KEY_ARGS = [
     "--set",
     "agenta.cryptKey=1111111111111111111111111111111111111111111111111111111111111111",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=2222222222222222222222222222222222222222222222222222222222222222",
     "--set",
     "agenta.runnerToken=3333333333333333333333333333333333333333333333333333333333333333",
@@ -65,6 +69,8 @@ REAL_KEY_ARGS = [
 EXISTING_SECRET_ARGS = [
     "--set",
     f"secrets.existingSecret={EXISTING_SECRET}",
+    "--set",
+    "secrets.existingAdminKeySecret=my-agenta-admin-key",
     "--set",
     f"global.postgresql.auth.existingSecret={EXISTING_SECRET}",
 ]

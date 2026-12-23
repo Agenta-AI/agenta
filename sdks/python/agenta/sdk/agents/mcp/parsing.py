@@ -17,12 +17,15 @@ def parse_mcp_server_config(
     try:
         return MCPServerConfig.model_validate(value)
     except ValidationError as exc:
-        raise MCPConfigurationError(
+        error = MCPConfigurationError(
             "Invalid MCP server configuration: "
             f"{exc.errors(include_url=False, include_input=False)}",
             value=value,
             issues=config_issues(exc),
-        ) from exc
+        )
+    # A validation error quotes the entry, which can hold header values. Raised outside
+    # the handler, so the error has it neither as its cause nor as its context.
+    raise error from None
 
 
 def parse_mcp_server_configs(
@@ -32,11 +35,13 @@ def parse_mcp_server_configs(
     for index, value in enumerate(values):
         try:
             parsed.append(parse_mcp_server_config(value))
+            continue
         except MCPConfigurationError as exc:
-            raise MCPConfigurationError(
+            error = MCPConfigurationError(
                 str(exc),
                 index=index,
                 value=value,
                 issues=exc.issues,
-            ) from exc
+            )
+        raise error from None
     return parsed

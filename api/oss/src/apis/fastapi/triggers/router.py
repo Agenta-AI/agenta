@@ -520,11 +520,12 @@ class TriggersRouter:
             status_code=status.HTTP_200_OK,
         )
 
-        # --- Trigger Schedules (admin) ---
+        # --- Trigger Schedules (maintenance) ---
         # The cron driver POSTs to /admin/triggers/schedules/refresh (mounted in
-        # entrypoints/routers.py under prefix /admin/triggers). No auth/entitlement.
-        self.admin_router = APIRouter()
-        self.admin_router.add_api_route(
+        # entrypoints/routers.py under prefix /admin/triggers). The mount checks the
+        # caller's key; the handler checks no entitlement.
+        self.maintenance_router = APIRouter()
+        self.maintenance_router.add_api_route(
             "/schedules/refresh",
             self.refresh_schedules,
             methods=["POST"],

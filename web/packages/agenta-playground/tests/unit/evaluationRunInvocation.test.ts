@@ -21,6 +21,7 @@ const STEP = "application-3b8c"
 const APP = "01a20000-0000-7000-8000-00000000a001"
 const VARIANT = "01a20000-0000-7000-8000-00000000a002"
 const REVISION = "01a20000-0000-7000-8000-00000000a003"
+const AGENT_REVISION = "01a20000-0000-7000-8000-00000000a004"
 const TESTCASE = "01a20000-0000-7000-8000-00000000c001"
 const INVOKE_URL = "https://svc.test/services/completion/v0/invoke?project_id=project-1"
 const TRACE_HEX = "0123456789abcdef0123456789abcdef"
@@ -80,10 +81,10 @@ const store = getDefaultStore()
 const client = store.get(queryClientAtom)
 
 /** Serve the API: the run, its step results, the test case and the revision. */
-function serveApi(invocationStatus?: string) {
+function serveApi(invocationStatus?: string, served: Record<string, unknown> = revision) {
     http.get.mockImplementation(async (url: string) => {
-        if (url === `https://agenta.test/api/workflows/revisions/${REVISION}`) {
-            return {data: {count: 1, workflow_revision: revision}}
+        if (url === `https://agenta.test/api/workflows/revisions/${served.id}`) {
+            return {data: {count: 1, workflow_revision: served}}
         }
         throw new Error(`unexpected GET ${url}`)
     })
@@ -195,6 +196,40 @@ describe("runScenarioInvocation", () => {
         expect(client.getQueryState(runLevelMetricsQueryKey(PROJECT, RUN))?.isInvalidated).toBe(
             true,
         )
+    })
+
+    it.each(["agenta:builtin:agent:v0", "agent"])(
+        "A saved agent (%s) goes by its reference, without a configuration",
+        async (uri) => {
+            serveApi(undefined, {
+                ...revision,
+                id: AGENT_REVISION,
+                flags: {is_agent: true},
+                data: {
+                    uri,
+                    url: "https://svc.test/services/agent/v0",
+                    parameters: {agent: {instructions: "saved"}},
+                },
+            })
+            client.setQueryData(
+                evaluationRunQueryKey(RUN),
+                run({...fullReferences, application_revision: {id: AGENT_REVISION}}),
+            )
+            appAnswers(200, {data: "Paris", trace_id: TRACE_HEX, span_id: SPAN_HEX})
+
+            expect(await runScenarioInvocation(params)).toEqual({ok: true})
+
+            const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+            expect(body.data).toEqual({inputs: {country: "France"}})
+            expect(body.references.application_revision.id).toBe(AGENT_REVISION)
+        },
+    )
+
+    it("An app that is not an agent keeps its configuration in the request", async () => {
+        appAnswers(200, {data: "Paris", trace_id: TRACE_HEX, span_id: SPAN_HEX})
+        await runScenarioInvocation(params)
+        const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+        expect(body.data.parameters).toEqual({temperature: 0})
     })
 
     it("A failed run stores the failure and marks the scenario failed", async () => {

@@ -1,3 +1,5 @@
+import json
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -26,6 +28,7 @@ from oss.src.core.secrets.enums import (
     SecretKind,
     StandardProviderKind,
 )
+from oss.src.dbs.postgres.secrets.mappings import map_secrets_dbe_to_dto
 
 
 def test_provider_categories_keep_llm_and_mcp_catalogues_separate():
@@ -215,6 +218,25 @@ def test_update_secret_rejects_ssrf_custom_provider_url():
     }
     with pytest.raises(ValidationError, match="custom_provider.url is invalid"):
         UpdateSecretDTO.model_validate(payload)
+
+
+@pytest.mark.parametrize("url", ["http://10.0.0.5/v1", "https://localhost/v1"])
+def test_stored_custom_provider_stays_readable_when_its_url_is_now_refused(url):
+    row = SimpleNamespace(
+        id=uuid4(),
+        slug="my-gw",
+        name="my-gw",
+        description="",
+        kind="custom_provider",
+        data=json.dumps(_custom_provider_payload(url)["secret"]["data"]),
+        created_at=None,
+        updated_at=None,
+        project_id=uuid4(),
+    )
+
+    secret = map_secrets_dbe_to_dto(secrets_dbe=row)
+
+    assert secret.data.provider.url == url
 
 
 def _standard_provider_payload(**data):

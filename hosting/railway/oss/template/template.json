@@ -60,6 +60,14 @@
       "from_env": "AGENTA_AUTH_KEY",
       "generate": "openssl-rand-hex-32"
     },
+    "AGENTA_ADMIN_KEY": {
+      "from_env": "AGENTA_ADMIN_KEY",
+      "generate": "openssl-rand-hex-32"
+    },
+    "AGENTA_MAINTENANCE_KEY": {
+      "from_env": "AGENTA_MAINTENANCE_KEY",
+      "generate": "openssl-rand-hex-32"
+    },
     "AGENTA_CRYPT_KEY": {
       "from_env": "AGENTA_CRYPT_KEY",
       "generate": "openssl-rand-hex-32"
@@ -131,7 +139,8 @@
       },
       "optionalVariables": [
         "POSTHOG_API_KEY",
-        "SENDGRID_API_KEY"
+        "SENDGRID_API_KEY",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS"
       ]
     },
     "api": {
@@ -147,6 +156,13 @@
         "AGENTA_SERVICES_URL": "https://${{gateway.RAILWAY_PUBLIC_DOMAIN}}/services",
         "AGENTA_AUTH_KEY": {
           "secret": "AGENTA_AUTH_KEY"
+        },
+        "AGENTA_API_PRIVATE_PORT": "8001",
+        "AGENTA_ADMIN_KEY": {
+          "secret": "AGENTA_ADMIN_KEY"
+        },
+        "AGENTA_MAINTENANCE_KEY": {
+          "secret": "AGENTA_MAINTENANCE_KEY"
         },
         "AGENTA_CRYPT_KEY": {
           "secret": "AGENTA_CRYPT_KEY"
@@ -192,7 +208,11 @@
       },
       "optionalVariables": [
         "COMPOSIO_API_KEY",
-        "AGENTA_STORE_NAMESPACE"
+        "AGENTA_STORE_NAMESPACE",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED",
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
       ]
     },
     "services": {
@@ -220,7 +240,15 @@
         "AGENTA_INSECURE_EGRESS_ALLOWED": "false"
       },
       "optionalVariables": [
-        "DAYTONA_API_KEY"
+        "DAYTONA_API_KEY",
+        "DAYTONA_API_URL",
+        "DAYTONA_TARGET",
+        "DAYTONA_SNAPSHOT",
+        "DAYTONA_SNAPSHOT_CODE",
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED"
       ]
     },
     "runner": {
@@ -259,7 +287,8 @@
         "AGENTA_RUNNER_DAYTONA_TARGET",
         "AGENTA_RUNNER_DAYTONA_SNAPSHOT",
         "AGENTA_RUNNER_DAYTONA_IMAGE",
-        "AGENTA_RUNNER_LIVE_FRAMES"
+        "AGENTA_RUNNER_LIVE_FRAMES",
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED"
       ]
     },
     "worker-streams": {
@@ -322,7 +351,13 @@
           "secret": "SUPERTOKENS_API_KEY"
         },
         "AGENTA_TELEMETRY_INSTANCE_KIND": "test"
-      }
+      },
+      "optionalVariables": [
+        "AGENTA_UNSANDBOXED_CODE_ALLOWED",
+        "AGENTA_SERVICES_CODE_SANDBOX_RUNNER",
+        "AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS",
+        "AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER"
+      ]
     },
     "cron": {
       "image": "ghcr.io/agenta-ai/agenta-api:{app_tag}",

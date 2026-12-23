@@ -2,5 +2,6 @@
     "callbackUrl": "Callback-URL",
     "copyField": "{{label}} kopieren",
     "verifyToken": "Verifizierungstoken",
+    "verifyTokenHidden": "Das Token wird nur einmal angezeigt, wenn Sie die Nummer verbinden. Für ein neues Token trennen Sie die Nummer und verbinden Sie sie erneut.",
     "webhookHint": "Öffnen Sie in Ihrer Meta-App WhatsApp > Konfiguration, fügen Sie diese beiden Werte ein und abonnieren Sie dann das Feld <code>messages</code>."
 }

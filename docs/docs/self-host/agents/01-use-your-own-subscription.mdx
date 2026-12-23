@@ -151,8 +151,7 @@ sessions on your laptop do.
 Recreate the runner so it picks up the change:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans runner
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up runner
 ```
 
 ## 4. Pick the subscription on the agent

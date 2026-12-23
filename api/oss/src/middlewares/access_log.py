@@ -20,7 +20,7 @@ from oss.src.core.access.dtos import (
 )
 from oss.src.utils.client_ip import client_ip_entry, header_reader, normalize_ip
 from oss.src.utils.env import env
-from oss.src.utils.logging import get_module_logger
+from oss.src.utils.logging import get_module_logger, without_private_port_keys
 
 log = get_module_logger(__name__)
 
@@ -52,6 +52,8 @@ _SCHEMES = frozenset({"bearer", "apikey", "secret", "access"})
 def client_text(value: Optional[str], max_length: int) -> Optional[str]:
     """A value the client sent, cut to `max_length` and safe to write as `key=value`.
 
+    A copy of a key of the private port becomes `[key]`, so a caller that puts its key
+    into a path or a header by mistake does not put it into the log.
     Every space-separated word with an at sign (`@`, `%40` or U+FF20), and a quoted
     string just before one, becomes `[email]`. Characters outside printable ASCII, and
     the backslash, the double quote and `=`, become `\\xNN`, `\\uNNNN` or `\\UNNNNNNNN`
@@ -60,7 +62,8 @@ def client_text(value: Optional[str], max_length: int) -> Optional[str]:
 
     if not value:
         return None
-    value = _redact_emails(value[:_REDACTION_READ_LENGTH])
+    value = without_private_port_keys(value[:_REDACTION_READ_LENGTH])
+    value = _redact_emails(value)
     escaped = "".join(_escape(char) for char in value[:max_length])
     return f'"{escaped}"' if " " in escaped else escaped
 
@@ -108,10 +111,16 @@ def credential_fields(state: Mapping[str, Any]):
     """(credential kind, credential id) from the request state that auth and the embed
     routes write after they accept a credential."""
 
+    # `AGENTA_AUTH_KEY` on the public port. `admin` names only the admin key.
     if state.get("admin"):
-        return "admin", None
+        return "auth_key", None
 
     kind = state.get("credential_kind")
+    # The two keys of the private port.
+    if kind == RequestCredentialKind.ADMIN:
+        return "admin", None
+    if kind == RequestCredentialKind.MAINTENANCE:
+        return "maintenance", None
     if kind == RequestCredentialKind.BEARER_SESSION:
         return "session", state.get("session_handle")
     if kind == RequestCredentialKind.API_KEY:
@@ -142,6 +151,12 @@ def _route_template(scope: Mapping[str, Any]) -> Optional[str]:
     route = scope.get("route")
     if route is None:
         return None
+    # A route of an included router holds its path without the router's prefix. FastAPI
+    # keeps the full template in its own scope entry.
+    context = (scope.get("fastapi") or {}).get("effective_route_context")
+    full_path = getattr(context, "path_format", None) or getattr(context, "path", None)
+    if isinstance(full_path, str) and full_path:
+        return full_path
     return getattr(route, "path_format", None) or getattr(route, "path", None)
 
 
@@ -203,6 +218,9 @@ def access_fields(
         "refusal_reason": refusal_reason.value
         if isinstance(refusal_reason, RefusalReason)
         else None,
+        # The port the request arrived on: "public" or "private". Set by the listener
+        # dispatch from the local port of the connection.
+        "listener_kind": state.get("listener_kind"),
         "credential_kind": credential_kind,
         "credential_id": _string_or_none(credential_id),
         "principal_kind": _string_or_none(
@@ -232,13 +250,17 @@ class AccessLogMiddleware:
 
     It must run inside `ApiPrefixStripMiddleware`, which copies the scope: the router
     writes the matched route into the scope this middleware holds, and the auth
-    middleware writes the request state into it."""
+    middleware writes the request state into it.
 
-    def __init__(self, app):
+    `skipped_paths` get no line. The private port passes an empty set: every request
+    there gets a line."""
+
+    def __init__(self, app, skipped_paths: frozenset = _SKIPPED_PATHS):
         self.app = app
+        self.skipped_paths = skipped_paths
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope.get("path") in _SKIPPED_PATHS:
+        if scope["type"] != "http" or scope.get("path") in self.skipped_paths:
             await self.app(scope, receive, send)
             return
 

@@ -67,9 +67,7 @@ The sender address must be a verified sender in your SendGrid account.
 The API sends the email, and the web container reads the same variables to decide which sign-in form to show. Recreate both:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
-  --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-traefik up -d --force-recreate api web-mobile
+bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up --force-recreate api web-mobile
 ```
 
 Use the same `-f`, `--env-file`, and `--profile` flags you used to start the stack. The containers read the file named by `ENV_FILE`, which defaults to `.env.oss.gh`. If your env file has another name, set `ENV_FILE` to its path before you run the command, or recreate the containers with `run.sh` and its `--env-file` flag.

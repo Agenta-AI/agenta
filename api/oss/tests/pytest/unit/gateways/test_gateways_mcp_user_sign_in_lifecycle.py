@@ -219,9 +219,12 @@ async def test_a_moved_oauth_server_stops_naming_the_grant_it_retired():
 @pytest.mark.asyncio
 async def test_a_moved_token_server_keeps_the_projects_own_key():
     """The project's key is a secret the admin picked, not a sign-in: it stays named
-    when a caller who may read it moves the server."""
+    when the caller who typed it moves the server."""
     service, refresher, project_id, endpoint = await _setup(MCPAuthScheme.API_KEY)
-    service.resolver = MockResolver(secret=_resolved_secret())
+    scope = _scope()
+    resolved = _resolved_secret()
+    resolved.secret.value_set_by = scope.user_id
+    service.resolver = MockResolver(secret=resolved)
     key_id = uuid4()
     dao = service.mcp_endpoints_dao
     written = []
@@ -234,8 +237,8 @@ async def test_a_moved_token_server_keeps_the_projects_own_key():
     dao.edit_endpoint = edit_endpoint
 
     await service.edit_endpoint(
-        scope=_scope(),
-        can_view_secrets=True,
+        scope=scope,
+        can_view_secrets=False,
         organization_id=uuid4(),
         project_id=project_id,
         user_id=uuid4(),

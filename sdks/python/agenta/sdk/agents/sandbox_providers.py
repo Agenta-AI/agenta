@@ -25,6 +25,9 @@ from typing import List, Optional
 # `inprocess` runs Pi inside the runner; a Daytona sandbox runs only its tool calls.
 KNOWN_SANDBOX_PROVIDERS = ("local", "daytona", "inprocess")
 
+# The providers whose agent commands run in a sandbox (the runner's SANDBOXED_PROVIDER_IDS).
+SANDBOXED_PROVIDERS = ("daytona", "inprocess")
+
 
 class SandboxProviderConfigError(ValueError):
     """Raised when the sandbox-provider registry configuration is invalid."""

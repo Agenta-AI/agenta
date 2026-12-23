@@ -37,6 +37,10 @@ BASE_ARGS = [
     "--set",
     "agenta.cryptKey=test-crypt-key",
     "--set",
+    "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
+    "--set",
+    "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
     "agenta.runnerToken=test-runner-token",
@@ -87,6 +91,10 @@ def test_web_workloads_carry_the_registry_with_defaults() -> None:
 def test_web_workloads_follow_the_operator_registry() -> None:
     docs = render(
         [
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.name=external-daytona",
+            "--set",
+            "agentRunner.providers.daytona.apiKeySecretRef.key=api-key",
             "--set",
             "agentRunner.providers.enabled={daytona}",
             "--set",

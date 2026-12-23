@@ -12,13 +12,13 @@ import {
     createTraceObject,
     DEFAULT_TRACE_EXPORT_HEADERS,
     PICKER_CANCELLED,
+    serializeTraceRows,
     useObservability,
 } from "@agenta/observability"
 import {projectIdAtom} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
 import {isColumnGroupDef, type ColumnDefs} from "@agenta/ui/table"
 import {useAtomValue} from "jotai"
-import Papa from "papaparse"
 
 import type {TraceRow} from "../columns/getObservabilityColumns"
 
@@ -157,7 +157,7 @@ export const useTracesExport = ({
         const {params, hasAnnotationConditions, hasAnnotationOperator, isHasAnnotationSelected} =
             buildTraceQueryParams(filters, sort, traceTabs, undefined)
 
-        // Papa reads row[field] per header, and createTraceObject emits exactly the
+        // The writer reads row[field] per header, and createTraceObject emits exactly the
         // DEFAULT_TRACE_EXPORT_HEADERS keys. A header it cannot fill — the "Evaluators" summary,
         // or any evaluator column, whose metrics live in annotation atoms rather than on the
         // row — wrote an empty column. So headers come from what the mapper actually emits,
@@ -248,13 +248,7 @@ export const useTracesExport = ({
                     // memory on Safari / Firefox — at this seam they look
                     // identical to the pipeline, so memory stays bounded by
                     // one batch on supported browsers.
-                    await writer.write(
-                        "\r\n" +
-                            Papa.unparse(
-                                {fields: csvHeaders, data: rows},
-                                {header: false, escapeFormulae: true},
-                            ),
-                    )
+                    await writer.write("\r\n" + serializeTraceRows(csvHeaders, rows))
                 },
                 signal: controller.signal,
                 // All pacing is done inside `fetchPage` based on the live

@@ -2,5 +2,6 @@
     "callbackUrl": "回调 URL",
     "copyField": "复制{{label}}",
     "verifyToken": "验证令牌",
+    "verifyTokenHidden": "令牌只在连接号码时显示一次。要获取新令牌，请断开该号码，然后重新连接。",
     "webhookHint": "在你的 Meta 应用中，打开 WhatsApp > Configuration，粘贴这两个值，然后订阅 <code>messages</code> 字段。"
 }

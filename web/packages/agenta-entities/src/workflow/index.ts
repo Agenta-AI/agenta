@@ -170,6 +170,7 @@ export {
     type WorkflowRevisionsResponse,
     // URI utilities
     parseWorkflowKeyFromUri,
+    isAgentUri,
     buildWorkflowUri,
     generateSlug,
     // Workflow type utilities
@@ -529,6 +530,18 @@ export {
     /** @deprecated Use EvaluatorCatalogTemplatesResponse */
     validateAgentTemplate,
     scanAgentTemplateSource,
+    previewAgentTemplateExport,
+    exportAgentTemplate,
+    toAgentTemplateExportError,
+    AgentTemplateExportError,
+    type AgentTemplateExportArchive,
+    type AgentTemplateExportExcludedItem,
+    type AgentTemplateExportFileEntry,
+    type AgentTemplateExportMetadata,
+    type AgentTemplateExportPin,
+    type AgentTemplateExportPossibleSecret,
+    type AgentTemplateExportPreviewResult,
+    type AgentTemplateExportSelection,
     type AgentTemplateRepositoryScan,
     type AgentTemplateSource,
     type AgentTemplateSourcePin,
@@ -578,7 +591,6 @@ export {workflowSnapshotAdapter} from "./snapshotAdapter"
 export {
     ALL_TEMPLATES_CATEGORY,
     PROVIDERS,
-    SAVE_AS_TEMPLATE_MESSAGE,
     SHARE_TEMPLATE_IN_MARKETPLACE_MESSAGE,
     TEMPLATE_CATEGORY_ORDER,
     agentTemplateByKey,

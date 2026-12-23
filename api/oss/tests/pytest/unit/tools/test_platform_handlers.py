@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import httpx
@@ -31,6 +32,7 @@ from oss.src.core.workflows.change_set import (
 from oss.src.core.workflows.dtos import WorkflowRevisionData, WorkflowServiceRequestData
 from oss.src.core.workflows import service as service_module
 from oss.src.core.workflows.service import WorkflowsService
+from oss.src.core.workflows.types import WorkflowSandboxRefused
 from oss.tests.pytest.utils.principals import make_envelope
 from oss.tests.pytest.utils.sharing import NoopRunAdmission
 
@@ -807,7 +809,10 @@ async def test_test_run_retries_spans_for_returned_confirmation(monkeypatch):
     assert result.tools[0].returned is True
 
 
-async def test_registered_test_run_dispatches_through_tools_call(monkeypatch):
+@pytest.mark.parametrize("sandbox_refused", [False, True])
+async def test_registered_test_run_dispatches_through_tools_call(
+    monkeypatch, sandbox_refused
+):
     async def _allow(**_kwargs):
         return True
 
@@ -849,6 +854,17 @@ async def test_registered_test_run_dispatches_through_tools_call(monkeypatch):
             function=ToolCallFunction(name="tools.agenta.test_run", arguments=_args()),
         )
     )
+
+    if sandbox_refused:
+        refusal = WorkflowSandboxRefused()
+        monkeypatch.setattr(
+            workflows, "_prepare_invoke", AsyncMock(side_effect=refusal)
+        )
+        with pytest.raises(HTTPException) as error:
+            await router.call_tool(request, body=body)
+        assert error.value.status_code == 403
+        assert error.value.detail == refusal.message
+        return
 
     response = await router.call_tool(request, body=body)
 

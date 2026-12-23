@@ -12,6 +12,8 @@ from ee.src.core.access.entitlements.types import (
     DefaultPlan,
     ProjectLimitReachedError,
 )
+from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.tests.pytest.utils.principals import make_envelope, make_request_access
 
 HOBBY = DefaultPlan.CLOUD_V0_HOBBY.value
 PRO = DefaultPlan.CLOUD_V0_PRO.value
@@ -24,6 +26,19 @@ SELF_HOSTED_MESSAGE = (
     "This organization has reached its limit of 1 project(s). "
     "A free key gives more projects."
 )
+
+
+@pytest.fixture(autouse=True)
+def as_person():
+    """Organization writes need a person as the caller: a human with a browser session."""
+    token = set_request_access(
+        make_request_access(
+            envelope=make_envelope(kind="human", principal_id=uuid4()),
+            credential_kind="bearer_session",
+        )
+    )
+    yield
+    reset_request_access(token)
 
 
 class _Created(Exception):

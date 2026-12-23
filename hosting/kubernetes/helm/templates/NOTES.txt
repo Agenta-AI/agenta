@@ -129,6 +129,7 @@ Ensure it contains the following keys:
 
   Required:
     - AGENTA_AUTH_KEY
+    - AGENTA_MAINTENANCE_KEY
     - AGENTA_CRYPT_KEY
     - AGENTA_SERVICES_INTERNAL_KEY
     - AGENTA_RUNNER_TOKEN          # unless agentRunner.auth.tokenSecretRef is set
@@ -137,6 +138,9 @@ Ensure it contains the following keys:
     - SUPERTOKENS_API_KEY          # with the bundled SuperTokens core
                                    # (helm upgrade stops when the Secret lacks it)
 {{- end }}
+
+  The admin key comes from a second Secret: {{ $secrets.existingAdminKeySecret }}
+  Ensure it contains the key AGENTA_ADMIN_KEY, and no other workload reads it.
 
   Optional (only if you enabled the corresponding feature):
 {{- if ne (include "agenta.supertokens.enabled" .) "true" }}
@@ -172,6 +176,8 @@ IMPORTANT: Required credentials must be set in your values file:
 
   agenta:
     authKey: "<your-auth-key>"
+    adminKey: "<your-admin-key>"
+    maintenanceKey: "<your-maintenance-key>"
     cryptKey: "<your-crypt-key>"
     servicesInternalKey: "<your-services-internal-key>"
     runnerToken: "<your-runner-token>"
@@ -182,4 +188,12 @@ Then install with:
 
   helm install agenta hosting/kubernetes/helm \
     -f hosting/kubernetes/oss/values.oss.example.yaml
+{{- end }}
+{{- $secretAccess := default dict $values.secretAccess }}
+{{- if eq (toString $secretAccess.enforce) "false" }}
+
+WARNING: secretAccess.enforce is false. The chart does not stop a render in which
+env, extraEnv, envFrom or the runner's Daytona key setting gives a workload a platform Secret key
+that is not on its list in secretAccess.keys. Move those keys to the lists and remove
+secretAccess.enforce. The switch is meant for one release.
 {{- end }}

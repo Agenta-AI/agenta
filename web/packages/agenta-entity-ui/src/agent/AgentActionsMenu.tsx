@@ -14,6 +14,7 @@ import {
     Broadcast,
     Copy,
     ArrowCounterClockwise,
+    DownloadSimple,
     PencilSimple,
     Rocket,
     SlidersHorizontal,
@@ -38,6 +39,8 @@ export interface AgentActionsMenuProps {
     onRename?: () => void
     /** Edits the description in place. Absent means no item: the desktop edits it in its rename modal. */
     onEditDescription?: () => void
+    /** Opens the Export agent modal. Absent means no item. */
+    onExport?: () => void
     /** Named for the prop's history; the verb it stands for is Archive. */
     onDelete?: () => void
     /** Custom-workflow "Configure" — only the desktop has that flow, so absent means no item. */
@@ -58,7 +61,7 @@ export interface AgentActionsMenuProps {
 }
 
 /**
- * THE agent kebab: open, open in playground, rename, copy slug, archive, and restore for an archived agent. One definition for the desktop overview
+ * THE agent kebab: open, open in playground, rename, copy slug, export, archive, and restore for an archived agent. One definition for the desktop overview
  * header and the mobile screens, so they can't offer different verbs for the same object.
  * Copying is entirely the menu's business; open, rename and archive defer to the host — and an
  * entry whose handler is missing is dropped rather than offered dead.
@@ -69,6 +72,7 @@ export const AgentActionsMenu = ({
     onPublish,
     onRename,
     onEditDescription,
+    onExport,
     onDelete,
     onConfigure,
     onOpenPlayground,
@@ -151,6 +155,12 @@ export const AgentActionsMenu = ({
                     >
                         <Copy size={16} />
                         {t("entityUi.agentActions.copySlug")}
+                    </DropdownMenuItem>
+                ) : null}
+                {!archived && onExport ? (
+                    <DropdownMenuItem onSelect={onExport}>
+                        <DownloadSimple size={16} />
+                        {t("entityUi.agentActions.exportAgent")}
                     </DropdownMenuItem>
                 ) : null}
                 {archived ? (

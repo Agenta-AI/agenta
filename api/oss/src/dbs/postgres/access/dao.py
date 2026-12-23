@@ -27,7 +27,12 @@ from oss.src.dbs.postgres.access.mappings import (
     map_user_dbe_to_principal_record,
 )
 from oss.src.models.db_models import APIKeyDB, UserDB  # noqa: F401  (tables read here)
-from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
+from oss.src.utils.caching import (
+    get_cache,
+    invalidate_cache,
+    invalidate_cache_entries,
+    set_cache,
+)
 
 
 # Records carry fields (`role`, `organization_id`) that pods before service accounts
@@ -205,6 +210,20 @@ class PrincipalsDAO(PrincipalsDAOInterface):
             binding_ids=list(row.binding_ids or []),
             service_account_ids=list(row.service_account_ids or []),
         )
+
+    async def invalidate_principals(
+        self, *, principals: Sequence[PrincipalRef]
+    ) -> Optional[bool]:
+        from oss.src.core.access.context import clear_request_memo  # noqa: PLC0415
+
+        clear_request_memo()
+        entries = []
+        for principal in principals:
+            key = _cache_key(principal)
+            entries.append({"namespace": _NAMESPACE, "key": key})
+            if principal.kind != PrincipalKind.SERVICE_ACCOUNT:
+                entries.append({"namespace": _PREVIOUS_NAMESPACE, "key": key})
+        return await invalidate_cache_entries(entries)
 
     async def invalidate_principal(self, *, principal: PrincipalRef) -> Optional[bool]:
         return await invalidate_principal_cache(principal=principal)

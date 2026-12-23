@@ -1,0 +1,27 @@
+---
+// Four adoption numbers under the hero, in the landing hairline grid (.ngrid).
+interface Props {
+  stars: string;
+  contributors: string;
+}
+const { stars, contributors } = Astro.props;
+const stats = [
+  ["Since 2023", "Established open-source platform, built in the open"],
+  [`${stars} stars`, "Open-source repository on GitHub"],
+  [contributors, "Contributors from engineering, agency, and IT teams"],
+  ["Hundreds", "Teams in production, including companies with tens of thousands of employees"],
+];
+---
+
+<section class="nsec sh-proof" aria-label="Open-source adoption" data-screen-label="Proof">
+  <div class="ngrid sh-proof-g">
+    {
+      stats.map(([value, label]) => (
+        <div class="nc">
+          <b>{value}</b>
+          <span>{label}</span>
+        </div>
+      ))
+    }
+  </div>
+</section>

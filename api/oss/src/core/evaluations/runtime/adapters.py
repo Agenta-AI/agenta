@@ -4,6 +4,7 @@ from uuid import UUID
 
 from agenta.sdk.engines.running.utils import (
     has_pinned_revision_reference,
+    is_agent_uri,
     is_code_execution_uri,
 )
 from agenta.sdk.evaluations.runtime.models import (
@@ -604,7 +605,10 @@ class APIWorkflowRunner:
             dict(raw_references) if isinstance(raw_references, dict) else {}
         )
         send_by_reference = False
-        if is_code_execution_uri(uri):
+        # Stored code evaluators and saved agents go by reference: configuration in the
+        # request is the caller's own and needs an edit permission the evaluation's acting
+        # user may not have. The invoke reads an agent's revision itself and signs it.
+        if is_code_execution_uri(uri) or is_agent_uri(uri):
             references = _ensure_pinned_code_evaluator_references(
                 request=request,
                 revision=revision,

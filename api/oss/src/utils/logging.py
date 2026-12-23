@@ -3,11 +3,12 @@ import re
 import sys
 import logging
 from typing import Any, Optional
+from urllib.parse import unquote, unquote_plus
 
 import structlog
 from structlog.typing import EventDict, WrappedLogger, Processor
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 
 
 TRACE_LEVEL = 1
@@ -206,6 +207,61 @@ def _plain_formatter() -> logging.Formatter:
     return _EscapingFormatter("%(message)s")
 
 
+_KEY_MARKER = "[key]"
+
+
+def without_private_port_keys(value: str) -> str:
+    """`value` with every copy of a key of the private port replaced by `[key]`, also
+    in percent-encoded and form-encoded text."""
+
+    keys = (env.agenta.admin_key, env.agenta.maintenance_key)
+    configured = [key for key in keys if not is_unconfigured_key(key)]
+    # A literal key can itself contain a percent escape. Remove it before decoding.
+    for key in configured:
+        value = value.replace(key, _KEY_MARKER)
+    if "%" not in value and "+" not in value:
+        return value
+
+    decoded = unquote(value)
+    redacted = decoded
+    if "+" in value:
+        # Both decoders preserve the same offsets. Keep literal plus signs elsewhere.
+        form = unquote_plus(value)
+        for key in configured:
+            if " " in key:
+                for match in re.finditer(re.escape(key), form):
+                    redacted = redacted.replace(
+                        decoded[match.start() : match.end()], _KEY_MARKER
+                    )
+    for key in configured:
+        redacted = redacted.replace(key, _KEY_MARKER)
+    if redacted == decoded:
+        return value
+    return redacted.replace("\r", "%0D").replace("\n", "%0A")
+
+
+class _PrivatePortKeyFilter(logging.Filter):
+    """The server's own records hold the raw path and query string of a request. A caller that puts a key of the private port there by mistake does not
+    put it into the log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                without_private_port_keys(arg) if isinstance(arg, str) else arg
+                for arg in record.args
+            )
+        return True
+
+
+# On the loggers, not on a handler: the filter then holds whatever handler writes the
+# record, also with console logging off.
+_SERVER_LOGGERS = ("uvicorn.access", "uvicorn.error", "gunicorn.error")
+for _name in _SERVER_LOGGERS:
+    _server_logger = logging.getLogger(_name)
+    if not any(isinstance(f, _PrivatePortKeyFilter) for f in _server_logger.filters):
+        _server_logger.addFilter(_PrivatePortKeyFilter())
+
+
 if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
     _LOGGING_CONFIGURED = True
 
@@ -232,7 +288,7 @@ if AGENTA_LOG_CONSOLE_ENABLED and not _LOGGING_CONFIGURED:
     )
 
     # Configure uvicorn/gunicorn loggers with separate handlers
-    for name in ("uvicorn.access", "uvicorn.error", "gunicorn.error"):
+    for name in _SERVER_LOGGERS:
         uh = logging.StreamHandler(sys.stdout)
         uh.setLevel(getattr(logging, AGENTA_LOG_CONSOLE_LEVEL, TRACE_LEVEL))
         uh.setFormatter(_plain_formatter())

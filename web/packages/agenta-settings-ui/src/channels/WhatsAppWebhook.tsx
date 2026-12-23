@@ -60,13 +60,18 @@ export const CopyField = ({
     )
 }
 
+/** The server returns the verify token in full only in the create response; later reads
+ * mask it (`sk-****9Qa` style), and a masked value has nothing worth copying. */
+export const isMaskedValue = (value: string): boolean => value.includes("****")
+
 /**
  * The callback URL and verify token a WhatsApp connection needs in Meta's App Dashboard.
  * Meta delivers no messages until both are pasted there, so the connect flow shows them right
- * after connecting and the manage view keeps them findable.
+ * after connecting. The manage view keeps the URL findable; the token shows masked there.
  */
 export const WhatsAppWebhook = ({connection}: {connection: ChannelConnection}) => {
     const t = useT(channelsWhatsappCatalog, commonCatalog)
+    const verifyToken = connection.webhookVerifyToken ?? ""
     return (
         <div className="flex flex-col gap-3" data-testid="channels-whatsapp-webhook">
             <p className="m-0 text-meta leading-relaxed text-muted-foreground">
@@ -79,11 +84,26 @@ export const WhatsAppWebhook = ({connection}: {connection: ChannelConnection}) =
                 value={connection.webhookUrl ?? ""}
                 testId="channels-whatsapp-webhook-url"
             />
-            <CopyField
-                label={t("channels.whatsapp.verifyToken")}
-                value={connection.webhookVerifyToken ?? ""}
-                testId="channels-whatsapp-verify-token"
-            />
+            {isMaskedValue(verifyToken) ? (
+                <label className="flex flex-col gap-1.5">
+                    <span className={BLOCK_TITLE}>{t("channels.whatsapp.verifyToken")}</span>
+                    <Input
+                        readOnly
+                        value={verifyToken}
+                        className="text-code"
+                        data-testid="channels-whatsapp-verify-token"
+                    />
+                    <span className="text-meta text-muted-foreground">
+                        {t("channels.whatsapp.verifyTokenHidden")}
+                    </span>
+                </label>
+            ) : (
+                <CopyField
+                    label={t("channels.whatsapp.verifyToken")}
+                    value={verifyToken}
+                    testId="channels-whatsapp-verify-token"
+                />
+            )}
         </div>
     )
 }

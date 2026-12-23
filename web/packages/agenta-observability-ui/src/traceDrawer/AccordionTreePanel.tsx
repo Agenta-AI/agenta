@@ -15,7 +15,9 @@ import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
 import {messagesToText} from "@agenta/observability/traceDrawer"
 import {
     getStringOrJson,
+    isOwnBlobUrl,
     isSafeAttachmentMimeType,
+    isSafeAttachmentUrl,
     parseStructuredJson,
     sanitizeDataWithBlobUrls,
 } from "@agenta/shared/utils"
@@ -338,6 +340,7 @@ const AccordionTreePanel = ({
     }, [sanitizedValue, closeSearch])
 
     const downloadFile = useCallback((url: string, filename?: string) => {
+        if (!isOwnBlobUrl(url) && !isSafeAttachmentUrl(url)) return
         const link = document.createElement("a")
         link.href = url
         link.download = filename || ""

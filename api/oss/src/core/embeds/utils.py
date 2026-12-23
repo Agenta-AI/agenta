@@ -11,6 +11,7 @@ from json import dumps
 import re
 
 from agenta.sdk.utils.resolvers import resolve_any
+from oss.src.core.secrets.headers import mask_header_values
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.embeds.dtos import (
     ObjectEmbed,
@@ -523,7 +524,9 @@ def create_universal_resolver(
 
     async def resolver_callback(references: Dict[str, Reference]) -> Dict[str, Any]:
         try:
-            return await _resolve(references)
+            # An embed copies another entity's configuration into the one being
+            # resolved; its stored header values are copied masked, as a read shows them.
+            return mask_header_values(await _resolve(references))
         except RetrieveRefsInconsistent as e:
             raise EmbedReferenceInconsistentError(references=references) from e
 
