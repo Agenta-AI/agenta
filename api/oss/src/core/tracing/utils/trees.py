@@ -460,23 +460,41 @@ def _is_model_call(span: OTelFlatSpan) -> bool:
     return bool(span.span_type and span.span_type.name.lower() in TYPES_WITH_COSTS)
 
 
-def _repeats_parent_usage(
-    parent: OTelFlatSpan,
-    own: Dict[str, float],
-    child: OTelFlatSpan,
-) -> bool:
+def _repeats_parent_call(parent: OTelFlatSpan, child: OTelFlatSpan) -> bool:
     """Whether `child` reports the same model call as its parent.
 
     `ag.flags.provider_call` marks the span a provider's SDK emits for one API request.
-    Under a framework's model call span that request is the parent's own call, so the
-    parent's usage counts and the child's does not. A parent that reports no usage of its
-    own still takes the child's."""
+    Under a framework's model call span that request is the parent's own call."""
 
-    if not own or not _is_model_call(parent):
+    if not _is_model_call(parent):
         return False
     ag = (child.attributes or {}).get("ag")
     flags = ag.get("flags") if isinstance(ag, dict) else None
     return isinstance(flags, dict) and flags.get("provider_call") is True
+
+
+def _resolve_own_call(
+    span: OTelFlatSpan,
+    metric: str,
+    own: Dict[str, float],
+    provider_spans: List[OTelFlatSpan],
+    provider: Dict[str, float],
+) -> Dict[str, float]:
+    """Pick one breakdown for a model call that its provider spans report as well.
+
+    The span's own breakdown counts, unless its token usage lacks a count that the
+    provider spans have (no output tokens, no cache split). A cost without a split was
+    reported by the producer, not priced from those tokens, so it stays."""
+
+    if not own or not provider:
+        return own or provider
+    if metric == "costs" and "prompt" not in own and "completion" not in own:
+        return own
+    own_counts = _read_breakdown(span, "tokens", "incremental").keys()
+    for provider_span in provider_spans:
+        if _read_breakdown(provider_span, "tokens", "incremental").keys() - own_counts:
+            return provider
+    return own
 
 
 def _combine_breakdowns(
@@ -526,7 +544,10 @@ def _cumulate_breakdown(
         _sum_breakdowns,
         lambda span, values: _write_cumulative(span, metric, values),
         combine=_combine_breakdowns,
-        skip_child=_repeats_parent_usage,
+        repeats_parent=_repeats_parent_call,
+        resolve_own=lambda span, own, provider_spans, provider: _resolve_own_call(
+            span, metric, own, provider_spans, provider
+        ),
     )
 
 
@@ -624,13 +645,15 @@ def _cumulate_tree_dfs(
     accumulate,
     set_cumulative,
     combine=None,
-    skip_child=None,
+    repeats_parent=None,
+    resolve_own=None,
 ):
     """Compute a cumulative metric for every span, children before parents.
 
     Without `combine`, a span's value is its own value accumulated with its
-    children's. With `combine`, `combine(span, own, children)` decides it. A child for
-    which `skip_child(span, own, child)` is true is left out of its parent's value."""
+    children's. With `combine`, `combine(span, own, children)` decides it.
+    Children for which `repeats_parent(span, child)` is true are not accumulated:
+    `resolve_own` picks between their value and the span's own."""
 
     # Iterative post-order walk: deep span chains must not hit the recursion limit.
     stack = [(span_id, children, False) for span_id, children in spans_id_tree.items()]
@@ -649,17 +672,27 @@ def _cumulate_tree_dfs(
         own = get_incremental(span)
 
         children_metric = None
+        repeated_spans = []
+        repeated_metric = None
         for child_span_id in children:
-            if skip_child is not None and skip_child(
-                span, own, spans_idx[child_span_id]
-            ):
+            child_span = spans_idx[child_span_id]
+            child_metric = get_cumulative(child_span)
+            if repeats_parent is not None and repeats_parent(span, child_span):
+                repeated_spans.append(child_span)
+                repeated_metric = (
+                    child_metric
+                    if repeated_metric is None
+                    else accumulate(repeated_metric, child_metric)
+                )
                 continue
-            child_metric = get_cumulative(spans_idx[child_span_id])
             children_metric = (
                 child_metric
                 if children_metric is None
                 else accumulate(children_metric, child_metric)
             )
+
+        if repeated_spans:
+            own = resolve_own(span, own, repeated_spans, repeated_metric)
 
         if combine is not None:
             cumulated_metric = combine(span, own, children_metric)

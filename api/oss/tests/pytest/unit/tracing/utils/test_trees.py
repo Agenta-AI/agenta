@@ -338,6 +338,44 @@ def test_provider_sdk_span_counts_when_its_parent_reports_no_usage():
     assert metrics["costs"]["cumulative"]["total"] == pytest.approx(0.29)
 
 
+@pytest.mark.parametrize(
+    "parent_tokens",
+    [
+        {"prompt": 10},
+        {"total": 10},
+        # Complete counts, but no cache split: the parent's cost ignores the cache rate.
+        {"prompt": 10, "completion": 5},
+    ],
+)
+def test_provider_sdk_span_replaces_a_parent_usage_that_lacks_a_count(parent_tokens):
+    parent, provider_call = _framework_call_with_provider_span()
+    _metrics(parent)["tokens"]["incremental"] = parent_tokens
+    _metrics(provider_call)["tokens"]["incremental"]["cache_read"] = 4
+
+    span_idx, _ = _rollup([parent, provider_call])
+    metrics = _metrics(span_idx[ROOT_UUID])
+
+    assert metrics["tokens"]["cumulative"] == {
+        "prompt": 10,
+        "completion": 5,
+        "total": 15,
+        "cache_read": 4,
+    }
+    assert metrics["costs"]["cumulative"]["total"] == pytest.approx(0.29)
+
+
+def test_reported_cost_of_a_model_call_wins_over_its_provider_sdk_span():
+    parent, provider_call = _framework_call_with_provider_span()
+    _metrics(parent)["tokens"]["incremental"] = {"prompt": 10}
+    _metrics(parent)["costs"]["incremental"] = {"total": 0.05}
+
+    span_idx, _ = _rollup([parent, provider_call])
+    metrics = _metrics(span_idx[ROOT_UUID])
+
+    assert metrics["tokens"]["cumulative"]["total"] == 15
+    assert metrics["costs"]["cumulative"] == {"total": 0.05}
+
+
 def test_provider_sdk_span_adds_to_a_task_with_its_own_usage():
     # A task that is not a model call can report usage of calls that are not traced.
     parent, provider_call = _framework_call_with_provider_span(SpanType.TASK)
