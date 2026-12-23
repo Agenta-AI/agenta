@@ -1,6 +1,8 @@
 import asyncio
 import hashlib
+import json
 import time
+from base64 import b64decode
 from typing import Callable, Dict, Any, List, Optional, Union
 from socket import gaierror
 from traceback import extract_tb
@@ -79,7 +81,7 @@ from oss.src.utils.exceptions import (
     TooManyRequestsException,
     UnauthorizedException,
 )
-from oss.src.utils.request_text import loggable_text
+from oss.src.utils.request_text import INVALID_REQUEST_DETAIL, loggable_text
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
     email_domain,
@@ -1451,10 +1453,48 @@ def _answer_failed_provider_steps(provider: Provider) -> None:
         setattr(provider, step_name, _wrap(step_name))
 
 
+def _app_origins() -> set:
+    origins = set()
+    for url in (env.agenta.web_url, *env.agenta.app_origins):
+        parsed = urlparse(url)
+        if parsed.scheme and parsed.netloc:
+            origins.add((parsed.scheme.lower(), parsed.netloc.lower()))
+    return origins
+
+
+def _is_apple_redirect_to_the_app(form_post_info: Dict[str, Any]) -> bool:
+    """Whether the `state` of an Apple form post names an origin of this app."""
+    try:
+        state = json.loads(b64decode(form_post_info["state"]).decode("utf-8"))
+        address = state["frontendRedirectURI"]
+        if not (address.isascii() and address.isprintable()):
+            # It goes into a response header.
+            return False
+        parsed = urlparse(address)
+        return (parsed.scheme.lower(), parsed.netloc.lower()) in _app_origins()
+    except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+        return False
+
+
 def override_thirdparty_apis(
     original_implementation: ThirdPartyAPIInterface,
 ):
     original_sign_in_up = original_implementation.sign_in_up_post
+    original_apple_redirect = original_implementation.apple_redirect_handler_post
+
+    async def apple_redirect_handler_post(
+        form_post_info: Dict[str, Any],
+        api_options: APIOptions,
+        user_context: Dict[str, Any],
+    ):
+        if not _is_apple_redirect_to_the_app(form_post_info):
+            log.info(
+                "[AUTH] sign-in request refused",
+                reason="apple_state_not_for_the_app",
+                client_ip=get_client_ip(api_options.request),
+            )
+            raise HTTPException(status_code=400, detail=INVALID_REQUEST_DETAIL)
+        return await original_apple_redirect(form_post_info, api_options, user_context)
 
     async def thirdparty_sign_in_up_post(
         provider: Provider,
@@ -1510,7 +1550,24 @@ def override_thirdparty_apis(
         return response
 
     original_implementation.sign_in_up_post = thirdparty_sign_in_up_post  # type: ignore
+    original_implementation.apple_redirect_handler_post = apple_redirect_handler_post  # type: ignore
+    # Only Apple posts to this route. Without Apple sign-in it answers 404.
+    original_implementation.disable_apple_redirect_handler_post = (
+        not env.identity.apple.enabled
+    )
 
+    return original_implementation
+
+
+def disable_oauth2provider_apis(original_implementation):
+    """Turn off the routes of the SuperTokens OAuth2 provider recipe: they answer 404.
+
+    SuperTokens adds this recipe by itself. The product is not an OAuth2 provider and no
+    client calls the routes.
+    """
+    for name in vars(original_implementation):
+        if name.startswith("disable_"):
+            setattr(original_implementation, name, True)
     return original_implementation
 
 

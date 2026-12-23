@@ -118,7 +118,9 @@ async def test_sign_in_up_answers_400_when_a_provider_step_fails(monkeypatch, st
         return await provider.get_user_info(oauth_tokens=tokens, user_context={})
 
     implementation = overrides.override_thirdparty_apis(
-        SimpleNamespace(sign_in_up_post=original_sign_in_up)
+        SimpleNamespace(
+            sign_in_up_post=original_sign_in_up, apple_redirect_handler_post=None
+        )
     )
     provider = _Provider()
     failing = Exception("the provider answered with a secret detail")

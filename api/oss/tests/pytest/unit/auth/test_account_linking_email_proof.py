@@ -1232,7 +1232,9 @@ async def test_thirdparty_api_loads_browser_session_for_the_recipe(monkeypatch):
         overrides, "get_session", AsyncMock(return_value=browser_session)
     )
     og_sign_in_up_post = AsyncMock(return_value=SimpleNamespace(status="OK"))
-    impl = SimpleNamespace(sign_in_up_post=og_sign_in_up_post)
+    impl = SimpleNamespace(
+        sign_in_up_post=og_sign_in_up_post, apple_redirect_handler_post=AsyncMock()
+    )
     overrides.override_thirdparty_apis(impl)
 
     user_context = {}
