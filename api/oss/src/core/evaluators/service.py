@@ -30,6 +30,7 @@ from oss.src.core.git.types import (
     validate_variant_refs_sufficient,
     validate_retrieve_refs_consistent,
 )
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.workflows.service import WorkflowsService, _reject_unrunnable_agent
 
 # Resolution is now handled by EmbedsService
@@ -1163,6 +1164,8 @@ class SimpleEvaluatorsService:
         # Before the artifact exists: refusing only at the final commit would leave the
         # artifact, variant, and blank revision behind.
         _reject_unrunnable_agent(simple_evaluator_create.data)
+        # A new evaluator has no stored value a header mask could stand for.
+        restore_data_header_values(simple_evaluator_create, stored=None)
 
         simple_evaluator_flag_values = _dump_flags(simple_evaluator_create.flags)
         simple_evaluator_flag_values.pop("is_evaluator", None)
@@ -1457,6 +1460,30 @@ class SimpleEvaluatorsService:
         if evaluator is None:
             return None
 
+        evaluator_variant: Optional[
+            EvaluatorVariant
+        ] = await self.evaluators_service.fetch_evaluator_variant(
+            project_id=project_id,
+            #
+            evaluator_ref=evaluator_ref,
+        )
+
+        if evaluator_variant is None:
+            return None
+
+        workflows_service = self.evaluators_service.workflows_service
+        simple_evaluator_edit = simple_evaluator_edit.model_copy(
+            update={
+                "data": await workflows_service.restore_masked_header_values(
+                    project_id=project_id,
+                    user_id=user_id,
+                    data=simple_evaluator_edit.data,
+                    artifact_id=evaluator.id,
+                    variant_id=evaluator_variant.id,
+                )
+            }
+        )
+
         evaluator_edit = EvaluatorEdit(
             id=evaluator.id,
             #
@@ -1476,17 +1503,6 @@ class SimpleEvaluatorsService:
         )
 
         if evaluator is None:
-            return None
-
-        evaluator_variant: Optional[
-            EvaluatorVariant
-        ] = await self.evaluators_service.fetch_evaluator_variant(
-            project_id=project_id,
-            #
-            evaluator_ref=evaluator_ref,
-        )
-
-        if evaluator_variant is None:
             return None
 
         evaluator_variant_edit = EvaluatorVariantEdit(

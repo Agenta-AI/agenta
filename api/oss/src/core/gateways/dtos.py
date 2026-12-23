@@ -13,6 +13,7 @@ from uuid import UUID
 
 import httpx
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
+from agenta.sdk.utils.header_masking import credential_values
 from pydantic import BaseModel, Field
 
 
@@ -170,6 +171,12 @@ def injected_credential_values(headers: Mapping[str, str]) -> Tuple[bytes, ...]:
         if len(token) >= MIN_SCANNED_CREDENTIAL_LENGTH:
             values[token.encode()] = None
     return tuple(values)
+
+
+def stored_header_values(headers: Optional[Mapping[str, str]]) -> Tuple[bytes, ...]:
+    """The credentials in an endpoint's stored route headers that a relayed response must
+    not contain (see `credential_values`)."""
+    return tuple(text.encode() for text in credential_values(dict(headers or {})))
 
 
 def secret_credential_values(secret: Any) -> Tuple[bytes, ...]:

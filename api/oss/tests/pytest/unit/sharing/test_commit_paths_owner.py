@@ -121,6 +121,9 @@ async def test_simple_workflow_edit_forwards_the_owner():
     workflows_service.edit_workflow.return_value = workflow
     workflows_service.fetch_workflow_variant.return_value = SimpleNamespace(id=uuid4())
     workflows_service.commit_workflow_revision.return_value = None
+    workflows_service.restore_masked_header_values.side_effect = lambda **kwargs: (
+        kwargs["data"]
+    )
 
     await SimpleWorkflowsService(workflows_service=workflows_service).edit(
         project_id=uuid4(),

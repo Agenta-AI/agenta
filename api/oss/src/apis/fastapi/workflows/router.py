@@ -6,6 +6,7 @@ from fastapi import APIRouter, Body, Request, status, HTTPException, Depends
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
@@ -231,7 +232,7 @@ class WorkflowsRouter:
         # Set at wiring, after the gateway services it reads exist.
         self.requirements_service: Optional[AgentRequirementsService] = None
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # WORKFLOW CATALOG -----------------------------------------------------
 
@@ -2594,7 +2595,7 @@ class SimpleWorkflowsRouter:
     ):
         self.simple_workflows_service = simple_workflows_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         self.router.add_api_route(
             "/",

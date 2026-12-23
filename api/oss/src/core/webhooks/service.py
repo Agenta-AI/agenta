@@ -7,6 +7,7 @@ from uuid import UUID
 import httpx
 import uuid_utils.compat as uuid
 
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.secrets.dtos import (
     CreateSecretDTO,
     SecretDTO,
@@ -135,6 +136,8 @@ class WebhooksService:
         #
         subscription: WebhookSubscriptionCreate,
     ) -> WebhookSubscription:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        subscription = restore_data_header_values(subscription, stored=None)
         auth_mode = subscription.data.auth_mode if subscription.data else None
 
         if auth_mode == "authorization" and not subscription.secret:
@@ -209,6 +212,10 @@ class WebhooksService:
                     project_id=project_id,
                     secret_id=existing.secret_id,
                 )
+
+        # Reads mask the header values; a test of a stored row keeps its values, under
+        # the same address only. A test of a draft has none, so a mask is refused.
+        subscription = restore_data_header_values(subscription, stored=existing)
 
         if auth_mode == "authorization" and not secret_value:
             raise WebhookAuthorizationSecretRequiredError()
@@ -397,6 +404,9 @@ class WebhooksService:
             return None
 
         _check_authorization_destination(existing, subscription)
+        # Reads mask the header values; a form sends the masks back to keep the values.
+        subscription = restore_data_header_values(subscription, stored=existing)
+
         secret_id = None
 
         if subscription.secret is not None:

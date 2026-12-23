@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, status, HTTPException
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.exceptions import intercept_exceptions
 from oss.src.utils.caching import (
     AGENTA_CACHE_TTL,
@@ -47,7 +48,7 @@ class WebhooksRouter:
     ):
         self.webhooks_service = webhooks_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # --- WEBHOOK SUBSCRIPTIONS ------------------------------------------ #
 

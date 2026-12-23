@@ -260,6 +260,7 @@ describe("Pi turn control file", () => {
       plan: {
         isPi: true,
         isDaytona: false,
+        credentials: {},
         workspace: { telemetryDir: dir, skillDirs: [], skillsDropped: [] },
       },
       logger: () => {},

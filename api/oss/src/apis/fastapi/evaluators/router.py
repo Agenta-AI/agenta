@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request, status, Depends, HTTPException
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
 from oss.src.utils.caching import invalidate_cache
@@ -155,7 +156,7 @@ class EvaluatorsRouter:
         self.evaluators_service = evaluators_service
         self.environments_service = environments_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # EVALUATOR CATALOG ----------------------------------------------------
         # NOTE: Must be registered BEFORE /{evaluator_id} routes
@@ -1966,7 +1967,7 @@ class SimpleEvaluatorsRouter:
         self.simple_evaluators_service = simple_evaluators_service
         self.evaluators_service = self.simple_evaluators_service.evaluators_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # SIMPLE EVALUATORS ----------------------------------------------------
 

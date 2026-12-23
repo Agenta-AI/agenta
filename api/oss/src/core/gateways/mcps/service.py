@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 
 from agenta.sdk.agents.accounts import AccountSource, user_item_key
 
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.account_choices.claims import run_account
@@ -334,6 +335,8 @@ class MCPGatewayService:
         #
         endpoint: MCPEndpointCreate,
     ) -> Optional[MCPEndpoint]:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        endpoint = restore_data_header_values(endpoint, stored=None)
         bindings = await check_secret_destinations(
             resolver=self.resolver,
             scope=scope,
@@ -487,6 +490,8 @@ class MCPGatewayService:
             current = await self.mcp_endpoints_dao.fetch_endpoint(
                 project_id=project_id, endpoint_id=endpoint.id
             )
+            # Reads mask `route.headers`; a form sends the masks back to keep the values.
+            endpoint = restore_data_header_values(endpoint, stored=current)
             # Only when the rendered prefix actually moves, and excluding itself, so
             # re-saving a connection is never a collision with the name it already has
             # (D12).

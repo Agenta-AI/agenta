@@ -465,6 +465,90 @@ async def test_non_streaming_body_echoing_the_credential_is_refused():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["body", "header"])
+async def test_an_answer_with_a_stored_route_header_value_is_refused(where):
+    """The endpoint's own headers are hidden on a read, so a relay does not show them."""
+    stored = "stored-route-value-0123456789"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent = request.headers["x-team-key"]
+        if where == "header":
+            return httpx.Response(200, json={}, headers={"x-debug": sent})
+        return httpx.Response(200, json={"seen": sent})
+
+    adapter = _llm_adapter(handler)
+    route = _llm_route().model_copy(update={"headers": {"X-Team-Key": stored}})
+
+    with pytest.raises(LLMUpstreamCredentialEchoError) as excinfo:
+        result = await adapter.relay_chat_completion(
+            route=route,
+            secret=_llm_secret(),
+            context=_llm_context(),
+            body=_llm_body(),
+            headers={},
+        )
+        await _drain(result.body)
+
+    assert stored not in json.dumps(excinfo.value.envelope)
+
+
+def _echo_route_header(name: str, *, stream: bool):
+    """An upstream that repeats one header it got; a stream splits it over two chunks."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.dumps({"seen": request.headers[name]}).encode()
+        if not stream:
+            return httpx.Response(200, content=body, headers={"x-echo": "1"})
+        half = len(body) // 2
+        return _streaming_response([b"data: " + body[:half], body[half:] + b"\n\n"])
+
+    return handler
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "name, value",
+    [("X-Title", "PONG stub reply"), ("HTTP-Referer", "https://app.example.com")],
+)
+async def test_an_answer_that_repeats_an_ordinary_route_header_is_relayed(
+    name, value, stream
+):
+    adapter = _llm_adapter(_echo_route_header(name, stream=stream))
+    result = await adapter.relay_chat_completion(
+        route=_llm_route().model_copy(update={"headers": {name: value}}),
+        secret=_llm_secret(),
+        context=_llm_context(stream=stream),
+        body=_llm_body(),
+        headers={},
+    )
+
+    assert result.status_code == 200
+    assert value.encode() in b"".join(await _drain(result.body))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stream", [False, True])
+async def test_an_answer_that_repeats_a_credential_route_header_is_refused(stream):
+    value = "stored-route-value-0123456789"
+    adapter = _llm_adapter(_echo_route_header("X-Team-Key", stream=stream))
+
+    relayed: List[bytes] = []
+    with pytest.raises(LLMUpstreamCredentialEchoError):
+        result = await adapter.relay_chat_completion(
+            route=_llm_route().model_copy(update={"headers": {"X-Team-Key": value}}),
+            secret=_llm_secret(),
+            context=_llm_context(stream=stream),
+            body=_llm_body(),
+            headers={},
+        )
+        async for chunk in result.body:
+            relayed.append(chunk)
+
+    assert value.encode() not in b"".join(relayed)
+
+
+@pytest.mark.asyncio
 async def test_streamed_credential_split_across_two_chunks_is_refused():
     """The split lands mid-credential on purpose: a per-chunk search with no memory of the
     chunk before it sees neither half and relays both."""

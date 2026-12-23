@@ -18,6 +18,7 @@ from oss.src.core.gateways.dtos import (
     injected_credential_values,
     secret_credential_values,
     outbound_headers,
+    stored_header_values,
 )
 from oss.src.core.gateways.egress import (
     EgressRefusedError,
@@ -141,7 +142,13 @@ async def _outbound_target(
         caller_headers=headers,
         above_caller=outbound_headers(route.headers, auth_headers),
     )
-    scanned = injected_credential_values(auth_headers)
+    # A credential in the endpoint's stored route headers is protected too.
+    scanned = tuple(
+        dict.fromkeys(
+            injected_credential_values(auth_headers)
+            + stored_header_values(route.headers)
+        )
+    )
     if (
         secret is not None
         and secret.owner is not None
