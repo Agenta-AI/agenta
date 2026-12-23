@@ -331,6 +331,34 @@ def validate_run_credential_deadline():
     )
 
 
+def _validate_bundled_store_keys():
+    """Check the four keys of the bundled store (AGENTA_STORE_SIGNING_KEY set). Each needs
+    a value of this installation: the access key, the secret key and the signing key are
+    not a placeholder, and the web-identity key is set."""
+    if not env.store.signing_key:
+        return
+
+    from oss.src.core.store.webidentity import jwt_key_missing
+
+    invalid = [
+        name
+        for name, value in (
+            ("AGENTA_STORE_ACCESS_KEY", env.store.access_key),
+            ("AGENTA_STORE_SECRET_KEY", env.store.secret_key),
+            ("AGENTA_STORE_SIGNING_KEY", env.store.signing_key),
+        )
+        if is_unconfigured_key(value)
+    ]
+    if jwt_key_missing():
+        invalid.append("AGENTA_STORE_JWT_PRIVATE_KEY")
+    if invalid:
+        raise RuntimeError(
+            f"The bundled store needs {', '.join(invalid)} set to your own values. "
+            "Generate the keys with `openssl rand -base64 32` and the private key with "
+            "`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`."
+        )
+
+
 def validate_required_env_vars():
     """
     Ensure required configuration values are present.
@@ -358,6 +386,8 @@ def validate_required_env_vars():
             f"Set {names} to strong {noun} before starting Agenta, "
             "for example generated with `openssl rand -hex 32`."
         )
+
+    _validate_bundled_store_keys()
 
     required = {
         "AGENTA_API_URL": env.agenta.api_url,

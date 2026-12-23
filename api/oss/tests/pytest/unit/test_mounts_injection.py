@@ -17,6 +17,8 @@ from uuid import uuid4, uuid5, NAMESPACE_DNS
 
 import jwt
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from oss.src.core.mounts.dtos import Mount, MountCreate
 from oss.src.core.mounts.service import (
@@ -25,12 +27,33 @@ from oss.src.core.mounts.service import (
     _SESSION_CWD_NAME,
 )
 from oss.src.core.mounts.types import MountStorageUnavailable
+from oss.src.core.store import webidentity
+from oss.src.utils.env import env
 
 
 _MOUNTS_NAMESPACE = uuid5(uuid5(NAMESPACE_DNS, "agenta"), "mounts")
 _BUCKET = "agenta-test"
 _MASTER_KEY = "MASTER-ACCESS"
 _MASTER_SECRET = "MASTER-SECRET"
+
+
+@pytest.fixture(scope="module")
+def _store_jwt_pem() -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode()
+
+
+@pytest.fixture(autouse=True)
+def _store_jwt_key(monkeypatch, _store_jwt_pem):
+    """The bundled store has no built-in signing key, so each test sets its own."""
+    monkeypatch.setattr(env.store, "jwt_private_key", _store_jwt_pem)
+    webidentity._private_key.cache_clear()
+    yield
+    webidentity._private_key.cache_clear()
 
 
 # ---------------------------------------------------------------------------

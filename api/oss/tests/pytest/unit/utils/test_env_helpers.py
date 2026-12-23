@@ -575,3 +575,61 @@ def test_the_api_default_matches_the_runner_default(monkeypatch):
     assert env_module.RunnerConfig().run_total_timeout_ms == (
         int(match.group(1)) * 60 * 60_000
     )
+
+
+def _configure_bundled_store(monkeypatch, **overrides):
+    _configure_required_vars(monkeypatch)
+    values = {
+        "signing_key": "a-signing-key",
+        "access_key": "an-access-key",
+        "secret_key": "a-secret-key",
+        "jwt_private_key": "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----",
+    }
+    values.update(overrides)
+    for name, value in values.items():
+        monkeypatch.setattr(env.store, name, value)
+
+
+@pytest.mark.parametrize(
+    "field, setting, bad_value",
+    [
+        (field, setting, bad_value)
+        for field, setting in (
+            ("access_key", "AGENTA_STORE_ACCESS_KEY"),
+            ("secret_key", "AGENTA_STORE_SECRET_KEY"),
+        )
+        for bad_value in (None, "", "replace-me")
+    ]
+    + [
+        ("jwt_private_key", "AGENTA_STORE_JWT_PRIVATE_KEY", None),
+        ("jwt_private_key", "AGENTA_STORE_JWT_PRIVATE_KEY", "  "),
+    ],
+)
+def test_bundled_store_refuses_missing_or_placeholder_keys(
+    monkeypatch, field, setting, bad_value
+):
+    _configure_bundled_store(monkeypatch, **{field: bad_value})
+
+    with pytest.raises(RuntimeError, match=setting):
+        validate_required_env_vars()
+
+
+def test_bundled_store_refuses_a_placeholder_signing_key(monkeypatch):
+    _configure_bundled_store(monkeypatch, signing_key="replace-me")
+
+    with pytest.raises(RuntimeError, match="AGENTA_STORE_SIGNING_KEY"):
+        validate_required_env_vars()
+
+
+def test_bundled_store_with_its_own_keys_passes(monkeypatch):
+    _configure_bundled_store(monkeypatch)
+
+    validate_required_env_vars()
+
+
+def test_a_remote_store_needs_no_web_identity_key(monkeypatch):
+    _configure_bundled_store(
+        monkeypatch, signing_key=None, jwt_private_key=None, access_key="replace-me"
+    )
+
+    validate_required_env_vars()

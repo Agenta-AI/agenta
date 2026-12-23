@@ -160,9 +160,14 @@ services:
 Known limit: while `HTTPS_PROXY` is set on the `api` container, model calls to OpenAI fail with
 `upstream request failed`. Version 0.133.8 has the same limit.
 
-If you use the bundled file store with Docker Compose, check `AGENTA_STORE_SIGNING_KEY` in your env
-file. While it is still `replace-me`, agents run but their files are not kept. Set it to the output
-of `openssl rand -base64 32` and run the `up` command again.
+If you use the bundled file store, the API starts only when `AGENTA_STORE_ACCESS_KEY`,
+`AGENTA_STORE_SECRET_KEY`, `AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` have your
+own values. With Docker Compose, `run.sh` writes the missing ones to your env file. If you start
+Compose without `run.sh`, run `bash hosting/docker-compose/store-keys.sh <your env file>` first. Both
+act only when `AGENTA_STORE_SIGNING_KEY` has a value in the env file. With Helm, set
+`store.jwtPrivateKey` to the output of `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`
+before you upgrade. With `secrets.existingSecret`, add that output to your Secret as
+`AGENTA_STORE_JWT_PRIVATE_KEY` and keep `store.signingKey` set in the values file.
 
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 

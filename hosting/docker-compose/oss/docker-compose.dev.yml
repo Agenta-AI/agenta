@@ -764,7 +764,7 @@ services:
             AGENTA_STORE_SECRET_KEY: ${AGENTA_STORE_SECRET_KEY}
             # Non-secret store config: defaults live here for the bundled store (override via env).
             AGENTA_STORE_BUCKET: ${AGENTA_STORE_BUCKET:-agenta-store}
-            AGENTA_STORE_SIGNING_KEY: ${AGENTA_STORE_SIGNING_KEY:-dGhpcy1pcy1hLXNpZ25pbmcta2V5LWZvci1tb3VudHM=}
+            AGENTA_STORE_SIGNING_KEY: ${AGENTA_STORE_SIGNING_KEY}
             AGENTA_STORE_JWT_ISSUER: ${AGENTA_STORE_JWT_ISSUER:-http://api:8000}
         # === STORAGE ============================================== #
         volumes:

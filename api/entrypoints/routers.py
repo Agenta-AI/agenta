@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import agenta as ag
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from supertokens_python import get_all_cors_headers as get_all_supertokens_cors_headers
 from supertokens_python.framework.fastapi import (
@@ -2505,6 +2505,9 @@ async def store_jwks():
     """Public JWKS the object store's OIDC IAM fetches to verify our web-identity tokens."""
     from oss.src.core.store import webidentity
 
+    # Only the bundled store fetches this; other stores never trust our tokens.
+    if not env.store.signing_key:
+        raise HTTPException(status_code=404)
     return webidentity.jwks()
 
 

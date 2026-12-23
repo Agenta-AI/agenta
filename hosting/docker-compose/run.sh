@@ -445,6 +445,14 @@ if [[ -f "$AGENTA_DEV_LICENSES_FILE" ]]; then
     set +a
 fi
 
+# The bundled store needs keys of its own per installation. Generate the missing ones once
+# into the env file; the API refuses to start the bundled store without them.
+if ! $DOWN; then
+    bash ./hosting/docker-compose/store-keys.sh "$ENV_FILE_PATH" || error_exit "Could not generate the store keys in $ENV_FILE_PATH."
+    # Store keys always come from the env file, so the api and seaweedfs read the same values; shell exports of them are ignored.
+    unset AGENTA_STORE_ACCESS_KEY AGENTA_STORE_SECRET_KEY AGENTA_STORE_SIGNING_KEY AGENTA_STORE_JWT_PRIVATE_KEY
+fi
+
 # Export the ENV_FILE to the environment
 export ENV_FILE="$(realpath "$ENV_FILE_PATH")"
 

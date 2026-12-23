@@ -2225,8 +2225,8 @@ class StoreConfig(BaseModel):
     signing_key: str | None = os.getenv("AGENTA_STORE_SIGNING_KEY") or None
 
     # AssumeRoleWithWebIdentity issuer (SeaweedFS only): the in-network API URL the store's OIDC
-    # IAM uses to fetch our JWKS, and the RSA key signing the web-identity token. The key falls
-    # back to a baked-in local-dev key when unset (see core/store/webidentity.py).
+    # IAM uses to fetch our JWKS, and the RSA key signing the web-identity token. The API does
+    # not start the bundled store without this key (see utils/helpers.py).
     jwt_private_key: str | None = os.getenv("AGENTA_STORE_JWT_PRIVATE_KEY")
     jwt_issuer: str = os.getenv("AGENTA_STORE_JWT_ISSUER") or "http://api:8000"
 

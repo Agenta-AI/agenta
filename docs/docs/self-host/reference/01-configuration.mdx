@@ -1293,10 +1293,26 @@ The SeaweedFS-only settings (`SIGNING_KEY`, `JWT_ISSUER`, `JWT_PRIVATE_KEY`):
 - `AGENTA_STORE_JWT_ISSUER`: the in-network API URL SeaweedFS fetches the JWKS from (e.g.
   `http://api:8000`).
 - `AGENTA_STORE_JWT_PRIVATE_KEY`: a stable RSA private key (PKCS#8 PEM) the API signs the
-  web-identity token with. **Required in production:** every API replica must share one key, or
-  SeaweedFS's cached JWKS desyncs and token validation fails intermittently. Generate with
-  `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Local dev falls back to a
-  built-in key when unset.
+  web-identity token with. **Required with the bundled store:** the API does not start without
+  it. Every API replica must share one key, or SeaweedFS's cached JWKS desyncs and token
+  validation fails intermittently. Generate with
+  `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`.
+
+While `SIGNING_KEY` is set, the API and the workers refuse to start when it is still `replace-me`,
+when `ACCESS_KEY` or `SECRET_KEY` is unset or still `replace-me`, or when `JWT_PRIVATE_KEY` is unset.
+An unset `SIGNING_KEY` selects a remote S3 store, and the API starts. The start check does not read
+the content of `JWT_PRIVATE_KEY`: a value that is not a PEM key fails when the API signs the first
+store token.
+
+For docker-compose, `hosting/docker-compose/store-keys.sh <env-file>` generates the four store keys
+for your installation and writes them to the env file once. `run.sh` runs it on every start; it keeps
+values that are already set. The script acts only when `AGENTA_STORE_SIGNING_KEY` has a value in the
+env file. For new keys, set it to `replace-me`.
+
+With Helm and `secrets.existingSecret`, put `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`,
+`AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` in your Secret. Also set
+`store.signingKey` in the values file to any text that is not empty. It tells the chart to pass the
+signing key and the JWT key; the pods read the values from your Secret.
 
 The bundled store and the API must agree on `ACCESS_KEY` and `SECRET_KEY`; in the Helm chart and
 docker-compose this is wired automatically.
