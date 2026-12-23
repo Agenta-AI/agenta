@@ -45,14 +45,14 @@ def _public_target(monkeypatch):
     crypting._get_fernet.cache_clear()
 
 
-def _prepare(auth_mode):
+def _prepare(auth_mode, headers=None):
     return prepare_webhook_request(
         project_id=uuid4(),
         delivery_id=uuid4(),
         event_id=uuid4(),
         event_type="environments.revisions.committed",
         url="https://example.com/hook",
-        headers={"X-Custom": "kept"},
+        headers={"X-Custom": "kept"} if headers is None else headers,
         payload_fields=None,
         auth_mode=auth_mode,
         event={},
@@ -80,8 +80,8 @@ def test_stored_request_headers_never_carry_the_secret(auth_mode):
         assert stored_headers["x-agenta-signature"] == REDACTED_VALUE
 
 
-def _echo(auth_mode):
-    prepared = _prepare(auth_mode)
+def _echo(auth_mode, headers=None):
+    prepared = _prepare(auth_mode, headers)
     return format_webhook_response_body(
         httpx.Response(200, text=f"echo: {SECRET}"),
         resolved_ip=prepared.resolved_ip,
@@ -91,15 +91,18 @@ def _echo(auth_mode):
 
 def test_no_response_body_is_kept_when_the_request_carried_the_secret():
     assert _echo("authorization") is None
-    # In signature mode only an HMAC leaves the API, so the body is kept as before.
-    assert _echo("signature") == f"echo: {SECRET}"
+    # In signature mode only an HMAC leaves the API, so the body is kept as before,
+    # unless the subscription sends a stored header of its own.
+    assert _echo("signature", headers={}) == f"echo: {SECRET}"
+    assert _echo("signature") is None
 
 
 def test_only_the_error_type_is_kept_when_the_request_carried_the_secret():
     error = httpx.RequestError(f"Illegal header value b'{SECRET}'")
 
     assert delivery_error(error, _prepare("authorization")) == "RequestError"
-    assert SECRET in delivery_error(error, _prepare("signature"))
+    assert SECRET in delivery_error(error, _prepare("signature", headers={}))
+    assert delivery_error(error, _prepare("signature")) == "RequestError"
     assert (
         delivery_error(error, _prepare("authorization"), prefix="Timeout: ")
         == "Timeout: RequestError"
@@ -224,7 +227,7 @@ async def test_delivery_reads_mask_legacy_authorization_echoes_without_changing_
         id=uuid4(), status={}, subscription_id=uuid4(), event_id=uuid4(), data=data
     )
     signature = row.model_copy(deep=True)
-    signature.data.headers = _prepare("signature").data.headers
+    signature.data.headers = _prepare("signature", headers={}).data.headers
     dao.fetch_delivery.return_value = row
     dao.query_deliveries.return_value = [row, signature]
 
@@ -255,4 +258,23 @@ async def test_delivery_read_masks_error_without_response():
     result = await service.fetch_delivery(project_id=uuid4(), delivery_id=row.id)
 
     assert result.data.response is None
+    assert result.data.error is None
+
+
+@pytest.mark.asyncio
+async def test_delivery_read_hides_the_answer_when_a_stored_header_was_sent():
+    dao = AsyncMock()
+    service = WebhooksService(webhooks_dao=dao, vault_service=MagicMock())
+    data = _prepare("signature").data
+    data.response = WebhookDeliveryResponseInfo(status_code=502, body="echo: kept")
+    data.error = "Illegal header value: kept"
+    row = WebhookDelivery(
+        id=uuid4(), status={}, subscription_id=uuid4(), event_id=uuid4(), data=data
+    )
+    dao.fetch_delivery.return_value = row
+
+    result = await service.fetch_delivery(project_id=uuid4(), delivery_id=row.id)
+
+    assert result.data.response.status_code == 502
+    assert result.data.response.body is None
     assert result.data.error is None

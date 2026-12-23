@@ -29,6 +29,7 @@ from oss.src.apis.fastapi.gateways.mcps.models import (
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 from oss.src.apis.fastapi.shared.personal import require_person, signed_in_person
 from oss.src.core.account_choices.policy import personal_accounts_enabled
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.apis.fastapi.vault.router import SecretSafeRoute
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.core.access.permissions.types import Permission
@@ -127,6 +128,10 @@ def _endpoint_json(
     return data
 
 
+class _MCPEndpointRoute(HeaderMaskingRoute, SecretSafeRoute):
+    """Masks stored header values and never echoes a submitted value in a 422."""
+
+
 class MCPGatewayRouter:
     def __init__(
         self,
@@ -147,8 +152,9 @@ class MCPGatewayRouter:
         # `SecretSafeRoute` drops the submitted value from validation errors. A body here
         # can carry a key: a base_url that still holds the bound query parameter is refused,
         # and FastAPI's default 422 would echo that URL, key included, back to the caller.
+        # `HeaderMaskingRoute` masks the stored `route.headers` values in every answer.
         self.router = APIRouter(
-            dependencies=[MCP_GATEWAY_ENABLED], route_class=SecretSafeRoute
+            dependencies=[MCP_GATEWAY_ENABLED], route_class=_MCPEndpointRoute
         )
 
         self.router.add_api_route(

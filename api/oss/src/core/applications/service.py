@@ -34,6 +34,7 @@ from oss.src.core.git.types import (
     validate_variant_refs_sufficient,
     validate_retrieve_refs_consistent,
 )
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.workflows.service import (
     WorkflowsService,
     _reject_unrunnable_agent,
@@ -1098,6 +1099,8 @@ class SimpleApplicationsService:
         # Before the artifact exists: refusing only at the final commit would leave the
         # artifact, variant, and blank revision behind.
         _reject_unrunnable_agent(simple_application_create.data)
+        # A new application has no stored value a header mask could stand for.
+        restore_data_header_values(simple_application_create, stored=None)
         await self.applications_service.workflows_service.reject_unusable_agent_drives(
             project_id=project_id,
             data=simple_application_create.data,
@@ -1390,7 +1393,18 @@ class SimpleApplicationsService:
                 # reason. Refuse it here, before the artifact write.
                 _reject_unrunnable_agent(application_revision_data)
 
-            await self.applications_service.workflows_service.reject_unusable_agent_drives(
+            workflows_service = self.applications_service.workflows_service
+            application_revision_data = (
+                await workflows_service.restore_masked_header_values(
+                    project_id=project_id,
+                    user_id=user_id,
+                    data=application_revision_data,
+                    artifact_id=application.id,
+                    variant_id=application_variant.id,
+                )
+            )
+
+            await workflows_service.reject_unusable_agent_drives(
                 project_id=project_id,
                 data=application_revision_data,
                 artifact_id=application.id,

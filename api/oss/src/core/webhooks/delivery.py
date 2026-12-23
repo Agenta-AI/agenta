@@ -11,6 +11,7 @@ import httpx
 
 from agenta.sdk.utils.resolvers import resolve_target_fields
 
+from agenta.sdk.utils.header_masking import is_public_header
 from oss.src.core.webhooks.types import (
     EVENT_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
@@ -187,10 +188,29 @@ def prepare_webhook_request(
     )
 
 
+# Headers the delivery sets itself and that carry no stored value. The signature is an
+# HMAC of the payload, not the secret.
+_DELIVERY_HEADERS = frozenset(
+    {
+        "idempotency-key",
+        "x-agenta-delivery-id",
+        "x-agenta-event-id",
+        "x-agenta-event-type",
+        "x-agenta-signature",
+    }
+)
+
+
 def _sends_secret(request_headers: dict[str, str]) -> bool:
-    """Whether the request carries the stored secret itself (authorization mode). In
-    signature mode only an HMAC of the payload leaves the API."""
-    return any(key.lower() == "authorization" for key in request_headers)
+    """Whether the request carries a stored value: the secret itself (authorization
+    mode), or a header the subscription stores that is not a public format header."""
+    for key in request_headers:
+        name = key.lower()
+        if name == "authorization":
+            return True
+        if name not in _DELIVERY_HEADERS and not is_public_header(name):
+            return True
+    return False
 
 
 def mask_delivery_for_read(delivery: WebhookDelivery) -> WebhookDelivery:

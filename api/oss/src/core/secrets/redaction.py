@@ -17,6 +17,7 @@ because it covers kinds the SDK never resolves.
 from typing import Any, Dict, Optional, Tuple
 
 from agenta.sdk.agents.connections.credentials import CREDENTIAL_EXTRAS_KEYS
+from agenta.sdk.utils.header_masking import mask_secret_value  # noqa: F401 (re-export)
 
 from oss.src.core.secrets.dtos import (
     PublicSecretResponseDTO,
@@ -120,22 +121,6 @@ DATA_CREDENTIAL_FIELDS: Dict[str, Tuple[str, ...]] = {
 CREDENTIAL_FIELD_KINDS: frozenset = frozenset(PRIMARY_CREDENTIAL_FIELDS) | frozenset(
     DATA_CREDENTIAL_FIELDS
 )
-
-
-def mask_secret_value(value: str) -> str:
-    """A short, non-reversible display preview like ``sk-****9Qa``.
-
-    Policy: values under 20 characters mask entirely; longer ones disclose at most 3+3
-    characters and never more than 25% of the value (so a 20-character value shows 5).
-    """
-    if len(value) < 20:
-        return "****"
-
-    disclosed = min(6, len(value) // 4)
-    prefix = disclosed - disclosed // 2
-    suffix = disclosed // 2
-
-    return f"{value[:prefix]}****{value[-suffix:]}"
 
 
 def primary_credential_value(secret: SecretResponseDTO) -> Optional[Any]:

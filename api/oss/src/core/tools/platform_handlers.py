@@ -66,6 +66,13 @@ from agenta.sdk.agents.tools.models import (
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.models.workflows import WorkflowServiceStatus
 
+from oss.src.utils.logging import get_module_logger
+from oss.src.core.secrets.headers import (
+    MaskedHeaderValueError,
+    mask_header_values,
+    mask_revision_data,
+    mask_typed_revision_data,
+)
 from oss.src.core.access.dtos import (
     RequestAccess,
     RequestCredentialKind,
@@ -158,6 +165,8 @@ if (
     from oss.src.core.sessions.service import SessionsService
     from oss.src.core.tools.gate import GateReader
     from oss.src.core.tools.session_writes import SessionWriteServices
+
+log = get_module_logger(__name__)
 
 
 AGENTA_TOOL_CALL_REF_PREFIX = "tools.agenta."
@@ -924,6 +933,24 @@ def _revision_summary(revision: Any) -> Optional[Dict[str, Any]]:
     return {"id": str(revision.id), "version": getattr(revision, "version", None)}
 
 
+def _masked_header_refusal(
+    error: MaskedHeaderValueError, *, project_id: Any, user_id: Any
+) -> AgentError:
+    # Logged with who and where, the header name capped, never a value.
+    log.warn(
+        "[HEADERS] Refused a masked header value in an agent tool",
+        header=repr(error.name[:100]),
+        project_id=str(project_id),
+        user_id=str(user_id),
+    )
+    return AgentError(
+        code="header_value_hidden",
+        message=str(error),
+        retryable=False,
+        next_step="Set the header value again in the same change, or keep the address.",
+    )
+
+
 def _commit_payload_refusal(error: Exception) -> AgentError:
     return AgentError(
         code="commit_payload_invalid",
@@ -1009,6 +1036,10 @@ async def _commit_as_agent(
                     "Wait for the commit in flight to finish, then send this commit again."
                 ),
             )
+        ) from e
+    except MaskedHeaderValueError as e:
+        raise _Refusal(
+            _masked_header_refusal(e, project_id=project_id, user_id=user_id)
         ) from e
     except VariantNotFound as e:
         raise _Refusal(
@@ -1170,7 +1201,12 @@ async def handle_commit_revision(
     return PlatformHandlerResult(
         content={
             "status": outcome.status,
-            "workflow_revision": revision.model_dump(mode="json") if revision else None,
+            # The answer reaches a model and, through it, a person: masked as on a read.
+            "workflow_revision": (
+                mask_header_values(revision.model_dump(mode="json"))
+                if revision
+                else None
+            ),
             "warnings": [w.model_dump(mode="json") for w in outcome.warnings],
         },
         # A commit event evicts the warm session, so `no_change` must identify nothing:
@@ -2129,6 +2165,12 @@ async def handle_create_agent(
             ) from e
         except ValidationError as e:
             raise _Refusal(_create_refusal(_commit_payload_refusal(e))) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _create_refusal(
+                    _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+                )
+            ) from e
         except (
             AgentDriveError,
             ChangeSetError,
@@ -2263,6 +2305,7 @@ async def handle_preview_agent_change(
                 result, _, _ = SimpleWorkflowsService(
                     workflows_service=workflows_service
                 ).compose_new_agent(operations, caller_agent=caller_agent)
+                result = mask_typed_revision_data(result)
             else:
                 workflow, head = await _resolve_other_agent(
                     workflows_service=workflows_service,
@@ -2294,7 +2337,7 @@ async def handle_preview_agent_change(
                     if base_revision and base_revision.data
                     else {}
                 )
-                result = resolution.commit.data.model_dump(
+                result = resolution.shown_data.model_dump(
                     mode="json", exclude_none=True
                 )
         except ChangeSetError as e:
@@ -2303,12 +2346,18 @@ async def handle_preview_agent_change(
             )
         except RevisionConflictError as e:
             raise _Refusal(AgentError(**e.to_detail())) from e
+        except MaskedHeaderValueError as e:
+            raise _Refusal(
+                _masked_header_refusal(e, project_id=project_id, user_id=user_id)
+            ) from e
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
 
+    # The card reaches a person who may only view the agent: header values show masked,
+    # as on every read.
     return PlatformHandlerResult(
         content=build_change_preview(
-            base=base,
+            base=mask_revision_data(base),
             result=result,
             operations=operations,
             base_revision=_revision_summary(base_revision),

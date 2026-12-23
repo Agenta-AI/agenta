@@ -30,6 +30,7 @@ from starlette.routing import Mount
 from starlette.types import Receive, Scope, Send
 
 import agenta as ag
+from agenta.sdk.utils.header_masking import mask_header_values
 from agenta.sdk.utils.exceptions import suppress
 from agenta.sdk.utils.logging import get_module_logger
 from agenta.sdk.models.workflows import (
@@ -1267,7 +1268,11 @@ async def handle_inspect_success(
 ):
     if request:
         response = _to_inspect_response(request)
-        return JSONResponse(response.model_dump(mode="json", exclude_none=True))
+        # The revision was read with the service's own credential, which sees stored
+        # header values; the caller gets them masked, as from every API read.
+        return JSONResponse(
+            mask_header_values(response.model_dump(mode="json", exclude_none=True))
+        )
 
     return JSONResponse({"details": {"message": "Workflow not found"}}, status_code=404)
 

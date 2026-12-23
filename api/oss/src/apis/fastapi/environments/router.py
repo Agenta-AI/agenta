@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Request, status, Depends, HTTPException
 from fastapi.encoders import jsonable_encoder
 from pydantic import ValidationError
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
 
@@ -94,7 +95,7 @@ class EnvironmentsRouter:
     ):
         self.environments_service = environments_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # ENVIRONMENTS ---------------------------------------------------------
 
@@ -1215,7 +1216,7 @@ class SimpleEnvironmentsRouter:
             self.simple_environments_service.environments_service
         )
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # SIMPLE ENVIRONMENTS --------------------------------------------------
 
