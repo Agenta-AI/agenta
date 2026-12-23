@@ -1,10 +1,7 @@
 from typing import Optional, List, Literal, Dict, Any
 from uuid import uuid4, UUID
 from json import loads, JSONDecodeError
-from io import BytesIO
-
-import csv
-from io import StringIO
+from io import BytesIO, StringIO
 
 import orjson
 from pydantic import ValidationError
@@ -86,6 +83,7 @@ from oss.src.apis.fastapi.testsets.models import (
 )
 from oss.src.apis.fastapi.testsets.utils import (
     csv_file_to_json_array,
+    write_csv_rows,
     json_file_to_json_array,
     TESTSETS_SIZE_EXCEPTION,
 )
@@ -1255,18 +1253,8 @@ class TestsetsRouter:
             _drop_empty_export_columns(testcases_data)
             csv_data = _prepare_testcases_for_csv(testcases_data)
             if csv_data:
-                # Collect all unique keys from all rows to handle heterogeneous data
-                all_keys = set()
-                for row in csv_data:
-                    all_keys.update(row.keys())
-                fieldnames = sorted(all_keys)  # Sort for consistent column order
-
                 text_buf = StringIO()
-                writer = csv.DictWriter(
-                    text_buf, fieldnames=fieldnames, extrasaction="ignore"
-                )
-                writer.writeheader()
-                writer.writerows(csv_data)
+                write_csv_rows(text_buf, csv_data)
                 buffer = BytesIO(text_buf.getvalue().encode("utf-8"))
             buffer.seek(0)
 
@@ -2209,18 +2197,8 @@ class SimpleTestsetsRouter:
             _drop_empty_export_columns(testcases_data)
             csv_data = _prepare_testcases_for_csv(testcases_data)
             if csv_data:
-                # Collect all unique keys from all rows to handle heterogeneous data
-                all_keys = set()
-                for row in csv_data:
-                    all_keys.update(row.keys())
-                fieldnames = sorted(all_keys)  # Sort for consistent column order
-
                 text_buf = StringIO()
-                writer = csv.DictWriter(
-                    text_buf, fieldnames=fieldnames, extrasaction="ignore"
-                )
-                writer.writeheader()
-                writer.writerows(csv_data)
+                write_csv_rows(text_buf, csv_data)
                 buffer = BytesIO(text_buf.getvalue().encode("utf-8"))
             buffer.seek(0)
 
