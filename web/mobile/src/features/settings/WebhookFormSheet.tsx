@@ -125,7 +125,7 @@ export const WebhookFormSheet = ({onSuccess}: {onSuccess: () => void}) => {
                     },
                 })
                 // A signed subscription mints a secret the backend returns exactly once.
-                const secret = created.subscription?.secret || created.subscription?.secret_id
+                const secret = created.subscription?.secret
                 if (authMode === "signature" && secret) setCreatedSecret(secret)
             }
             onSuccess()

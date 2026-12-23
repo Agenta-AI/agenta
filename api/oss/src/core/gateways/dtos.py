@@ -526,8 +526,8 @@ class GatewaySecretBinding(BaseModel):
     """Who approved sending one stored secret to an endpoint's address, and for which value.
 
     The gateway sends the secret's current value there only while `binding_allows` holds:
-    the approver typed it, the address is the secret's saved one, or it is still the value
-    the approver saw. Set by the service on every create and edit, never by the caller. A
+    the approver typed it, the address is the secret's saved one, or the secret is
+    readable and its value is the same as when the binding was saved. Set by the service on every create and edit, never by the caller. A
     row saved before bindings existed has none, and keeps working as it did.
     """
 

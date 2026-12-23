@@ -1,9 +1,10 @@
-"""Redaction of write-only vault secrets for user-facing responses.
+"""Redaction of vault secret values for user-facing responses.
 
-A secret with ``write_only=True`` can be created, replaced, and deleted, but its value is
-never returned to an ordinary user. Every outward route returns a public projection with
-``value_status``; trusted runtime callers receive credential values in that same public
-shape. In-process readers (`VaultService` and below) are untouched: redaction happens
+No secret value is returned to an ordinary user, whatever ``write_only`` says on the row:
+every outward route returns a public projection with ``value_status`` and, for a project
+or personal row, a masked preview. Only trusted runtime callers (the ``secret-resolve``
+grant) receive credential values, in that same public shape, and for them ``write_only``
+is reported as stored. In-process readers (`VaultService` and below) are untouched: redaction happens
 strictly at the response boundary.
 
 WHAT counts as credential material inside a connection is not decided here: that
@@ -253,7 +254,8 @@ def project_secret_response(
     *,
     reveal_write_only: bool,
 ) -> PublicSecretResponseDTO:
-    """Build the public response, optionally retaining a write-only value for runtime.
+    """Build the public response: values masked, or kept when `reveal_write_only` (the
+    platform runtime).
 
     An organization row is never revealed, whatever `reveal_write_only` says, and has no
     preview: no HTTP response carries an organization value or a part of one (M5). The one
@@ -293,6 +295,12 @@ def _projected(
     if organization_row and not release_organization_login:
         reveal_write_only = False
 
+    # A caller that may not see values gets every row as write-only, whatever the
+    # creator chose: a response carries a masked preview and `value_status`, never the
+    # value. The stored choice still reaches the platform runtime unchanged.
+    if not reveal_write_only:
+        secret = secret.model_copy(update={"write_only": True})
+
     public_data = secret.model_dump(mode="python", exclude={"management"})
     if secret.management is not None:
         public_data["management"] = {"policy": secret.management.policy}
@@ -313,7 +321,7 @@ def _projected(
             if hasattr(projected.data, field):
                 setattr(projected.data, field, None)
 
-    if not secret.write_only or reveal_write_only:
+    if reveal_write_only:
         return projected
 
     container_name, fields = CREDENTIAL_FIELDS.get(
@@ -340,7 +348,7 @@ def _projected(
 
 
 def redact_secret_response(secret: SecretResponseDTO) -> PublicSecretResponseDTO:
-    """Return the public response with write-only credential material stripped."""
+    """Return the public response with every credential value stripped."""
     return project_secret_response(secret, reveal_write_only=False)
 
 

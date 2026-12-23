@@ -23,6 +23,7 @@ from oss.src.core.secrets.dtos import (
 )
 from oss.src.core.secrets.redaction import (
     mask_secret_value,
+    project_secret_response,
     redact_secret_response,
 )
 from oss.src.core.secrets.services import VaultService
@@ -1399,7 +1400,7 @@ def test_redacts_json_custom_secret_without_a_preview():
     assert redacted.value_status.preview is None
 
 
-def test_readable_secret_passes_through_unchanged():
+def test_readable_secret_is_masked_for_users():
     secret = _response(
         "custom_secret",
         {"secret": {"format": "text", "content": "readable-secret-value"}},
@@ -1409,9 +1410,58 @@ def test_readable_secret_passes_through_unchanged():
     redacted = redact_secret_response(secret)
 
     assert redacted is not secret
-    assert redacted.data.secret.content == "readable-secret-value"
+    assert redacted.data.secret.content is None
+    assert redacted.write_only is True
     assert redacted.value_status.configured is True
-    assert redacted.value_status.preview is None
+    assert redacted.value_status.preview == "rea****ue"
+    assert "readable-secret-value" not in redacted.model_dump_json()
+    # The stored row is untouched; only the response is masked.
+    assert secret.write_only is False
+    assert secret.data.secret.content == "readable-secret-value"
+
+
+def test_readable_secret_reaches_the_runtime_as_stored():
+    secret = _response(
+        "custom_secret",
+        {"secret": {"format": "text", "content": "readable-secret-value"}},
+        write_only=False,
+    )
+
+    released = project_secret_response(secret, reveal_write_only=True)
+
+    assert released.data.secret.content == "readable-secret-value"
+    assert released.write_only is False
+
+
+@pytest.mark.parametrize(
+    "kind,data,values",
+    [
+        (
+            "webhook_provider",
+            {"provider": {"key": "webhook-signing-secret-value-0001"}},
+            ("webhook-signing-secret-value-0001",),
+        ),
+        (
+            "channel_secret",
+            {
+                "kind": "slack",
+                "channel": {
+                    "bot_token": "xoxb-readable-bot-token-value",
+                    "signing_secret": "readable-signing-secret-value",
+                },
+            },
+            ("xoxb-readable-bot-token-value", "readable-signing-secret-value"),
+        ),
+    ],
+)
+def test_readable_rows_of_every_kind_are_masked_for_users(kind, data, values):
+    secret = _response(kind, data, write_only=False)
+
+    redacted = redact_secret_response(secret)
+
+    for value in values:
+        assert value not in redacted.model_dump_json()
+    assert redacted.value_status.configured is True
 
 
 def test_write_only_without_a_value_reports_configured_false():

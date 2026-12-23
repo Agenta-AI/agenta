@@ -22,10 +22,11 @@ class SecretKind(str, Enum):
 # Kinds whose credential material may NEVER be read back through a response, whatever a
 # caller asked for on create and whatever a stored row happens to say.
 #
-# `write_only` is otherwise the creator's choice, and for kinds like custom secrets that is
-# right. Standard and custom LLM provider keys, OAuth grants, and MCP tokens are not:
-# project Viewers hold `VIEW_SECRET` so they can see which providers are connected, so
-# provider credentials must never be returned in plaintext on user-facing responses. Only
+# `write_only` is otherwise the creator's choice. User-facing responses do not depend on it
+# (`redaction._projected` masks every row for a caller without the runtime grant); the
+# kinds below keep the mark forced so a stored row can never say otherwise. Project
+# Viewers hold `VIEW_SECRET` so they can see which providers are connected, so provider
+# credentials must never be returned in plaintext on user-facing responses. Only
 # trusted in-process readers (such as the LLM gateway and provider probe) and the platform
 # runtime carrying the `secret-resolve` grant receive the raw credential material.
 #

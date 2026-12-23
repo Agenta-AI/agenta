@@ -80,8 +80,8 @@ def binding_allows(
     value_id: Optional[str],
 ) -> bool:
     """Whether a saved binding still lets the gateway send `secret` to `url`: its approver
-    typed the current value, or `url` is the secret's saved address, or it is still the
-    value the approver could read when they saved the binding."""
+    typed the current value, or `url` is the secret's saved address, or the secret
+    is readable and its value is the same as when the binding was saved."""
     if may_send_secret_to(secret, url=url, user_id=by, can_view_secrets=False):
         return True
     return (
