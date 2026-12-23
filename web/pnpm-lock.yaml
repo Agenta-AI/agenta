@@ -590,7 +590,7 @@ importers:
         version: 1.0.2(react@19.2.6)
       axios:
         specifier: '>=1.20.0 <2'
-        version: 1.20.0
+        version: 1.22.0
       motion:
         specifier: ^12.0.0
         version: 12.38.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
@@ -1826,8 +1826,8 @@ importers:
         specifier: '>=5.0.0'
         version: 5.100.9(react@19.2.6)
       axios:
-        specifier: 1.20.0
-        version: 1.20.0
+        specifier: 1.22.0
+        version: 1.22.0
       dayjs:
         specifier: ^1.11.20
         version: 1.11.20
@@ -2287,8 +2287,8 @@ importers:
   tests:
     dependencies:
       axios:
-        specifier: 1.20.0
-        version: 1.20.0
+        specifier: 1.22.0
+        version: 1.22.0
     devDependencies:
       '@playwright/test':
         specifier: 1.60.0
@@ -7036,6 +7036,9 @@ packages:
   axios@1.20.0:
     resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
 
+  axios@1.22.0:
+    resolution: {integrity: sha512-lVasoE0YvI6ep7jo1dAsukB7lV6VO7uqQZv03ylIc4g7Y2Vamnl0Fim+EBPgp24gUPgqbDXRAMvynAW4KK119g==}
+
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
     engines: {node: '>= 0.4'}
@@ -8308,6 +8311,15 @@ packages:
 
   follow-redirects@1.16.2:
     resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
+    engines: {node: '>=4.0'}
+    peerDependencies:
+      debug: '*'
+    peerDependenciesMeta:
+      debug:
+        optional: true
+
+  follow-redirects@1.16.3:
+    resolution: {integrity: sha512-toOSoqN6d51Wjf1aOFJYcoVv1aND9rj/CwjLU0Vz40oDuSpWDayCeKe4JpL5NL0WdFvoOOCI3BRo69HahjbR1A==}
     engines: {node: '>=4.0'}
     peerDependencies:
       debug: '*'
@@ -16772,6 +16784,15 @@ snapshots:
       - debug
       - supports-color
 
+  axios@1.22.0:
+    dependencies:
+      follow-redirects: 1.16.3
+      form-data: 4.0.6
+      https-proxy-agent: 5.0.1
+    transitivePeerDependencies:
+      - debug
+      - supports-color
+
   axobject-query@4.1.0: {}
 
   babel-loader@9.2.1(@babel/core@7.29.7)(webpack@5.109.2(@swc/core@1.15.47(@swc/helpers@0.5.23))(esbuild@0.25.12)(postcss@8.5.26)):
@@ -18326,6 +18347,8 @@ snapshots:
   fnv1a-64@0.1.2: {}
 
   follow-redirects@1.16.2: {}
+
+  follow-redirects@1.16.3: {}
 
   fontace@0.4.1:
     dependencies:
