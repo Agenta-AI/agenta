@@ -174,6 +174,23 @@ describe("toCsv", () => {
         )
     })
 
+    it("quotes signed expressions and malformed numbers", () => {
+        const model = tableModel(table(["Cell"], [["+1+2"], ["-1.2.3"], ["+%"]]))
+        expect(toCsv(model)).toBe("Cell\r\n'+1+2\r\n'-1.2.3\r\n'+%")
+    })
+
+    it("keeps signed numbers numeric only when the thousands groups are valid", () => {
+        const model = tableModel(
+            table(
+                ["Cell"],
+                [["-1,234.56"], ["+12,345,678"], ["-1,23"], ["+1234,567"], ["-1,234+5"]],
+            ),
+        )
+        expect(toCsv(model)).toBe(
+            'Cell\r\n"-1,234.56"\r\n"+12,345,678"\r\n"\'-1,23"\r\n"\'+1234,567"\r\n"\'-1,234+5"',
+        )
+    })
+
     it("defuses formula cells but keeps signed numbers", () => {
         const model = tableModel(
             table(
