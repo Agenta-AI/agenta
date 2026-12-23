@@ -195,6 +195,8 @@ GENAI_SEMCONV_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
         "gen_ai.usage.cache_creation.input_tokens",
         "ag.metrics.unit.tokens.cache_creation",
     ),
+    # The Anthropic SDK's own spans use this name for the same count.
+    ("gen_ai.usage.cache_write.input_tokens", "ag.metrics.unit.tokens.cache_creation"),
     # false when `gen_ai.usage.input_tokens` excludes the cache buckets (the Agenta
     # runner); absent means inclusive, the OpenTelemetry meaning.
     (
@@ -224,6 +226,20 @@ OPERATION_TO_NODETYPE = {
     "invoke_agent": "agent",
     "text_completion": "completion",
 }
+
+
+def _only_one_hour_cache_writes(attributes: Dict[str, Any]) -> bool:
+    """Whether the Anthropic SDK's TTL split puts every cache write in the 1-hour bucket.
+
+    The marker covers the whole span, so a mix of both TTLs keeps the 5-minute default.
+    """
+    one_hour = attributes.get(
+        "anthropic.usage.cache_creation.ephemeral_1h_input_tokens"
+    )
+    five_minutes = attributes.get(
+        "anthropic.usage.cache_creation.ephemeral_5m_input_tokens"
+    )
+    return isinstance(one_hour, int) and one_hour > 0 and not five_minutes
 
 
 class LogfireAdapter(BaseAdapter):
@@ -268,6 +284,9 @@ class LogfireAdapter(BaseAdapter):
             )
         if not has_logfire_data:
             return
+
+        if _only_one_hour_cache_writes(bag.span_attributes):
+            transformed_attributes.setdefault("ag.meta.usage.cache_write_ttl", "1h")
 
         for k, v in transformed_attributes.items():
             for namespace, feature in NAMESPACE_PREFIX_FEATURE_MAPPING.items():
