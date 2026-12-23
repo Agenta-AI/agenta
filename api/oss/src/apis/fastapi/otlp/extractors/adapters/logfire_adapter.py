@@ -215,6 +215,9 @@ GENAI_SEMCONV_ATTRIBUTES_EXACT: List[Tuple[str, str]] = [
     ),
 ]
 
+# The Anthropic Python SDK's own span for one Messages API request.
+PROVIDER_CALL_SPAN_NAMES = {"anthropic.messages.create"}
+
 OPERATION_TO_NODETYPE = {
     "chat": "chat",
     "create_agent": "agent",
@@ -274,6 +277,9 @@ class LogfireAdapter(BaseAdapter):
                 if k.startswith(namespace):
                     flat_attribute = process_attribute((k, v), namespace)
                     getattr(features, feature).update(flat_attribute)
+
+        if bag.span_name in PROVIDER_CALL_SPAN_NAMES:
+            features.flags["provider_call"] = True
 
         # ── v2+ data extraction ─────────────────────────────────────
         self._extract_chat_span_data(bag, features)

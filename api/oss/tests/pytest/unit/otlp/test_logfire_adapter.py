@@ -942,3 +942,17 @@ class TestRealisticSpans:
             features.meta["final_result"]
             == "I'm your concierge agent here at The Agenta Grand Hotel."
         )
+
+
+@pytest.mark.parametrize(
+    "span_name, marked",
+    [("anthropic.messages.create", True), ("chat claude-sonnet-4-5", False)],
+)
+def test_provider_sdk_span_is_marked(adapter, span_name, marked):
+    bag = _make_bag(
+        {"gen_ai.operation.name": "chat", "gen_ai.usage.input_tokens": 10}, span_name
+    )
+    features = SpanFeatures()
+    adapter.process(bag, features)
+
+    assert features.flags == ({"provider_call": True} if marked else {})

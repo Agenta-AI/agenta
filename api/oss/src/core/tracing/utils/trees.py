@@ -456,6 +456,29 @@ def _reports_aggregate_usage(span: OTelFlatSpan) -> bool:
     return isinstance(flags, dict) and flags.get("aggregate_usage") is True
 
 
+def _is_model_call(span: OTelFlatSpan) -> bool:
+    return bool(span.span_type and span.span_type.name.lower() in TYPES_WITH_COSTS)
+
+
+def _repeats_parent_usage(
+    parent: OTelFlatSpan,
+    own: Dict[str, float],
+    child: OTelFlatSpan,
+) -> bool:
+    """Whether `child` reports the same model call as its parent.
+
+    `ag.flags.provider_call` marks the span a provider's SDK emits for one API request.
+    Under a framework's model call span that request is the parent's own call, so the
+    parent's usage counts and the child's does not. A parent that reports no usage of its
+    own still takes the child's."""
+
+    if not own or not _is_model_call(parent):
+        return False
+    ag = (child.attributes or {}).get("ag")
+    flags = ag.get("flags") if isinstance(ag, dict) else None
+    return isinstance(flags, dict) and flags.get("provider_call") is True
+
+
 def _combine_breakdowns(
     span: OTelFlatSpan,
     own: Dict[str, float],
@@ -475,8 +498,7 @@ def _combine_breakdowns(
         return own
     if not own:
         return children
-    is_model_call = span.span_type and span.span_type.name.lower() in TYPES_WITH_COSTS
-    if not is_model_call and math.isclose(
+    if not _is_model_call(span) and math.isclose(
         own.get("total", 0.0), children.get("total", 0.0), rel_tol=1e-9
     ):
         # Keep the cache split the copied usage does not carry.
@@ -504,6 +526,7 @@ def _cumulate_breakdown(
         _sum_breakdowns,
         lambda span, values: _write_cumulative(span, metric, values),
         combine=_combine_breakdowns,
+        skip_child=_repeats_parent_usage,
     )
 
 
@@ -601,11 +624,13 @@ def _cumulate_tree_dfs(
     accumulate,
     set_cumulative,
     combine=None,
+    skip_child=None,
 ):
     """Compute a cumulative metric for every span, children before parents.
 
     Without `combine`, a span's value is its own value accumulated with its
-    children's. With `combine`, `combine(span, own, children)` decides it."""
+    children's. With `combine`, `combine(span, own, children)` decides it. A child for
+    which `skip_child(span, own, child)` is true is left out of its parent's value."""
 
     # Iterative post-order walk: deep span chains must not hit the recursion limit.
     stack = [(span_id, children, False) for span_id, children in spans_id_tree.items()]
@@ -625,6 +650,10 @@ def _cumulate_tree_dfs(
 
         children_metric = None
         for child_span_id in children:
+            if skip_child is not None and skip_child(
+                span, own, spans_idx[child_span_id]
+            ):
+                continue
             child_metric = get_cumulative(spans_idx[child_span_id])
             children_metric = (
                 child_metric

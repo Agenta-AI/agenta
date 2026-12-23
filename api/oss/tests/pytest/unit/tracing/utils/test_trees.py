@@ -272,6 +272,82 @@ def test_model_call_span_sums_its_own_usage_and_its_children():
     )
 
 
+def _framework_call_with_provider_span(parent_type=SpanType.CHAT):
+    parent = _span(
+        span_id=ROOT_UUID,
+        span_name="ChatAnthropic",
+        span_type=parent_type,
+        prompt_tokens=10,
+        completion_tokens=5,
+        prompt_cost=0.1,
+        completion_cost=0.2,
+    )
+    provider_call = _span(
+        span_id=CHILD_A_UUID,
+        parent_id=ROOT_UUID,
+        span_name="anthropic.messages.create",
+        span_type=SpanType.CHAT,
+        prompt_tokens=10,
+        completion_tokens=5,
+        prompt_cost=0.09,
+        completion_cost=0.2,
+        start_offset_s=1,
+    )
+    provider_call.attributes["ag"]["flags"] = {"provider_call": True}
+    return parent, provider_call
+
+
+def test_provider_sdk_span_under_a_model_call_counts_once():
+    parent, provider_call = _framework_call_with_provider_span()
+    tool_embedding = _span(
+        span_id=CHILD_B_UUID,
+        parent_id=ROOT_UUID,
+        span_name="embedding",
+        span_type=SpanType.EMBEDDING,
+        prompt_tokens=100,
+        prompt_cost=0.001,
+        start_offset_s=2,
+    )
+
+    span_idx, _ = _rollup([parent, provider_call, tool_embedding])
+    metrics = _metrics(span_idx[ROOT_UUID])
+
+    # The unmarked child is a separate call and still adds up.
+    assert metrics["tokens"]["cumulative"] == {
+        "prompt": 110,
+        "completion": 5,
+        "total": 115,
+    }
+    assert metrics["costs"]["cumulative"] == pytest.approx(
+        {"prompt": 0.101, "completion": 0.2, "total": 0.301}
+    )
+    # The provider span keeps its own figures.
+    assert _metrics(span_idx[CHILD_A_UUID])["costs"]["cumulative"][
+        "total"
+    ] == pytest.approx(0.29)
+
+
+def test_provider_sdk_span_counts_when_its_parent_reports_no_usage():
+    parent, provider_call = _framework_call_with_provider_span()
+    parent.attributes["ag"]["metrics"] = {}
+
+    span_idx, _ = _rollup([parent, provider_call])
+    metrics = _metrics(span_idx[ROOT_UUID])
+
+    assert metrics["tokens"]["cumulative"]["total"] == 15
+    assert metrics["costs"]["cumulative"]["total"] == pytest.approx(0.29)
+
+
+def test_provider_sdk_span_adds_to_a_task_with_its_own_usage():
+    # A task that is not a model call can report usage of calls that are not traced.
+    parent, provider_call = _framework_call_with_provider_span(SpanType.TASK)
+    _metrics(parent)["tokens"]["incremental"] = {"prompt": 900, "completion": 100}
+
+    span_idx, _ = _rollup([parent, provider_call])
+
+    assert _metrics(span_idx[ROOT_UUID])["tokens"]["cumulative"]["total"] == 1015
+
+
 def test_llm_v0_usage_copied_from_its_traced_call_counts_once():
     # llm_v0 returns its litellm call's `usage` (no cost); the callback traces that call.
     root = _bare_span(
