@@ -1389,10 +1389,12 @@ failureThreshold: 3
       name: {{ include "agenta.secretName" . }}
       key: AGENTA_STORE_SIGNING_KEY
 {{- end }}
-{{- if eq (include "agenta.seaweedfs.enabled" .) "true" }}
+{{- /* A signing key selects SeaweedFS as the store, in this chart or outside it. The API then
+       signs web-identity tokens and does not start without the JWT key. */}}
+{{- if or $store.signingKey (eq (include "agenta.seaweedfs.enabled" .) "true") }}
 - name: AGENTA_STORE_JWT_ISSUER
   value: {{ default (printf "http://%s-api:%v" (include "agenta.fullname" .) (include "agenta.api.port" .)) $store.jwtIssuer | quote }}
-{{- if $store.jwtPrivateKey }}
+{{- if or $store.jwtPrivateKey (and $store.signingKey (default dict .Values.secrets).existingSecret) }}
 - name: AGENTA_STORE_JWT_PRIVATE_KEY
   valueFrom:
     secretKeyRef:

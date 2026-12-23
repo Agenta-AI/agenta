@@ -36,7 +36,7 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `AGENTA_STORE_SIGNING_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first seven to `replace-me`. The API refuses to start while `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`, and logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. `run.sh` stops before it starts anything while any of these five keys is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. `AGENTA_STORE_SIGNING_KEY` must be base64 of 32 bytes. While it is `replace-me`, Agenta starts and agents run, but their files are not kept. Generate one distinct value per key:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `AGENTA_STORE_SIGNING_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first seven to `replace-me`. The API refuses to start while `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`, and logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. `run.sh` stops before it starts anything while any of these five keys is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. `AGENTA_STORE_SIGNING_KEY` must be base64 of 32 bytes. Step 4 generates it if it is still `replace-me`. Generate one distinct value per key:
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY
 openssl rand -hex 32  # AGENTA_ADMIN_KEY
@@ -49,12 +49,17 @@ openssl rand -hex 32  # SUPERTOKENS_API_KEY
 ```
 See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable.
 
-4. Start Agenta:
+4. Generate the keys of the bundled file store. This writes `AGENTA_STORE_ACCESS_KEY`, `AGENTA_STORE_SECRET_KEY`, `AGENTA_STORE_SIGNING_KEY`, and `AGENTA_STORE_JWT_PRIVATE_KEY` to the env file, with new values for your installation. The API refuses to start the bundled store without them. Run it once; it keeps values that are already set:
+```bash
+bash hosting/docker-compose/store-keys.sh hosting/docker-compose/oss/.env.oss.gh
+```
+
+5. Start Agenta:
 ```bash
 bash hosting/docker-compose/run.sh --oss --gh --env-file .env.oss.gh --no-tunnel --up
 ```
 
-5. Access Agenta at `http://localhost`.
+6. Access Agenta at `http://localhost`.
 
 :::info Sign-ups are open by default
 Anyone who can reach your instance can sign up and gets their own organization. If people you do not fully trust can reach it, see [Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation).
