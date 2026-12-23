@@ -258,7 +258,16 @@ async def measure(case):
                 request=_request(user_email=case["email"]),
             )
 
-        out["cold"] = await _counted(call)
+        # The route asks for a person as the caller; the check itself runs no statement.
+        async def person():
+            return True
+
+        person_check = organization_router.check_organization_write
+        organization_router.check_organization_write = person
+        try:
+            out["cold"] = await _counted(call)
+        finally:
+            organization_router.check_organization_write = person_check
         out["emails"] = len(sent)
     return out
 """

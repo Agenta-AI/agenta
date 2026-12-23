@@ -341,6 +341,16 @@ async def accept_organization_invitation(
         JSONResponse: Accepted invitation to workspace; status_code: 200
     """
 
+    # Joining an organization is an organization write: only a person, never an API key
+    # or a run credential (CONTRACT section 6).
+    if not await check_organization_write():
+        return JSONResponse(
+            {
+                "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
+            },
+            status_code=403,
+        )
+
     try:
         await organization_service.accept_organization_invitation(
             token=payload.token,
@@ -405,6 +415,15 @@ async def create_organization(
     payload: CreateOrganizationPayload,
 ):
     """Create a new organization."""
+    # A new organization is an organization write: only a person, never an API key or a
+    # run credential (CONTRACT section 6).
+    if not await check_organization_write():
+        return JSONResponse(
+            {
+                "detail": "You do not have permission to perform this action. Please contact your Organization Owner"
+            },
+            status_code=403,
+        )
     try:
         user = await db_manager.get_user(request.state.user_id)
         if not user:
