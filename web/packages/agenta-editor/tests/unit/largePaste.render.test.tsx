@@ -3,10 +3,12 @@ import {useState} from "react"
 
 import {$isCodeNode} from "@lexical/code"
 import {act, cleanup, render, waitFor} from "@testing-library/react"
+import {getDefaultStore} from "jotai"
 import {$getRoot, type LexicalEditor, PASTE_COMMAND} from "lexical"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {ChatMessageList, type SimpleChatMessage} from "../../src/chat-message"
+import {messageViewModeAtom} from "../../src/drill-in/state/messageViewModeAtom"
 
 afterEach(cleanup)
 
@@ -19,15 +21,16 @@ vi.stubGlobal(
     },
 )
 
-const LARGE = Array.from({length: 1300}, (_, i) => `- Rule ${i}: use {{document}}`).join("\n")
+/** Over the 50,000-character default limit. */
+const LARGE = Array.from({length: 2000}, (_, i) => `- Rule ${i}: use {{document}}`).join("\n")
 const PROMPT = "first line\nsecond line\nlast line"
 
-/** Pastes `LARGE` into the Markdown source view after `select` sets the selection. */
-const paste = async (select: () => void) => {
-    let text = PROMPT
+/** Pastes `LARGE` into `prompt` after `select` sets the selection. */
+const paste = async (select: () => void, prompt = PROMPT, view: "text" | "markdown" = "text") => {
+    let text = prompt
     const Prompt = () => {
         const [messages, setMessages] = useState<SimpleChatMessage[]>([
-            {role: "system", content: PROMPT},
+            {role: "system", content: prompt},
         ])
         text = messages[0].content as string
         return (
@@ -39,6 +42,7 @@ const paste = async (select: () => void) => {
             />
         )
     }
+    getDefaultStore().set(messageViewModeAtom, view)
     const {container} = render(<Prompt />)
     await waitFor(() => expect(container.querySelector("[contenteditable]")).not.toBeNull(), {
         timeout: 5000,
@@ -48,10 +52,10 @@ const paste = async (select: () => void) => {
             __lexicalEditor: LexicalEditor
         }
     ).__lexicalEditor
-    // The source view is one Markdown code block; it replaces the rich blocks after the first paint.
+    // "text" is the Markdown source, one code block; "markdown" is the rendered view.
     await waitFor(() =>
         expect(editor.getEditorState().read(() => $isCodeNode($getRoot().getFirstChild()))).toBe(
-            true,
+            view === "text",
         ),
     )
     await act(async () => {
@@ -61,18 +65,23 @@ const paste = async (select: () => void) => {
         })
         editor.dispatchCommand(PASTE_COMMAND, event as unknown as ClipboardEvent)
     })
-    await waitFor(() => expect(text.length).toBeGreaterThan(PROMPT.length))
+    await waitFor(() => expect(text.length).toBeGreaterThan(prompt.length))
     return text
+}
+
+const $selectAll = () => {
+    const root = $getRoot()
+    root.select(0, root.getChildrenSize())
 }
 
 describe("a large paste into a prompt", () => {
     it("replaces the whole prompt when everything is selected", async () => {
-        expect(
-            await paste(() => {
-                const root = $getRoot()
-                root.select(0, root.getChildrenSize())
-            }),
-        ).toBe(LARGE)
+        expect(await paste($selectAll)).toBe(LARGE)
+    })
+
+    it("replaces a prompt that starts with a heading in the rendered view", async () => {
+        const text = await paste($selectAll, "## Title\n\nbody", "markdown")
+        expect(text).toBe(LARGE)
     })
 
     it("lands at the caret, not at the end", async () => {

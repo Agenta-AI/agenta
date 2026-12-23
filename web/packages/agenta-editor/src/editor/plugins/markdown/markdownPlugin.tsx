@@ -19,6 +19,7 @@ import {TablePlugin} from "@lexical/react/LexicalTablePlugin"
 import {useAtom} from "jotai"
 import {
     $getRoot,
+    $createParagraphNode,
     $createTextNode,
     KEY_ENTER_COMMAND,
     PASTE_COMMAND,
@@ -372,18 +373,29 @@ const MarkdownPlugin = ({
                                     root.getChildrenSize() === 0 ||
                                     (root.getChildrenSize() === 1 &&
                                         firstChild?.getTextContent() === "")
-                                // "Select all, paste" replaces the document. Inserting would keep the
-                                // first block, so a heading's "## " would stay in front of the new text.
-                                const replacesAll =
-                                    withoutWhitespace(selection.getTextContent()) ===
-                                    withoutWhitespace(root.getTextContent())
-
-                                if (isEmptyEditor || replacesAll) {
+                                if (isEmptyEditor) {
                                     const markdownNode = $createCodeNode("markdown")
                                     markdownNode.append($createTextNode(clipboardPlainText))
                                     root.clear().append(markdownNode)
                                     markdownNode.selectEnd()
                                     setMarkdownView(true)
+                                    return
+                                }
+
+                                const isSourceView =
+                                    $isCodeNode(firstChild) &&
+                                    firstChild.getLanguage() === "markdown"
+                                const replacesAll =
+                                    !selection.isCollapsed() &&
+                                    withoutWhitespace(selection.getTextContent()) ===
+                                        withoutWhitespace(root.getTextContent())
+
+                                // Rich blocks: an insert keeps the first block's type, so a heading's
+                                // "## " would stay in front of the new text.
+                                if (replacesAll && !isSourceView) {
+                                    const paragraph = $createParagraphNode()
+                                    root.clear().append(paragraph)
+                                    paragraph.select().insertRawText(clipboardPlainText)
                                     return
                                 }
 
