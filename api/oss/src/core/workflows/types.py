@@ -7,6 +7,7 @@ never raise ``HTTPException`` directly.
 
 import json
 
+from agenta.sdk.utils.header_masking import MaskedHeaderValueError
 from math import isfinite
 from typing import Any, Dict, List, Optional
 
@@ -683,6 +684,8 @@ _NEVER_DISPATCHED = (
     ParentRunExpired,
     WorkflowServiceUrlMissing,
     WorkflowDetachedStartNeverSent,
+    # Refused in `_prepare_invoke`, before any request is built.
+    MaskedHeaderValueError,
 )
 
 

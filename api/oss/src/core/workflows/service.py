@@ -217,6 +217,14 @@ from oss.src.core.workflows.interfaces import (
     WorkflowsDAOInterface,
 )
 from oss.src.core.sessions.types import SessionReference
+from oss.src.core.secrets.headers import (
+    MaskedHeaderValueError,
+    has_masked_revision_data,
+    mask_revision_data,
+    mask_typed_revision_data,
+    restore_data_header_values,
+    restore_revision_data,
+)
 from oss.src.core.sharing.dtos import (
     OWNERLESS_PROJECT_POLICY,
     AccessPolicy,
@@ -4449,7 +4457,7 @@ class WorkflowsService:
         if workflow_revision_commit.delta is not None:
             try:
                 data, message, warnings = self._apply_delta(
-                    base=(
+                    base=mask_revision_data(
                         head.data.model_dump(mode="json", exclude_none=True)
                         if head and head.data
                         else {}
@@ -4470,6 +4478,16 @@ class WorkflowsService:
                 if workflow_revision_commit.data
                 else {}
             )
+        # A form sends back the masked header values it read, and a delta applies to the
+        # masked head; both keep the head's values, under the same addresses only.
+        data = restore_revision_data(
+            data,
+            priors=(
+                [head.data.model_dump(mode="json", exclude_none=True)]
+                if head and head.data
+                else []
+            ),
+        )
 
         code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
         # The project's stored changes before this commit, read raw: the head is merged.
@@ -4713,6 +4731,89 @@ class WorkflowsService:
             return [WorkflowsService._without_unset_fields(entry) for entry in node]
         return node
 
+    async def restore_masked_header_values(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        data: Any,
+        artifact_id: Optional[UUID],
+        variant_id: Optional[UUID],
+        base_revision_id: Optional[UUID] = None,
+    ) -> Any:
+        """The commit's data with each masked header value replaced by the stored value.
+
+        Read routes return header values masked, and an edit form sends them back. The
+        stored value is looked up in the target variant's head, then in the revision the
+        change was built on, then in every revision of the workflow (a new variant forked
+        in the browser has no head yet). Only a value stored at the same place, under the
+        same addresses and with the same header name is used. A mask
+        that nothing resolves is refused (`MaskedHeaderValueError`). The simple edit paths
+        call this before their first write, so a refusal leaves nothing half saved.
+        """
+        if data is None:
+            return data
+        dumped = (
+            data
+            if isinstance(data, dict)
+            else data.model_dump(mode="json", exclude_none=True)
+        )
+        if not has_masked_revision_data(dumped):
+            return data
+        # Compared as a reader saw both, with the inferred `url`; it is not stored.
+        shown = _with_read_url(dumped)
+
+        priors: List[Any] = []
+        for ref in (
+            {"workflow_variant_ref": Reference(id=variant_id)} if variant_id else None,
+            (
+                {"workflow_revision_ref": Reference(id=base_revision_id)}
+                if base_revision_id
+                else None
+            ),
+        ):
+            if ref is None:
+                continue
+            prior = await self.fetch_workflow_revision(project_id=project_id, **ref)
+            if prior is not None and prior.data is not None:
+                if artifact_id is None or prior.workflow_id == artifact_id:
+                    priors.append(
+                        _with_read_url(
+                            prior.data.model_dump(mode="json", exclude_none=True)
+                        )
+                    )
+
+        try:
+            restored = restore_revision_data(shown, priors=priors)
+        except MaskedHeaderValueError:
+            if artifact_id is None:
+                raise
+            others = await self.workflows_dao.query_revisions(
+                project_id=project_id,
+                revision_query=RevisionQuery(),
+                artifact_refs=[Reference(id=artifact_id)],
+                read_scope=AgentReadScope(owner_user_id=user_id),
+            )
+            # One prior for all of them, so two different values behind the same mask
+            # are refused rather than picked by order.
+            restored = restore_revision_data(
+                shown,
+                priors=[
+                    *priors,
+                    [
+                        # The DAO returns `data` as it is stored, a dict.
+                        _with_read_url(revision.data)
+                        for revision in others
+                        if revision.data is not None
+                    ],
+                ],
+            )
+        if "url" not in dumped:
+            restored.pop("url", None)
+        return (
+            restored if isinstance(data, dict) else type(data).model_validate(restored)
+        )
+
     async def commit_workflow_revision(
         self,
         *,
@@ -4785,6 +4886,18 @@ class WorkflowsService:
 
             _revision_commit.artifact_id = variant.artifact_id
             self._reject_static_id(_revision_commit.artifact_id)
+
+        _revision_commit.data = await self.restore_masked_header_values(
+            project_id=project_id,
+            user_id=user_id,
+            data=_revision_commit.data,
+            artifact_id=_revision_commit.artifact_id,
+            variant_id=_revision_commit.variant_id,
+            base_revision_id=workflow_revision_commit.base_revision_id,
+        )
+        # The comparison runs on what is stored, so on the restored values, not the masks.
+        if no_change_check is not None:
+            no_change_check = self._no_change_check(candidate=_revision_commit)
 
         # No agent revision is stored without its drive keys; the first one creates the
         # agent's drive unless the configuration opts out through `home_drive`.
@@ -5009,14 +5122,19 @@ class WorkflowsService:
             require_base=not preview,
         )
 
+        # The delta applies to the head as a reader sees it, with header values masked,
+        # and stored values are kept only under the same addresses.
         resolved, message, warnings = self._apply_delta(
-            base=base,
+            base=mask_revision_data(base),
             workflow_revision_commit=workflow_revision_commit,
             scope_policy=scope_policy,
             agent_context=agent_context,
         )
+        shown = mask_typed_revision_data(resolved)
+        resolved = restore_revision_data(resolved, priors=[base])
 
         return DeltaResolution(
+            shown_data=WorkflowRevisionData(**shown),
             commit=workflow_revision_commit.model_copy(
                 update={
                     "data": WorkflowRevisionData(**resolved),
@@ -5255,6 +5373,77 @@ class WorkflowsService:
 
     # workflow services --------------------------------------------------------
 
+    async def _restore_inline_header_masks(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        envelope: RunEnvelope,
+    ) -> None:
+        """Put the stored value in place of each masked header value of the inline
+        `parameters`, for a caller who may edit the workflow.
+
+        Reads return stored header values masked, so a client that runs a configuration
+        it read, changed or not, sends the masks back. The stored value comes only from
+        the revision that the request's references name in this project and that is on the
+        request (its address is the one the run goes to), under the rule of a save: the
+        same place, addresses, header name and mask (`restore_revision_data`). Any other
+        mask is refused (`MaskedHeaderValueError`, a 400), so a mask is never sent to a
+        server as a header value.
+        """
+        data = getattr(request, "data", None)
+        if not data:
+            return
+        revision = getattr(data, "revision", None)
+        if isinstance(revision, dict):
+            # A revision may come without the `data` level (`_get_revision_data`).
+            restore_revision_data(revision.get("data", revision), priors=[])
+        parameters = getattr(data, "parameters", None)
+        if not parameters or not has_masked_revision_data({"parameters": parameters}):
+            return
+
+        stored = await self._editable_revision_data_on_request(
+            project_id=project_id, request=request, envelope=envelope
+        )
+        data.parameters = restore_revision_data(
+            {**(stored or {}), "parameters": parameters},
+            priors=[stored] if stored else [],
+        )["parameters"]
+
+    async def _editable_revision_data_on_request(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        envelope: RunEnvelope,
+    ) -> Optional[Dict[str, Any]]:
+        """The stored data of the revision the references name, when the request carries
+        that same data and the run's principal may edit the workflow. Else `None`."""
+        on_request = request.data.revision if request.data else None
+        if not isinstance(on_request, dict) or not request.references:
+            return None
+        # An own read: the revision on the request can also come from the caller.
+        revision = await self._ensure_request_revision(
+            project_id=project_id,
+            request=WorkflowServiceRequest(
+                references=dict(request.references), selector=request.selector
+            ),
+        )
+        if revision is None or revision.data is None or revision.workflow_id is None:
+            return None
+        if on_request.get("data") != revision.data.model_dump(mode="json"):
+            return None
+        decision = await get_access_service().decide(
+            authority=envelope.authority,
+            principal=envelope.authority.principal,
+            action=Permission.EDIT_WORKFLOWS,
+            resource=ResourceRef(kind=ResourceKind.AGENT, id=str(revision.workflow_id)),
+            context=envelope.context,
+        )
+        if not decision.allowed:
+            return None
+        return revision.data.model_dump(mode="json", exclude_none=True)
+
     async def _prepare_invoke(
         self,
         *,
@@ -5292,6 +5481,11 @@ class WorkflowsService:
         resolved_revision = await self._ensure_request_revision(
             project_id=project_id,
             request=request,
+        )
+        await self._restore_inline_header_masks(
+            project_id=project_id,
+            request=request,
+            envelope=envelope,
         )
 
         revision_data = self._get_revision_data(request=request)
@@ -5940,6 +6134,16 @@ def _commit_owner(
     return first_agent_owner_user_id
 
 
+def _with_read_url(data: Dict[str, Any]) -> Dict[str, Any]:
+    """A stored revision's data with the `url` a read infers from its `uri`, so its header
+    values are bound to the address the reader saw (`_normalize_revision_for_read`)."""
+    if data.get("uri") and not data.get("url"):
+        path = infer_url_from_uri(data["uri"])
+        if path:
+            return {**data, "url": env.agenta.services_url.rstrip("/") + path}
+    return data
+
+
 def _build_simple_workflow_data(
     revision_data: Optional[WorkflowRevisionData],
 ) -> SimpleWorkflowData:
@@ -6193,6 +6397,8 @@ class SimpleWorkflowsService:
 
         # Before any write: a refusal at the final commit would leave earlier writes behind.
         _reject_unrunnable_agent(simple_workflow_create.data)
+        # A new workflow has no stored value a header mask could stand for.
+        restore_data_header_values(simple_workflow_create, stored=None)
 
         # Drives are live state: checked before this call's first write, never on a replay
         # that writes nothing, so a drive archived after a completed create does not fail it.
@@ -6469,6 +6675,8 @@ class SimpleWorkflowsService:
         # Before the artifact exists: refusing only at the final commit would leave the
         # artifact, variant, and blank revision behind.
         _reject_unrunnable_agent(simple_workflow_create.data)
+        # A new workflow has no stored value a header mask could stand for.
+        restore_data_header_values(simple_workflow_create, stored=None)
         await self.workflows_service.reject_unusable_agent_drives(
             project_id=project_id,
             data=simple_workflow_create.data,
@@ -6655,7 +6863,7 @@ class SimpleWorkflowsService:
         data = with_caller_model(new_agent_revision_data(), caller_agent)
         if not operations:
             return data, None, []
-        return self.workflows_service._apply_delta(
+        data, message, warnings = self.workflows_service._apply_delta(
             base=data,
             workflow_revision_commit=WorkflowRevisionCommit(
                 delta={"operations": operations}
@@ -6663,6 +6871,8 @@ class SimpleWorkflowsService:
             scope_policy=OTHER_AGENT_COMMIT_SCOPE,
             agent_context=True,
         )
+        # A new agent has no stored value a header mask could stand for.
+        return restore_revision_data(data, priors=[]), message, warnings
 
     async def create_agent(
         self,
@@ -6907,6 +7117,16 @@ class SimpleWorkflowsService:
                 # The commit below carries the stored data, so it is refused for the same
                 # reason. Refuse it here, before the artifact write.
                 _reject_unrunnable_agent(workflow_revision_data)
+
+            workflow_revision_data = (
+                await self.workflows_service.restore_masked_header_values(
+                    project_id=project_id,
+                    user_id=user_id,
+                    data=workflow_revision_data,
+                    artifact_id=workflow.id,
+                    variant_id=workflow_variant.id,
+                )
+            )
 
             await self.workflows_service.reject_unusable_agent_drives(
                 project_id=project_id,

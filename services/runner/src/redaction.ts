@@ -457,9 +457,12 @@ export interface RunSeedSource {
     }>;
     gatewayCredentials?: { value?: string };
   };
-  /** Resolved MCP servers: each connection's typed secret header credential values. */
+  /** Resolved MCP servers: each connection's headers and typed secret header credentials. */
   mcpServers?: Array<{
-    connection?: { credentials?: Array<{ value?: string }> };
+    connection?: {
+      headers?: Record<string, string>;
+      credentials?: Array<{ value?: string }>;
+    };
   }>;
   telemetry?: {
     exporters?: { otlp?: { headers?: Record<string, string> } };
@@ -467,9 +470,52 @@ export interface RunSeedSource {
 }
 
 /**
+ * Header names whose values describe the request format. This and `storedMcpHeaderValues` mirror
+ * `PUBLIC_HEADER_NAMES` and `stored_values` in `sdks/python/agenta/sdk/utils/header_masking.py`,
+ * the rule the API masks reads with.
+ */
+const PUBLIC_HEADER_NAMES = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "cache-control",
+  "content-type",
+  "mcp-protocol-version",
+  "user-agent",
+]);
+
+/** Shorter values match ordinary text by coincidence. */
+const MIN_HEADER_VALUE_LENGTH = 8;
+
+const AUTHORIZATION_HEADERS = new Set(["authorization", "proxy-authorization"]);
+const AUTHORIZATION_SCHEMES = new Set(["apikey", "basic", "bearer", "token"]);
+
+/** An authorization value without its scheme, so the bare token is found too. */
+function searchedText(name: string, value: string): string {
+  const text = value.trim();
+  const space = text.indexOf(" ");
+  if (space < 0) return text;
+  return AUTHORIZATION_HEADERS.has(name.trim().toLowerCase()) ||
+    AUTHORIZATION_SCHEMES.has(text.slice(0, space).toLowerCase())
+    ? text.slice(space + 1).trim()
+    : text;
+}
+
+/** The literal header values of the run's MCP connections that every API read shows masked. */
+export function storedMcpHeaderValues(
+  request: Pick<RunSeedSource, "mcpServers">,
+): string[] {
+  return (request.mcpServers ?? [])
+    .flatMap((server) => Object.entries(server.connection?.headers ?? {}))
+    .filter(([name]) => !PUBLIC_HEADER_NAMES.has(name.trim().toLowerCase()))
+    .map(([name, value]) => searchedText(name, value))
+    .filter((text) => text.length >= MIN_HEADER_VALUE_LENGTH);
+}
+
+/**
  * Every credential-bearing value the request's TYPED shapes carry: unknown legacy model
- * environment values, actual model credential values, and MCP credential values. Approved public
- * model configuration and provider-SDK locators stay readable.
+ * environment values, actual model credential values, and MCP credential and stored header
+ * values. Approved public model configuration and provider-SDK locators stay readable.
  */
 export function requestSecretValues(
   request: RunSeedSource,
@@ -497,6 +543,7 @@ export function requestSecretValues(
         (credential) => credential.value,
       ),
     ),
+    ...storedMcpHeaderValues(request),
   ];
 }
 

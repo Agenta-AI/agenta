@@ -365,3 +365,123 @@ class TestHookV0ErrorHandling:
         with p:
             with pytest.raises(WebhookClientV0Error):
                 call_with_insecure_url("http://example.com/hook")
+
+
+# ---------------------------------------------------------------------------
+# 6. Stored header values
+# ---------------------------------------------------------------------------
+
+STORED_TOKEN = "stored-header-value"
+
+
+def call_with_stored_headers(headers):
+    revision = make_revision("https://93.184.216.34")
+    revision["headers"] = headers
+    with running_context_manager(RunningContext(revision=revision)):
+        return run(_hook_v0(inputs={}))
+
+
+class TestStoredHeaderValues:
+    def test_the_request_carries_the_stored_value(self):
+        p, client = patched_post(make_response({"ok": True}))
+        with p:
+            call_with_stored_headers({"Authorization": f"Bearer {STORED_TOKEN}"})
+        sent = client.post.call_args.kwargs["headers"]
+        assert sent["Authorization"] == f"Bearer {STORED_TOKEN}"
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"seen": [{"authorization": f"Bearer {STORED_TOKEN}"}], "ok": True},
+            {"seen": STORED_TOKEN},
+            {STORED_TOKEN: "as a key"},
+            f"plain text with {STORED_TOKEN} in it",
+        ],
+    )
+    @pytest.mark.parametrize("status_code", [200, 401])
+    def test_an_answer_shows_the_mask(self, body, status_code):
+        response = make_response(body, status_code=status_code)
+        if isinstance(body, str):
+            response.json.side_effect = ValueError("not JSON")
+        p, _ = patched_post(response)
+        with p:
+            if status_code == 200:
+                shown = call_with_stored_headers(
+                    {"Authorization": f"Bearer {STORED_TOKEN}"}
+                )
+            else:
+                with pytest.raises(WebhookServerV0Error) as exc_info:
+                    call_with_stored_headers(
+                        {"Authorization": f"Bearer {STORED_TOKEN}"}
+                    )
+                shown = exc_info.value.message
+        assert STORED_TOKEN not in str(shown)
+        assert "****" in str(shown)
+
+    @pytest.mark.parametrize(
+        "body",
+        [{"answer": "Welcome to Support Bot", "Support Bot": 1}, "I am Support Bot."],
+    )
+    @pytest.mark.parametrize("status_code", [200, 401])
+    def test_an_answer_that_repeats_an_ordinary_header_is_unchanged(
+        self, body, status_code
+    ):
+        response = make_response(body, status_code=status_code)
+        if isinstance(body, str):
+            response.json.side_effect = ValueError("not JSON")
+        headers = {"X-Title": "Support Bot", "X-Api-Key": STORED_TOKEN}
+        p, _ = patched_post(response)
+        with p:
+            if status_code == 200:
+                shown = call_with_stored_headers(headers)
+            else:
+                with pytest.raises(WebhookServerV0Error) as exc_info:
+                    call_with_stored_headers(headers)
+                shown = exc_info.value.message
+        if status_code == 200:
+            assert shown == body
+        else:
+            assert "****" not in str(shown)
+            assert "Support Bot" in str(shown)
+
+    def test_a_credential_next_to_an_ordinary_header_is_hidden(self):
+        p, _ = patched_post(make_response({"seen": f"Support Bot {STORED_TOKEN}"}))
+        with p:
+            shown = call_with_stored_headers(
+                {"X-Title": "Support Bot", "X-Api-Key": STORED_TOKEN}
+            )
+        assert shown == {"seen": "Support Bot ****"}
+
+    def test_a_transport_error_keeps_only_its_type(self):
+        p, client = patched_post(None)
+        client.post.side_effect = ValueError(f"Illegal header value {STORED_TOKEN}")
+        with p:
+            with pytest.raises(WebhookClientV0Error) as exc_info:
+                call_with_stored_headers({"X-Api-Key": STORED_TOKEN})
+        assert STORED_TOKEN not in str(exc_info.value)
+        assert "ValueError" in str(exc_info.value)
+        assert exc_info.value.__cause__ is None
+
+    def test_a_transport_error_without_a_stored_value_keeps_its_text(self):
+        p, client = patched_post(None)
+        client.post.side_effect = ConnectionError("connection refused")
+        with p:
+            with pytest.raises(WebhookClientV0Error) as exc_info:
+                call_with_stored_headers({"Accept": "application/json"})
+        assert "connection refused" in str(exc_info.value)
+
+    def test_two_hidden_keys_keep_both_fields(self):
+        body = {"first-stored-value": 1, "second-stored-value": 2, "****": 3}
+        p, _ = patched_post(make_response(body))
+        with p:
+            shown = call_with_stored_headers(
+                {"X-Key-One": "first-stored-value", "X-Key-Two": "second-stored-value"}
+            )
+        assert sorted(shown.values()) == [1, 2, 3]
+        assert "stored-value" not in str(shown)
+
+    def test_a_number_that_is_the_stored_value_is_hidden(self):
+        p, _ = patched_post(make_response({"seen": 1234567890, "count": 3}))
+        with p:
+            shown = call_with_stored_headers({"X-Account-Key": "1234567890"})
+        assert shown == {"seen": "****", "count": 3}

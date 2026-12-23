@@ -160,7 +160,12 @@ async def test_test_subscription_permissive_saved_internal_persists_no_body(
     secret_id = uuid4()
     dao = MagicMock()
     dao.fetch_subscription = AsyncMock(
-        return_value=SimpleNamespace(secret_id=secret_id)
+        return_value=SimpleNamespace(
+            secret_id=secret_id,
+            data=WebhookSubscriptionData(
+                url="http://169.254.169.254/latest/meta-data/"
+            ),
+        )
     )
     dao.create_delivery = AsyncMock(side_effect=lambda **kw: kw["delivery"])
 

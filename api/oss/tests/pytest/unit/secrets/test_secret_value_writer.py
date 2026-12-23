@@ -165,9 +165,11 @@ def _secret(*, write_only=True, value_set_by=WRITER, url=None):
 @pytest.mark.parametrize(
     "secret, user_id, can_view_secrets, allowed",
     [
-        # Readable to a caller who may view secrets.
-        (_secret(write_only=False), OTHER, True, True),
+        # Readable or not, the permission to view secrets sends nothing: no read
+        # returns a stored value.
+        (_secret(write_only=False), OTHER, True, False),
         (_secret(write_only=False), OTHER, False, False),
+        (_secret(write_only=False), WRITER, False, True),
         # Write-only: only its writer.
         (_secret(), WRITER, False, True),
         (_secret(), OTHER, True, False),

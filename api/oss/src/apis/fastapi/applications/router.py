@@ -3,6 +3,7 @@ from typing import Optional
 
 from fastapi import APIRouter, status, Request, Depends, HTTPException
 
+from oss.src.apis.fastapi.shared.headers import HeaderMaskingRoute
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.exceptions import intercept_exceptions, suppress_exceptions
 from oss.src.utils.caching import invalidate_cache
@@ -131,7 +132,7 @@ class ApplicationsRouter:
         self.applications_service = applications_service
         self.environments_service = environments_service
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # APPLICATION CATALOG --------------------------------------------------
 
@@ -1981,7 +1982,7 @@ class SimpleApplicationsRouter:
             self.simple_applications_service.applications_service
         )
 
-        self.router = APIRouter()
+        self.router = APIRouter(route_class=HeaderMaskingRoute)
 
         # SIMPLE APPLICATIONS --------------------------------------------------
 

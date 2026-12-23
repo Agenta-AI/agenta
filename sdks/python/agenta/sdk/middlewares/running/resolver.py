@@ -32,16 +32,27 @@ from agenta.sdk.engines.running.handlers import (
     code_v0,
     remote_forward_v0,
 )
+from agenta.sdk.litellm.refusals import caller_fields
+from agenta.sdk.utils.logging import get_module_logger
+from agenta.sdk.utils.header_masking import (
+    MaskedHeaderValueError,
+    has_masked_revision_data,
+    restore_revision_data,
+)
 from agenta.sdk.engines.running.errors import (
     ArchivedReferenceV0Error,
     AgentConfigurationPermissionV0Error,
     CodeExecutionPermissionV0Error,
+    InvalidConfigurationParameterV0Error,
     InvalidInterfaceURIV0Error,
     MissingConfigurationParameterV0Error,
     NotAnAgentV0Error,
     PermissionCheckUnavailableV0Error,
     UnresolvedReferenceV0Error,
 )
+
+
+log = get_module_logger(__name__)
 
 # Hard bound when unwrapping decorated/wrapped handlers so dynamic mocks or
 # cyclic wrapper graphs can never loop indefinitely.
@@ -764,6 +775,97 @@ async def _enforce_code_execution_permission(
         raise CodeExecutionPermissionV0Error()
 
 
+def _refuse_header_mask(
+    request: WorkflowInvokeRequest, exc: MaskedHeaderValueError
+) -> None:
+    log.warning(
+        "[HEADERS] Refused a masked header value",
+        header=repr(exc.name[:100]),
+        references=request.references,
+        **caller_fields(),
+    )
+    raise InvalidConfigurationParameterV0Error(
+        path="parameters",
+        expected="the header value",
+        got=f"a hidden value for the header {exc.name[:100]!r}",
+    ) from exc
+
+
+def _refuse_header_masks(request: WorkflowInvokeRequest, value: Any) -> None:
+    """Refuse a configuration that still holds a masked header value, so a mask is never
+    sent to a server as a header value."""
+    if not value:
+        return
+    try:
+        restore_revision_data(value, priors=[])
+    except MaskedHeaderValueError as exc:
+        _refuse_header_mask(request, exc)
+
+
+async def _may_edit_workflows() -> bool:
+    """Whether the caller of this request holds `edit_workflows`. Without an answer, no."""
+    if not auth_module._AUTH_ENABLED:
+        return True
+    checker = RoutingContext.get().check_permission
+    if not callable(checker):
+        return False
+    try:
+        return await checker("edit_workflows") is True
+    except Exception:  # pylint: disable=broad-except
+        return False
+
+
+async def _restore_inline_header_masks(
+    request: WorkflowInvokeRequest,
+    *,
+    registered_uri: Optional[str],
+    credentials: Optional[str],
+) -> None:
+    """Put the stored value in place of each masked header value of the inline
+    `parameters`, for a caller who may edit workflows.
+
+    The API returns stored header values masked, so a client that runs a configuration it
+    read, changed or not, sends the masks back. The stored value comes only from the
+    revision the request's references name, read with the caller's own credential and with
+    the URI this service registered, under the rule of a save: the same place, addresses,
+    header name and mask (`restore_revision_data`). Any other mask is refused.
+    """
+    data = request.data
+    if not data:
+        return
+    if isinstance(data.revision, dict):
+        # A revision may come without the `data` level (`_extract_revision_field`).
+        _refuse_header_masks(request, data.revision.get("data", data.revision))
+    if not data.parameters or not has_masked_revision_data(
+        {"parameters": data.parameters}
+    ):
+        return
+
+    stored: Optional[Dict[str, Any]] = None
+    if (
+        request.references
+        and not data.revision
+        and registered_uri
+        and await _may_edit_workflows()
+    ):
+        revision, _, _ = await resolve_references_with_info(
+            # As stored: the value of an embed is no value of this revision.
+            request=request.model_copy(
+                update={"flags": {**(request.flags or {}), "resolve": False}}
+            ),
+            credentials=credentials,
+        )
+        if revision is not None and revision.uri == registered_uri:
+            stored = revision.model_dump(mode="json", exclude_none=True)
+    try:
+        data.parameters = restore_revision_data(
+            {**(stored or {}), "parameters": data.parameters},
+            priors=[stored] if stored else [],
+        )["parameters"]
+    except MaskedHeaderValueError as exc:
+        _refuse_header_mask(request, exc)
+
+
 def _registered_uri(revision: Any) -> Optional[str]:
     """The URI of the revision the service registered in the running context."""
     if isinstance(revision, WorkflowRevisionData):
@@ -872,9 +974,14 @@ class ResolverMiddleware:
         call_next: Callable[[WorkflowInvokeRequest], Any],
     ):
         ctx = RunningContext.get()
-        inline_configuration = _caller_supplied_configuration(request)
         # The URI the service registered, before the caller's revision can replace it.
         registered_uri = _registered_uri(ctx.revision)
+        await _restore_inline_header_masks(
+            request,
+            registered_uri=registered_uri,
+            credentials=ctx.credentials or request.credentials,
+        )
+        inline_configuration = _caller_supplied_configuration(request)
         revision = await resolve_revision(request=request)
 
         # Hydration intent is decided purely by what the CALLER sent. `revision` cannot
@@ -963,6 +1070,10 @@ class ResolverMiddleware:
                     credentials=ctx.credentials or request.credentials,
                 )
             request.data.parameters = revision.parameters
+
+        # An embed never brings a header value along, and a read without the grant returns
+        # masks: neither may reach a server.
+        _refuse_header_masks(request, {"parameters": request.data.parameters})
 
         # Keep a handler the decorator already installed (local handler or remote
         # forwarder); only resolve from the URI registry for pure URI dispatch.

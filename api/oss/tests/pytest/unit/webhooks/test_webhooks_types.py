@@ -116,7 +116,10 @@ async def test_test_subscription_persists_delivery_for_saved_subscription(
 
     dao = MagicMock()
     dao.fetch_subscription = AsyncMock(
-        return_value=SimpleNamespace(secret_id=secret_id)
+        return_value=SimpleNamespace(
+            secret_id=secret_id,
+            data=WebhookSubscriptionData(url="https://example.com/webhook"),
+        )
     )
 
     expected_delivery = WebhookDelivery(
