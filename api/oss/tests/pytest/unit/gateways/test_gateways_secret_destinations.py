@@ -2,8 +2,8 @@
 
 An MCP or LLM endpoint row pairs a vault secret with the address the gateway sends it
 to, and the MCP probe sends a secret to an address the caller types. A new pair is
-accepted only from a caller who may read the secret, who typed it, or when the address
-is the one the secret was saved with. A pair a row already holds is not new.
+accepted only from a caller who typed the secret, or when the address is the one the
+secret was saved with. A pair a row already holds is not new.
 """
 
 from uuid import uuid4
@@ -198,7 +198,9 @@ async def test_the_caller_who_typed_a_secret_may_connect_it_anywhere():
 
 
 @pytest.mark.asyncio
-async def test_a_readable_secret_goes_where_a_caller_who_may_view_it_says():
+async def test_a_new_address_for_a_readable_secret_needs_the_person_who_typed_it():
+    """The permission to view secrets is not enough for a new address: the expected answer
+    is `SecretDestinationError`."""
     readable = ResolvedSecret(
         secret=SecretResponseDTO(
             id=SECRET_ID,
@@ -211,11 +213,13 @@ async def test_a_readable_secret_goes_where_a_caller_who_may_view_it_says():
         origin=SecretOrigin.VAULT,
     )
 
-    created = await _mcp_create_as(
-        _mcp(secret=readable), MEMBER, _mcp_create(url=OTHER_URL), can_view_secrets=True
-    )
-
-    assert created.secret_id == SECRET_ID
+    with pytest.raises(SecretDestinationError):
+        await _mcp_create_as(
+            _mcp(secret=readable),
+            MEMBER,
+            _mcp_create(url=OTHER_URL),
+            can_view_secrets=True,
+        )
 
 
 @pytest.mark.asyncio

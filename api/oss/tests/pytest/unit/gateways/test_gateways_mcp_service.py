@@ -2923,15 +2923,19 @@ async def test_a_key_connection_to_a_server_that_publishes_oauth_relays_with_the
     asking for consent.
     """
     adapter = MockUpstreamAdapter()
+    scope = _scope()
+    resolved = _resolved_secret()
+    # The caller typed the key, so the caller may name the address it goes to.
+    resolved.secret.value_set_by = scope.user_id
     service = _relay_service(
-        resolver=MockResolver(secret=_resolved_secret()),
+        resolver=MockResolver(secret=resolved),
         adapters={"http": adapter},
     )
     secret_id = uuid4()
 
     created = await service.create_endpoint(
-        scope=_scope(),
-        can_view_secrets=True,
+        scope=scope,
+        can_view_secrets=False,
         project_id=uuid4(),
         user_id=uuid4(),
         endpoint=MCPEndpointCreate(
@@ -2967,6 +2971,7 @@ async def test_the_url_secret_is_the_project_secret_the_relay_would_send():
     from unittest.mock import AsyncMock
 
     secret_id = uuid4()
+    scope = _scope()
     resolver = AsyncMock()
     resolver.resolve.return_value = SimpleNamespace(
         secret=SecretResponseDTO(
@@ -2974,15 +2979,15 @@ async def test_the_url_secret_is_the_project_secret_the_relay_would_send():
             kind=SecretKind.CUSTOM_SECRET,
             data={"secret": {"format": "text", "content": "test-key-one"}},
             header=Header(name="token"),
+            value_set_by=scope.user_id,
         )
     )
-    scope = _scope()
 
     value = await _service(resolver=resolver).probe_secret_value(
         scope=scope,
         secret_id=secret_id,
         url="https://mcp.acme.io/{secret}/mcp",
-        can_view_secrets=True,
+        can_view_secrets=False,
     )
 
     assert value == "test-key-one"

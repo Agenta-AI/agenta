@@ -1,11 +1,16 @@
-"""Webhook signing secrets explicitly remain readable."""
+"""Webhook signing secrets: shown once by the call that sets them, never on a read.
 
+The vault row stays readable for the server (deliveries sign with it); the subscription
+routes return the value only on create and on an edit that sets a new one."""
+
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 
 from oss.src.core.secrets.dtos import SecretResponseDTO
 from oss.src.core.secrets.services import VaultService
+from oss.src.core.webhooks.exceptions import WebhookAuthorizationSecretRequiredError
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import (
     WebhookSubscription,
@@ -112,7 +117,9 @@ class _FakeWebhooksDAO:
     async def fetch_subscription(self, *, project_id, subscription_id):
         return self.subscriptions.get(subscription_id)
 
-    async def edit_subscription(self, *, project_id, user_id, subscription, secret_id):
+    async def edit_subscription(
+        self, *, project_id, user_id, subscription, secret_id=None
+    ):
         record = self.subscriptions.get(subscription.id)
         if record is None:
             return None
@@ -122,6 +129,18 @@ class _FakeWebhooksDAO:
                 "data": subscription.data,
                 "secret_id": secret_id or record.secret_id,
             }
+        )
+        self.subscriptions[record.id] = record
+        return record
+
+    async def set_subscription_active(
+        self, *, project_id, user_id, subscription_id, is_active
+    ):
+        record = self.subscriptions.get(subscription_id)
+        if record is None:
+            return None
+        record = record.model_copy(
+            update={"flags": record.flags.model_copy(update={"is_active": is_active})}
         )
         self.subscriptions[record.id] = record
         return record
@@ -147,7 +166,7 @@ def _subscription_create():
 
 
 @pytest.mark.asyncio
-async def test_webhook_signing_secret_is_explicitly_readable(services):
+async def test_webhook_signing_secret_is_not_returned_on_fetch(services):
     webhooks_service, vault_service = services
 
     created = await webhooks_service.create_subscription(
@@ -171,7 +190,8 @@ async def test_webhook_signing_secret_is_explicitly_readable(services):
         project_id=PROJECT_ID,
         subscription_id=created.id,
     )
-    assert fetched.secret == "whsec_provided_by_user_12345"
+    assert fetched.secret is None
+    assert fetched.secret_id == stored.secret_id
 
 
 @pytest.mark.asyncio
@@ -240,3 +260,101 @@ async def test_rotating_the_signing_secret_through_edit_replaces_the_stored_valu
 
     assert signing_value == "whsec_test_rotated"
     assert edited.secret == "whsec_test_rotated"
+
+
+@pytest.mark.asyncio
+async def test_edit_without_a_new_secret_and_toggle_do_not_return_the_secret(services):
+    webhooks_service, _ = services
+
+    created = await webhooks_service.create_subscription(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription=_subscription_create(),
+    )
+
+    edited = await webhooks_service.edit_subscription(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription=WebhookSubscriptionEdit(
+            id=created.id,
+            name="renamed",
+            data=WebhookSubscriptionData(url="https://example.com/hook"),
+        ),
+    )
+    paused = await webhooks_service.set_subscription_active(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription_id=created.id,
+        is_active=False,
+    )
+
+    assert edited.secret is None
+    assert paused.secret is None
+    # The stored value is kept for signing.
+    stored = await webhooks_service.dao.fetch_subscription(
+        project_id=PROJECT_ID, subscription_id=created.id
+    )
+    assert (
+        await webhooks_service._resolve_secret(
+            project_id=PROJECT_ID, secret_id=stored.secret_id
+        )
+        == "whsec_provided_by_user_12345"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["test_subscription", "edit_subscription"])
+@pytest.mark.parametrize(
+    "mode, path", [("signature", "hook"), ("authorization", "other")]
+)
+async def test_authorization_requires_a_secret_for_a_new_destination(
+    services, operation, mode, path
+):
+    service, _ = services
+    original = _subscription_create()
+    original.data.auth_mode = mode
+    created = await service.create_subscription(
+        project_id=PROJECT_ID, user_id=USER_ID, subscription=original
+    )
+    edit = WebhookSubscriptionEdit(
+        id=created.id,
+        name=created.name,
+        data=WebhookSubscriptionData(
+            url=f"https://example.com/{path}", auth_mode="authorization"
+        ),
+    )
+    with patch.object(service, "_resolve_secret", AsyncMock()) as resolve:
+        with pytest.raises(WebhookAuthorizationSecretRequiredError):
+            await getattr(service, operation)(
+                project_id=PROJECT_ID, user_id=uuid4(), subscription=edit
+            )
+        resolve.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_toggle_changes_only_the_active_flag(services, monkeypatch):
+    webhooks_service, _ = services
+    created = await webhooks_service.create_subscription(
+        project_id=PROJECT_ID, user_id=USER_ID, subscription=_subscription_create()
+    )
+    # A concurrent edit moves the subscription to a new address.
+    dao = webhooks_service.dao
+    moved = dao.subscriptions[created.id].model_copy(
+        update={"data": WebhookSubscriptionData(url="https://example.com/other")}
+    )
+    dao.subscriptions[created.id] = moved
+
+    async def _no_full_write(**_kwargs):
+        raise AssertionError("a toggle must not write the whole subscription")
+
+    monkeypatch.setattr(dao, "edit_subscription", _no_full_write)
+
+    paused = await webhooks_service.set_subscription_active(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        subscription_id=created.id,
+        is_active=False,
+    )
+
+    assert paused.flags.is_active is False
+    assert str(paused.data.url) == "https://example.com/other"

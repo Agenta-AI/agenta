@@ -9,7 +9,6 @@ from oss.src.utils.caching import (
     invalidate_cache,
     set_cache,
 )
-from oss.src.utils.crypting import decrypt, encrypt
 from oss.src.core.webhooks.service import WebhooksService
 from oss.src.core.webhooks.types import WebhookSubscription, WebhookSubscriptionEdit
 from oss.src.core.webhooks.exceptions import (
@@ -33,6 +32,11 @@ from oss.src.apis.fastapi.webhooks.models import (
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+
+
+def _without_secret(subscription: WebhookSubscription) -> WebhookSubscription:
+    """The subscription without its signing secret value, for the cache and for reads."""
+    return subscription.model_copy(update={"secret": None})
 
 
 class WebhooksRouter:
@@ -179,11 +183,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=subscription.model_copy(
-                update={"secret": encrypt(subscription.secret)}
-            )
-            if subscription.secret
-            else subscription,
+            value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await invalidate_cache(
@@ -221,14 +221,10 @@ class WebhooksRouter:
         )
 
         if cached is not None:
-            if cached.secret:
-                try:
-                    cached = cached.model_copy(
-                        update={"secret": decrypt(cached.secret)}
-                    )
-                except Exception:
-                    cached = cached.model_copy(update={"secret": None})
-            return WebhookSubscriptionResponse(count=1, subscription=cached)
+            # An entry cached by an older pod can still hold the signing secret.
+            return WebhookSubscriptionResponse(
+                count=1, subscription=_without_secret(cached)
+            )
 
         subscription = await self.webhooks_service.fetch_subscription(
             project_id=UUID(request.state.project_id),
@@ -246,17 +242,13 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription_id}",
-            value=subscription.model_copy(
-                update={"secret": encrypt(subscription.secret)}
-            )
-            if subscription.secret
-            else subscription,
+            value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
 
         return WebhookSubscriptionResponse(
             count=1,
-            subscription=subscription,
+            subscription=_without_secret(subscription),
         )
 
     @intercept_exceptions()
@@ -281,12 +273,15 @@ class WebhooksRouter:
                 detail="Path subscription_id does not match body id",
             )
 
-        subscription = await self.webhooks_service.edit_subscription(
-            project_id=UUID(request.state.project_id),
-            user_id=UUID(str(request.state.user_id)),
-            #
-            subscription=body.subscription,
-        )
+        try:
+            subscription = await self.webhooks_service.edit_subscription(
+                project_id=UUID(request.state.project_id),
+                user_id=UUID(str(request.state.user_id)),
+                #
+                subscription=body.subscription,
+            )
+        except WebhookAuthorizationSecretRequiredError as e:
+            raise HTTPException(status_code=400, detail=e.message) from e
 
         if not subscription:
             raise HTTPException(
@@ -298,11 +293,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=subscription.model_copy(
-                update={"secret": encrypt(subscription.secret)}
-            )
-            if subscription.secret
-            else subscription,
+            value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await invalidate_cache(
@@ -313,7 +304,11 @@ class WebhooksRouter:
 
         return WebhookSubscriptionResponse(
             count=1,
-            subscription=subscription,
+            # The value only when this request set it, like on create, and only the
+            # request's own value.
+            subscription=subscription.model_copy(
+                update={"secret": body.subscription.secret}
+            ),
         )
 
     @intercept_exceptions()
@@ -379,7 +374,7 @@ class WebhooksRouter:
 
         return WebhookSubscriptionsResponse(
             count=len(subscriptions),
-            subscriptions=subscriptions,
+            subscriptions=[_without_secret(item) for item in subscriptions],
         )
 
     async def _set_subscription_active(
@@ -415,11 +410,7 @@ class WebhooksRouter:
             namespace="webhooks",
             project_id=str(request.state.project_id),
             key=f"subscription:{subscription.id}",
-            value=subscription.model_copy(
-                update={"secret": encrypt(subscription.secret)}
-            )
-            if subscription.secret
-            else subscription,
+            value=_without_secret(subscription),
             ttl=AGENTA_CACHE_TTL,
         )
         await invalidate_cache(
@@ -430,7 +421,7 @@ class WebhooksRouter:
 
         return WebhookSubscriptionResponse(
             count=1,
-            subscription=subscription,
+            subscription=_without_secret(subscription),
         )
 
     @intercept_exceptions()
@@ -589,7 +580,6 @@ class WebhooksRouter:
                 description=existing.description,
                 data=existing.data,
                 flags=existing.flags,
-                secret=existing.secret,
             )
 
         assert subscription is not None
