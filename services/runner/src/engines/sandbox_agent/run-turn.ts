@@ -767,17 +767,15 @@ export async function runTurn(
           // the prompt, so the model can still read it.
           const ref = inlineImageRef(image);
           try {
-            await materializeWorkingCopy(
-              env.sandbox,
-              plan,
-              ref,
-              Buffer.from(image.data, "base64"),
-            );
-            resolved.push({ ref, gate });
+            const bytes = Buffer.from(image.data, "base64");
+            if (bytes.byteLength === 0) throw new Error("no image data");
+            await materializeWorkingCopy(env.sandbox, plan, ref, bytes);
+            resolved.push({ ref, gate, inline: true });
           } catch (error) {
             resolved.push({
               ref,
               gate: { ...gate, outcome: "failed", reasonCode: "materialize_failed" },
+              inline: true,
             });
             logger(
               `[attachments] legacy inline image workspace copy FAILED: ${String(

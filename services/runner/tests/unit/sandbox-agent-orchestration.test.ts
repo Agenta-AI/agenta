@@ -68,7 +68,7 @@ import { DEFAULT_TOOL_CALL_TIMEOUT_MS } from "../../src/engines/sandbox_agent/ru
 
 // What the prompt says about an inline image that went to the workspace. Groups: name, path.
 const INLINE_IMAGE_MENTION =
-  /\[attached file: (image\.\w+) at (attachments\/[0-9a-f-]{36}\/image\.\w+)\]/;
+  /\[attached file: (image(?:\.\w+)?) at (attachments\/[0-9a-f-]{36}\/image(?:\.\w+)?)\]/;
 
 // Orchestration cases include Daytona runs: enable it (with a provisioning credential) on top of
 // the hermetic scrub, then drop the memoized config so the run plan reads the enabled set.
@@ -753,7 +753,7 @@ describe("runSandboxAgent orchestration", () => {
       assert.deepEqual(calls.promptBlocks, [
         {
           type: "text",
-          text: "[attached file: image.png - no longer available]\ninspect this",
+          text: "[attached file: image.png - could not be delivered]\ninspect this",
         },
       ]);
       assert.ok(
@@ -764,10 +764,54 @@ describe("runSandboxAgent orchestration", () => {
     }
   });
 
+  it("does not call an inline image without usable data an attached file", async () => {
+    const { calls, deps } = fakeHarness({ capabilities: { images: false } });
+    const cwd = mkdtempSync(join(tmpdir(), "inline-image-"));
+    onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+    deps.createLocalCwd = () => cwd;
+
+    const result = await runSandboxAgent(
+      {
+        harness: "pi_core",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "image", uri: "data:image/png;base64,!!!!" },
+              { type: "text", text: "inspect this" },
+            ],
+          },
+        ],
+      },
+      undefined,
+      undefined,
+      deps,
+    );
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(calls.promptBlocks, [
+      {
+        type: "text",
+        text: "[attached file: image.png - could not be delivered]\ninspect this",
+      },
+    ]);
+    assert.equal(existsSync(join(cwd, "attachments")), false);
+  });
+
   it.each([
     {
       mimeType: "image/png",
       filename: "image.png",
+      capabilities: { images: false },
+    },
+    {
+      mimeType: "image/png;name=a.png",
+      filename: "image.png",
+      capabilities: { images: false },
+    },
+    {
+      mimeType: "constructor",
+      filename: "image",
       capabilities: { images: false },
     },
     {

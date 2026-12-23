@@ -61,6 +61,8 @@ export interface ResolvedAttachment {
   bytes?: Uint8Array;
   path?: AttachmentPath;
   gate: AttachmentGate;
+  /** An image that arrived inline in the message, so it was never stored anywhere before. */
+  inline?: boolean;
 }
 
 export interface InlineImage {
@@ -172,7 +174,8 @@ export function collectAttachmentRefs(
 }
 
 function parseDataUri(uri: string): InlineImage | null {
-  const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(uri);
+  // Parameters such as `;name=a.png` may stand between the type and `;base64`.
+  const match = /^data:([^;,]*)(?:;[^;,]*)*?(;base64)?,(.*)$/s.exec(uri);
   if (!match) return null;
   const mimeType = match[1] || "image/png";
   try {
@@ -215,13 +218,13 @@ export function collectLegacyInlineImages(
   return images;
 }
 
-const INLINE_IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "image/svg+xml": "svg",
-};
+const INLINE_IMAGE_EXTENSIONS = new Map([
+  ["image/png", "png"],
+  ["image/jpeg", "jpg"],
+  ["image/gif", "gif"],
+  ["image/webp", "webp"],
+  ["image/svg+xml", "svg"],
+]);
 
 /**
  * A working-copy reference for an inline image, which arrives without an id or a filename.
@@ -232,7 +235,7 @@ export function inlineImageRef(image: InlineImage): AttachmentRef {
   const hash = createHash("sha256")
     .update(mediaType + "\n" + image.data)
     .digest("hex");
-  const extension = INLINE_IMAGE_EXTENSIONS[mediaType];
+  const extension = INLINE_IMAGE_EXTENSIONS.get(mediaType);
   return {
     attachmentId: [
       hash.slice(0, 8),
@@ -299,6 +302,10 @@ export function unavailableAttachmentMention(ref: AttachmentRef): string {
     // A missing fetch leaves no authoritative filename. Do not render an unsafe wire value.
   }
   return "[attached file: " + filename + " - no longer available]";
+}
+
+function undeliveredInlineImageMention(ref: AttachmentRef): string {
+  return "[attached file: " + ref.filename + " - could not be delivered]";
 }
 
 function fileSystemError(error: unknown): NodeJS.ErrnoException {
@@ -618,11 +625,14 @@ export function buildPromptBlocks(
     blocks.push({ type: "image", data: image.data, mimeType: image.mimeType });
   }
 
-  const mentions = resolved.map((attachment) =>
-    attachment.gate.outcome === "failed"
-      ? unavailableAttachmentMention(attachment.ref)
-      : attachmentMention(attachment.ref),
-  );
+  const mentions = resolved.map((attachment) => {
+    if (attachment.gate.outcome !== "failed") {
+      return attachmentMention(attachment.ref);
+    }
+    return attachment.inline
+      ? undeliveredInlineImageMention(attachment.ref)
+      : unavailableAttachmentMention(attachment.ref);
+  });
   let text = turnText;
   if (mentions.length > 0) {
     const renderedMentions = mentions.join("\n");
