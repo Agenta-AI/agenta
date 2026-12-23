@@ -1,6 +1,6 @@
 import {useCallback, useMemo} from "react"
 
-import {atom, useAtomValue} from "jotai"
+import {atom, useAtomValue, useSetAtom} from "jotai"
 
 import {
     drivePathFromToolPath,
@@ -8,6 +8,7 @@ import {
     mountFilesQueryFamily,
     mountRootQueryFamily,
     pickCwdMount,
+    retryFailedMountDirsAtom,
     sessionFileActivityAtomFamily,
     sessionMountsQueryFamily,
     sessionRecordFileRecencyAtomFamily,
@@ -637,11 +638,13 @@ export function useSessionDriveSummary(
     )
     const driveSummary = useAtomValue(driveSummaryAtom)
 
+    const retryFailedDirs = useSetAtom(retryFailedMountDirsAtom)
     // Re-run the underlying queries (retry from the errored state). `refetch()` bypasses `enabled`
     // and DOES invoke the queryFn on the empty-id (disabled) queries, but each queryFn guards its id
     // (`if (!mountId) return null`, etc.) and returns without a request — so this only ever re-hits
     // what could actually load. `isFetching` reflects it in flight, driving the retry button's spinner.
     const retry = useCallback(() => {
+        retryFailedDirs()
         void mountsQuery.refetch?.()
         void cwdCount.refetch?.()
         void rootQuery.refetch?.()
@@ -655,6 +658,7 @@ export function useSessionDriveSummary(
             void root.refetch?.()
         }
     }, [
+        retryFailedDirs,
         mountsQuery,
         cwdCount,
         rootQuery,
