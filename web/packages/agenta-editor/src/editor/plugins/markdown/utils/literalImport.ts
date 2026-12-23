@@ -18,14 +18,17 @@ export function protectEscapes(markdown: string): string {
         )
 }
 
+// Both restore functions clear a marker only behind the character it was added to. Clearing any
+// marker would join text around one that was already there, such as "java<marker>script:".
+
 /** The original of protected text that no parser has unescaped, such as code. */
 export function restoreRaw(text: string): string {
-    return text.replace(/[\uFDD0\uFDD1]\\/g, "").replace(/\uFDD0/g, "")
+    return text.replace(/\\[\uFDD0\uFDD1]\\/g, "\\").replace(/&\uFDD0(?=#\d+;)/g, "&")
 }
 
 function restoreParsed(text: string): string {
     // A backslash still behind MARK was cut off from the character it escaped, so it is the copy.
-    return text.replace(/\uFDD0\\?|\uFDD1/g, "")
+    return text.replace(/\\(?:\uFDD0\\?|\uFDD1)/g, "\\").replace(/&\uFDD0(?=#\d+;)/g, "&")
 }
 
 export function $restoreEscapes(parent: ElementNode): void {
@@ -38,13 +41,11 @@ export function $restoreEscapes(parent: ElementNode): void {
             if (restored !== text) child.setTextContent(restored)
         } else if ($isElementNode(child)) {
             if ($isLinkNode(child)) {
-                // The HTML import percent-encodes the marker inside a URL.
+                // The HTML import has unescaped and percent-encoded the URL.
                 const url = child.getURL()
-                const restored = restoreRaw(
-                    url.replace(/%EF%B7%9([01])/gi, (_, digit: string) =>
-                        digit === "0" ? MARK : BACKSLASH_MARK,
-                    ),
-                )
+                const restored = restoreRaw(url)
+                    .replace(/%5C%EF%B7%9[01]/g, "%5C")
+                    .replace(/&(?:amp;)?%EF%B7%90(?=#\d+;)/g, "&")
                 if (restored !== url) child.setURL(restored)
                 const title = child.getTitle()
                 if (title) child.setTitle(restoreRaw(title))

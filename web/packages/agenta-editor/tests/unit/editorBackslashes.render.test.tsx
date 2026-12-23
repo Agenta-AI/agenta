@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import {$isCodeNode} from "@lexical/code"
+import {$isLinkNode} from "@lexical/link"
 import {act, cleanup, render, waitFor} from "@testing-library/react"
 import {$createParagraphNode, $createTextNode, $getRoot, type LexicalEditor} from "lexical"
 import {afterEach, describe, expect, it, vi} from "vitest"
@@ -118,4 +119,23 @@ describe("backslashes in a prompt", () => {
         await waitFor(() => expect(saved()).toContain("Last line edited"), {timeout: 10000})
         expect(saved()?.split("\n")[0]).toBe(text.split("\n")[0])
     }, 30000)
+
+    // The sanitizer runs before the markers are cleared, so clearing must not build a new address.
+    it.each(["java\uFDD0script:alert(1)", "java%EF%B7%90script:alert(1)", "javascript\\:alert(1)"])(
+        "does not turn a link of a large prompt into a script link: %s",
+        async (address) => {
+            const text = `[a](${address})\n\n${"Some more words here.\n\n".repeat(2500)}Last line`
+            const {editor, setView} = await renderEditor(text, "source")
+            await setView(false)
+            const urls = editor
+                .getEditorState()
+                .read(() =>
+                    [...editor.getEditorState()._nodeMap.values()]
+                        .filter($isLinkNode)
+                        .map((link) => link.getURL()),
+                )
+            expect(urls.join()).not.toContain("javascript:")
+        },
+        30000,
+    )
 })
