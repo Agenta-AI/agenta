@@ -18,6 +18,7 @@ import oss.src.services.db_manager as db_manager_module
 from oss.src.core.memberships.dtos import MembershipPolicy
 from oss.src.core.memberships.service import MembershipsService
 from oss.src.middlewares import auth
+from oss.src.routers import user_profile
 from oss.src.utils.caching import _pack
 from oss.src.utils.exceptions import UnauthorizedException
 from oss.tests.pytest.utils.memberships import InMemoryMembershipsDAO, make_summary
@@ -540,6 +541,40 @@ async def test_bearer_without_organization_reads_the_profile_and_lists(world, pa
     assert state.organization_id is None
     assert world.reads == ["fetch_oldest_organization_id"]
     assert not _denied(world)
+
+
+async def test_a_person_without_organization_reads_their_own_profile(
+    world, monkeypatch
+):
+    # The invitation screen reads the profile before it accepts, so a 403 here kept an
+    # invited person out.
+    world.state.oldest_organization = None
+    request = _request("/profile")
+    await auth.verify_bearer_token(request=request, bearer_token="token")
+
+    async def _no_cache(**kwargs):
+        return None
+
+    async def _user(*, user_id):
+        return SimpleNamespace(
+            id=user_id,
+            uid="uid",
+            email="member@test.agenta.ai",
+            username="member",
+            created_at="2026-01-01",
+            updated_at="2026-01-01",
+        )
+
+    monkeypatch.setattr(user_profile, "get_cache", _no_cache)
+    monkeypatch.setattr(user_profile, "set_cache", _no_cache)
+    monkeypatch.setattr(user_profile.db_manager, "get_user_with_id", _user)
+
+    profile = await user_profile.user_profile(request)
+
+    assert profile.id == str(world.user)
+    # A person, but no authority: nothing in an organization opens with this request.
+    assert request.state.authority is None
+    assert auth._build_request_access_from_state(request) is None
 
 
 async def test_the_invite_accept_route_marks_the_requested_tenant_unverified(world):

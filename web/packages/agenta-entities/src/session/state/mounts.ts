@@ -285,6 +285,20 @@ export const mountFileContentQueryFamily = ({mountId, path}: {mountId: string; p
     mountFileContentByKey(`${mountId}\0${path}`)
 
 /**
+ * Load again the open folder listings that failed. A drive's Try again must run this next to its own
+ * reads: once those recover, the explorer waits for its root listing, which nothing else refetches.
+ */
+export const retryFailedMountDirsAtom = atom(null, (get) => {
+    const projectId = get(projectIdAtom) ?? ""
+    if (!projectId) return
+    void get(queryClientAtom).refetchQueries({
+        queryKey: ["mounts", "files-dir", projectId],
+        type: "active",
+        predicate: (query) => query.state.status === "error",
+    })
+})
+
+/**
  * Mark one session's drive data stale: the mount list, plus the file listing and file contents
  * of every mount already known to belong to it. Active (mounted) queries refetch immediately;
  * inactive ones refetch on next expand — which is exactly the "opened the drive before the run,
