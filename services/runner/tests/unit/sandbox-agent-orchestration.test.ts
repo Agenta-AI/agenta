@@ -4,7 +4,7 @@
  * Run: pnpm test (or: pnpm exec vitest run tests/unit/sandbox-agent-orchestration.test.ts)
  */
 import { TurnApprovalRows } from "../../src/sessions/interactions.ts";
-import { afterEach, beforeEach, describe, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, onTestFinished, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { declinedByUserText } from "../../src/tools/denial-text.ts";
@@ -65,6 +65,10 @@ import {
 } from "../../src/sessions/execution-registry.ts";
 import { applyCommand } from "../../src/sessions/control-channel.ts";
 import { DEFAULT_TOOL_CALL_TIMEOUT_MS } from "../../src/engines/sandbox_agent/run-limits.ts";
+
+// What the prompt says about an inline image that went to the workspace. Groups: name, path.
+const INLINE_IMAGE_MENTION =
+  /\[attached file: (image\.\w+) at (attachments\/[0-9a-f-]{36}\/image\.\w+)\]/;
 
 // Orchestration cases include Daytona runs: enable it (with a provisioning credential) on top of
 // the hermetic scrub, then drop the memoized config so the run plan reads the enabled set.
@@ -713,22 +717,73 @@ describe("runSandboxAgent orchestration", () => {
     );
 
     assert.equal(result.ok, true);
-    assert.deepEqual(calls.promptBlocks, [
-      {
-        type: "text",
-        text: "[inline image could not be delivered to this harness]",
-      },
-    ]);
+    assert.equal(calls.promptBlocks.length, 1);
+    assert.match(calls.promptBlocks[0].text, INLINE_IMAGE_MENTION);
   });
+
+  it("names an inline image it could not write instead of dropping it", async () => {
+    const { calls, deps, logs } = fakeHarness({
+      capabilities: { images: false },
+    });
+    const cwd = mkdtempSync(join(tmpdir(), "inline-image-"));
+    // A file where the attachments directory belongs makes the workspace write fail.
+    writeFileSync(join(cwd, "attachments"), "");
+    deps.createLocalCwd = () => cwd;
+
+    try {
+      const result = await runSandboxAgent(
+        {
+          harness: "pi_core",
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "image", uri: "data:image/png;base64,AQID" },
+                { type: "text", text: "inspect this" },
+              ],
+            },
+          ],
+        },
+        undefined,
+        undefined,
+        deps,
+      );
+
+      assert.equal(result.ok, true);
+      assert.deepEqual(calls.promptBlocks, [
+        {
+          type: "text",
+          text: "[attached file: image.png - no longer available]\ninspect this",
+        },
+      ]);
+      assert.ok(
+        logs.some((message) => message.includes("workspace copy FAILED")),
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it.each([
-    { mimeType: "image/png", capabilities: { images: false } },
-    { mimeType: "image/svg+xml", capabilities: { images: true } },
+    {
+      mimeType: "image/png",
+      filename: "image.png",
+      capabilities: { images: false },
+    },
+    {
+      mimeType: "image/svg+xml",
+      filename: "image.svg",
+      capabilities: { images: true },
+    },
   ])(
-    "a legacy inline $mimeType image degrades rather than throws",
+    "a legacy inline $mimeType image the harness cannot take goes to the workspace",
     async (testCase) => {
       const { calls, deps, events, logs } = fakeHarness({
         capabilities: testCase.capabilities,
       });
+      const cwd = mkdtempSync(join(tmpdir(), "inline-image-"));
+      onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
+      deps.createLocalCwd = () => cwd;
       const result = await runSandboxAgent(
         {
           harness: "pi_core",
@@ -751,9 +806,15 @@ describe("runSandboxAgent orchestration", () => {
       );
 
       assert.equal(result.ok, true, testCase.mimeType);
-      assert.deepEqual(calls.promptBlocks, [
-        { type: "text", text: "inspect this" },
-      ]);
+      assert.equal(calls.promptBlocks.length, 1);
+      const mention = INLINE_IMAGE_MENTION.exec(calls.promptBlocks[0].text);
+      assert.ok(mention, calls.promptBlocks[0].text);
+      assert.equal(mention[1], testCase.filename);
+      assert.ok(calls.promptBlocks[0].text.endsWith("\ninspect this"));
+      assert.deepEqual(
+        [...readFileSync(join(cwd, mention[2]))],
+        [1, 2, 3],
+      );
       assert.equal(
         events.some((event) => event.type === "attachment_delivery"),
         false,
@@ -790,9 +851,9 @@ describe("runSandboxAgent orchestration", () => {
     );
 
     assert.equal(result.ok, true);
-    assert.deepEqual(calls.promptBlocks, [
-      { type: "text", text: "inspect this" },
-    ]);
+    assert.equal(calls.promptBlocks.length, 1);
+    assert.match(calls.promptBlocks[0].text, INLINE_IMAGE_MENTION);
+    assert.ok(calls.promptBlocks[0].text.endsWith("\ninspect this"));
     assert.equal(
       logs.find((message) => message.includes("legacy inline image")),
       "[attachments] legacy inline image delivery=degraded reason=model_modality_unknown",

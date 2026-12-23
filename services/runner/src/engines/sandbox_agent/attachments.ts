@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
   linkSync,
@@ -213,6 +213,38 @@ export function collectLegacyInlineImages(
     }
   }
   return images;
+}
+
+const INLINE_IMAGE_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/webp": "webp",
+  "image/svg+xml": "svg",
+};
+
+/**
+ * A working-copy reference for an inline image, which arrives without an id or a filename.
+ * The id is a UUID built from the content hash, so sending the same image again reuses its file.
+ */
+export function inlineImageRef(image: InlineImage): AttachmentRef {
+  const mediaType = mediaBase(image.mimeType);
+  const hash = createHash("sha256")
+    .update(mediaType + "\n" + image.data)
+    .digest("hex");
+  const extension = INLINE_IMAGE_EXTENSIONS[mediaType];
+  return {
+    attachmentId: [
+      hash.slice(0, 8),
+      hash.slice(8, 12),
+      "8" + hash.slice(13, 16),
+      "8" + hash.slice(17, 20),
+      hash.slice(20, 32),
+    ].join("-"),
+    filename: extension ? "image." + extension : "image",
+    mediaType,
+    size: Buffer.from(image.data, "base64").byteLength,
+  };
 }
 
 export function validateRef(

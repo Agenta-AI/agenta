@@ -68,6 +68,8 @@ import {
   buildPromptBlocks,
   collectAttachmentRefs,
   collectLegacyInlineImages,
+  inlineImageRef,
+  materializeWorkingCopy,
   resolveCurrentTurnAttachments,
   restoreReferencedWorkingCopies,
   type AcpPromptBlock,
@@ -758,7 +760,32 @@ export async function runTurn(
           mediaType: image.mimeType,
           byteLength: Buffer.from(image.data, "base64").byteLength,
         });
-        if (gate.outcome === "native") nativeLegacyImages.push(image);
+        if (gate.outcome === "native") {
+          nativeLegacyImages.push(image);
+        } else {
+          // Same fallback as an uploaded attachment: put the file in the workspace and name it in
+          // the prompt, so the model can still read it.
+          const ref = inlineImageRef(image);
+          try {
+            await materializeWorkingCopy(
+              env.sandbox,
+              plan,
+              ref,
+              Buffer.from(image.data, "base64"),
+            );
+            resolved.push({ ref, gate });
+          } catch (error) {
+            resolved.push({
+              ref,
+              gate: { ...gate, outcome: "failed", reasonCode: "materialize_failed" },
+            });
+            logger(
+              `[attachments] legacy inline image workspace copy FAILED: ${String(
+                error instanceof Error ? error.message : error,
+              ).slice(0, 120)}`,
+            );
+          }
+        }
         logger(
           `[attachments] legacy inline image delivery=${
             gate.outcome === "native" ? "native" : "degraded"
