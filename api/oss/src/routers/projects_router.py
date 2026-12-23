@@ -20,7 +20,10 @@ from oss.src.utils.common import APIRouter
 from oss.src.services import db_manager
 from oss.src.core.memberships.dtos import ProjectListing
 from oss.src.core.memberships.service import get_memberships_service
-from oss.src.core.access.permissions.service import check_action_access
+from oss.src.core.access.permissions.service import (
+    check_action_access,
+    check_organization_write,
+)
 from oss.src.core.access.permissions.types import Permission, RequiredRole
 
 from oss.src.utils.logging import get_module_logger
@@ -230,6 +233,10 @@ async def create_project(
     except NoResultFound as exc:
         raise HTTPException(status_code=400, detail=_CONTEXT_REQUIRED) from exc
     await _require(request, default_project_id, Permission.CREATE_WORKSPACE)
+    # A new project is an organization write, which refuses every service key and run
+    # credential (CONTRACT section 6): a service account belongs to its own project only.
+    if not await check_organization_write():
+        raise HTTPException(status_code=403, detail=_PERMISSION_DENIED)
     if payload.make_default:
         await _require_admin(request, default_project_id)
 
@@ -297,6 +304,8 @@ async def delete_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     await _require(request, project_id, Permission.DELETE_WORKSPACE)
+    if not await check_organization_write():
+        raise HTTPException(status_code=403, detail=_PERMISSION_DENIED)
 
     # The project's keys and bindings go with it; their cached principals and the
     # members' cached access to it are cleared after the delete.
@@ -335,6 +344,8 @@ async def update_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     await _require(request, project_id, Permission.EDIT_WORKSPACE)
+    if not await check_organization_write():
+        raise HTTPException(status_code=403, detail=_PERMISSION_DENIED)
     if payload.make_default:
         # Making a project the default changes which project carries organization
         # writes, so it needs the admin role here and on the organization's current

@@ -559,12 +559,16 @@ async def test_the_project_route_answers_503_and_logs_the_refusal(
     async def _nothing(*args, **kwargs):
         return None
 
+    async def _person():
+        return True
+
     async def _unavailable(project_id):
         raise ApiKeyStatesUnavailable()
 
     monkeypatch.setattr(projects_router.db_manager, "fetch_project_by_id", _project)
     monkeypatch.setattr(projects_router, "_fetch_listing", _listing)
     monkeypatch.setattr(projects_router, "_require", _nothing)
+    monkeypatch.setattr(projects_router, "check_organization_write", _person)
     monkeypatch.setattr(
         projects_router, "read_scope_principals_before_delete", _nothing
     )
