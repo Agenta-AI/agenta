@@ -1347,18 +1347,21 @@ async def test_invoke_strips_caller_auth_cookie_runtime_key_and_hop_headers(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("error", "expected_status"),
+    ("error", "expected_status", "unreachable"),
     [
-        (httpx.ReadTimeout("timed out"), 504),
-        (httpx.ConnectError("connection refused"), 503),
-        (httpx.NetworkError("network reset"), 503),
-        (httpx.ProtocolError("bad gateway"), 502),
+        (httpx.ReadTimeout("timed out"), 504, False),
+        (httpx.ConnectTimeout("no answer"), 504, True),
+        (httpx.ConnectError("connection refused"), 503, True),
+        (httpx.NetworkError("network reset"), 503, True),
+        (httpx.ProtocolError("bad gateway"), 502, False),
     ],
 )
 async def test_invoke_maps_upstream_transport_errors(
     monkeypatch,
+    caplog,
     error,
     expected_status,
+    unreachable,
 ):
     _setup_access_verdict(monkeypatch)
     closed = []
@@ -1372,17 +1375,19 @@ async def test_invoke_maps_upstream_transport_errors(
     )
     app = _build_invoke_app(client_factory=client_factory)
 
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
-    ) as client:
-        response = await client.post(
-            "/api/services/invoke/agent/v0/invoke",
-            content=b"{}",
-        )
+    with caplog.at_level(logging.WARNING):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client:
+            response = await client.post(
+                "/api/services/invoke/agent/v0/invoke",
+                content=b"{}",
+            )
 
     assert response.status_code == expected_status
     assert closed == [True]
+    assert ("The API cannot reach AGENTA_SERVICES_URL" in caplog.text) is unreachable
 
 
 @pytest.mark.asyncio
