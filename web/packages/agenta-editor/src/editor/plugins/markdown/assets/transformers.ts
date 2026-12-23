@@ -32,7 +32,7 @@ import {
 } from "@lexical/table"
 import {$getRoot, $isParagraphNode, $isTextNode, ElementNode, LexicalNode} from "lexical"
 
-import {$restoreEscapes, protectEscapes, restoreRaw} from "../utils/literalImport"
+import {$restoreEscapes, protectEscapes, restoreEscapes} from "../utils/literalImport"
 
 // Stores the original markdown divider patterns (e.g. ":---", "---:", ":---:")
 // keyed by table node key so we can reproduce them exactly on export.
@@ -275,7 +275,7 @@ function getTableColumnsSize(table: TableNode) {
 
 const $createTableCell = (textContent: string): TableCellNode => {
     // The row may come from an import, whose protection the cell's own import adds again.
-    textContent = restoreRaw(textContent).replace(/\\n/g, "\n")
+    textContent = restoreEscapes(textContent).replace(/\\n/g, "\n")
     const cell = $createTableCellNode(TableCellHeaderStates.NO_STATUS)
     $convertFromMarkdownStringCustom(textContent, PLAYGROUND_TRANSFORMERS, cell)
     return cell

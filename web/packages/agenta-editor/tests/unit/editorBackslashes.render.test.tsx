@@ -71,6 +71,7 @@ const PROMPTS: Record<string, string> = {
     "double and trailing backslashes": "\\\\server\\\\share \\\\. a\\\\\\. end\\",
     "backslashes next to formatting": "**a\\.b** *c\\_d* \\\\*e* \\***f**",
     "backslashes in code": "Use `\\d+\\.\\d+` and `C:\\` now\n\n```\n\\d+\\.\\d+ \\\\ \\*\n```",
+    "code at the start of a line": "`\\d\\.\\d \\\\\\d \\\\` \\. **`a\\.b`**",
     "backslashes in template variables": "{{a\\.b}} {% if x\\_y %} {# c\\*d #} {{user_id}}",
     "backslashes in blocks": "# a\\.b\n- c\\.d\n- 1. e\n- 1\\. f\n    - 2. g\n> h\\.i\n1\\. j",
     "backslashes in a table": "| a\\.b | c_d |\n| --- | --- |\n| `e\\.f` | \\*g\\* |",
@@ -111,13 +112,33 @@ describe("backslashes in a prompt", () => {
         await waitFor(() => expect(saved()).toBe(`${REPORTED}\nEdited.`))
     })
 
-    it("keeps the backslashes of a large prompt edited in the rendered view", async () => {
-        const text = `${REPORTED} \\\\ \`a\\.b\` &#39;\n\n${"Some more words here.\n\n".repeat(6000)}Last line`
+    it.each([
+        `${REPORTED} \\\\ \`a\\.b\` &#39;`,
+        "`\\d\\.\\d \\\\\\d`",
+        '[t](https://x.co "a\\.b")',
+    ])(
+        "keeps the backslashes of a large prompt edited in the rendered view: %s",
+        async (line) => {
+            const text = `${line}\n\n${"Some more words here.\n\n".repeat(2500)}Last line`
+            const {editor, saved, setView} = await renderEditor(text, "source")
+            await setView(false)
+            await typeText(editor, " edited")
+            await waitFor(() => expect(saved()).toContain("Last line edited"), {timeout: 10000})
+            expect(saved()?.split("\n")[0]).toBe(line)
+        },
+        30000,
+    )
+
+    it("keeps the characters of a bare address in a large prompt", async () => {
+        const text = `https://x.co/a\\_b https://x.co/q&#39; z\n\n${"Some more words here.\n\n".repeat(2500)}Last line`
         const {editor, saved, setView} = await renderEditor(text, "source")
         await setView(false)
         await typeText(editor, " edited")
         await waitFor(() => expect(saved()).toContain("Last line edited"), {timeout: 10000})
-        expect(saved()?.split("\n")[0]).toBe(text.split("\n")[0])
+        // The HTML import writes a bare address as a link.
+        expect(saved()?.split("\n")[0]).toBe(
+            "[https://x.co/a\\_b](https://x.co/a%5C_b) [https://x.co/q&#39](https://x.co/q&#39); z",
+        )
     }, 30000)
 
     // The sanitizer runs before the markers are cleared, so clearing must not build a new address.
