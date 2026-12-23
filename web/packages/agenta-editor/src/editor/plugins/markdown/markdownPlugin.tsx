@@ -41,6 +41,9 @@ import {SET_MARKDOWN_VIEW, TOGGLE_MARKDOWN_VIEW} from "./commands"
 import TableCellResizerPlugin from "./TableCellResizerPlugin"
 import {importMarkdownWithHtmlBatches} from "./utils/htmlImport"
 
+/** A selection and the root join their blocks with different line breaks. */
+const withoutWhitespace = (text: string) => text.replace(/\s+/g, "")
+
 const tNow = createT(uiEditorCatalog)
 
 const URL_REGEX =
@@ -365,42 +368,21 @@ const MarkdownPlugin = ({
 
                                 const root = $getRoot()
                                 const firstChild = root.getFirstChild()
-                                const isCurrentlyMarkdown =
-                                    $isCodeNode(firstChild) &&
-                                    firstChild.getLanguage() === "markdown"
                                 const isEmptyEditor =
                                     root.getChildrenSize() === 0 ||
                                     (root.getChildrenSize() === 1 &&
-                                        root.getFirstChild()?.getTextContent() === "")
+                                        firstChild?.getTextContent() === "")
+                                // "Select all, paste" replaces the document. Inserting would keep the
+                                // first block, so a heading's "## " would stay in front of the new text.
+                                const replacesAll =
+                                    withoutWhitespace(selection.getTextContent()) ===
+                                    withoutWhitespace(root.getTextContent())
 
-                                if (isEmptyEditor) {
+                                if (isEmptyEditor || replacesAll) {
                                     const markdownNode = $createCodeNode("markdown")
                                     markdownNode.append($createTextNode(clipboardPlainText))
                                     root.clear().append(markdownNode)
                                     markdownNode.selectEnd()
-                                    setMarkdownView(true)
-                                    return
-                                }
-
-                                if (isCurrentlyMarkdown) {
-                                    let markdownNode = firstChild
-
-                                    if (!$isCodeNode(markdownNode)) {
-                                        markdownNode = $createCodeNode("markdown")
-                                        root.clear().append(markdownNode)
-                                    }
-
-                                    if (markdownNode.getChildrenSize() === 0) {
-                                        markdownNode.append($createTextNode(""))
-                                    }
-
-                                    markdownNode.selectEnd()
-
-                                    const nextSelection = $getSelection()
-                                    if ($isRangeSelection(nextSelection)) {
-                                        nextSelection.insertRawText(clipboardPlainText)
-                                    }
-
                                     setMarkdownView(true)
                                     return
                                 }
