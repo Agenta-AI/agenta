@@ -36,7 +36,7 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first six to `replace-me`. The API refuses to start while `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`, and logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. `run.sh` stops before it starts anything while any of these five keys is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. Generate one distinct value per key:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, `AGENTA_STORE_SIGNING_KEY`, and `SUPERTOKENS_API_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets the first seven to `replace-me`. The API refuses to start while `AGENTA_AUTH_KEY`, `AGENTA_ADMIN_KEY`, `AGENTA_MAINTENANCE_KEY` or `AGENTA_CRYPT_KEY` is unset or still `replace-me`, and logs a warning for `AGENTA_SERVICES_INTERNAL_KEY`. `run.sh` stops before it starts anything while any of these five keys is unset or still `replace-me`. `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY` must also differ from each other and from the other keys. The example leaves `SUPERTOKENS_API_KEY` empty, and Docker Compose refuses to start while it is empty. `AGENTA_STORE_SIGNING_KEY` must be base64 of 32 bytes. While it is `replace-me`, Agenta starts and agents run, but their files are not kept. Generate one distinct value per key:
 ```bash
 openssl rand -hex 32  # AGENTA_AUTH_KEY
 openssl rand -hex 32  # AGENTA_ADMIN_KEY
@@ -44,6 +44,7 @@ openssl rand -hex 32  # AGENTA_MAINTENANCE_KEY
 openssl rand -hex 32  # AGENTA_CRYPT_KEY
 openssl rand -hex 32  # AGENTA_SERVICES_INTERNAL_KEY
 openssl rand -hex 32  # AGENTA_RUNNER_TOKEN
+openssl rand -base64 32  # AGENTA_STORE_SIGNING_KEY
 openssl rand -hex 32  # SUPERTOKENS_API_KEY
 ```
 See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable.

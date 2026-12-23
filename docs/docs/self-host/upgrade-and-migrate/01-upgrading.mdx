@@ -157,6 +157,13 @@ services:
             - NO_PROXY
 ```
 
+Known limit: while `HTTPS_PROXY` is set on the `api` container, model calls to OpenAI fail with
+`upstream request failed`. Version 0.133.8 has the same limit.
+
+If you use the bundled file store with Docker Compose, check `AGENTA_STORE_SIGNING_KEY` in your env
+file. While it is still `replace-me`, agents run but their files are not kept. Set it to the output
+of `openssl rand -base64 32` and run the `up` command again.
+
 ## Upgrading past 0.133.3: the SuperTokens core key is required {#upgrading-supertokens-core-key}
 
 From 0.133.5, the Compose files and the Helm chart do not start the bundled SuperTokens core without a key. If you already set `SUPERTOKENS_API_KEY` (Docker Compose) or `supertokens.apiKey` (Helm), you don't need to do anything. The key controls only which callers the core accepts, so setting it does not change your users.
