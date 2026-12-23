@@ -1352,6 +1352,14 @@ async def verify_bearer_token(
                     request.state.workspace_id = None
                     request.state.organization_id = None
                     request.state.organization_name = None
+                    # A person, but with no authority: that needs an organization.
+                    _set_principal_state(
+                        request,
+                        principal=PrincipalRef(
+                            kind=PrincipalKind.HUMAN, id=UUID(str(user_id))
+                        ),
+                        credential_kind=RequestCredentialKind.BEARER_SESSION,
+                    )
                     return
                 # Not cached: a cached denial would also refuse the two reads above.
                 _deny("membership", "no organization membership")

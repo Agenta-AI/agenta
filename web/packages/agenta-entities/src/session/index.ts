@@ -198,6 +198,7 @@ export {
     mountFileContentQueryFamily,
     mountFolderListingQueryFamily,
     mountFileExistsAtomFamily,
+    retryFailedMountDirsAtom,
     revalidateSessionMountsAtom,
     sessionMountsQueryKey,
     mountFilesQueryKey,
