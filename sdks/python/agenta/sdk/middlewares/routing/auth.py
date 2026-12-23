@@ -670,6 +670,17 @@ async def get_credentials(
         ) from exc
 
 
+class PermissionCheckUnavailable(Exception):
+    """The API gave no answer to a permission check. The caller must refuse."""
+
+
+def _is_permission_answer(status_code: int) -> bool:
+    """Whether the API decided: a timeout or a rate limit says nothing about the caller."""
+    return status_code == 200 or (
+        400 <= status_code < 500 and status_code not in (408, 429)
+    )
+
+
 async def check_permission(
     request: Request,
     host: str,
@@ -678,11 +689,16 @@ async def check_permission(
     scope_type: Optional[str] = None,
     scope_id: Optional[str] = None,
     resource_type: str = "service",
+    configuration_digest: Optional[str] = None,
 ) -> bool:
     """Check whether the caller holds *action* against the API permission endpoint.
 
-    Fails closed (returns False) on any denial, unexpected status, malformed body,
-    or network error whenever auth is enabled.
+    `configuration_digest` is the digest of the configuration the run is about to
+    execute. The API compares it with the one it signed into the run credential.
+
+    Returns False on any denial. Raises `PermissionCheckUnavailable` when the API gives
+    no answer (network error, server error, malformed body), so the caller can refuse
+    without saying that the permission is missing.
     """
     if not _AUTH_ENABLED:
         return True
@@ -706,6 +722,8 @@ async def check_permission(
         params["action"] = action
         params["resource_type"] = resource_type
         params["without_grants"] = "true"
+        if configuration_digest:
+            params["configuration_digest"] = configuration_digest
 
         # No cache: a role change must take effect on the next code run.
         async with httpx.AsyncClient() as client:
@@ -717,6 +735,9 @@ async def check_permission(
                 timeout=30.0,
             )
 
+        if not _is_permission_answer(response.status_code):
+            response.raise_for_status()
+            raise ValueError("The permission check got no answer")
         if response.status_code != 200:
             return False
 
@@ -728,7 +749,7 @@ async def check_permission(
             action=action,
             error_type=type(exc).__name__,
         )
-        return False
+        raise PermissionCheckUnavailable() from None
 
 
 def _strip_service_prefix(path: str) -> str:
@@ -788,13 +809,16 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
             header_value, _ = select_request_credential(request)
 
-            async def _check_permission(action: str) -> bool:
+            async def _check_permission(
+                action: str, *, configuration_digest: Optional[str] = None
+            ) -> bool:
                 return await check_permission(
                     request,
                     self.host,
                     action=action,
                     scope_type=self.scope_type,
                     scope_id=self.scope_id,
+                    configuration_digest=configuration_digest,
                 )
 
             if (

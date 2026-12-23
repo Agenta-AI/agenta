@@ -518,7 +518,9 @@ async def _check_sandbox_policy(
         project_id=prelude.project_id,
         user_id=envelope.authority.principal.id,
         request=SimpleNamespace(
-            session_id=None, meta={}, data=SimpleNamespace(parameters=inline)
+            session_id=None,
+            meta={},
+            data=SimpleNamespace(revision=None, parameters=inline),
         ),
         envelope=envelope,
     )

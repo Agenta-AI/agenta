@@ -1299,7 +1299,7 @@ async def test_resume_is_admitted_on_the_session_and_dispatches_the_admitted_req
         interactions_service=interactions_service,
         dispatch_fn=dispatch_fn,
     )
-    envelope = make_envelope()
+    envelope = interaction.run_envelope
     await dispatcher.respond_many(
         project_id=interaction.project_id,
         user_id=uuid4(),
@@ -1332,7 +1332,7 @@ async def test_respond_many_sends_the_session_turn_id_in_meta(session_turn_id):
         project_id=interaction.project_id,
         user_id=uuid4(),
         interaction_answers=[(interaction.id, {"value": 1})],
-        envelope=make_envelope(),
+        envelope=interaction.run_envelope,
         control_command_id=control_command_id,
         continuation_execution_id="resume-1",
         session_turn_id=session_turn_id,
@@ -1368,7 +1368,7 @@ async def test_refused_resume_raises_for_the_command_delivery_and_dispatches_not
             project_id=interaction.project_id,
             user_id=uuid4(),
             interaction_answers=[(interaction.id, {"value": 1})],
-            envelope=make_envelope(),
+            envelope=interaction.run_envelope,
         )
     dispatch_fn.assert_not_awaited()
 
@@ -1655,7 +1655,7 @@ async def test_a_failed_answer_save_dispatches_nothing():
             project_id=form.project_id,
             user_id=uuid4(),
             interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
-            envelope=make_envelope(),
+            envelope=form.run_envelope,
         )
     dispatch_fn.assert_not_awaited()
 
@@ -1687,7 +1687,7 @@ async def test_a_failed_records_read_saves_and_dispatches_nothing_for_a_client_t
             project_id=form.project_id,
             user_id=uuid4(),
             interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
-            envelope=make_envelope(),
+            envelope=form.run_envelope,
         )
     records_service.append_many.assert_not_awaited()
     dispatch_fn.assert_not_awaited()
@@ -1764,3 +1764,187 @@ async def test_a_resume_of_a_trigger_turn_is_admitted_only_for_the_revision_it_r
     assert await resume(None, named) is False
     assert await resume(ran, {"workflow": Reference(slug="__ag__builder")}) is False
     assert await resume(ran, named) is True
+
+
+def _deny_edit_workflows(monkeypatch):
+    from types import SimpleNamespace
+
+    from oss.src.core.access.dtos import Decision, DecisionReason
+    from oss.src.core.access.permissions.types import Permission
+    from oss.src.core.access.types import AccessDenied
+    from oss.src.tasks.asyncio.sessions import interactions_dispatcher as module
+
+    async def _require(*, envelope, action, resource=None):
+        if action == Permission.EDIT_WORKFLOWS:
+            raise AccessDenied(
+                decision=Decision(
+                    allowed=False, reason=DecisionReason.MISSING_CAPABILITY
+                )
+            )
+
+    monkeypatch.setattr(
+        module, "get_access_service", lambda: SimpleNamespace(require=_require)
+    )
+    return module
+
+
+async def test_respond_resumes_by_the_pinned_revision_for_a_principal_who_cannot_edit(
+    monkeypatch,
+):
+    """A principal without edit_workflows resumes the exact revision the turn ran."""
+    from oss.src.core.shared.dtos import Reference
+
+    module = _deny_edit_workflows(monkeypatch)
+    revision_id = uuid4()
+    pinned = {
+        "workflow": Reference(slug="wf-1"),
+        "workflow_revision": Reference(id=revision_id),
+    }
+
+    async def _references(**_kwargs):
+        return pinned
+
+    monkeypatch.setattr(module, "resolve_interaction_references", _references)
+
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    )
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+
+    await dispatcher.respond(
+        project_id=project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer={"approved": True},
+        approved_by=any_approval(),
+    )
+
+    request = dispatch_fn.await_args.kwargs["request"]
+    assert request.data.parameters is None
+    assert request.references["workflow_revision"].id == revision_id
+
+
+async def test_respond_settles_when_the_revision_is_not_recorded(monkeypatch):
+    """A resume needs the pinned revision of the turn. The refusal is final:
+    the turn's pending interactions are cancelled and no task retry repeats it."""
+    _deny_edit_workflows(monkeypatch)
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    ).model_copy(update={"turn_id": "turn-1"})
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+    dispatcher.interactions_service.cancel_session_pending = AsyncMock(return_value=1)
+
+    await dispatcher.respond(
+        project_id=project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer={"approved": True},
+        approved_by=any_approval(),
+    )
+    dispatch_fn.assert_not_awaited()
+    dispatcher.interactions_service.cancel_session_pending.assert_awaited_once_with(
+        project_id=project_id,
+        session_id=interaction.session_id,
+        only_turn_id="turn-1",
+    )
+
+
+async def test_resume_refused_for_an_unrecorded_revision_carries_its_decision(
+    monkeypatch,
+):
+    """Command delivery turns the decision into the agent error; it must carry a reason."""
+    from oss.src.core.access.dtos import PrincipalKind
+    from oss.src.core.access.principals import access_denied_error
+    from oss.src.core.access.types import AccessDenied
+
+    _deny_edit_workflows(monkeypatch)
+    project_id = uuid4()
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.user_approval,
+        parameters=_EFFECTIVE_PARAMETERS,
+    )
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(
+        interaction, _approval_records(project_id), dispatch_fn
+    )
+    with pytest.raises(AccessDenied, match="cannot be resumed") as refused:
+        await dispatcher.respond_many(
+            project_id=project_id,
+            user_id=uuid4(),
+            interaction_answers=[(interaction.id, {"approved": True})],
+            envelope=interaction.run_envelope,
+        )
+    dispatch_fn.assert_not_awaited()
+    access_denied_error(
+        decision=refused.value.decision,
+        principal_kind=PrincipalKind.HUMAN,
+        project_id=project_id,
+    )
+
+
+def _two_person_turn():
+    """Two rows of one turn, each asked by its own person with its own configuration."""
+    from oss.src.core.shared.dtos import Reference
+
+    def _row(name):
+        row = _make_interaction(
+            kind=SessionInteractionKind.user_approval, parameters={"agent": name}
+        )
+        row.token = f"tok-{name}"
+        row.data.references = {"workflow": Reference(slug=name)}
+        return row
+
+    first, second = _row("first"), _row("second")
+    assert first.run_envelope.authority != second.run_envelope.authority
+    return first, second
+
+
+async def _resume_turn(rows, *, envelope):
+    by_id = {row.id: row for row in rows}
+
+    async def _fetch(*, project_id, interaction_id):
+        return by_id[interaction_id]
+
+    dispatch_fn = AsyncMock()
+    dispatcher = _dispatcher_with(rows[0], [], dispatch_fn)
+    dispatcher.interactions_service.fetch_interaction = _fetch
+    await dispatcher.respond_many(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        interaction_answers=[(row.id, {"approved": True}) for row in rows],
+        envelope=envelope,
+    )
+    return dispatch_fn.await_args.kwargs
+
+
+@pytest.mark.parametrize("runs_as", ["first", "second"])
+async def test_resume_uses_the_configuration_of_the_person_it_runs_as(
+    _allowing_access_service, runs_as
+):
+    """The answered rows come in the order they were created, whoever the resume runs as."""
+    rows = _two_person_turn()
+    own = rows[0] if runs_as == "first" else rows[1]
+    sent = await _resume_turn(rows, envelope=own.run_envelope)
+    assert sent["envelope"].authority == own.run_envelope.authority
+    assert sent["request"].data.parameters == {"agent": runs_as}
+    assert sent["request"].references["workflow"].slug == runs_as
+
+
+async def test_resume_without_a_row_of_the_person_it_runs_as_is_refused(
+    _allowing_access_service,
+):
+    from oss.src.core.access.types import AccessDenied
+
+    with pytest.raises(AccessDenied) as refused:
+        await _resume_turn(_two_person_turn(), envelope=make_envelope())
+    assert refused.value.decision.reason is not None

@@ -1007,6 +1007,18 @@ def is_code_execution_uri(uri: Optional[str]) -> bool:
     )
 
 
+def is_agent_uri(uri: Any) -> bool:
+    """Return True if *uri* names the managed agent, in any form `parse_uri` accepts.
+
+    `agent` and `builtin:agent` run the same handler as `agenta:builtin:agent:v0`, so
+    every access decision about agents uses this check, never a text comparison.
+    """
+    if not isinstance(uri, str):
+        return False
+    provider, kind, key, _version = parse_uri(uri)
+    return (provider, kind, key) == ("agenta", "builtin", "agent")
+
+
 def has_pinned_revision_reference(references: Optional[Dict[str, Any]]) -> bool:
     """Return True when *references* pins an exact revision by id or non-latest version.
 

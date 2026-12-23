@@ -251,6 +251,7 @@ _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
 _SECRET_LEEWAY = 30  # seconds
+_RUN_CONFIGURATION_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def _configured_secret_key() -> Optional[str]:
@@ -715,6 +716,25 @@ def _run_session_id_from_claim(value: Any) -> Optional[str]:
     if not isinstance(value, str) or not value:
         raise ValueError("run_session_id must be a non-empty string")
     return value
+
+
+def _run_configuration_digest_from_claim(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _RUN_CONFIGURATION_DIGEST_RE.fullmatch(value):
+        raise ValueError("run_configuration_digest must be a SHA-256 in lowercase hex")
+    return value
+
+
+def runs_signed_configuration(request: Request, *, digest: Optional[str]) -> bool:
+    """Whether `digest` is the one the presenting run credential carries (its
+    `run_configuration_digest` claim). False for every other caller, and for a credential
+    without the claim."""
+
+    signed = getattr(request.state, "run_configuration_digest", None)
+    if not isinstance(signed, str) or not signed or not digest:
+        return False
+    return hmac.compare_digest(signed.encode(), digest.encode())
 
 
 def run_session_id_of_request(request: Request) -> Optional[str]:
@@ -1831,6 +1851,16 @@ async def verify_secret_token(
         except ValueError as exc:
             raise DecodeError("Secret token carries an invalid run session.") from exc
         try:
+            request.state.run_configuration_digest = (
+                _run_configuration_digest_from_claim(
+                    auth_context.get("run_configuration_digest")
+                )
+            )
+        except ValueError as exc:
+            raise DecodeError(
+                "Secret token carries an invalid run configuration digest."
+            ) from exc
+        try:
             request.state.run_deadline_at = _run_deadline_at_from_claim(
                 auth_context.get("run_deadline_at")
             )
@@ -2016,6 +2046,7 @@ async def sign_secret_token(
     run_accounts: Optional[List[dict]] = None,
     run_agent_id: Optional[UUID] = None,
     run_session_id: Optional[str] = None,
+    run_configuration_digest: Optional[str] = None,
 ):
     """Mint a secret token. `expires_in` overrides the default lifetime, in seconds.
 
@@ -2037,6 +2068,12 @@ async def sign_secret_token(
     to. Pass only the value `bind_run_session` returned, or the claim of the run
     credential being renewed. Written only when set; `run_session_id_of_request` reads
     it.
+
+    `run_configuration_digest` is the digest of the saved agent revision the run
+    executes. Pass it only from the invoke that read the revision from the database. A
+    renewal never copies it: the service checks it once, with the credential the invoke
+    signed, before the run starts. Written only when set; `runs_signed_configuration`
+    compares it.
 
     `envelope` is required: every run credential carries its principal, authority and
     run context as claims (`principal`, `restrictions`, `authority`, `run`, `sender`,
@@ -2143,6 +2180,11 @@ async def sign_secret_token(
 
         if run_session_id is not None:
             auth_context["run_session_id"] = run_session_id
+
+        if run_configuration_digest is not None:
+            auth_context["run_configuration_digest"] = (
+                _run_configuration_digest_from_claim(run_configuration_digest)
+            )
 
         auth_context.update(envelope_to_claims(envelope=envelope))
 

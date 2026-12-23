@@ -108,13 +108,15 @@ async def test_a_failed_permission_check_logs_no_exception_text(api, monkeypatch
         auth_module.log, "warning", lambda *args, **kwargs: events.append(kwargs)
     )
 
-    allowed = await auth_module.check_permission(
-        _FakeRequest(),  # type: ignore[arg-type]
-        _HOST,
-        action="run_service",
-    )
+    with pytest.raises(auth_module.PermissionCheckUnavailable) as failed:
+        await auth_module.check_permission(
+            _FakeRequest(),  # type: ignore[arg-type]
+            _HOST,
+            action="run_service",
+        )
 
-    assert allowed is False
+    assert str(failed.value) == ""
+    assert failed.value.__cause__ is None
     assert events == [{"action": "run_service", "error_type": "LocalProtocolError"}]
 
 

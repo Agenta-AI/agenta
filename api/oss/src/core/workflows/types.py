@@ -118,6 +118,48 @@ def _json_safe_echo(value: Any) -> Any:
     return str(value)
 
 
+class EmbedInWorkflowUriError(Exception):
+    """A save carries a URI that holds an embed or a reference."""
+
+    code = "embed_in_workflow_uri"
+
+    def __init__(self) -> None:
+        self.message = "The URI of a workflow cannot hold an embed."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Write the full URI, for example agenta:builtin:chat:v0.",
+        }
+
+
+class AgentNotAnEvaluatorError(Exception):
+    """An evaluator save names an agent, or carries the agent URI.
+
+    An agent's configuration needs `edit_workflows`. The evaluator routes ask for
+    `edit_evaluators`, so they never store one.
+    """
+
+    code = "agent_not_an_evaluator"
+
+    def __init__(self) -> None:
+        self.message = "An agent cannot be saved as an evaluator."
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": "Save the agent as a workflow instead.",
+        }
+
+
 class InvalidAgentHarnessError(Exception):
     """The commit carries an agent configuration whose harness the runtime cannot read.
 

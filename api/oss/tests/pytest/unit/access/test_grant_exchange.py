@@ -521,12 +521,13 @@ async def test_service_callback_token_keeps_its_audience_through_the_exchange(ex
 
 
 @pytest.mark.asyncio
-async def test_service_callback_token_may_check_edit_evaluators(exchange):
+@pytest.mark.parametrize("action", ["edit_evaluators", "edit_workflows"])
+async def test_service_callback_token_may_check_edit_permissions(exchange, action):
     run, _ = exchange
 
     body = _body(
         await run(
-            "edit_evaluators",
+            action,
             resource_type="service",
             carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
             credential_kind="run_credential",
