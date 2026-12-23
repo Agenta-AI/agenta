@@ -373,15 +373,6 @@ const MarkdownPlugin = ({
                                     root.getChildrenSize() === 0 ||
                                     (root.getChildrenSize() === 1 &&
                                         firstChild?.getTextContent() === "")
-                                if (isEmptyEditor) {
-                                    const markdownNode = $createCodeNode("markdown")
-                                    markdownNode.append($createTextNode(clipboardPlainText))
-                                    root.clear().append(markdownNode)
-                                    markdownNode.selectEnd()
-                                    setMarkdownView(true)
-                                    return
-                                }
-
                                 const isSourceView =
                                     $isCodeNode(firstChild) &&
                                     firstChild.getLanguage() === "markdown"
@@ -390,9 +381,18 @@ const MarkdownPlugin = ({
                                     withoutWhitespace(selection.getTextContent()) ===
                                         withoutWhitespace(root.getTextContent())
 
+                                if (isEmptyEditor || (replacesAll && isSourceView)) {
+                                    const markdownNode = $createCodeNode("markdown")
+                                    markdownNode.append($createTextNode(clipboardPlainText))
+                                    root.clear().append(markdownNode)
+                                    markdownNode.selectEnd()
+                                    setMarkdownView(true)
+                                    return
+                                }
+
                                 // Rich blocks: an insert keeps the first block's type, so a heading's
                                 // "## " would stay in front of the new text.
-                                if (replacesAll && !isSourceView) {
+                                if (replacesAll) {
                                     const paragraph = $createParagraphNode()
                                     root.clear().append(paragraph)
                                     paragraph.select().insertRawText(clipboardPlainText)

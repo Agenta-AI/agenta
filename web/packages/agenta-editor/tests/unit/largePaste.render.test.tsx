@@ -53,11 +53,9 @@ const paste = async (select: () => void, prompt = PROMPT, view: "text" | "markdo
         }
     ).__lexicalEditor
     // "text" is the Markdown source, one code block; "markdown" is the rendered view.
-    await waitFor(() =>
-        expect(editor.getEditorState().read(() => $isCodeNode($getRoot().getFirstChild()))).toBe(
-            view === "text",
-        ),
-    )
+    const isSource = () =>
+        editor.getEditorState().read(() => $isCodeNode($getRoot().getFirstChild()))
+    await waitFor(() => expect(isSource()).toBe(view === "text"))
     await act(async () => {
         editor.update(select, {discrete: true})
         const event = Object.assign(new Event("paste", {cancelable: true}), {
@@ -66,6 +64,7 @@ const paste = async (select: () => void, prompt = PROMPT, view: "text" | "markdo
         editor.dispatchCommand(PASTE_COMMAND, event as unknown as ClipboardEvent)
     })
     await waitFor(() => expect(text.length).toBeGreaterThan(prompt.length))
+    expect(isSource()).toBe(view === "text")
     return text
 }
 
@@ -82,6 +81,12 @@ describe("a large paste into a prompt", () => {
     it("replaces a prompt that starts with a heading in the rendered view", async () => {
         const text = await paste($selectAll, "## Title\n\nbody", "markdown")
         expect(text).toBe(LARGE)
+    })
+
+    it("keeps the dividers of a prompt without text", async () => {
+        const text = await paste(() => $getRoot().selectEnd(), "---\n\n---", "markdown")
+        expect(text).toContain("***\n\n***")
+        expect(text).toContain(LARGE)
     })
 
     it("lands at the caret, not at the end", async () => {
