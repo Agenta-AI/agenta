@@ -1,14 +1,18 @@
+import {$isAutoLinkNode, $isLinkNode} from "@lexical/link"
 import {
     CHECK_LIST,
     ELEMENT_TRANSFORMERS,
+    LINK,
     MULTILINE_ELEMENT_TRANSFORMERS,
     TEXT_FORMAT_TRANSFORMERS,
-    TEXT_MATCH_TRANSFORMERS,
     Transformer,
     ElementTransformer,
-    $convertFromMarkdownString,
+    TextMatchTransformer,
 } from "@lexical/markdown"
-import {$convertToMarkdownString as originalConvert} from "@lexical/markdown"
+import {
+    $convertFromMarkdownString as originalImport,
+    $convertToMarkdownString as originalConvert,
+} from "@lexical/markdown"
 import {
     $createHorizontalRuleNode,
     $isHorizontalRuleNode,
@@ -26,21 +30,78 @@ import {
     TableNode,
     TableRowNode,
 } from "@lexical/table"
-import {$isParagraphNode, $isTextNode, ElementNode, LexicalNode} from "lexical"
+import {$getRoot, $isParagraphNode, $isTextNode, ElementNode, LexicalNode} from "lexical"
 
-import {unescapeTemplateDelimiters} from "../utils/textCleanup"
+import {$restoreEscapes, protectEscapes, restoreEscapes} from "../utils/literalImport"
 
 // Stores the original markdown divider patterns (e.g. ":---", "---:", ":---:")
 // keyed by table node key so we can reproduce them exactly on export.
 // Uses node key (string) instead of node identity because Lexical clones nodes on mutation.
 const tableDividerMap = new Map<string, string[]>()
 
+/** Imports markdown with every backslash kept as text, so exporting it gives the same text back. */
+export function $convertFromMarkdownStringCustom(
+    markdown: string,
+    transformers: Transformer[],
+    node?: ElementNode,
+    shouldPreserveNewLines?: boolean,
+): void {
+    originalImport(protectEscapes(markdown), transformers, node, shouldPreserveNewLines)
+    $restoreEscapes(node ?? $getRoot())
+}
+
+// Lexical's list export writes "- 1. a" as "- 1\. a". This prefix keeps its pattern from matching.
+const LIST_TEXT_GUARD = "\uFDD2"
+
+/** Exports markdown without adding escapes: the text a user typed is the text that is saved. */
 export function $convertToMarkdownStringCustom(
     transformers: Transformer[],
     node?: ElementNode,
     shouldPreserveNewLines?: boolean,
 ): string {
-    return unescapeTemplateDelimiters(originalConvert(transformers, node, shouldPreserveNewLines))
+    return originalConvert(transformers, node, shouldPreserveNewLines)
+}
+
+const LIST: ElementTransformer = {
+    ...CHECK_LIST,
+    export: (node, exportChildren) => {
+        const output = CHECK_LIST.export(node, (item) => LIST_TEXT_GUARD + exportChildren(item))
+        return output?.replaceAll(LIST_TEXT_GUARD, "") ?? null
+    },
+}
+
+// Lexical escapes * _ ` ~ in the text it exports. Only the formatting tags around the text are
+// needed from it, so it formats a stand-in that has nothing to escape.
+const LITERAL_TEXT: TextMatchTransformer = {
+    dependencies: [],
+    export: (node, _exportChildren, exportFormat) => {
+        if (!$isTextNode(node) || node.hasFormat("code")) return null
+        const text = node.getTextContent()
+        const core = text.trim()
+        if (!core) return exportFormat(node, text)
+        return exportFormat(node, text.replace(core, "x")).replace("x", () => core)
+    },
+    regExp: /(?!)/,
+    type: "text-match",
+}
+
+const LITERAL_LINK: TextMatchTransformer = {
+    ...LINK,
+    export: (node, exportChildren) => {
+        if (!$isLinkNode(node) || $isAutoLinkNode(node)) return null
+        // A title keeps its own escapes, so only a bare quote needs one.
+        const title = node
+            .getTitle()
+            ?.replace(/\\[^]|"/g, (match) => (match === '"' ? '\\"' : match))
+        return `[${exportChildren(node)}](${node.getURL()}${title ? ` "${title}"` : ""})`
+    },
+    replace: (textNode, match) => {
+        const linkText = LINK.replace?.(textNode, match)
+        const link = linkText?.getParent()
+        // Lexical unescapes both.
+        if ($isLinkNode(link)) link.setURL(match[2]).setTitle(match[3] ?? null)
+        return linkText
+    },
 }
 
 export const HR: ElementTransformer = {
@@ -213,9 +274,10 @@ function getTableColumnsSize(table: TableNode) {
 }
 
 const $createTableCell = (textContent: string): TableCellNode => {
-    textContent = textContent.replace(/\\n/g, "\n")
+    // The row may come from an import, whose protection the cell's own import adds again.
+    textContent = restoreEscapes(textContent).replace(/\\n/g, "\n")
     const cell = $createTableCellNode(TableCellHeaderStates.NO_STATUS)
-    $convertFromMarkdownString(textContent, PLAYGROUND_TRANSFORMERS, cell)
+    $convertFromMarkdownStringCustom(textContent, PLAYGROUND_TRANSFORMERS, cell)
     return cell
 }
 
@@ -230,9 +292,10 @@ const mapToTableCells = (textContent: string): TableCellNode[] | null => {
 export const PLAYGROUND_TRANSFORMERS: Transformer[] = [
     HR,
     TABLE,
-    CHECK_LIST,
+    LIST,
     ...ELEMENT_TRANSFORMERS,
     ...MULTILINE_ELEMENT_TRANSFORMERS,
     ...TEXT_FORMAT_TRANSFORMERS,
-    ...TEXT_MATCH_TRANSFORMERS,
+    LITERAL_LINK,
+    LITERAL_TEXT,
 ]
