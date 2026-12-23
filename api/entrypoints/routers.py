@@ -57,7 +57,11 @@ from oss.src.middlewares.gzip import ConditionalGZipMiddleware
 from oss.src.middlewares.prefix import ApiPrefixStripMiddleware
 from oss.src.middlewares.streaming import StreamingPassthroughMiddleware
 from oss.src.middlewares.private_port import ListenerDispatchMiddleware, PrivateApp
-from oss.src.middlewares.supertokens_errors import SuperTokensHTTPExceptionMiddleware
+from oss.src.middlewares.supertokens_errors import (
+    SuperTokensHTTPExceptionMiddleware,
+    SuperTokensPassedMarker,
+)
+from oss.src.middlewares.request_guard import RequestTextGuardMiddleware
 
 from oss.src.core.auth.supertokens.config import init_supertokens
 from oss.src.core.auth.supertokens.overrides import drain_code_emails
@@ -698,9 +702,14 @@ app.add_middleware(
     compresslevel=5,
 )
 
+# Added right before SuperTokens => sits inside it: marks the requests it lets through.
+app.add_middleware(SuperTokensPassedMarker)
 app.add_middleware(get_supertokens_middleware())
 # Added right after SuperTokens => wraps it, inside CORS, so rejections keep CORS headers.
 app.add_middleware(SuperTokensHTTPExceptionMiddleware)
+# Inside CORS, outside the rest: a path or query string that cannot be a real address
+# stops here, before authentication and routing.
+app.add_middleware(RequestTextGuardMiddleware)
 
 
 def _cors_origins(web_url: str) -> list[str]:

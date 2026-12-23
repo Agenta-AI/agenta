@@ -5,6 +5,7 @@ from supertokens_python import init, InputAppInfo, SupertokensConfig
 from supertokens_python.ingredients.emaildelivery.types import EmailDeliveryConfig
 from supertokens_python.recipe import (
     emailpassword,
+    oauth2provider,
     passwordless,
     session,
     thirdparty,
@@ -29,6 +30,7 @@ from supertokens_python.recipe.thirdparty import (
 from supertokens_python.recipe.session import (
     InputOverrideConfig as SessionInputOverrideConfig,
 )
+from supertokens_python.recipe.oauth2provider import OAuth2ProviderOverrideConfig
 
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
@@ -39,6 +41,7 @@ from oss.src.utils.validators import (
 )
 from oss.src.core.auth.passwordless_guard import log_passwordless_outcomes
 from oss.src.core.auth.supertokens.overrides import (
+    disable_oauth2provider_apis,
     override_emailpassword_apis,
     override_emailpassword_functions,
     override_thirdparty_functions,
@@ -451,6 +454,13 @@ def init_supertokens():
     )
     if not oidc_providers:
         log.info("✓ Third-party recipe enabled for dynamic OIDC (EE)")
+
+    # SuperTokens adds this recipe when it is not listed. Listed here with its routes off.
+    recipe_list.append(
+        oauth2provider.init(
+            override=OAuth2ProviderOverrideConfig(apis=disable_oauth2provider_apis)
+        )
+    )
 
     # Sessions always required if auth is enabled
     recipe_list.append(
