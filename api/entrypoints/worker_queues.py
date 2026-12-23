@@ -652,6 +652,11 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         VariantDBE=WorkflowVariantDBE,
         RevisionDBE=WorkflowRevisionDBE,
     )
+    environments_dao = GitDAO(
+        ArtifactDBE=EnvironmentArtifactDBE,
+        VariantDBE=EnvironmentVariantDBE,
+        RevisionDBE=EnvironmentRevisionDBE,
+    )
     evaluations_dao = EvaluationsDAO()
 
     tracing_service = TracingService(tracing_dao=tracing_dao)
@@ -667,6 +672,14 @@ def _build_evaluations_broker() -> tuple[AsyncBroker, int]:
         watch_publisher=SessionsWatchPublisher(),
     )
     _install_mount_lookup(workflows_service)
+    environments_service = EnvironmentsService(environments_dao=environments_dao)
+    embeds_service = EmbedsService(
+        workflows_service=workflows_service,
+        environments_service=environments_service,
+    )
+    workflows_service.environments_service = environments_service
+    workflows_service.embeds_service = embeds_service
+    environments_service.embeds_service = embeds_service
     evaluators_service = EvaluatorsService(workflows_service=workflows_service)
     simple_evaluators_service = SimpleEvaluatorsService(
         evaluators_service=evaluators_service

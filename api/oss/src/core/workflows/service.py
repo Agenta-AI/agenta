@@ -11,12 +11,20 @@ from typing import (
     Optional,
     List,
     Mapping,
+    NamedTuple,
     Protocol,
     Tuple,
     Union,
     TYPE_CHECKING,
 )
-from oss.src.core.access.dtos import ResourceKind, ResourceRef, RunEnvelope
+from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.src.core.access.dtos import (
+    RequestAccess,
+    RequestCredentialKind,
+    ResourceKind,
+    ResourceRef,
+    RunEnvelope,
+)
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import MissingPrincipal
@@ -48,12 +56,15 @@ from agenta.sdk.engines.running.utils import (
     infer_flags_from_data,
     infer_url_from_uri,
     infer_outputs_schema,
+    is_agent_uri,
     is_code_execution_uri,
     is_managed_key,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
+    seed_empty_parameters_from_configuration,
 )
+from agenta.sdk.engines.running.digest import may_hold_embed, run_configuration_digest
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.agents import (
     AgentTemplate,
@@ -111,7 +122,7 @@ from oss.src.core.git.dtos import (
     RevisionCommit,
     RevisionsLog,
 )
-from oss.src.core.git.utils import build_retrieval_info
+from oss.src.core.git.utils import build_retrieval_info, revision_references
 from oss.src.core.workflows.dtos import CreatedAgent
 from oss.src.core.workflows.dtos import (
     AGENT_REFERENCE_KEYS,
@@ -241,6 +252,8 @@ from oss.src.core.workflows.static_editable import (
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 from oss.src.core.workflows.types import (
     AgentaToolNotAllowedError,
+    AgentNotAnEvaluatorError,
+    EmbedInWorkflowUriError,
     AgentDriveNotFoundError,
     AgentDriveNotSharedError,
     AgentReferenceUnresolved,
@@ -280,8 +293,8 @@ from oss.src.core.embeds.exceptions import (
     NonEmbeddableWorkflowReferenceError,
 )
 from oss.src.core.embeds.utils import (
-    create_universal_resolver,
     AG_EMBED_KEY,
+    create_universal_resolver,
     find_object_embeds,
     find_snippet_embeds,
     find_string_embeds,
@@ -637,8 +650,36 @@ def _reject_builder_only_tools(template: AgentTemplate) -> None:
         raise AgentaToolNotAllowedError(tools=listed)
 
 
+def reject_agent_uri(data: Any) -> None:
+    """Refuse data that names the agent, for a save that `edit_workflows` does not guard."""
+    if is_agent_uri(getattr(data, "uri", None)):
+        raise AgentNotAnEvaluatorError()
+
+
+def _reject_embed_in_uri(data: Dict[str, Any]) -> None:
+    """The URI decides who may save a revision and what runs, so it is stored as it is
+    used: `EmbedsService` never resolves it."""
+    uri = data.get("uri")
+    if isinstance(uri, str) and ("@ag." in uri or "@{{" in uri):
+        raise EmbedInWorkflowUriError()
+
+
+def _holds_embed_to_resolve(data: WorkflowRevisionData) -> bool:
+    """Whether a part of the revision that a run uses still holds an embed."""
+    configuration = data.model_dump(
+        mode="json", exclude_none=True, exclude={"uri", "schemas"}
+    )
+    try:
+        return any(
+            find(configuration)
+            for find in (find_object_embeds, find_string_embeds, find_snippet_embeds)
+        )
+    except (EmbedError, ValueError):
+        return True
+
+
 def _reject_unrunnable_agent(data: Any, *, is_builder: bool = False) -> None:
-    """Refuse a configuration the agent runtime cannot run.
+    """Refuse a configuration the agent runtime cannot run, and an embed in any URI.
 
     Called by `_build_revision_commit`, which builds every revision a commit stores, and by
     the simple create and edit paths before their first write, where a refusal at the final
@@ -660,6 +701,7 @@ def _reject_unrunnable_agent(data: Any, *, is_builder: bool = False) -> None:
         data = data.model_dump(mode="json", exclude_none=True)
     if not isinstance(data, dict):
         return
+    _reject_embed_in_uri(data)
     _reject_unreadable_agent_instructions(data)
     _reject_unrunnable_agent_connection(data)
     # The drive fields have their own codes; checked before the parse, which refuses
@@ -784,6 +826,93 @@ def reject_no_place_for_own_drive(agent: dict) -> None:
             ),
             next_step="Remove a drive from parameters.agent.drives, then commit again.",
         )
+
+
+_REFERENCE_LEVELS = ("", "_variant", "_revision")
+
+
+class _ServerRevision(NamedTuple):
+    """The revision this process read for a request, and the content it put on it."""
+
+    revision: WorkflowRevision
+    content: Dict[str, Any]
+
+
+def _embed_server_revision(
+    *, request: WorkflowServiceRequest, revision: WorkflowRevision, content: Any
+) -> None:
+    """Put the content on the request, and keep an own copy to compare with later."""
+    if not request.data:
+        request.data = WorkflowRequestData()
+    request.data.revision = content
+    request._server_revision = _ServerRevision(
+        revision=revision, content=copy.deepcopy(content)
+    )
+
+
+def _server_revision(request: Any) -> Optional[_ServerRevision]:
+    """The revision the API read for this request, while the request still runs exactly
+    that content. `None` when the caller sent a configuration, or code changed it since.
+
+    The fact lives on a private attribute, so nothing in a request body can set it.
+    """
+    server = getattr(request, "_server_revision", None)
+    data = getattr(request, "data", None)
+    if (
+        not isinstance(server, _ServerRevision)
+        or data is None
+        or data.parameters
+        or data.revision != server.content
+    ):
+        return None
+    return server
+
+
+def _caller_supplied_config(request: Any) -> bool:
+    """Whether the request runs a configuration of the caller (inline parameters or a
+    revision), not a saved revision the API read itself."""
+    data = getattr(request, "data", None)
+    if not data or not (data.revision or data.parameters):
+        return False
+    return _server_revision(request) is None
+
+
+def _names_exactly(*, references: Dict[str, Any], revision: WorkflowRevision) -> bool:
+    """Whether the request's execution references carry the ids of this revision, its
+    variant and its artifact, and no other. The service hashes the ids it receives, so an
+    id that did not come from the database must not get into the signed digest."""
+    own = revision_references(revision=revision, entity_type="workflow")
+
+    def _id(reference: Any) -> Optional[str]:
+        value = (
+            reference.get("id")
+            if isinstance(reference, dict)
+            else getattr(reference, "id", None)
+        )
+        return str(value).lower() if value is not None else None
+
+    named = [
+        family
+        for family in ("workflow", "application", "evaluator")
+        if any(references.get(f"{family}{level}") for level in _REFERENCE_LEVELS)
+    ]
+    return len(named) == 1 and all(
+        _id(references.get(f"{named[0]}{level}")) == _id(own.get(f"workflow{level}"))
+        for level in _REFERENCE_LEVELS
+    )
+
+
+async def _require_edit_workflows_for_agent_config(*, envelope: RunEnvelope) -> None:
+    """An agent run with the caller's own configuration is an edit: it needs `edit_workflows`.
+
+    The agent configuration sets the sandbox, the runner permissions, the tools and the
+    model connection. A caller who may only run a workflow runs a saved revision. The
+    check asks the run's own principal, not the current request's: a queued message of
+    one person can start inside the request that ends another person's turn.
+    """
+    await get_access_service().require(
+        envelope=envelope, action=Permission.EDIT_WORKFLOWS
+    )
 
 
 class WorkflowsService:
@@ -2584,11 +2713,11 @@ class WorkflowsService:
             )
 
         if workflow_revision and workflow_revision.data:
-            if not request.data:
-                request.data = WorkflowRequestData()
-            request.data.revision = {
-                "data": workflow_revision.data.model_dump(mode="json")
-            }
+            _embed_server_revision(
+                request=request,
+                revision=workflow_revision,
+                content={"data": workflow_revision.data.model_dump(mode="json")},
+            )
 
         self._write_back_resolved_references(
             request=request,
@@ -4704,8 +4833,13 @@ class WorkflowsService:
         platform_meta: bool = False,
         #
         first_agent_owner_user_id: Optional[UUID] = None,
+        #
+        refuse_agent: bool = False,
     ) -> Optional[WorkflowRevision]:
-        """`first_agent_owner_user_id` is the owner the ownership rule gives the
+        """`refuse_agent` refuses a commit whose final data, after a delta, names the
+        agent: the evaluator saves pass it.
+
+        `first_agent_owner_user_id` is the owner the ownership rule gives the
         request. When it is set and the committed revision is an agent revision, an
         artifact that never had an agent revision before gets a project-visible
         access row owned by that user (multi-step creation)."""
@@ -4724,6 +4858,9 @@ class WorkflowsService:
                 workflow_revision_commit=workflow_revision_commit,
             )
             workflow_revision_commit = resolution.commit
+
+        if refuse_agent:
+            reject_agent_uri(workflow_revision_commit.data)
 
         _revision_commit = self._build_revision_commit(
             workflow_revision_commit=workflow_revision_commit,
@@ -5339,6 +5476,8 @@ class WorkflowsService:
 
         request.meta = {**(request.meta or {}), "gateway_run_id": gateway_run_id}
 
+        caller_supplied_config = _caller_supplied_config(request)
+
         resolved_revision = await self._ensure_request_revision(
             project_id=project_id,
             request=request,
@@ -5351,6 +5490,11 @@ class WorkflowsService:
 
         revision_data = self._get_revision_data(request=request)
         service_url = self._get_service_url(revision_data=revision_data)
+
+        if caller_supplied_config and is_agent_uri(
+            revision_data.uri if revision_data else None
+        ):
+            await _require_edit_workflows_for_agent_config(envelope=envelope)
 
         is_platform_service = self._is_platform_service_url(service_url)
         if (
@@ -5437,6 +5581,15 @@ class WorkflowsService:
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
 
+        run_configuration_digest = await self._finalize_saved_agent(
+            project_id=project_id,
+            request=request,
+            run_id=gateway_run_id,
+            is_platform_service=is_platform_service,
+            envelope=envelope,
+            acting_user_id=acting_user_id,
+        )
+
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
             project_id=str(project_id),
@@ -5469,6 +5622,7 @@ class WorkflowsService:
                 session_id=request.session_id,
             ),
             run_deadline_at=run_deadline_at,
+            run_configuration_digest=run_configuration_digest,
         )
 
         credentials = f"Secret {secret_token}"
@@ -5480,6 +5634,109 @@ class WorkflowsService:
         )
 
         return credentials, service_url
+
+    async def _finalize_saved_agent(
+        self,
+        *,
+        project_id: UUID,
+        request: WorkflowServiceRequest,
+        run_id: str,
+        is_platform_service: bool,
+        envelope: RunEnvelope,
+        acting_user_id: UUID,
+    ) -> Optional[str]:
+        """Put a saved agent on the request as the service will run it, and return its
+        digest for the run credential. `None` when the request does not run an agent
+        revision this process read itself, runs one saved as an evaluator, or runs it with
+        its embeds unresolved: the service then asks for `edit_workflows`.
+
+        For a platform service the defaults and the embeds are filled here, because the
+        service computes the digest after both. A service at another URL gets the
+        revision as it is stored.
+        """
+        server = _server_revision(request)
+        if server is None or not is_agent_uri(server.revision.data.uri):
+            return None
+        # Saved as an evaluator, with `edit_evaluators` only.
+        if server.revision.flags and server.revision.flags.is_evaluator:
+            return None
+
+        data = WorkflowRevisionData(**copy.deepcopy(server.content["data"]))
+        if is_platform_service:
+            data = seed_empty_parameters_from_configuration(data)
+            if (request.flags or {}).get("resolve", True) and may_hold_embed(
+                data.parameters
+            ):
+                resolved = await self._resolve_agent_embeds(
+                    project_id=project_id,
+                    parameters=data.parameters,
+                    envelope=envelope,
+                    acting_user_id=acting_user_id,
+                )
+                if resolved is None:
+                    return None
+                data.parameters = resolved
+                # The configuration is final: the service must not resolve it again.
+                request.flags = {**(request.flags or {}), "resolve": False}
+        content = {"data": data.model_dump(mode="json")}
+        _embed_server_revision(
+            request=request, revision=server.revision, content=content
+        )
+
+        references = request.references or {}
+        if not _names_exactly(references=references, revision=server.revision):
+            return None
+        # With `flags.resolve` off the embeds stay raw, and the agent runs without the
+        # limits they hold. That is not the saved configuration.
+        if _holds_embed_to_resolve(data):
+            return None
+
+        return run_configuration_digest(
+            revision=content["data"],
+            parameters=data.parameters,
+            references=references,
+            run_id=run_id,
+        )
+
+    async def _resolve_agent_embeds(
+        self,
+        *,
+        project_id: UUID,
+        parameters: Any,
+        envelope: RunEnvelope,
+        acting_user_id: UUID,
+    ) -> Optional[Dict[str, Any]]:
+        """The parameters with their embeds resolved. `None` when they do not resolve:
+        the service then tries, and reports the refusal to the caller as before.
+
+        An embed resolves only for a principal who may read it. That is the run's
+        principal: a worker has no request, and a queued message can start inside
+        another person's request."""
+        if not self.embeds_service:
+            return None
+        token = set_request_access(
+            RequestAccess(
+                principal=envelope.authority.principal,
+                authority=envelope.authority,
+                credential_kind=RequestCredentialKind.RUN_CREDENTIAL,
+                acting_user_id=acting_user_id,
+                envelope=envelope,
+            )
+        )
+        try:
+            result = await self.resolve_workflow_revision(
+                project_id=project_id,
+                workflow_revision=WorkflowRevision(
+                    data=WorkflowRevisionData(parameters=parameters)
+                ),
+            )
+        except (EmbedError, ValueError) as error:
+            # A malformed embed raises a plain `ValueError`.
+            log.info("[WORKFLOWS] agent embeds not resolved: %s", error)
+            return None
+        finally:
+            reset_request_access(token)
+        return result[0].data.parameters if result else None
 
     async def _stamp_session_context(
         self,
@@ -5623,9 +5880,7 @@ class WorkflowsService:
                     ),
                 )
             )
-        caller_supplied_config = bool(
-            request.data and (request.data.revision or request.data.parameters)
-        )
+        caller_supplied_config = _caller_supplied_config(request)
         caller_had_pinned_ref = has_pinned_revision_reference(request.references)
 
         credentials, service_url = await self._prepare_invoke(
@@ -5746,13 +6001,15 @@ class WorkflowsService:
         if not service_url:
             raise WorkflowServiceUrlMissing()
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+
         return await self._stream_service_started(
             url=f"{service_url}/invoke",
             credentials=credentials,
-            payload=request.model_dump(
-                mode="json",
-                exclude_none=True,
-            ),
+            payload=payload,
             run_id=run_id,
             strict_first_record=strict_start or bool(meta.get("control_command_id")),
         )

@@ -31,7 +31,12 @@ from oss.src.core.git.types import (
     validate_retrieve_refs_consistent,
 )
 from oss.src.core.secrets.headers import restore_data_header_values
-from oss.src.core.workflows.service import WorkflowsService, _reject_unrunnable_agent
+from oss.src.core.workflows.service import (
+    WorkflowsService,
+    _reject_unrunnable_agent,
+    reject_agent_uri,
+)
+from oss.src.core.workflows.types import AgentNotAnEvaluatorError
 
 # Resolution is now handled by EmbedsService
 from oss.src.core.embeds.dtos import ResolutionInfo, ErrorPolicy
@@ -77,6 +82,11 @@ def _dump_flags(flags: Optional[object]) -> dict:
     return WorkflowsService._dump_flags(flags)
 
 
+def _variant_ref(revision: Any) -> Optional[Reference]:
+    variant_id = revision.evaluator_variant_id or revision.variant_id
+    return Reference(id=variant_id) if variant_id else None
+
+
 class EvaluatorsService:
     def __init__(
         self,
@@ -84,6 +94,33 @@ class EvaluatorsService:
     ):
         self.embeds_service = None  # Will be set later
         self.workflows_service = workflows_service
+
+    async def _reject_agent(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: Optional[UUID] = None,
+        variant_ref: Optional[Reference] = None,
+        revision_ref: Optional[Reference] = None,
+    ) -> None:
+        """Refuse a save on an agent. The variant and the revision are read, because the
+        caller can state another evaluator's id next to them."""
+        artifact_ids = {artifact_id}
+        if variant_ref is not None:
+            variant = await self.workflows_service.fetch_workflow_variant(
+                project_id=project_id, workflow_variant_ref=variant_ref
+            )
+            artifact_ids.add(variant.workflow_id if variant else None)
+        if revision_ref is not None:
+            revision = await self.workflows_service.fetch_workflow_revision(
+                project_id=project_id, workflow_revision_ref=revision_ref
+            )
+            artifact_ids.add(revision.workflow_id if revision else None)
+        for stated_id in artifact_ids - {None}:
+            if await self.workflows_service.is_agent_artifact(
+                project_id=project_id, artifact_id=stated_id
+            ):
+                raise AgentNotAnEvaluatorError()
 
     # evaluators ---------------------------------------------------------------
 
@@ -159,6 +196,7 @@ class EvaluatorsService:
         #
         evaluator_edit: EvaluatorEdit,
     ) -> Optional[Evaluator]:
+        await self._reject_agent(project_id=project_id, artifact_id=evaluator_edit.id)
         # Only a folder_id the caller sent may reach the workflow edit, where a null
         # moves the evaluator to the top level.
         workflow_edit = WorkflowEdit(
@@ -306,6 +344,9 @@ class EvaluatorsService:
         #
         evaluator_variant_create: EvaluatorVariantCreate,
     ) -> Optional[EvaluatorVariant]:
+        await self._reject_agent(
+            project_id=project_id, artifact_id=evaluator_variant_create.evaluator_id
+        )
         workflow_variant_create = WorkflowVariantCreate(
             **evaluator_variant_create.model_dump(
                 mode="json",
@@ -368,6 +409,9 @@ class EvaluatorsService:
         #
         evaluator_variant_edit: EvaluatorVariantEdit,
     ) -> Optional[EvaluatorVariant]:
+        await self._reject_agent(
+            project_id=project_id, variant_ref=Reference(id=evaluator_variant_edit.id)
+        )
         workflow_variant_edit = WorkflowVariantEdit(
             **evaluator_variant_edit.model_dump(
                 mode="json",
@@ -507,6 +551,11 @@ class EvaluatorsService:
         evaluator_variant_ref: Reference,
         evaluator_revision_ref: Optional[Reference] = None,
     ) -> Optional[EvaluatorVariant]:
+        await self._reject_agent(
+            project_id=project_id,
+            variant_ref=evaluator_variant_ref,
+            revision_ref=evaluator_revision_ref,
+        )
         workflow_variant_fork = WorkflowVariantFork(
             **evaluator_variant_fork.model_dump(mode="json"),
         )
@@ -541,6 +590,11 @@ class EvaluatorsService:
         #
         evaluator_revision_create: EvaluatorRevisionCreate,
     ) -> Optional[EvaluatorRevision]:
+        await self._reject_agent(
+            project_id=project_id,
+            artifact_id=evaluator_revision_create.evaluator_id,
+            variant_ref=_variant_ref(evaluator_revision_create),
+        )
         workflow_revision_create = WorkflowRevisionCreate(
             **evaluator_revision_create.model_dump(
                 mode="json",
@@ -733,6 +787,9 @@ class EvaluatorsService:
         #
         evaluator_revision_edit: EvaluatorRevisionEdit,
     ) -> Optional[EvaluatorRevision]:
+        await self._reject_agent(
+            project_id=project_id, revision_ref=Reference(id=evaluator_revision_edit.id)
+        )
         workflow_revision_edit = WorkflowRevisionEdit(
             **evaluator_revision_edit.model_dump(
                 mode="json",
@@ -880,6 +937,11 @@ class EvaluatorsService:
         #
         first_agent_owner_user_id: Optional[UUID] = None,
     ) -> Optional[EvaluatorRevision]:
+        await self._reject_agent(
+            project_id=project_id,
+            artifact_id=evaluator_revision_commit.evaluator_id,
+            variant_ref=_variant_ref(evaluator_revision_commit),
+        )
         workflow_revision_commit = WorkflowRevisionCommit(
             **evaluator_revision_commit.model_dump(
                 mode="json",
@@ -897,6 +959,8 @@ class EvaluatorsService:
             emit=False,
             #
             first_agent_owner_user_id=first_agent_owner_user_id,
+            #
+            refuse_agent=True,
         )
 
         if not workflow_revision:
@@ -1163,6 +1227,7 @@ class SimpleEvaluatorsService:
     ) -> Optional[SimpleEvaluator]:
         # Before the artifact exists: refusing only at the final commit would leave the
         # artifact, variant, and blank revision behind.
+        reject_agent_uri(simple_evaluator_create.data)
         _reject_unrunnable_agent(simple_evaluator_create.data)
         # A new evaluator has no stored value a header mask could stand for.
         restore_data_header_values(simple_evaluator_create, stored=None)
@@ -1430,6 +1495,7 @@ class SimpleEvaluatorsService:
         first_agent_owner_user_id: Optional[UUID] = None,
     ) -> Optional[SimpleEvaluator]:
         # Before any write: a refusal at the final commit would leave earlier writes behind.
+        reject_agent_uri(simple_evaluator_edit.data)
         _reject_unrunnable_agent(simple_evaluator_edit.data)
 
         simple_evaluator_flags = (

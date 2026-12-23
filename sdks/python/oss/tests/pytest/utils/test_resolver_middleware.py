@@ -868,12 +868,14 @@ class TestResolverMiddlewareHydrationIntent:
         assert request.data.parameters == revision_params
 
     @pytest.mark.asyncio
-    async def test_hydration_failure_falls_back_to_registered_default(self):
+    async def test_hydration_failure_is_refused(self, monkeypatch):
         """
-        When hydration is attempted but yields nothing (API error — the resolver
-        swallows it and returns None), the run must not crash: it falls back to the
-        revision already on the context, seeded with the registered default config.
+        When hydration yields nothing (API error — the resolver swallows it and
+        returns None), the run is refused: the registered default is another workflow
+        than the one the caller named.
         """
+        from agenta.sdk.engines.running.errors import UnresolvedReferenceV0Error
+        from agenta.sdk.middlewares.running import resolver
         from agenta.sdk.models.workflows import (
             WorkflowInvokeRequest,
             WorkflowRequestData,
@@ -885,10 +887,10 @@ class TestResolverMiddlewareHydrationIntent:
             data=WorkflowRequestData(inputs={"messages": []}),
         )
 
-        mock_resolve_references = await self._run(request, hydrated=None)
-
-        mock_resolve_references.assert_called_once()
-        assert request.data.parameters == self.DEFAULT_REVISION["data"]["parameters"]
+        monkeypatch.setattr(resolver.ag, "async_api", MagicMock())
+        with pytest.raises(UnresolvedReferenceV0Error):
+            await self._run(request, hydrated=None)
+        assert request.data.parameters is None
 
     @pytest.mark.asyncio
     async def test_no_references_never_hydrates(self):

@@ -18,8 +18,14 @@ from agenta.sdk.engines.running.utils import (
     retrieve_handler,
     parse_uri,
     seed_empty_parameters_from_configuration,
+    is_agent_uri,
     is_code_execution_uri,
+    is_user_custom_uri,
     has_pinned_revision_reference,
+)
+from agenta.sdk.engines.running.digest import (
+    may_hold_embed,
+    run_configuration_digest,
 )
 from agenta.sdk.engines.running.handlers import (
     auto_custom_code_run_v0,
@@ -35,10 +41,14 @@ from agenta.sdk.utils.header_masking import (
 )
 from agenta.sdk.engines.running.errors import (
     ArchivedReferenceV0Error,
+    AgentConfigurationPermissionV0Error,
     CodeExecutionPermissionV0Error,
     InvalidConfigurationParameterV0Error,
     InvalidInterfaceURIV0Error,
     MissingConfigurationParameterV0Error,
+    NotAnAgentV0Error,
+    PermissionCheckUnavailableV0Error,
+    UnresolvedReferenceV0Error,
 )
 
 
@@ -309,7 +319,10 @@ async def resolve_references_with_info(
             key = request.selector.key
 
         # Never resolve an archived workflow, variant, or revision into a live invoke.
-        body: Dict[str, Any] = {"resolve": True, "include_archived": False}
+        # Keep the caller's `flags.resolve`: a saved revision sent by reference must
+        # resolve embeds the same way as one sent inline.
+        resolve_flag = (request.flags or {}).get("resolve", True) is not False
+        body: Dict[str, Any] = {"resolve": resolve_flag, "include_archived": False}
 
         application_mapping = [
             ("application_ref", "application"),
@@ -377,8 +390,10 @@ async def resolve_references_with_info(
             if not retrieval_references and has_environment_refs:
                 retrieval_references = _request_retrieval_references()
 
+            data = WorkflowRevisionData(**revision["data"])
+            data._is_evaluator = bool((revision.get("flags") or {}).get("is_evaluator"))
             return (
-                WorkflowRevisionData(**revision["data"]),
+                data,
                 retrieval_references,
                 retrieval_selector,
             )
@@ -458,7 +473,7 @@ async def resolve_references_with_info(
                 # Compatibility fallback for deployments where application retrieve
                 # does not resolve but equivalent workflow retrieve does.
                 fallback_body: Dict[str, Any] = {
-                    "resolve": True,
+                    "resolve": resolve_flag,
                     "include_archived": False,
                 }
                 application_to_workflow_mapping = [
@@ -492,7 +507,7 @@ async def resolve_references_with_info(
             if has_evaluator_refs:
                 # Compatibility fallback for deployments where evaluator retrieve
                 # does not resolve but equivalent workflow retrieve does.
-                fallback_body = {"resolve": True, "include_archived": False}
+                fallback_body = {"resolve": resolve_flag, "include_archived": False}
                 evaluator_to_workflow_mapping = [
                     ("workflow_ref", "evaluator"),
                     ("workflow_variant_ref", "evaluator_variant"),
@@ -863,6 +878,80 @@ def _registered_uri(revision: Any) -> Optional[str]:
     return None
 
 
+async def _enforce_agent_configuration_permission(
+    *,
+    uri: Optional[str],
+    inline_configuration: bool,
+    configuration_digest: Optional[str],
+) -> None:
+    """Enforce `edit_workflows` when the request carries an agent configuration.
+
+    The agent configuration chooses the sandbox, the runner permissions, the tools and
+    the model connection. A caller with `run_service` only may run a saved revision. The
+    service knows one in two ways: it resolved the reference itself, or the API sent the
+    revision inline and signed its digest into the run credential. The API compares that
+    digest with `configuration_digest`, which covers what this run executes. Any other
+    inline `parameters` or `revision` is an edit and needs `edit_workflows`. Fails closed
+    like the code execution check, with its own error when the check gets no answer.
+    """
+    if not inline_configuration:
+        return
+
+    if not is_agent_uri(uri):
+        return
+
+    if not auth_module._AUTH_ENABLED:
+        return
+
+    checker = RoutingContext.get().check_permission
+    if checker is None and not auth_module._SERVES_REQUESTS:
+        return
+    if not callable(checker):
+        raise AgentConfigurationPermissionV0Error()
+
+    try:
+        allowed = await checker(
+            "edit_workflows", configuration_digest=configuration_digest
+        )
+    except Exception as exc:  # pylint: disable=broad-except
+        raise PermissionCheckUnavailableV0Error() from exc
+
+    if allowed is not True:
+        raise AgentConfigurationPermissionV0Error()
+
+
+_TARGET_REFERENCE_KEYS = tuple(
+    f"{family}{level}"
+    for family in ("workflow", "application", "evaluator", "environment")
+    for level in ("", "_variant", "_revision")
+)
+
+
+def _require_resolved_revision(
+    *,
+    references: Dict[str, Any],
+    registered_uri: Optional[str],
+    has_handler: bool,
+) -> None:
+    """Refuse a run whose references name a saved workflow that did not load.
+
+    The platform's own handlers register a default configuration. It is not used in place
+    of the named workflow: the run gets `UnresolvedReferenceV0Error`. Two cases keep the
+    registered configuration, and neither can be an agent: a workflow the process defines
+    in its own code, and a local run with no API to ask.
+    """
+    if not any(
+        _has_reference_identity(references.get(key)) for key in _TARGET_REFERENCE_KEYS
+    ):
+        return
+    if not is_agent_uri(registered_uri):
+        if has_handler and is_user_custom_uri(registered_uri):
+            return
+        if not ag.async_api:
+            return
+    raise UnresolvedReferenceV0Error()
+
+
 class ResolverMiddleware:
     """Middleware that resolves workflow components before execution.
 
@@ -892,6 +981,7 @@ class ResolverMiddleware:
             registered_uri=registered_uri,
             credentials=ctx.credentials or request.credentials,
         )
+        inline_configuration = _caller_supplied_configuration(request)
         revision = await resolve_revision(request=request)
 
         # Hydration intent is decided purely by what the CALLER sent. `revision` cannot
@@ -919,7 +1009,23 @@ class ResolverMiddleware:
                 request.references
             ):
                 hydrated_from_pinned_reference = True
+            if hydrated_revision is None:
+                _require_resolved_revision(
+                    references=request.references,
+                    registered_uri=registered_uri,
+                    has_handler=ctx.handler is not None,
+                )
             revision = hydrated_revision or existing_revision
+
+        # The agent path runs agent revisions only. The expected URI is an agent URI; a
+        # revision of another kind is refused.
+        if (
+            is_agent_uri(registered_uri)
+            and revision is not None
+            and not is_agent_uri(revision.uri)
+            and (needs_reference_hydration or revision.uri)
+        ):
+            raise NotAnAgentV0Error()
 
         # Seed from the URI's registered default configuration LAST, so the default only
         # fills a revision that is still unconfigured — after a hydration attempt has been
@@ -939,6 +1045,17 @@ class ResolverMiddleware:
         # Strip so the handler never sees a middleware-owned flag.
         if request.flags and "resolve" in request.flags:
             request.flags = {k: v for k, v in request.flags.items() if k != "resolve"}
+        # A saved agent runs with its embeds resolved and is saved as a workflow. A run with
+        # raw embeds, or of an agent that carries the evaluator mark, counts as the caller's
+        # own configuration and needs `edit_workflows`.
+        not_a_saved_agent = bool(
+            needs_reference_hydration
+            and revision
+            and (
+                revision._is_evaluator
+                or (not resolve_flag and may_hold_embed(revision.parameters))
+            )
+        )
 
         if request.data.parameters:
             if resolve_flag and _has_embed_markers(request.data.parameters):
@@ -978,6 +1095,21 @@ class ResolverMiddleware:
             handler=handler,
             uri=uri,
             hydrated_from_pinned_reference=hydrated_from_pinned_reference,
+        )
+        await _enforce_agent_configuration_permission(
+            uri=uri if is_agent_uri(uri) else registered_uri,
+            inline_configuration=inline_configuration or not_a_saved_agent,
+            # Over the final values: these parameters are the ones the handler gets.
+            configuration_digest=(
+                run_configuration_digest(
+                    revision=revision,
+                    parameters=request.data.parameters,
+                    references=request.references,
+                    run_id=(request.meta or {}).get("gateway_run_id"),
+                )
+                if inline_configuration
+                else None
+            ),
         )
 
         ctx.revision = (

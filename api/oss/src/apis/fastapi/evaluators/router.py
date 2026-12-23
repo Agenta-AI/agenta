@@ -707,6 +707,7 @@ class EvaluatorsRouter:
         )
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator(
         self,
         request: Request,
@@ -886,6 +887,7 @@ class EvaluatorsRouter:
     # EVALUATOR VARIANTS -------------------------------------------------------
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def create_evaluator_variant(
         self,
         request: Request,
@@ -965,6 +967,7 @@ class EvaluatorsRouter:
         return evaluator_variant_response
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator_variant(
         self,
         request: Request,
@@ -1150,6 +1153,7 @@ class EvaluatorsRouter:
 
     @intercept_exceptions()  # TODO: FIX ME
     @handle_git_exceptions()
+    @handle_workflow_exceptions()
     async def fork_evaluator_variant(
         self,
         request: Request,
@@ -1634,6 +1638,7 @@ class EvaluatorsRouter:
         return response
 
     @intercept_exceptions()
+    @handle_workflow_exceptions()
     async def edit_evaluator_revision(
         self,
         request: Request,

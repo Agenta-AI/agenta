@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from oss.src.middlewares.auth import (
     run_agent_id_of_request,
     run_session_id_of_request,
+    runs_signed_configuration,
     SECRET_RESOLVE_GRANT,
     SERVICE_CALLBACK_TOKEN_AUDIENCE,
     request_audience,
@@ -161,7 +162,9 @@ def _run_credential_grants(request: Request, *, action: Optional[str]) -> List[s
 # What a service-callback credential may ask about: its run permission, and whether its
 # principal may edit evaluators (a service asks before it runs code sent in a request).
 # The answer mints a credential with the same audience and no grants.
-_SERVICE_CALLBACK_ACTIONS = frozenset({"run_service", "edit_evaluators"})
+_SERVICE_CALLBACK_ACTIONS = frozenset(
+    {"run_service", "edit_evaluators", "edit_workflows"}
+)
 
 
 async def verify_permission_checks(
@@ -171,6 +174,7 @@ async def verify_permission_checks(
     resource_type: Optional[str],
     scope_type: Optional[str] = None,
     scope_id: Optional[UUID] = None,
+    configuration_digest: Optional[str] = None,
 ) -> None:
     ctx = get_auth_context()
     caller_audience = request_audience(request)
@@ -205,9 +209,20 @@ async def verify_permission_checks(
         access = get_request_access()
         if access is None:
             raise Deny()
+        permission = Permission(action)
+        # A service asks for `edit_workflows` before it runs a configuration from its
+        # request body. A saved revision the API signed into this credential is no edit:
+        # its caller needs the run permission only.
+        if (
+            permission == Permission.EDIT_WORKFLOWS
+            and resource_type == "service"
+            and access.credential_kind == RequestCredentialKind.RUN_CREDENTIAL
+            and runs_signed_configuration(request, digest=configuration_digest)
+        ):
+            permission = Permission.RUN_SERVICE
         decision = await get_access_service().check_request(
             access=access,
-            action=Permission(action),
+            action=permission,
             project_id=ctx.scope.project_id,
         )
         if not decision.allowed:
@@ -431,6 +446,7 @@ class AccessRouter:
         workflow_id: Optional[UUID] = Query(None),
         item_keys: Optional[List[str]] = Query(None),
         session_id: Optional[str] = Query(None),
+        configuration_digest: Optional[str] = Query(None),
     ):
         """Evaluate a permission against the AUTHENTICATED scope.
 
@@ -443,6 +459,10 @@ class AccessRouter:
         `session_id` is the session of the turn the agent service starts. A first mint
         writes it as the `run_session_id` claim only when `bind_run_session` allows; a
         renewal ignores it and carries its own claim.
+
+        `configuration_digest` is the digest of the configuration the agent service is
+        about to run, sent with `action=edit_workflows`. When it equals the one in the
+        run credential, the run permission is enough.
         """
         await verify_permission_checks(
             request,
@@ -450,6 +470,7 @@ class AccessRouter:
             resource_type=resource_type,
             scope_type=scope_type,
             scope_id=scope_id,
+            configuration_digest=configuration_digest,
         )
 
         # Always mint a fresh ephemeral Secret token (same scope, new expiry) so the

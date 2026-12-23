@@ -139,13 +139,17 @@ class EmbedsService:
             evaluators_service=self.evaluators_service,
         )
 
+        # The URI names the handler, and the access checks at save time read it as it is
+        # stored. The run uses the same text, so the URI is returned without resolving it.
+        kept = {key: configuration[key] for key in ("uri",) if key in configuration}
+
         # Resolve embeds
         resolved_config, resolution_info = await resolve_embeds(
-            configuration=configuration,
+            configuration={k: v for k, v in configuration.items() if k not in kept},
             resolver_callback=resolver_callback,
             max_depth=max_depth,
             max_embeds=max_embeds,
             error_policy=error_policy,
         )
 
-        return resolved_config, resolution_info
+        return {**kept, **resolved_config}, resolution_info

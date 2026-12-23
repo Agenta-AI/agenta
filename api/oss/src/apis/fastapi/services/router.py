@@ -1,9 +1,11 @@
 import asyncio
+import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 import httpx
+from agenta.sdk.engines.running.utils import is_agent_uri
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from starlette.datastructures import Headers
 from starlette.responses import Response
@@ -65,6 +67,7 @@ _ALLOWED_SERVICES_PATHS_MAP: Dict[str, str] = {
 }
 
 _SERVICES_INVOKE_PREFIX = "/services/invoke/"
+_AGENT_SERVICES_PATH = "agent/v0/invoke"
 _FORBIDDEN_RAW_SUFFIX_TOKENS = ("..", "//", "\\", "%2e", "%2f", "%5c")
 
 _HOP_BY_HOP_HEADERS: frozenset[bytes] = frozenset(
@@ -135,6 +138,47 @@ def resolve_services_target_url(
 
     base = parse_url(env.agenta.services_url).rstrip("/")
     return f"{base}/{canonical}"
+
+
+def runs_inline_agent_config(services_path: str, raw_body: bytes) -> bool:
+    """Whether the body runs an agent with the caller's own configuration.
+
+    That needs `edit_workflows`: the configuration sets the sandbox, the runner
+    permissions, the tools and the model connection. An agent is named by the agent
+    path, or on any path by the URI of the revision in the body, because a service runs
+    the handler its revision names. A body this cannot read counts as inline
+    configuration.
+    """
+    try:
+        body = json.loads(raw_body or b"{}")
+    except (ValueError, RecursionError):
+        return True
+    if not isinstance(body, dict):
+        return True
+
+    data = body.get("data")
+    if data is None:
+        return False
+    if not isinstance(data, dict):
+        return True
+
+    revision = data.get("revision")
+    if not (revision or data.get("parameters")):
+        return False
+    if services_path == _AGENT_SERVICES_PATH:
+        return True
+    if not revision:
+        return False
+    if not isinstance(revision, dict):
+        return True
+
+    # The services read a revision in both forms, with and without a `data` level.
+    revision_data = revision.get("data") if "data" in revision else revision
+    if not revision_data:
+        return False
+    if not isinstance(revision_data, dict):
+        return True
+    return is_agent_uri(revision_data.get("uri"))
 
 
 def _connection_nominated_headers(
@@ -424,6 +468,16 @@ class ServicesRouter:
             scope_id=scope_id,
         )
 
+        raw_body = await request.body()
+        if runs_inline_agent_config(services_path, raw_body):
+            await verify_permission_checks(
+                request,
+                action="edit_workflows",
+                resource_type="service",
+                scope_type=scope_type,
+                scope_id=scope_id,
+            )
+
         credentials = await mint_run_credential(
             request,
             grants=[SECRET_RESOLVE_GRANT],
@@ -433,7 +487,6 @@ class ServicesRouter:
             session_id=session_id,
         )
 
-        raw_body = await request.body()
         client = self._client_factory()
         handed_off = False
         upstream_response: Optional[httpx.Response] = None

@@ -170,6 +170,7 @@ export {
     type WorkflowRevisionsResponse,
     // URI utilities
     parseWorkflowKeyFromUri,
+    isAgentUri,
     buildWorkflowUri,
     generateSlug,
     // Workflow type utilities
