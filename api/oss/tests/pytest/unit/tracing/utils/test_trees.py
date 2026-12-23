@@ -364,6 +364,31 @@ def test_provider_sdk_span_replaces_a_parent_usage_that_lacks_a_count(parent_tok
     assert metrics["costs"]["cumulative"]["total"] == pytest.approx(0.29)
 
 
+@pytest.mark.parametrize(
+    "provider_tokens",
+    [
+        {"prompt": 10},
+        # More than the parent in one count, less in another.
+        {"prompt": 10, "cache_read": 4},
+    ],
+)
+def test_provider_sdk_span_that_lacks_a_count_does_not_replace_its_parent(
+    provider_tokens,
+):
+    parent, provider_call = _framework_call_with_provider_span()
+    _metrics(provider_call)["tokens"]["incremental"] = provider_tokens
+
+    span_idx, _ = _rollup([parent, provider_call])
+    metrics = _metrics(span_idx[ROOT_UUID])
+
+    assert metrics["tokens"]["cumulative"] == {
+        "prompt": 10,
+        "completion": 5,
+        "total": 15,
+    }
+    assert metrics["costs"]["cumulative"]["total"] == pytest.approx(0.3)
+
+
 def test_reported_cost_of_a_model_call_wins_over_its_provider_sdk_span():
     parent, provider_call = _framework_call_with_provider_span()
     _metrics(parent)["tokens"]["incremental"] = {"prompt": 10}

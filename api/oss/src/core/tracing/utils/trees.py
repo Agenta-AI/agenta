@@ -482,19 +482,19 @@ def _resolve_own_call(
 ) -> Dict[str, float]:
     """Pick one breakdown for a model call that its provider spans report as well.
 
-    The span's own breakdown counts, unless its token usage lacks a count that the
-    provider spans have (no output tokens, no cache split). A cost without a split was
-    reported by the producer, not priced from those tokens, so it stays."""
+    The span's own breakdown counts, unless the provider spans have every token count it
+    has and at least one more (output tokens, the cache split). A cost without a split
+    was reported by the producer, not priced from those tokens, so it stays."""
 
     if not own or not provider:
         return own or provider
     if metric == "costs" and "prompt" not in own and "completion" not in own:
         return own
-    own_counts = _read_breakdown(span, "tokens", "incremental").keys()
+    own_counts = set(_read_breakdown(span, "tokens", "incremental"))
+    provider_counts = set()
     for provider_span in provider_spans:
-        if _read_breakdown(provider_span, "tokens", "incremental").keys() - own_counts:
-            return provider
-    return own
+        provider_counts.update(_read_breakdown(provider_span, "tokens", "incremental"))
+    return provider if provider_counts > own_counts else own
 
 
 def _combine_breakdowns(
