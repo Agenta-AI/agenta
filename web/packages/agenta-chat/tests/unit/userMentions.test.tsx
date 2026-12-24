@@ -7,6 +7,8 @@ import {describe, expect, it} from "vitest"
 import {parseMentionHref, toMentionLinks} from "../../src/assets/userMentions"
 import ChatMarkdown from "../../src/components/ChatMarkdown"
 
+const SKILLS = new Set(["pdf"])
+
 describe("the sent turn's mention chips", () => {
     it("turns @-marked file and folder spans into chip links", () => {
         expect(toMentionLinks("Read @`docs/guide.md` and @`notes/`.")).toBe(
@@ -20,9 +22,16 @@ describe("the sent turn's mention chips", () => {
     })
 
     it("turns a /skill word into a chip, but not a path or a fraction", () => {
-        expect(toMentionLinks("/pdf this, and/or /usr/bin")).toBe(
+        expect(toMentionLinks("/pdf this, and/or /usr/bin", SKILLS)).toBe(
             "[pdf](#agenta-mention/skill/pdf) this, and/or /usr/bin",
         )
+    })
+
+    it("keeps a slash word as typed when the agent has no such skill", () => {
+        expect(toMentionLinks("look in /tmp with /pdf", SKILLS)).toBe(
+            "look in /tmp with [pdf](#agenta-mention/skill/pdf)",
+        )
+        expect(toMentionLinks("look in /tmp")).toBe("look in /tmp")
     })
 
     it("keeps a backtick run inside the path whole", () => {
@@ -41,6 +50,7 @@ describe("the sent turn's mention chips", () => {
                 content: "Read @`docs/guide.md` and @`notes/` with /pdf, not `x`",
                 baseClassName: "",
                 asTyped: true,
+                skills: SKILLS,
             }),
         )
         expect(html.match(/data-mention=/g)).toHaveLength(3)

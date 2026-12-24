@@ -81,6 +81,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         }
     },
     useAgentModelKeyStatus: () => ({gateActive: false, loading: engine.checksLoading}),
+    useAgentSkillNames: () => new Set<string>(),
     useAgentModelSetup: () => ({blocked: false, loading: false, canFix: false}),
     useElicitationDock: () => ({
         open: false,

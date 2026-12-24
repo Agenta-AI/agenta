@@ -105,6 +105,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         retryHistory: vi.fn(),
     }),
     useAgentModelKeyStatus: () => ({gateActive: false, loading: false}),
+    useAgentSkillNames: () => new Set<string>(),
     useAgentModelSetup: () => modelSetup,
     // The docks open only when the screen enables them, as the real hooks do.
     useElicitationDock: ({enabled}: {enabled: boolean}) => ({

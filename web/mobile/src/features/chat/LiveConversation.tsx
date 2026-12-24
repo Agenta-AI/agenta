@@ -43,6 +43,7 @@ import {
     useAgentConversation,
     useAgentModelKeyStatus,
     useAgentModelSetup,
+    useAgentSkillNames,
     useConnectionDock,
     useElicitationDock,
     useSecretDock,
@@ -303,6 +304,7 @@ export const LiveConversation = ({
     const isTouch = useIsTouch()
     const {quoteReply} = useTranscriptFeatures()
     // The composer reads "Message <agent>" in the agent's own chat.
+    const skillNames = useAgentSkillNames(entityId)
     const agentName = useAtomValue(workflowMolecule.selectors.artifactName(entityId))
     // Subscribed HERE, not in ChatScreen: this timestamp moves on every poll tick even when the
     // payload is identical, so reading it higher up re-rendered the config pane and its drawers.
@@ -968,6 +970,7 @@ export const LiveConversation = ({
             onRewind: locked || hideComposer ? undefined : handleRewind,
             traces,
             fixesMcpServers: !locked,
+            skillNames,
             onReload: revalidate,
             onReply: canSendWords ? sendWords : undefined,
             messageAccessory: readUserMessageAccessory,
@@ -979,6 +982,7 @@ export const LiveConversation = ({
             hideComposer,
             handleRewind,
             traces,
+            skillNames,
             revalidate,
             canSendWords,
             sendWords,

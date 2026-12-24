@@ -2,6 +2,7 @@ import {useMemo} from "react"
 
 import {CHAT_PROSE} from "@agenta/chat/assets"
 import ChatMarkdown from "@agenta/chat/markdown"
+import {useTranscriptHost} from "@agenta/chat/transcript"
 import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
 import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
 import type {IconMap} from "streamdown"
@@ -57,6 +58,7 @@ export const UserMarkdown = ({text}: {text: string}) => (
         content={text}
         streaming={false}
         asTyped
+        skills={useTranscriptHost().skillNames}
         useLinkResolver={useUserLinkResolver}
     />
 )

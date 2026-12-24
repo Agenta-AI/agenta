@@ -554,6 +554,8 @@ export interface ChatMarkdownProps {
     httpsOnly?: boolean
     /** A user turn: tags and line breaks stay as typed, and mentions draw as the composer's chips. */
     asTyped?: boolean
+    /** With `asTyped`: the skills of the agent, the only `/name` words that draw as chips. */
+    skills?: ReadonlySet<string>
 }
 
 /**
@@ -576,6 +578,7 @@ const ChatMarkdown = ({
     icons,
     httpsOnly = false,
     asTyped = false,
+    skills,
 }: ChatMarkdownProps) => {
     const [claims] = useState(() => new FollowUpClaims())
     const needs = detectMarkdownPlugins(content)
@@ -625,7 +628,7 @@ const ChatMarkdown = ({
                     parseIncompleteMarkdown={streaming}
                     animated={false}
                 >
-                    {asTyped ? toMentionLinks(content) : content}
+                    {asTyped ? toMentionLinks(content, skills) : content}
                 </Streamdown>
             </FollowUpClaimsContext.Provider>
         </LinkResolverContext.Provider>

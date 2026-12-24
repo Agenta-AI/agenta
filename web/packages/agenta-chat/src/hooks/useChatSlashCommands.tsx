@@ -46,6 +46,20 @@ import {useAtomValue, useSetAtom} from "jotai"
 /** The `/` list for the agent composer; a skill chip sends as `/name`, a hint, not a dispatch. */
 const tNow = createT(chatSlashCommandsCatalog)
 
+/** The names a sent `/name` can mean: the skills this list offers. */
+export const useAgentSkillNames = (entityId: string): ReadonlySet<string> => {
+    const config = useAtomValue(
+        useMemo(() => workflowMolecule.selectors.configuration(entityId), [entityId]),
+    )
+    return useMemo(
+        () =>
+            new Set(
+                readAgentItems(config).skills.flatMap((skill) => skillCommandName(skill) ?? []),
+            ),
+        [config],
+    )
+}
+
 export function useChatSlashCommands({
     entityId,
     /** Onboarding runs on an uncommitted agent with a different Enter — no palette there. */

@@ -14,17 +14,18 @@ export const mentionBasename = (path: string): string => {
 const linkFor = (chip: MentionChipKind, value: string, label: string): string =>
     `[${label.replace(/[[\]\\]/g, "\\$&")}](${MENTION_HREF_PREFIX}${chip}/${encodeURIComponent(value)})`
 
+const NO_SKILLS: ReadonlySet<string> = new Set()
+
 /** A skill chip as sent: `/name` as its own word. */
 const SKILL_MENTION = /(^|[\s(])\/([a-z0-9][\w:.-]*\w|[a-z0-9])(?=$|[\s.,!?;:)])/gi
 
-const skillLinks = (prose: string): string =>
-    prose.replace(
-        SKILL_MENTION,
-        (_, lead: string, name: string) => `${lead}${linkFor("skill", name, name)}`,
+const skillLinks = (prose: string, skills: ReadonlySet<string>): string =>
+    prose.replace(SKILL_MENTION, (typed: string, lead: string, name: string) =>
+        skills.has(name) ? `${lead}${linkFor("skill", name, name)}` : typed,
     )
 
 /** Inline prose: `@` + a code span is a file chip; other code spans stay; skills in the rest. */
-const inlineLinks = (text: string): string => {
+const inlineLinks = (text: string, skills: ReadonlySet<string>): string => {
     let out = ""
     let prose = ""
     let i = 0
@@ -48,25 +49,26 @@ const inlineLinks = (text: string): string => {
         const inner = text.slice(i + run, close)
         if (prose.endsWith("@")) {
             const path = run > 1 ? inner.replace(/^ | $/g, "") : inner
-            out += skillLinks(prose.slice(0, -1))
+            out += skillLinks(prose.slice(0, -1), skills)
             out += linkFor(path.endsWith("/") ? "folder" : "file", path, mentionBasename(path))
         } else {
-            out += skillLinks(prose) + text.slice(i, close + run)
+            out += skillLinks(prose, skills) + text.slice(i, close + run)
         }
         prose = ""
         i = close + run
     }
-    return out + skillLinks(prose)
+    return out + skillLinks(prose, skills)
 }
 
 /**
  * The composer's chips, back as chips in the sent turn: each mention becomes an in-page link the
- * chat anchor draws. Fenced code blocks and plain code spans stay as typed.
+ * chat anchor draws. Fenced code blocks and plain code spans stay as typed, and so
+ * does a `/word` that is no skill of the agent.
  */
-export const toMentionLinks = (text: string): string =>
+export const toMentionLinks = (text: string, skills: ReadonlySet<string> = NO_SKILLS): string =>
     text
         .split(/(^```[\s\S]*?^```)/m)
-        .map((part, index) => (index % 2 === 1 ? part : inlineLinks(part)))
+        .map((part, index) => (index % 2 === 1 ? part : inlineLinks(part, skills)))
         .join("")
 
 /** The chip a mention href names, else null (any other link draws as before). */

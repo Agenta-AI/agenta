@@ -70,6 +70,8 @@ export interface TranscriptHost {
     traces?: TranscriptTraces
     /** The reader may connect the project's MCP servers. */
     fixesMcpServers?: boolean
+    /** The agent's skill names: a sent `/name` of one of them draws as its chip. */
+    skillNames?: ReadonlySet<string>
     /** Reads the session's messages again (a change that could not be read). */
     onReload?: () => void
     /** Sends a suggested reply as the person. */
