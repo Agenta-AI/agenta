@@ -3,8 +3,10 @@
 // holds the `PendingAttachment` staged-file type.
 import {createT, formatLocale} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
+import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 
 const tNow = createT(chatMessagesCatalog)
+const tTranscript = createT(chatTranscriptCatalog)
 
 /** Attachment guardrails for files staged in the agent composer (uploads or inline sends). */
 
@@ -109,7 +111,7 @@ export interface AttachmentValidation {
 /**
  * Validate a batch of incoming files against the limits, given how many are already attached.
  * Returns the files to add (in order, capped to the remaining slots) and a rejection per file
- * that didn't make it. Pure: callers own state and messaging.
+ * that didn't make it; the files over the count limit share one rejection. Pure: callers own state and messaging.
  */
 export const validateIncoming = (
     incoming: File[],
@@ -124,6 +126,7 @@ export const validateIncoming = (
 ): AttachmentValidation => {
     const accepted: File[] = []
     const rejections: AttachmentRejection[] = []
+    const overCount: File[] = []
     let remaining = limits.maxCount - currentCount
 
     for (const file of incoming) {
@@ -146,14 +149,21 @@ export const validateIncoming = (
             continue
         }
         if (remaining <= 0) {
-            rejections.push({
-                name: file.name,
-                reason: tNow("chat.messages.exceedsFileLimit", {count: limits.maxCount}),
-            })
+            overCount.push(file)
             continue
         }
         accepted.push(file)
         remaining -= 1
+    }
+
+    if (overCount.length > 0) {
+        rejections.push({
+            name:
+                overCount.length === 1
+                    ? overCount[0].name
+                    : tTranscript("chat.transcript.moreAttachments", {count: overCount.length}),
+            reason: tNow("chat.messages.exceedsFileLimit", {count: limits.maxCount}),
+        })
     }
 
     return {accepted, rejections}

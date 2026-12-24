@@ -837,8 +837,6 @@ export const useAgentConversation = ({
         messages,
         stopped,
         continuationExecutionId,
-        // Not wired on this host yet: the composer lives below this hook and has no handle here,
-        // so a late refusal keeps its flagged row instead of restoring the draft.
         onSendAccepted,
         onSendFailed,
         server: serverInputs,

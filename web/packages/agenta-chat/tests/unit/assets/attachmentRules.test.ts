@@ -64,10 +64,17 @@ describe("validateIncoming", () => {
         // maxCount 2, 1 already attached → exactly 1 remaining slot: only `a` fits.
         const {accepted, rejections} = validateIncoming([a, b, c], 1, limits)
         expect(accepted).toEqual([a])
-        expect(rejections).toEqual([
-            {name: "b.png", reason: "Limit is 2 files"},
-            {name: "c.png", reason: "Limit is 2 files"},
-        ])
+        expect(rejections).toEqual([{name: "2 more files", reason: "Limit is 2 files"}])
+    })
+
+    it("gives a folder over the count limit one rejection, not one per file", () => {
+        const limits = {...DEFAULT_ATTACHMENT_LIMITS, maxCount: 100}
+        const folder = Array.from({length: 1000}, (_, i) => makeFile(`${i}.png`, "image/png", 1))
+
+        const {accepted, rejections} = validateIncoming(folder, 0, limits)
+
+        expect(accepted).toHaveLength(100)
+        expect(rejections).toEqual([{name: "900 more files", reason: "Limit is 100 files"}])
     })
 
     it("accounts for currentCount when computing remaining slots", () => {
@@ -135,7 +142,7 @@ describe("oversized files bound for the session drive", () => {
             {allowOversized: true},
         )
         expect(accepted.map((f) => f.name)).toEqual(["a.pdf"])
-        expect(rejections.map((r) => r.name)).toEqual(["b.pdf", "c.png"])
+        expect(rejections.map((r) => r.name)).toEqual(["c.png", "b.pdf"])
     })
 
     it("tells which files are over their kind's cap", () => {
