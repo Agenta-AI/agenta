@@ -1,4 +1,4 @@
-import {useMemo} from "react"
+import {useContext, useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
@@ -25,7 +25,7 @@ import {StepCard, StepCode} from "./StepCard"
 import {StepPayload} from "./StepPayload"
 import {StepLevel, StepRows, type StepRow} from "./StepRows"
 import {StepValueView, valueRows} from "./StepValueView"
-import {useStoppedCall} from "./stoppedCall"
+import {StoppedCallContext, useStoppedCall} from "./stoppedCall"
 
 const outputOf = (call: ToolUIPart): unknown =>
     call.state === "output-available" ? call.output : undefined
@@ -172,23 +172,25 @@ const CallList = ({calls, isFile}: {calls: readonly ToolUIPart[]; isFile: boolea
     return <StepRows first long rows={rows} />
 }
 
-const Commands = ({calls}: {calls: readonly ToolUIPart[]}) => (
+/** A command's output; a cut-off one has only the runner's words for the model, so none. */
+const shellOutput = (call: ToolUIPart, cutId: string | undefined): unknown =>
+    outputOf(call) ?? (call.toolCallId === cutId ? undefined : errorOf(call))
+
+const Commands = ({calls, cutId}: {calls: readonly ToolUIPart[]; cutId?: string}) => (
     <StepCode>
         {calls.map((call, at) => (
             <span key={call.toolCallId} className={at ? "mt-2.5 block" : "block"}>
                 <span className="block text-foreground">{commandOf(call)}</span>
-                {formatToolValue(outputOf(call) ?? errorOf(call))}
+                {formatToolValue(shellOutput(call, cutId))}
             </span>
         ))}
     </StepCode>
 )
 
-const commandsText = (calls: readonly ToolUIPart[]): string =>
+const commandsText = (calls: readonly ToolUIPart[], cutId: string | undefined): string =>
     calls
         .map((call) =>
-            [commandOf(call), formatToolValue(outputOf(call) ?? errorOf(call))]
-                .filter(Boolean)
-                .join("\n"),
+            [commandOf(call), formatToolValue(shellOutput(call, cutId))].filter(Boolean).join("\n"),
         )
         .join("\n\n")
 
@@ -215,10 +217,11 @@ export const StepDetails = ({
     checks: readonly string[] | null
     times?: ToolTimes
 }) => {
+    const cutId = useContext(StoppedCallContext)?.id
     if (display.kind === "shell")
         return (
-            <StepCard copy={() => commandsText(calls)}>
-                <Commands calls={calls} />
+            <StepCard copy={() => commandsText(calls, cutId)}>
+                <Commands calls={calls} cutId={cutId} />
             </StepCard>
         )
     const isFile = display.kind === "file"

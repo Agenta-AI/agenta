@@ -18,6 +18,7 @@ import {
     type RunCut,
 } from "../../model"
 import {
+    activityPhrase,
     getChatSkinVersion,
     checksPhrase,
     inSentence,
@@ -146,10 +147,10 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         case "not_shown":
             return t("chat.activity.cannotShow")
         case "stopped":
-            // What it was doing, as its row said while it ran.
+            // What it was doing; a description is a command, so it cannot follow "while".
             return richText(
                 t("chat.activity.stoppedWhile", {
-                    action: inSentence(stepPhrase(display, "running")),
+                    action: inSentence(activityPhrase(display, "running")),
                 }),
                 plain,
             )
@@ -160,7 +161,7 @@ const useStepWords = (status: StepStatus, display: ResolvedToolDisplay) => {
         case "interrupted":
             return richText(
                 t("chat.activity.interruptedWhile", {
-                    action: inSentence(stepPhrase(display, "running")),
+                    action: inSentence(activityPhrase(display, "running")),
                 }),
                 plain,
             )

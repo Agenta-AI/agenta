@@ -8,7 +8,7 @@ import {getDefaultStore} from "jotai"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import type {ActivityStep} from "../../../src/model"
-import {Timeline} from "../../../src/transcript/timeline"
+import {StoppedCallContext, Timeline} from "../../../src/transcript/timeline"
 
 vi.mock("@agenta/entities/gatewayTool", () => ({
     useToolIntegrationDetail: () => ({integration: null}),
@@ -367,4 +367,48 @@ describe("inside an open step", () => {
         expect(container.querySelector(".text-destructive")).toBeNull()
         expect(container.textContent).toContain("exit 2")
     })
+})
+
+describe("a command the reader cut off", () => {
+    // The runner's text for the model, never for the reader.
+    const HARNESS = "The user doesn't want to proceed with this tool use. STOP what you are doing."
+    let calls = 0
+    const command = () =>
+        ({
+            type: "tool-Bash",
+            toolCallId: `cut-${calls++}`,
+            state: "output-error",
+            input: {command: "for i in 1 2 3; do sleep 3; done", description: "Print 3 steps"},
+            errorText: HARNESS,
+        }) as unknown as ToolUIPart
+    const cutOff = (by: "stop" | "message") => {
+        const part = command()
+        const step: ActivityStep = {kind: "tool", key: "c", part, later: [], files: []}
+        const view = render(
+            <StoppedCallContext.Provider value={{id: part.toolCallId, by}}>
+                <Timeline steps={[step]} live={false} open fromHeader={false} />
+            </StoppedCallContext.Provider>,
+        )
+        fireEvent.click(screen.getByRole("button"))
+        return view.container.textContent ?? ""
+    }
+
+    it.each([
+        ["stop", "Stopped while running for i in 1 2 3; do sleep 3; done"],
+        ["message", "Interrupted while running for i in 1 2 3; do sleep 3; done"],
+    ] as const)("a %s reads as a sentence, not as its imperative description", (by, words) => {
+        const text = cutOff(by)
+        expect(text).toContain(words)
+        expect(text).not.toContain("while print")
+    })
+
+    it.each(["stop", "message"] as const)(
+        "a %s opens to the command and why it has no result, never the runner's text",
+        (by) => {
+            const text = cutOff(by)
+            expect(text).toContain("for i in 1 2 3; do sleep 3; done")
+            expect(text).toMatch(/before this step finished/)
+            expect(text).not.toContain("doesn't want to proceed")
+        },
+    )
 })
