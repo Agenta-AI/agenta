@@ -28,14 +28,14 @@ export function ComposerError({
 }) {
     const t = useT(chatChatComposerCatalog)
     return (
-        // The kit Alert's error type: no fill, no red edge; red text is the one signal.
+        // The board's inset banner: 4px in, a 10% destructive fill; the shell border stays neutral.
         <Alert
             type="error"
             banner
             showIcon
             icon={<WarningCircle />}
             message={message}
-            className="ag-enter items-center rounded-t-lg border-b border-solid border-border bg-transparent py-1.5 pl-3 pr-1.5 [&_[data-slot=alert-icon]]:h-4.5 [&_[data-slot=alert-icon]_svg]:size-3.5 [&_[data-slot=alert-title]]:text-label [&_[data-slot=alert-title]]:font-normal"
+            className="ag-enter m-1 mb-0 w-auto items-center gap-2 rounded-sm bg-destructive/10 py-1 pl-2 pr-1 [&_[data-slot=alert-icon]]:h-4 [&_[data-slot=alert-icon]_svg]:size-3.5 [&_[data-slot=alert-title]]:text-meta [&_[data-slot=alert-title]]:font-normal"
             action={
                 <>
                     {onRetry ? (

@@ -23,9 +23,10 @@ describe("the composer's error banner", () => {
         )
         const alert = screen.getByRole("alert")
         expect(alert.textContent).toContain("Message wasn't sent")
-        // The kit Alert's error type: no red fill.
+        // The board's inset banner: a 10% destructive fill, no border of its own.
         expect(alert.getAttribute("data-slot")).toBe("alert")
-        expect(alert.className).not.toMatch(/bg-destructive/)
+        expect(alert.className).toMatch(/\bbg-destructive\/10\b/)
+        expect(alert.className).not.toMatch(/\bborder-b\b/)
         fireEvent.click(screen.getByRole("button", {name: "Try again"}))
         expect(onRetry).toHaveBeenCalledTimes(1)
         fireEvent.click(screen.getByRole("button", {name: "Dismiss"}))
