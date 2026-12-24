@@ -1063,6 +1063,15 @@
       "contributions": [
         "code"
       ]
+    },
+    {
+      "login": "litmiq",
+      "name": "Litmiq",
+      "avatar_url": "https://avatars.githubusercontent.com/u/358034755?v=4",
+      "profile": "https://litmiq.com",
+      "contributions": [
+        "doc"
+      ]
     }
   ],
   "contributorsPerLine": 7,
