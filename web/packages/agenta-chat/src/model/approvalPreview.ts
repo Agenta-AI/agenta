@@ -23,6 +23,7 @@ import type {ApprovalPreview, ApprovalPreviewItem} from "../skin/types"
 import {BUILTIN_APPROVAL_DESCRIBERS} from "./approvalDescribers"
 import {
     asSentence,
+    fieldDetail,
     fieldLabel,
     fileTarget,
     oneLine,
@@ -50,7 +51,7 @@ const genericItems = (input: unknown, homeSlug: string | null): ApprovalPreviewI
     // has one (a bash gate is its command, not a bag of arguments).
     const summary = summarizeApprovalInput(input)
     return summary.text && summary.label !== "Input"
-        ? [{title: fieldLabel(summary.label), detail: oneLine(summary.text)}]
+        ? [{title: fieldLabel(summary.label), detail: fieldDetail(summary.label, summary.text)}]
         : []
 }
 

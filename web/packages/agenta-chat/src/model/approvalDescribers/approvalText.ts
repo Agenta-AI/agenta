@@ -16,6 +16,16 @@ export const oneLine = (text: string, max = DETAIL_CHARS): string => {
     return flat.length > max ? `${flat.slice(0, max)}…` : flat
 }
 
+/** Fields whose line breaks are part of the value: `a\nb` runs two commands, `a b` runs one. */
+const CODE_FIELDS = new Set(["command", "cmd", "script"])
+
+/** A field's row text: code keeps its lines (clamped only), everything else reads as one line. */
+export const fieldDetail = (field: string, text: string): string => {
+    if (!CODE_FIELDS.has(field)) return oneLine(text)
+    const trimmed = text.trim()
+    return trimmed.length > DETAIL_CHARS ? `${trimmed.slice(0, DETAIL_CHARS)}…` : trimmed
+}
+
 /** Sentence case with a full stop, so describers can compose phrases without minding punctuation. */
 export const asSentence = (text: string): string => {
     const trimmed = text.trim()
@@ -97,7 +107,7 @@ export const readableFieldRows = (
         if (!readable) continue
         const detail =
             resolvePaths && PATH_KEYS.includes(field) ? displayPath(readable, homeSlug) : readable
-        rows.push({title: fieldLabel(field), detail: oneLine(detail)})
+        rows.push({title: fieldLabel(field), detail: fieldDetail(field, detail)})
     }
     return rows
 }

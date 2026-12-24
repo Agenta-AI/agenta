@@ -243,6 +243,14 @@ const TOOL_ARGUMENT_ENVELOPE_KEYS = new Set([
     "server_name",
 ])
 
+/** Whether args say anything; Python truthiness, as stream.py's `elif real_input` reads them. */
+function hasArguments(input: unknown): boolean {
+    if (input == null || input === "" || input === false || input === 0) return false
+    if (Array.isArray(input)) return input.length > 0
+    if (typeof input === "object") return Object.keys(input).length > 0
+    return true
+}
+
 /**
  * Unwrap a `{tool, server, arguments}` record wrapper to the bare arguments. Card bodies read their
  * fields at the top level (`input.workflow_revision`), and the live stream hands them the ACP
@@ -614,6 +622,7 @@ function applyEvent(
                 reqPayload.toolCallId ?? toolCall.id ?? toolCall.toolCallId ?? payload.id,
             )
             const toolName = approvalToolName(toolCall)
+            const gateInput = unwrapToolArguments(toolCall.rawInput ?? toolCall.input)
             let part = index.tools.get(toolCallId)
             if (!part) {
                 // The runner parked without first surfacing the tool call — synthesize one.
@@ -621,17 +630,21 @@ function applyEvent(
                     type: toolPartType(toolName),
                     toolCallId,
                     state: "input-available",
-                    input: unwrapToolArguments(toolCall.rawInput ?? toolCall.input),
+                    input: gateInput,
                 }
                 draft.parts.push(part)
                 index.tools.set(toolCallId, part)
-            } else if (toolName) {
+            } else {
                 // Live re-stamps an already-surfaced call with the gate's resolved name
                 // (stream.py:711-726), so the card never shows the durable row's harness-wrapped
                 // name. Rename here too, or the same gate replays under a different name than it
                 // streamed — and `useAlwaysAllowTool` keys the grant off that name verbatim.
-                if (part.type === "dynamic-tool") part.toolName = toolName
-                else part.type = toolPartType(toolName)
+                if (toolName) {
+                    if (part.type === "dynamic-tool") part.toolName = toolName
+                    else part.type = toolPartType(toolName)
+                }
+                // Live re-sends the gate's args too: a call announced before its args has `{}`.
+                if (hasArguments(gateInput)) part.input = gateInput
             }
             index.approvals.set(str(payload.id), part)
             const canRequestApproval =
