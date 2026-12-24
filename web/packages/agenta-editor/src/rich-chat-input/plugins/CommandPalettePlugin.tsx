@@ -309,7 +309,9 @@ export function CommandPalettePlugin({
             ),
             editor.registerCommand(
                 KEY_ESCAPE_COMMAND,
-                () => {
+                (event) => {
+                    // Marked handled, so a panel or sheet around the field does not close too.
+                    event?.preventDefault()
                     // A second level steps back without latching, so the run stays live.
                     if (levels.length) {
                         setLevels((stack) => stack.slice(0, -1))
