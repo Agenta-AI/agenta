@@ -1,0 +1,47 @@
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import {WarningCircleIcon} from "@phosphor-icons/react"
+
+import {
+    Empty,
+    EmptyContent,
+    EmptyDescription,
+    EmptyHeader,
+    EmptyMedia,
+    EmptyTitle,
+} from "../../primitives/empty"
+import {LoadingButton} from "../controls/loading-button"
+
+export interface ErrorBlockProps {
+    /** What failed: "Could not load skills". */
+    title: string
+    description?: string
+    onRetry?: () => void
+    /** The retry runs: the button keeps its width. */
+    retrying?: boolean
+}
+
+/** A view of the pane that did not load. It takes the place of the content. */
+export function ErrorBlock({title, description, onRetry, retrying}: ErrorBlockProps) {
+    const t = useT(commonCatalog)
+    return (
+        <Empty role="alert" className="gap-3 py-10">
+            <EmptyHeader className="max-w-70">
+                <EmptyMedia variant="icon" className="mb-1 bg-destructive/10 text-destructive">
+                    <WarningCircleIcon />
+                </EmptyMedia>
+                <EmptyTitle className="text-label font-medium">{title}</EmptyTitle>
+                {description ? (
+                    <EmptyDescription className="text-label">{description}</EmptyDescription>
+                ) : null}
+            </EmptyHeader>
+            {onRetry ? (
+                <EmptyContent>
+                    <LoadingButton variant="outline" size="sm" loading={retrying} onClick={onRetry}>
+                        {t("common.tryAgain")}
+                    </LoadingButton>
+                </EmptyContent>
+            ) : null}
+        </Empty>
+    )
+}

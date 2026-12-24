@@ -1,0 +1,119 @@
+import * as React from "react"
+
+import {cn} from "../../foundation/utils/cn"
+import {SkeletonBlock} from "../../primitives/skeleton"
+
+/** The name as a field: the title's own text style, a hover fill, and the field's focus ring. */
+export type ItemHeroEditable = Omit<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    "value" | "onChange" | "className"
+> & {
+    value: string
+    onChange: (next: string) => void
+    /** Marks the field and shows under the title, in the place of the meta line. */
+    error?: string
+    inputRef?: React.Ref<HTMLInputElement>
+}
+
+export interface ItemHeroProps {
+    /** A 40px Mark (`IconTile size={40}` or an entity's own Mark at 40px). */
+    mark: React.ReactNode
+    title: string
+    /** The name is edited in place. `title` stays the read-only fallback. */
+    editable?: ItemHeroEditable
+    /** The quiet line under the title. */
+    meta?: React.ReactNode
+    /** After the name: a badge or a state. */
+    status?: React.ReactNode
+    /** At the end of the line: a switch, Run now, a menu. */
+    actions?: React.ReactNode
+    /** Layout only. */
+    className?: string
+}
+
+/** The head of an item view: a 40px Mark, the name or its field, a badge, one line, one action. */
+export function ItemHero({mark, title, editable, meta, status, actions, className}: ItemHeroProps) {
+    const errorId = React.useId()
+    const error = editable?.error
+    let name: React.ReactNode
+    if (editable) {
+        const {value, onChange, error: _error, inputRef, ...input} = editable
+        name = (
+            // Hangs 4px left, so the typed text stays where the read-only name sits.
+            <input
+                ref={inputRef}
+                {...input}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                aria-invalid={error ? true : input["aria-invalid"]}
+                aria-describedby={error ? errorId : input["aria-describedby"]}
+                className={cn(
+                    "-mx-1 box-border h-6 min-w-0 flex-1 truncate rounded-sm border border-solid bg-transparent px-1 py-0 font-[inherit] text-title font-semibold text-foreground",
+                    "transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none",
+                    "placeholder:font-medium placeholder:text-muted-foreground focus-ring-field disabled:opacity-60",
+                    error ? "border-destructive" : "border-transparent",
+                    !input.disabled && "hover:bg-accent",
+                )}
+            />
+        )
+    } else {
+        name = (
+            <h2
+                title={title}
+                className="m-0 min-w-0 truncate text-title font-semibold text-foreground"
+            >
+                {title}
+            </h2>
+        )
+    }
+    return (
+        <div data-slot="item-hero" className={cn("flex min-w-0 items-center gap-3", className)}>
+            <span aria-hidden className="flex shrink-0">
+                {mark}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-h-6 min-w-0 items-center gap-2">
+                    {name}
+                    {status}
+                </div>
+                {error ? (
+                    <p id={errorId} className="m-0 text-meta text-destructive">
+                        {error}
+                    </p>
+                ) : meta ? (
+                    <div className="min-w-0 text-meta text-muted-foreground">{meta}</div>
+                ) : null}
+            </div>
+            {actions ? <span className="flex shrink-0 items-center gap-1.5">{actions}</span> : null}
+        </div>
+    )
+}
+
+/** The loading shape of `ItemHero`: the Mark, the name, and the line under it. */
+export function ItemHeroSkeleton({
+    meta = true,
+    actions,
+    className,
+}: {
+    meta?: boolean
+    /** Placeholders at the end of the line, as the loaded view draws its actions. */
+    actions?: React.ReactNode
+    className?: string
+}) {
+    return (
+        <div data-slot="item-hero" className={cn("flex min-w-0 items-center gap-3", className)}>
+            <SkeletonBlock shape="mark" className="size-10 shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex h-6 items-center">
+                    <SkeletonBlock className="h-3.5 w-32" />
+                </div>
+                {meta ? (
+                    <div className="flex h-4 items-center">
+                        <SkeletonBlock className="h-3 w-3/5" />
+                    </div>
+                ) : null}
+            </div>
+            {actions}
+        </div>
+    )
+}

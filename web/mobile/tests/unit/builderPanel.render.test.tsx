@@ -176,6 +176,8 @@ let container: HTMLDivElement
 let store: ReturnType<typeof createStore>
 let queryClient: QueryClient
 
+const noHref = () => undefined
+
 /** Stands in for the agent layout: it renders again on every session switch. */
 let switchSession: (sessionId: string) => void = () => undefined
 const Layout = ({agentId}: {agentId: string}) => {
@@ -186,9 +188,7 @@ const Layout = ({agentId}: {agentId: string}) => {
     }
     const subject = useMemo(() => ({kind: "agent" as const, id: agentId, name: ""}), [agentId])
     const close = useCallback(() => void (panel.closed += 1), [])
-    const [full, setFull] = useState(false)
     // Stable like BuilderAskPane's, so a page change does not render the memoized panel.
-    const expand = useMemo(() => ({full, onToggle: () => setFull((value) => !value)}), [full])
     return (
         <BuilderPanel
             subject={subject}
@@ -196,7 +196,7 @@ const Layout = ({agentId}: {agentId: string}) => {
             projectId="p1"
             onClose={close}
             phone={panel.phone}
-            expand={panel.phone ? undefined : expand}
+            onPageHref={noHref}
         />
     )
 }
@@ -414,19 +414,6 @@ describe("BuilderPanel: new chat", () => {
         expect(seen.props?.sessionId).toBe(sessionId)
         expect(seen.mounts).toBe(mounts)
     })
-
-    it("expands the pane to the full page and back, keeping the same chat", async () => {
-        await render()
-        const sessionId = seen.props!.sessionId
-        const expand = () => byTestId("builder-expand-full")
-        expect(expand()?.getAttribute("aria-label")).toBe("Expand to full page")
-        await click(expand())
-        expect(expand()?.getAttribute("aria-pressed")).toBe("true")
-        expect(expand()?.getAttribute("aria-label")).toBe("Exit full page")
-        await click(expand())
-        expect(expand()?.getAttribute("aria-pressed")).toBe("false")
-        expect(seen.props?.sessionId).toBe(sessionId)
-    })
 })
 
 describe("BuilderPanel: page context", () => {
@@ -642,14 +629,13 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         panel.phone = true
     })
 
-    it("has the phone header: back to the session, the title menu and +, no expand and no close", async () => {
+    it("has the phone header: back to the session, the title menu and +, no close", async () => {
         store.set(pageSessionIdAtom, "s1")
         await render()
         const back = container.querySelector('[aria-label="Back to Session"]')
         expect(back?.textContent).toBe("Session")
         expect(byTestId("builder-chat-title")?.textContent).toContain("New chat")
         expect(container.querySelector('[aria-label="New chat"]')).not.toBeNull()
-        expect(byTestId("builder-expand-full")).toBeNull()
         expect(container.querySelector('[aria-label="Close the builder"]')).toBeNull()
         await click(back)
         expect(panel.closed).toBe(1)

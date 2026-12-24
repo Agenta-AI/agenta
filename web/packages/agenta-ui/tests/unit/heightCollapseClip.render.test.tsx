@@ -2,7 +2,7 @@
 import {cleanup, fireEvent, render} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {HeightCollapse} from "../../src/layout/HeightCollapse"
+import {HeightCollapse} from "../../src/primitives/height-collapse"
 
 afterEach(cleanup)
 

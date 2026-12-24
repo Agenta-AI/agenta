@@ -1,0 +1,21 @@
+{
+    "openTabs": "Open tabs",
+    "closeTab": "Close {{name}}",
+    "unsaved": "Unsaved changes",
+    "loadingTab": "Loading tab",
+    "saving": "Saving",
+    "notSaved": "Not saved",
+    "retrySave": "Not saved. {{reason}} Try again",
+    "fullScreen": "Full screen",
+    "exitFullScreen": "Exit full screen",
+    "resize": "Resize the pane",
+    "closePane": "Close the pane",
+    "back": "Back",
+    "backTo": "Back to {{title}}",
+    "moreLevels": "Show the levels between",
+    "loadingTitle": "Loading title",
+    "moreActions": "More actions",
+    "noAccess": "You don’t have access",
+    "noAccessHint": "Ask a project admin for access.",
+    "noMatch": "No results for “{{query}}”"
+}

@@ -5,12 +5,7 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -49,16 +44,6 @@ vi.mock("@agenta/entity-ui/drill-in", async (original) => ({
         ),
 }))
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        {crumbs.map((crumb, i) => (
-            <span key={i}>{`crumb:${crumb.title}`}</span>
-        ))}
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
-
 const onCreated = vi.fn()
 
 const Opener = ({start}: {start?: NewSkillStart}) => {
@@ -81,6 +66,9 @@ const Opener = ({start}: {start?: NewSkillStart}) => {
         </button>
     )
 }
+
+const currentCrumb = (title: string) =>
+    document.querySelector('nav [aria-current="page"]')?.textContent === title
 
 const byText = (text: string): HTMLElement | undefined =>
     [...document.querySelectorAll<HTMLElement>("button, span, div")].find(
@@ -113,7 +101,7 @@ let host: HTMLDivElement
 const open = async (start?: NewSkillStart) => {
     await act(async () =>
         root.render(
-            <ViewStackHost chrome={Chrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Opener start={start} />
             </ViewStackHost>,
         ),
@@ -150,7 +138,7 @@ describe("new skill", () => {
         expect(
             byText("The new skill is added to your skill registry and to this agent."),
         ).toBeTruthy()
-        expect(byText("crumb:New skill")).toBeTruthy()
+        expect(currentCrumb("New skill")).toBe(true)
     })
 
     it("Create skill is off until the skill is valid, then adds it to the registry and the agent", async () => {
@@ -159,7 +147,7 @@ describe("new skill", () => {
         await waitFor(() => expect(byText("Write from scratch")).toBeTruthy())
         await click(byText("Write from scratch"))
         await waitFor(() => expect(byText("Not saved yet")).toBeTruthy())
-        expect(byText("crumb:New skill › Write")).toBeTruthy()
+        expect(currentCrumb("New skill › Write")).toBe(true)
         expect(createButton()?.disabled).toBe(true)
         await click(byText("fill"))
         await waitFor(() => expect(createButton()?.disabled).toBe(false))

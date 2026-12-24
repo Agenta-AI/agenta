@@ -90,7 +90,7 @@ const scrolledBetween = (target: EventTarget | null, sheet: HTMLElement): boolea
     return false
 }
 
-function useSheetDrag(
+export function useSheetDrag(
     open: boolean,
     sheetRef: React.RefObject<HTMLDivElement | null>,
     scrimRef: React.RefObject<HTMLDivElement | null>,

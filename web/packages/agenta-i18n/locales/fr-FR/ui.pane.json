@@ -1,0 +1,21 @@
+{
+    "openTabs": "Onglets ouverts",
+    "closeTab": "Fermer {{name}}",
+    "unsaved": "Modifications non enregistrées",
+    "loadingTab": "Chargement de l’onglet",
+    "saving": "Enregistrement",
+    "notSaved": "Non enregistré",
+    "retrySave": "Non enregistré. {{reason}} Réessayer",
+    "fullScreen": "Plein écran",
+    "exitFullScreen": "Quitter le plein écran",
+    "resize": "Redimensionner le panneau",
+    "closePane": "Fermer le panneau",
+    "back": "Retour",
+    "backTo": "Retour à {{title}}",
+    "moreLevels": "Afficher les niveaux intermédiaires",
+    "loadingTitle": "Chargement du titre",
+    "moreActions": "Plus d’actions",
+    "noAccess": "Vous n’avez pas accès",
+    "noAccessHint": "Demandez l’accès à un administrateur du projet.",
+    "noMatch": "Aucun résultat pour « {{query}} »"
+}

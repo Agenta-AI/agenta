@@ -1,14 +1,15 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
-import {RightPane} from "@agenta/ui/composed"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
+import {RightPane} from "@agenta/ui/pane"
 import dynamic from "next/dynamic"
 
 import {ChatLoading} from "../chat/states/ChatStates"
 
 import type {BuilderSubject} from "./pageContext"
+import {useBuilderSplitMenu} from "./useBuilderSplitMenu"
 
 // No builder code loads on a page until Ask Builder opens it.
 const BuilderPanel = dynamic(() => import("./BuilderPanel").then((m) => m.BuilderPanel), {
@@ -16,7 +17,7 @@ const BuilderPanel = dynamic(() => import("./BuilderPanel").then((m) => m.Builde
     loading: ChatLoading,
 })
 
-/** The Builder in the layout's right pane (LAYOUT-04); the chat draws its own header. */
+/** The Builder in the layout's right pane (LAYOUT-04), under the pane's bar. */
 export const BuilderAskPane = ({
     open,
     onOpenChange,
@@ -41,15 +42,16 @@ export const BuilderAskPane = ({
     if (!open && full) setFull(false)
     // Stable, so the memoized panel renders only for its own changes.
     const close = useCallback(() => onOpenChange(false), [onOpenChange])
-    const toggleFull = useCallback(() => setFull((current) => !current), [])
-    const expand = useMemo(() => ({full, onToggle: toggleFull}), [full, toggleFull])
+    const [pageHref, setPageHref] = useState<string | null>(null)
+    const menu = useBuilderSplitMenu(pageHref)
     return (
         <RightPane
             open={open}
             onOpenChange={onOpenChange}
-            full={full && !compact}
+            full={{on: full, onChange: setFull, menu}}
             title={t("builder.ask.pane")}
-            headless
+            // On a phone the chat draws the one header.
+            header={compact ? false : undefined}
             // The composer takes the focus itself once it shows (FORM-03).
             focusOnOpen={false}
         >
@@ -58,9 +60,8 @@ export const BuilderAskPane = ({
                 workspaceId={workspaceId}
                 projectId={projectId}
                 onClose={close}
+                onPageHref={setPageHref}
                 phone={compact}
-                // A phone pane already covers the screen.
-                expand={compact ? undefined : expand}
                 autoFocus={autoFocus}
             />
         </RightPane>

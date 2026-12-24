@@ -1,6 +1,6 @@
 import {useRef} from "react"
 
-import {ViewDrawerHost, type ViewRequest} from "@agenta/ui/view-stack"
+import {ViewDialogHost, type ViewRequest} from "@agenta/ui/view-stack"
 
 import type {ConnectionOwner} from "../../accounts/ConnectOwnerField"
 import {
@@ -23,7 +23,7 @@ interface Props {
     description?: string
 }
 
-/** The connect view in a drawer, for the hosts that keep one (the onboarding accounts card). */
+/** The connect view in a dialog, for the hosts with no pane (the onboarding accounts card). */
 export default function ConnectDrawer({
     open,
     integrationKey,
@@ -32,7 +32,7 @@ export default function ConnectDrawer({
     onClose,
     onSuccess,
 }: Props) {
-    // The owner of the connection the form made; the drawer reports it once it closes.
+    // The owner of the connection the form made; the dialog reports it once it closes.
     const created = useRef<ConnectionOwner | null>(null)
     if (!open) return null
     const request: ViewRequest<IntegrationConnectViewParams> = {
@@ -48,7 +48,7 @@ export default function ConnectDrawer({
         target: {kind: "project"},
     }
     return (
-        <ViewDrawerHost
+        <ViewDialogHost
             request={request}
             onClosed={() => {
                 const owner = created.current

@@ -54,7 +54,7 @@ export {
     type DropdownButtonProps,
 } from "./DropdownButton"
 
-export {HeightCollapse, type HeightCollapseProps} from "../layout/HeightCollapse"
+export {HeightCollapse, type HeightCollapseProps} from "../primitives/height-collapse"
 
 // ============================================================================
 // LAYOUT COMPONENTS

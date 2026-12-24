@@ -19,7 +19,7 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import mcpPermissionsCatalog from "@agenta/i18n/catalogs/entityUi.mcpPermissions"
 import mcpViewsCatalog from "@agenta/i18n/catalogs/entityUi.mcpViews"
 import {McpServerMark} from "@agenta/ui/agent-icon"
-import {ItemViewTitle} from "@agenta/ui/composed"
+import {ItemHero} from "@agenta/ui/composed"
 import {Badge, Button} from "@agenta/ui/ui"
 import {useViewTitle, type ConfigItemRef, type ViewNav, type ViewProps} from "@agenta/ui/view-stack"
 import {ArrowClockwise} from "@phosphor-icons/react"
@@ -77,9 +77,9 @@ const ServerTitle = ({
 }) => {
     const t = useT(mcpPermissionsCatalog)
     return (
-        <ItemViewTitle
+        <ItemHero
             className="px-4 pt-4"
-            mark={<McpServerMark size={24} name={name} />}
+            mark={<McpServerMark size={40} name={name} />}
             title={name}
             status={
                 status && status !== "connected" ? (

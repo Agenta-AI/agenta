@@ -1,11 +1,10 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {integrationConnectView} from "@agenta/entity-ui/gatewayTool"
 import {
     useViewStack,
-    ViewDrawerHost,
+    ViewDialogHost,
     ViewStackHost,
     type ViewDef,
     type ViewTarget,
@@ -30,8 +29,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -64,7 +61,7 @@ const PanelFrame = ({frame, revisionId}: {frame: Frame; revisionId: string}) => 
             className="ag-panel-raised flex h-[720px] flex-col border border-solid border-border"
             style={{width: frame === "instructions" ? 760 : 440}}
         >
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open frame={frame} revisionId={revisionId} />
             </ViewStackHost>
         </div>
@@ -98,11 +95,11 @@ export const AddIntegration: Story = {args: {frame: "add", revisionId: ""}}
 /** F02 f6: one integration, with its account and permissions as today, and Remove from agent. */
 export const Integration: Story = {args: {frame: "integration", revisionId: ""}}
 
-/** F02 f5 in Settings › Integrations: the connect view in a drawer, with the target project. */
+/** F02 f5 in Settings › Integrations: the connect view in a dialog, with the target project. */
 export const ConnectInSettings: Story = {
     args: {frame: "connect", revisionId: ""},
     render: () => (
-        <ViewDrawerHost
+        <ViewDialogHost
             request={{
                 view: integrationConnectView,
                 params: {integrationKey: "github"},

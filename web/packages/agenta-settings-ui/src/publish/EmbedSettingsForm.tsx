@@ -5,8 +5,8 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import publishCatalog from "@agenta/i18n/catalogs/publish"
 import {getInitials} from "@agenta/ui/components/presentational"
 import {CopyTooltip, LoadingButton, Segmented} from "@agenta/ui/composed"
+import {PaneFooter} from "@agenta/ui/pane"
 import {Alert, Button, Input, Textarea} from "@agenta/ui/ui"
-import {PaneFooter} from "@agenta/ui/view-stack"
 import {Copy} from "@phosphor-icons/react"
 import {useMutation, useQuery, useQueryClient, type QueryKey} from "@tanstack/react-query"
 
@@ -306,32 +306,16 @@ export const EmbedSettingsForm = ({
 
             {error ? <Alert type="error" showIcon message={error} /> : null}
 
-            <PaneFooter>
-                {confirming ? (
-                    <div className="flex w-full flex-col gap-2.5">
+            <PaneFooter
+                notice={
+                    confirming ? (
                         <span className="text-label text-foreground">
                             {t("publish.archiveConfirm")}
                         </span>
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                variant="outline"
-                                disabled={archive.isPending}
-                                onClick={() => setConfirming(false)}
-                            >
-                                {t("common.cancel")}
-                            </Button>
-                            <LoadingButton
-                                variant="destructive-ghost"
-                                loading={archive.isPending}
-                                onClick={() => archive.mutate()}
-                                data-testid="agent-embed-archive-confirm"
-                            >
-                                {t("common.archive")}
-                            </LoadingButton>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex w-full items-center justify-between gap-2">
+                    ) : null
+                }
+                start={
+                    confirming ? null : (
                         <Button
                             variant="destructive-ghost"
                             onClick={() => setConfirming(true)}
@@ -339,15 +323,36 @@ export const EmbedSettingsForm = ({
                         >
                             {t("common.archive")}
                         </Button>
-                        <LoadingButton
-                            disabled={!dirty}
-                            loading={save.isPending}
-                            onClick={submit}
-                            data-testid="agent-embed-save"
+                    )
+                }
+            >
+                {confirming ? (
+                    <>
+                        <Button
+                            variant="outline"
+                            disabled={archive.isPending}
+                            onClick={() => setConfirming(false)}
                         >
-                            {t("common.saveChanges")}
+                            {t("common.cancel")}
+                        </Button>
+                        <LoadingButton
+                            variant="destructive-ghost"
+                            loading={archive.isPending}
+                            onClick={() => archive.mutate()}
+                            data-testid="agent-embed-archive-confirm"
+                        >
+                            {t("common.archive")}
                         </LoadingButton>
-                    </div>
+                    </>
+                ) : (
+                    <LoadingButton
+                        disabled={!dirty}
+                        loading={save.isPending}
+                        onClick={submit}
+                        data-testid="agent-embed-save"
+                    >
+                        {t("common.saveChanges")}
+                    </LoadingButton>
                 )}
             </PaneFooter>
         </div>

@@ -2,7 +2,7 @@ import {type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
-import {ItemViewTitle} from "@agenta/ui/composed"
+import {ItemHero} from "@agenta/ui/composed"
 import {Switch} from "@agenta/ui/ui"
 
 import {AutomationAgentField} from "./AutomationAgentField"
@@ -63,7 +63,7 @@ export const AutomationCreateBody = ({
         <>
             {fixedKind ? (
                 // The pane's item title; an empty name shows the name it is saved under.
-                <ItemViewTitle
+                <ItemHero
                     mark={<AutomationKindTile kind={draft.kind} />}
                     title={draft.name}
                     editable={nameField}

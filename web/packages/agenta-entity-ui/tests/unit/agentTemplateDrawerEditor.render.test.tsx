@@ -121,16 +121,16 @@ vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/ModelPickerControl",
     ),
 }))
 
-// The drawer is the opener's; this probe stands in for the view inside it.
+// The dialog is the opener's; this probe stands in for the view inside it.
 vi.mock("@agenta/ui/view-stack", async (original) => {
     const actual = await original<typeof import("@agenta/ui/view-stack")>()
     const {AgentEditorContext} =
         await import("../../src/DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter")
-    function DrawerProbe() {
+    function DialogProbe() {
         const editor = useContext(AgentEditorContext)
-        return <div data-testid="drawer-view" data-has-channel={String(editor?.hasChannel)} />
+        return <div data-testid="dialog-view" data-has-channel={String(editor?.hasChannel)} />
     }
-    return {...actual, useViewOpener: () => ({open: async () => true, drawer: <DrawerProbe />})}
+    return {...actual, useViewOpener: () => ({open: async () => true, dialog: <DialogProbe />})}
 })
 
 import {AgentEditorContext} from "../../src/DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter"
@@ -209,19 +209,19 @@ const mount = (hasChannel: boolean | undefined) =>
         ),
     )
 
-const drawerHasChannel = () =>
-    document.querySelector<HTMLElement>('[data-testid="drawer-view"]')?.dataset.hasChannel
+const dialogHasChannel = () =>
+    document.querySelector<HTMLElement>('[data-testid="dialog-view"]')?.dataset.hasChannel
 
-describe("a view in the control's drawer", () => {
+describe("a view in the control's dialog", () => {
     it("sees hasChannel from the host's editor", async () => {
         await mount(true)
-        expect(drawerHasChannel()).toBe("true")
+        expect(dialogHasChannel()).toBe("true")
         await mount(false)
-        expect(drawerHasChannel()).toBe("false")
+        expect(dialogHasChannel()).toBe("false")
     })
 
     it("leaves it unknown when the host does not know", async () => {
         await mount(undefined)
-        expect(drawerHasChannel()).toBe("undefined")
+        expect(dialogHasChannel()).toBe("undefined")
     })
 })

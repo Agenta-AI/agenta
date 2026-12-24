@@ -4,37 +4,41 @@ import {afterEach, describe, expect, it} from "vitest"
 
 import {
     defineView,
-    DrawerViewChrome,
     useViewStack,
     useViewTitle,
+    ViewFooterStart,
     ViewStackHost,
     type ViewDef,
 } from "../../src/shell/view-stack"
 
-const Body = () => {
-    useViewTitle("list")
-    return <span>list body</span>
-}
-const withRow: ViewDef<Record<string, never>> = defineView({
-    id: "test.withRow",
-    apply: "immediate",
-    Component: Body,
-})
-const noRow: ViewDef<Record<string, never>> = defineView({
-    id: "test.noRow",
-    apply: "immediate",
-    actionRow: false,
-    Component: Body,
-})
+const bodyView = (id: string, action: boolean, actionRow?: false): ViewDef<object> =>
+    defineView({
+        id,
+        apply: "immediate",
+        actionRow,
+        Component: () => {
+            useViewTitle("list")
+            return (
+                <>
+                    <span>list body</span>
+                    {action ? (
+                        <ViewFooterStart>
+                            <button type="button">Remove from agent</button>
+                        </ViewFooterStart>
+                    ) : null}
+                </>
+            )
+        },
+    })
 
-const Opener = ({view}: {view: ViewDef<Record<string, never>>}) => {
+const Opener = ({view}: {view: ViewDef<object>}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, {}, {kind: "project"})}>open</button>
 }
 
-const openIn = async (view: ViewDef<Record<string, never>>) => {
+const openIn = async (view: ViewDef<object>) => {
     render(
-        <ViewStackHost chrome={DrawerViewChrome} rootTitle="Agent">
+        <ViewStackHost rootTitle="Agent">
             <Opener view={view} />
         </ViewStackHost>,
     )
@@ -45,15 +49,15 @@ const openIn = async (view: ViewDef<Record<string, never>>) => {
 afterEach(cleanup)
 
 describe("ViewDef.actionRow", () => {
-    // An immediate view has no Done; its row holds only the footer start slot.
-    it("an immediate view keeps its action row by default, with no Done", async () => {
-        await openIn(withRow)
-        expect(document.querySelector("[data-footer-start]")).toBeTruthy()
+    it("an immediate view has a footer with its own action, and no Done", async () => {
+        await openIn(bodyView("test.withAction", true))
+        const remove = screen.getByRole("button", {name: "Remove from agent"})
+        expect(remove.closest("[data-slot=pane-footer]")).toBeTruthy()
         expect(screen.queryByRole("button", {name: "Done"})).toBeNull()
     })
 
-    it("false draws no action row", async () => {
-        await openIn(noRow)
-        expect(document.querySelector("[data-footer-start]")).toBeNull()
+    it("false draws no footer", async () => {
+        await openIn(bodyView("test.noRow", false, false))
+        expect(document.querySelector("[data-slot=pane-footer]")).toBeNull()
     })
 })

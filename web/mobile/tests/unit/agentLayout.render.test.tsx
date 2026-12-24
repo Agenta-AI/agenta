@@ -15,13 +15,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 const media = vi.hoisted(() => ({width: 1440}))
 const files = vi.hoisted(() => ({openPane: vi.fn(), close: vi.fn(), open: false}))
-vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    useMediaQuery: (query: string) => media.width >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-}))
-// The stored-Files restore reads the width itself; it answers from the same width.
 vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: media.width >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
+    matches: query.includes("max-width")
+        ? media.width <= Number(/([\d.]+)px/.exec(query)?.[1] ?? 0)
+        : media.width >= Number(/([\d.]+)px/.exec(query)?.[1] ?? 0),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
 }))
@@ -57,16 +54,8 @@ vi.mock("@/features/chat/SessionWorkspaceDrawers", () => ({SessionWorkspaceDrawe
 vi.mock("@agenta/entity-ui/drive", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entity-ui/drive")>()),
     DriveSessionProvider: ({children}: {children: React.ReactNode}) => children,
-    SessionFilesPane: ({
-        readOnly,
-        onToggleExpand,
-    }: {
-        readOnly?: boolean
-        onToggleExpand?: () => void
-    }) => (
-        <div data-testid="files" data-read-only={String(Boolean(readOnly))}>
-            {onToggleExpand ? <button onClick={onToggleExpand}>Expand</button> : null}
-        </div>
+    SessionFilesPane: ({readOnly}: {readOnly?: boolean}) => (
+        <div data-testid="files" data-read-only={String(Boolean(readOnly))} />
     ),
     useSessionFilesPane: () => ({
         open: files.open,
@@ -134,6 +123,7 @@ const render = async (store: ReturnType<typeof createStore>, agentHidden = false
     )
 }
 const q = (id: string) => host.querySelectorAll(`[data-testid="${id}"]`)
+const frame = () => q("pane-frame")[0] as HTMLElement
 
 describe("the session screen on the agent layout", () => {
     it("shows the header and the conversation, with the panel closed by default", async () => {
@@ -141,22 +131,22 @@ describe("the session screen on the agent layout", () => {
         expect(q("session-header")).toHaveLength(1)
         expect(q("chat-column")).toHaveLength(1)
         expect(q("configuration")).toHaveLength(0)
-        expect(q("agent-panel")[0]?.parentElement?.className).toContain("hidden")
+        expect(frame().dataset.state).toBe("closed")
     })
 
     it("opens the stored content at the stored width", async () => {
         openConfiguration()
         await render(createStore())
-        expect(q("agent-panel")).toHaveLength(1)
+        expect(q("pane-frame")).toHaveLength(1)
         expect(q("configuration")[0]?.getAttribute("data-revision")).toBe("rev-1")
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
+        const panel = frame()
         expect(panel.style.width).toBe("520px")
     })
 
     it("runs the panel full height beside the header, not under it", async () => {
         openConfiguration()
         await render(createStore())
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
+        const panel = frame()
         const header = q("session-header")[0] as HTMLElement
         // The header sits in the conversation column; the panel is that column's sibling.
         const column = panel.previousElementSibling as HTMLElement
@@ -170,7 +160,7 @@ describe("the session screen on the agent layout", () => {
         openConfiguration()
         media.width = 1000
         await render(createStore())
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
+        const panel = frame()
         expect(panel.className).toContain("top-12")
     })
 
@@ -178,11 +168,11 @@ describe("the session screen on the agent layout", () => {
         openConfiguration()
         media.width = 1000
         await render(createStore())
-        const scrim = q("agent-panel-scrim")[0] as HTMLElement
+        const scrim = q("pane-scrim")[0] as HTMLElement
         expect(scrim.className).toContain("bg-overlay")
         expect(scrim.className).toContain("top-12")
         await act(async () => scrim.click())
-        expect(q("agent-panel-scrim")).toHaveLength(0)
+        expect(frame().dataset.state).toBe("closed")
     })
 
     it("takes focus and typing from the conversation under the overlay, not from the header", async () => {
@@ -202,7 +192,7 @@ describe("the session screen on the agent layout", () => {
     it("draws no scrim beside the page", async () => {
         openConfiguration()
         await render(createStore())
-        expect(q("agent-panel-scrim")).toHaveLength(0)
+        expect(q("pane-scrim")).toHaveLength(0)
     })
 
     it("never mounts the configuration of a hidden agent", async () => {
@@ -224,7 +214,7 @@ describe("the session screen on the agent layout", () => {
         openConfiguration()
         media.width = 1000
         await render(createStore())
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
+        const panel = frame()
         expect(panel.className).toContain("absolute")
         expect(q("chat-column")).toHaveLength(1)
 
@@ -234,8 +224,9 @@ describe("the session screen on the agent layout", () => {
         phoneStore.set(configPaneRevealRequestAtom, Date.now())
         await render(phoneStore)
         await act(async () => undefined)
-        const chatWrapper = q("chat-column")[0]?.parentElement?.parentElement as HTMLElement
-        expect(chatWrapper.className).toContain("hidden")
+        expect(frame().dataset.mode).toBe("phone")
+        expect(frame().dataset.state).toBe("open")
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
         // Still mounted once, so a running answer goes on.
         expect(q("chat-column")).toHaveLength(1)
     })
@@ -244,8 +235,8 @@ describe("the session screen on the agent layout", () => {
         openConfiguration()
         media.width = 390
         await render(createStore())
-        const chatWrapper = q("chat-column")[0]?.parentElement?.parentElement as HTMLElement
-        expect(chatWrapper.className).not.toContain("hidden")
+        expect(frame().dataset.state).toBe("closed")
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeNull()
         expect(q("configuration")).toHaveLength(0)
     })
 
@@ -261,11 +252,11 @@ describe("the session screen on the agent layout", () => {
     it("Escape in the panel closes it", async () => {
         openConfiguration()
         await render(createStore())
-        const panel = q("agent-panel")[0] as HTMLElement
+        const panel = frame()
         await act(async () => {
             panel.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))
         })
-        expect(panel.parentElement?.className).toContain("hidden")
+        expect(panel.dataset.state).toBe("closed")
         expect(
             JSON.parse(localStorage.getItem(panelStateKey("anonymous", "proj-1"))!).content,
         ).toBeNull()
@@ -318,12 +309,12 @@ describe("the session screen on the agent layout", () => {
         store.set(configPaneRevealRequestAtom, Date.now())
         await render(store)
         await act(async () => undefined)
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
-        expect(panel.className).not.toContain("hidden")
+        const panel = frame()
+        expect(panel.dataset.state).toBe("open")
         await act(async () => {
             store.set(composerPrefillRequestAtom, {id: 1, text: "Add a skill"})
         })
-        expect(panel.className).toContain("hidden")
+        expect(panel.dataset.state).toBe("closed")
     })
 
     it("on a phone shows Files read only under the phone header, whose back arrow closes it", async () => {
@@ -333,29 +324,28 @@ describe("the session screen on the agent layout", () => {
         await render(createStore())
         expect(q("files")[0]?.getAttribute("data-read-only")).toBe("true")
         const back = screen.getByRole("button", {name: "Back to Session"})
-        expect(back.textContent).toBe("Session")
         expect(screen.getByRole("heading", {name: "Files"})).toBeTruthy()
         await act(async () => back.click())
         expect(files.close).toHaveBeenCalledTimes(1)
         files.open = false
     })
 
-    it("opens Files at the width Configuration and Builder use, and Expand fills the page and back", async () => {
+    it("opens Files at the width Configuration and Builder use, and Full screen fills the page and back", async () => {
         files.open = true
         localStorage.setItem(
             panelStateKey("anonymous", "proj-1"),
             JSON.stringify({content: "files", width: 520, configTab: "agent"}),
         )
         await render(createStore())
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
+        const panel = frame()
         expect(panel.style.width).toBe("520px")
         expect(panel.className).toContain("relative")
-        await act(async () => screen.getByRole("button", {name: "Expand"}).click())
-        expect(panel.getAttribute("data-mode")).toBe("full")
+        await act(async () => screen.getByRole("button", {name: "Full screen"}).click())
+        expect(panel.getAttribute("data-mode")).toBe("page")
         expect(panel.className).toContain("inset-0")
         expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
-        await act(async () => screen.getByRole("button", {name: "Expand"}).click())
-        expect(panel.getAttribute("data-mode")).toBe("push")
+        await act(async () => screen.getByRole("button", {name: "Exit full screen"}).click())
+        expect(panel.getAttribute("data-mode")).toBe("docked")
         expect(panel.style.width).toBe("520px")
         files.open = false
     })
@@ -383,11 +373,11 @@ describe("the session screen on the agent layout", () => {
                 ),
             )
         await mount("session-1")
-        await act(async () => screen.getByRole("button", {name: "Expand"}).click())
-        const panel = q("agent-panel")[0]?.parentElement as HTMLElement
-        expect(panel.getAttribute("data-mode")).toBe("full")
+        await act(async () => screen.getByRole("button", {name: "Full screen"}).click())
+        const panel = frame()
+        expect(panel.getAttribute("data-mode")).toBe("page")
         await mount("session-2")
-        expect(panel.getAttribute("data-mode")).toBe("push")
+        expect(panel.getAttribute("data-mode")).toBe("docked")
         expect(panel.style.width).toBe("520px")
         files.open = false
     })

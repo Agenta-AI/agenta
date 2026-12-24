@@ -182,8 +182,6 @@ export {
 // SKELETON COMPONENTS
 // ============================================================================
 
-export {AgentSectionCardsSkeleton, AgentSectionRowsSkeleton} from "./skeleton"
-
 // ============================================================================
 // LAYOUT COMPONENTS
 // ============================================================================
@@ -265,5 +263,5 @@ export {
     type UseCollapseToggleOptions,
     type UseCollapseToggleReturn,
 } from "./buttons"
-export {HeightCollapse} from "../../layout/HeightCollapse"
+export {HeightCollapse} from "../../primitives/height-collapse"
 export {ChatActionIconButton, ChatBubbleAvatar} from "./chat"

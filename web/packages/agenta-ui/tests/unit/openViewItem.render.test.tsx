@@ -15,7 +15,6 @@ import {
     useViewTitle,
     ViewStackHost,
     type ConfigItemRef,
-    type ViewChromeProps,
     type ViewProps,
     type ViewStack,
     type ViewTarget,
@@ -24,7 +23,6 @@ import {
 afterEach(cleanup)
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
-const Chrome = ({children}: ViewChromeProps) => <div>{children}</div>
 
 let pushPicker: (() => Promise<boolean>) | null = null
 const ItemBody = ({params, target, nav}: ViewProps<{item: ConfigItemRef; title: string}>) => {
@@ -72,7 +70,7 @@ const Root = () => {
 const mount = (report: (item: unknown) => void) =>
     render(
         <ReportOpenViewItemContext.Provider value={report}>
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <Root />
             </ViewStackHost>
         </ReportOpenViewItemContext.Provider>,
@@ -128,7 +126,7 @@ describe("ReportOpenViewItemContext", () => {
 
     it("needs no provider", async () => {
         const {getByText} = render(
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <Root />
             </ViewStackHost>,
         )

@@ -23,8 +23,6 @@ const panel = (configuration: boolean): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    full: false,
-    setFull: vi.fn(),
     phone: false,
     available: {files: true, configuration, builder: true},
 })

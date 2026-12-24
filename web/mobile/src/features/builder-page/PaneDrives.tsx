@@ -18,7 +18,7 @@ export const PaneDrives = ({agentId, revisionId}: {agentId: string; revisionId: 
     useEffect(() => setOpen(true), [setOpen])
     return (
         <DriveSessionProvider sessionId="" artifactId={agentId} revisionId={revisionId}>
-            <SessionFilesPane scope={scope} sessionId="" closeControl="none" />
+            <SessionFilesPane scope={scope} sessionId="" />
         </DriveSessionProvider>
     )
 }

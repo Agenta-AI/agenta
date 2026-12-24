@@ -1,0 +1,165 @@
+import {useT} from "@agenta/i18n"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
+import {CaretDownIcon} from "@phosphor-icons/react"
+
+import {cn} from "../../foundation/utils/cn"
+import {DotsIcon} from "../../icons/dots-icons"
+import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "../../primitives/breadcrumb"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "../../primitives/dropdown-menu"
+import {SkeletonBlock} from "../../primitives/skeleton"
+
+import {usePaneLayout} from "./layoutContext"
+import type {PaneCrumb, PaneCrumbTitle, PaneLayout} from "./types"
+
+/** How many levels show before the middle ones fold into "…". */
+const visibleLevels = (layout: PaneLayout): number => {
+    switch (layout.kind) {
+        case "docked":
+        case "floating":
+            return layout.size === "narrow" ? 2 : 3
+        case "page":
+            return 4
+        case "phone":
+            return 1
+    }
+}
+
+/** The first level and the last ones stay; what is between them folds. */
+export const foldCrumbs = <T,>(crumbs: readonly T[], max: number) => {
+    if (crumbs.length <= max) return {head: crumbs, folded: [], tail: []}
+    const head = crumbs.slice(0, 1)
+    const tail = crumbs.slice(crumbs.length - Math.max(1, max - 1))
+    return {head, folded: crumbs.slice(1, crumbs.length - tail.length), tail}
+}
+
+export const crumbText = (title: PaneCrumbTitle): string | null =>
+    title.kind === "text" || title.kind === "menu" ? title.text : null
+
+const CRUMB_BUTTON =
+    "min-w-0 max-w-32 cursor-pointer truncate rounded-sm border-0 bg-transparent px-1 py-0.5 font-[inherit] text-label font-medium text-muted-foreground transition-colors duration-[var(--duration-fast)] hover:bg-accent hover:text-foreground focus-ring-inset"
+
+/** The path of a view: "Agent / Integrations / Zendesk". */
+export function PaneBreadcrumb({crumbs}: {crumbs: readonly PaneCrumb[]}) {
+    const t = useT(paneCatalog)
+    const {head, folded, tail} = foldCrumbs(crumbs, visibleLevels(usePaneLayout()))
+    const crumb = (item: PaneCrumb, first: boolean) => (
+        <CrumbItem key={item.key} crumb={item} first={first} />
+    )
+    return (
+        <Breadcrumb className="min-w-0">
+            <BreadcrumbList className="min-w-0 flex-nowrap">
+                {head.map((item, index) => crumb(item, index === 0))}
+                {folded.length > 0 ? (
+                    <>
+                        <Separator />
+                        <BreadcrumbItem className="shrink-0">
+                            <DropdownMenu>
+                                <DropdownMenuTrigger
+                                    aria-label={t("ui.pane.moreLevels")}
+                                    className={cn(CRUMB_BUTTON, "flex items-center")}
+                                >
+                                    <DotsIcon aria-hidden />
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="start">
+                                    {folded.map((item) => (
+                                        <DropdownMenuItem key={item.key} onSelect={item.onSelect}>
+                                            <span className="min-w-0 truncate">
+                                                {crumbText(item.title)}
+                                            </span>
+                                        </DropdownMenuItem>
+                                    ))}
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </BreadcrumbItem>
+                    </>
+                ) : null}
+                {tail.map((item) => crumb(item, false))}
+            </BreadcrumbList>
+        </Breadcrumb>
+    )
+}
+
+const Separator = () => (
+    <BreadcrumbSeparator className="mx-0.5 shrink-0 text-muted-foreground">/</BreadcrumbSeparator>
+)
+
+function CrumbItem({crumb, first}: {crumb: PaneCrumb; first: boolean}) {
+    const current = !crumb.onSelect
+    return (
+        <>
+            {first ? null : <Separator />}
+            <BreadcrumbItem className={cn("min-w-0", current ? "shrink" : "shrink-[4]")}>
+                <CrumbTitle crumb={crumb} current={current} />
+            </BreadcrumbItem>
+        </>
+    )
+}
+
+function CrumbTitle({crumb, current}: {crumb: PaneCrumb; current: boolean}) {
+    const t = useT(paneCatalog)
+    const {title, onSelect} = crumb
+    switch (title.kind) {
+        case "loading":
+            return (
+                <span
+                    role="status"
+                    aria-label={t("ui.pane.loadingTitle")}
+                    aria-current={current ? "page" : undefined}
+                    className="flex h-5 items-center px-1"
+                >
+                    <SkeletonBlock className="h-3 w-20" />
+                </span>
+            )
+        case "node":
+            return <>{title.node}</>
+        case "menu":
+            return (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        aria-label={title.label}
+                        aria-current={current ? "page" : undefined}
+                        className={cn(
+                            CRUMB_BUTTON,
+                            "flex max-w-full items-center gap-1",
+                            current && "text-foreground",
+                        )}
+                    >
+                        <span className="min-w-0 truncate">{title.text}</span>
+                        <CaretDownIcon aria-hidden className="ag-caret size-3 shrink-0" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="max-h-90">
+                        {title.children}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )
+        case "text":
+            return onSelect ? (
+                <button
+                    type="button"
+                    onClick={onSelect}
+                    title={title.text}
+                    className={CRUMB_BUTTON}
+                >
+                    {title.text}
+                </button>
+            ) : (
+                <BreadcrumbPage
+                    title={title.text}
+                    className="min-w-0 truncate px-1 text-label font-medium text-foreground"
+                >
+                    {title.text}
+                </BreadcrumbPage>
+            )
+    }
+}

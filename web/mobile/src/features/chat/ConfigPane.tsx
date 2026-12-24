@@ -34,7 +34,7 @@ export const ConfigPane = ({
             className={
                 page
                     ? "flex w-full flex-col"
-                    : "ag-panel-raised ag-scroll-no-bar flex h-full min-h-0 w-full flex-col overflow-y-auto max-md:[container-type:size]"
+                    : "ag-scroll-no-bar flex h-full min-h-0 w-full flex-col overflow-y-auto max-md:[container-type:size]"
             }
         >
             {/* The page titles its sections in groups; a pane keeps one flat list. */}

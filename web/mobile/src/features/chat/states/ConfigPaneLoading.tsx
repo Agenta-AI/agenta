@@ -1,9 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatMobileConfigCatalog from "@agenta/i18n/catalogs/chat.mobileConfig"
-import {
-    AgentSectionCardsSkeleton,
-    AgentSectionRowsSkeleton,
-} from "@agenta/ui/components/presentational"
+import {AgentSectionsSkeleton} from "@agenta/ui/composed"
 
 import {useAgentPanel} from "../../agent-layout/agentPanelContext"
 import {ConfigurationHeader} from "../../agent-layout/ConfigurationHeader"
@@ -18,7 +15,7 @@ export const ConfigPaneLoading = () => {
     const panel = useAgentPanel()
     const configTab = shownConfigTab(panel)
     return (
-        <div className="ag-panel-raised flex h-full min-h-0 w-full flex-col">
+        <div className="flex h-full min-h-0 w-full flex-col">
             <ConfigurationHeader configTab={configTab} onSelectTab={panel.setConfigTab} />
             <div
                 role="status"
@@ -26,11 +23,9 @@ export const ConfigPaneLoading = () => {
                 aria-label={t("chat.mobileConfig.loadingConfiguration")}
                 className="min-h-0 flex-1 overflow-hidden px-4"
             >
-                {configTab !== "agent" ? null : panel.phone ? (
-                    <AgentSectionRowsSkeleton />
-                ) : (
-                    <AgentSectionCardsSkeleton />
-                )}
+                {configTab === "agent" ? (
+                    <AgentSectionsSkeleton layout={panel.phone ? "rows" : "groups"} />
+                ) : null}
             </div>
         </div>
     )

@@ -41,5 +41,6 @@
     "searchEllipsis": "搜索…",
     "searchLabel": "搜索{{label}}",
     "required": "必填",
-    "optional": "选填"
+    "optional": "选填",
+    "learnMore": "了解更多"
 }

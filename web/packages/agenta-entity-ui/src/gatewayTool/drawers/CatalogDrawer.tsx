@@ -1,5 +1,5 @@
 import {toolCatalogDrawerOpenAtom} from "@agenta/entities/gatewayTool"
-import {ViewDrawerHost, type ViewRequest} from "@agenta/ui/view-stack"
+import {ViewDialogHost, type ViewRequest} from "@agenta/ui/view-stack"
 import {useAtom} from "jotai"
 
 import {integrationAddView} from "../../DrillInView/SchemaControls/agentTemplate/views/integrationAddView"
@@ -11,8 +11,8 @@ const REQUEST: ViewRequest<Record<string, never>> = {
     target: {kind: "project"},
 }
 
-/** The integration catalog in a drawer, for the hosts that keep one (chat, playground, prompts). */
+/** The integration catalog in a dialog, for the hosts with no pane (chat, playground, prompts). */
 export default function CatalogDrawer() {
     const [open, setOpen] = useAtom(toolCatalogDrawerOpenAtom)
-    return open ? <ViewDrawerHost request={REQUEST} onClosed={() => setOpen(false)} /> : null
+    return open ? <ViewDialogHost request={REQUEST} onClosed={() => setOpen(false)} /> : null
 }

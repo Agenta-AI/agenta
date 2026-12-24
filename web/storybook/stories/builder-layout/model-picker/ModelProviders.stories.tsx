@@ -1,7 +1,6 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {
     builtinModelsView,
     providerAddView,
@@ -23,8 +22,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -55,7 +52,7 @@ const PanelFrame = ({frame}: {frame: Frame}) => (
             className="ag-panel-raised flex h-[720px] flex-col border border-solid border-border"
             style={{width: 440}}
         >
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open frame={frame} />
             </ViewStackHost>
         </div>

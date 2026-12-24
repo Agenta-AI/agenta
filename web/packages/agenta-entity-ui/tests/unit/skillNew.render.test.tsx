@@ -6,12 +6,7 @@
 import {act, createElement} from "react"
 
 import {DrillInUIProvider, type SkillsBridge} from "@agenta/editor/drill-in"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -19,7 +14,7 @@ import {isReadOnlySkill} from "../../src/DrillInView/SchemaControls/agentTemplat
 import {skillsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SkillsSection"
 import {skillAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
 
-import {byText, click, findByText} from "./domHelpers"
+import {byText, click, crumb, currentCrumb, findByText} from "./domHelpers"
 
 const {writer} = vi.hoisted(() => ({
     writer: {
@@ -47,18 +42,6 @@ const embed = (slug: string, name: string) => ({
 })
 const TRIAGE = embed("ticket-triage-8f2a", "ticket-triage")
 const INLINE = {name: "ticket-labels", description: "Labels", body: "# Steps"}
-
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`crumb:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
 
 const Opener = () => {
     const stack = useViewStack()
@@ -136,7 +119,7 @@ describe("Add skills", () => {
     const open = async () => {
         await render(
             <DrillInUIProvider components={{skills: bridge as SkillsBridge}}>
-                <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                <ViewStackHost rootTitle="Agent">
                     <Opener />
                 </ViewStackHost>
             </DrillInUIProvider>,
@@ -148,7 +131,7 @@ describe("Add skills", () => {
     it("each click adds or removes at once, with no Done", async () => {
         await open()
         expect(byText("added:ticket-triage-8f2a")).toBeTruthy()
-        expect(byText("crumb:Add skills")).toBeTruthy()
+        expect(currentCrumb("Add skills")).toBeTruthy()
         expect(byText("Done", "button")).toBeUndefined()
         await click(byText("add refund-check"))
         expect(slugs()).toBe("ticket-triage,ticket-labels,refund-check")
@@ -176,7 +159,8 @@ describe("Add skills", () => {
         await click(byText("new"))
         await findByText("create weekly-digest")
         // Depth 2: Agent › Add skills › New skill.
-        expect(document.querySelectorAll("nav span")).toHaveLength(3)
+        expect(crumb("Agent")).toBeTruthy()
+        expect(crumb("Add skills")).toBeTruthy()
         await click(byText("create weekly-digest"))
         expect(slugs()).toBe("ticket-triage,ticket-labels,weekly-digest")
         // The made skill closes New skill and goes back to Add skills.

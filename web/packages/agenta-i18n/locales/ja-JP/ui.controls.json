@@ -41,5 +41,6 @@
     "searchEllipsis": "検索…",
     "searchLabel": "{{label}}を検索",
     "required": "必須",
-    "optional": "任意"
+    "optional": "任意",
+    "learnMore": "詳細を見る"
 }

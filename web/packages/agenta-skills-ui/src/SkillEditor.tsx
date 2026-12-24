@@ -5,8 +5,9 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsEditorCatalog from "@agenta/i18n/catalogs/skills.editor"
 import type {SkillFile} from "@agenta/skills"
-import {IconTile, RightPane, SimpleTooltip} from "@agenta/ui/composed"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
+import {RightPane} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
 import {Button, Field, Textarea} from "@agenta/ui/ui"
@@ -386,10 +387,12 @@ export function SkillEditor({
             <RightPane
                 open={filesOpen}
                 onOpenChange={setFilesOpen}
-                title={filesTitle}
-                actions={readOnly ? null : <div ref={setAddSlot} className="flex" />}
+                title={t("skills.editor.files")}
                 focusOnOpen={false}
             >
+                {readOnly ? null : (
+                    <div ref={setAddSlot} className="flex shrink-0 justify-end px-3 pt-2" />
+                )}
                 {filesPanel}
             </RightPane>
         </div>

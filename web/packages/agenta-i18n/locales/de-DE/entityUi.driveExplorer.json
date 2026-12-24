@@ -24,8 +24,6 @@
     "rename": "Umbenennen",
     "filesOnly": "nur Dateien",
     "delete": "Löschen",
-    "restoreFilesPane": "Dateibereich wiederherstellen",
-    "expandFilesPane": "Dateibereich vergrößern",
     "collapseDrawer": "Seitenleiste verkleinern",
     "expandDrawer": "Seitenleiste vergrößern",
     "close": "Schließen",
@@ -40,8 +38,6 @@
     "copyLabel": "{{label}} kopieren",
     "hideFileTree": "Dateibaum ausblenden",
     "showFileTree": "Dateibaum anzeigen",
-    "collapseFiles": "Dateien einklappen",
-    "collapseFilesPane": "Dateibereich einklappen",
     "downloading": "Wird heruntergeladen…",
     "downloaded": "Heruntergeladen"
 }

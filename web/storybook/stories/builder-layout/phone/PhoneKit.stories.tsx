@@ -3,9 +3,9 @@ import {useEffect, useState, type ReactNode} from "react"
 import {NavMenu, SidebarLayoutContext, type NavItem} from "@agenta/navigation-ui"
 import {BottomSheetMenu, PhonePrimaryAction, PhoneScreenHeader} from "@agenta/ui/phone"
 import {Button, Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
+import {PaneShell} from "@agenta/ui/pane"
 import {
     defineView,
-    PhoneViewChrome,
     useViewForm,
     useViewStack,
     useViewTitle,
@@ -94,9 +94,11 @@ const OpenOnMount = ({readOnly}: {readOnly: boolean}) => {
 /** The phone chrome of the view stack around a view. */
 const PhoneView = ({readOnly = false}: {readOnly?: boolean}) => (
     <Phone>
-        <ViewStackHost chrome={PhoneViewChrome} rootTitle="Configuration" phone>
-            <OpenOnMount readOnly={readOnly} />
-        </ViewStackHost>
+        <PaneShell layout={{kind: "phone"}}>
+            <ViewStackHost rootTitle="Configuration">
+                <OpenOnMount readOnly={readOnly} />
+            </ViewStackHost>
+        </PaneShell>
     </Phone>
 )
 

@@ -1,0 +1,21 @@
+{
+    "openTabs": "Abas abertas",
+    "closeTab": "Fechar {{name}}",
+    "unsaved": "Alterações não salvas",
+    "loadingTab": "Carregando aba",
+    "saving": "Salvando",
+    "notSaved": "Não salvo",
+    "retrySave": "Não salvo. {{reason}} Tentar novamente",
+    "fullScreen": "Tela cheia",
+    "exitFullScreen": "Sair da tela cheia",
+    "resize": "Redimensionar o painel",
+    "closePane": "Fechar o painel",
+    "back": "Voltar",
+    "backTo": "Voltar para {{title}}",
+    "moreLevels": "Mostrar os níveis intermediários",
+    "loadingTitle": "Carregando título",
+    "moreActions": "Mais ações",
+    "noAccess": "Você não tem acesso",
+    "noAccessHint": "Peça acesso a um administrador do projeto.",
+    "noMatch": "Nenhum resultado para “{{query}}”"
+}

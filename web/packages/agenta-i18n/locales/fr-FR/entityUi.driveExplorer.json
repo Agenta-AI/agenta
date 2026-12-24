@@ -24,8 +24,6 @@
     "rename": "Renommer",
     "filesOnly": "fichiers uniquement",
     "delete": "Supprimer",
-    "restoreFilesPane": "Restaurer le volet des fichiers",
-    "expandFilesPane": "Agrandir le volet des fichiers",
     "collapseDrawer": "Réduire le panneau",
     "expandDrawer": "Agrandir le panneau",
     "close": "Fermer",
@@ -40,8 +38,6 @@
     "copyLabel": "Copier {{label}}",
     "hideFileTree": "Masquer l’arborescence",
     "showFileTree": "Afficher l’arborescence",
-    "collapseFiles": "Réduire les fichiers",
-    "collapseFilesPane": "Réduire le volet des fichiers",
     "downloading": "Téléchargement…",
     "downloaded": "Téléchargé"
 }

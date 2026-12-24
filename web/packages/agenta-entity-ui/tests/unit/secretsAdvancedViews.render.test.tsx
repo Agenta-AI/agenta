@@ -4,14 +4,7 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -136,7 +129,7 @@ import {secretAttachView} from "../../src/secret/views/secretAttachView"
 import {secretFormView} from "../../src/secret/views/secretFormView"
 import {secretFormDirty} from "../../src/secret/views/SecretFormViewBody"
 
-import {byText, change, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {byText, change, click, findByText, findCurrentCrumb, keyDown, waitFor} from "./domHelpers"
 
 // The view bodies load on first open; load them once up front so no test pays for it.
 beforeAll(async () => {
@@ -151,18 +144,6 @@ beforeAll(async () => {
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
 const PROJECT: ViewTarget = {kind: "project"}
-
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`here:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
 
 const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target: ViewTarget}) => {
     const stack = useViewStack()
@@ -182,7 +163,7 @@ const mount = async (element: ReturnType<typeof createElement>) => {
 }
 const openIn = async <P,>(view: ViewDef<P>, params: P, target: ViewTarget) => {
     await mount(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
+        <ViewStackHost rootTitle="Agent">
             <Opener view={view} params={params} target={target} />
         </ViewStackHost>,
     )
@@ -255,7 +236,7 @@ afterEach(async () => {
 describe("Attach a secret: the list and the owner chips", () => {
     it("lists project secrets as Project, own secrets as Personal, and Create new secret last", async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         expect(await options(secretSelect()!)).toEqual([
             "billing-prodProject",
             "github-botProject",
@@ -268,7 +249,7 @@ describe("Attach a secret: the list and the owner chips", () => {
     it("with personal accounts off, lists only the secrets for everyone", async () => {
         fx.access = "off"
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         expect(await options(secretSelect()!)).toEqual([
             "billing-prodProject",
             "github-botProject",
@@ -288,7 +269,7 @@ describe("Attach a secret: the list and the owner chips", () => {
 describe("Attach a secret: the attach", () => {
     it("a secret for everyone attaches by slug and saves a version at once", async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "billing-prod")
         expect(envField().value).toBe("BILLING_API_KEY")
         expect(document.body.textContent).not.toContain("Only you can use this secret")
@@ -305,7 +286,7 @@ describe("Attach a secret: the attach", () => {
 
     it("an own secret stores the account choice first, then attaches each person's own value", async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "my-github-token")
         expect(document.body.textContent).toContain(
             "Only you can use this secret. Other people pick their own secret when they run the agent.",
@@ -323,7 +304,7 @@ describe("Attach a secret: the attach", () => {
     it("the variable follows the picked secret, also when it is the person's own", async () => {
         fx.own = [{...mine, defaultEnvVar: "GITHUB_TOKEN"}]
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "billing-prod")
         expect(envField().value).toBe("BILLING_API_KEY")
         await choose(secretSelect(), "my-github-token")
@@ -332,7 +313,7 @@ describe("Attach a secret: the attach", () => {
 
     it("Create new secret after a pick starts with no variable, not the picked one's", async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "billing-prod")
         expect(envField().value).toBe("BILLING_API_KEY")
         await choose(secretSelect(), "Create new secret")
@@ -342,7 +323,7 @@ describe("Attach a secret: the attach", () => {
 
     it("a variable the person typed stays when the secret changes", async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "billing-prod")
         await change(envField(), "MY_KEY")
         await choose(secretSelect(), "my-github-token")
@@ -352,7 +333,7 @@ describe("Attach a secret: the attach", () => {
     it("when the account choice cannot be stored, saves no version", async () => {
         fx.choiceOk = false
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "my-github-token")
         await change(envField(), "GITHUB_TOKEN")
         await click(saveButton("Attach"))
@@ -367,7 +348,7 @@ describe("Attach a secret: the attach", () => {
             },
         }
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "billing-prod")
         await change(envField(), "1TOKEN")
         expect(document.body.textContent).toContain(
@@ -391,7 +372,7 @@ describe("Attach a secret: the attach", () => {
             },
         }
         await openIn(secretAttachView, {envVar: "GH"}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         expect(envField().value).toBe("GH")
         await choose(secretSelect(), "billing-prod")
         await click(saveButton("Save"))
@@ -406,7 +387,7 @@ describe("Attach a secret: the attach", () => {
 describe("Attach a secret: Save and attach", () => {
     const fillNew = async () => {
         await openIn(secretAttachView, {}, AGENT)
-        await findByText("here:Attach a secret")
+        await findCurrentCrumb("Attach a secret")
         await choose(secretSelect(), "Create new secret")
         await change(document.querySelector("#agent-secret-attach-name")!, "CRM_TOKEN")
         await change(document.querySelector("#agent-secret-attach-value")!, "crm-value")
@@ -468,7 +449,7 @@ describe("Attach a secret: Save and attach", () => {
 describe("The one secret form (Settings › Secrets)", () => {
     it("creates a secret in the project with Who can use it", async () => {
         await openIn(secretFormView, {owners: ["user", "project"]}, PROJECT)
-        await findByText("here:Create secret")
+        await findCurrentCrumb("Create secret")
         const [name] = [...document.querySelectorAll("input")]
         await change(name!, "STRIPE_KEY")
         await change(document.querySelector("textarea")!, "sk-1")
@@ -487,7 +468,7 @@ describe("The one secret form (Settings › Secrets)", () => {
     it("edits a secret: the form opens with its values, and Save is off until a change", async () => {
         fx.project = [{...billing, content: "old"}]
         await openIn(secretFormView, {secretId: "s1"}, PROJECT)
-        await findByText("here:Edit secret")
+        await findCurrentCrumb("Edit secret")
         expect(saveButton("Save")!.disabled).toBe(true)
         await change(document.querySelector("textarea")!, "new")
         expect(saveButton("Save")!.disabled).toBe(false)
@@ -606,7 +587,7 @@ describe("Advanced", () => {
     it("lists Execution and Agenta tools with their summaries", async () => {
         writer.schema = sandboxSchema(["local", "daytona"])
         await openIn(advancedView, {}, AGENT)
-        await findByText("here:Advanced")
+        await findCurrentCrumb("Advanced")
         const execution = await findByText("", '[data-testid="advanced-part-execution"]')
         // The schema label of the kind, as the picker names it.
         expect(execution.textContent).toContain("Sandbox: Local")
@@ -632,7 +613,7 @@ describe("Advanced", () => {
         fx.environments = ["local", "daytona", "inprocess"]
         writer.schema = sandboxSchema(["local", "daytona", "inprocess"])
         await openIn(executionView, {}, AGENT)
-        await findByText("here:Execution")
+        await findCurrentCrumb("Execution")
         const trigger = document.querySelector('[role="combobox"]')!
         expect(await options(trigger)).toEqual(["Local", "Daytona"])
         await click([...document.querySelectorAll('[role="option"]')][1])
@@ -646,7 +627,7 @@ describe("Advanced", () => {
         writer.agent = {sandbox: {kind: "daytona"}}
         fx.committed = {agent: {sandbox: {kind: "local"}}}
         await openIn(executionView, {}, AGENT)
-        await findByText("here:Execution")
+        await findCurrentCrumb("Execution")
         await click(saveButton("Revert"))
         await click(
             [...document.querySelectorAll('[role="dialog"] button')].find(
@@ -662,7 +643,7 @@ describe("Advanced", () => {
         writer.readOnly = true
         fx.committed = {agent: {sandbox: {kind: "local"}}}
         await openIn(executionView, {}, AGENT)
-        await findByText("here:Execution")
+        await findCurrentCrumb("Execution")
         expect(document.querySelector('[role="combobox"]')).toBeNull()
         expect(byText("Daytona")).toBeTruthy()
         expect(saveButton("Revert")).toBeFalsy()
@@ -672,7 +653,7 @@ describe("Advanced", () => {
         writer.agent = {tools: []}
         writer.readOnly = true
         await openIn(agentaToolsView, {}, AGENT)
-        await findByText("here:Agenta tools")
+        await findCurrentCrumb("Agenta tools")
         expect(document.querySelector('[role="combobox"]')).toBeNull()
         expect(document.querySelector('[aria-label="Default permission"]')).toBeNull()
         // The default ("Off") and the two tools ("Off" each).
@@ -685,7 +666,7 @@ describe("Advanced", () => {
     it("Agenta tools: a preset resets every tool, and Save applies the form", async () => {
         writer.agent = {tools: []}
         await openIn(agentaToolsView, {}, AGENT)
-        await findByText("here:Agenta tools")
+        await findCurrentCrumb("Agenta tools")
         await choose(document.querySelector('[aria-label="Default permission"]'), "Allow all")
         expect(writer.update).not.toHaveBeenCalled()
         await click(saveButton("Save"))

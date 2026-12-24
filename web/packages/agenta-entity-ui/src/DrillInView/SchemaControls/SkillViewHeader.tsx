@@ -9,7 +9,7 @@ import {useT} from "@agenta/i18n"
 import skillFormCatalog from "@agenta/i18n/catalogs/entityUi.skillForm"
 import skillsGalleryCatalog from "@agenta/i18n/catalogs/skills.gallery"
 import {SkillMark} from "@agenta/ui/agent-icon"
-import {ItemViewTitle, SimpleTooltip, type ItemViewTitleEditable} from "@agenta/ui/composed"
+import {ItemHero, SimpleTooltip, type ItemHeroEditable} from "@agenta/ui/composed"
 import {DotsIcon} from "@agenta/ui/icons"
 import {BottomSheet, useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
@@ -81,7 +81,7 @@ export interface SkillViewHeaderProps {
     /** Controls before the menu (the Files toggle). */
     end?: ReactNode
     /** The name is edited in place. */
-    editable?: ItemViewTitleEditable
+    editable?: ItemHeroEditable
 }
 
 export function SkillViewHeader({
@@ -194,12 +194,12 @@ export function SkillViewHeader({
     )
     return (
         <div ref={setHeaderRoot} className="flex shrink-0 flex-col gap-1 px-4 pb-2 pt-4">
-            <ItemViewTitle
-                mark={<SkillMark size={24} />}
+            <ItemHero
+                mark={<SkillMark size={40} />}
                 title={name}
                 editable={editable}
                 status={extra}
-                description={status}
+                meta={status}
                 actions={
                     end || menu ? (
                         <>

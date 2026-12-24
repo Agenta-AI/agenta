@@ -6,8 +6,6 @@ import {afterEach, describe, expect, it} from "vitest"
 
 import {
     defineView,
-    DrawerViewChrome,
-    PhoneViewChrome,
     useViewForm,
     useViewStack,
     useViewTitle,
@@ -16,7 +14,9 @@ import {
     type ViewForm,
 } from "../../src/shell/view-stack"
 
-type Extra = Pick<ViewForm, "actionRow" | "cancel" | "back" | "backTitle">
+import {here, renderInPane} from "./pane/paneTestUtils"
+
+type Extra = Pick<ViewForm, "actionRow" | "cancel" | "step">
 
 /** A form view whose step fields come from a button, so a test can switch them on. */
 const makeView = (step: (back: () => void) => Extra): ViewDef<Record<string, never>> =>
@@ -47,14 +47,12 @@ const Opener = ({view}: {view: ViewDef<Record<string, never>>}) => {
     return <button onClick={() => void stack.open(view, {}, {kind: "project"})}>open</button>
 }
 
-const openIn = async (
-    view: ViewDef<Record<string, never>>,
-    chrome: typeof DrawerViewChrome = DrawerViewChrome,
-) => {
-    render(
-        <ViewStackHost chrome={chrome} rootTitle="Agent">
+const openIn = async (view: ViewDef<Record<string, never>>, kind: "page" | "phone" = "page") => {
+    renderInPane(
+        <ViewStackHost rootTitle="Agent">
             <Opener view={view} />
         </ViewStackHost>,
+        {kind},
     )
     await act(async () => screen.getByText("open").click())
     expect(await screen.findByText("view body")).toBeTruthy()
@@ -101,7 +99,7 @@ describe("ViewForm step fields", () => {
             },
         })
         render(
-            <ViewStackHost chrome={DrawerViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Opener view={view} />
             </ViewStackHost>,
         )
@@ -119,15 +117,24 @@ describe("ViewForm step fields", () => {
         expect(screen.getByText("view body")).toBeTruthy()
     })
 
-    it("on a phone, a step's Back names the step it returns to, not the view before", async () => {
+    it("a step is a crumb of its own, and the crumb of its view goes back to it", async () => {
+        await openIn(makeView((onBack) => ({step: {title: "Upload", onBack}})))
+        await here("skill")
+        await act(async () => screen.getByText("start step").click())
+        await here("Upload")
+        await act(async () => screen.getByRole("button", {name: "Back to skill"}).click())
+        expect(screen.getByText("view body")).toBeTruthy()
+    })
+
+    it("on a phone, a step's Back names the view it returns to, not the root", async () => {
         await openIn(
-            makeView((back) => ({back, backTitle: "New skill"})),
-            PhoneViewChrome,
+            makeView((onBack) => ({step: {title: "Upload", onBack}})),
+            "phone",
         )
         expect(screen.getByRole("button", {name: "Back to Agent"})).toBeTruthy()
         await act(async () => screen.getByText("start step").click())
         expect(screen.queryByRole("button", {name: "Back to Agent"})).toBeNull()
-        await act(async () => screen.getByRole("button", {name: "Back to New skill"}).click())
+        await act(async () => screen.getByRole("button", {name: "Back to skill"}).click())
         expect(screen.getByText("view body")).toBeTruthy()
     })
 })

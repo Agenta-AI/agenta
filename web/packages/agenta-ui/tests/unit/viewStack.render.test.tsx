@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {useState} from "react"
 
-import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
@@ -11,9 +11,7 @@ import {
     useViewOpener,
     useViewStack,
     useViewTitle,
-    ViewFormActions,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewDef,
     type ViewProps,
     type ViewSaveResult,
@@ -21,28 +19,12 @@ import {
     type ViewTarget,
 } from "../../src/shell/view-stack"
 
+import {crumb, here, openView, renderInPane} from "./pane/paneTestUtils"
+
 afterEach(cleanup)
 
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
 const PROJECT: ViewTarget = {kind: "project"}
-
-const TestChrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav aria-label="crumbs">
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>
-                        {`crumb:${crumb.title}`}
-                    </button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
 
 /** A deferred save the test resolves by hand. */
 const deferred = () => {
@@ -96,7 +78,7 @@ const PickerBody = ({params, nav, target}: ViewProps<{name: string}>) => {
     useViewTitle(params.name)
     return (
         <div>
-            {nav.push ? "picker can push" : "picker at depth 2"}
+            {`picker at depth ${nav.depth}`}
             <button onClick={() => void nav.replace(formView, {name: "chosen"}, target)}>
                 choose
             </button>
@@ -163,14 +145,18 @@ const Root = () => {
 }
 
 const renderHost = (onEscapeAtRoot?: () => void) =>
-    render(
-        <ViewStackHost chrome={TestChrome} rootTitle="Agent" onEscapeAtRoot={onEscapeAtRoot}>
+    renderInPane(
+        <ViewStackHost rootTitle="Agent" onEscapeAtRoot={onEscapeAtRoot}>
             <Root />
         </ViewStackHost>,
     )
 
 const type = (name: string, value: string) =>
     fireEvent.change(screen.getByLabelText(`field ${name}`), {target: {value}})
+const saveRuns = () =>
+    waitFor(() =>
+        expect(screen.getByRole("button", {name: "Save"}).getAttribute("aria-busy")).toBe("true"),
+    )
 const dialog = () => screen.queryByTestId("unsaved-changes-dialog")
 const answer = (label: string) => fireEvent.click(screen.getByRole("button", {name: label}))
 
@@ -181,26 +167,28 @@ describe("ViewStackHost", () => {
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
-        expect(screen.getByTestId("panel-view")).toBeTruthy()
+        expect(openView()).toBeTruthy()
         expect(seen.at(-1)?.target).toEqual(AGENT)
         // The root stays mounted (hidden) so it keeps its scroll position.
         expect(screen.getByText("root body")).toBeTruthy()
         expect(stackRef?.depth).toBe(1)
     })
 
-    it("pushes a child with its own target, and the child cannot push a third level", async () => {
+    it("pushes children with their own target, and the third level cannot push", async () => {
         seen.length = 0
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         fireEvent.click(screen.getByText("open child form"))
-        await screen.findByText("here:connect")
+        await here("connect")
         expect(seen.at(-1)?.target).toEqual(PROJECT)
+        expect(crumb("Agent")).toBeTruthy()
+        expect(crumb("skill")).toBeTruthy()
+        expect(stackRef?.depth).toBe(2)
+        fireEvent.click(within(openView()!).getByText("open child form"))
+        await waitFor(() => expect(stackRef?.depth).toBe(3))
         expect(seen.at(-1)?.push).toBeNull()
         expect(screen.getByText("no push")).toBeTruthy()
-        expect(screen.getByText("crumb:Agent")).toBeTruthy()
-        expect(screen.getByText("crumb:skill")).toBeTruthy()
-        expect(stackRef?.depth).toBe(2)
     })
 
     it("replaces a picker with its chosen form at the same depth; Save returns to the parent", async () => {
@@ -214,12 +202,12 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("choose"))
         await screen.findByLabelText("field chosen")
         // The crumb title arrives in an effect after the form mounts.
-        await screen.findByText("here:chosen")
+        await here("chosen")
         expect(screen.queryByText("picker at depth 2")).toBeNull()
         expect(stackRef?.depth).toBe(2)
         type("chosen", "x")
         answer("Save")
-        await screen.findByText("here:skill")
+        await here("skill")
         expect(stackRef?.depth).toBe(1)
     })
 
@@ -248,9 +236,9 @@ describe("ViewStackHost", () => {
     it("takes the breadcrumb title from useViewTitle", async () => {
         renderHost()
         fireEvent.click(screen.getByText("open skill"))
-        await screen.findByText("here:skill")
+        await here("skill")
         type("skill", "release-qa")
-        await screen.findByText("here:release-qa")
+        await here("release-qa")
     })
 
     it("Cancel drops the edits without a question", async () => {
@@ -268,7 +256,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         expect(screen.getByText("leave skill")).toBeTruthy()
         answer("Keep editing")
@@ -297,7 +285,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         // The failure shows in the dialog, which asks again; the view keeps its edits.
@@ -317,11 +305,10 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
-        await waitFor(() => expect(dialog()).toBeNull())
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await act(async () => pending.resolve(true))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         await new Promise((r) => setTimeout(r, 20))
@@ -336,7 +323,7 @@ describe("ViewStackHost", () => {
         type("skill", "edited")
         fireEvent.click(screen.getByText("open picker"))
         await screen.findByText("picker at depth 2")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         await screen.findByRole("alert")
@@ -374,12 +361,12 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field connect")
         type("connect", "child edit")
         answer("Save")
-        await screen.findByText("Saving…")
-        expect(screen.getByTestId("panel-view").hasAttribute("inert")).toBe(true)
+        await saveRuns()
+        expect(openView()?.hasAttribute("inert")).toBe(true)
         fireEvent.keyDown(screen.getByLabelText("field connect"), {key: "Escape"})
         await act(async () => pending.resolve(true))
         // Save closed the child; the held Escape does not also close the parent.
-        await screen.findByText("here:skill")
+        await here("skill")
         expect(screen.getByLabelText("field skill")).toBeTruthy()
     })
 
@@ -388,7 +375,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "invalid")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         expect(
             (screen.getByRole("button", {name: "Save changes"}) as HTMLButtonElement).disabled,
@@ -404,8 +391,8 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByText("Saving…")
-        fireEvent.click(screen.getByText("Saving…").closest("button")!)
+        await saveRuns()
+        answer("Save")
         expect(save).toHaveBeenCalledTimes(1)
         expect(stackRef?.dirty).toBe(true)
 
@@ -430,10 +417,11 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByRole("alert")
+        // The failure is a toast that stays, with Retry.
+        await screen.findByText("Couldn't save the change. Try again.")
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
         ok = true
-        answer("Save")
+        answer("Retry")
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
     })
 
@@ -451,7 +439,7 @@ describe("ViewStackHost", () => {
         expect(screen.queryByRole("alert")).toBeNull()
         expect((screen.getByLabelText("field skill") as HTMLInputElement).value).toBe("edited")
         // From the unsaved-changes dialog, "stay" keeps the person on the view.
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         await waitFor(() => expect(dialog()).toBeNull())
@@ -466,7 +454,7 @@ describe("ViewStackHost", () => {
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
         type("skill", "edited")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         // The view's step ends (for example the sign-in window reports back) under the dialog.
         fireEvent.click(screen.getByText("leave by itself"))
@@ -522,7 +510,7 @@ describe("ViewStackHost", () => {
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Discard")
         await screen.findByLabelText("field connect")
-        fireEvent.click(await screen.findByText("crumb:skill"))
+        fireEvent.click(await waitFor(() => crumb("skill")))
         const parent = (await screen.findByLabelText("field skill")) as HTMLInputElement
         expect(parent.value).toBe("")
     })
@@ -537,7 +525,7 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field connect")
         type("connect", "child edit")
         answer("Save")
-        await screen.findByText("Saving…")
+        await saveRuns()
         let first: boolean | undefined
         let second: boolean | undefined
         act(() => {
@@ -546,7 +534,7 @@ describe("ViewStackHost", () => {
         })
         await act(async () => pending.resolve(true))
         // Save closed the child; the held Back belonged to the child, so the parent stays.
-        await screen.findByText("here:skill")
+        await here("skill")
         await waitFor(() => expect(first).toBe(false))
         expect(second).toBe(false)
         expect(screen.getByLabelText("field skill")).toBeTruthy()
@@ -560,7 +548,7 @@ describe("ViewStackHost", () => {
         await screen.findByLabelText("field skill")
         type("skill", "edited")
         answer("Save")
-        await screen.findByText("Saving…")
+        await saveRuns()
         // The view's step ends (for example the sign-in window reports back) while Save runs.
         fireEvent.click(screen.getByText("leave by itself"))
         expect(screen.getByLabelText("field skill")).toBeTruthy()
@@ -594,7 +582,7 @@ describe("ViewStackHost", () => {
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         fireEvent.click(screen.getByText("open skill"))
         await screen.findByLabelText("field skill")
@@ -615,7 +603,7 @@ describe("ViewStackHost", () => {
         expect(stackRef?.dirty).toBe(true)
         type("skill", "")
         expect(stackRef?.dirty).toBe(false)
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await waitFor(() => expect(screen.queryByLabelText("field skill")).toBeNull())
         expect(dialog()).toBeNull()
     })
@@ -647,11 +635,35 @@ describe("ViewStackHost", () => {
         expect(screen.getByLabelText("field automation")).toBeTruthy()
         expect(screen.queryByRole("alert")).toBeNull()
         type("automation", "edited again")
-        fireEvent.click(screen.getByText("crumb:Agent"))
+        fireEvent.click(crumb("Agent"))
         await screen.findByTestId("unsaved-changes-dialog")
         answer("Save changes")
         await waitFor(() => expect(screen.queryByLabelText("field automation")).toBeNull())
         expect(save).toHaveBeenCalledTimes(2)
+    })
+
+    it("a view hands a result back to the view that opened it", async () => {
+        const chosen = vi.fn()
+        const chooseView = defineView<object, string>({
+            id: "test.choose",
+            apply: "immediate",
+            Component: ({nav}) => (
+                <button onClick={() => nav.finish("zendesk")}>choose zendesk</button>
+            ),
+        })
+        const askView = defineView<object>({
+            id: "test.ask",
+            apply: "immediate",
+            Component: ({nav, target}) => (
+                <button onClick={() => void nav.push?.(chooseView, {}, target, chosen)}>ask</button>
+            ),
+        })
+        renderHost()
+        act(() => void stackRef!.open(askView, {}, AGENT))
+        fireEvent.click(await screen.findByText("ask"))
+        fireEvent.click(await screen.findByText("choose zendesk"))
+        await waitFor(() => expect(stackRef?.depth).toBe(1))
+        expect(chosen).toHaveBeenCalledWith("zendesk")
     })
 
     it("Escape at the root calls onEscapeAtRoot; with a clean view it goes back", async () => {
@@ -687,7 +699,7 @@ describe("useOptionalViewStack", () => {
 
     it("returns the host's stack inside a host", () => {
         render(
-            <ViewStackHost chrome={TestChrome}>
+            <ViewStackHost>
                 <Probe />
             </ViewStackHost>,
         )
@@ -717,30 +729,30 @@ describe("useViewOpener", () => {
                     open model
                 </button>
                 <button onClick={() => void views.open(labelView, {}, PROJECT)}>open label</button>
-                {views.drawer}
+                {views.dialog}
             </>
         )
     }
 
     it("opens the view in the nearest stack when there is one", async () => {
         render(
-            <ViewStackHost chrome={TestChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <OpenerRoot />
             </ViewStackHost>,
         )
         await act(async () => fireEvent.click(screen.getByText("open model")))
-        expect(screen.getByText("crumb:Agent")).toBeTruthy()
-        expect(screen.getByText("picker can push")).toBeTruthy()
+        expect(crumb("Agent")).toBeTruthy()
+        expect(screen.getByText("picker at depth 1")).toBeTruthy()
     })
 
-    it("with no stack, opens the view in a drawer that closes with Close", async () => {
+    it("with no stack, opens the view in a dialog that closes with Close", async () => {
         render(<OpenerRoot />)
         await act(async () => fireEvent.click(screen.getByText("open model")))
-        expect(await screen.findByText("picker can push")).toBeTruthy()
-        // An immediate view has no Done; the drawer's Close leaves it.
+        expect(await screen.findByText("picker at depth 1")).toBeTruthy()
+        // An immediate view has no Done; the dialog's Close leaves it.
         expect(screen.queryByRole("button", {name: "Done"})).toBeNull()
         await act(async () => fireEvent.click(screen.getByRole("button", {name: "Close"})))
-        await waitFor(() => expect(screen.queryByText("picker can push")).toBeNull(), {
+        await waitFor(() => expect(screen.queryByText("picker at depth 1")).toBeNull(), {
             timeout: 2000,
         })
     })

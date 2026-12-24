@@ -1,9 +1,9 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {providerConnectionView, providerListView} from "@agenta/entity-ui/secretProvider"
 import {userAtom} from "@agenta/shared/state"
+import {PaneShell} from "@agenta/ui/pane"
 import {useViewStack, ViewStackHost, type ViewTarget} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {userEvent, within} from "storybook/test"
@@ -26,8 +26,6 @@ const panelOf = (phone: boolean): AgentPanelApi => ({
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone,
     available: {files: true, configuration: true, builder: false},
 })
@@ -67,13 +65,11 @@ const PanelFrame = ({kind, connectionId, phone = false}: FrameProps) => (
             className={`ag-panel-raised flex flex-col border border-solid border-border ${phone ? "h-[844px]" : "h-[760px]"}`}
             style={{width: phone ? 390 : 440}}
         >
-            <ViewStackHost
-                chrome={PanelViewChrome}
-                rootTitle={phone ? "Model" : "Model providers"}
-                phone={phone}
-            >
-                <Open kind={kind} connectionId={connectionId} />
-            </ViewStackHost>
+            <PaneShell layout={{kind: phone ? "phone" : "page"}}>
+                <ViewStackHost rootTitle={phone ? "Model" : "Model providers"}>
+                    <Open kind={kind} connectionId={connectionId} />
+                </ViewStackHost>
+            </PaneShell>
         </div>
     </AgentPanelContext.Provider>
 )

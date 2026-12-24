@@ -41,5 +41,6 @@
     "searchEllipsis": "Search…",
     "searchLabel": "Search {{label}}",
     "required": "Required",
-    "optional": "Optional"
+    "optional": "Optional",
+    "learnMore": "Learn more"
 }

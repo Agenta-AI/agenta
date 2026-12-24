@@ -5,14 +5,7 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -107,7 +100,7 @@ import {
 } from "../../src/DrillInView/SchemaControls/agentTemplate/sections/DrivesSection"
 import {driveAttachView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/driveAttachView"
 
-import {byText, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {byText, click, findByText, findCurrentCrumb, keyDown, waitFor} from "./domHelpers"
 
 beforeAll(async () => {
     await import("../../src/DrillInView/SchemaControls/agentTemplate/views/DriveAttachViewBody")
@@ -128,17 +121,6 @@ const launch = mountOf("launch-notes", "Launch notes", "private")
 // Another agent's own drive: it goes by its agent's name, not its stored "default".
 const reviewerFiles = {...mountOf("reviewer-files", "default"), agent_id: "ag-1"}
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`here:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
 const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target: ViewTarget}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, params, target)}>open</button>
@@ -158,12 +140,12 @@ const mount = async (element: ReturnType<typeof createElement>) => {
 /** `title` is the view's crumb: the drive's name when a listed drive opens it. */
 const openAttach = async (params: {slug?: string}, title = "Attach a volume") => {
     await mount(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
+        <ViewStackHost rootTitle="Agent">
             <Opener view={driveAttachView} params={params} target={AGENT} />
         </ViewStackHost>,
     )
     await click(byText("open"))
-    await findByText(`here:${title}`)
+    await findCurrentCrumb(title)
 }
 const button = (label: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === label)

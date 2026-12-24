@@ -6,7 +6,6 @@ import {act, createElement, useState} from "react"
 
 import {
     defineView,
-    DrawerViewChrome,
     useViewStack,
     useViewTitle,
     ViewStackHost,
@@ -94,13 +93,7 @@ beforeEach(async () => {
     document.body.appendChild(host)
     root = createRoot(host)
     await act(async () => {
-        root.render(
-            createElement(
-                ViewStackHost,
-                {chrome: DrawerViewChrome, rootTitle: "Agent"},
-                createElement(Opener),
-            ),
-        )
+        root.render(createElement(ViewStackHost, {rootTitle: "Agent"}, createElement(Opener)))
     })
     await click(byText("open") as HTMLElement)
     await findByText("Name")

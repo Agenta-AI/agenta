@@ -3,7 +3,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
-import {ItemViewTitle} from "@agenta/ui/composed"
+import {ItemHero} from "@agenta/ui/composed"
 
 import {AutomationActiveSwitch} from "./AutomationActiveSwitch"
 import {AutomationAgentField} from "./AutomationAgentField"
@@ -141,7 +141,7 @@ export const AutomationDetailBody = ({
         </div>
     )
     const header = panel ? (
-        <ItemViewTitle
+        <ItemHero
             mark={<AutomationKindTile kind={automation.kind} />}
             title={automation.name}
             editable={nameField}
@@ -161,7 +161,7 @@ export const AutomationDetailBody = ({
                     />
                 </>
             }
-            description={
+            meta={
                 <>
                     {automation.description ? (
                         <p className="m-0 mb-1 text-body text-muted-foreground">

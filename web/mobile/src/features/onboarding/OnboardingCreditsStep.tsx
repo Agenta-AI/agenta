@@ -37,8 +37,8 @@ export const OnboardingCreditsStep = ({
 }) => {
     const t = useT(creditsCatalog)
     const {credits, chatgpt, claude, keys} = model
-    // The subscription views, in a drawer. The Claude token view's Save goes back, and the
-    // ChatGPT sign-in view goes back by itself when the sign-in arrives; both close the drawer.
+    // The subscription views, in a dialog. The Claude token view's Save goes back, and the
+    // ChatGPT sign-in view goes back by itself when the sign-in arrives; both close it.
     const views = useViewOpener()
     const connectChatgpt = () => {
         chatgpt.setDialogOpen(true)
@@ -219,7 +219,7 @@ export const OnboardingCreditsStep = ({
                     <ArrowRight data-icon="inline-end" />
                 </Button>
             </div>
-            {views.drawer}
+            {views.dialog}
         </div>
     )
 }

@@ -52,7 +52,7 @@ import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyFo
 import {projectIdAtom} from "@agenta/shared/state"
 import type {OwnerKind} from "@agenta/shared/types"
 import {message} from "@agenta/ui/app-message"
-import {InputAffix, PasswordInput, Segmented} from "@agenta/ui/composed"
+import {InputAffix, PASSWORD_MANAGER_OPT_OUT, PasswordInput, Segmented} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
 import {Button, Spinner, Textarea} from "@agenta/ui/ui"
 import {WarningCircle} from "@phosphor-icons/react"
@@ -60,7 +60,6 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {OwnerField} from "../accounts/OwnerField"
 import {harnessMetaFor, selectableHarnesses} from "../DrillInView/SchemaControls/harnessMeta"
-import {PASSWORD_MANAGER_OPT_OUT} from "../secret/passwordManagerOptOut"
 
 import ActiveModelsSection from "./ActiveModelsSection"
 import HarnessesSection, {type HarnessChoice} from "./HarnessesSection"

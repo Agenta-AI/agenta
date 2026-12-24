@@ -64,6 +64,8 @@ export interface FieldProps extends VariantProps<typeof fieldLabelVariants> {
     tooltipPlacement?: "top" | "right" | "bottom" | "left"
     /** A control at the end of the label row: a view switch, or the switch of a settings row. */
     labelEnd?: React.ReactNode
+    /** Characters used of the limit, at the end of the label row; red when over it. */
+    counter?: {value: number; max: number}
     /** Help text under the label, in `colorTextDescription`. */
     description?: React.ReactNode
     /** Error / help line under the control, in `colorError`. */
@@ -100,6 +102,7 @@ function Field({
     tooltip,
     tooltipPlacement = "right",
     labelEnd,
+    counter,
     description,
     error,
     invalid = false,
@@ -193,6 +196,19 @@ function Field({
                         </FieldHelp>
                     )}
                     {labelEnd != null && <div className="ml-auto flex min-w-0">{labelEnd}</div>}
+                    {counter ? (
+                        <span
+                            data-slot="field-counter"
+                            className={cn(
+                                "ml-auto shrink-0 text-meta tabular-nums",
+                                counter.value > counter.max
+                                    ? "text-destructive"
+                                    : "text-muted-foreground",
+                            )}
+                        >
+                            {counter.value}/{counter.max}
+                        </span>
+                    ) : null}
                 </div>
             )}
             {description != null && (

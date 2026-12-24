@@ -1,15 +1,14 @@
 /**
- * The Skills page's skill drawer: a thin drawer around the one skill view (the registry skill
+ * The Skills page's skill dialog, around the one skill view (the registry skill
  * body the agent's skill view renders too). Hosts keep their props.
  */
 import {useMemo} from "react"
 
 import type {RegistrySkillParams} from "@agenta/editor/drill-in"
-import {ViewDrawerHost, type ViewRequest} from "@agenta/ui/view-stack"
+import {ViewDialogHost, type ViewRequest} from "@agenta/ui/view-stack"
 
 import {registrySkillView} from "./registrySkillView"
 import {SkillAgentHrefContext} from "./RegistrySkillViewBody"
-import {skillTitle} from "./skillTitle"
 import type {SkillListItem} from "./types"
 
 export {skillRevisionsQueryKey} from "./RegistrySkillViewBody"
@@ -23,16 +22,9 @@ export interface SkillDetailDrawerProps {
     skill: SkillListItem | null
     /** Where an agent's name in "Used by" leads. Absent, the names are plain text. */
     agentHref?: (agentId: string) => string
-    width?: number
 }
 
-export function SkillDetailDrawer({
-    open,
-    onClose,
-    skill,
-    agentHref,
-    width,
-}: SkillDetailDrawerProps) {
+export function SkillDetailDrawer({open, onClose, skill, agentHref}: SkillDetailDrawerProps) {
     // A registry skill is addressed by its workflow slug, as an embed reference stores it.
     const slug = skill?.workflowSlug ?? ""
     const request = useMemo<ViewRequest<RegistrySkillParams>>(
@@ -42,12 +34,11 @@ export function SkillDetailDrawer({
     if (!open || !skill) return null
     return (
         <SkillAgentHrefContext.Provider value={agentHref ?? null}>
-            <ViewDrawerHost
+            <ViewDialogHost
                 key={skill.id}
                 request={request}
                 onClosed={onClose}
-                width={width}
-                title={skillTitle(skill)}
+                maxWidth="content-md"
             />
         </SkillAgentHrefContext.Provider>
     )

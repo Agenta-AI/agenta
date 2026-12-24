@@ -1,0 +1,21 @@
+{
+    "openTabs": "Offene Tabs",
+    "closeTab": "{{name}} schließen",
+    "unsaved": "Nicht gespeicherte Änderungen",
+    "loadingTab": "Tab wird geladen",
+    "saving": "Wird gespeichert",
+    "notSaved": "Nicht gespeichert",
+    "retrySave": "Nicht gespeichert. {{reason}} Erneut versuchen",
+    "fullScreen": "Vollbild",
+    "exitFullScreen": "Vollbild beenden",
+    "resize": "Breite des Bereichs ändern",
+    "closePane": "Bereich schließen",
+    "back": "Zurück",
+    "backTo": "Zurück zu {{title}}",
+    "moreLevels": "Ebenen dazwischen anzeigen",
+    "loadingTitle": "Titel wird geladen",
+    "moreActions": "Weitere Aktionen",
+    "noAccess": "Sie haben keinen Zugriff",
+    "noAccessHint": "Bitten Sie eine Projektadministration um Zugriff.",
+    "noMatch": "Keine Ergebnisse für „{{query}}“"
+}

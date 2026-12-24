@@ -6,9 +6,9 @@ import channelsHubCatalog from "@agenta/i18n/catalogs/channels.hub"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {PaneFooterSlotContext, PaneViewHeader} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {Alert, Button, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
-import {PaneFooterSlotContext, PaneHeader} from "@agenta/ui/view-stack"
 import {ArrowLeft, CaretRight, ChatCircleText, Code} from "@phosphor-icons/react"
 
 import {SettingsCatalogSection, type SettingsCatalogItem} from "../shared/SettingsCatalog"
@@ -534,7 +534,7 @@ const InlineChannelView = ({
                 <SheetContent
                     side="right"
                     aria-describedby={undefined}
-                    className="inset-0 w-full max-w-none rounded-none bg-background pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-none sm:max-w-none"
+                    className="inset-0 w-full max-w-none rounded-none bg-background pt-[env(safe-area-inset-top)] shadow-none sm:max-w-none"
                     data-testid="agent-channels-open-view-phone"
                 >
                     <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -543,7 +543,12 @@ const InlineChannelView = ({
                         backTitle={onBack ? undefined : t("channels.page.title")}
                         onBack={back}
                     />
-                    <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+                    <PaneFooterSlotContext.Provider value={footer}>
+                        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                            {children}
+                        </div>
+                    </PaneFooterSlotContext.Provider>
+                    <div ref={setFooter} className="shrink-0" />
                 </SheetContent>
             </Sheet>
         )
@@ -552,19 +557,16 @@ const InlineChannelView = ({
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="agent-channels-open-view">
                 {/* The same crumb line as every other view on a page (CONS-02). */}
-                <PaneHeader
-                    back={
-                        onBack
-                            ? {title: t("common.back"), onBack}
-                            : {title: t("channels.page.title"), onBack: onClose}
-                    }
-                    title={
-                        <span className="flex min-w-0 items-center gap-1.5 text-label text-foreground">
-                            {icon}
-                            <span className="truncate">{title}</span>
-                        </span>
-                    }
-                    className="mb-4 h-8 border-b-0 px-0"
+                <PaneViewHeader
+                    crumbs={[
+                        {
+                            key: "channels",
+                            title: {kind: "text", text: t("channels.page.title")},
+                            onSelect: onClose,
+                        },
+                        {key: "view", title: {kind: "text", text: title}},
+                    ]}
+                    onBack={onBack ?? onClose}
                 />
                 {/* Room on both sides, so a row's fill can hang outside the line (ALIGN-01). */}
                 <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
@@ -572,10 +574,7 @@ const InlineChannelView = ({
                         {children}
                     </PaneFooterSlotContext.Provider>
                 </div>
-                <div
-                    ref={setFooter}
-                    className="flex shrink-0 items-center justify-end gap-2 pb-6 pt-4 empty:hidden"
-                />
+                <div ref={setFooter} className="shrink-0" />
             </div>
         )
     return (

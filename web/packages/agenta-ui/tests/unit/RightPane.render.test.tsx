@@ -4,9 +4,7 @@ import {useState} from "react"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {RightPane, RightPaneHost} from "../../src/composed/layout/right-pane"
-
-import {stubChartWidth} from "./chartsTestUtils"
+import {RightPane, RightPaneHost} from "../../src/shell/pane"
 
 /** A controllable `matchMedia`: the expanded-window query follows `wide`. */
 let wide = true
@@ -32,7 +30,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     vi.useRealTimers()
-    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
 })
 
 const slot = () => document.querySelector("[data-slot=right-pane-slot]") as HTMLElement
@@ -124,7 +122,7 @@ describe("RightPane", () => {
     it("docked, takes the focus when it opens, unless focusOnOpen is false", () => {
         const Page = ({focusOnOpen}: {focusOnOpen?: boolean}) => (
             <RightPaneHost>
-                {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+                {}
                 <input aria-label="name" autoFocus />
                 <RightPane
                     open
@@ -145,7 +143,7 @@ describe("RightPane", () => {
 
     it("resizes from the keyboard within 320px and the room the content leaves", () => {
         // A 1200px row keeps 560px for the content, so the pane goes up to 640px.
-        stubChartWidth(1200)
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1200)
         render(
             <RightPaneHost>
                 <RightPane open onOpenChange={() => undefined} title="Ask">
@@ -154,9 +152,9 @@ describe("RightPane", () => {
             </RightPaneHost>,
         )
         const handle = screen.getByRole("separator")
-        expect(handle.getAttribute("aria-valuenow")).toBe("320")
+        expect(handle.getAttribute("aria-valuenow")).toBe("400")
         fireEvent.keyDown(handle, {key: "ArrowLeft"})
-        expect(handle.getAttribute("aria-valuenow")).toBe("336")
+        expect(handle.getAttribute("aria-valuenow")).toBe("416")
         fireEvent.keyDown(handle, {key: "End"})
         expect(handle.getAttribute("aria-valuenow")).toBe("640")
         fireEvent.keyDown(handle, {key: "ArrowLeft"})

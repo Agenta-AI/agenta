@@ -7,12 +7,10 @@ import {act, createElement, useState} from "react"
 
 import {
     ReportOpenViewItemContext,
-    ViewDrawerHost,
-    ViewFormActions,
+    ViewDialogHost,
     ViewStackHost,
     useViewStack,
     type OpenViewItem,
-    type ViewChromeProps,
     type ViewDef,
     type ViewTarget,
 } from "@agenta/ui/view-stack"
@@ -30,7 +28,16 @@ import {integrationConnectView} from "../../src/DrillInView/SchemaControls/agent
 import {integrationView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/integrationView"
 import {modelView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/modelView"
 
-import {byText, change, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    currentCrumb,
+    findByText,
+    findCurrentCrumb,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
 // One atom per key, as the real atom family keeps (a new atom per render would loop).
 const detailAtoms = new Map<string, ReturnType<typeof atom>>()
@@ -123,22 +130,6 @@ vi.mock("@agenta/entities/project", () => ({fetchProject: async () => ({project_
 const AGENT: ViewTarget = {kind: "agent_draft", revisionId: "rev-1"}
 const PROJECT: ViewTarget = {kind: "project"}
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>{`crumb:${crumb.title}`}</button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
-
 /** A root with one button that opens `view` in the stack. */
 const Opener = <P,>({view, params, target}: {view: ViewDef<P>; params: P; target: ViewTarget}) => {
     const stack = useViewStack()
@@ -163,7 +154,7 @@ let reported: OpenViewItem | null = null
 const openIn = async <P,>(view: ViewDef<P>, params: P, target: ViewTarget) => {
     await mount(
         <ReportOpenViewItemContext.Provider value={(item) => (reported = item)}>
-            <ViewStackHost chrome={Chrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Opener view={view} params={params} target={target} />
             </ViewStackHost>
         </ReportOpenViewItemContext.Provider>,
@@ -212,7 +203,7 @@ describe("Instructions view", () => {
     it("Save applies the text to the agent configuration and goes back", async () => {
         await openIn(instructionsView, {file: "AGENTS.md"}, AGENT)
         const editor = await findByText("", 'textarea[aria-label="AGENTS.md"]')
-        expect(byText("here:Instructions")).toBeTruthy()
+        expect(currentCrumb("Instructions")).toBeTruthy()
         await change(editor, "# Role\n\nTriage tickets.")
         await click(byText("Save"))
         expect(writer.update).toHaveBeenCalledTimes(1)
@@ -293,10 +284,10 @@ describe("Integration view", () => {
             },
             AGENT,
         )
-        expect(await findByText("here:Zendesk · work")).toBeTruthy()
+        await findCurrentCrumb("Zendesk · work")
         await change(await findByText("", 'input[placeholder^="e.g."]'), "office")
         expect(tools()[0]).toMatchObject({account: "office"})
-        expect(await findByText("here:Zendesk · office")).toBeTruthy()
+        await findCurrentCrumb("Zendesk · office")
         // The builder's context names the renamed entry by its new key.
         expect(reported).toEqual({
             list: "tools",
@@ -344,16 +335,16 @@ describe("Connect view", () => {
     it("Connect creates the project connection and writes nothing to an agent", async () => {
         await openIn(integrationConnectView, {integrationKey: "github"}, PROJECT)
         expect(await findByText("Connect GitHub")).toBeTruthy()
-        expect(byText("here:GitHub")).toBeTruthy()
+        expect(currentCrumb("GitHub")).toBeTruthy()
         await click(byText("Connect"))
         await waitFor(() => expect(created.calls).toHaveLength(1))
         expect(writer.update).not.toHaveBeenCalled()
     })
 
-    const DrawerHost = () => {
+    const DialogHost = () => {
         const [open, setOpen] = useState(true)
         return open ? (
-            <ViewDrawerHost
+            <ViewDialogHost
                 request={{
                     view: integrationConnectView,
                     params: {integrationKey: "github"},
@@ -366,8 +357,8 @@ describe("Connect view", () => {
         )
     }
 
-    it("in a drawer, back with the filled-in name untouched closes without asking", async () => {
-        await mount(<DrawerHost />)
+    it("in a dialog, back with the filled-in name untouched closes without asking", async () => {
+        await mount(<DialogHost />)
         const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
         await keyDown(name, "Escape")
         await waitFor(() => expect(byText("closed")).toBeTruthy(), 2000)
@@ -375,8 +366,8 @@ describe("Connect view", () => {
         expect(created.calls).toEqual([])
     })
 
-    it("in a drawer, back after the name was changed asks; Discard closes and creates nothing", async () => {
-        await mount(<DrawerHost />)
+    it("in a dialog, back after the name was changed asks; Discard closes and creates nothing", async () => {
+        await mount(<DialogHost />)
         const name = await findByText("", 'input[placeholder="e.g. My GitHub Account"]')
         await change(name, "Work GitHub")
         await keyDown(name, "Escape")

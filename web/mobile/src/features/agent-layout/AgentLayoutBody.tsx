@@ -1,12 +1,4 @@
-import {
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useMemo,
-    useRef,
-    useState,
-    type ReactNode,
-} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
 import {CONFIG_REVEAL_TTL_MS, configPaneRevealRequestAtom} from "@agenta/chat/state"
 import {
@@ -19,33 +11,49 @@ import {
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
+import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
-import {useMediaQuery} from "@agenta/ui/hooks"
-import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {cn} from "@agenta/ui/styles"
-import {restartSystemBack, useSystemBack} from "@agenta/ui/view-stack"
+import {COMPACT_WINDOW_QUERY} from "@agenta/ui/hooks"
+import {
+    PaneBar,
+    PaneFeaturesProvider,
+    PaneFrame,
+    PaneShell,
+    paneTabId,
+    PaneViewHeader,
+    usePaneMode,
+    type PaneTab,
+} from "@agenta/ui/pane"
+import {
+    restartSystemBack,
+    useSystemBack,
+    ViewRequestContext,
+    type ViewRequest,
+} from "@agenta/ui/view-stack"
 import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
 import type {BuilderSubject} from "../builder/pageContext"
+import {useBuilderSplitMenu} from "../builder/useBuilderSplitMenu"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ConfigPaneLoading} from "../chat/states/ConfigPaneLoading"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
+import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 
-import {AgentPanelContext, type AgentPanelApi} from "./agentPanelContext"
-import {AgentPanelFrame} from "./AgentPanelFrame"
+import {AgentPanelContext, type AgentPanelApi, type PanelViewRequest} from "./agentPanelContext"
 import {
     agentPanelStateAtomFamily,
     nextPanelContent,
-    PANEL_MIN,
+    nextPanelTab,
+    PANEL_CONTENTS,
     panelStateKey,
-    PHONE_BELOW,
     type PanelContent,
 } from "./agentPanelState"
 import {useConfirmLeave} from "./LeaveGuardProvider"
-import {usePanelSize} from "./usePanelSize"
+import {PANE_FEATURES} from "./paneFeatures"
+import {useConfigSaveStatus} from "./useConfigSaveStatus"
 
 // Each content loads on first use, so the session page does not carry it.
 const ConfigurationContent = dynamic(
@@ -57,11 +65,11 @@ const BuilderPanel = dynamic(() => import("../builder/BuilderPanel").then((m) =>
     loading: ChatLoading,
 })
 
-/** How long the pane takes to slide out: the theme's duration-base. */
-const PANEL_EXIT_MS = 200
+/** The session column beside a docked panel: the agent's name, the session and the icons. */
+const SESSION_COLUMN_MIN = 360
 
-/** The session column a pushed panel leaves at least (the header's name, session and icons). */
-const SESSION_COLUMN_MIN = 480
+/** The id of the body that the panel's tabs control. */
+const PANEL_BODY_ID = "agent-panel-body"
 
 export interface AgentLayoutProps {
     agentId: string | null
@@ -80,7 +88,13 @@ export interface AgentLayoutProps {
     conversation: ReactNode
 }
 
-export const AgentLayoutBody = ({
+export const AgentLayoutBody = (props: AgentLayoutProps) => (
+    <PaneFeaturesProvider features={PANE_FEATURES.playground}>
+        <AgentLayout {...props} />
+    </PaneFeaturesProvider>
+)
+
+const AgentLayout = ({
     agentId,
     sessionId,
     revisionId,
@@ -91,18 +105,15 @@ export const AgentLayoutBody = ({
     header,
     conversation,
 }: AgentLayoutProps) => {
-    const tPhone = useT(agentLayoutPhoneCatalog, agentLayoutHeaderCatalog)
+    const t = useT(agentLayoutPhoneCatalog, agentLayoutHeaderCatalog, builderPageCatalog)
     const confirmLeave = useConfirmLeave()
     const user = useAtomValue(userAtom)
     const panelKey = panelStateKey(user?.id ?? "anonymous", projectId)
     const [state, setState] = useAtom(agentPanelStateAtomFamily(panelKey))
-    const phone = !useMediaQuery(`(min-width: ${PHONE_BELOW}px)`)
-    // Files, Configuration and Builder share this one width, drag and full page.
-    const {pushWidth, mode, width, resize, full, setFull} = usePanelSize({
-        phone,
-        storedWidth: state.width,
-        storeWidth: (next) => setState({width: next}),
-    })
+    // Files, Configuration and Builder share this one width and full page.
+    const [full, setFull] = useState(false)
+    const kind = usePaneMode({full})
+    const phone = kind === "phone"
     // The full page belongs to one session: another session opens at the stored width.
     useEffect(() => setFull(false), [sessionId, setFull])
 
@@ -177,7 +188,7 @@ export const AgentLayoutBody = ({
         if (restoredScope.current === restoreKey) return
         restoredScope.current = restoreKey
         filesWasOpen.current = files.open
-        const onPhone = !window.matchMedia(`(min-width: ${PHONE_BELOW}px)`).matches
+        const onPhone = window.matchMedia(COMPACT_WINDOW_QUERY).matches
         if (stored === "files" && !files.open && !onPhone) files.openPane()
     }, [panelKey, filesScope, stored, files])
 
@@ -213,33 +224,12 @@ export const AgentLayoutBody = ({
         [files, setState, setFull, putAside, sessionId],
     )
 
-    // The panel takes the focus when it opens, so Escape reaches it.
-    const panelRef = useRef<HTMLDivElement>(null)
-    // A view that opened with the panel keeps the focus it took.
+    // A header icon that swaps the content hands the panel the focus, so Escape reaches it.
+    const panelRef = useRef<HTMLElement>(null)
     const focusPanel = useCallback(() => {
         const panel = panelRef.current
         if (panel && !panel.contains(document.activeElement)) panel.focus({preventScroll: true})
     }, [])
-    // A resize that lays the panel over the conversation hands the panel the focus it would strand.
-    const conversationRef = useRef<HTMLDivElement>(null)
-    const conversationInert = mode === "overlay" && content !== null
-    useLayoutEffect(() => {
-        if (!conversationInert) return
-        if (conversationRef.current?.contains(document.activeElement)) focusPanel()
-    }, [conversationInert, focusPanel])
-    // What opened the panel from inside the conversation, such as a file card.
-    const openerRef = useRef<HTMLElement | null>(null)
-    const panelOpen = content !== null
-    useLayoutEffect(() => {
-        if (!panelOpen) return
-        const focused = document.activeElement
-        openerRef.current =
-            focused instanceof HTMLElement && conversationRef.current?.contains(focused)
-                ? focused
-                : null
-        // On a phone the panel covers the conversation, so the focus goes with it.
-        if (phone && openerRef.current) requestAnimationFrame(focusPanel)
-    }, [panelOpen, phone, focusPanel])
     const toggle = useCallback(
         async (clicked: PanelContent) => {
             // A content this screen cannot show (a hidden agent, no builder yet) is not offered.
@@ -254,26 +244,29 @@ export const AgentLayoutBody = ({
     )
     const close = useCallback(async () => {
         if (!(await confirmLeave("close"))) return false
-        const was = content
         setContent(null)
-        // Escape or Close at the root: focus goes back to the file card or header icon that opened it.
-        // After the commit: on a phone the header is inert until the panel closes.
-        if (was)
-            requestAnimationFrame(() => {
-                const opener = openerRef.current?.isConnected ? openerRef.current : null
-                // A phone's header has one menu for every panel.
-                const back =
-                    opener ??
-                    document.getElementById(`agent-panel-icon-${was}`) ??
-                    document.getElementById("agent-panel-more")
-                back?.focus({preventScroll: true})
-            })
         return true
-    }, [confirmLeave, content, setContent])
+    }, [confirmLeave, setContent])
+
+    const tabs = PANEL_CONTENTS.filter(
+        (tab) => available[tab] && (tab === content || !state.closedTabs.includes(tab)),
+    )
+    const closeTab = async (closed: PanelContent) => {
+        if (closed === content) {
+            const next = nextPanelTab(tabs, closed)
+            if (!(await confirmLeave(next ? "swap" : "close"))) return
+            setContent(next)
+        }
+        setState({closedTabs: [...state.closedTabs.filter((tab) => tab !== closed), closed]})
+    }
+    const openTab = async (next: PanelContent) => {
+        if (next === content || !(await confirmLeave("swap"))) return
+        setContent(next)
+    }
 
     // On a phone the open panel covers the session: the browser back closes it, as its back arrow
-    // does. useIsPhone, not `phone`: it stays false while hydrating, so a desktop never pushes.
-    useSystemBack(useIsPhone() && content ? 1 : 0, "panel", close)
+    // does.
+    useSystemBack(phone && content ? 1 : 0, "panel", close)
     // The panel stays open across a move to another session: its entry moves to the new page. A
     // move the leave guard stopped (the person kept editing) gets its entry back the same way.
     const router = useRouter()
@@ -324,6 +317,20 @@ export const AgentLayoutBody = ({
         focusPanel,
     ])
 
+    // A chat card opens its view in the Configuration content.
+    const [viewRequest, setViewRequest] = useState<PanelViewRequest | null>(null)
+    const takeViewRequest = useCallback(() => setViewRequest(null), [])
+    const requestView = useCallback(
+        async (request: ViewRequest) => {
+            if (content !== "configuration") {
+                if (!(await confirmLeave("swap"))) return false
+                setContent("configuration")
+            }
+            return new Promise<boolean>((resolve) => setViewRequest({request, resolve}))
+        },
+        [content, confirmLeave, setContent],
+    )
+
     // "Create with AI" fills the composer. On a phone the panel covers it, so hand the screen back.
     const prefillRequest = useAtomValue(composerPrefillRequestAtom)
     const lastPrefill = useRef(prefillRequest)
@@ -344,15 +351,26 @@ export const AgentLayoutBody = ({
             close,
             configTab: state.configTab,
             setConfigTab: (configTab) => setState({configTab}),
-            full,
-            setFull,
             phone,
+            viewRequest,
+            takeViewRequest,
             available,
         }),
-        [content, toggle, close, state.configTab, setState, full, setFull, phone, available],
+        [
+            content,
+            toggle,
+            close,
+            state.configTab,
+            setState,
+            phone,
+            viewRequest,
+            takeViewRequest,
+            available,
+        ],
     )
     const closeBuilder = useCallback(() => void close(), [close])
-    const toggleFull = useCallback(() => setFull((was) => !was), [setFull])
+    const [builderHref, setBuilderHref] = useState<string | null>(null)
+    const builderSplitMenu = useBuilderSplitMenu(builderHref)
 
     // Contents stay mounted after first use (hidden), so a swap keeps their state and an upload
     // in Files is never aborted.
@@ -361,35 +379,69 @@ export const AgentLayoutBody = ({
         if (content && !mounted.has(content)) setMounted(new Set(mounted).add(content))
     }, [content, mounted])
 
-    // The last content stays drawn while the pane slides out, so it leaves with its content. Set
-    // during render: an effect would leave one frame with no pane, and the close would jump.
-    const [leaving, setLeaving] = useState<PanelContent | null>(null)
-    const [prevContent, setPrevContent] = useState(content)
-    if (content !== prevContent) {
-        setPrevContent(content)
-        const reduced =
-            typeof window !== "undefined" &&
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        setLeaving(content === null && !reduced ? prevContent : null)
-    }
-    useEffect(() => {
-        if (!leaving) return undefined
-        const timer = window.setTimeout(() => setLeaving(null), PANEL_EXIT_MS)
-        return () => window.clearTimeout(timer)
-    }, [leaving])
-    const shown = content ?? leaving
+    // The last content stays drawn while the panel closes.
+    const [lastContent, setLastContent] = useState(content)
+    if (content && content !== lastContent) setLastContent(content)
+    const shown = content ?? lastContent
+
+    const formDirty = useAtomValue(viewFormDirtyAtom)
+    const saveStatus = useConfigSaveStatus(canConfigure ? revisionId : null)
+    const label = (tab: PanelContent) => t(`agentLayout.header.${tab}`)
+    const closedTabs = PANEL_CONTENTS.filter((tab) => available[tab] && !tabs.includes(tab))
+    const bar = (
+        <PaneBar
+            tabs={tabs.map(
+                (tab): PaneTab<PanelContent> => ({
+                    id: tab,
+                    label: label(tab),
+                    status: tab === "configuration" && formDirty ? "dirty" : "idle",
+                    closable: true,
+                }),
+            )}
+            active={shown}
+            panelId={PANEL_BODY_ID}
+            onActivate={(tab) => void openTab(tab)}
+            onCloseTab={closeTab}
+            add={
+                closedTabs.length > 0
+                    ? {
+                          kind: "items",
+                          label: t("builder.page.openItem"),
+                          items: closedTabs.map((tab) => ({
+                              key: tab,
+                              label: label(tab),
+                              onSelect: () => void openTab(tab),
+                          })),
+                      }
+                    : undefined
+            }
+            saveStatus={saveStatus}
+            fullScreen={{
+                on: full,
+                onToggle: () => setFull(!full),
+                menu: shown === "builder" ? builderSplitMenu : undefined,
+            }}
+            close={{onClose: () => void close()}}
+        />
+    )
 
     const isFiles = shown === "files"
 
     const panelBody = (
         <>
             {mounted.has("files") || isFiles ? (
-                <div className={isFiles ? "ag-view-enter flex h-full min-h-0 flex-col" : "hidden"}>
+                <div className={isFiles ? "ag-pane-swap flex h-full min-h-0 flex-col" : "hidden"}>
                     {/* On a phone Files covers the session: the phone header returns to it. */}
                     {phone ? (
-                        <PhoneScreenHeader
-                            title={tPhone("agentLayout.header.files")}
-                            backTitle={tPhone("agentLayout.phone.session")}
+                        <PaneViewHeader
+                            crumbs={[
+                                {
+                                    key: "session",
+                                    title: {kind: "text", text: t("agentLayout.phone.session")},
+                                    onSelect: () => void close(),
+                                },
+                                {key: "files", title: {kind: "text", text: label("files")}},
+                            ]}
                             onBack={() => void close()}
                         />
                     ) : null}
@@ -399,13 +451,6 @@ export const AgentLayoutBody = ({
                                 scope={filesScope}
                                 sessionId={sessionId}
                                 onSelectionChange={driveLink.onSelectionChange}
-                                // An X like the other pane contents on desktop; the phone
-                                // header's back on a phone.
-                                closeControl={phone ? "none" : "panel"}
-                                // Expand fills the page, as Configuration and Builder do.
-                                expanded={!phone && full}
-                                // On a phone the panel already covers the page.
-                                onToggleExpand={phone ? undefined : toggleFull}
                                 readOnly={phone}
                                 touch={phone}
                             />
@@ -415,91 +460,67 @@ export const AgentLayoutBody = ({
             ) : null}
             {canConfigure && (mounted.has("configuration") || content === "configuration") ? (
                 <div
-                    className={
-                        shown === "configuration" ? "ag-view-enter h-full min-h-0" : "hidden"
-                    }
+                    className={shown === "configuration" ? "ag-pane-swap h-full min-h-0" : "hidden"}
                 >
                     <ConfigurationContent
                         key={agentId}
                         agentId={agentId!}
                         revisionId={revisionId!}
                         sessionId={sessionId}
-                        filesScope={filesScope}
                         workspaceId={workspaceId}
                         projectId={projectId}
                     />
                 </div>
             ) : null}
             {available.builder && (mounted.has("builder") || content === "builder") ? (
-                <div className={shown === "builder" ? "ag-view-enter h-full min-h-0" : "hidden"}>
+                <div className={shown === "builder" ? "ag-pane-swap h-full min-h-0" : "hidden"}>
                     {/* No page session id goes into the builder: it runs its own chat. */}
                     <BuilderPanel
                         subject={builderSubject}
                         workspaceId={workspaceId}
                         projectId={projectId}
                         onClose={closeBuilder}
-                        // The session header's Builder icon closes it, as Files and Configuration.
-                        showClose={false}
-                        phone={api.phone}
-                        expand={api.phone ? undefined : {full, onToggle: toggleFull}}
+                        phone={phone}
+                        onPageHref={setBuilderHref}
                     />
                 </div>
             ) : null}
         </>
     )
 
-    // One tree at every width, so neither a resize nor a mode change remounts the conversation.
-    const open = content !== null
-
     return (
         <AgentPanelContext.Provider value={api}>
-            {/* The panel runs full height beside the session header (the header ends at the
-                panel edge). Clipped, not scrollable: a row wider than a phone (a long header) must
-                never let the browser scroll the layout sideways, which shifts a full screen panel
-                off its left edge when focus moves into it. */}
-            <div className="relative flex h-full min-h-0 overflow-x-clip">
-                <div
-                    className="ag-canvas flex h-full min-h-0 min-w-0 flex-1 flex-col"
-                    // A pushed panel stops short of this column (a wide panel at 1100 px), so the
-                    // session header keeps the agent name, the session and its icons. Never more
-                    // than the room the panel's own minimum leaves, so nothing is clipped.
-                    style={
-                        mode === "push" && open
-                            ? {
-                                  minWidth: `min(${SESSION_COLUMN_MIN}px, calc(100% - ${PANEL_MIN}px))`,
-                              }
-                            : undefined
-                    }
-                    inert={mode === "full" && open}
-                >
-                    {header}
-                    <div
-                        className={cn(
-                            "flex min-h-0 min-w-0 flex-1 flex-col",
-                            mode === "full" && open && "hidden",
-                        )}
-                        ref={conversationRef}
-                        // Under an overlay panel the conversation takes no focus or typing; the header stays live.
-                        inert={conversationInert}
-                    >
-                        {conversation}
-                    </div>
-                </div>
-                <AgentPanelFrame
-                    open={open}
-                    present={shown !== null}
-                    mode={mode}
-                    width={width}
-                    resize={resize}
-                    // Under 1100 px the panel lies over the conversation, below the session
-                    // header: the header icons that swap the panel stay in reach.
-                    overlayTop={pushWidth ? undefined : "top-12"}
-                    panelRef={panelRef}
+            <ViewRequestContext.Provider value={canConfigure ? requestView : null}>
+                <PaneFrame
+                    open={content !== null}
+                    kind={kind}
+                    width={state.width}
+                    onWidthCommit={(width) => setState({width})}
+                    pageMinWidth={SESSION_COLUMN_MIN}
+                    pageHeader={header}
+                    // Under the session header, whose icons swap the content.
+                    floatTopClass="top-12"
+                    label={shown ? label(shown) : ""}
                     onClose={() => void close()}
+                    paneRef={panelRef}
+                    // A phone's header has one menu for every content.
+                    returnFocusIds={[`agent-panel-icon-${shown}`, "agent-panel-more"]}
+                    page={conversation}
                 >
-                    {panelBody}
-                </AgentPanelFrame>
-            </div>
+                    <PaneShell bar={phone ? null : bar}>
+                        <div
+                            id={PANEL_BODY_ID}
+                            role={phone ? undefined : "tabpanel"}
+                            aria-labelledby={
+                                phone || !shown ? undefined : paneTabId(PANEL_BODY_ID, shown)
+                            }
+                            className="min-h-0 flex-1"
+                        >
+                            {panelBody}
+                        </div>
+                    </PaneShell>
+                </PaneFrame>
+            </ViewRequestContext.Provider>
         </AgentPanelContext.Provider>
     )
 }

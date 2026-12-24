@@ -14,7 +14,6 @@
     "importTitle": "Import from GitHub",
     "importHint": "Copy one or more skills from a public repository.",
     "createAndAdd": "Create and add",
-    "creating": "Creating…",
     "addSkills_one": "Add {{count}} skill",
     "addSkills_other": "Add {{count}} skills"
 }

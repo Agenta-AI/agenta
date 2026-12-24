@@ -60,14 +60,14 @@ vi.mock("@agenta/ui/ui", () => ({
     ),
 }))
 vi.mock("@agenta/ui/composed", () => ({
-    ItemViewTitle: ({
+    ItemHero: ({
         title,
-        description,
+        meta,
         status,
         actions,
     }: {
         title: string
-        description?: React.ReactNode
+        meta?: React.ReactNode
         status?: React.ReactNode
         actions?: React.ReactNode
     }) => (
@@ -75,7 +75,7 @@ vi.mock("@agenta/ui/composed", () => ({
             <h2>{title}</h2>
             {status}
             {actions}
-            {description ? <div>{description}</div> : null}
+            {meta ? <div>{meta}</div> : null}
         </div>
     ),
     SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,

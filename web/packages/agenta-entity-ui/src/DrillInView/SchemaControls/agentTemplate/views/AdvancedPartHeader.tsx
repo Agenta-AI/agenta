@@ -3,7 +3,7 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {IconTile, ItemViewTitle, ItemViewTitleSkeleton} from "@agenta/ui/composed"
+import {IconTile, ItemHero, ItemHeroSkeleton} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {ToolPermissionsSkeleton} from "../../DrawerSkeletons"
@@ -22,11 +22,11 @@ export function AdvancedPartHeader({
     description: ReactNode
 }) {
     return (
-        <ItemViewTitle
+        <ItemHero
             className="shrink-0 px-4 pt-4"
-            mark={<IconTile size={24}>{icon}</IconTile>}
+            mark={<IconTile size={40}>{icon}</IconTile>}
             title={title}
-            description={description}
+            meta={description}
         />
     )
 }
@@ -41,7 +41,7 @@ export function AdvancedPartSkeleton({body}: {body: "permissions" | "field"}) {
             aria-label={t("common.loading")}
             className="flex min-h-0 flex-1 flex-col"
         >
-            <ItemViewTitleSkeleton className="shrink-0 px-4 pt-4" />
+            <ItemHeroSkeleton className="shrink-0 px-4 pt-4" />
             {body === "permissions" ? (
                 <ToolPermissionsSkeleton account="none" />
             ) : (

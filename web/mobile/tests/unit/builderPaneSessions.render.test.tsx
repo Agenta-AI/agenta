@@ -94,7 +94,6 @@ vi.mock("next/router", () => ({
 }))
 
 import {BuilderChatTitle} from "@/features/builder-page/BuilderChatTitle"
-import {PaneNewSessionButton} from "@/features/builder-page/PaneNewSessionButton"
 import {PaneSessionList} from "@/features/builder-page/PaneSessionList"
 import {PaneSessions, usePaneSessionPick} from "@/features/builder-page/PaneSessions"
 import {PaneSessionSwitcher} from "@/features/builder-page/PaneSessionSwitcher"
@@ -150,7 +149,7 @@ const Pane = () => {
     return (
         <>
             <PaneSessionSwitcher pick={pick} />
-            <PaneNewSessionButton pick={pick} />
+            <button data-testid="pane-new-session" onClick={pick.startNew} />
             <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
         </>
     )

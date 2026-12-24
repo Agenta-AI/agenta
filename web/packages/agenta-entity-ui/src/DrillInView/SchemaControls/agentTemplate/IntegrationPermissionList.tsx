@@ -14,7 +14,7 @@ import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import permissionDrawerCatalog from "@agenta/i18n/catalogs/entityUi.permissionDrawer"
 import {humanizeActionKey} from "@agenta/shared/utils"
-import {IconTile, ItemViewTitle, SearchInput, SkeletonRows} from "@agenta/ui/composed"
+import {IconTile, ItemHero, SearchInput, SkeletonRows} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {useIsPhone} from "@agenta/ui/phone"
 import {
@@ -833,11 +833,11 @@ export function IntegrationTitle({
     const healthy = connection && isConnectionActive(connection) && isConnectionValid(connection)
 
     return (
-        <ItemViewTitle
+        <ItemHero
             className="w-full"
             mark={
-                <IconTile size={24}>
-                    <ProviderLogo logo={integration?.logo ?? null} size={14} />
+                <IconTile size={40}>
+                    <ProviderLogo logo={integration?.logo ?? null} size={20} />
                 </IconTile>
             }
             // The name, and the account an integration with several entries names ("Gmail ·

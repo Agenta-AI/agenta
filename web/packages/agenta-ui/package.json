@@ -58,6 +58,7 @@
         "./type-chip": "./src/data/type-chip/index.ts",
         "./ui": "./src/primitives/index.ts",
         "./utils": "./src/foundation/utils/index.ts",
+        "./pane": "./src/shell/pane/index.ts",
         "./view-stack": "./src/shell/view-stack/index.ts",
         "./agent-icon": "./src/icons/agent-icon/index.ts",
         "./phone": "./src/shell/phone/index.ts",

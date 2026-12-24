@@ -4,7 +4,7 @@ import {createT, useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import {useInlineRename} from "@agenta/sessions-ui"
 import {message} from "@agenta/ui/app-message"
-import {SimpleTooltip, type ItemViewTitleEditable} from "@agenta/ui/composed"
+import {SimpleTooltip, type ItemHeroEditable} from "@agenta/ui/composed"
 import {Input} from "@agenta/ui/ui"
 import {PencilSimple} from "@phosphor-icons/react"
 
@@ -126,7 +126,7 @@ export const AutomationTitle = ({
     )
 }
 
-/** The pane's automation name as `ItemViewTitle` edits it: Enter and blur commit; Escape undoes the rename only. */
+/** The pane's automation name as `ItemHero` edits it: Enter and blur commit; Escape undoes the rename only. */
 export const useAutomationTitleEditable = ({
     name,
     onRename,
@@ -138,7 +138,7 @@ export const useAutomationTitleEditable = ({
     autoEdit?: boolean
     /** Shown while the name is empty: the name it would be saved under. */
     placeholder?: string
-}): ItemViewTitleEditable => {
+}): ItemHeroEditable => {
     const t = useT(automationsEditorCatalog)
     const rename = useInlineRename({
         current: name,

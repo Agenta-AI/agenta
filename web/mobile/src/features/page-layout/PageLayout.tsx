@@ -67,7 +67,7 @@ export interface PageLayoutProps {
 
 /**
  * The general page (DESIGN.md, "Layout and windows"): the sidebar, the content column and the
- * right pane (the shell's slot: render `<RightPane>` from `@agenta/ui/ui` anywhere), with the same
+ * right pane (the shell's slot: render `<RightPane>` from `@agenta/ui/pane` anywhere), with the same
  * top on every page (LAYOUT-03). A page whose top or column is its own (a workbench page) does not
  * use it: it builds on `AppShell` and `ScreenScaffold` directly.
  *

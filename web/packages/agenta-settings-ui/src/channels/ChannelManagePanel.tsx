@@ -6,9 +6,9 @@ import channelsLabelsCatalog from "@agenta/i18n/catalogs/channels.labels"
 import channelsManageCatalog from "@agenta/i18n/catalogs/channels.manage"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {ItemViewTitle, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
+import {ItemHero, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
+import {PaneFooter} from "@agenta/ui/pane"
 import {Alert, Button, Checkbox, Input, Spinner, Switch} from "@agenta/ui/ui"
-import {PaneFooter} from "@agenta/ui/view-stack"
 import {
     AppWindow,
     ArrowSquareOut,
@@ -786,11 +786,11 @@ export const ChannelManagePanel = ({
     return (
         <div className="flex min-h-full flex-1 flex-col gap-6">
             {/* --- what is connected --- */}
-            <ItemViewTitle
+            <ItemHero
                 className="border-0 border-b border-solid border-border-muted pb-5"
                 mark={
-                    <span className="relative box-border flex size-6 items-center justify-center rounded-md bg-secondary">
-                        {platformLogo(connection.platform, 14)}
+                    <span className="relative box-border flex size-10 items-center justify-center rounded-lg bg-secondary">
+                        {platformLogo(connection.platform, 20)}
                         <span
                             className={`absolute -right-0.5 -top-0.5 size-2 rounded-round border border-solid border-background ${
                                 revoked ? "bg-destructive" : off ? "bg-border-strong" : "bg-success"
@@ -799,7 +799,7 @@ export const ChannelManagePanel = ({
                     </span>
                 }
                 title={title}
-                description={
+                meta={
                     <span className="block truncate">
                         <span
                             className={
@@ -1248,42 +1248,32 @@ export const ChannelManagePanel = ({
                 />
             ) : null}
 
-            <PaneFooter>
-                {error?.kind === "disconnect" ? (
-                    <Alert type="error" showIcon message={error.message} className="w-full" />
-                ) : null}
-                {confirming ? (
-                    <div className="flex w-full flex-col gap-2.5">
-                        <span className="text-label text-foreground">
-                            {t(
-                                connection.status === "pending"
-                                    ? "channels.manage.disconnectPendingConfirm"
-                                    : "channels.manage.disconnectConfirm",
-                                {subject: disconnectSubject(connection), agent: agentName},
-                            )}
-                        </span>
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                variant="outline"
-                                disabled={busy !== null}
-                                onClick={() => setConfirming(false)}
-                            >
-                                {t("common.cancel")}
-                            </Button>
-                            <Button
-                                variant="destructive-ghost"
-                                disabled={busy !== null}
-                                onClick={() => void run("disconnect", onDisconnect)}
-                                data-testid="channels-disconnect-confirm"
-                            >
-                                {busy === "disconnect" ? <Spinner size="small" /> : null}
-                                {t("common.disconnect")}
-                            </Button>
+            <PaneFooter
+                notice={
+                    error?.kind === "disconnect" || confirming ? (
+                        <div className="flex flex-col gap-2.5">
+                            {error?.kind === "disconnect" ? (
+                                <Alert type="error" showIcon message={error.message} />
+                            ) : null}
+                            {confirming ? (
+                                <span className="text-label text-foreground">
+                                    {t(
+                                        connection.status === "pending"
+                                            ? "channels.manage.disconnectPendingConfirm"
+                                            : "channels.manage.disconnectConfirm",
+                                        {
+                                            subject: disconnectSubject(connection),
+                                            agent: agentName,
+                                        },
+                                    )}
+                                </span>
+                            ) : null}
                         </div>
-                    </div>
-                ) : (
-                    // The quiet destructive start action, as "Remove from agent".
-                    <div className="flex w-full items-center">
+                    ) : null
+                }
+                // The quiet destructive start action, as "Remove from agent".
+                start={
+                    confirming ? null : (
                         <Button
                             variant="destructive-ghost"
                             className="-ml-2"
@@ -1293,8 +1283,29 @@ export const ChannelManagePanel = ({
                         >
                             {t("common.disconnect")}
                         </Button>
-                    </div>
-                )}
+                    )
+                }
+            >
+                {confirming ? (
+                    <>
+                        <Button
+                            variant="outline"
+                            disabled={busy !== null}
+                            onClick={() => setConfirming(false)}
+                        >
+                            {t("common.cancel")}
+                        </Button>
+                        <Button
+                            variant="destructive-ghost"
+                            disabled={busy !== null}
+                            onClick={() => void run("disconnect", onDisconnect)}
+                            data-testid="channels-disconnect-confirm"
+                        >
+                            {busy === "disconnect" ? <Spinner size="small" /> : null}
+                            {t("common.disconnect")}
+                        </Button>
+                    </>
+                ) : null}
             </PaneFooter>
         </div>
     )

@@ -1426,7 +1426,7 @@ export const LiveConversation = ({
             >
                 {body}
             </ScreenScaffold>
-            {views.drawer}
+            {views.dialog}
         </ConnectionFocusProvider>
     )
 

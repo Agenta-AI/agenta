@@ -4,14 +4,8 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewForm,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewForm,
-} from "@agenta/ui/view-stack"
+import {PaneShell} from "@agenta/ui/pane"
+import {ViewStackHost, useViewForm, useViewStack, type ViewForm} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {atom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -84,13 +78,6 @@ vi.mock("../../src/SkillEditor", () => ({
 }))
 
 import RegistrySkillViewBody from "../../src/RegistrySkillViewBody"
-
-const Chrome = ({children, ...actions}: ViewChromeProps) => (
-    <div>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
 
 const Opener = ({readOnlyOnPhone = false}: {readOnlyOnPhone?: boolean}) => {
     const stack = useViewStack()
@@ -166,7 +153,7 @@ describe("registry skill body", () => {
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome}>
+                    <ViewStackHost>
                         <Opener />
                     </ViewStackHost>
                 </QueryClientProvider>,
@@ -199,9 +186,11 @@ describe("registry skill body", () => {
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome} phone>
-                        <Opener readOnlyOnPhone />
-                    </ViewStackHost>
+                    <PaneShell layout={{kind: "phone"}}>
+                        <ViewStackHost>
+                            <Opener readOnlyOnPhone />
+                        </ViewStackHost>
+                    </PaneShell>
                 </QueryClientProvider>,
             ),
         )
@@ -214,7 +203,7 @@ describe("registry skill body", () => {
         await act(async () =>
             root.render(
                 <QueryClientProvider client={new QueryClient()}>
-                    <ViewStackHost chrome={Chrome}>
+                    <ViewStackHost>
                         <Opener />
                     </ViewStackHost>
                 </QueryClientProvider>,

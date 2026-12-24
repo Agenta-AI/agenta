@@ -46,8 +46,6 @@ const BuilderPanelFrame = ({projectId, view}: {projectId: string; view: "new" | 
                 onOpenChat={noop}
                 onOpenHistory={noop}
                 onNewChat={noop}
-                openInBuilderHref="#"
-                expand={{full: false, onToggle: noop}}
                 onClose={noop}
             />
             {view === "history" ? (

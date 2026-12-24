@@ -203,10 +203,10 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // inspection (inside useModelHarness) and bound-trigger scoping all key off it.
     const drillIn = useOptionalDrillIn<unknown>()
     const revisionId = drillIn?.entityId ?? null
-    // Rows and "+" open views: in the container's stack, or, in a host with none, in a drawer.
+    // Rows and "+" open views: in the container's stack, or, in a host with none, in a dialog.
     const views = useViewOpener()
     const openView = views.open
-    // The host's editor says whether the agent answers in a channel; a view in this drawer reads
+    // The host's editor says whether the agent answers in a channel; a view in this dialog reads
     // it the same way as a view in the host's own stack.
     const outerEditor = useContext(AgentEditorContext)
     const hasChannel = outerEditor?.hasChannel
@@ -1090,8 +1090,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                   })()
                 : null}
 
-            {/* A view in this drawer follows the revision on screen and the edit right. */}
-            <AgentEditorContext.Provider value={editor}>{views.drawer}</AgentEditorContext.Provider>
+            {/* A view in this dialog follows the revision on screen and the edit right. */}
+            <AgentEditorContext.Provider value={editor}>{views.dialog}</AgentEditorContext.Provider>
             <RemoveFromAgentDialog
                 open={removingIntegration !== null}
                 name={integrationRowLabel(

@@ -22,7 +22,7 @@ const tabsListVariants = cva(
     {
         variants: {
             variant: {
-                track: "rounded-control-lg bg-muted",
+                track: "relative rounded-control-lg bg-muted",
                 line: "relative gap-1 rounded-none bg-transparent",
             },
         },
@@ -45,8 +45,8 @@ const tabsTriggerVariants = cva(
     {
         variants: {
             variant: {
-                // Raised on the surface while active, like the Segmented thumb.
-                track: "data-[state=active]:bg-background data-[state=active]:shadow-raised",
+                // The raised thumb is the list's one sliding indicator, as the underline is.
+                track: "",
                 // The underline is the list's one sliding indicator (TabsIndicator).
                 line: "",
             },
@@ -65,12 +65,10 @@ function Tabs({className, ...props}: React.ComponentProps<typeof TabsPrimitive.R
     )
 }
 
-/**
- * The line variant's underline: a 2px bar under the active label that slides between tabs.
- */
-function TabsIndicator() {
+/** What marks the active tab and slides between tabs: a 2px underline, or the track's raised thumb. */
+function TabsIndicator({variant}: {variant: TabsListVariant}) {
     const ref = React.useRef<HTMLSpanElement>(null)
-    const [box, setBox] = React.useState<{left: number; width: number} | null>(null)
+    const [box, setBox] = React.useState<{left: number; width: number; height: number} | null>(null)
     const [ready, setReady] = React.useState(false)
     React.useLayoutEffect(() => {
         // Its own element finds the list: a child's layout effect runs before the list's ref is set.
@@ -83,11 +81,18 @@ function TabsIndicator() {
                 '[data-slot="tabs-trigger"][data-state="active"]',
             )
             if (!active) return setBox(null)
+            const height = active.offsetHeight
+            if (variant === "track")
+                return setBox({left: active.offsetLeft, width: active.offsetWidth, height})
             // The bar spans the label, so it lines up with the content line (ALIGN-01).
             const s = getComputedStyle(active)
             const start = parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth)
             const end = parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth)
-            setBox({left: active.offsetLeft + start, width: active.offsetWidth - start - end})
+            setBox({
+                left: active.offsetLeft + start,
+                width: active.offsetWidth - start - end,
+                height,
+            })
         }
         measure()
         const mutations = new MutationObserver(measure)
@@ -98,7 +103,7 @@ function TabsIndicator() {
             mutations.disconnect()
             sizes?.disconnect()
         }
-    }, [])
+    }, [variant])
     // The first place is set without motion; only moves between tabs slide.
     React.useEffect(() => {
         if (box && !ready) requestAnimationFrame(() => setReady(true))
@@ -109,12 +114,21 @@ function TabsIndicator() {
             aria-hidden
             data-slot="tabs-indicator"
             className={cn(
-                "pointer-events-none absolute bottom-0 left-0 h-0.5 bg-foreground",
+                "pointer-events-none absolute left-0",
+                variant === "track"
+                    ? "rounded-control-sm bg-background shadow-raised"
+                    : "bottom-0 h-0.5 bg-foreground",
                 ready &&
-                    "motion-safe:transition-[transform,width] motion-safe:duration-[var(--duration-base)] motion-safe:ease-[var(--ease-in-out)]",
+                    "motion-safe:transition-[transform,width] motion-safe:duration-[var(--duration-base)] motion-safe:ease-[var(--ease-out)]",
             )}
             style={
-                box ? {transform: `translateX(${box.left}px)`, width: box.width} : {display: "none"}
+                box
+                    ? {
+                          transform: `translateX(${box.left}px)`,
+                          width: box.width,
+                          height: variant === "track" ? box.height : undefined,
+                      }
+                    : {display: "none"}
             }
         />
     )
@@ -135,8 +149,10 @@ function TabsList({
                 className={cn(tabsListVariants({variant: resolved}), className)}
                 {...props}
             >
+                {/* The thumb is drawn first, so the labels sit over it. */}
+                {resolved === "track" ? <TabsIndicator variant="track" /> : null}
                 {children}
-                {resolved === "line" ? <TabsIndicator /> : null}
+                {resolved === "line" ? <TabsIndicator variant="line" /> : null}
             </TabsPrimitive.List>
         </TabsVariantContext.Provider>
     )

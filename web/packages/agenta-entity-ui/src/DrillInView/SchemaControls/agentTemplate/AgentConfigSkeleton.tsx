@@ -1,9 +1,6 @@
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
-import {
-    AgentSectionCardsSkeleton,
-    AgentSectionRowsSkeleton,
-} from "@agenta/ui/components/presentational"
+import {AgentSectionsSkeleton} from "@agenta/ui/composed"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
 import {usePhoneSections} from "./phoneSections"
@@ -63,7 +60,7 @@ const AgentConfigSkeleton = () => {
             aria-busy
             aria-label={t("entityUi.configItems.loadingAgentConfig")}
         >
-            {phone ? <AgentSectionRowsSkeleton /> : <AgentSectionCardsSkeleton />}
+            <AgentSectionsSkeleton layout={phone ? "rows" : "groups"} />
         </div>
     )
 }

@@ -81,7 +81,7 @@ export function AgentSkillCreateBody({onCreated, onDone}: NewSkillBodyProps) {
         upload: t("skills.agent.uploadTitle"),
         import: t("skills.agent.importTitle"),
     }
-    useViewTitle(titles[step])
+    useViewTitle(titles.choose)
 
     const save = useCallback(async () => {
         made.current = false
@@ -99,14 +99,13 @@ export function AgentSkillCreateBody({onCreated, onDone}: NewSkillBodyProps) {
             step === "upload"
                 ? t("skills.agent.addSkills", {count: flow.picked.size})
                 : t("skills.agent.createAndAdd"),
-        savingLabel: t("skills.agent.creating"),
         leaveTitle: t("skills.page.discardTitle"),
         leaveDescription: t("skills.page.discardNewBody"),
         leaveCanSave: false,
         ...(step === "upload" ? {saveWhenClean: true as const} : {}),
         // The choice and the GitHub import carry their own controls.
         ...(step === "choose" || step === "import" ? {actionRow: false as const} : {}),
-        ...(step === "choose" ? {} : {back: () => guard(reset), backTitle: titles.choose}),
+        ...(step === "choose" ? {} : {step: {title: titles[step], onBack: () => guard(reset)}}),
         ...(writing ? {cancel: () => guard(leave)} : {}),
     })
 

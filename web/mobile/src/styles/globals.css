@@ -155,20 +155,20 @@
     /* The kit's Sheet, Dialog and Accordion animate with NAMED utilities
        (`animate-sheet-in-right`, `animate-overlay-in`, …). Tailwind only emits a utility it can
        resolve, so the keyframes and these names must exist here. */
-    /* Theme durations and easings only (MOTION-01): dialogs and sheets enter at duration-slow,
-       leave faster at duration-base. */
-    --animate-overlay-in: overlay-in var(--duration-base) var(--ease-out);
-    --animate-overlay-out: overlay-out var(--duration-base) var(--ease-in-out);
-    --animate-dialog-in: dialog-in var(--duration-slow) var(--ease-out);
-    --animate-dialog-out: dialog-out var(--duration-base) var(--ease-in-out);
-    --animate-popover-in: popover-in var(--duration-base) var(--ease-out);
+    /* Theme durations and easings only (MOTION-01): dialogs and bottom sheets enter at
+       duration-base, side sheets at duration-slow; each leaves one step faster. */
+    --animate-overlay-in: overlay-in var(--duration-fast) var(--ease-out);
+    --animate-overlay-out: overlay-out var(--duration-fast) var(--ease-in-out);
+    --animate-dialog-in: dialog-in var(--duration-base) var(--ease-out);
+    --animate-dialog-out: dialog-out var(--duration-fast) var(--ease-in-out);
+    --animate-popover-in: popover-in var(--duration-fast) var(--ease-out);
     --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-out);
     --animate-sheet-out-right: sheet-out-right var(--duration-base) var(--ease-in-out);
     --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-out);
     --animate-sheet-out-left: sheet-out-left var(--duration-base) var(--ease-in-out);
     --animate-sheet-in-top: sheet-in-top var(--duration-slow) var(--ease-out);
     --animate-sheet-out-top: sheet-out-top var(--duration-base) var(--ease-in-out);
-    --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-out);
+    --animate-sheet-in-bottom: sheet-in-bottom var(--duration-base) var(--ease-out);
     --animate-sheet-out-bottom: sheet-out-bottom var(--duration-base) var(--ease-in-out);
     --animate-accordion-down: accordion-down var(--duration-base) var(--ease-in-out);
     --animate-accordion-up: accordion-up var(--duration-base) var(--ease-in-out);
@@ -355,7 +355,7 @@
 @keyframes dialog-in {
     from {
         opacity: 0;
-        transform: scale(0.9);
+        transform: scale(0.98);
     }
     to {
         opacity: 1;
@@ -369,30 +369,27 @@
     }
     to {
         opacity: 0;
-        transform: scale(0.9);
+        transform: scale(0.98);
     }
 }
-/* A list that opens from its trigger: it fades, settles from 6 px toward the trigger and sharpens.
-   `transform` composes with the side offset (`translate`), so the 4 px gap stays. */
+/* A list that opens from its trigger: a fade and 4px. */
 @keyframes popover-in {
     from {
         opacity: 0;
-        transform: translateY(var(--ag-popover-from, -6px)) scale(0.98);
-        filter: blur(2px);
-    }
-    60% {
-        opacity: 1;
-        filter: blur(0);
-    }
-    to {
-        opacity: 1;
-        transform: none;
-        filter: none;
+        transform: translateY(var(--ag-popover-from, -4px));
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .animate-popover-in {
-        animation: none;
+    [data-slot="select-content"][data-state] {
+        --ag-popover-from: 0;
+    }
+    [data-slot="dialog-content"][data-state="open"],
+    [data-slot="alert-dialog-content"][data-state="open"] {
+        animation-name: overlay-in;
+    }
+    [data-slot="dialog-content"][data-state="closed"],
+    [data-slot="alert-dialog-content"][data-state="closed"] {
+        animation-name: overlay-out;
     }
 }
 /* The extra 1rem clears the kit Sheet's floating inset (lg:right-2 / lg:left-2). */
@@ -458,68 +455,6 @@
     }
     to {
         transform: translateY(100%);
-    }
-}
-/* The agent layout's right pane (MOTION-01). Beside the page it grows from no width, so the page
-   column slides; over the page or full screen it slides in from the right edge. The content keeps
-   its width while the pane moves, so nothing reflows. */
-@keyframes ag-panel-push-in {
-    from {
-        width: 0;
-        min-width: 0;
-    }
-}
-@keyframes ag-panel-push-out {
-    to {
-        width: 0;
-        min-width: 0;
-    }
-}
-@keyframes ag-panel-slide-in {
-    from {
-        transform: translateX(100%);
-    }
-}
-@keyframes ag-panel-slide-out {
-    to {
-        transform: translateX(100%);
-    }
-}
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) {
-    overflow-x: clip;
-}
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"])
-    > [data-testid="agent-panel"] {
-    min-width: var(--ag-panel-w);
-}
-.ag-panel-motion[data-mode="push"][data-state="open"] {
-    animation: ag-panel-push-in var(--duration-base) var(--ease-out);
-}
-.ag-panel-motion[data-mode="push"][data-state="closed"] {
-    animation: ag-panel-push-out var(--duration-base) var(--ease-in-out) forwards;
-}
-.ag-panel-motion:not([data-mode="push"])[data-state="open"] {
-    animation: ag-panel-slide-in var(--duration-base) var(--ease-out);
-}
-.ag-panel-motion:not([data-mode="push"])[data-state="closed"] {
-    animation: ag-panel-slide-out var(--duration-base) var(--ease-in-out) forwards;
-}
-/* Back from the full page: a short settle, no width change, so nothing beside it reflows. */
-.ag-panel-motion[data-unfull][data-state="open"] {
-    animation: ag-panel-unfull var(--duration-base) var(--ease-out);
-}
-@keyframes ag-panel-unfull {
-    from {
-        opacity: 0.6;
-        transform: translateX(-24px);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .ag-panel-motion[data-state] {
-        animation: none;
-    }
-    .ag-panel-motion[data-unfull][data-state="open"] {
-        animation: none;
     }
 }
 @keyframes accordion-down {

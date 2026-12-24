@@ -10,6 +10,7 @@ import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {PageToolbar, Segmented} from "@agenta/ui/composed"
+import {PanePage} from "@agenta/ui/pane"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {ReportOpenViewItemContext, type OpenViewItem} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
@@ -17,6 +18,7 @@ import {useRouter} from "next/router"
 
 import {AccessTab} from "../agent-layout/AccessTab"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
+import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {usePublishPageContext} from "../builder/pageContext"
 import {ConfigPane} from "../chat/ConfigPane"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
@@ -169,29 +171,29 @@ export const AgentConfigurationScreen = ({
                     aria-busy={tab !== "access" && !revisionId && !failed}
                 >
                     <ReportOpenViewItemContext.Provider value={setItem}>
-                        <AgentConfigHost
-                            agentId={agentId}
-                            revisionId={revisionId}
-                            projectId={projectId}
-                            readChannels={tab === "agent"}
-                            rootTitle={t(`agentLayout.panel.${tab}`)}
-                            phone={phone}
-                            sectionScreen={sectionScreen}
-                            onWorkflowRevisionCommitted={pin}
-                            guardRef={guard}
-                            page
-                        >
-                            {() => (
-                                <>
-                                    <ReportViewsOpen onChange={setViewsOpen} />
-                                    {phoneSection && revisionId ? (
-                                        <ConfigPane entityId={revisionId} />
-                                    ) : (
-                                        body
-                                    )}
-                                </>
-                            )}
-                        </AgentConfigHost>
+                        <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+                            <AgentConfigHost
+                                agentId={agentId}
+                                revisionId={revisionId}
+                                projectId={projectId}
+                                readChannels={tab === "agent"}
+                                rootTitle={t(`agentLayout.panel.${tab}`)}
+                                sectionScreen={sectionScreen}
+                                onWorkflowRevisionCommitted={pin}
+                                guardRef={guard}
+                            >
+                                {() => (
+                                    <>
+                                        <ReportViewsOpen onChange={setViewsOpen} />
+                                        {phoneSection && revisionId ? (
+                                            <ConfigPane entityId={revisionId} />
+                                        ) : (
+                                            body
+                                        )}
+                                    </>
+                                )}
+                            </AgentConfigHost>
+                        </PanePage>
                     </ReportOpenViewItemContext.Provider>
                 </div>
             </PageLayout>

@@ -4,9 +4,8 @@ import {AgentPickerPanel} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {CaretRight, Folder, Gear, Plus, Robot, SlidersHorizontal} from "@phosphor-icons/react"
+import {MENU_ITEM} from "@agenta/ui/ui"
+import {CaretRight, Folder, Gear, Robot, SlidersHorizontal} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -20,13 +19,15 @@ const ROW = cn(
 
 const NO_SELECTION: string[] = []
 
-/** The strip's "+": a menu of what the pane opens; Agents drills into the agent picker. */
+/** What the bar's "+" opens; Agents drills into the agent picker. */
 export const PaneAddMenu = ({
+    close,
     onOpenAgent,
     onOpenFiles,
     onOpenSettings,
     onOpenConfiguration,
 }: {
+    close: () => void
     onOpenAgent: (agent: AgentRef) => void
     onOpenFiles: () => void
     onOpenSettings: () => void
@@ -35,113 +36,68 @@ export const PaneAddMenu = ({
 }) => {
     const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
     const agentRefOf = useAgentRefOf()
-    const [open, setOpen] = useState(false)
     const [view, setView] = useState<"menu" | "agents">("menu")
 
     const run = (action: () => void) => {
-        setOpen(false)
-        setView("menu")
+        close()
         action()
     }
+    const rows = [
+        {
+            key: "files",
+            label: t("builder.page.kindFiles"),
+            icon: <Folder aria-hidden />,
+            onOpen: onOpenFiles,
+        },
+        {
+            key: "settings",
+            label: t("builder.page.kindSettings"),
+            icon: <Gear aria-hidden />,
+            onOpen: onOpenSettings,
+        },
+        {
+            key: "configuration",
+            label: t("agentLayout.header.configuration"),
+            icon: <SlidersHorizontal aria-hidden />,
+            onOpen: onOpenConfiguration,
+        },
+    ]
 
-    return (
-        <Popover
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next)
-                if (!next) setView("menu")
-            }}
-        >
-            <SimpleTooltip title={t("builder.page.openItem")}>
-                <span className="inline-flex shrink-0">
-                    <PopoverTrigger asChild>
-                        <Button
-                            variant="ghost"
-                            size="icon-compact"
-                            aria-label={t("builder.page.openItem")}
-                            aria-haspopup="menu"
-                            data-testid="builder-pane-add"
-                        >
-                            <Plus aria-hidden />
-                        </Button>
-                    </PopoverTrigger>
-                </span>
-            </SimpleTooltip>
-            <PopoverContent
-                align="start"
-                sideOffset={6}
-                className={cn(
-                    "flex flex-col gap-0",
-                    view === "menu" ? "w-max min-w-40 max-w-popover-sm p-1" : "w-popover-md p-0",
-                )}
-                data-testid="builder-pane-add-menu"
-                // The picker panel takes the caret itself, a frame late (FORM-03).
-                onOpenAutoFocus={view === "agents" ? (event) => event.preventDefault() : undefined}
+    if (view === "agents")
+        return (
+            <div
+                className="ag-view-enter flex w-popover-md flex-col"
+                aria-label={t("builder.page.pickAgent")}
             >
-                {view === "menu" ? (
-                    <div
-                        role="menu"
-                        aria-label={t("builder.page.openItem")}
-                        className="flex flex-col"
-                    >
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className={ROW}
-                            onClick={() => setView("agents")}
-                        >
-                            <Robot aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">
-                                {t("builder.page.homeAgents")}
-                            </span>
-                            <CaretRight aria-hidden className="text-muted-foreground" />
-                        </button>
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className={ROW}
-                            onClick={() => run(onOpenFiles)}
-                        >
-                            <Folder aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">
-                                {t("builder.page.kindFiles")}
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className={ROW}
-                            onClick={() => run(onOpenSettings)}
-                        >
-                            <Gear aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">
-                                {t("builder.page.kindSettings")}
-                            </span>
-                        </button>
-                        <button
-                            type="button"
-                            role="menuitem"
-                            className={ROW}
-                            onClick={() => run(onOpenConfiguration)}
-                        >
-                            <SlidersHorizontal aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">
-                                {t("agentLayout.header.configuration")}
-                            </span>
-                        </button>
-                    </div>
-                ) : (
-                    <div
-                        className="ag-view-enter flex flex-col"
-                        aria-label={t("builder.page.pickAgent")}
-                    >
-                        <AgentPickerPanel
-                            selectedIds={NO_SELECTION}
-                            onSelect={(agentId) => run(() => onOpenAgent(agentRefOf(agentId)))}
-                        />
-                    </div>
-                )}
-            </PopoverContent>
-        </Popover>
+                <AgentPickerPanel
+                    selectedIds={NO_SELECTION}
+                    onSelect={(agentId) => run(() => onOpenAgent(agentRefOf(agentId)))}
+                />
+            </div>
+        )
+    return (
+        <div
+            role="menu"
+            aria-label={t("builder.page.openItem")}
+            className="flex min-w-40 flex-col p-1"
+        >
+            <button type="button" role="menuitem" className={ROW} onClick={() => setView("agents")}>
+                <Robot aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{t("builder.page.homeAgents")}</span>
+                <CaretRight aria-hidden className="text-muted-foreground" />
+            </button>
+            {rows.map((row) => (
+                <button
+                    key={row.key}
+                    type="button"
+                    role="menuitem"
+                    className={ROW}
+                    onClick={() => run(row.onOpen)}
+                >
+                    {row.icon}
+                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                </button>
+            ))}
+        </div>
     )
 }

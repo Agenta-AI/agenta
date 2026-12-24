@@ -4,7 +4,7 @@
  * and the config sections.
  */
 export {AutoHeight, type AutoHeightProps} from "./AutoHeight"
-export {HeightCollapse, type HeightCollapseProps} from "./HeightCollapse"
+export {HeightCollapse, type HeightCollapseProps} from "../primitives/height-collapse"
 export {default as PageLayout, type PageLayoutProps} from "./PageLayout"
 export {PageTitle, type PageTitleProps} from "./page-title"
 export {Unfold, UnfoldPresence, type UnfoldProps} from "./Unfold"

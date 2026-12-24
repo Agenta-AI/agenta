@@ -5,12 +5,7 @@
  */
 import {act} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider, type Atom, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -19,7 +14,16 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {setupTokenOf} from "../../src/secretProvider/useSubscriptionToken"
 import {providerListView} from "../../src/secretProvider/views/providerViews"
 
-import {byText, change, click, findByText, keyDown, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    currentCrumb,
+    findByText,
+    findCurrentCrumb,
+    keyDown,
+    waitFor,
+} from "./domHelpers"
 
 const fx = vi.hoisted(() => ({
     atoms: {} as {
@@ -125,23 +129,6 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => ({
     invalidateAgentRequirements: () => undefined,
 }))
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>{`crumb:${crumb.title}`}</button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        {/* As the real chromes: no action row for a view that asks for none. */}
-        {actions.hideActionRow ? null : <ViewFormActions {...actions} />}
-    </div>
-)
-
 const Opener = () => {
     const stack = useViewStack()
     return (
@@ -163,7 +150,7 @@ const openList = async () => {
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={store}>
-                    <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <Opener />
                     </ViewStackHost>
                 </Provider>
@@ -171,7 +158,7 @@ const openList = async () => {
         ),
     )
     await click(byText("open"))
-    await findByText("here:Model providers")
+    await findCurrentCrumb("Model providers")
 }
 
 // The add view is the Settings catalog; a subscription row's Connect starts its sign-in.
@@ -179,7 +166,7 @@ const pick = async (name: string) => {
     await click(byText("Add a provider or subscription"))
     await findByText("", 'input[placeholder="Search providers"]')
     await click(document.querySelector(`[role="button"][aria-label="Connect ${name}"]`))
-    await findByText(`here:${name}`)
+    await findCurrentCrumb(name)
 }
 
 const button = (label: string) =>
@@ -253,7 +240,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         expect(document.body.textContent).toContain("Waiting for ChatGPT to confirm")
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         expect(byText("ChatGPT", "li span")).toBeTruthy()
         expect(fx.polling.size).toBe(0)
     })
@@ -266,7 +253,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
 
         await act(async () => store.set(fx.atoms.attemptState, "succeeded"))
         await findByText("Agenta lost track of that sign-in. Check ChatGPT, then sign in again.")
-        expect(byText("here:ChatGPT")).toBeTruthy()
+        expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 
     it("Cancel ends the sign-in, stops the poll and returns to the list", async () => {
@@ -274,7 +261,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         await pick("ChatGPT")
         await findByText("KXRT-9P4M")
         await click(button("Cancel"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         await waitFor(() => expect(fx.cancelled).toEqual(["attempt-1"]))
         expect(fx.polling.size).toBe(0)
     })
@@ -285,7 +272,7 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         await findByText("KXRT-9P4M")
         expect(fx.polling.size).toBe(1)
         await click(byText("close all"))
-        await waitFor(() => expect(byText("here:ChatGPT")).toBeUndefined())
+        await waitFor(() => expect(currentCrumb("ChatGPT")).toBeUndefined())
         await waitFor(() => expect(fx.cancelled).toEqual(["attempt-1"]))
         expect(fx.polling.size).toBe(0)
     })
@@ -313,13 +300,13 @@ describe("ChatGPT device code view", {timeout: 30_000}, () => {
         ])
         await openList()
         await click(button("Sign in again"))
-        await findByText("here:ChatGPT")
+        await findCurrentCrumb("ChatGPT")
         expect(fx.started).toBe(0)
         await click(button("Connect ChatGPT"))
         await findByText("KXRT-9P4M")
         // From the list, Cancel goes back to the list.
         await click(button("Cancel"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         expect(fx.polling.size).toBe(0)
     })
 })
@@ -338,7 +325,7 @@ describe("ChatGPT view on a ready connection", {timeout: 30_000}, () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
         await click(button("Edit"))
-        await findByText("here:ChatGPT")
+        await findCurrentCrumb("ChatGPT")
         await findByText("Ready. Pick a ChatGPT model in any agent.")
         expect(fx.started).toBe(0)
     })
@@ -347,12 +334,12 @@ describe("ChatGPT view on a ready connection", {timeout: 30_000}, () => {
         store.set(fx.atoms.connections, [ready])
         await openList()
         await click(button("Edit"))
-        await findByText("here:ChatGPT")
+        await findCurrentCrumb("ChatGPT")
         await click(button("Sign in again"))
         await findByText("KXRT-9P4M")
         await act(async () => store.set(fx.atoms.attemptState, "expired"))
         await findByText("The sign-in code expired. Start again.", "p")
-        expect(byText("here:ChatGPT")).toBeTruthy()
+        expect(currentCrumb("ChatGPT")).toBeTruthy()
     })
 })
 
@@ -390,7 +377,7 @@ describe("Claude token view", {timeout: 30_000}, () => {
         await keyDown(field, "Enter")
         expect(fx.tokens).toEqual([])
         await click(button("Connect"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         expect(fx.tokens).toEqual(["sk-ant-oat01-abc"])
         expect(byText("Claude", "li span")).toBeTruthy()
     })

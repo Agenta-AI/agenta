@@ -1,8 +1,9 @@
-import {useMemo} from "react"
+import {useEffect} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
+import {useViewStack} from "@agenta/ui/view-stack"
 import {useSetAtom} from "jotai"
 
 import {selectedRevisionAtomFamily} from "../chat/selectedRevision"
@@ -16,7 +17,6 @@ export interface ConfigurationContentProps {
     agentId: string
     revisionId: string
     sessionId: string
-    filesScope: string
     workspaceId: string
     projectId: string
 }
@@ -27,8 +27,6 @@ export const ConfigurationContent = (props: ConfigurationContentProps) => {
     const panel = useAgentPanel()
     // A commit made here pins the new revision to this session.
     const pinRevision = useSetAtom(selectedRevisionAtomFamily(props.sessionId))
-    const {full, setFull} = panel
-    const expand = useMemo(() => ({full, setFull}), [full, setFull])
     return (
         <AgentConfigHost
             agentId={props.agentId}
@@ -42,19 +40,33 @@ export const ConfigurationContent = (props: ConfigurationContentProps) => {
                     ? t("agentLayout.header.configuration")
                     : t(`agentLayout.panel.${panel.configTab}`)
             }
-            phone={panel.phone}
             // The content stays mounted, hidden, after the panel closes.
             shown={panel.content === "configuration"}
-            expand={expand}
             onWorkflowRevisionCommitted={pinRevision}
         >
             {(section) => (
-                <ConfigurationRoot
-                    {...props}
-                    phoneSection={section.shown}
-                    onCloseSection={section.close}
-                />
+                <>
+                    <OpenRequestedView />
+                    <ConfigurationRoot
+                        {...props}
+                        phoneSection={section.shown}
+                        onCloseSection={section.close}
+                    />
+                </>
             )}
         </AgentConfigHost>
     )
+}
+
+/** Opens the view that a chat card asked the panel for. */
+const OpenRequestedView = () => {
+    const {viewRequest, takeViewRequest} = useAgentPanel()
+    const {open} = useViewStack()
+    useEffect(() => {
+        if (!viewRequest) return
+        takeViewRequest?.()
+        const {request, resolve} = viewRequest
+        void open(request.view, request.params, request.target).then(resolve)
+    }, [viewRequest, takeViewRequest, open])
+    return null
 }

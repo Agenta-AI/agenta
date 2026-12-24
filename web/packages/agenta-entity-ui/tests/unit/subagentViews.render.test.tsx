@@ -6,14 +6,7 @@
 import {act, createElement, useMemo} from "react"
 
 import {DrillInUIProvider, type WorkflowReferenceBridge} from "@agenta/editor/drill-in"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {atom, createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -29,7 +22,7 @@ import {
 import {subagentAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/subagentAddView"
 import {subagentView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/subagentView"
 
-import {byText, change, click, findByText, waitFor} from "./domHelpers"
+import {byText, change, click, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
 
 const {writer, listeners} = vi.hoisted(() => ({
     listeners: new Set<() => void>(),
@@ -130,22 +123,13 @@ const bridge = (options: {failedSlugs?: string[]; detailFailed?: boolean} = {}) 
         }),
     }) as unknown as WorkflowReferenceBridge
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`crumb:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
-
 const Opener = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, params, AGENT)}>open</button>
 }
+
+// Not a bare "textarea": the autosize one keeps a hidden copy in the page to measure.
+const FIELD = 'textarea[aria-label="Subagent description"]'
 
 let root: Root
 let host: HTMLDivElement
@@ -160,7 +144,7 @@ const openIn = async <P,>(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
                     <DrillInUIProvider components={{workflowReference}}>
-                        <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                        <ViewStackHost rootTitle="Agent">
                             {createElement(Opener<P>, {view, params})}
                         </ViewStackHost>
                     </DrillInUIProvider>
@@ -214,7 +198,7 @@ afterEach(async () => {
 describe("Add subagents view", () => {
     it("adds an agent with one click and removes it from the added row's menu", async () => {
         await openIn(subagentAddView, {})
-        await findByText("crumb:Add subagents")
+        await findCurrentCrumb("Add subagents")
         await click(await findByText("Lead finder"))
         await waitFor(() =>
             expect(tools().map((tool) => tool.slug)).toEqual(["email-writer", "lead-finder"]),
@@ -259,21 +243,21 @@ describe("Subagent view", () => {
 
     it("Save writes only the description and goes back; Cancel writes nothing", async () => {
         await openIn(subagentView, {item})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         await change(field, "Writes a short first email")
         await click(byText("Save"))
         expect(tools()).toEqual([reference("email-writer", "Writes a short first email")])
-        await waitFor(() => expect(document.querySelector("textarea")).toBeNull())
+        await waitFor(() => expect(document.querySelector(FIELD)).toBeNull())
 
         await click(byText("open"))
-        await change(await findByText("", "textarea"), "changed")
+        await change(await findByText("", FIELD), "changed")
         await click(byText("Cancel"))
         expect(writer.update).toHaveBeenCalledTimes(1)
     })
 
     it("removes by key after the list changed under the view, and asks first", async () => {
         await openIn(subagentView, {item})
-        await findByText("", "textarea")
+        await findByText("", FIELD)
         // A builder save puts other entries in front of the subagent.
         writer.agent = {tools: [integration, reference("lead-finder"), ...tools()]}
         await click(byText("Remove from agent"))
@@ -291,12 +275,12 @@ describe("Subagent view", () => {
         const legacy = {...reference("lead-finder", "Finds leads"), name: "Leads"}
         writer.agent = {tools: [legacy]}
         await openIn(subagentView, {item: subagentItemRef(legacy, [legacy])!})
-        await findByText("", "textarea")
+        await findByText("", FIELD)
         // A save of this entry elsewhere drops the copied name, so the engine key becomes the slug.
         await act(async () =>
             writer.update(() => ({tools: [reference("lead-finder", "Finds leads")]})),
         )
-        expect(document.querySelector("textarea")).not.toBeNull()
+        expect(document.querySelector(FIELD)).not.toBeNull()
         expect(byText("This subagent is no longer in the agent.")).toBeUndefined()
     })
 
@@ -310,7 +294,7 @@ describe("Subagent view", () => {
     it("keeps the description editable when the configuration cannot load", async () => {
         await openIn(subagentView, {item}, bridge({detailFailed: true}))
         await findByText("Couldn't load this agent's configuration.")
-        expect(document.querySelector("textarea")?.hasAttribute("disabled")).toBe(false)
+        expect(document.querySelector(FIELD)?.hasAttribute("disabled")).toBe(false)
         await click(byText("Try again"))
         expect(retries.detail).toBe(1)
     })
@@ -380,7 +364,7 @@ describe("two legacy subagents with the same copied name", () => {
     it("open, save and remove the second one only", async () => {
         writer.agent = {tools: [us, eu]}
         await openIn(subagentView, {item: subagentItemRef(eu, [us, eu])!})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         expect((field as HTMLTextAreaElement).value).toBe("EU")
         await change(field, "Europe")
         await click(byText("Save"))
@@ -408,7 +392,7 @@ describe("two legacy subagents with the same slug and different copied names", (
     it("open and save the second one only", async () => {
         writer.agent = {tools: [v1, v2]}
         await openIn(subagentView, {item: subagentItemRef(v2, [v1, v2])!})
-        const field = await findByText("", 'textarea[aria-label="Subagent description"]')
+        const field = await findByText("", FIELD)
         expect((field as HTMLTextAreaElement).value).toBe("Second")
         await change(field, "Changed")
         await click(byText("Save"))

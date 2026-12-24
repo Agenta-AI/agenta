@@ -1,0 +1,21 @@
+{
+    "openTabs": "Pestañas abiertas",
+    "closeTab": "Cerrar {{name}}",
+    "unsaved": "Cambios sin guardar",
+    "loadingTab": "Cargando pestaña",
+    "saving": "Guardando",
+    "notSaved": "No guardado",
+    "retrySave": "No guardado. {{reason}} Volver a intentar",
+    "fullScreen": "Pantalla completa",
+    "exitFullScreen": "Salir de pantalla completa",
+    "resize": "Cambiar el ancho del panel",
+    "closePane": "Cerrar el panel",
+    "back": "Volver",
+    "backTo": "Volver a {{title}}",
+    "moreLevels": "Mostrar los niveles intermedios",
+    "loadingTitle": "Cargando título",
+    "moreActions": "Más acciones",
+    "noAccess": "No tienes acceso",
+    "noAccessHint": "Pide acceso a un administrador del proyecto.",
+    "noMatch": "Sin resultados para «{{query}}»"
+}

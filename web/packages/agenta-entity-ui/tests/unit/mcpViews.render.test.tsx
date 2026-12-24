@@ -5,14 +5,7 @@
  */
 import {act, createElement} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-    type ViewDef,
-    type ViewTarget,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack, type ViewDef, type ViewTarget} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -28,7 +21,7 @@ import {
 import {mcpAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpAddView"
 import {mcpServerView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/mcpServerView"
 
-import {byText, click, findByText, waitFor} from "./domHelpers"
+import {byText, click, currentCrumb, findByText, findCurrentCrumb, waitFor} from "./domHelpers"
 
 const {writer, listeners, endpoints, access, toolReads, deletes} = vi.hoisted(() => ({
     access: {value: "on"},
@@ -162,18 +155,6 @@ const endpoint = (slug: string, health: "healthy" | "expired") => ({
     data: {route: {base_url: `https://${slug}.example.com/mcp`}},
 })
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`crumb:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} startRef={actions.footerStartRef} />
-    </div>
-)
-
 const Opener = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
     const stack = useViewStack()
     return <button onClick={() => void stack.open(view, params, AGENT)}>open</button>
@@ -187,7 +168,7 @@ const openIn = async <P,>(view: ViewDef<P>, params: P) => {
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
-                    <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         {createElement(Opener<P>, {view, params})}
                     </ViewStackHost>
                 </Provider>
@@ -232,17 +213,17 @@ afterEach(async () => {
 describe("Add MCP server view", () => {
     it("adds a server with one click and opens its server view in place", async () => {
         await openIn(mcpAddView, {})
-        await findByText("crumb:Add MCP server")
+        await findCurrentCrumb("Add MCP server")
         expect(byText("Added")).toBeTruthy()
         await click(await findByText("", 'button[aria-label="Add docs-search to this agent"]'))
         expect(mcps().map((item) => item.name)).toEqual(["linear", "docs_search"])
-        await findByText("crumb:docs-search")
-        expect(byText("crumb:Add MCP server")).toBeUndefined()
+        await findCurrentCrumb("docs-search")
+        expect(currentCrumb("Add MCP server")).toBeUndefined()
     })
 
     it("takes a deleted server off the agent too, so no broken reference stays", async () => {
         await openIn(mcpAddView, {})
-        await findByText("crumb:Add MCP server")
+        await findCurrentCrumb("Add MCP server")
         // The added row (linear) holds the "Added" mark and its own menu.
         let row: HTMLElement | null | undefined = byText("Added")
         while (row && !row.textContent?.includes("linear")) row = row.parentElement
@@ -316,7 +297,7 @@ describe("MCP server view", () => {
     it("shows an expired sign-in in the title with Reconnect, and no banner", async () => {
         endpoints.rows = [endpoint("linear", "expired")]
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
-        await findByText("crumb:linear")
+        await findCurrentCrumb("linear")
         await findByText("Login expired")
         expect(byText("Reconnect")).toBeTruthy()
         expect(document.body.textContent).not.toContain("needs a new sign-in")
@@ -324,7 +305,7 @@ describe("MCP server view", () => {
 
     it("removes by key after the list changed under the view, and asks first", async () => {
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
-        await findByText("crumb:linear")
+        await findCurrentCrumb("linear")
         // A builder save puts another server in front of it.
         writer.agent = {mcps: [docs, linear]}
         await click(byText("Remove from agent"))
@@ -336,7 +317,7 @@ describe("MCP server view", () => {
 
     it("puts Remove from agent at the left of the action row (F03 f7)", async () => {
         await openIn(mcpServerView, {item: mcpItemRef(linear, [linear])!})
-        await findByText("crumb:linear")
+        await findCurrentCrumb("linear")
         const remove = byText("Remove from agent")!.closest("button")!
         // An immediate view's action row keeps only its start slot: no Done, the back leaves.
         expect(remove.closest("[data-footer-start]")).not.toBeNull()
@@ -380,7 +361,7 @@ describe("MCP server view", () => {
         writer.agent = {mcps: [own]}
         toolReads.count = 0
         await openIn(mcpServerView, {item: mcpItemRef(own, [own])!})
-        await findByText("crumb:linear")
+        await findCurrentCrumb("linear")
         await findByText("Personal")
         expect(byText("Not signed in")).toBeUndefined()
         expect(byText("Reconnect")).toBeUndefined()

@@ -24,8 +24,6 @@
     "rename": "名前を変更",
     "filesOnly": "ファイルのみ",
     "delete": "削除",
-    "restoreFilesPane": "ファイルペインを元に戻す",
-    "expandFilesPane": "ファイルペインを展開",
     "collapseDrawer": "ドロワーを折りたたむ",
     "expandDrawer": "ドロワーを展開",
     "close": "閉じる",
@@ -40,8 +38,6 @@
     "copyLabel": "{{label}} をコピー",
     "hideFileTree": "ファイルツリーを隠す",
     "showFileTree": "ファイルツリーを表示",
-    "collapseFiles": "ファイルを折りたたむ",
-    "collapseFilesPane": "ファイルペインを折りたたむ",
     "downloading": "ダウンロード中…",
     "downloaded": "ダウンロードしました"
 }

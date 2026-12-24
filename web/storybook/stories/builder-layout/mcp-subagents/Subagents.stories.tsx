@@ -1,7 +1,6 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {DrillInUIProvider} from "@agenta/entity-ui/drill-in"
 import {useViewStack, ViewStackHost, type ViewTarget} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
@@ -23,8 +22,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -80,7 +77,7 @@ const PanelFrame = ({frame, revisionId, bridge, expandInstructions}: PanelFrameP
                 data-testid="agent-panel"
                 className="ag-panel-raised flex h-[760px] w-[440px] flex-col border border-solid border-border"
             >
-                <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                <ViewStackHost rootTitle="Agent">
                     <Open frame={frame} revisionId={revisionId} />
                     {expandInstructions ? <ExpandInstructions /> : null}
                 </ViewStackHost>

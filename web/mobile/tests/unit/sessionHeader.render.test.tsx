@@ -104,8 +104,6 @@ const panel = (over: Partial<AgentPanelApi> = {}): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    full: false,
-    setFull: vi.fn(),
     phone: false,
     available: {files: true, configuration: true, builder: false},
     ...over,

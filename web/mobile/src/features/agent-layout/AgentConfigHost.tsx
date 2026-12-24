@@ -8,6 +8,7 @@ import {
     type AgentEditor,
     type PhoneSection,
 } from "@agenta/entity-ui/drill-in"
+import {useIsPanePhone} from "@agenta/ui/pane"
 import {useSystemBack, ViewStackHost} from "@agenta/ui/view-stack"
 import dynamic from "next/dynamic"
 
@@ -15,7 +16,6 @@ import {PageViewStackGuard, type PageViewStackGuardApi} from "../agent-pages/Pag
 import {DrillInBridgeProvider} from "../chat/DrillInBridgeProvider"
 import {useProjectPermissionState} from "../context/useProjectPermission"
 
-import {PanelChromeContext, PanelViewChrome, type PanelChromeControls} from "./PanelViewChrome"
 import {StackGuards} from "./StackGuards"
 
 // The channel read loads on its own: its code is not part of the Configuration chunk.
@@ -34,12 +34,8 @@ export const AgentConfigHost = ({
     projectId,
     readChannels,
     rootTitle,
-    phone = false,
     sectionScreen: pageSectionScreen,
     shown = true,
-    expand,
-    onClose,
-    page = false,
     onWorkflowRevisionCommitted,
     guardRef,
     scope,
@@ -53,16 +49,10 @@ export const AgentConfigHost = ({
     readChannels: boolean
     /** The first crumb; on a phone a shown section's title takes its place. */
     rootTitle: string
-    /** A phone screen: phone chrome, and the Agent tab's sections open as their own screens. */
-    phone?: boolean
     /** The phone section screen, when the container draws its header itself (a page). */
     sectionScreen?: ReturnType<typeof usePhoneSectionScreen>
     /** The pane is on screen: only then is a section screen a level of the browser back. */
     shown?: boolean
-    expand?: PanelChromeControls["expand"]
-    onClose?: () => void
-    /** The agent's Configuration page, not a pane: its view header drops the pane's rule. */
-    page?: boolean
     /** A commit made in the pane; the container pins the new revision. */
     onWorkflowRevisionCommitted: (revisionId: string) => void
     /** The page's hold on the stack, so it can close the views before it changes the pane. */
@@ -71,6 +61,8 @@ export const AgentConfigHost = ({
     scope?: AgentConfigScope
     children: (section: PhoneSectionScreen) => ReactNode
 }) => {
+    // On a phone the Agent tab is a list of rows, and a row opens its section as a screen.
+    const phone = useIsPanePhone()
     // Editing stays open while the check is in flight, so editors do not see it lock and unlock.
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const readOnly = !editAccess.pending && !editAccess.allowed
@@ -80,7 +72,6 @@ export const AgentConfigHost = ({
         () => (revisionId ? {revisionId, readOnly, hasChannel, ...(scope ? {scope} : {})} : null),
         [revisionId, readOnly, hasChannel, scope],
     )
-    // On a phone the Agent tab is a list of rows, and a row opens its section as a screen.
     const ownSectionScreen = usePhoneSectionScreen(phone && !pageSectionScreen)
     const sectionScreen = pageSectionScreen ?? ownSectionScreen
     useSystemBack(shown && sectionScreen.shown ? 1 : 0, "section", sectionScreen.close)
@@ -89,10 +80,6 @@ export const AgentConfigHost = ({
     useEffect(() => {
         if (!shown) closeSection()
     }, [shown, closeSection])
-    const chrome = useMemo<PanelChromeControls>(
-        () => ({phone, expand, onClose, page}),
-        [phone, expand, onClose, page],
-    )
     return (
         // The bridge holds the stack, so an open view gets the same host parts as the tab's root.
         <DrillInBridgeProvider
@@ -104,19 +91,15 @@ export const AgentConfigHost = ({
             ) : null}
             <AgentEditorContext.Provider value={editor}>
                 <PhoneSectionsContext.Provider value={sectionScreen.api}>
-                    <PanelChromeContext.Provider value={chrome}>
-                        <ViewStackHost
-                            chrome={PanelViewChrome}
-                            rootTitle={(phone && sectionScreen.shown?.title) || rootTitle}
-                            phone={phone}
-                            // On a section screen Escape is its back arrow, not a close.
-                            onEscapeAtRoot={sectionScreen.shown ? closeSection : undefined}
-                        >
-                            <StackGuards />
-                            {guardRef ? <PageViewStackGuard guardRef={guardRef} /> : null}
-                            {children({shown: sectionScreen.shown, close: sectionScreen.close})}
-                        </ViewStackHost>
-                    </PanelChromeContext.Provider>
+                    <ViewStackHost
+                        rootTitle={(phone && sectionScreen.shown?.title) || rootTitle}
+                        // On a section screen Escape is its back arrow, not a close.
+                        onEscapeAtRoot={sectionScreen.shown ? closeSection : undefined}
+                    >
+                        <StackGuards />
+                        {guardRef ? <PageViewStackGuard guardRef={guardRef} /> : null}
+                        {children({shown: sectionScreen.shown, close: sectionScreen.close})}
+                    </ViewStackHost>
                 </PhoneSectionsContext.Provider>
             </AgentEditorContext.Provider>
         </DrillInBridgeProvider>

@@ -1,6 +1,9 @@
+import {useState} from "react"
+
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {PaneFooterSlotContext} from "@agenta/ui/pane"
 import {Button, Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle} from "@agenta/ui/ui"
 import {ArrowLeft} from "@phosphor-icons/react"
 
@@ -19,7 +22,7 @@ export interface ChannelsPanelSheetProps extends ChannelsPanelRenderProps {
 /**
  * The container for the Publish and Channels panels, in both apps: a bottom sheet on a phone and
  * the floating right-edge drawer from `lg` up, with Back and the view's mark before the title and
- * Close at the right edge. The body pads 16px, the bleed the panels' footer band assumes.
+ * Close at the right edge. A panel's footer stays at the foot while its body scrolls.
  */
 export const ChannelsPanelSheet = ({
     open,
@@ -34,6 +37,7 @@ export const ChannelsPanelSheet = ({
     side = "responsive",
 }: ChannelsPanelSheetProps) => {
     const t = useT(commonCatalog)
+    const [footer, setFooter] = useState<HTMLElement | null>(null)
     return (
         <Sheet
             open={open}
@@ -89,10 +93,16 @@ export const ChannelsPanelSheet = ({
                         </div>
                     </div>
                 </SheetHeader>
-                {/* The body scrolls; its corners follow the sheet's, so the footer's band does too. */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-b-[inherit] p-4">
-                    {children}
-                </div>
+                <PaneFooterSlotContext.Provider value={footer}>
+                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
+                        {children}
+                    </div>
+                </PaneFooterSlotContext.Provider>
+                {/* Its corners follow the sheet's. */}
+                <div
+                    ref={setFooter}
+                    className="shrink-0 overflow-hidden rounded-b-[inherit] empty:hidden"
+                />
             </SheetContent>
         </Sheet>
     )

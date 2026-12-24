@@ -11,7 +11,6 @@ import {
     useViewStack,
     useViewTitle,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewStack,
 } from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
@@ -40,7 +39,6 @@ const {PageViewStackGuard} = await import("@/features/agent-pages/PageViewStackG
 type PageViewStackGuardApi =
     import("@/features/agent-pages/PageViewStackGuard").PageViewStackGuardApi
 
-const Chrome = ({children}: ViewChromeProps) => <div>{children}</div>
 const DirtyBody = () => {
     useViewTitle("Morning check")
     useViewForm({dirty: true, valid: true, save: async () => true, leaveDescription: "Leave?"})
@@ -87,7 +85,7 @@ beforeEach(async () => {
     guardRef = {current: null}
     await act(async () =>
         root.render(
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <PageViewStackGuard guardRef={guardRef} />
                 <Root />
             </ViewStackHost>,

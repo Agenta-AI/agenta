@@ -10,12 +10,7 @@ import {
     type McpJourneyState,
     type McpJourneyStatus,
 } from "@agenta/entities/mcpEndpoint"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest"
@@ -112,13 +107,6 @@ const stubJourney = (state: McpJourneyState) =>
         abandonAttempt: vi.fn(),
     }))
 
-const Chrome = ({children, ...actions}: ViewChromeProps) => (
-    <div>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
-
 const Opener = ({params}: {params: McpConnectViewParams}) => {
     const stack = useViewStack()
     return (
@@ -135,9 +123,7 @@ const openWith = async (params: McpConnectViewParams) => {
     await act(async () =>
         root.render(
             <QueryClientProvider client={new QueryClient()}>
-                <ViewStackHost chrome={Chrome} rootTitle="Agent">
-                    {createElement(Opener, {params})}
-                </ViewStackHost>
+                <ViewStackHost rootTitle="Agent">{createElement(Opener, {params})}</ViewStackHost>
             </QueryClientProvider>,
         ),
     )

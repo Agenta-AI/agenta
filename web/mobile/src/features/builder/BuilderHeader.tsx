@@ -13,22 +13,10 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    ArrowSquareOut,
-    ArrowsInSimple,
-    ArrowsLeftRight,
-    ArrowsOutSimple,
-    CaretDown,
-    CaretLeft,
-    Plus,
-    X,
-} from "@phosphor-icons/react"
-import Router from "next/router"
+import {CaretDown, CaretLeft, Plus} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
-import {HoverMenuIcon} from "./HoverMenuIcon"
-import {openInNewTab} from "./swapToAgent"
 import type {BuilderChatRow} from "./useBuilderChatList"
 import {useChatAgeLabel} from "./useChatAgeLabel"
 
@@ -39,10 +27,9 @@ const headerClass =
 
 /**
  * The builder panel header: the chat title as a menu of the latest chats about this agent and
- * "Chat history", or the back arrow of the history; then "+", expand and close.
- * On a phone (M04, M06) the builder is already full screen: the phone header has the back arrow
- * (to the session, or from the history to the chat), the title menu and "+", with no expand and
- * no close.
+ * "Chat history", or the back arrow of the history; then "+". The pane bar around it has Full
+ * screen and Close. On a phone (M04, M06) there is no bar: the phone header has the back arrow (to
+ * the session, or from the history to the chat).
  */
 export const BuilderHeader = ({
     title,
@@ -52,10 +39,7 @@ export const BuilderHeader = ({
     onOpenChat,
     onOpenHistory,
     onNewChat,
-    openInBuilderHref,
-    expand,
     onClose,
-    showClose = true,
     phone = false,
     backTitle,
 }: {
@@ -67,13 +51,8 @@ export const BuilderHeader = ({
     onOpenChat: (sessionId: string) => void
     onOpenHistory: () => void
     onNewChat: () => void
-    /** The builder page on this chat, for the expand icon's menu; null while the panel picks the chat. */
-    openInBuilderHref?: string | null
-    /** Fills the page with the pane, and back. */
-    expand?: {full: boolean; onToggle: () => void}
+    /** The back arrow of the chat on a phone. */
     onClose: () => void
-    /** Draws Close; the back arrow on a phone closes either way. */
-    showClose?: boolean
     /** The builder covers a phone screen: the phone header, with 44 px controls. */
     phone?: boolean
     /** On a phone, the screen the back arrow of the chat returns to ("Session"). */
@@ -95,25 +74,6 @@ export const BuilderHeader = ({
             </Button>
         </SimpleTooltip>
     )
-    const expandIcon = expand ? (
-        <SimpleTooltip
-            title={expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")}
-        >
-            <Button
-                variant="ghost"
-                size="icon-compact"
-                className="shrink-0"
-                aria-label={
-                    expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")
-                }
-                aria-pressed={expand.full}
-                onClick={expand.onToggle}
-                data-testid="builder-expand-full"
-            >
-                {expand.full ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
-            </Button>
-        </SimpleTooltip>
-    ) : null
     const titleMenu = (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -186,32 +146,6 @@ export const BuilderHeader = ({
                 <div className="flex min-w-0 flex-1">{titleMenu}</div>
             )}
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
-            {/* The icon's menu on every Builder panel (design D10): the builder page in place or in
-                a new tab, on this chat. */}
-            {expandIcon && openInBuilderHref ? (
-                <HoverMenuIcon
-                    testId="builder-panel-split-menu"
-                    items={[
-                        {
-                            key: "swap",
-                            icon: <ArrowsLeftRight aria-hidden />,
-                            label: t("builder.panel.swapWithChat"),
-                            onSelect: () => void Router.push(openInBuilderHref),
-                        },
-                        {
-                            key: "new-tab",
-                            icon: <ArrowSquareOut aria-hidden />,
-                            label: t("builder.panel.openBuilderInNewTab"),
-                            onSelect: () => openInNewTab(openInBuilderHref),
-                        },
-                    ]}
-                >
-                    {expandIcon}
-                </HoverMenuIcon>
-            ) : (
-                expandIcon
-            )}
-            {showClose ? iconButton(t("builder.panel.close"), <X aria-hidden />, onClose) : null}
         </div>
     )
 }

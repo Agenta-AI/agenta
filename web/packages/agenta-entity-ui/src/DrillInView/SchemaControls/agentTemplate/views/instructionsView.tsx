@@ -13,7 +13,6 @@ export interface InstructionsViewParams {
 export const instructionsView = defineView<InstructionsViewParams>({
     id: "agent.instructions",
     apply: "on_save",
-    wide: true,
     readOnlyOnPhone: true,
     Component: lazyView(
         () => import("./InstructionsViewBody"),

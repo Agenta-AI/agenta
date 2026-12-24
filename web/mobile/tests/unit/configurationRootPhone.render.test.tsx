@@ -50,8 +50,6 @@ const panel = (over: Partial<AgentPanelApi>): AgentPanelApi => ({
     close: vi.fn(async () => true),
     configTab: "agent",
     setConfigTab: vi.fn(),
-    full: false,
-    setFull: vi.fn(),
     phone: true,
     available: {configuration: true, files: true, builder: true},
     ...over,
@@ -66,7 +64,6 @@ const mount = (api: AgentPanelApi, onCloseSection = vi.fn()) =>
                         agentId="support"
                         revisionId="rev-4"
                         sessionId="s1"
-                        filesScope="scope"
                         workspaceId="w1"
                         projectId="p1"
                         phoneSection={null}
@@ -100,7 +97,9 @@ describe("panel Configuration on a phone", () => {
         const access = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(
             (tab) => tab.textContent === "Access",
         )!
-        await act(async () => access.click())
+        await act(async () =>
+            access.dispatchEvent(new MouseEvent("mousedown", {bubbles: true, button: 0})),
+        )
         expect(onCloseSection).toHaveBeenCalledOnce()
         expect(api.setConfigTab).toHaveBeenCalledWith("access")
     })

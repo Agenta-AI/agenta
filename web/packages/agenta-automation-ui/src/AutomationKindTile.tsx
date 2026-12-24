@@ -5,7 +5,7 @@ import type {AutomationKind} from "./automationModel"
 
 /** The 24px Mark of a pane's item title: the schedule or event glyph (ICON-05). */
 export const AutomationKindTile = ({kind}: {kind: AutomationKind}) => (
-    <IconTile size={24} aria-hidden>
+    <IconTile size={40} aria-hidden>
         {kind === "event" ? <Lightning /> : <CalendarBlank />}
     </IconTile>
 )

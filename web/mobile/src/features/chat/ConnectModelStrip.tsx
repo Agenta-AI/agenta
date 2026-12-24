@@ -6,10 +6,10 @@ import {providerAddView} from "@agenta/entity-ui/secretProvider"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import {Button} from "@agenta/ui/ui"
-import {ViewDrawerHost} from "@agenta/ui/view-stack"
+import {RequestedView} from "@agenta/ui/view-stack"
 import {Info} from "@phosphor-icons/react"
 
-/** "Add a provider or subscription" in a drawer; a picked provider's form takes its place. */
+/** "Add a provider or subscription"; a picked provider's form takes its place. */
 const ADD_PROVIDER_REQUEST = {view: providerAddView, params: {}, target: {kind: "project"}} as const
 
 /**
@@ -49,7 +49,7 @@ export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateA
                 </div>
             </RevealCollapse>
             {open ? (
-                <ViewDrawerHost request={ADD_PROVIDER_REQUEST} onClosed={() => setOpen(false)} />
+                <RequestedView request={ADD_PROVIDER_REQUEST} onClosed={() => setOpen(false)} />
             ) : null}
         </>
     )

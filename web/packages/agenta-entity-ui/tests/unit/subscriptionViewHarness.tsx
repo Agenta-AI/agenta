@@ -2,31 +2,13 @@
 import {useEffect, type ReactNode} from "react"
 
 import type {ProviderConnection} from "@agenta/entities/secret"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 
 import type {OrganizationConnectionScope} from "../../src/secretProvider/OrganizationProjectsSection"
 import {
     SubscriptionOwnerContext,
     subscriptionViewFor,
 } from "../../src/secretProvider/views/subscriptionViews"
-
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`here:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        {/* As the real chromes: no action row for a view that asks for none. */}
-        {actions.hideActionRow ? null : <ViewFormActions {...actions} />}
-    </div>
-)
 
 const Open = ({provider, connectionId}: {provider: string; connectionId?: string}) => {
     const stack = useViewStack()
@@ -51,7 +33,7 @@ export const SubscriptionViewStage = ({
         value={{connections: connection ? [connection] : [], organization}}
     >
         {wrap(
-            <ViewStackHost chrome={Chrome}>
+            <ViewStackHost>
                 <Open provider={provider} connectionId={connection?.id} />
             </ViewStackHost>,
         )}

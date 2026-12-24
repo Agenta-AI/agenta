@@ -56,7 +56,6 @@ export function useSkillViewForm(form: ViewForm, uploadLabel: string) {
                   dirty: form.dirty || control.ready,
                   valid: control.ready,
                   saveLabel: uploadLabel,
-                  savingLabel: undefined,
                   save: async () => {
                       control.upload()
                       // The step closes by itself; the view stays open with the draft.

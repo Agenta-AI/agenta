@@ -4,46 +4,52 @@ import {
     useMemo,
     useRef,
     useState,
-    type ComponentType,
+    type Dispatch,
     type KeyboardEvent,
     type ReactNode,
+    type SetStateAction,
 } from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
 
 import {cn} from "../../foundation/utils/cn"
 import {
-    AlertDialog,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "../../primitives/alert-dialog"
-import {Button} from "../../primitives/button"
+    isFreeEscape,
+    UnsavedChangesDialog,
+    useIsPanePhone,
+    usePaneAnnounce,
+    usePaneToast,
+    type LeaveAnswer,
+    type LeaveProblem,
+    type LeaveQuestion,
+    type PaneCrumb,
+} from "../pane"
 
 import {
     ViewEntryContext,
     ViewFooterStartContext,
-    ViewHeaderEndContext,
     ViewStackContext,
     type ViewEntryApi,
+    type ViewHeader,
 } from "./context"
 import {useReportOpenViewItem} from "./openItem"
+import {PaneViewChrome} from "./PaneViewChrome"
 import {useSystemBack} from "./systemBack"
 import type {
-    ViewChromeProps,
     ViewDef,
+    ViewDepth,
     ViewForm,
     ViewNav,
+    ViewPush,
     ViewSaveResult,
+    ViewSectionCrumb,
     ViewStack,
     ViewTarget,
 } from "./types"
 import {viewEnterClass, type ViewDirection} from "./ViewStep"
-
-export type LeaveAnswer = "keep" | "discard" | "save"
 
 interface Entry {
     /** Unique per open; a new key remounts the view, which drops its local form. */
@@ -53,14 +59,13 @@ interface Entry {
     target: ViewTarget
     /** What had focus when the view opened; it gets focus back when the view leaves. */
     returnFocus: HTMLElement | null
+    /** Gets what the view hands back with `nav.finish`. */
+    onResult?: (result: unknown) => void
 }
 
-interface PendingQuestion {
-    title?: string
-    description?: string
-    canSave: boolean
-    offerSave: boolean
-    saveFailed: boolean
+const MAX_DEPTH = 3
+
+interface PendingQuestion extends LeaveQuestion {
     resolve: (answer: LeaveAnswer) => void
 }
 
@@ -73,8 +78,6 @@ const hasUnsavedEdits = (entry: Entry, forms: Record<number, ViewForm>): boolean
 
 /** How a dirty form was settled before an action: nothing to settle, dropped, or saved. */
 type Settled = "clean" | "discarded" | "saved"
-
-const MENU_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'
 
 // Unique per open across hosts, so a reopened view mounts fresh. Never stored.
 let lastEntryKey = 0
@@ -100,44 +103,43 @@ const focusedElement = (): HTMLElement | null => {
 /** The same view under a new key: it mounts again from the saved data, with no local edits. */
 const remount = (entry: Entry): Entry => ({...entry, key: ++lastEntryKey})
 
+export interface ViewStackHostProps {
+    /** The first crumb (the tab's name). Without it the path starts at the first view. */
+    rootTitle?: string
+    /** The crumb of a view's section, or null where the host draws none. */
+    resolveSection?: (section: string) => ViewSectionCrumb | null
+    /** Escape with no open view. A pane needs none: its frame closes itself. */
+    onEscapeAtRoot?: () => void
+    /** A host with its own way out (a dialog): draws × in the header. */
+    onClose?: () => void
+    /** The root. It stays mounted while views are open. */
+    children: ReactNode
+}
+
 /**
  * Owns the view stack of one container. `children` is the root: it stays mounted (hidden) while
  * a view is open, so it keeps its state. Each open view stays mounted while a child covers it,
  * so a picker never drops its parent's form.
  */
-export const ViewStackHost = ({
-    chrome: Chrome,
+export function ViewStackHost({
     rootTitle,
+    resolveSection,
     onEscapeAtRoot,
-    phone = false,
-    confirmLeave = true,
+    onClose,
     children,
-}: {
-    chrome: ComponentType<ViewChromeProps>
-    /** The first crumb (for example the tab name). Without it the breadcrumb starts at the first view. */
-    rootTitle?: string
-    /** Escape with an empty stack: the panel closes itself; a page passes nothing. */
-    onEscapeAtRoot?: () => void
-    /**
-     * The container is a phone screen: it applies `readOnlyOnPhone` (the view gets `readOnly`),
-     * and the browser back closes the top view. The container still picks its chrome.
-     */
-    phone?: boolean
-    /** False: leaving a dirty form drops the edits without asking (a dialog's Cancel and close). */
-    confirmLeave?: boolean
-    children: ReactNode
-}) => {
+}: ViewStackHostProps) {
+    const phone = useIsPanePhone()
     const [entries, setEntries] = useState<Entry[]>([])
     const [forms, setForms] = useState<Record<number, ViewForm>>({})
-    const [titles, setTitles] = useState<Record<number, string>>({})
-    // The chrome's action row slot for the top view's `ViewFooterStart`.
+    const [titles, setTitles] = useState<Record<number, string | null>>({})
+    const [headers, setHeaders] = useState<Record<number, ViewHeader>>({})
+    // The footer's slot for the top view's `ViewFooterStart`.
     const [footerStart, setFooterStart] = useState<HTMLElement | null>(null)
-    // The chrome's header slot for the top view's tools (`useViewHeaderSlot`).
-    const [headerEnd, setHeaderEnd] = useState<HTMLElement | null>(null)
     const [saving, setSaving] = useState(false)
-    const [failedKey, setFailedKey] = useState<number | null>(null)
     const [question, setQuestion] = useState<PendingQuestion | null>(null)
-    const t = useT(viewStackCatalog)
+    const t = useT(viewStackCatalog, commonCatalog, paneCatalog)
+    const {show: showToast, dismiss: dismissToast} = usePaneToast()
+    const announce = usePaneAnnounce()
     // The root animates only when a view gives it back its place, not on the first paint.
     const [viewOpened, setViewOpened] = useState(false)
     if (entries.length > 0 && !viewOpened) setViewOpened(true)
@@ -156,6 +158,13 @@ export const ViewStackHost = ({
     // once that ends, if it is still on top.
     const deferredCancelRef = useRef<number | null>(null)
     const hostRef = useRef<HTMLDivElement>(null)
+    // The view whose failed Save has a toast; the toast goes with the failure or with the view.
+    const failedRef = useRef<{key: number; toast: string} | null>(null)
+    const clearFailure = useCallback(() => {
+        if (failedRef.current) dismissToast(failedRef.current.toast)
+        failedRef.current = null
+    }, [dismissToast])
+    useEffect(() => clearFailure, [clearFailure])
     // Set when the top view leaves: where focus goes once the view below shows.
     const pendingFocusRef = useRef<HTMLElement | null | undefined>(undefined)
 
@@ -165,12 +174,11 @@ export const ViewStackHost = ({
     }, [])
 
     /**
-     * One save at a time; a second call while one runs is ignored (resolves false). A failure
-     * from the Save button marks the view; the dialog shows its own failures. "stay" is a step
-     * that worked: no failure, and the view stays.
+     * One save at a time; a second call while one runs is ignored (resolves false). A failure of
+     * the Save button shows a toast with Retry; the leave dialog shows its own.
      */
     const runSave = useCallback(
-        async (entryKey: number, markFailure: boolean): Promise<ViewSaveResult> => {
+        async (entryKey: number): Promise<ViewSaveResult> => {
             const form = formsRef.current[entryKey]
             if (!form || savingRef.current) return false
             const run = (async () => {
@@ -182,27 +190,33 @@ export const ViewStackHost = ({
             })()
             savingRef.current = run
             setSaving(true)
-            setFailedKey(null)
+            announce(t("ui.pane.saving"))
             const result = await run
             savingRef.current = null
             setSaving(false)
-            if (result === false && markFailure) setFailedKey(entryKey)
+            if (result !== false) clearFailure()
             return result
         },
-        [],
+        [announce, clearFailure, t],
     )
 
     const ask = useCallback(
         (form: ViewForm, saveFailed: boolean) =>
             new Promise<LeaveAnswer>((resolve) => {
+                const problem: LeaveProblem | undefined = saveFailed
+                    ? {kind: "save-failed", reason: form.saveErrorText}
+                    : form.valid
+                      ? undefined
+                      : {kind: "invalid", reason: form.invalidReason}
                 setQuestion({
                     title: form.leaveTitle,
                     description: form.leaveDescription,
-                    canSave: form.valid,
-                    offerSave: form.leaveCanSave !== false,
-                    saveFailed,
+                    saveLabel: form.saveLabel,
+                    offer: form.leaveCanSave === false ? "discard-only" : "save",
+                    problem,
                     resolve: (answer) => {
-                        setQuestion(null)
+                        // The dialog stays while its Save runs.
+                        if (answer !== "save") setQuestion(null)
                         resolve(answer)
                     },
                 })
@@ -219,7 +233,6 @@ export const ViewStackHost = ({
         async (scope: Entry[]): Promise<Settled | false> => {
             const dirty = scope.find((entry) => hasUnsavedEdits(entry, formsRef.current))
             if (!dirty) return "clean"
-            if (!confirmLeave) return "discarded"
             let saveFailed = false
             for (;;) {
                 const form = formsRef.current[dirty.key]
@@ -228,38 +241,45 @@ export const ViewStackHost = ({
                 const answer = await ask(form, saveFailed)
                 if (answer === "keep") return false
                 if (answer === "discard") return "discarded"
-                const result = await runSave(dirty.key, false)
-                if (result === true) return "saved"
+                const result = await runSave(dirty.key)
+                if (result === false) {
+                    saveFailed = true
+                    continue
+                }
+                setQuestion(null)
                 // A step of the form worked: the person stays on it, as with "Keep editing".
-                if (result === "stay") return false
-                saveFailed = true
+                return result === "stay" ? false : "saved"
             }
         },
-        [ask, confirmLeave, runSave],
+        [ask, runSave],
     )
 
     /** Set the whole stack. Forms and titles of views that leave go with them. */
-    const setStack = useCallback((next: Entry[]) => {
-        const kept = new Set(next.map((entry) => entry.key))
-        const keep = <T,>(prev: Record<number, T>) => {
-            const out: Record<number, T> = {}
-            for (const [key, value] of Object.entries(prev)) {
-                if (kept.has(Number(key))) out[Number(key)] = value
+    const setStack = useCallback(
+        (next: Entry[]) => {
+            const kept = new Set(next.map((entry) => entry.key))
+            const keep = <T,>(prev: Record<number, T>) => {
+                const out: Record<number, T> = {}
+                for (const [key, value] of Object.entries(prev)) {
+                    if (kept.has(Number(key))) out[Number(key)] = value
+                }
+                return out
             }
-            return out
-        }
-        setForms(keep)
-        setTitles(keep)
-        const prev = entriesRef.current
-        // Going back: focus returns to the opener of the lowest view that leaves.
-        const goingBack =
-            next.length < prev.length && next.every((entry, index) => entry === prev[index])
-        if (goingBack) pendingFocusRef.current = prev[next.length].returnFocus
-        setDirection(goingBack ? "back" : "forward")
-        entriesRef.current = next
-        setEntries(next)
-        setFailedKey(null)
-    }, [])
+            setForms(keep)
+            setTitles(keep)
+            setHeaders(keep)
+            const prev = entriesRef.current
+            // Going back: focus returns to the opener of the lowest view that leaves.
+            const goingBack =
+                next.length < prev.length && next.every((entry, index) => entry === prev[index])
+            if (goingBack) pendingFocusRef.current = prev[next.length].returnFocus
+            setDirection(goingBack ? "back" : "forward")
+            entriesRef.current = next
+            setEntries(next)
+            if (failedRef.current && !kept.has(failedRef.current.key)) clearFailure()
+        },
+        [clearFailure],
+    )
 
     /** Run a cancel that arrived while a save ran or the dialog asked, if its view is still on top. */
     const flushDeferredCancel = useCallback(() => {
@@ -289,7 +309,7 @@ export const ViewStackHost = ({
     )
 
     const open = useCallback(
-        <P,>(view: ViewDef<P>, params: P, target: ViewTarget) => {
+        <P, R>(view: ViewDef<P, R>, params: P, target: ViewTarget) => {
             const opener = focusedElement()
             return exclusive(async () => {
                 if (!(await settle(entriesRef.current))) return false
@@ -300,6 +320,24 @@ export const ViewStackHost = ({
         [exclusive, settle, setStack],
     )
 
+    /**
+     * Guarded back to the first `count` views. Tied to the view that was on top when it was asked
+     * for, so a back held behind a save does not leave a second view.
+     */
+    const backTo = useCallback(
+        (count: number) => {
+            const requester = entriesRef.current.at(-1)?.key
+            return exclusive(async () => {
+                const current = entriesRef.current
+                if (current.at(-1)?.key !== requester) return false
+                if (current.length <= count) return true
+                if (!(await settle(current.slice(count)))) return false
+                setStack(current.slice(0, count))
+                return true
+            })
+        },
+        [exclusive, settle, setStack],
+    )
     const closeAll = useCallback(
         () =>
             exclusive(async () => {
@@ -310,22 +348,7 @@ export const ViewStackHost = ({
             }),
         [exclusive, settle, setStack],
     )
-
-    /**
-     * Guarded back from the top view: only the top view's own form asks. Tied to the view that
-     * was on top when it was asked for, so a back held behind a save does not pop a second view.
-     */
-    const back = useCallback(() => {
-        const requester = entriesRef.current.at(-1)?.key
-        return exclusive(async () => {
-            const current = entriesRef.current
-            if (current.length === 0) return true
-            if (current.at(-1)?.key !== requester) return false
-            if (!(await settle(current.slice(-1)))) return false
-            setStack(current.slice(0, -1))
-            return true
-        })
-    }, [exclusive, settle, setStack])
+    const back = useCallback(() => backTo(Math.max(0, entriesRef.current.length - 1)), [backTo])
 
     const cancel = useCallback(() => {
         if (savingRef.current || navigatingRef.current) {
@@ -335,58 +358,72 @@ export const ViewStackHost = ({
         setStack(entriesRef.current.slice(0, -1))
     }, [setStack])
 
+    const finish = useCallback(
+        (entryKey: number, result: unknown) => {
+            const entry = entriesRef.current.at(-1)
+            if (entry?.key !== entryKey) return
+            entry.onResult?.(result)
+            cancel()
+        },
+        [cancel],
+    )
+
     /**
-     * One editable form at a time: a child with its own form needs a clean parent. A picker
-     * ("immediate") opens over the dirty parent, which keeps its edits. After Save or Discard the
-     * parent mounts again, so no stale dirty form stays under the child. False: kept editing.
+     * One editable form at a time: a child with its own form needs clean views under it. A picker
+     * ("immediate") opens over a dirty one, which keeps its edits. After Save or Discard that view
+     * mounts again, so no stale dirty form stays under the child. False: kept editing.
      */
-    const parentForChild = useCallback(
-        async (parent: Entry, child: ViewDef<unknown>): Promise<Entry | false> => {
-            if (child.apply !== "on_save") return parent
-            const settled = await settle([parent])
-            if (!settled) return false
-            return settled === "clean" ? parent : remount(parent)
+    const parentsForChild = useCallback(
+        async (parents: Entry[], child: ViewDef<unknown>): Promise<Entry[] | false> => {
+            if (child.apply !== "on_save") return parents
+            const dirty = parents.find((entry) => hasUnsavedEdits(entry, formsRef.current))
+            if (!(await settle(parents))) return false
+            return parents.map((entry) => (entry === dirty ? remount(entry) : entry))
         },
         [settle],
     )
 
     const push = useCallback(
-        <C,>(parentKey: number, view: ViewDef<C>, params: C, target: ViewTarget) => {
+        <C, CR>(
+            parentKey: number,
+            view: ViewDef<C, CR>,
+            params: C,
+            target: ViewTarget,
+            onResult?: (result: CR) => void,
+        ) => {
             const opener = focusedElement()
             return exclusive(async () => {
                 const current = entriesRef.current
-                if (current.length !== 1 || current[0].key !== parentKey) return false
-                const parent = await parentForChild(current[0], view as ViewDef<unknown>)
-                if (!parent) return false
-                setStack([parent, newEntry(view as ViewDef<unknown>, params, target, opener)])
+                if (current.length >= MAX_DEPTH || current.at(-1)?.key !== parentKey) return false
+                const child = view as ViewDef<unknown>
+                const parents = await parentsForChild(current, child)
+                if (!parents) return false
+                const entry = newEntry(child, params, target, opener)
+                entry.onResult = onResult as Entry["onResult"]
+                setStack([...parents, entry])
                 return true
             })
         },
-        [exclusive, parentForChild, setStack],
+        [exclusive, parentsForChild, setStack],
     )
 
-    /**
-     * The view `entryKey` gives its place to a new view at the same depth. Its own form asks
-     * first; at depth 2 a new view with a form also needs a clean parent, as `push` does.
-     */
+    /** The view `entryKey` gives its place, its opener and its result to a new view. */
     const replace = useCallback(
-        <C,>(entryKey: number, view: ViewDef<C>, params: C, target: ViewTarget) =>
+        <C, CR>(entryKey: number, view: ViewDef<C, CR>, params: C, target: ViewTarget) =>
             exclusive(async () => {
                 const current = entriesRef.current
-                if (current.at(-1)?.key !== entryKey) return false
-                if (!(await settle(current.slice(-1)))) return false
-                const parents: Entry[] = []
-                if (current.length === 2) {
-                    const parent = await parentForChild(current[0], view as ViewDef<unknown>)
-                    if (!parent) return false
-                    parents.push(parent)
-                }
-                // The new view takes the place, and the opener, of the one it replaces.
-                const opener = current.at(-1)?.returnFocus ?? null
-                setStack([...parents, newEntry(view as ViewDef<unknown>, params, target, opener)])
+                const last = current.at(-1)
+                if (last?.key !== entryKey) return false
+                if (!(await settle([last]))) return false
+                const child = view as ViewDef<unknown>
+                const parents = await parentsForChild(current.slice(0, -1), child)
+                if (!parents) return false
+                const entry = newEntry(child, params, target, last.returnFocus)
+                entry.onResult = last.onResult
+                setStack([...parents, entry])
                 return true
             }),
-        [exclusive, settle, parentForChild, setStack],
+        [exclusive, settle, parentsForChild, setStack],
     )
 
     /** New params for the view `entryKey`, in place: no remount, no navigation. */
@@ -398,41 +435,56 @@ export const ViewStackHost = ({
         setEntries(next)
     }, [])
 
+    const saveRef = useRef<() => Promise<void>>(async () => undefined)
     const save = useCallback(async () => {
         const top = entriesRef.current.at(-1)
         if (!top || navigatingRef.current) return
-        const closes = formsRef.current[top.key]?.closeOnSave !== false
-        if ((await runSave(top.key, true)) === true && closes) {
+        const form = formsRef.current[top.key]
+        const result = await runSave(top.key)
+        if (result === true && form?.closeOnSave !== false) {
             deferredCancelRef.current = null
             setStack(entriesRef.current.filter((entry) => entry.key !== top.key))
             return
         }
+        if (result === false && form && !savingRef.current) {
+            failedRef.current = {
+                key: top.key,
+                toast: showToast({
+                    id: `view-save-${top.key}`,
+                    kind: "error",
+                    text: form.saveErrorText ?? t("ui.viewStack.saveFailed"),
+                    action: {label: t("common.retry"), onSelect: () => void saveRef.current()},
+                    pinned: true,
+                }),
+            }
+        }
         flushDeferredCancel()
-    }, [runSave, setStack, flushDeferredCancel])
+    }, [runSave, setStack, flushDeferredCancel, showToast, t])
+    saveRef.current = save
 
     // On a phone each open view is a level of the browser back, guarded like the back arrow.
-    useSystemBack(phone ? entries.length : 0, "view", back)
+    const top = entries.at(-1)
+    const topForm = top ? forms[top.key] : undefined
+    const goBack = topForm?.step?.onBack ?? (() => void back())
+    useSystemBack(phone ? entries.length : 0, "view", topForm?.step?.onBack ?? back)
 
     const dirty = saving || entries.some((entry) => hasUnsavedEdits(entry, forms))
-    const depth = entries.length as 0 | 1 | 2
+    const depth = entries.length as 0 | ViewDepth
+    const title = (top && titles[top.key]) || null
     useReportOpenViewItem(entries, titles)
 
     const stack = useMemo<ViewStack>(
-        () => ({open, closeAll, back, dirty, depth}),
-        [open, closeAll, back, dirty, depth],
+        () => ({open, closeAll, back, dirty, depth, title}),
+        [open, closeAll, back, dirty, depth, title],
     )
 
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return
-        // An open menu, popover or dialog inside the views closes first; it handles its own
-        // Escape. A dialog or drawer that holds the whole host does not count.
-        const layer = (event.target as HTMLElement | null)?.closest?.(MENU_SELECTOR)
-        if (layer && !(hostRef.current && layer.contains(hostRef.current))) return
+        if (!isFreeEscape(event)) return
         const top = entriesRef.current.at(-1)
         if (top) {
             event.preventDefault()
             // Like the header: a step inside the view goes back first.
-            const stepBack = formsRef.current[top.key]?.back
+            const stepBack = formsRef.current[top.key]?.step?.onBack
             if (!stepBack) {
                 void back()
                 return
@@ -464,15 +516,38 @@ export const ViewStackHost = ({
         host?.querySelector<HTMLElement>("[data-view-top]")?.focus({preventScroll: true})
     }, [entries])
 
-    const top = entries.at(-1)
-    const topForm = top ? forms[top.key] : undefined
-    const crumbs: ViewChromeProps["crumbs"] = [
-        ...(rootTitle !== undefined ? [{title: rootTitle, onSelect: () => void closeAll()}] : []),
-        ...entries.map((entry, index) => ({
-            title: titles[entry.key] ?? "",
-            onSelect: index < entries.length - 1 ? () => void back() : undefined,
-        })),
-    ]
+    const section = entries[0]?.view.section
+    const sectionCrumb = section ? resolveSection?.(section) : null
+    const openSection = async () => {
+        if (await closeAll()) sectionCrumb?.onSelect()
+    }
+    const crumbs: PaneCrumb[] = []
+    if (rootTitle !== undefined)
+        crumbs.push({
+            key: "root",
+            title: {kind: "text", text: rootTitle},
+            onSelect: () => void closeAll(),
+        })
+    if (sectionCrumb)
+        crumbs.push({
+            key: "section",
+            title: {kind: "text", text: sectionCrumb.title},
+            onSelect: () => void openSection(),
+        })
+    entries.forEach((entry, index) => {
+        const title = titles[entry.key]
+        crumbs.push({
+            key: String(entry.key),
+            title: title ? {kind: "text", text: title} : {kind: "loading"},
+            onSelect:
+                index < entries.length - 1
+                    ? () => void backTo(index + 1)
+                    : topForm?.step
+                      ? goBack
+                      : undefined,
+        })
+    })
+    if (topForm?.step) crumbs.push({key: "step", title: {kind: "text", text: topForm.step.title}})
 
     return (
         <ViewStackContext.Provider value={stack}>
@@ -481,25 +556,28 @@ export const ViewStackHost = ({
                 <div
                     className={viewOpened ? "ag-view-root-back" : undefined}
                     style={{display: top ? "none" : "contents"}}
+                    // Once: a tab that mounts later must not play it again.
+                    onAnimationEnd={(event) => {
+                        if (event.animationName === "ag-view-in-back") setViewOpened(false)
+                    }}
                 >
                     {children}
                 </div>
                 {top ? (
-                    <Chrome
+                    <PaneViewChrome
                         crumbs={crumbs}
+                        header={headers[top.key] ?? null}
+                        onBack={crumbs.length > 1 ? goBack : undefined}
+                        onClose={onClose}
                         apply={top.view.apply}
-                        hideActionRow={
+                        hideFooter={
                             (phone && Boolean(top.view.readOnlyOnPhone)) ||
                             top.view.actionRow === false ||
                             topForm?.actionRow === false
                         }
-                        showBack={Boolean(topForm?.back)}
-                        form={
-                            topForm ? {...topForm, saving, saveFailed: failedKey === top.key} : null
-                        }
+                        form={topForm ?? null}
+                        saving={saving}
                         footerStartRef={setFooterStart}
-                        headerEndRef={setHeaderEnd}
-                        onBack={topForm?.back ?? (() => void back())}
                         onCancel={topForm?.cancel ?? cancel}
                         onSave={() => void save()}
                     >
@@ -510,75 +588,41 @@ export const ViewStackHost = ({
                                 isTop={entry === top}
                                 direction={direction}
                                 saving={saving}
-                                depth={(index + 1) as 1 | 2}
+                                depth={(index + 1) as ViewDepth}
                                 readOnly={phone && Boolean(entry.view.readOnlyOnPhone)}
                                 footerStart={entry === top ? footerStart : null}
-                                headerEnd={entry === top ? headerEnd : null}
                                 setForms={setForms}
                                 setTitles={setTitles}
+                                setHeaders={setHeaders}
                                 push={push}
                                 replace={replace}
                                 setParams={setParams}
                                 back={back}
                                 cancel={cancel}
+                                finish={finish}
                                 save={save}
                             />
                         ))}
-                    </Chrome>
+                    </PaneViewChrome>
                 ) : null}
             </div>
-            {/* The generic unsaved-changes question; the dirty view gives the description. */}
-            <AlertDialog
-                open={question !== null}
-                onOpenChange={(next) => (next ? undefined : question?.resolve("keep"))}
-            >
-                <AlertDialogContent data-testid="unsaved-changes-dialog">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {question?.title ?? t("ui.viewStack.unsavedChanges")}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {question?.description ?? ""}
-                        </AlertDialogDescription>
-                        {question?.saveFailed ? (
-                            <span role="alert" className="text-body text-destructive">
-                                {t("ui.viewStack.saveFailed")}
-                            </span>
-                        ) : null}
-                    </AlertDialogHeader>
-                    {/* In a narrow pane the three answers wrap rather than overflow. */}
-                    <AlertDialogFooter className="sm:flex-wrap">
-                        <Button variant="ghost" onClick={() => question?.resolve("keep")}>
-                            {t("ui.viewStack.keepEditing")}
-                        </Button>
-                        {(question?.offerSave ?? true) ? (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => question?.resolve("discard")}
-                                >
-                                    {t("ui.viewStack.discard")}
-                                </Button>
-                                <Button
-                                    disabled={!question?.canSave}
-                                    onClick={() => question?.resolve("save")}
-                                >
-                                    {t("ui.viewStack.saveChanges")}
-                                </Button>
-                            </>
-                        ) : (
-                            <Button
-                                variant="destructive"
-                                onClick={() => question?.resolve("discard")}
-                            >
-                                {t("ui.viewStack.discard")}
-                            </Button>
-                        )}
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <UnsavedChangesDialog
+                question={question}
+                saving={saving && question !== null}
+                onAnswer={(answer) => question?.resolve(answer)}
+            />
         </ViewStackContext.Provider>
     )
+}
+
+type EntryMap<T> = Dispatch<SetStateAction<Record<number, T>>>
+
+const withEntry = <T,>(prev: Record<number, T>, key: number, value: T | null) => {
+    if (value !== null) return prev[key] === value ? prev : {...prev, [key]: value}
+    if (!(key in prev)) return prev
+    const next = {...prev}
+    delete next[key]
+    return next
 }
 
 const MountedView = ({
@@ -589,73 +633,69 @@ const MountedView = ({
     depth,
     readOnly,
     footerStart,
-    headerEnd,
     setForms,
     setTitles,
+    setHeaders,
     push,
     replace,
     setParams,
     back,
     cancel,
+    finish,
     save,
 }: {
     entry: Entry
     isTop: boolean
     direction: ViewDirection
     saving: boolean
-    depth: 1 | 2
+    depth: ViewDepth
     readOnly: boolean
     footerStart: HTMLElement | null
-    headerEnd: HTMLElement | null
-    setForms: (update: (prev: Record<number, ViewForm>) => Record<number, ViewForm>) => void
-    setTitles: (update: (prev: Record<number, string>) => Record<number, string>) => void
-    push: <C>(
+    setForms: EntryMap<ViewForm>
+    setTitles: EntryMap<string | null>
+    setHeaders: EntryMap<ViewHeader>
+    push: <C, CR>(
         parentKey: number,
-        view: ViewDef<C>,
+        view: ViewDef<C, CR>,
         params: C,
         target: ViewTarget,
+        onResult?: (result: CR) => void,
     ) => Promise<boolean>
-    replace: <C>(
+    replace: <C, CR>(
         entryKey: number,
-        view: ViewDef<C>,
+        view: ViewDef<C, CR>,
         params: C,
         target: ViewTarget,
     ) => Promise<boolean>
     setParams: (entryKey: number, params: unknown) => void
     back: () => Promise<boolean>
     cancel: () => void
+    finish: (entryKey: number, result: unknown) => void
     save: () => Promise<void>
 }) => {
     const {key} = entry
     const api = useMemo<ViewEntryApi>(
         () => ({
-            setForm: (form) =>
-                setForms((prev) => {
-                    if (!form) {
-                        if (!(key in prev)) return prev
-                        const next = {...prev}
-                        delete next[key]
-                        return next
-                    }
-                    return {...prev, [key]: form}
-                }),
-            setTitle: (title) =>
-                setTitles((prev) => (prev[key] === title ? prev : {...prev, [key]: title})),
+            setForm: (form) => setForms((prev) => withEntry(prev, key, form)),
+            setTitle: (title) => setTitles((prev) => withEntry(prev, key, title)),
+            setHeader: (header) => setHeaders((prev) => withEntry(prev, key, header)),
             setParams: (params) => setParams(key, params),
         }),
-        [key, setForms, setTitles, setParams],
+        [key, setForms, setTitles, setHeaders, setParams],
     )
-    const nav = useMemo<ViewNav>(
-        () => ({
+    const nav = useMemo<ViewNav<unknown>>(() => {
+        const pushChild: ViewPush = (view, params, target, onResult) =>
+            push(key, view, params, target, onResult)
+        return {
             depth,
-            push: depth === 1 ? (view, params, target) => push(key, view, params, target) : null,
+            push: depth < MAX_DEPTH ? pushChild : null,
             replace: (view, params, target) => replace(key, view, params, target),
             back,
             cancel,
+            finish: (result) => finish(key, result),
             save,
-        }),
-        [depth, key, push, replace, back, cancel, save],
-    )
+        }
+    }, [depth, key, push, replace, back, cancel, finish, save])
     const Component = entry.view.Component
     const ref = useRef<HTMLDivElement>(null)
     const openedOnTop = useRef(isTop)
@@ -670,12 +710,11 @@ const MountedView = ({
         <div
             ref={ref}
             tabIndex={-1}
-            data-testid={isTop ? "panel-view" : undefined}
             data-view-top={isTop ? "" : undefined}
             // From the right when it opens; from the left when a child gives back its place.
             className={cn(
                 isTop && viewEnterClass(direction),
-                "flex min-h-0 min-w-0 flex-1 flex-col outline-none",
+                "flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto outline-none",
             )}
             style={isTop ? undefined : {display: "none"}}
             // While its Save runs the view takes no input: an edit made then would not be in the
@@ -685,14 +724,12 @@ const MountedView = ({
         >
             <ViewEntryContext.Provider value={api}>
                 <ViewFooterStartContext.Provider value={footerStart}>
-                    <ViewHeaderEndContext.Provider value={headerEnd}>
-                        <Component
-                            params={entry.params}
-                            target={entry.target}
-                            nav={nav}
-                            readOnly={readOnly || undefined}
-                        />
-                    </ViewHeaderEndContext.Provider>
+                    <Component
+                        params={entry.params}
+                        target={entry.target}
+                        nav={nav as ViewNav}
+                        readOnly={readOnly || undefined}
+                    />
                 </ViewFooterStartContext.Provider>
             </ViewEntryContext.Provider>
         </div>

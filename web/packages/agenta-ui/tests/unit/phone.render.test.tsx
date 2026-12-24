@@ -13,7 +13,6 @@ import {
 } from "../../src/shell/phone"
 import {
     defineView,
-    PhoneViewChrome,
     useViewForm,
     useViewStack,
     useViewTitle,
@@ -21,6 +20,8 @@ import {
     type ViewDef,
     type ViewProps,
 } from "../../src/shell/view-stack"
+
+import {openView, renderInPane} from "./pane/paneTestUtils"
 
 afterEach(cleanup)
 
@@ -67,35 +68,27 @@ const OpenOnMount = <P,>({view, params}: {view: ViewDef<P>; params: P}) => {
 }
 
 const renderStack = (view: ViewDef<{name: string}>, phone: boolean) =>
-    render(
-        <ViewStackHost chrome={PhoneViewChrome} rootTitle="Configuration" phone={phone}>
+    renderInPane(
+        <ViewStackHost rootTitle="Configuration">
             <OpenOnMount view={view} params={{name: "AGENTS.md"}} />
         </ViewStackHost>,
+        {kind: phone ? "phone" : "page"},
     )
 
-describe("PhoneViewChrome", () => {
+describe("a view on a phone", () => {
     it("shows the back arrow to the screen before, with its name, and the view's title", async () => {
         renderStack(editableView, true)
-        const back = await screen.findByRole("button", {name: "Back to Configuration"})
-        expect(back.textContent).toBe("Configuration")
+        expect(await screen.findByRole("button", {name: "Back to Configuration"})).toBeTruthy()
         expect(screen.getByRole("heading", {name: "AGENTS.md"})).toBeTruthy()
         // No desktop controls on a phone.
         expect(screen.queryByRole("button", {name: /widen/i})).toBeNull()
         expect(screen.queryByRole("button", {name: "Close"})).toBeNull()
     })
 
-    it("shares the row between Cancel and Save for an editable view, at the kit's size", async () => {
-        renderStack(editableView, true)
-        const save = await screen.findByRole("button", {name: "Save"})
-        expect(save.className).toContain("flex-1")
-        expect(save.className).not.toContain("h-11")
-        expect(screen.getByRole("button", {name: "Cancel"}).className).toContain("flex-1")
-    })
-
     it("the back arrow goes back to the root", async () => {
         renderStack(editableView, true)
         fireEvent.click(await screen.findByRole("button", {name: "Back to Configuration"}))
-        await waitFor(() => expect(screen.queryByTestId("phone-view-chrome")).toBeNull())
+        await waitFor(() => expect(openView()).toBeNull())
         expect(screen.getByText("root")).toBeTruthy()
     })
 })

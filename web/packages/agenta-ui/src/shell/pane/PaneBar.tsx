@@ -1,0 +1,158 @@
+import {useState, type ReactNode} from "react"
+
+import {useT} from "@agenta/i18n"
+import paneCatalog from "@agenta/i18n/catalogs/ui.pane"
+import {
+    ArrowsInSimpleIcon,
+    ArrowsOutSimpleIcon,
+    PlusIcon,
+    SidebarSimpleIcon,
+} from "@phosphor-icons/react"
+
+import {HoverMenuIcon, type HoverMenuItem} from "../../composed/controls/hover-menu-icon"
+import {RowMenuItems} from "../../composed/controls/row-menu"
+import {cn} from "../../foundation/utils/cn"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from "../../primitives/dropdown-menu"
+import {Popover, PopoverContent, PopoverTrigger} from "../../primitives/popover"
+
+import {usePaneFeatures} from "./features"
+import {useIsPanePhone} from "./layoutContext"
+import {PANE} from "./pane-metrics"
+import {PaneIconButton} from "./PaneIconButton"
+import {PaneSaveIndicator} from "./PaneSaveIndicator"
+import {PaneTabStrip} from "./PaneTabStrip"
+import type {PaneAction, PaneMenuItem, PaneSaveStatus, PaneTab} from "./types"
+
+/** "+". `label` is its tooltip and the menu's name ("Open an item"). */
+export type PaneAddMenu =
+    | {kind: "items"; label: string; items: readonly PaneMenuItem[]}
+    /** A body of its own (a search). Call `close` after a pick. */
+    | {kind: "panel"; label: string; children: (close: () => void) => ReactNode}
+
+export interface PaneBarProps<Id extends string> {
+    tabs: readonly PaneTab<Id>[]
+    active: Id | null
+    panelId: string
+    onActivate: (id: Id) => void
+    onCloseTab?: (id: Id) => void | Promise<unknown>
+    /** "+". Drawn with the `addTab` feature. */
+    add?: PaneAddMenu
+    saveStatus?: PaneSaveStatus
+    /** Before Full screen (Follow the builder). */
+    actions?: readonly PaneAction[]
+    /** Drawn with the `fullScreen` feature. `menu` opens when the pointer rests on the icon. */
+    fullScreen?: {on: boolean; onToggle: () => void; menu?: readonly HoverMenuItem[]}
+    /** The sidebar button. Default label: "Close the pane". */
+    close?: {label?: string; onClose: () => void}
+}
+
+/** The one bar of the pane: tabs and "+" at the left, the save status and icons at the right. */
+export function PaneBar<Id extends string>({
+    tabs,
+    active,
+    panelId,
+    onActivate,
+    onCloseTab,
+    add,
+    saveStatus,
+    actions = [],
+    fullScreen,
+    close,
+}: PaneBarProps<Id>) {
+    const t = useT(paneCatalog)
+    const features = usePaneFeatures()
+    const phone = useIsPanePhone()
+    const full = features.fullScreen && features.wideLayout && !phone ? fullScreen : undefined
+    const fullIcon = full ? (
+        <PaneIconButton
+            label={full.on ? t("ui.pane.exitFullScreen") : t("ui.pane.fullScreen")}
+            pressed={full.on}
+            onClick={full.onToggle}
+        >
+            {full.on ? <ArrowsInSimpleIcon aria-hidden /> : <ArrowsOutSimpleIcon aria-hidden />}
+        </PaneIconButton>
+    ) : null
+    return (
+        <div
+            data-slot="pane-bar"
+            className={cn(
+                "box-border flex min-w-0 shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted",
+                PANE.bar,
+            )}
+        >
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+                <PaneTabStrip
+                    tabs={tabs}
+                    active={active}
+                    panelId={panelId}
+                    onActivate={onActivate}
+                    onClose={onCloseTab}
+                />
+                {add && features.addTab ? <AddMenu {...add} /> : null}
+            </div>
+            {saveStatus ? <PaneSaveIndicator status={saveStatus} /> : null}
+            {actions.map((action) => (
+                <PaneIconButton
+                    key={action.key}
+                    label={action.label}
+                    pressed={action.pressed}
+                    disabledReason={action.disabledReason}
+                    onClick={action.onSelect}
+                >
+                    {action.icon}
+                </PaneIconButton>
+            ))}
+            {full?.menu?.length ? (
+                <HoverMenuIcon items={full.menu}>{fullIcon}</HoverMenuIcon>
+            ) : (
+                fullIcon
+            )}
+            {close ? (
+                <PaneIconButton
+                    label={close.label ?? t("ui.pane.closePane")}
+                    onClick={close.onClose}
+                >
+                    <SidebarSimpleIcon aria-hidden mirrored />
+                </PaneIconButton>
+            ) : null}
+        </div>
+    )
+}
+
+function AddMenu(menu: PaneAddMenu) {
+    const [open, setOpen] = useState(false)
+    if (menu.kind === "items")
+        return (
+            <DropdownMenu>
+                <span className="inline-flex shrink-0">
+                    <DropdownMenuTrigger asChild>
+                        <PaneIconButton label={menu.label} data-testid="pane-add">
+                            <PlusIcon aria-hidden />
+                        </PaneIconButton>
+                    </DropdownMenuTrigger>
+                </span>
+                <DropdownMenuContent align="start" data-testid="pane-add-menu">
+                    <RowMenuItems items={menu.items} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        )
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            {/* The span keeps the tooltip's trigger and the popover's trigger apart. */}
+            <span className="inline-flex shrink-0">
+                <PopoverTrigger asChild>
+                    <PaneIconButton label={menu.label} aria-haspopup="menu" data-testid="pane-add">
+                        <PlusIcon aria-hidden />
+                    </PaneIconButton>
+                </PopoverTrigger>
+            </span>
+            <PopoverContent align="start" collisionPadding={8} data-testid="pane-add-menu">
+                {menu.children(() => setOpen(false))}
+            </PopoverContent>
+        </Popover>
+    )
+}

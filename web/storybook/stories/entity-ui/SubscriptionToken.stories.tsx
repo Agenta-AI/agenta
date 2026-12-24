@@ -6,7 +6,7 @@ import {
     SubscriptionTokenCard,
     subscriptionTokenView,
 } from "@agenta/entity-ui/secretProvider"
-import {DrawerViewChrome, useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
+import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 import {userEvent, within} from "storybook/test"
 
@@ -99,7 +99,7 @@ const Stage = ({surface, connected, answer}: StageProps) => {
     return surface === "view" ? (
         <SubscriptionOwnerContext.Provider value={{connections: [connection]}}>
             <div className="flex h-[640px] w-[440px] flex-col border border-solid border-border">
-                <ViewStackHost chrome={DrawerViewChrome}>
+                <ViewStackHost>
                     <OpenTokenView connectionId={connection.id} />
                 </ViewStackHost>
             </div>

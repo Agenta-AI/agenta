@@ -1,10 +1,11 @@
 import {useState, type ReactNode} from "react"
 
 import type {SidebarScope} from "@agenta/navigation"
-import {RightPaneHost} from "@agenta/ui/composed"
+import {RightPaneHost} from "@agenta/ui/pane"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
+import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {useAgentSidebarSync} from "../agent-sidebar/useAgentSidebarSync"
 import {useCanonicalProjectRoute} from "../context/useCanonicalProjectRoute"
 import {RegistrationOfferGate} from "../onboarding/RegistrationOfferGate"
@@ -54,7 +55,7 @@ export const AppShell = ({
             <NavRail workspaceId={workspaceId} projectId={projectId} scope={scope} />
             <main className="min-w-0 flex-1">
                 {/* The right pane's slot (LAYOUT-04): any page or component fills it with <RightPane>. */}
-                <RightPaneHost>{children}</RightPaneHost>
+                <RightPaneHost features={PANE_FEATURES.rightPane}>{children}</RightPaneHost>
             </main>
             <MobileCommandPalette projectURL={`/w/${workspaceId}/p/${projectId}`} />
             <RegistrationOfferGate projectId={projectId} />

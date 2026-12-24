@@ -1,0 +1,108 @@
+import {cn} from "../../foundation/utils/cn"
+import {SkeletonBlock} from "../../primitives/skeleton"
+import {PART} from "../layout/part-metrics"
+
+export interface ListRowSkeletonProps {
+    lines?: 1 | 2
+    mark?: boolean
+    /** A bar at the row's end (a value, a badge). */
+    end?: boolean
+    preview?: boolean
+    /** Varies the bar widths down a list. */
+    index?: number
+}
+
+const NAME_WIDTH = ["w-24", "w-32", "w-20", "w-28"] as const
+
+/** The loading shape of `ListRow`. */
+export function ListRowSkeleton({
+    lines = 1,
+    mark = true,
+    end = false,
+    preview = false,
+    index = 0,
+}: ListRowSkeletonProps) {
+    return (
+        <div data-group-row="" aria-hidden className="min-w-0 border-0">
+            <div className={cn("box-border flex items-center", PART.rowPad, PART.row[lines])}>
+                {mark ? (
+                    <SkeletonBlock
+                        shape="mark"
+                        className={cn("size-6 shrink-0", preview && "self-start")}
+                    />
+                ) : null}
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex h-5 items-center">
+                        <SkeletonBlock
+                            className={cn("h-3", NAME_WIDTH[index % NAME_WIDTH.length])}
+                        />
+                    </span>
+                    {lines === 2 ? (
+                        <span className="flex h-4 items-center">
+                            <SkeletonBlock className="h-2.5 w-2/5" />
+                        </span>
+                    ) : null}
+                    {preview
+                        ? (["w-full", "w-full", "w-2/3"] as const).map((width, line) => (
+                              <span key={line} className="flex h-4 items-center">
+                                  <SkeletonBlock className={cn("h-2.5", width)} />
+                              </span>
+                          ))
+                        : null}
+                </div>
+                {end ? <SkeletonBlock className="h-3 w-14 shrink-0" /> : null}
+            </div>
+        </div>
+    )
+}
+
+export interface ListGroupSkeletonProps extends Omit<ListRowSkeletonProps, "index"> {
+    rows: number
+    /** The label line over the group, and its "+". */
+    label?: boolean | "add"
+}
+
+/** The loading shape of `ListGroup`. */
+export function ListGroupSkeleton({rows, label = false, ...row}: ListGroupSkeletonProps) {
+    return (
+        <div aria-hidden className={cn("flex min-w-0 flex-col", PART.labelGap)}>
+            {label ? (
+                <div className={cn("flex items-center justify-between px-0.5", PART.label)}>
+                    <SkeletonBlock className="h-3 w-20" />
+                    {label === "add" ? <SkeletonBlock className="mr-1.5 size-3.5" /> : null}
+                </div>
+            ) : null}
+            <div
+                className={cn(
+                    "flex flex-col [&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-border-muted",
+                    PART.group,
+                )}
+            >
+                {Array.from({length: rows}, (_, index) => (
+                    <ListRowSkeleton key={index} index={index} {...row} />
+                ))}
+            </div>
+        </div>
+    )
+}
+
+/** The loading shape of a form field: its label and its control. */
+export function FieldSkeleton({control = "input"}: {control?: "input" | "scope" | "area"}) {
+    return (
+        <div aria-hidden className="flex flex-col gap-1">
+            <span className="flex h-5 items-center">
+                <SkeletonBlock className="h-3 w-20" />
+            </span>
+            <SkeletonBlock
+                shape="soft"
+                className={
+                    control === "input"
+                        ? "h-control in-data-[part-size=phone]:h-11"
+                        : control === "scope"
+                          ? "h-18 in-data-[part-size=phone]:h-39"
+                          : "h-24"
+                }
+            />
+        </div>
+    )
+}

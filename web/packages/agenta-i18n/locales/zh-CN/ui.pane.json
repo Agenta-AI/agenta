@@ -1,0 +1,21 @@
+{
+    "openTabs": "打开的标签页",
+    "closeTab": "关闭 {{name}}",
+    "unsaved": "未保存的更改",
+    "loadingTab": "正在加载标签页",
+    "saving": "正在保存",
+    "notSaved": "未保存",
+    "retrySave": "未保存。{{reason}} 重试",
+    "fullScreen": "全屏",
+    "exitFullScreen": "退出全屏",
+    "resize": "调整窗格宽度",
+    "closePane": "关闭窗格",
+    "back": "返回",
+    "backTo": "返回 {{title}}",
+    "moreLevels": "显示中间层级",
+    "loadingTitle": "正在加载标题",
+    "moreActions": "更多操作",
+    "noAccess": "你没有访问权限",
+    "noAccessHint": "请向项目管理员申请访问权限。",
+    "noMatch": "没有与“{{query}}”匹配的结果"
+}

@@ -75,8 +75,7 @@ export const BuilderChat = ({
     projectId,
     userId,
     onClose,
-    showClose = true,
-    expand,
+    onPageHref,
     phone = false,
     autoFocus = false,
 }: BuilderPanelProps & {userId: string}) => {
@@ -174,6 +173,19 @@ export const BuilderChat = ({
         },
         [store, queryClient, subject, key, userId, projectId, builderSessionId, bumpLinkVersion],
     )
+
+    const pageHref = builderSessionId
+        ? builderChatHref({
+              workspaceId,
+              projectId,
+              sessionId: builderSessionId,
+              tab:
+                  subject.kind === "agent" || subject.kind === "automation"
+                      ? {kind: subject.kind, id: subject.id}
+                      : null,
+          })
+        : null
+    useEffect(() => onPageHref(pageHref), [pageHref, onPageHref])
 
     const header = useSessionHeader(projectId, isUnlinked ? "" : builderSessionId)
     const title =
@@ -331,22 +343,7 @@ export const BuilderChat = ({
                 onOpenChat={show}
                 onOpenHistory={() => setView("history")}
                 onNewChat={() => show(newBuilderSessionId())}
-                openInBuilderHref={
-                    builderSessionId
-                        ? builderChatHref({
-                              workspaceId,
-                              projectId,
-                              sessionId: builderSessionId,
-                              tab:
-                                  subject.kind === "agent" || subject.kind === "automation"
-                                      ? {kind: subject.kind, id: subject.id}
-                                      : null,
-                          })
-                        : null
-                }
                 onClose={onClose}
-                showClose={showClose}
-                expand={expand}
                 phone={phone}
                 backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
             />

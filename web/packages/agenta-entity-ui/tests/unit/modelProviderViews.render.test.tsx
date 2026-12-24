@@ -5,12 +5,7 @@
  */
 import {act, createElement, useEffect, useRef} from "react"
 
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createStore, Provider, useSetAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -19,7 +14,16 @@ import {afterEach, beforeAll, beforeEach, describe, expect, it, vi} from "vitest
 import {providerSaveFollowUpAtom} from "../../src/secretProvider/views/providerSaveFollowUp"
 import {providerListView} from "../../src/secretProvider/views/providerViews"
 
-import {byText, change, click, findByText, waitFor} from "./domHelpers"
+import {
+    byText,
+    change,
+    click,
+    crumb,
+    currentCrumb,
+    findByText,
+    findCurrentCrumb,
+    waitFor,
+} from "./domHelpers"
 
 const fixture = vi.hoisted(() => ({
     connections: [] as Record<string, unknown>[],
@@ -110,22 +114,6 @@ vi.mock("../../src/secretProvider/ProviderConnectionCard", () => ({
     },
 }))
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) =>
-                crumb.onSelect ? (
-                    <button key={i} onClick={crumb.onSelect}>{`crumb:${crumb.title}`}</button>
-                ) : (
-                    <span key={i}>{`here:${crumb.title}`}</span>
-                ),
-            )}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
-
 const Opener = () => {
     const stack = useViewStack()
     const setFollowUp = useSetAtom(providerSaveFollowUpAtom)
@@ -149,7 +137,7 @@ const openList = async () => {
         root.render(
             <QueryClientProvider client={new QueryClient()}>
                 <Provider store={createStore()}>
-                    <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <Opener />
                     </ViewStackHost>
                 </Provider>
@@ -157,7 +145,7 @@ const openList = async () => {
         ),
     )
     await click(byText("open"))
-    await findByText("here:Model providers")
+    await findCurrentCrumb("Model providers")
 }
 
 // The add view is the Settings catalog under the "Model providers" title; its search marks it.
@@ -258,9 +246,9 @@ describe("Model providers list", {timeout: 30_000}, () => {
         expect(text).toContain("Self-hosted or proxied models that speak the OpenAI API")
 
         await pickCatalogRow("OpenAI")
-        await findByText("here:OpenAI")
+        await findCurrentCrumb("OpenAI")
         // The form took the add view's place: the crumb goes Agent › Model providers › OpenAI.
-        expect(byText("crumb:Model providers")).toBeTruthy()
+        expect(crumb("Model providers")).toBeTruthy()
         expect(document.querySelector('input[placeholder="Search providers"]')).toBeNull()
         await change(await findByText("", 'input[aria-label="key openai"]'), "sk-test")
         await click(byText("Save connection"))
@@ -277,7 +265,7 @@ describe("Model providers list", {timeout: 30_000}, () => {
         await click(byText("arm"))
         await openAdd()
         await pickCatalogRow("OpenAI")
-        await findByText("here:OpenAI")
+        await findCurrentCrumb("OpenAI")
         await click(byText("Save connection"))
         await backOnList()
 
@@ -287,7 +275,7 @@ describe("Model providers list", {timeout: 30_000}, () => {
         // A second save in the same visit does not run it again.
         await openAdd()
         await pickCatalogRow("OpenAI")
-        await findByText("here:OpenAI")
+        await findCurrentCrumb("OpenAI")
         await click(byText("Save connection"))
         await backOnList()
         expect(afterSave).toHaveBeenCalledTimes(1)
@@ -299,12 +287,12 @@ describe("Model providers list", {timeout: 30_000}, () => {
         await openList()
         await click(byText("arm"))
         // Back to the root: the list closes.
-        await click(byText("crumb:Agent"))
+        await click(crumb("Agent"))
         await click(byText("open"))
-        await findByText("here:Model providers")
+        await findCurrentCrumb("Model providers")
         await openAdd()
         await pickCatalogRow("OpenAI")
-        await findByText("here:OpenAI")
+        await findCurrentCrumb("OpenAI")
         await click(byText("Save connection"))
         await backOnList()
 
@@ -318,8 +306,8 @@ describe("Model providers list", {timeout: 30_000}, () => {
         await pickCatalogRow("OpenAI")
         await change(await findByText("", 'input[aria-label="key openai"]'), "sk-test")
         await click(byText("Save connection"))
-        await waitFor(() => expect(byText("here:OpenAI")).toBeTruthy())
-        expect(byText("here:Model providers")).toBeUndefined()
+        await waitFor(() => expect(currentCrumb("OpenAI")).toBeTruthy())
+        expect(currentCrumb("Model providers")).toBeUndefined()
         expect(fixture.saved).toEqual([])
     })
 
@@ -334,15 +322,15 @@ describe("Model providers list", {timeout: 30_000}, () => {
     it("a subscription row opens its sign-in one level down", async () => {
         await openList()
         await click(byText("Sign in again"))
-        await findByText("here:Claude")
-        expect(byText("crumb:Model providers")).toBeTruthy()
+        await findCurrentCrumb("Claude")
+        expect(crumb("Model providers")).toBeTruthy()
         expect(document.body.textContent).toContain("Paste the token the command prints")
     })
 
     it("the Agenta card lists every built-in model, with no switches and no Save", async () => {
         await openList()
-        await click(document.querySelector("li button"))
-        await findByText("here:Agenta")
+        await click(document.querySelector("ul li button"))
+        await findCurrentCrumb("Agenta")
         for (const model of [
             "google/gemini-3.8-flash",
             "google/gemini-4-argon",
@@ -355,7 +343,7 @@ describe("Model providers list", {timeout: 30_000}, () => {
         expect(byText("Save")).toBeUndefined()
         // An instant view has no Done; the crumb goes back.
         expect(byText("Done")).toBeUndefined()
-        await click(byText("crumb:Model providers"))
-        await waitFor(() => expect(byText("here:Model providers")).toBeTruthy())
+        await click(crumb("Model providers"))
+        await waitFor(() => expect(currentCrumb("Model providers")).toBeTruthy())
     })
 })

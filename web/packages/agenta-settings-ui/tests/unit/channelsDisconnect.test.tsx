@@ -32,14 +32,14 @@ vi.mock("@agenta/ui/ui", () => {
 })
 vi.mock("@agenta/ui/composed", () => {
     return {
-        ItemViewTitle: ({
+        ItemHero: ({
             title,
-            description,
+            meta,
             status,
             actions,
         }: {
             title: string
-            description?: React.ReactNode
+            meta?: React.ReactNode
             status?: React.ReactNode
             actions?: React.ReactNode
         }) => (
@@ -47,7 +47,7 @@ vi.mock("@agenta/ui/composed", () => {
                 <h2>{title}</h2>
                 {status}
                 {actions}
-                {description ? <div>{description}</div> : null}
+                {meta ? <div>{meta}</div> : null}
             </div>
         ),
         SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
@@ -194,7 +194,7 @@ it("shows a failed disconnect next to the Disconnect button when the row is stil
     const alert = container.querySelector('[role="alert"]')
     expect(alert?.textContent).toBe("Could not disconnect.")
     // The message sits in the pinned footer with the button, not at the top of the panel.
-    const block = buttonByText("Disconnect").closest("div.sticky")
+    const block = buttonByText("Disconnect").closest('[data-slot="pane-footer"]')
     expect(block?.contains(alert!)).toBe(true)
 })
 

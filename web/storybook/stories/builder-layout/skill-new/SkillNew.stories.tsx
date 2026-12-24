@@ -2,7 +2,6 @@ import {useEffect, type ReactNode} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
 import {ConfigurationRoot} from "@/features/agent-layout/ConfigurationRoot"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {AgentEditorContext, DrillInUIProvider} from "@agenta/entity-ui/drill-in"
 import {useSkillsBridge} from "@agenta/skills-ui"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
@@ -25,8 +24,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -51,7 +48,7 @@ const AddSkillsPanel = ({revisionId}: {revisionId: string}) => {
             <AgentPanelContext.Provider value={panel}>
                 <AgentEditorContext.Provider value={{revisionId, readOnly: false}}>
                     <div data-testid="agent-panel" className={PANEL}>
-                        <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                        <ViewStackHost rootTitle="Agent">
                             <OpenAddSkills revisionId={revisionId} />
                         </ViewStackHost>
                     </div>
@@ -190,12 +187,11 @@ const AgentTabPanel = ({
         <AgentPanelContext.Provider value={panel}>
             <AgentEditorContext.Provider value={{revisionId, readOnly: false}}>
                 <div data-testid="agent-panel" className={PANEL}>
-                    <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <ConfigurationRoot
                             agentId={workflowId}
                             revisionId={revisionId}
                             sessionId="session"
-                            filesScope="session"
                             workspaceId="workspace"
                             projectId={projectId}
                         />

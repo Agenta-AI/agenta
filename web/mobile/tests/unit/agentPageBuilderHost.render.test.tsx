@@ -4,6 +4,7 @@
 // right pane. It shares the stored panel state with the session screen.
 import {act} from "react"
 
+import {RightPaneHost} from "@agenta/ui/pane"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -49,11 +50,13 @@ const render = async (store = createStore()) => {
     await act(async () =>
         root.render(
             <Provider store={store}>
-                <AgentPageBuilderHost agentId="agent-1" workspaceId="ws-1" projectId="proj-1">
-                    <div data-testid="page">
-                        <AgentBuilderButton />
-                    </div>
-                </AgentPageBuilderHost>
+                <RightPaneHost>
+                    <AgentPageBuilderHost agentId="agent-1" workspaceId="ws-1" projectId="proj-1">
+                        <div data-testid="page">
+                            <AgentBuilderButton />
+                        </div>
+                    </AgentPageBuilderHost>
+                </RightPaneHost>
             </Provider>,
         ),
     )

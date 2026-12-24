@@ -19,22 +19,13 @@ import {AutomationRunNowButton} from "./AutomationRunNowButton"
 const AutomationRunHistoryViewBody = ({params}: ViewProps<AutomationRunHistoryViewParams>) => {
     const t = useT(automationsEditorCatalog)
     const phone = useIsPhone()
-    // While one run fills the view, the pane header's Back returns to the list (one back per screen).
-    const [runBack, setRunBack] = useState<(() => void) | null>(null)
-    const [runTitle, setRunTitle] = useState<string | undefined>(undefined)
+    // While one run fills the view, it is a step of it: its own crumb, and Back returns to the list.
+    const [run, setRun] = useState<{title: string; onBack: () => void} | null>(null)
     const onRunBackChange = useCallback((back: (() => void) | null, title?: string) => {
-        setRunBack(() => back)
-        setRunTitle(title)
+        setRun(back ? {title: title ?? "", onBack: back} : null)
     }, [])
-    // A phone header names the open run, not "Run history" beside a Back to "Run history".
-    useViewTitle(phone && runTitle ? runTitle : t("automations.editor.runHistory"))
-    useViewForm({
-        dirty: false,
-        valid: true,
-        save: async () => true,
-        back: runBack ?? undefined,
-        backTitle: t("automations.editor.runHistory"),
-    })
+    useViewTitle(t("automations.editor.runHistory"))
+    useViewForm({dirty: false, valid: true, save: async () => true, step: run ?? undefined})
     const router = useRouter()
     const {automation, error, refetch} = useAutomation(params.automationId, params.kind)
     const base = `/w/${params.workspaceId}/p/${params.projectId}`

@@ -1,0 +1,150 @@
+import type {ReactNode} from "react"
+
+import {PlusIcon} from "@phosphor-icons/react"
+
+import {cn} from "../../foundation/utils/cn"
+import {Button} from "../../primitives/button"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from "../../primitives/dropdown-menu"
+import {FieldHelp} from "../../primitives/field-help"
+import {SearchInput} from "../controls/input-affix"
+import {LoadingButton} from "../controls/loading-button"
+import {RowBadgeView, type RowBadge} from "../feedback/row-badge"
+import {SimpleTooltip} from "../feedback/simple-tooltip"
+
+import {PART} from "./part-metrics"
+
+export type GroupLabelAction =
+    | {kind: "add"; label: string; onSelect: () => void; disabledReason?: string}
+    /** A "+" that opens a menu; `children` are `DropdownMenuItem` rows. */
+    | {kind: "add-menu"; label: string; children: ReactNode; disabledReason?: string}
+    | {
+          kind: "text"
+          label: string
+          icon?: ReactNode
+          onSelect: () => void
+          busy?: boolean
+          disabledReason?: string
+      }
+
+export interface GroupLabelSearch {
+    value: string
+    onChange: (next: string) => void
+    placeholder: string
+    loading?: boolean
+}
+
+export interface GroupLabelProps {
+    id?: string
+    children: string
+    badge?: RowBadge
+    /** The "?" tooltip. */
+    help?: ReactNode
+    search?: GroupLabelSearch
+    action?: GroupLabelAction
+    /** Heading level. */
+    level?: 2 | 3 | 4
+}
+
+/** The label over a group: its name, a badge, and at the right end a search field or one action. */
+export function GroupLabel({
+    id,
+    children,
+    badge,
+    help,
+    search,
+    action,
+    level = 3,
+}: GroupLabelProps) {
+    const Heading = `h${level}` as const
+    return (
+        <div
+            data-slot="group-label"
+            className={cn("flex min-w-0 items-center gap-1.5 px-0.5", PART.label)}
+        >
+            <Heading
+                id={id}
+                className="m-0 min-w-0 truncate font-[inherit] text-meta font-medium text-muted-foreground"
+            >
+                {children}
+            </Heading>
+            {badge ? <RowBadgeView badge={badge} /> : null}
+            {help ? <FieldHelp label={children}>{help}</FieldHelp> : null}
+            <span className="min-w-2 flex-1" />
+            {search ? (
+                <SearchInput
+                    size="compact-search"
+                    className="w-40 min-w-0"
+                    value={search.value}
+                    onValueChange={search.onChange}
+                    placeholder={search.placeholder}
+                    aria-label={search.placeholder}
+                    loading={search.loading}
+                />
+            ) : null}
+            {action ? <LabelAction action={action} /> : null}
+        </div>
+    )
+}
+
+const ADD_CLASS = "size-control-xs shrink-0"
+
+function LabelAction({action}: {action: GroupLabelAction}) {
+    const off = Boolean(action.disabledReason)
+    switch (action.kind) {
+        case "add":
+            return (
+                <SimpleTooltip title={action.disabledReason ?? action.label}>
+                    <Button
+                        variant="ghost"
+                        size="icon-compact"
+                        className={cn(ADD_CLASS, off && "opacity-50")}
+                        aria-label={action.label}
+                        aria-disabled={off || undefined}
+                        onClick={off ? undefined : action.onSelect}
+                    >
+                        <PlusIcon aria-hidden />
+                    </Button>
+                </SimpleTooltip>
+            )
+        case "add-menu":
+            return (
+                <DropdownMenu>
+                    <SimpleTooltip title={action.disabledReason ?? action.label}>
+                        <span className="inline-flex shrink-0">
+                            <DropdownMenuTrigger asChild disabled={off}>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-compact"
+                                    className={ADD_CLASS}
+                                    aria-label={action.label}
+                                >
+                                    <PlusIcon aria-hidden />
+                                </Button>
+                            </DropdownMenuTrigger>
+                        </span>
+                    </SimpleTooltip>
+                    <DropdownMenuContent align="end">{action.children}</DropdownMenuContent>
+                </DropdownMenu>
+            )
+        case "text":
+            return (
+                <SimpleTooltip title={action.disabledReason}>
+                    <LoadingButton
+                        variant="ghost"
+                        size="xs"
+                        className={cn("shrink-0", off && "opacity-50")}
+                        loading={action.busy}
+                        aria-disabled={off || undefined}
+                        onClick={off ? undefined : action.onSelect}
+                    >
+                        {action.icon}
+                        {action.label}
+                    </LoadingButton>
+                </SimpleTooltip>
+            )
+    }
+}

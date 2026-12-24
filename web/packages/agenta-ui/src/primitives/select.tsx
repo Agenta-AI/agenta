@@ -144,7 +144,7 @@ function SelectContent({
                     // Opens from the trigger: a fade, a 6 px settle and a soft focus (MOTION-01). Above
                     // the trigger it settles downward.
                     "origin-[var(--radix-select-content-transform-origin)] data-[state=open]:animate-popover-in",
-                    "data-[side=top]:[--ag-popover-from:6px]",
+                    "data-[side=top]:[--ag-popover-from:4px]",
                     // Pin the panel to the trigger width (antd matches dropdown to trigger). With
                     // box-border the border-box equals the trigger width; the p-1 padding stays inside.
                     position === "popper" &&

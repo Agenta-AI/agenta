@@ -17,6 +17,5 @@ export const RegistrySkillBody = (props: ViewProps<RegistrySkillParams>) => (
 export const registrySkillView = defineView<RegistrySkillParams>({
     id: "skill.registry",
     apply: "on_save",
-    wide: true,
     Component: RegistrySkillBody,
 })

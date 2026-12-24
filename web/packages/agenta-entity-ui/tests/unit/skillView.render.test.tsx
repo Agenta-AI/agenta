@@ -7,12 +7,7 @@
 import {act, createElement} from "react"
 
 import {DrillInUIProvider, type SkillsBridge} from "@agenta/editor/drill-in"
-import {
-    ViewFormActions,
-    ViewStackHost,
-    useViewStack,
-    type ViewChromeProps,
-} from "@agenta/ui/view-stack"
+import {ViewStackHost, useViewStack} from "@agenta/ui/view-stack"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -22,7 +17,7 @@ import {
     skillView,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillView"
 
-import {byText, change, click, findByText, waitFor} from "./domHelpers"
+import {byText, change, click, currentCrumb, findByText, waitFor} from "./domHelpers"
 
 const {writer} = vi.hoisted(() => ({
     writer: {
@@ -57,18 +52,6 @@ const EMBED = {
     "@ag.embed": {"@ag.references": {workflow: {slug: "ticket-triage-4k2p"}}},
 }
 
-const Chrome = ({crumbs, children, ...actions}: ViewChromeProps) => (
-    <div>
-        <nav>
-            {crumbs.map((crumb, i) => (
-                <span key={i}>{`crumb:${crumb.title}`}</span>
-            ))}
-        </nav>
-        {children}
-        <ViewFormActions {...actions} />
-    </div>
-)
-
 const Opener = ({skillKey}: {skillKey: string}) => {
     const stack = useViewStack()
     return (
@@ -93,7 +76,7 @@ const openSkill = async (skillKey: string, bridge?: Partial<SkillsBridge>) => {
     await act(async () =>
         root.render(
             <DrillInUIProvider components={bridge ? {skills: bridge as SkillsBridge} : {}}>
-                <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                <ViewStackHost rootTitle="Agent">
                     <Opener skillKey={skillKey} />
                 </ViewStackHost>
             </DrillInUIProvider>,
@@ -144,7 +127,7 @@ describe("agent-only skill", () => {
     it("Save writes this skill into the agent configuration and leaves the others", async () => {
         await openSkill("ticket-triage")
         await findByText("Only available to this agent")
-        expect(byText("crumb:ticket-triage")).toBeTruthy()
+        expect(currentCrumb("ticket-triage")).toBeTruthy()
         const description = (await findByText(
             "",
             'textarea[placeholder="When the agent should reach for this skill"]',

@@ -48,7 +48,7 @@ vi.mock("@agenta/entity-ui/mcpEndpoint", () => ({
 }))
 
 vi.mock("@agenta/ui/view-stack", () => ({
-    ViewDrawerHost: ({request}: {request: {params: {servers: {name: string}[]}}}) => (
+    RequestedView: ({request}: {request: {params: {servers: {name: string}[]}}}) => (
         <ul aria-label="servers to fix">
             {request.params.servers.map(({name}) => (
                 <li key={name}>{name}</li>

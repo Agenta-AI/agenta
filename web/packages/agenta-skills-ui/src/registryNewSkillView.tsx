@@ -10,7 +10,6 @@ export interface RegistryNewSkillParams {
 export const registryNewSkillView = defineView<RegistryNewSkillParams>({
     id: "skill.registry.new",
     apply: "on_save",
-    wide: true,
     Component: ({params}: ViewProps<RegistryNewSkillParams>) => (
         <NewSkillBody start={params.start} />
     ),

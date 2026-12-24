@@ -11,7 +11,7 @@ import {useT} from "@agenta/i18n"
 import chatTranscriptCatalog from "@agenta/i18n/catalogs/chat.transcript"
 import {CardRow} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {ViewDrawerHost} from "@agenta/ui/view-stack"
+import {RequestedView} from "@agenta/ui/view-stack"
 import {HardDrives} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -72,7 +72,7 @@ export const McpNoticeCard = ({notices}: {notices: readonly McpServerNotice[]}) 
                     }}
                 />
             ) : (
-                <ViewDrawerHost
+                <RequestedView
                     request={{
                         view: mcpFixView,
                         params: {

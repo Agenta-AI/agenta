@@ -3,18 +3,13 @@ import * as React from "react"
 import {CircleNotchIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
-import {Button, type ButtonProps} from "../../primitives/button"
+import {Button, inferIconSize, type ButtonProps} from "../../primitives/button"
 
 /**
- * LoadingButton — Button with a busy state. Kept OUT of Button itself (stock shadcn's
- * Button has no `loading` prop); this is the composition instead.
- *
- * A busy button keeps its variant's colours instead of taking the disabled skin, so it
- * must block activation itself — `pointer-events-none` stops the mouse, and the click
- * guard stops Enter/Space (which dispatch a click on a focused button) so a busy submit
- * button can't double-fire.
+ * A Button with a busy state that keeps its idle width, colours and name: the spinner sits over
+ * the hidden label. It blocks its own activation, so a busy submit cannot fire twice.
  */
-export interface LoadingButtonProps extends ButtonProps {
+export interface LoadingButtonProps extends Omit<ButtonProps, "asChild"> {
     loading?: boolean
 }
 
@@ -40,12 +35,20 @@ export function LoadingButton({
             aria-busy={loading || undefined}
             aria-disabled={loading || undefined}
             onClick={handleClick}
-            className={cn(loading && "pointer-events-none", className)}
+            className={cn(loading && "pointer-events-none relative", className)}
             {...props}
+            size={props.size ?? (loading ? inferIconSize(children) : undefined)}
         >
-            {/* No size class: the Button's per-size svg rule sizes the spinner like any glyph. */}
-            {loading ? <CircleNotchIcon data-icon="inline-start" className="animate-spin" /> : null}
-            {children}
+            {loading ? (
+                <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+            ) : (
+                children
+            )}
+            {loading ? (
+                <span aria-hidden className="absolute inset-0 flex items-center justify-center">
+                    <CircleNotchIcon className="animate-spin" />
+                </span>
+            ) : null}
         </Button>
     )
 }

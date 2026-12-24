@@ -1,8 +1,8 @@
-/** The Skills page's "New skill" drawer: a thin drawer around the one new skill view. */
+/** The Skills page's "New skill": a dialog around the one new skill view. */
 import {useMemo} from "react"
 
 import type {SkillUploadScan} from "@agenta/entity-ui/drill-in"
-import {ViewDrawerHost, type ViewRequest} from "@agenta/ui/view-stack"
+import {ViewDialogHost, type ViewRequest} from "@agenta/ui/view-stack"
 
 import type {NewSkillStart, NewSkillStep} from "./NewSkillBody"
 import {registryNewSkillView, type RegistryNewSkillParams} from "./registryNewSkillView"
@@ -16,7 +16,6 @@ export interface SkillCreateDrawerProps {
     upload?: Promise<SkillUploadScan> | null
     /** The step to open on; "upload" reads `upload`. "write" by default. */
     start?: NewSkillStep
-    width?: number
 }
 
 export function SkillCreateDrawer({
@@ -24,7 +23,6 @@ export function SkillCreateDrawer({
     onClose,
     upload = null,
     start = "write",
-    width,
 }: SkillCreateDrawerProps) {
     const request = useMemo<ViewRequest<RegistryNewSkillParams>>(() => {
         const first: NewSkillStart =
@@ -34,5 +32,5 @@ export function SkillCreateDrawer({
         return {view: registryNewSkillView, params: {start: first}, target: {kind: "project"}}
     }, [start, upload])
     if (!open) return null
-    return <ViewDrawerHost request={request} onClosed={onClose} width={width} />
+    return <ViewDialogHost request={request} onClosed={onClose} maxWidth="content-md" />
 }

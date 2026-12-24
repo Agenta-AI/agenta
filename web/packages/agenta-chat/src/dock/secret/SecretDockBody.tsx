@@ -27,6 +27,7 @@ import {
 import {richText, useT} from "@agenta/i18n"
 import secretDockCatalog from "@agenta/i18n/catalogs/chat.secretDock"
 import dockCatalog from "@agenta/i18n/catalogs/ui.dock"
+import {SecretField} from "@agenta/ui/composed"
 import {
     DockBanner,
     ScopeSegment,
@@ -55,7 +56,6 @@ import {
     type SecretDockRequest,
     type VaultRead,
 } from "./secretDockState"
-import {SecretField} from "./SecretField"
 
 type Secret = AgentSecretBinding["secret"]
 
@@ -788,6 +788,7 @@ export const SecretDockBody = ({
                             {scopeWord}
                         </div>
                         <SecretField
+                            aria-label={t("chat.secretDock.valueLabel")}
                             fieldRef={valueRef}
                             value={form.textValue}
                             onChange={changeValue}

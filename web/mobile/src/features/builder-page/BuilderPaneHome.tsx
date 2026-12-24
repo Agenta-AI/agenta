@@ -7,16 +7,7 @@ import {
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {
-    AppWindow,
-    Folder,
-    Gear,
-    Lightning,
-    MagnifyingGlass,
-    Robot,
-    SlidersHorizontal,
-    Wrench,
-} from "@phosphor-icons/react"
+import {Folder, Gear, MagnifyingGlass, Robot, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AgentPicker} from "./AgentPicker"
@@ -27,19 +18,10 @@ import type {AgentRef} from "./paneAgent"
 import {HomeAgentsFailed} from "./states/HomeAgentsFailed"
 import {HomeAgentsSkeleton} from "./states/HomeAgentsSkeleton"
 import {HomeNothingOpen} from "./states/HomeNothingOpen"
+import {TAB_KIND_ICONS} from "./tabKindIcons"
 
 /** How many recently updated agents the home lists before the search row. */
 const RECENT_AGENTS = 3
-
-const KIND_ICONS: Record<BuilderTab["kind"], ReactNode> = {
-    agent: <Robot />,
-    automation: <Lightning />,
-    tool: <Wrench />,
-    app: <AppWindow />,
-    files: <Folder />,
-    settings: <Gear />,
-    configuration: <SlidersHorizontal />,
-}
 
 /**
  * The pane with no tab shown (design D14): what is open in this chat, the most recently updated
@@ -117,7 +99,7 @@ export const BuilderPaneHome = ({
                         tabs.map((tab) => (
                             <HomeRow
                                 key={builderTabKey(tab)}
-                                icon={KIND_ICONS[tab.kind]}
+                                icon={TAB_KIND_ICONS[tab.kind]}
                                 title={label(tab)}
                                 onClick={() => onOpenTab(tab)}
                             />

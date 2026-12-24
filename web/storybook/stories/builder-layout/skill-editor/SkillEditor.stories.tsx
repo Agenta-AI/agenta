@@ -1,7 +1,6 @@
 import {useEffect} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {DrillInUIProvider} from "@agenta/entity-ui/drill-in"
 import {SkillDetailDrawer, useSkillsBridge} from "@agenta/skills-ui"
 import {useViewStack, ViewStackHost} from "@agenta/ui/view-stack"
@@ -23,8 +22,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -55,7 +52,7 @@ const PanelFrame = ({kind, revisionId}: {kind: Kind; revisionId: string}) => {
                     data-testid="agent-panel"
                     className="ag-panel-raised flex h-[820px] w-[440px] flex-col border border-solid border-border"
                 >
-                    <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+                    <ViewStackHost rootTitle="Agent">
                         <Open kind={kind} revisionId={revisionId} />
                     </ViewStackHost>
                 </div>

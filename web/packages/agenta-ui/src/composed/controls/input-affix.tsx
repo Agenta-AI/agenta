@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {Eye, EyeSlash, MagnifyingGlass, XCircle} from "@phosphor-icons/react"
+import {CircleNotch, Eye, EyeSlash, MagnifyingGlass, XCircle} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 import {type InputProps, Textarea, type TextareaProps, inputVariants} from "../../primitives/input"
@@ -142,11 +142,23 @@ export function InputAffix({
  * NOT a reproduction of antd's `Input.Search`, which also renders a trailing search
  * button; that button was deliberately dropped.
  */
-export function SearchInput({prefix, ...props}: InputAffixProps) {
+export interface SearchInputProps extends InputAffixProps {
+    /** A search runs: a spinner takes the place of the glass, at the same size. */
+    loading?: boolean
+}
+
+export function SearchInput({prefix, loading = false, ...props}: SearchInputProps) {
     return (
         <InputAffix
             data-slot="search-input"
-            prefix={prefix ?? <MagnifyingGlass size={14} />}
+            aria-busy={loading || undefined}
+            prefix={
+                loading ? (
+                    <CircleNotch size={14} className="animate-spin" />
+                ) : (
+                    (prefix ?? <MagnifyingGlass size={14} />)
+                )
+            }
             allowClear
             {...props}
         />

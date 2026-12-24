@@ -5,9 +5,9 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsModelCatalog from "@agenta/i18n/catalogs/automations.model"
 import automationsRunHistoryCatalog from "@agenta/i18n/catalogs/automations.runHistory"
-import {IconTile, ItemViewTitle, SimpleTooltip} from "@agenta/ui/composed"
+import {IconTile, ItemHero, SimpleTooltip} from "@agenta/ui/composed"
+import {PaneViewHeader} from "@agenta/ui/pane"
 import {Button} from "@agenta/ui/ui"
-import {PaneHeader} from "@agenta/ui/view-stack"
 import {ArrowSquareOut, Play} from "@phosphor-icons/react"
 
 import {AutomationRunStatusBadge} from "./AutomationRunStatusBadge"
@@ -59,18 +59,28 @@ export const AutomationRunPane = ({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Narrow, with no host back: the pane header leads back to the list. */}
             {onBack ? (
-                <PaneHeader back={{title: t("automations.editor.runHistory"), onBack}} />
+                <PaneViewHeader
+                    crumbs={[
+                        {
+                            key: "runs",
+                            title: {kind: "text", text: t("automations.editor.runHistory")},
+                            onSelect: onBack,
+                        },
+                        {key: "run", title: {kind: "text", text: label}},
+                    ]}
+                    onBack={onBack}
+                />
             ) : null}
             {/* One line: the run's Mark and name, its status, when and how long, and open. */}
-            <ItemViewTitle
+            <ItemHero
                 className="shrink-0 border-0 border-b border-solid border-border-muted px-4 pb-3 pt-4"
                 mark={
-                    <IconTile size={24}>
+                    <IconTile size={40}>
                         <Play />
                     </IconTile>
                 }
                 title={label}
-                description={phone && meta ? meta : undefined}
+                meta={phone && meta ? meta : undefined}
                 status={
                     <>
                         <AutomationRunStatusBadge delivery={delivery} />

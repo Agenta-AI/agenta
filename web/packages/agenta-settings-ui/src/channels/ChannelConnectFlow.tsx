@@ -5,9 +5,10 @@ import channelsConnectCatalog from "@agenta/i18n/catalogs/channels.connect"
 import channelsTeamsCatalog from "@agenta/i18n/catalogs/channels.teams"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {IconTile, InputAffix, PasswordInput, SimpleTooltip} from "@agenta/ui/composed"
+import {PaneFooter} from "@agenta/ui/pane"
 import {scrollBehavior} from "@agenta/ui/styles"
 import {Alert, Button, Field, Input, Spinner, Textarea} from "@agenta/ui/ui"
-import {PaneFooter, ViewStep} from "@agenta/ui/view-stack"
+import {ViewStep} from "@agenta/ui/view-stack"
 import {
     AppWindow,
     ArrowClockwise,
@@ -840,35 +841,31 @@ export const ChannelConnectFlow = ({
                     ) : null}
 
                     <PaneFooter>
-                        <div className="flex gap-2">
-                            <Button variant="outline" onClick={goBack}>
-                                <ArrowLeft data-icon="inline-start" />
-                                {t("common.back")}
+                        <Button variant="outline" onClick={goBack}>
+                            <ArrowLeft data-icon="inline-start" />
+                            {t("common.back")}
+                        </Button>
+                        {slackStep === "name" ? (
+                            <Button
+                                disabled={!identityValid || manifestLoading}
+                                onClick={() => void buildNamedManifest()}
+                                data-testid="channels-slack-identity-next"
+                            >
+                                {manifestLoading ? t("common.preparing") : t("common.next")}
                             </Button>
-                            {slackStep === "name" ? (
-                                <Button
-                                    disabled={!identityValid || manifestLoading}
-                                    onClick={() => void buildNamedManifest()}
-                                    data-testid="channels-slack-identity-next"
-                                >
-                                    {manifestLoading ? t("common.preparing") : t("common.next")}
-                                </Button>
-                            ) : slackStep === "guide" ? (
-                                <Button onClick={() => setSlackStep("creds")}>
-                                    {t("common.next")}
-                                </Button>
-                            ) : (
-                                <Button
-                                    disabled={!fieldsValid || saving || fields.length === 0}
-                                    onClick={() => void submitCustom()}
-                                    data-testid="channels-connect-custom"
-                                >
-                                    {saving
-                                        ? t("common.connecting")
-                                        : t("channels.connect.connectApp")}
-                                </Button>
-                            )}
-                        </div>
+                        ) : slackStep === "guide" ? (
+                            <Button onClick={() => setSlackStep("creds")}>
+                                {t("common.next")}
+                            </Button>
+                        ) : (
+                            <Button
+                                disabled={!fieldsValid || saving || fields.length === 0}
+                                onClick={() => void submitCustom()}
+                                data-testid="channels-connect-custom"
+                            >
+                                {saving ? t("common.connecting") : t("channels.connect.connectApp")}
+                            </Button>
+                        )}
                     </PaneFooter>
                 </div>
             </ViewStep>

@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {IconTile, ItemViewTitleSkeleton} from "@agenta/ui/composed"
+import {IconTile, ItemHeroSkeleton} from "@agenta/ui/composed"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
 import {Funnel, MagnifyingGlass} from "@phosphor-icons/react"
 
@@ -105,7 +105,7 @@ export const AutomationPaneSkeleton = () => {
             className="flex h-full min-h-0 flex-col"
         >
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 pb-6 pt-4">
-                <ItemViewTitleSkeleton
+                <ItemHeroSkeleton
                     actions={
                         <>
                             <SkeletonBlock className="h-3 w-4" />

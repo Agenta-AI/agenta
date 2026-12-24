@@ -9,7 +9,7 @@ import {formatNumber, useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
 import toolFormCatalog from "@agenta/i18n/catalogs/entityUi.toolForm"
-import {AutosizeTextarea, IconTile, ItemViewTitle} from "@agenta/ui/composed"
+import {AutosizeTextarea, IconTile, ItemHero} from "@agenta/ui/composed"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {cn} from "@agenta/ui/styles"
 import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
@@ -212,12 +212,12 @@ function SubagentDetailPanel({
         <div className="flex flex-col gap-4 p-4">
             {name ? (
                 // Stays on screen while the form scrolls under it.
-                <ItemViewTitle
+                <ItemHero
                     className="sticky top-0 z-10 -mx-4 -mt-4 bg-background px-4 pb-2 pt-4"
                     mark={
                         <span
                             className={cn(
-                                "flex size-6 items-center justify-center rounded-md [&_svg]:size-3.5",
+                                "flex size-10 items-center justify-center rounded-lg [&_svg]:size-5",
                                 agentChrome.className,
                             )}
                             style={agentChrome.style}

@@ -2,9 +2,11 @@ import {useMemo, useRef, useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
+import {PanePage} from "@agenta/ui/pane"
 import {useIsPhone} from "@agenta/ui/phone"
 
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
+import {PANE_FEATURES} from "../agent-layout/paneFeatures"
 import {AutomationListScreen, type AgentAutomationsPage} from "../automations/AutomationListScreen"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
@@ -44,30 +46,30 @@ export const AgentAutomationsScreen = ({
             wrapBody: (body) => (
                 // The view's 16 px inset sits on the page column's line.
                 <div className={viewsOpen ? "-mx-4 flex min-h-0 flex-1 flex-col" : "contents"}>
-                    <AgentConfigHost
-                        agentId={agentId}
-                        revisionId={revisionId}
-                        projectId={projectId}
-                        readChannels={false}
-                        rootTitle={title}
-                        phone={phone}
-                        onWorkflowRevisionCommitted={pin}
-                        guardRef={guard}
-                        page
-                    >
-                        {() => (
-                            <>
-                                <ReportViewsOpen onChange={setViewsOpen} />
-                                <AutomationViewOpener
-                                    workspaceId={workspaceId}
-                                    projectId={projectId}
-                                    revisionId={revisionId}
-                                    onChange={setOpener}
-                                />
-                                {body}
-                            </>
-                        )}
-                    </AgentConfigHost>
+                    <PanePage phone={phone} features={PANE_FEATURES.agentPage}>
+                        <AgentConfigHost
+                            agentId={agentId}
+                            revisionId={revisionId}
+                            projectId={projectId}
+                            readChannels={false}
+                            rootTitle={title}
+                            onWorkflowRevisionCommitted={pin}
+                            guardRef={guard}
+                        >
+                            {() => (
+                                <>
+                                    <ReportViewsOpen onChange={setViewsOpen} />
+                                    <AutomationViewOpener
+                                        workspaceId={workspaceId}
+                                        projectId={projectId}
+                                        revisionId={revisionId}
+                                        onChange={setOpener}
+                                    />
+                                    {body}
+                                </>
+                            )}
+                        </AgentConfigHost>
+                    </PanePage>
                 </div>
             ),
         }),

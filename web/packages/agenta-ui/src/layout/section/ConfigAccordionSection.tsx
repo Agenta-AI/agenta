@@ -40,8 +40,8 @@ import {LockSimple} from "@phosphor-icons/react"
 
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
+import {HeightCollapse} from "../../primitives/height-collapse"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "../../primitives/tooltip"
-import {HeightCollapse} from "../HeightCollapse"
 
 import {
     ConfigRowCaret,

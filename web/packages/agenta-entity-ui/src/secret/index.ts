@@ -19,7 +19,6 @@ export {
     type SecretOwner,
 } from "./agentSecretRules"
 
-export {PASSWORD_MANAGER_OPT_OUT} from "./passwordManagerOptOut"
 export {OwnerRadioGroup, type OwnerOption, type OwnerRadioGroupProps} from "./OwnerRadioGroup"
 export {
     OWNER_ICON,

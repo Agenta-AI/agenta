@@ -14,7 +14,6 @@
     "importTitle": "Importar do GitHub",
     "importHint": "Copie uma ou mais habilidades de um repositório público.",
     "createAndAdd": "Criar e adicionar",
-    "creating": "Criando…",
     "addSkills_one": "Adicionar {{count}} habilidade",
     "addSkills_other": "Adicionar {{count}} habilidades",
     "addSkills_many": "Adicionar {{count}} habilidades"

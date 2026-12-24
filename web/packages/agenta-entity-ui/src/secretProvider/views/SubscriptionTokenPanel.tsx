@@ -91,7 +91,6 @@ export const SubscriptionTokenPanel = ({
         valid,
         leaveDescription: t("entityUi.providerList.formLeaveDescription"),
         saveLabel,
-        savingLabel: typed ? t("entityUi.subscriptionSignIn.checking") : undefined,
         save,
     })
 

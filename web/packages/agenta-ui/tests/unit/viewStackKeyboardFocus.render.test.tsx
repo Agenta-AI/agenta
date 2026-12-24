@@ -10,18 +10,12 @@ import {
     useViewStack,
     useViewTitle,
     ViewStackHost,
-    type ViewChromeProps,
     type ViewDef,
 } from "../../src/shell/view-stack"
 
-afterEach(cleanup)
+import {openView} from "./pane/paneTestUtils"
 
-const Chrome = ({crumbs, children, onBack}: ViewChromeProps) => (
-    <div>
-        <button onClick={onBack}>{`back to ${crumbs.at(-2)?.title ?? ""}`}</button>
-        {children}
-    </div>
-)
+afterEach(cleanup)
 
 /** A view with no field: the stack focuses its container. */
 const readView: ViewDef<Record<string, never>> = defineView({
@@ -54,7 +48,7 @@ const stepView: ViewDef<Record<string, never>> = defineView({
             dirty: false,
             valid: true,
             save: async () => true,
-            back: inStep ? () => setInStep(false) : undefined,
+            step: inStep ? {title: "step", onBack: () => setInStep(false)} : undefined,
         })
         return inStep ? (
             <button>step body</button>
@@ -93,7 +87,7 @@ const Root = () => {
 
 const renderHost = () =>
     render(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
+        <ViewStackHost rootTitle="Agent">
             <Root />
         </ViewStackHost>,
     )
@@ -112,7 +106,7 @@ describe("ViewStackHost focus and Escape", () => {
         renderHost()
         await press("open read")
         await screen.findByText("read body")
-        const view = screen.getByTestId("panel-view")
+        const view = openView()!
         await waitFor(() => expect(document.activeElement).toBe(view))
         escape()
         await waitFor(() => expect(screen.queryByText("read body")).toBeNull())
@@ -129,7 +123,7 @@ describe("ViewStackHost focus and Escape", () => {
         renderHost()
         await press("open read")
         await screen.findByText("read body")
-        await act(async () => screen.getByText("back to Agent").click())
+        await act(async () => screen.getByRole("button", {name: "Back to Agent"}).click())
         await waitFor(() => expect(document.activeElement).toBe(screen.getByText("open read")))
     })
 
@@ -151,9 +145,9 @@ describe("ViewStackHost focus and Escape", () => {
         escape()
         await screen.findByText("open step")
         // Still in the view: only the step closed, and focus stays inside it.
-        const view = screen.getByTestId("panel-view")
+        const view = openView()!
         await waitFor(() => expect(view.contains(document.activeElement)).toBe(true))
         escape()
-        await waitFor(() => expect(screen.queryByTestId("panel-view")).toBeNull())
+        await waitFor(() => expect(openView()).toBeNull())
     })
 })

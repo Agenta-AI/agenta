@@ -18,8 +18,6 @@ export const automationRunHistoryView = defineView<AutomationRunHistoryViewParam
     id: "automations.runHistory",
     apply: "immediate",
     actionRow: false,
-    // "Widen the panel" gives 760px, which shows the list beside the newest run.
-    wide: true,
     Component: dynamic(() => import("./AutomationRunHistoryViewBody"), {
         ssr: false,
         loading: AutomationRunHistoryPanelSkeleton,

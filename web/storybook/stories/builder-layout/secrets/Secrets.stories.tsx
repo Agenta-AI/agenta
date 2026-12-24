@@ -1,7 +1,6 @@
 import {useEffect, useState} from "react"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
-import {PanelViewChrome} from "@/features/agent-layout/PanelViewChrome"
 import {DrillInUIProvider} from "@agenta/editor/drill-in"
 import type {AgentSecretBinding} from "@agenta/entities/secret"
 import {
@@ -14,7 +13,7 @@ import agentSecretsCatalog from "@agenta/i18n/catalogs/entityUi.agentSecrets"
 import {userAtom} from "@agenta/shared/state"
 import {
     useViewStack,
-    ViewDrawerHost,
+    ViewDialogHost,
     ViewStackHost,
     type ViewDef,
     type ViewTarget,
@@ -45,8 +44,6 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    full: false,
-    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }
@@ -158,7 +155,7 @@ const SecretsFrame = ({frame, revisionId}: {frame: Frame; revisionId: string}) =
     })() as {view: ViewDef<SecretAttachViewParams>; params: SecretAttachViewParams}
     return (
         <PanelBox>
-            <ViewStackHost chrome={PanelViewChrome} rootTitle="Agent">
+            <ViewStackHost rootTitle="Agent">
                 <Open view={open.view} params={open.params} revisionId={revisionId} />
             </ViewStackHost>
         </PanelBox>
@@ -209,11 +206,11 @@ export const Advanced: Story = {args: {frame: "advanced", revisionId: ""}}
 /** F04 f10: Agenta tools, today's body with Cancel and Save. */
 export const AgentaTools: Story = {args: {frame: "agenta-tools", revisionId: ""}}
 
-/** Settings › Secrets: the one secret form, in a drawer with the target project. */
+/** Settings › Secrets: the one secret form, in a dialog with the target project. */
 export const SettingsSecretForm: Story = {
     args: {frame: "section", revisionId: ""},
     render: () => (
-        <ViewDrawerHost
+        <ViewDialogHost
             request={{
                 view: secretFormView,
                 params: {owners: ["user", "project"]},
