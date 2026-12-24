@@ -22,6 +22,7 @@ from agenta.sdk.evaluations.runtime.processor import (
 from agenta.sdk.evaluations.runtime.topology import classify_steps_topology
 from agenta.sdk.evaluations.runtime.models import WorkflowExecutionResult
 from agenta.sdk.models.evaluations import EvaluationStatus
+from agenta.sdk.models.workflows import WorkflowBatchResponse, WorkflowServiceStatus
 
 
 def test_sdk_runtime_planner_matches_split_repeat_rules():
@@ -1624,6 +1625,25 @@ async def test_sdk_preview_evaluate_processes_all_scenarios_in_one_slice(monkeyp
 
 async def _async(value):
     return value
+
+
+def test_failed_service_response_keeps_its_status():
+    response = WorkflowBatchResponse(
+        status=WorkflowServiceStatus(code=500, message="division by zero"),
+        trace_id="0" * 31 + "1",
+    )
+
+    result = runtime_adapters._normalize_service_response(response)
+
+    assert result.status == EvaluationStatus.FAILURE
+    assert result.error == {"code": 500, "message": "division by zero"}
+
+
+def test_service_response_without_data_or_failure_is_reported_as_streaming():
+    result = runtime_adapters._normalize_service_response(WorkflowBatchResponse())
+
+    assert result.status == EvaluationStatus.FAILURE
+    assert "streaming responses are unsupported" in result.error["message"]
 
 
 @pytest.mark.asyncio

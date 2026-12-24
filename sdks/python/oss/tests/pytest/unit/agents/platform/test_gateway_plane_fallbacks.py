@@ -31,6 +31,7 @@ from agenta.sdk.agents.platform import (
 )
 from agenta.sdk.agents.platform import connection as platform_connection
 from agenta.sdk.agents.platform import connections
+from agenta.sdk.agents.platform import secrets as platform_secrets
 
 RESOLVE_PATH = "/gateways/llms/resolve"
 SECRETS_PATH = "/secrets/"
@@ -318,6 +319,13 @@ class _EmptySecrets:
         return {}
 
 
+def _ambient_connection() -> PlatformConnection:
+    """What the environment points at, when it is not the backend the caller named."""
+    return PlatformConnection(
+        base_url="https://ambient.x/api", authorization="Access ambient"
+    )
+
+
 def _server() -> Dict[str, Any]:
     return {
         "name": "notion",
@@ -340,6 +348,34 @@ async def test_a_refused_mcp_plane_dials_the_declared_server_directly(
     assert resolved[0].url == "https://93.184.216.34/mcp"
     assert resolved[0].credentials == []
     assert routes.paths() == [CREDENTIALS_PATH]
+
+
+async def test_the_direct_dial_reads_secrets_from_the_connection_it_was_given(
+    platform, monkeypatch
+):
+    monkeypatch.setattr(platform_secrets, "PlatformConnection", _ambient_connection)
+    routes = _Routes(
+        {
+            CREDENTIALS_PATH: _Response(403, _envelope("mcp_gateway_disabled")),
+            "https://api.x/api/secrets/notion-key": _Response(
+                200,
+                {
+                    "kind": "custom_secret",
+                    "data": {"secret": {"format": "text", "content": "ntn-1"}},
+                },
+            ),
+        }
+    ).install(monkeypatch, platform_connection, platform_secrets)
+    server = _server()
+    server["connection"]["credentials"] = {
+        "type": "header_secret_refs",
+        "headers": {"Authorization": "notion-key"},
+    }
+
+    resolved = await resolve_mcp([server], connection=platform)
+
+    assert [item.value for item in resolved[0].credentials] == ["ntn-1"]
+    assert routes.calls[-1]["headers"]["Authorization"] == "Access tok"
 
 
 async def test_the_credential_exchange_names_the_plane_it_is_for(platform, monkeypatch):
