@@ -1,0 +1,1 @@
+{"responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"properties":{"count":{"type":"integer","title":"Count"}},"type":"object","required":["count"],"title":"RevokedAPIKeysResponse"}}}}}}
