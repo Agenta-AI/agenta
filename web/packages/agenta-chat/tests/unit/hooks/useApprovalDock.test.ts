@@ -147,11 +147,11 @@ describe("an answer that is saved but resumes nothing", () => {
             vi.fn().mockResolvedValue(saved),
             respondAll,
         )
-        expect(result.current.answersSaved()).toBe(false)
+        expect(result.current.mustQueue()).toBe(false)
         await act(async () => {
             await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
         })
-        expect(result.current.answersSaved()).toBe(true)
+        expect(result.current.mustQueue()).toBe(true)
         await act(async () => {
             await expect(result.current.dismiss()).resolves.toBeUndefined()
         })
@@ -160,16 +160,48 @@ describe("an answer that is saved but resumes nothing", () => {
     })
 })
 
-describe("answersSaved", () => {
-    it("is false while one gate of the turn still waits for an answer", async () => {
-        const {result} = setup(
+describe("mustQueue", () => {
+    const halfApproved = (): UIMessage => {
+        const message = assistantWithGates("g1", "g2")
+        const [first, ...rest] = message.parts
+        const answered = {
+            ...first,
+            state: "approval-responded",
+            approval: {id: "g1", approved: true},
+        }
+        return {...message, parts: [answered, ...rest]} as UIMessage
+    }
+
+    it("is true once one gate of the turn is approved, before and after the transcript has it", async () => {
+        const {result, respondAll, rerender} = setup([userTurn, assistantWithGates("g1", "g2")])
+        expect(result.current.mustQueue()).toBe(false)
+        await act(() => result.current.respondOne({id: "g1", approved: true}))
+        expect(result.current.mustQueue()).toBe(true)
+        rerender({messages: [userTurn, halfApproved()]})
+        expect(result.current.mustQueue()).toBe(true)
+        await act(() => result.current.dismiss())
+        expect(respondAll).toHaveBeenCalledExactlyOnceWith({ids: ["g2"], approved: false})
+    })
+
+    it("is true after a reload of a half approved turn", () => {
+        expect(setup([userTurn, halfApproved()]).result.current.mustQueue()).toBe(true)
+    })
+
+    it("is false when the other gate was denied, or its approval failed", async () => {
+        const denied = setup([userTurn, assistantWithGates("g1", "g2")])
+        await act(() => denied.result.current.respondOne({id: "g1", approved: false}))
+        expect(denied.result.current.mustQueue()).toBe(false)
+
+        const failed = setup(
             [userTurn, assistantWithGates("g1", "g2")],
-            vi.fn().mockResolvedValue({durable: true, recoverable: true}),
+            vi.fn().mockRejectedValue(new Error("offline")),
         )
         await act(async () => {
-            await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
+            await failed.result.current
+                .respondOne({id: "g1", approved: true})
+                .catch(() => undefined)
         })
-        expect(result.current.answersSaved()).toBe(false)
+        expect(failed.result.current.mustQueue()).toBe(false)
     })
 })
 

@@ -453,7 +453,8 @@ export const useAgentChatQueue = ({
                 serverBusyRef.current ||
                 runActiveRef.current ||
                 echoes.inFlight ||
-                admittingRef.current > 0
+                admittingRef.current > 0 ||
+                after !== undefined
             echoes.add({...message, policy, docked: policy === "queue" && busy})
             const waiting = admittingRef.current > 0
             admittingRef.current += 1
@@ -531,13 +532,16 @@ export const useAgentChatQueue = ({
     )
 
     const submit = useCallback(
-        (item: {text: string; executionText?: string; fileParts?: FileUIPart[]}) => {
+        (
+            item: {text: string; executionText?: string; fileParts?: FileUIPart[]},
+            options?: {after?: Promise<unknown>},
+        ) => {
             const message: QueuedMessage = {
                 ...item,
                 id: generateId(),
                 ...(item.executionText !== undefined ? {editable: false} : {}),
             }
-            return submitDurable(message, "queue")
+            return submitDurable(message, "queue", options?.after)
         },
         [submitDurable],
     )

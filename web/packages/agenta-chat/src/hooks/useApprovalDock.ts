@@ -6,7 +6,7 @@ import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import type {UIMessage} from "ai"
 
 import type {ApprovalSubmissionOutcome} from "../assets/serverOwnedApproval"
-import {getPendingApprovals, type PendingApproval} from "../model/approvals"
+import {getPendingApprovals, hasApprovedUnrunTool, type PendingApproval} from "../model/approvals"
 
 const tNow = createT(chatMessagesCatalog)
 
@@ -34,8 +34,8 @@ export interface ApprovalDock {
     /** Deny every gate of this chat, from outside the dock: the host calls it when the user sends
      *  a message over the docks. Rejects when the denial fails. */
     dismiss: () => Promise<void>
-    /** Every open gate holds a saved answer: the next message must queue behind its run. */
-    answersSaved: () => boolean
+    /** The turn holds an approval that has not run: the next message must queue, a steer cancels it. */
+    mustQueue: () => boolean
 }
 
 /**
@@ -73,9 +73,11 @@ export const useApprovalDock = ({
 
     /** Gates whose saved answer resumed nothing: a second answer would be refused. */
     const savedIdsRef = useRef<ReadonlySet<string>>(new Set())
+    const approvedIdsRef = useRef(new Set<string>())
     const settle = useCallback(
-        async (ids: string[], send: () => Promise<ApprovalResponse>) => {
+        async (ids: string[], approved: boolean, send: () => Promise<ApprovalResponse>) => {
             mark(ids, true)
+            if (approved) for (const id of ids) approvedIdsRef.current.add(id)
             try {
                 const outcome = await send()
                 if (outcome?.recoverable === true) {
@@ -84,6 +86,7 @@ export const useApprovalDock = ({
                 }
             } catch (error) {
                 mark(ids, false)
+                for (const id of ids) approvedIdsRef.current.delete(id)
                 throw error
             }
         },
@@ -92,12 +95,12 @@ export const useApprovalDock = ({
 
     const respondOne = useCallback(
         ({id, approved, reason}: {id: string; approved: boolean; reason?: string}) =>
-            settle([id], () => onRespond({id, approved, ...(reason ? {reason} : {})})),
+            settle([id], approved, () => onRespond({id, approved, ...(reason ? {reason} : {})})),
         [settle, onRespond],
     )
     const respondAll = useCallback(
         ({ids, approved}: {ids: string[]; approved: boolean}) =>
-            settle(ids, () => onRespondAll({ids, approved})),
+            settle(ids, approved, () => onRespondAll({ids, approved})),
         [settle, onRespondAll],
     )
 
@@ -113,10 +116,15 @@ export const useApprovalDock = ({
                 .filter((id) => !settledIdsRef.current.has(id)),
         [],
     )
-    const answersSaved = useCallback(() => {
-        const ids = openIds()
-        return ids.length > 0 && ids.every((id) => savedIdsRef.current.has(id))
-    }, [openIds])
+    const messagesRef = useRef(messages)
+    messagesRef.current = messages
+    const mustQueue = useCallback(
+        () =>
+            approvalsRef.current.some(
+                ({approvalId: id}) => approvedIdsRef.current.has(id) || savedIdsRef.current.has(id),
+            ) || hasApprovedUnrunTool(messagesRef.current),
+        [],
+    )
     const dismiss = useCallback(async () => {
         const ids = openIds()
         if (ids.length === 0) return
@@ -145,5 +153,5 @@ export const useApprovalDock = ({
         }
     }, [onRespondAll, mark, openIds])
 
-    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss, answersSaved}
+    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss, mustQueue}
 }

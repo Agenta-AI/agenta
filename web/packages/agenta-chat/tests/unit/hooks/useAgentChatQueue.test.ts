@@ -1198,6 +1198,32 @@ describe("a message that was not sent", () => {
         expect(texts(result)).toEqual([])
     })
 
+    it("queues a message in the dock at once, and sends it only after the card dismissal", async () => {
+        const {server} = durableServer()
+        const {result} = setup({
+            messages: [userTurn("u1", "go"), assistantAwaitingQuestion("a1")],
+            stopped: false,
+            server,
+        })
+        let land!: () => void
+        const dismissed = new Promise<void>((resolve) => (land = resolve))
+        let sending!: Promise<void>
+        act(() => {
+            sending = result.current.submit({text: "then this"}, {after: dismissed})
+        })
+        expect(result.current.queued).toEqual([expect.objectContaining({text: "then this"})])
+        expect(server.submit).not.toHaveBeenCalled()
+        await act(async () => {
+            land()
+            await sending
+        })
+        expect(server.submit).toHaveBeenCalledWith(
+            expect.objectContaining({text: "then this"}),
+            "queue",
+            expect.anything(),
+        )
+    })
+
     it("keeps a steer whose card dismissal failed, and never sent it", async () => {
         const {server} = durableServer()
         const onSendFailed = vi.fn()

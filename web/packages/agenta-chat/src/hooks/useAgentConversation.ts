@@ -202,7 +202,7 @@ export interface AgentConversation {
     /** Pre-grouped per-turn view models (render items, status, empty-collapse, active turn). */
     turns: TurnViewModel[]
     /** Send a user message (routes through the queue: sends now, or holds while busy/paused). */
-    send: (input: SendInput) => Promise<void>
+    send: (input: SendInput, options?: {after?: Promise<unknown>}) => Promise<void>
     /**
      * A send this mount admitted is still on its way: the runner has neither named its turn nor
      * refused it. `status` stays "ready" on the server-owned send path, so a skin that wants to
@@ -1257,7 +1257,10 @@ export const useAgentConversation = ({
     }, [sessionId])
 
     const send = useCallback(
-        async ({text, files, parts, executionText}: SendInput) => {
+        async (
+            {text, files, parts, executionText}: SendInput,
+            options?: {after?: Promise<unknown>},
+        ) => {
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1275,13 +1278,16 @@ export const useAgentConversation = ({
             clearSessionTurnId(sessionId)
             setStopped(false)
             // One path: `submit` sends now or queues behind held messages via the release gate.
-            await submit({
-                text: trimmed,
-                // An edit keeps the original message's model text, context line included.
-                executionText:
-                    editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
-                fileParts,
-            })
+            await submit(
+                {
+                    text: trimmed,
+                    // An edit keeps the original message's model text, context line included.
+                    executionText:
+                        editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
+                    fileParts,
+                },
+                options,
+            )
             editedSourceRef.current = null
             saveDisplayEdit(sessionId, null)
             // The message left the composer — drop its persisted draft (per-session store).
