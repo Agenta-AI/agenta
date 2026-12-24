@@ -5,6 +5,7 @@
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {isApprovalLostError} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import {
@@ -75,6 +76,8 @@ const payloadArrived = (meta: ClientToolMeta): boolean => {
 }
 
 const DEGRADED_RETRY_MS = 3000
+/** Tries for a call that the server has no row for: the row can come late, or never. */
+const LOST_TRIES = 5
 
 /** The cancel for a repeat bad form. The reader sees it too, so it speaks to both. */
 const repeatCancel = (reason: string): Record<string, unknown> =>
@@ -102,6 +105,7 @@ export const useElicitationDock = ({
 
     // An unrenderable payload never shows: the first settles an error, a repeat settles a cancel.
     const degradedRef = useRef(new Set<string>())
+    const lostTriesRef = useRef(new Map<string, number>())
     const [retryTick, setRetryTick] = useState(0)
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const unmountedRef = useRef(false)
@@ -144,7 +148,14 @@ export const useElicitationDock = ({
                 .then((landed) => {
                     if (landed === false) retry()
                 })
-                .catch(retry)
+                .catch((error: unknown) => {
+                    if (isApprovalLostError(error)) {
+                        const tries = (lostTriesRef.current.get(toolCallId) ?? 0) + 1
+                        lostTriesRef.current.set(toolCallId, tries)
+                        if (tries >= LOST_TRIES) return
+                    }
+                    retry()
+                })
         } catch {
             retry()
         }

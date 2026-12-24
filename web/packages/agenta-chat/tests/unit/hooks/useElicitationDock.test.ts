@@ -470,6 +470,23 @@ describe("degradation settle guard", () => {
         }
     })
 
+    it("stops after five tries when the server has no row for the call", async () => {
+        vi.useFakeTimers()
+        try {
+            const onOutput = vi.fn(() => Promise.reject(new ApprovalLostError()))
+            renderHook(() =>
+                useElicitationDock({messages: turn(toolPart({input: {message: "hi"}})), onOutput}),
+            )
+            for (let at = 0; at < 20; at++)
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(3000)
+                })
+            expect(onOutput).toHaveBeenCalledTimes(5)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it("never opens on an unrenderable payload", () => {
         const {result} = setup(turn(toolPart({input: {message: "hi", requestedSchema: {}}})))
         expect(result.current.open).toBe(false)
