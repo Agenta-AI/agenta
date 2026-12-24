@@ -1,10 +1,26 @@
 import {useState, type ReactNode} from "react"
 
-import {isApprovalNotPendingError} from "@agenta/entities/session"
+import {
+    isApprovalLostError,
+    isApprovalNotPendingError,
+    isApprovalNotResumedError,
+} from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {PayBox} from "@agenta/ui/dock"
 
 import type {ApprovalPreviewItem} from "../../model/approvalPreview"
 import {useDockFeatures} from "../features"
+
+const tNow = createT(approvalDockCatalog)
+
+/** What the user must do when an answer cannot continue the run; null for any other failure. */
+export const deadEndText = (error: unknown): string | null =>
+    isApprovalNotResumedError(error)
+        ? tNow("chat.approvalDock.answerSavedRetryHint")
+        : isApprovalLostError(error)
+          ? tNow("chat.approvalDock.approvalLost")
+          : null
 
 /**
  * A request answered in another place: the dock shows "Answered elsewhere" and closes on its own.
@@ -16,7 +32,7 @@ export const useLostRequest = () => {
         try {
             await run()
         } catch (error) {
-            if (isApprovalNotPendingError(error)) setLost(true)
+            if (isApprovalNotPendingError(error) && !isApprovalLostError(error)) setLost(true)
             throw error
         }
     }

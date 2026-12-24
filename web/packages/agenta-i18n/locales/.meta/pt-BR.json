@@ -1507,7 +1507,9 @@
         "appliesAgents": "38bbc3314b01",
         "appliesPrivate": "633483e8eed7",
         "alwaysAllowOff": "8c0a95c4ce05",
-        "alwaysAllowOn": "8ab1a56ab036"
+        "alwaysAllowOn": "8ab1a56ab036",
+        "answerSavedRetryHint": "e8e4fa22486f",
+        "approvalLost": "cdb88d899552"
     },
     "chat.attachmentCard": {
         "download": "043437f9a8ab",

@@ -226,14 +226,15 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
                 try {
                     const result = await run()
-                    if (result === false) throw new Error(options.failureText ?? "")
+                    if (result === false) throw new Error()
                     setAnnouncement(
                         t("chat.dock.outcome", {outcome: options.outcome, name: entry.name}),
                     )
                     return true
                 } catch (error) {
+                    const {failureText} = options
                     const message =
-                        options.failureText ||
+                        (typeof failureText === "function" ? failureText(error) : failureText) ||
                         (error instanceof Error && error.message) ||
                         t("chat.dock.answerFailed")
                     focusAfterAnswer.current = false

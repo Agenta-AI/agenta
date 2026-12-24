@@ -8,7 +8,7 @@ import {useChangeVersionsMany, type ChangeVersions} from "../../hooks/useChangeV
 import {changeAgentName, type ApprovalPreview} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
 import {useAccessFooter} from "../access"
-import {ApprovalMessage, DockTitle, useLostRequest} from "../approval/shared"
+import {ApprovalMessage, deadEndText, DockTitle, useLostRequest} from "../approval/shared"
 import {useSourceIdentity} from "../approval/source"
 import type {ApprovalDockProps} from "../approval/types"
 import {DockShell, type DockAction} from "../DockShell"
@@ -127,7 +127,7 @@ export const ChangeDock = ({
                 }),
             {
                 outcome: approved ? t("chat.approvalDock.saved") : t("chat.approvalDock.notSaved"),
-                failureText: t("chat.approvalDock.saveFailed"),
+                failureText: (error) => deadEndText(error) ?? t("chat.approvalDock.saveFailed"),
             },
         )
 

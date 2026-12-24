@@ -35,6 +35,22 @@ export const isApprovalNotPendingError = (error: unknown): boolean =>
     error !== null &&
     (error as {code?: unknown}).code === APPROVAL_NOT_PENDING
 
+/** The gate has no saved row, so nobody can answer it: only a new message continues the chat. */
+export class ApprovalLostError extends ApprovalNotPendingError {
+    readonly lost = true
+}
+
+export const isApprovalLostError = (error: unknown): boolean =>
+    isApprovalNotPendingError(error) && (error as {lost?: unknown}).lost === true
+
+/** The answer is saved, but no run took it: the next message continues the chat. */
+export class ApprovalNotResumedError extends Error {
+    readonly code = "approval_not_resumed"
+}
+
+export const isApprovalNotResumedError = (error: unknown): boolean =>
+    (error as {code?: unknown} | null)?.code === "approval_not_resumed"
+
 const rowForToolCall = (states: SessionInteractionRowStates, toolCallId: string) => {
     for (const state of states.values()) {
         if (state.toolCallId === toolCallId) return state
@@ -92,7 +108,7 @@ export const respondInteractionAnswerAtom = atom(
             states = await set(fetchSessionInteractionStatesAtom, sessionId)
             row = rowForToolCall(states, toolCallId)
         }
-        if (!row?.id) throw new ApprovalNotPendingError()
+        if (!row?.id) throw new ApprovalLostError()
 
         const result = await respondInteraction({
             interactionId: row.id,
@@ -141,11 +157,7 @@ export const respondInteractionAnswersAtom = atom(
             states = await set(fetchSessionInteractionStatesAtom, sessionId)
             rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
         }
-        if (rows.some((row) => !row?.id)) {
-            throw new ApprovalNotPendingError(
-                "One or more approvals are no longer pending. Refresh and retry.",
-            )
-        }
+        if (rows.some((row) => !row?.id)) throw new ApprovalLostError()
 
         const resolvedRows = rows as NonNullable<(typeof rows)[number]>[]
         const executionIds = new Set(resolvedRows.map((row) => row.turnId).filter(Boolean))

@@ -183,8 +183,12 @@ export {
 } from "./state/interactionStatus"
 export {
     APPROVAL_NOT_PENDING,
+    ApprovalLostError,
     ApprovalNotPendingError,
+    ApprovalNotResumedError,
+    isApprovalLostError,
     isApprovalNotPendingError,
+    isApprovalNotResumedError,
     respondInteractionAnswerAtom,
     respondInteractionAnswersAtom,
     resumeSessionContinuationAtom,

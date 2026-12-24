@@ -65,5 +65,7 @@
     "changePartsOf_one": "{{count}} Teil von {{agent}} ändern",
     "changePartsOf_other": "{{count}} Teile von {{agent}} ändern",
     "appliesAgent_one": "Neue Chats mit diesem Agenten nutzen diese Änderung.",
-    "appliesAgent_other": "Neue Chats mit diesem Agenten nutzen diese Änderungen."
+    "appliesAgent_other": "Neue Chats mit diesem Agenten nutzen diese Änderungen.",
+    "answerSavedRetryHint": "Die Antwort ist gespeichert. Senden Sie Ihre nächste Nachricht, um die Fortsetzung erneut zu versuchen.",
+    "approvalLost": "Diese Genehmigung ist verloren gegangen. Senden Sie eine neue Nachricht, um fortzufahren."
 }

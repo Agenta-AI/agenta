@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
-import {isApprovalNotPendingError} from "@agenta/entities/session"
+import {ApprovalNotResumedError, isApprovalNotPendingError} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import type {UIMessage} from "ai"
@@ -69,11 +69,17 @@ export const useApprovalDock = ({
         })
     }, [approvals])
 
+    /** Gates whose saved answer resumed nothing: a second answer would be refused. */
+    const savedIdsRef = useRef<ReadonlySet<string>>(new Set())
     const settle = useCallback(
         async (ids: string[], send: () => Promise<ApprovalResponse>) => {
             mark(ids, true)
             try {
-                await send()
+                const outcome = await send()
+                if (outcome?.recoverable === true) {
+                    savedIdsRef.current = new Set([...savedIdsRef.current, ...ids])
+                    throw new ApprovalNotResumedError()
+                }
             } catch (error) {
                 mark(ids, false)
                 throw error
@@ -109,9 +115,11 @@ export const useApprovalDock = ({
             mark(ids, false)
             setDismissedIds(new Set())
         }
+        const unanswered = ids.filter((id) => !savedIdsRef.current.has(id))
+        if (unanswered.length === 0) return
         let outcome: ApprovalResponse
         try {
-            outcome = await onRespondAll({ids, approved: false})
+            outcome = await onRespondAll({ids: unanswered, approved: false})
         } catch (error) {
             // No saved row to deny: the gate is already dead, and the message must still go out.
             if (isApprovalNotPendingError(error)) return
@@ -120,6 +128,7 @@ export const useApprovalDock = ({
         }
         // Recorded, but nothing resumes on its own: a steer now would wait on a run that never comes.
         if (outcome?.recoverable === true) {
+            savedIdsRef.current = new Set([...savedIdsRef.current, ...unanswered])
             reopen()
             throw new Error(tNow("chat.messages.approvalNotResumed"))
         }

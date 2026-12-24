@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import {ApprovalNotPendingError, type SessionInteractionRowStates} from "@agenta/entities/session"
+import {
+    ApprovalNotPendingError,
+    isApprovalNotResumedError,
+    type SessionInteractionRowStates,
+} from "@agenta/entities/session"
 import {act, renderHook} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {describe, expect, it, vi} from "vitest"
@@ -113,6 +117,44 @@ describe("useApprovalDock", () => {
         })
         expect(respondAll).toHaveBeenCalledWith({ids: ["g1", "g2"], approved: true})
         expect(result.current.settledIds.size).toBe(0)
+    })
+})
+
+describe("an answer that is saved but resumes nothing", () => {
+    const saved = {durable: true, recoverable: true}
+
+    it("rejects one answer and a batch, and clears the in-flight marks", async () => {
+        const {result} = setup(
+            [assistantWithGates("g1", "g2")],
+            vi.fn().mockResolvedValue(saved),
+            vi.fn().mockResolvedValue(saved),
+        )
+        await act(async () => {
+            await expect(result.current.respondOne({id: "g1", approved: true})).rejects.toSatisfy(
+                isApprovalNotResumedError,
+            )
+            await expect(
+                result.current.respondAll({ids: ["g1", "g2"], approved: true}),
+            ).rejects.toSatisfy(isApprovalNotResumedError)
+        })
+        expect(result.current.settledIds.size).toBe(0)
+    })
+
+    it("lets the next message out without a second answer to the saved gate", async () => {
+        const respondAll = vi.fn().mockRejectedValue(new Error("409"))
+        const {result} = setup(
+            [userTurn, assistantWithGates("g1")],
+            vi.fn().mockResolvedValue(saved),
+            respondAll,
+        )
+        await act(async () => {
+            await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
+        })
+        await act(async () => {
+            await expect(result.current.dismiss()).resolves.toBeUndefined()
+        })
+        expect(respondAll).not.toHaveBeenCalled()
+        expect(result.current.dismissedIds).toEqual(new Set(["g1"]))
     })
 })
 

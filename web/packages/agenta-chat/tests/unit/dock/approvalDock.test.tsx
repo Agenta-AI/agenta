@@ -1,4 +1,8 @@
-import {ApprovalNotPendingError} from "@agenta/entities/session"
+import {
+    ApprovalLostError,
+    ApprovalNotPendingError,
+    ApprovalNotResumedError,
+} from "@agenta/entities/session"
 import {act, cleanup, fireEvent, screen, waitFor, within} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -307,6 +311,44 @@ describe("docks that close on their own", () => {
         expect(document.querySelector('[data-slot="badge"]')).toBeNull()
         await waitFor(() => expect(slot().hasAttribute("inert")).toBe(true), {timeout: 3000})
         expect(respond).toHaveBeenCalledOnce()
+    })
+})
+
+describe("an answer that cannot continue the run", () => {
+    const SAVED = "The answer is saved. Send your next message to retry the continuation."
+    const LOST = "This approval was lost. Send a new message to continue."
+    const rejecting = (error: Error) =>
+        vi.fn(async () => {
+            throw error
+        })
+
+    it.each([
+        ["a step", [step("a1")], "Approve"],
+        ["a change", [change("c1")], "Save"],
+    ])("brings %s back and says that the answer is saved", async (_, approvals, label) => {
+        setup({approvals, respond: rejecting(new ApprovalNotResumedError())})
+        fireEvent.click(button(label)!)
+        await waitFor(() => expect(screen.getByText(SAVED)).toBeTruthy())
+        expect(slot().hasAttribute("inert")).toBe(false)
+    })
+
+    it("never says that a request with no saved row was answered elsewhere", async () => {
+        setup({approvals: [step("a1")], respond: rejecting(new ApprovalLostError())})
+        fireEvent.click(button("Approve")!)
+        await waitFor(() => expect(screen.getByText(LOST)).toBeTruthy())
+        expect(screen.queryByText(/in another place/)).toBeNull()
+        expect(slot().hasAttribute("inert")).toBe(false)
+    })
+
+    it("says so for one step of a batch, and keeps that step answered", async () => {
+        setup({
+            approvals: [step("a1"), step("a2"), step("a3")],
+            respond: rejecting(new ApprovalNotResumedError()),
+        })
+        fireEvent.click(screen.getAllByRole("button", {name: "Approve: Running a command"})[0])
+        await waitFor(() => expect(screen.getByText(SAVED)).toBeTruthy())
+        expect(screen.getByText("Approved")).toBeTruthy()
+        expect(screen.queryByText("Not sent")).toBeNull()
     })
 })
 

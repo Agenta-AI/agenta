@@ -169,6 +169,22 @@ describe("a child session's approval in the calling chat", () => {
         })
     })
 
+    it("says that the answer is saved when the child's run does not resume", async () => {
+        api.queryInteractions.mockResolvedValue([
+            {id: "row-1", token: "gate-1", kind: "user_approval", turn_id: "turn-1"},
+        ])
+        api.respondInteraction.mockResolvedValue({
+            accepted: true,
+            execution: {id: "e1", state: "recoverable"},
+        })
+        await mount()
+        await act(async () => button("Approve")!.click())
+        await flush()
+        expect(host.textContent).toContain(
+            "The answer is saved. Send your next message to retry the continuation.",
+        )
+    })
+
     it("shows no buttons to a member who cannot send in the child session", async () => {
         access.sharing = {...sharingThatSends, my_role: "viewer", can_send: false}
         await mount()

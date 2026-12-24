@@ -56,5 +56,7 @@
     "changeTwoPartsOf": "{{agent}} の {{first}} と {{second}} を変更",
     "changeParts_other": "エージェントの {{count}} 項目を変更",
     "changePartsOf_other": "{{agent}} の {{count}} 項目を変更",
-    "appliesAgent_other": "このエージェントとの新しいチャットでこれらの変更が使われます。"
+    "appliesAgent_other": "このエージェントとの新しいチャットでこれらの変更が使われます。",
+    "answerSavedRetryHint": "回答は保存されました。次のメッセージを送信すると、続行を再試行します。",
+    "approvalLost": "この承認は失われました。続けるには新しいメッセージを送信してください。"
 }

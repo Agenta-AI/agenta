@@ -1,9 +1,9 @@
 import {useId, useMemo, useRef, useState} from "react"
 
-import {isApprovalNotPendingError} from "@agenta/entities/session"
+import {isApprovalNotPendingError, isApprovalNotResumedError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
-import {DockRow, useDockPhone, type DockRowState} from "@agenta/ui/dock"
+import {DockBanner, DockRow, useDockPhone, type DockRowState} from "@agenta/ui/dock"
 import {Button, Checkbox} from "@agenta/ui/ui"
 import {Check, X} from "@phosphor-icons/react"
 
@@ -17,7 +17,7 @@ import {DockShell, type DockAction, type DockSheetItem} from "../DockShell"
 import {useDockFeatures} from "../features"
 import {useDockSlot, useSelfClose} from "../slot"
 
-import {ApprovalMessage, DockTitle, useLostRequest} from "./shared"
+import {ApprovalMessage, deadEndText, DockTitle, useLostRequest} from "./shared"
 import {approvalSource, sharedSource, useSourceIdentity} from "./source"
 import type {ApprovalDockProps} from "./types"
 import {isChangeTool, useDescribedApprovals} from "./useDescribedApprovals"
@@ -77,6 +77,7 @@ const StepsDock = ({
     const features = useDockFeatures()
     const checkboxId = useId()
     const [states, setStates] = useState<Record<string, RowState>>({})
+    const [rowNotice, setRowNotice] = useState<string | null>(null)
     const rows = useRows(approvals, states)
     const previews = useDescribedApprovals(rows)
     const pending = rows.filter((row) => !states[row.approvalId]?.answer)
@@ -116,7 +117,7 @@ const StepsDock = ({
                 }),
             {
                 outcome: approved ? t("chat.approvalDock.approved") : t("chat.approvalDock.denied"),
-                failureText: t("chat.approvalDock.failed"),
+                failureText: (error) => deadEndText(error) ?? t("chat.approvalDock.failed"),
             },
         )
     }
@@ -124,14 +125,20 @@ const StepsDock = ({
     const answerRow = async (gate: PendingApproval, approved: boolean) => {
         // The last step left: answering it answers the dock.
         if (pending.length === 1) return void answerAll(approved)
-        setRow(gate.approvalId, {answer: approved ? "approved" : "denied"})
+        const answered: RowState = {answer: approved ? "approved" : "denied"}
+        setRow(gate.approvalId, answered)
         if (approved) grant([gate])
         try {
             await respond(gate.approvalId, approved)
         } catch (error) {
+            const deadEnd = deadEndText(error)
+            if (deadEnd) setRowNotice(deadEnd)
+            if (isApprovalNotResumedError(error)) return
             setRow(
                 gate.approvalId,
-                isApprovalNotPendingError(error) ? {answer: "elsewhere"} : {failed: true},
+                isApprovalNotPendingError(error) && !deadEnd
+                    ? {answer: "elsewhere"}
+                    : {failed: true},
             )
         }
     }
@@ -220,6 +227,11 @@ const StepsDock = ({
                     : [name, meta].filter(Boolean).join(" · ")
             }
             ended={ended}
+            banner={
+                rowNotice && !slot.failure ? (
+                    <DockBanner tone="warning">{rowNotice}</DockBanner>
+                ) : undefined
+            }
             footerStart={footerStart}
             actions={footer.actions}
             lock={footer.lock}

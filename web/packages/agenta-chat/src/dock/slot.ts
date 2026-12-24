@@ -13,7 +13,7 @@ export interface DockAnswerOptions {
      */
     outcome: string
     /** The banner the dock comes back with when the call fails. Defaults to the error's message. */
-    failureText?: string
+    failureText?: string | ((error: unknown) => string)
 }
 
 /** What the stack gives each dock: where it stands, and the one way to answer it. */

@@ -2,6 +2,7 @@ import {useCallback, useRef} from "react"
 
 import {
     ApprovalNotPendingError,
+    ApprovalNotResumedError,
     isInteractionConflict,
     queryInteractions,
     respondInteraction,
@@ -22,11 +23,11 @@ const answerTurn = async (
     rows: SessionInteraction[],
     approved: boolean,
     reason?: string,
-) => {
+): Promise<{resumes: boolean}> => {
     const ids = rows.map((row) => row.id as string).sort()
     const answer = buildApprovalAnswer(approved, reason)
     try {
-        await respondInteraction({
+        const result = await respondInteraction({
             interactionId: ids[0],
             projectId,
             ...(rows.length === 1
@@ -35,6 +36,7 @@ const answerTurn = async (
             expectedExecutionId: rows[0].turn_id ?? undefined,
             idempotencyKey: `approval:${ids.join(",")}:${approved ? "approve" : "deny"}`,
         })
+        return {resumes: result?.execution?.state !== "recoverable"}
     } catch (error) {
         // Someone (another tab, the owner) answered first: the request is gone, not failed.
         if (isInteractionConflict(error)) throw new ApprovalNotPendingError()
@@ -73,9 +75,12 @@ export const useApprovalActions = ({
                     const key = row.turn_id ?? ""
                     byTurn.set(key, [...(byTurn.get(key) ?? []), row])
                 }
+                let resumes = true
                 for (const turnRows of byTurn.values()) {
-                    await answerTurn(projectId, turnRows, approved, reason)
+                    const answered = await answerTurn(projectId, turnRows, approved, reason)
+                    resumes &&= answered.resumes
                 }
+                if (!resumes) throw new ApprovalNotResumedError()
             } finally {
                 onSettledRef.current?.()
             }

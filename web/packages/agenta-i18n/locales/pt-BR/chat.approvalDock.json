@@ -74,5 +74,7 @@
     "changeAgents_many": "Alterar {{count}} agentes",
     "changeParts_many": "Alterar {{count}} partes do agente",
     "changePartsOf_many": "Alterar {{count}} partes de {{agent}}",
-    "appliesAgent_many": "Novos chats com este agente usam estas alterações."
+    "appliesAgent_many": "Novos chats com este agente usam estas alterações.",
+    "answerSavedRetryHint": "A resposta foi salva. Envie sua próxima mensagem para tentar continuar de novo.",
+    "approvalLost": "Esta aprovação foi perdida. Envie uma nova mensagem para continuar."
 }

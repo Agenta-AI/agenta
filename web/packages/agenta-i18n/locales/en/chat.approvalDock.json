@@ -65,5 +65,7 @@
     "changePartsOf_one": "Change {{count}} part of {{agent}}",
     "changePartsOf_other": "Change {{count}} parts of {{agent}}",
     "appliesAgent_one": "New chats with this agent use this change.",
-    "appliesAgent_other": "New chats with this agent use these changes."
+    "appliesAgent_other": "New chats with this agent use these changes.",
+    "answerSavedRetryHint": "The answer is saved. Send your next message to retry the continuation.",
+    "approvalLost": "This approval was lost. Send a new message to continue."
 }
