@@ -220,19 +220,34 @@ const MEASURED_STYLES = [
 
 let measurer: HTMLTextAreaElement | null = null
 
+/** The class that keeps an element out of the session recording. */
+const NO_CAPTURE = "ph-no-capture"
+
 /** Measures in an off-screen copy: shrinking the live box would clamp its scroll parent. */
 const contentHeight = (el: HTMLTextAreaElement, cs: CSSStyleDeclaration): number => {
-    if (!measurer || !measurer.isConnected) {
+    // A field kept out of the recording (a secret) is measured in place, so its text is never copied.
+    if (el.closest(`.${NO_CAPTURE}`)) {
+        const before = el.style.height
+        el.style.height = "auto"
+        const height = el.scrollHeight
+        el.style.height = before
+        return height
+    }
+    if (!measurer) {
         measurer = document.createElement("textarea")
         measurer.setAttribute("aria-hidden", "true")
         measurer.tabIndex = -1
+        measurer.className = NO_CAPTURE
         measurer.style.cssText =
             "position:absolute;top:0;left:-9999px;visibility:hidden;pointer-events:none;height:0;min-height:0;max-height:none;overflow:hidden"
-        document.body.appendChild(measurer)
     }
     for (const name of MEASURED_STYLES) measurer.style.setProperty(name, cs.getPropertyValue(name))
+    document.body.appendChild(measurer)
     measurer.value = el.value
-    return measurer.scrollHeight
+    const height = measurer.scrollHeight
+    measurer.value = ""
+    measurer.remove()
+    return height
 }
 
 export function AutosizeTextarea({

@@ -12,11 +12,16 @@ import {AutosizeTextarea} from "../../src/composed/controls/input-affix"
 
 afterEach(cleanup)
 
+/** Every box that was measured, with its text and whether the session recording leaves it out. */
+const measured: {el: Element; text: string; kept: boolean}[] = []
+
 // A stand-in for layout: 20px per line of text.
 beforeAll(() => {
     Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
         configurable: true,
         get(this: HTMLTextAreaElement) {
+            const kept = Boolean(this.closest(".ph-no-capture"))
+            measured.push({el: this, text: this.value, kept})
             return this.value.split("\n").length * 20
         },
     })
@@ -66,6 +71,31 @@ describe("AutosizeTextarea", () => {
         fireEvent.click(screen.getByText("rerender"))
         fireEvent.click(screen.getByText("rerender"))
         expect(written).toEqual([])
+    })
+
+    it("leaves no copy of the text on the page after it measured", () => {
+        render(<Notes />)
+        measured.length = 0
+        fireEvent.change(screen.getByLabelText("notes"), {target: {value: "typed"}})
+        expect(document.querySelectorAll("textarea")).toHaveLength(1)
+        // The copy itself is out of the recording, and it is empty after the measure.
+        const [copy] = measured
+        expect(copy).toMatchObject({text: "typed", kept: true})
+        expect((copy.el as HTMLTextAreaElement).value).toBe("")
+    })
+
+    it("never copies the text of a field that the session recording leaves out", () => {
+        render(
+            <div className="ph-no-capture">
+                <Notes />
+            </div>,
+        )
+        const box = screen.getByLabelText("notes")
+        measured.length = 0
+        fireEvent.change(box, {target: {value: "a\nsecret\nvalue"}})
+        expect(measured.length).toBeGreaterThan(0)
+        expect(measured.every((entry) => entry.el === box)).toBe(true)
+        expect(box.style.height).toBe("60px")
     })
 
     it("never collapses the live box to measure it while the user types", () => {
