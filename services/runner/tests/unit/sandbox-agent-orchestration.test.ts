@@ -759,6 +759,11 @@ describe("runSandboxAgent orchestration", () => {
       assert.ok(
         logs.some((message) => message.includes("workspace copy FAILED")),
       );
+      assert.ok(
+        logs.some((message) =>
+          message.endsWith("delivery=failed reason=materialize_failed"),
+        ),
+      );
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

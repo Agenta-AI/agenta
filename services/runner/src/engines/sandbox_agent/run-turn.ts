@@ -784,6 +784,7 @@ export async function runTurn(
           byteLength: bytes.byteLength,
         });
         const usable = bytes.byteLength > 0;
+        let failure: string | undefined;
         if (usable && gate.outcome === "native") {
           nativeLegacyImages.push(image);
         } else {
@@ -803,6 +804,7 @@ export async function runTurn(
             );
             resolved.push({ ref, gate, inline: true });
           } catch (error) {
+            failure = usable ? "materialize_failed" : "no_image_data";
             imageWriteTimedOut ||= error instanceof AttachmentTimeoutError;
             resolved.push({
               ref,
@@ -827,12 +829,12 @@ export async function runTurn(
         }
         logger(
           `[attachments] legacy inline image delivery=${
-            !usable
+            failure
               ? "failed"
               : gate.outcome === "native"
                 ? "native"
                 : "degraded"
-          } reason=${usable ? gate.reasonCode : "no_image_data"}`,
+          } reason=${failure ?? gate.reasonCode}`,
         );
       }
       promptBlocks = buildPromptBlocks(
