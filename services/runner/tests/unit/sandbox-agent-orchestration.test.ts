@@ -764,8 +764,16 @@ describe("runSandboxAgent orchestration", () => {
     }
   });
 
-  it("does not call an inline image without usable data an attached file", async () => {
-    const { calls, deps } = fakeHarness({ capabilities: { images: false } });
+  it.each([
+    { block: { uri: "data:image/png;base64,!!!!" }, images: false },
+    { block: { uri: "data:image/png;base64," }, images: false },
+    { block: { uri: "data:image/png,%E0%A4%A" }, images: false },
+    { block: { uri: "data:image/png;base64" }, images: false },
+    { block: { data: "  ", mimeType: "image/png" }, images: false },
+    { block: { uri: "data:image/png;base64," }, images: true },
+    { block: { data: "  ", mimeType: "image/png" }, images: true },
+  ])("says an inline image without usable data was not delivered: $block, images=$images", async ({ block, images }) => {
+    const { calls, deps, logs } = fakeHarness({ capabilities: { images } });
     const cwd = mkdtempSync(join(tmpdir(), "inline-image-"));
     onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
     deps.createLocalCwd = () => cwd;
@@ -777,7 +785,7 @@ describe("runSandboxAgent orchestration", () => {
           {
             role: "user",
             content: [
-              { type: "image", uri: "data:image/png;base64,!!!!" },
+              { type: "image", ...block },
               { type: "text", text: "inspect this" },
             ],
           },
@@ -796,6 +804,74 @@ describe("runSandboxAgent orchestration", () => {
       },
     ]);
     assert.equal(existsSync(join(cwd, "attachments")), false);
+    assert.ok(logs.some((message) => message.includes("FAILED: no image data")));
+  });
+
+  describe("while the workspace write of an inline image is stalled", () => {
+    const stalledWrite = () => {
+      const { calls, deps } = fakeHarness({ capabilities: { images: false } });
+      let writeStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        writeStarted = resolve;
+      });
+      const start = deps.startSandboxAgent!;
+      deps.startSandboxAgent = (async (options: any) =>
+        Object.assign(await start(options), {
+          attachmentFiles: {
+            exists: async () => false,
+            materialize: () => {
+              writeStarted();
+              return new Promise(() => {});
+            },
+          },
+        })) as any;
+      const request: AgentRunRequest = {
+        harness: "pi_core",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "image", uri: "data:image/png;base64,AQID" },
+              { type: "text", text: "inspect this" },
+            ],
+          },
+        ],
+      };
+      return { calls, deps, request, started };
+    };
+
+    it("a Stop ends the turn as cancelled", async () => {
+      const { calls, deps, request, started } = stalledWrite();
+      const controller = new AbortController();
+      const running = runSandboxAgent(request, undefined, controller.signal, deps);
+      await started;
+      controller.abort(USER_STOP_ABORT_REASON);
+
+      const result = await running;
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.equal(result.stopReason, "cancelled");
+      assert.equal(calls.sandboxDestroyed, 1);
+    });
+
+    it("a run limit ends the turn with its own error, before the prompt", async () => {
+      const { calls, deps, request } = stalledWrite();
+      const result = await runSandboxAgent(request, undefined, undefined, {
+        ...deps,
+        resolveRunLimits: () => ({
+          totalMs: 20,
+          idleMs: 1_000,
+          ttfbMs: 1_000,
+          toolCallMs: 1_000,
+        }),
+      });
+
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.match(result.error ?? "", /ran longer than/);
+      assert.equal(calls.promptBlocks, undefined);
+      assert.equal(calls.sandboxDestroyed, 1);
+    });
   });
 
   it.each([

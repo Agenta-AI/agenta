@@ -518,6 +518,21 @@ export async function runTurn(
       : undefined;
     limitStopSettled = endedAs === "cancelled";
   };
+  /** Wait for `work`, or throw once a Stop or a run limit ends the turn before it settles. */
+  const withinTurn = async <T>(work: Promise<T>): Promise<T> => {
+    let onAbort: (() => void) | undefined;
+    const turnEnded = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new Error("the turn ended first"));
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener("abort", onAbort, { once: true });
+      void runLimitTripped.then(onAbort);
+    });
+    try {
+      return await Promise.race([work, turnEnded]);
+    } finally {
+      if (onAbort) signal?.removeEventListener("abort", onAbort);
+    }
+  };
   runLimits.onTrip((reason, kind, limitMs) => {
     runLimitReason = reason;
     runLimitKind = kind;
@@ -745,6 +760,7 @@ export async function runTurn(
       const legacyImages = collectLegacyInlineImages(current.message);
       const nativeLegacyImages = [];
       for (const image of legacyImages) {
+        const bytes = Buffer.from(image.data, "base64");
         const gate = attachmentCapabilityGate({
           acpAgent: plan.acpAgent,
           provider: request.modelConnection?.provider,
@@ -758,18 +774,20 @@ export async function runTurn(
               ? request.modelCapabilities
               : (request.modelCapabilities ?? { inputModalities: ["image"] }),
           mediaType: image.mimeType,
-          byteLength: Buffer.from(image.data, "base64").byteLength,
+          byteLength: bytes.byteLength,
         });
-        if (gate.outcome === "native") {
+        const usable = bytes.byteLength > 0;
+        if (usable && gate.outcome === "native") {
           nativeLegacyImages.push(image);
         } else {
           // Same fallback as an uploaded attachment: put the file in the workspace and name it in
           // the prompt, so the model can still read it.
           const ref = inlineImageRef(image);
           try {
-            const bytes = Buffer.from(image.data, "base64");
-            if (bytes.byteLength === 0) throw new Error("no image data");
-            await materializeWorkingCopy(env.sandbox, plan, ref, bytes);
+            if (!usable) throw new Error("no image data");
+            await withinTurn(
+              materializeWorkingCopy(env.sandbox, plan, ref, bytes),
+            );
             resolved.push({ ref, gate, inline: true });
           } catch (error) {
             resolved.push({
@@ -783,11 +801,20 @@ export async function runTurn(
               ).slice(0, 120)}`,
             );
           }
+          // A tripped limit ends the turn here, as it does while the prompt runs. A Stop goes on to
+          // the prompt race below, which ends the turn as cancelled.
+          if (runLimitReason) {
+            throw runLimitPublicError ?? new Error(runLimitReason);
+          }
         }
         logger(
           `[attachments] legacy inline image delivery=${
-            gate.outcome === "native" ? "native" : "degraded"
-          } reason=${gate.reasonCode}`,
+            !usable
+              ? "failed"
+              : gate.outcome === "native"
+                ? "native"
+                : "degraded"
+          } reason=${usable ? gate.reasonCode : "no_image_data"}`,
         );
       }
       promptBlocks = buildPromptBlocks(

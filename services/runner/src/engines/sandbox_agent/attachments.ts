@@ -66,6 +66,7 @@ export interface ResolvedAttachment {
 }
 
 export interface InlineImage {
+  /** Base64. Empty when the message carried an image whose data cannot be read. */
   data: string;
   mimeType: string;
 }
@@ -202,8 +203,9 @@ export function collectLegacyInlineImages(
         continue;
       }
     }
+    let parsed: InlineImage | null = null;
     if (typeof block.data === "string" && block.data.length > 0) {
-      const parsed = block.data.startsWith("data:")
+      parsed = block.data.startsWith("data:")
         ? parseDataUri(block.data)
         : {
             data: block.data,
@@ -212,8 +214,9 @@ export function collectLegacyInlineImages(
                 ? block.mimeType
                 : "image/png",
           };
-      if (parsed) images.push(parsed);
     }
+    // Keep an unreadable image, without data, so the turn can say that it was not delivered.
+    images.push(parsed ?? { data: "", mimeType: "image/png" });
   }
   return images;
 }
@@ -333,6 +336,11 @@ function rejectLocalSymlinks(paths: readonly string[]): void {
   }
 }
 
+/** A copy that is already there is kept with its edits, but only a file can be that copy. */
+function assertExistingFile(isFile: boolean): void {
+  if (!isFile) throw new Error("attachment path is not a file");
+}
+
 function localMaterialize(
   path: AttachmentPath,
   bytes: Uint8Array,
@@ -356,7 +364,10 @@ function localMaterialize(
       return "written";
     } catch (error) {
       const code = fileSystemError(error).code;
-      if (code === "EEXIST") return "exists";
+      if (code === "EEXIST") {
+        assertExistingFile(lstatSync(path.absolute).isFile());
+        return "exists";
+      }
       if (
         code !== "EPERM" &&
         code !== "ENOSYS" &&
@@ -372,6 +383,7 @@ function localMaterialize(
         return "written";
       } catch (fallbackError) {
         if (fileSystemError(fallbackError).code === "EEXIST") {
+          assertExistingFile(lstatSync(path.absolute).isFile());
           return "exists";
         }
         throw fallbackError;
@@ -428,10 +440,16 @@ async function daytonaMaterialize(
   await sandbox.mkdirFs({ path: path.directory });
 
   // Daytona has no exclusive create; this check-then-write race is accepted.
+  let existing: unknown;
   try {
-    await sandbox.statFs({ path: path.absolute });
-    return "exists";
+    existing = (await sandbox.statFs({ path: path.absolute })) ?? {};
   } catch {}
+  if (existing) {
+    assertExistingFile(
+      (existing as { entryType?: unknown }).entryType !== "directory",
+    );
+    return "exists";
+  }
 
   await sandbox.writeFsFile(
     { path: path.absolute },
