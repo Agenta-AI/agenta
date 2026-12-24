@@ -10,7 +10,7 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import type {EmbedClient, EmbedConversation} from "@/features/embed/embedClient"
+import type {EmbedChoice, EmbedClient, EmbedConversation} from "@/features/embed/embedClient"
 import {REPLY_FAILED_TEXT} from "@/features/embed/embedConversationModel"
 import {useEmbedConversation} from "@/features/embed/useEmbedConversation"
 
@@ -49,6 +49,7 @@ const fakeClient = () => {
     const state = {
         conversations: [] as EmbedConversation[],
         records: [] as SessionRecord[],
+        choice: null as EmbedChoice | null,
         unstartedTurns: 0,
         liveConnects: 0,
     }
@@ -56,7 +57,7 @@ const fakeClient = () => {
         listConversations: vi.fn(async () => state.conversations),
         readConversation: vi.fn(async () => ({
             records: state.records,
-            choiceTokens: [],
+            choice: state.choice,
             unstartedTurns: state.unstartedTurns,
         })),
         connectLive: vi.fn(() => {
@@ -210,5 +211,83 @@ describe("the widget's wait for a reply", () => {
         expect(chat.current?.waitingForReply).toBe(false)
         // The message that got no turn does not stay on screen as if it were sent.
         expect(chat.current?.messages).toHaveLength(2)
+    })
+
+    const parked = async (ids: string[], named: string) => {
+        const {client, state} = fakeClient()
+        state.conversations = [conversation]
+        state.records = [record("r1", "user", "delete it", 1)]
+        state.choice = {approvalId: named, tokens: ["row:approve", "row:deny"]}
+        gates.pending = ids.map((approvalId) => ({approvalId}))
+        return {client, state, ...(await mount(client))}
+    }
+
+    it("shows the step the open choice names, and answers that one", async () => {
+        const {client, chat} = await parked(["a", "b"], "a")
+        expect(chat.current?.openApproval?.approvalId).toBe("a")
+        await act(async () => chat.current?.answerApproval("a", true))
+        expect(client.send).toHaveBeenCalledWith(
+            expect.objectContaining({type: "action", token: "row:approve"}),
+        )
+    })
+
+    it("sends nothing when the choice moved to another step, and shows that step", async () => {
+        const {client, state, chat} = await parked(["a", "b"], "b")
+        state.choice = {approvalId: "a", tokens: ["other:approve", "other:deny"]}
+        vi.useFakeTimers()
+        try {
+            await act(async () => {
+                const refused = expect(chat.current?.answerApproval("b", true)).rejects.toThrow()
+                await vi.advanceTimersByTimeAsync(6_000)
+                await refused
+            })
+        } finally {
+            vi.useRealTimers()
+        }
+        expect(client.send).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(chat.current?.openApproval?.approvalId).toBe("a"))
+    })
+
+    it("offers the step again when a sent answer changes nothing for 30 seconds", async () => {
+        const {chat} = await parked(["a"], "a")
+        const round = chat.current?.approvalRound
+        vi.useFakeTimers()
+        try {
+            await act(async () => chat.current?.answerApproval("a", true))
+            expect(chat.current?.answering).toBe(true)
+            expect(chat.current?.approvalRound).toBe(round)
+            await act(async () => vi.advanceTimersByTimeAsync(30_000))
+        } finally {
+            vi.useRealTimers()
+        }
+        expect(chat.current?.answering).toBe(false)
+        expect(chat.current?.approvalRound).not.toBe(round)
+    })
+
+    it("ends the answer when the gate clears while it is still sending", async () => {
+        const {client, state, chat} = await parked(["a"], "a")
+        let release: () => void = vi.fn()
+        vi.mocked(client.send).mockImplementationOnce(
+            () => new Promise<void>((resolve) => (release = resolve)),
+        )
+        let answering: Promise<void> | undefined
+        act(() => {
+            answering = chat.current?.answerApproval("a", true)
+        })
+        await vi.waitFor(() => expect(client.send).toHaveBeenCalled())
+        gates.pending = []
+        state.records = [...state.records, record("r2", "agent", "done", 2)]
+        const handlers = vi.mocked(client.connectLive).mock.calls.at(-1)?.[1] as {
+            onDisconnect: (info: {reason: string; reconnect: boolean}) => void
+        }
+        act(() => handlers.onDisconnect({reason: "error", reconnect: true}))
+        await vi.waitFor(() => expect(chat.current?.pendingApprovals).toHaveLength(0), {
+            timeout: 3_000,
+        })
+        await act(async () => {
+            release()
+            await answering
+        })
+        expect(chat.current?.answering).toBe(false)
     })
 })

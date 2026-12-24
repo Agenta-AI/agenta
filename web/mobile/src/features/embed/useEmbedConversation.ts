@@ -23,6 +23,7 @@ import {
     currentConversation,
     isAwaitingSatisfied,
     latestRecordSequence,
+    openApproval as openApprovalOf,
     optimisticUserMessage,
     recordedEntityIds,
     sendOutcome,
@@ -42,6 +43,8 @@ const AWAIT_TIMEOUT_MS = 20_000
 const RECONNECT_DELAY_MS = 2_000
 /** A sent message whose turn never shows in the records is given up after this long. */
 const SEND_TIMEOUT_MS = 90_000
+/** An answer the server dropped leaves its step waiting: offer it again after this long. */
+const ANSWER_TIMEOUT_MS = 30_000
 const CHOICE_RETRIES = 10
 const CHOICE_RETRY_MS = 500
 const TERMINAL_EVENTS = ["execution.stopped", "execution.failed", "execution.lost"]
@@ -72,7 +75,10 @@ export const useEmbedConversation = ({
     const [running, setRunning] = useState(false)
     const [preview, setPreview] = useState(createSessionLivePreviewState)
     const [notice, setNotice] = useState<string | null>(null)
-    const [answering, setAnswering] = useState(false)
+    const [sendingAnswer, setSendingAnswer] = useState(false)
+    /** The answered step, until the records drop it or the wait for that ends. */
+    const [answeredId, setAnsweredId] = useState<string | null>(null)
+    const [approvalRound, setApprovalRound] = useState(0)
     const [unavailable, setUnavailable] = useState(false)
 
     const list = useQuery({
@@ -225,6 +231,22 @@ export const useEmbedConversation = ({
     }, [recordMessages, pendingSend, preview])
 
     const pendingApprovals = useMemo(() => getPendingApprovals(recordMessages), [recordMessages])
+    const pendingApprovalsRef = useRef(pendingApprovals)
+    pendingApprovalsRef.current = pendingApprovals
+    const openApproval = openApprovalOf(pendingApprovals, read.data?.choice ?? null)
+    useEffect(() => {
+        if (answeredId && !pendingApprovals.some((item) => item.approvalId === answeredId))
+            setAnsweredId(null)
+    }, [answeredId, pendingApprovals])
+    useEffect(() => {
+        if (!answeredId) return
+        const expire = setTimeout(() => {
+            setAnsweredId(null)
+            setApprovalRound((round) => round + 1)
+        }, ANSWER_TIMEOUT_MS)
+        return () => clearTimeout(expire)
+    }, [answeredId])
+
     const send = useCallback(
         async (text: string, files: File[]): Promise<boolean> => {
             setNotice(null)
@@ -304,11 +326,13 @@ export const useEmbedConversation = ({
     )
 
     const sendChoice = useCallback(
-        async (threadId: string, approved: boolean) => {
+        async (threadId: string, approvalId: string, approved: boolean) => {
             // The outbox writes the choice shortly after the run parks: retry briefly.
             for (let attempt = 0; attempt < CHOICE_RETRIES; attempt += 1) {
                 const token = choiceToken(
-                    (await client.readConversation(threadId)).choiceTokens,
+                    (await client.readConversation(threadId)).choice,
+                    approvalId,
+                    pendingApprovalsRef.current,
                     approved,
                 )
                 if (token) {
@@ -317,21 +341,24 @@ export const useEmbedConversation = ({
                 }
                 await sleep(CHOICE_RETRY_MS)
             }
+            // The server asks about another step by now: read which one, and show it.
+            void latestRead.current.refetch()
             throw new Error("No answer token")
         },
         [client],
     )
 
-    /** Answers the open approvals; rejects when the answer could not be sent. */
+    /** Answers one step; rejects when the answer could not be sent. */
     const answerApproval = useCallback(
-        async (approved: boolean) => {
+        async (approvalId: string, approved: boolean) => {
             const threadId = viewingRef.current?.thread_id
             if (!threadId) throw new Error("No open conversation")
-            setAnswering(true)
+            setSendingAnswer(true)
             try {
-                await sendChoice(threadId, approved)
+                await sendChoice(threadId, approvalId, approved)
+                setAnsweredId(approvalId)
             } finally {
-                setAnswering(false)
+                setSendingAnswer(false)
             }
         },
         [sendChoice],
@@ -360,11 +387,15 @@ export const useEmbedConversation = ({
         notice,
         dismissNotice: () => setNotice(null),
         pendingApprovals,
+        /** The one step the visitor can answer now. */
+        openApproval,
+        /** Grows when an answer changed nothing, so the dock opens again. */
+        approvalRound,
         send,
         newChat,
         reopen,
-        /** An approval answer is on its way. */
-        answering,
+        /** An approval answer is on its way, or its run has not continued yet. */
+        answering: sendingAnswer || answeredId !== null,
         answerApproval,
         fileBlob,
     }

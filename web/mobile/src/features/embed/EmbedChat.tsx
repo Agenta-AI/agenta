@@ -43,8 +43,13 @@ export const EmbedChat = ({
     )
     const chat = useEmbedConversation({client, embedId, visitorKey, host})
     const tDock = useT(chatDockCatalog)
-    const approvalIdentity = useApprovalDockIdentity(chat.pendingApprovals)
-    const approvalKey = useApprovalDockKey(chat.pendingApprovals)
+    // One step at a time: the server takes an answer for one step only.
+    const approvals = useMemo(
+        () => (chat.openApproval ? [chat.openApproval] : []),
+        [chat.openApproval],
+    )
+    const approvalIdentity = useApprovalDockIdentity(approvals)
+    const approvalKey = useApprovalDockKey(approvals)
     const [listOpen, setListOpen] = useState(false)
 
     if (chat.unavailable) return <EmbedUnavailable />
@@ -105,11 +110,12 @@ export const EmbedChat = ({
                 onNewChat={newChat}
             />
             <div className="flex min-h-0 grow flex-col">{body}</div>
-            {chat.pendingApprovals.length > 0 && !listOpen && !chat.switching ? (
+            {approvals.length > 0 && !listOpen && !chat.switching ? (
                 <div className="px-3 pb-2">
                     {/* A visitor edits no agent: no Always allow. */}
                     <DockFeaturesProvider features={{alwaysAllow: false}}>
                         <DockStack
+                            key={chat.approvalRound}
                             entries={[
                                 {
                                     key: approvalKey,
@@ -119,13 +125,10 @@ export const EmbedChat = ({
                                     status: tDock("chat.dock.statusApproval"),
                                     render: () => (
                                         <ApprovalDock
-                                            approvals={chat.pendingApprovals}
-                                            // The embed answers the whole turn with one choice.
-                                            respond={(_id, approved) =>
-                                                chat.answerApproval(approved)
-                                            }
-                                            respondAll={(_ids, approved) =>
-                                                chat.answerApproval(approved)
+                                            approvals={approvals}
+                                            respond={chat.answerApproval}
+                                            respondAll={(ids, approved) =>
+                                                chat.answerApproval(ids[0], approved)
                                             }
                                             access={{kind: "can-answer"}}
                                             composerHasDraft={false}
