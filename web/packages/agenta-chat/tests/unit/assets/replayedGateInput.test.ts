@@ -121,4 +121,12 @@ describe("a multi-line command", () => {
         } as never)
         expect(preview.items).toEqual([{title: "Command", detail: "rm -rf build\nnpm run build"}])
     })
+
+    it.each([
+        ["line breaks", `echo ok${"\n".repeat(4100)}rm -rf /x`, "echo ok\nrm -rf /x"],
+        ["text", `echo ${"a".repeat(5000)}\nrm -rf /x`, `echo ${"a".repeat(5000)}\nrm -rf /x`],
+    ])("never hides a command behind a lot of %s", (_, command, detail) => {
+        const preview = describeApproval({approvalId: "a", toolName: "Bash", input: {command}})
+        expect(preview.items).toEqual([{title: "Command", detail}])
+    })
 })

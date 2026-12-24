@@ -203,9 +203,37 @@ describe("several steps", () => {
         for (const row of Array.from(rows)) {
             expect(row.className).toContain("rounded-sm")
             expect(row.querySelector("[data-slot=icon-tile]")?.getAttribute("data-size")).toBe("24")
-            // The tile already names the app, so the row shows only the step.
-            expect(row.textContent).toBe("Running a command")
         }
+        // The tile already names the app, so a row shows only the step and what it sends.
+        expect(Array.from(rows, (row) => row.textContent)).toEqual([
+            "Running a commandls a1",
+            "Running a commandls a2",
+        ])
+    })
+
+    it("shows each row's own command, and a press opens all of it with the other fields", () => {
+        const long = `echo ok\n${"\n".repeat(4100)}rm -rf /x`
+        setup({
+            approvals: [
+                {
+                    approvalId: "a1",
+                    toolName: "bash",
+                    input: {description: "Say ok", command: long},
+                },
+                step("a2", "npm test"),
+            ],
+        })
+        const [first, second] = Array.from(screen.getByTestId("approval-steps").children)
+        const box = within(first as HTMLElement).getByRole("button", {name: /echo ok/})
+        expect(box.textContent).toBe("echo ok\nrm -rf /x")
+        expect(second.textContent).toContain("npm test")
+        fireEvent.click(box)
+        expect(box.getAttribute("aria-expanded")).toBe("true")
+        expect(box.textContent).toContain("Description: Say ok")
+        // Each answer button reads its own command.
+        const approve = within(second as HTMLElement).getByRole("button", {name: /^Approve/})
+        const text = document.getElementById(approve.getAttribute("aria-describedby")!)
+        expect(text?.textContent).toBe("npm test")
     })
 
     it("marks a row whose answer failed and keeps its ✕ ✓", async () => {

@@ -19,11 +19,11 @@ export const oneLine = (text: string, max = DETAIL_CHARS): string => {
 /** Fields whose line breaks are part of the value: `a\nb` runs two commands, `a b` runs one. */
 const CODE_FIELDS = new Set(["command", "cmd", "script"])
 
-/** A field's row text: code keeps its lines (clamped only), everything else reads as one line. */
+/** A field's row text. Code is never cut and drops only blank lines, so no command can hide. */
 export const fieldDetail = (field: string, text: string): string => {
     if (!CODE_FIELDS.has(field)) return oneLine(text)
-    const trimmed = text.trim()
-    return trimmed.length > DETAIL_CHARS ? `${trimmed.slice(0, DETAIL_CHARS)}…` : trimmed
+    const lines = text.split(/\r\n|\r|\n/).filter((line) => line.trim())
+    return lines.join("\n").trim()
 }
 
 /** Sentence case with a full stop, so describers can compose phrases without minding punctuation. */
@@ -102,7 +102,11 @@ export const readableFieldRows = (
 ): {title: string; detail: string}[] => {
     if (!input || typeof input !== "object" || Array.isArray(input)) return []
     const rows: {title: string; detail: string}[] = []
-    for (const [field, value] of Object.entries(input as Record<string, unknown>)) {
+    // The code comes first: a closed card shows the first row only.
+    const fields = Object.entries(input as Record<string, unknown>).sort(
+        ([a], [b]) => Number(CODE_FIELDS.has(b)) - Number(CODE_FIELDS.has(a)),
+    )
+    for (const [field, value] of fields) {
         const readable = readableValue(value)
         if (!readable) continue
         const detail =

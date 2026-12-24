@@ -4,11 +4,12 @@ import {isApprovalNotResumedError, isRequestEndedError} from "@agenta/entities/s
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {DockBanner, DockRow, useDockPhone, type DockRowState} from "@agenta/ui/dock"
+import {cn} from "@agenta/ui/styles"
 import {Button, Checkbox} from "@agenta/ui/ui"
 import {Check, X} from "@phosphor-icons/react"
 
 import {useAlwaysAllowTool} from "../../hooks/useAlwaysAllowTool"
-import type {ApprovalPreview} from "../../model/approvalPreview"
+import type {ApprovalPreview, ApprovalPreviewItem} from "../../model/approvalPreview"
 import type {PendingApproval} from "../../model/approvals"
 import {resolveToolDisplay} from "../../skin/registry"
 import {useAccessFooter} from "../access"
@@ -270,6 +271,42 @@ const StepsDock = ({
     )
 }
 
+/** What a step sends, under its name: cut at 2 lines until a press opens all of it, like the card. */
+const StepText = ({id, items}: {id: string; items: ApprovalPreviewItem[]}) => {
+    const {details} = useDockFeatures()
+    const [open, setOpen] = useState(false)
+    const [first, ...rest] = items
+    const shown = details && open
+    const text = (
+        <span
+            className={cn(
+                "block min-w-0 whitespace-pre-wrap break-words text-left text-meta font-normal text-muted-foreground",
+                !shown && "line-clamp-2",
+            )}
+        >
+            <span id={id}>{first.detail}</span>
+            {shown
+                ? rest.map((item, index) => (
+                      <span key={index} className="block">
+                          {item.detail ? `${item.title}: ${item.detail}` : item.title}
+                      </span>
+                  ))
+                : null}
+        </span>
+    )
+    if (!details) return text
+    return (
+        <Button
+            variant="ghost"
+            aria-expanded={shown}
+            onClick={() => setOpen((value) => !value)}
+            className="h-auto w-full min-w-0 justify-start whitespace-normal rounded-sm border-0 p-0"
+        >
+            {text}
+        </Button>
+    )
+}
+
 /** One step of a batch: its mark-md app Mark, the step and the app, and ✕ ✓ that answer it alone. */
 const StepRow = ({
     approval,
@@ -288,10 +325,12 @@ const StepRow = ({
 }) => {
     const t = useT(approvalDockCatalog)
     const phone = useDockPhone()
+    const textId = useId()
     const source = useSourceIdentity(approvalSource(approval), entityId, 24)
     const display = resolveToolDisplay(approval.toolName, approval.input)
     // A call that names an agent (`start_session`) says so in its own sentence.
     const step = preview?.agentRef ? preview.sentence : display.activity.running || display.label
+    const items = preview?.items[0]?.detail ? preview.items : null
     const rowState: DockRowState = state.answer ? "answered" : state.failed ? "error" : "idle"
     // A step answered elsewhere only dims: the board's row outcomes are Approved and Denied.
     const answered =
@@ -315,6 +354,7 @@ const StepRow = ({
                         size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.approvalDock.denyStep", {step})}
+                        aria-describedby={items ? textId : undefined}
                         onClick={() => onAnswer(false)}
                     >
                         <X />
@@ -323,6 +363,7 @@ const StepRow = ({
                         size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.approvalDock.approveStep", {step})}
+                        aria-describedby={items ? textId : undefined}
                         onClick={() => onAnswer(true)}
                     >
                         <Check />
@@ -334,8 +375,9 @@ const StepRow = ({
         <DockRow
             mark={source.mark}
             label={step}
+            note={items ? <StepText id={textId} items={items} /> : undefined}
             state={rowState}
-            className="rounded-sm"
+            className="shrink-0 rounded-sm"
             end={answered ? <span className="text-meta">{answered}</span> : buttons}
             endOnHover={!phone && !answered && !state.failed}
         />
