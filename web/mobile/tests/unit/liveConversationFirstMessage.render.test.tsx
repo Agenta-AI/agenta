@@ -32,10 +32,14 @@ vi.mock("@agenta/sdk/resources", async (importOriginal) => ({
     getAccessClient: () => ({checkPermissions: stubs.checkPermissions}),
 }))
 
+vi.mock("@agenta/chat/dock", async () =>
+    (await import("./helpers/dockModuleMock")).dockModuleMock(),
+)
 vi.mock("@agenta/chat/hooks", () => {
     const closedDock = {
         open: false,
-        front: null,
+        queue: [],
+        requests: [],
         settlingIds: new Set(),
         settle: vi.fn(),
         dismiss: vi.fn(),
@@ -50,7 +54,8 @@ vi.mock("@agenta/chat/hooks", () => {
             editingId: null,
             status: "ready",
             sendInFlight: false,
-            approvals: {open: false, settledIds: new Set()},
+            approvals: {approvals: [], settledIds: new Set(), dismissedIds: new Set()},
+            failedSends: [],
             send: stubs.engineSend,
             revalidate: vi.fn(),
             stop: vi.fn(),
@@ -59,6 +64,7 @@ vi.mock("@agenta/chat/hooks", () => {
             interactionChanged: vi.fn(),
         }),
         useAgentModelKeyStatus: () => ({gateActive: false, loading: false}),
+        useAgentSkillNames: () => new Set<string>(),
         useAgentModelSetup: () => ({blocked: false, loading: false, canFix: false}),
         useElicitationDock: () => closedDock,
         useConnectionDock: () => closedDock,
@@ -67,6 +73,7 @@ vi.mock("@agenta/chat/hooks", () => {
     }
 })
 vi.mock("@agenta/chat/components", () => ({
+    QuoteReplyBox: () => null,
     ModelSetupBanner: () => null,
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
@@ -78,7 +85,6 @@ vi.mock("@agenta/chat/components", () => ({
 }))
 vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/entity-ui/agent", () => ({AgentIntroCard: () => null}))
-vi.mock("@agenta/entity-ui/clientTools", () => ({SecretRequestDock: () => null}))
 vi.mock("@agenta/entity-ui/onboarding", () => ({PersonalAccountsCard: () => null}))
 vi.mock("@/components/ScreenScaffold", () => ({
     ScreenScaffold: ({children, footer}: {children: ReactNode; footer?: ReactNode}) => (
