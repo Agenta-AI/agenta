@@ -3,12 +3,13 @@ import {useMemo, useRef, useState} from "react"
 import {useT} from "@agenta/i18n"
 import chatSuggestedRepliesCatalog from "@agenta/i18n/catalogs/chat.suggestedReplies"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {Button, cn, MENU_ITEM, MenuGlide} from "@agenta/ui/ui"
+import {Button, MenuGlide} from "@agenta/ui/ui"
 import {ArrowBendDownRight, X} from "@phosphor-icons/react"
 import {AnimatePresence, motion, MotionConfig} from "motion/react"
 
 import {findSuggestedReplies, type RenderItem} from "../model"
 
+import {AnswerRow} from "./AnswerRow"
 import {useTranscriptFeatures} from "./features"
 import {useTranscriptHost} from "./host"
 
@@ -75,11 +76,8 @@ export const SuggestedReplies = ({
                         <MenuGlide rest={false} hover />
                         {replies.map((reply, at) => (
                             // The model may repeat a reply; the position is the stable key.
-                            <button
+                            <AnswerRow
                                 key={at}
-                                type="button"
-                                // The whole row width, as the composer menu rows (ROW-HOVER).
-                                className={cn(MENU_ITEM, "focus-ring text-left")}
                                 onClick={() => {
                                     // A tap on the fading list sends nothing.
                                     if (handled.current === offer.toolCallId) return
@@ -89,7 +87,7 @@ export const SuggestedReplies = ({
                             >
                                 <ArrowBendDownRight />
                                 <span className="min-w-0 break-words">{reply}</span>
-                            </button>
+                            </AnswerRow>
                         ))}
                         {/* Last in the DOM so Tab reaches the replies first. */}
                         <SimpleTooltip title={t("chat.suggestedReplies.dismiss")}>

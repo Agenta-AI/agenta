@@ -1,10 +1,11 @@
 import type {ReactNode} from "react"
 
+import {AnswerRow} from "@agenta/chat/transcript"
 import {AgentGlyph} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {cn, MENU_ITEM, MenuGlide} from "@agenta/ui/ui"
+import {MenuGlide} from "@agenta/ui/ui"
 import {Broadcast, Play, Plugs, Robot, UsersThree} from "@phosphor-icons/react"
 
 import {readNextSteps, useNextStepsActions, type NextStepKind} from "./nextSteps"
@@ -38,13 +39,7 @@ const Row = ({
     onClick: () => void
 }) => (
     <SimpleTooltip title={hint}>
-        <button
-            type="button"
-            // The whole row width, as the suggested replies (ROW-HOVER).
-            className={cn(MENU_ITEM, "focus-ring text-left")}
-            data-testid={`next-step-${id}`}
-            onClick={onClick}
-        >
+        <AnswerRow data-testid={`next-step-${id}`} onClick={onClick}>
             {icon}
             <span className="shrink-0">{title}</span>
             {/* A touch screen has no tooltip: the step's reason shows in the line. */}
@@ -53,7 +48,7 @@ const Row = ({
                     {detail}
                 </span>
             ) : null}
-        </button>
+        </AnswerRow>
     </SimpleTooltip>
 )
 
