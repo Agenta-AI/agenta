@@ -23,7 +23,7 @@
     "placeholderAgent": "{{agent}} にメッセージ",
     "placeholderDefault": "エージェントに質問…",
     "placeholderQuoted": "引用した部分のどこを変えますか？",
-    "placeholderWaiting": "上で回答するか、メッセージを入力してください",
+    "placeholderWaiting": "またはメッセージを送信",
     "recording": "録音中",
     "removeAgent": "エージェントを外す",
     "removeAgentTip": "エージェントを外す",
@@ -35,6 +35,6 @@
     "uploadFailed": "アップロードに失敗しました",
     "uploadFiles": "ファイルをアップロード",
     "uploadFilesHint": "PDF、画像、テキスト、コード",
-    "uploading": "アップロード中 · {{percent}}%",
+    "uploading": "アップロード中",
     "verbSwitch": "切り替え"
 }

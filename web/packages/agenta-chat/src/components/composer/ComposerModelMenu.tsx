@@ -183,7 +183,7 @@ export function ComposerModelMenu({
                                     onAddProvider()
                                 }}
                                 // An action under the list, not a choice: one muted line, a bare icon.
-                                className="flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-label text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
+                                className="flex min-h-8 w-full shrink-0 cursor-pointer items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 py-1 text-left text-label font-normal text-muted-foreground hover:bg-accent hover:text-foreground focus-ring"
                             >
                                 <span className="mx-1 flex size-4 shrink-0 items-center justify-center">
                                     <Plus size={16} aria-hidden />

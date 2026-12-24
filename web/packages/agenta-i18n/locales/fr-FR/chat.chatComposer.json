@@ -37,6 +37,6 @@
     "uploadFailed": "Échec de l’envoi",
     "uploadFiles": "Importer des fichiers",
     "uploadFilesHint": "PDF, images, texte, code",
-    "uploading": "Envoi · {{percent}} %",
+    "uploading": "Envoi",
     "verbSwitch": "changer"
 }

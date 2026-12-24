@@ -37,6 +37,6 @@
     "uploadFailed": "Error al subir",
     "uploadFiles": "Subir archivos",
     "uploadFilesHint": "PDF, imágenes, texto, código",
-    "uploading": "Subiendo · {{percent}} %",
+    "uploading": "Subiendo",
     "verbSwitch": "cambiar"
 }

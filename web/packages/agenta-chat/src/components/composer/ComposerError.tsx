@@ -1,8 +1,9 @@
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {SimpleTooltip} from "@agenta/ui/composed"
 import {Alert} from "@agenta/ui/ui"
 import {ArrowClockwise, WarningCircle, X} from "@phosphor-icons/react"
+
+import {ComposerTip} from "./ComposerTip"
 
 export interface ComposerErrorState {
     message: string
@@ -40,7 +41,7 @@ export function ComposerError({
                 <>
                     {onRetry ? (
                         // The span keeps the "why" tooltip reachable on a held button.
-                        <SimpleTooltip title={retryHeld ? retryHeldReason : undefined}>
+                        <ComposerTip title={retryHeld ? retryHeldReason : undefined}>
                             <span className="inline-flex">
                                 <button
                                     type="button"
@@ -52,9 +53,9 @@ export function ComposerError({
                                     {t("chat.chatComposer.tryAgain")}
                                 </button>
                             </span>
-                        </SimpleTooltip>
+                        </ComposerTip>
                     ) : null}
-                    <SimpleTooltip title={t("chat.chatComposer.dismiss")}>
+                    <ComposerTip title={t("chat.chatComposer.dismiss")} align="end">
                         <button
                             type="button"
                             onClick={onDismiss}
@@ -63,7 +64,7 @@ export function ComposerError({
                         >
                             <X size={12} aria-hidden />
                         </button>
-                    </SimpleTooltip>
+                    </ComposerTip>
                 </>
             }
         />

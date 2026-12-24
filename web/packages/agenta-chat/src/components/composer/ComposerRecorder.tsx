@@ -3,16 +3,10 @@ import {useEffect, useRef, useState, type ReactElement, type RefObject} from "re
 import {useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
 import {isOverlayOpen} from "@agenta/shared/utils"
-import {
-    Button,
-    cn,
-    Kbd,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
-} from "@agenta/ui/ui"
+import {Button, cn} from "@agenta/ui/ui"
 import {Check, X} from "@phosphor-icons/react"
+
+import {ComposerTip} from "./ComposerTip"
 
 const BARS = 28
 /** How often the wave takes a new level. */
@@ -20,7 +14,7 @@ const STEP_MS = 70
 /** Speech rarely fills the analyser: lift it into a readable range. */
 const GAIN = 2.2
 
-/** Dictation takes over the bar: a red dot, the time, the mic level, Cancel and Done. */
+/** Dictation takes over the bar: the time, the mic level, Cancel and Done. */
 export function ComposerRecorder({
     startedAt,
     analyserRef,
@@ -101,7 +95,7 @@ export function ComposerRecorder({
                 <KeyTip enabled={keyTips} label={t("chat.chatComposer.cancel")} keys="esc">
                     {cancel}
                 </KeyTip>
-                <KeyTip enabled={keyTips} label={t("chat.chatComposer.done")} keys="↵">
+                <KeyTip enabled={keyTips} label={t("chat.chatComposer.done")} keys="↵" align="end">
                     {done}
                 </KeyTip>
             </span>
@@ -113,26 +107,20 @@ function KeyTip({
     enabled,
     label,
     keys,
+    align,
     children,
 }: {
     enabled: boolean
     label: string
     keys: string
+    align?: "center" | "end"
     children: ReactElement
 }) {
     if (!enabled) return children
     return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{children}</TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {label}
-                        <Kbd>{keys}</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+        <ComposerTip title={label} keys={[keys]} align={align}>
+            {children}
+        </ComposerTip>
     )
 }
 

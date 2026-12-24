@@ -48,8 +48,9 @@ const textQuote: Quote = {
 describe("ComposerQuotes", () => {
     it("names each block's file and location", () => {
         render(<ComposerQuotes quotes={[comment, textQuote]} onRemove={vi.fn()} />)
-        expect(screen.getByText("deck.pptx · slide 3")).toBeTruthy()
-        expect(screen.getByText("schedule.mdx · L34–L36")).toBeTruthy()
+        // The board sets the file and its place apart with a gap, not a dot.
+        expect(screen.getByText("deck.pptx").nextElementSibling?.textContent).toBe("slide 3")
+        expect(screen.getByText("schedule.mdx").nextElementSibling?.textContent).toBe("L34–L36")
     })
 
     it("shows a preview comment on its file from its block", () => {

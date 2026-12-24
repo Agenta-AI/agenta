@@ -23,7 +23,7 @@
     "placeholderAgent": "Nachricht an {{agent}}",
     "placeholderDefault": "Frag den Agenten…",
     "placeholderQuoted": "Was soll sich am zitierten Teil ändern?",
-    "placeholderWaiting": "Antworte oben oder schreib stattdessen eine Nachricht",
+    "placeholderWaiting": "Oder sende eine Nachricht",
     "recording": "Aufnahme läuft",
     "removeAgent": "Agent entfernen",
     "removeAgentTip": "Agent entfernen",
@@ -36,6 +36,6 @@
     "uploadFailed": "Hochladen fehlgeschlagen",
     "uploadFiles": "Dateien hochladen",
     "uploadFilesHint": "PDF, Bilder, Text, Code",
-    "uploading": "Wird hochgeladen · {{percent}} %",
+    "uploading": "Wird hochgeladen",
     "verbSwitch": "wechseln"
 }

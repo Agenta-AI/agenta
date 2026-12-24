@@ -1,7 +1,8 @@
 import {forwardRef, type ReactElement, type ReactNode} from "react"
 
-import {Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {CaretDown, X} from "@phosphor-icons/react"
+
+import {ComposerTip} from "./ComposerTip"
 
 /** The chip's name as a menu trigger: a caret, and a press that opens the host's list. */
 export interface ComposerChipMenu {
@@ -87,14 +88,10 @@ export const ComposerChip = forwardRef<HTMLButtonElement, ComposerChipProps>(fun
 })
 
 function NameTip({tip, children}: {tip?: string; children: ReactElement}) {
-    if (!tip) return children
     return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{children}</TooltipTrigger>
-                <TooltipContent>{tip}</TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+        <ComposerTip title={tip} align="start">
+            {children}
+        </ComposerTip>
     )
 }
 
@@ -118,18 +115,9 @@ function RemoveTile({mark, label, tip, onRemove}: {mark: ReactNode} & ComposerCh
             </span>
         </button>
     )
-    if (!tip) return tile
     return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{tile}</TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {tip}
-                        <Kbd>⌫</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+        <ComposerTip title={tip} keys={["⌫"]} align="start">
+            {tile}
+        </ComposerTip>
     )
 }

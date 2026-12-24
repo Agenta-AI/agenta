@@ -23,7 +23,7 @@
     "placeholderAgent": "给 {{agent}} 发消息",
     "placeholderDefault": "向智能体提问…",
     "placeholderQuoted": "引用部分应该如何修改？",
-    "placeholderWaiting": "在上方回答，或直接输入消息",
+    "placeholderWaiting": "或发送消息",
     "recording": "正在录音",
     "removeAgent": "移除智能体",
     "removeAgentTip": "移除智能体",
@@ -35,6 +35,6 @@
     "uploadFailed": "上传失败",
     "uploadFiles": "上传文件",
     "uploadFilesHint": "PDF、图片、文本、代码",
-    "uploading": "正在上传 · {{percent}}%",
+    "uploading": "正在上传",
     "verbSwitch": "切换"
 }

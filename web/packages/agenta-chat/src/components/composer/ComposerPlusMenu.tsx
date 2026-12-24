@@ -20,14 +20,11 @@ import {
     Kbd,
     MenuGlide,
     MenuSheet,
-    Tooltip,
-    TooltipContent,
-    TooltipProvider,
-    TooltipTrigger,
 } from "@agenta/ui/ui"
 import {At, Command, Folder, Plus, UploadSimple} from "@phosphor-icons/react"
 
 import {returnFocusTo} from "./ComposerPopover"
+import {ComposerTip} from "./ComposerTip"
 
 /** Arrow keys, Home and End move between the sheet's enabled rows, as in the desktop menu. */
 function moveRowFocus(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -186,7 +183,7 @@ export function ComposerPlusMenu({
         </>
     )
     const rowClass =
-        "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+        "ag-menu-row relative flex min-h-9 w-full cursor-pointer select-none items-center gap-2.5 rounded-sm px-2 py-1.5 text-left outline-none data-[disabled]:cursor-default data-[disabled]:opacity-50"
 
     const firstEnabled = groups.flat().find((row) => !row.disabled)?.key ?? null
     const trigger = (
@@ -269,63 +266,60 @@ export function ComposerPlusMenu({
     const menuTrigger = <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
 
     return (
-        <TooltipProvider delayDuration={400}>
-            <DropdownMenu
-                // Not modal: a click on the field closes the menu and lands in the field.
-                modal={false}
-                open={open}
-                onOpenChange={(next) => {
-                    const shell = anchorRef.current?.getBoundingClientRect()
-                    const button = triggerRef.current?.getBoundingClientRect()
-                    if (next && shell && button) {
-                        setPlace({
-                            sideOffset: button.top - shell.top + 6,
-                            alignOffset: shell.left - button.left,
-                            width: shell.width,
-                        })
-                    }
-                    setOpen(next)
-                }}
+        <DropdownMenu
+            // Not modal: a click on the field closes the menu and lands in the field.
+            modal={false}
+            open={open}
+            onOpenChange={(next) => {
+                const shell = anchorRef.current?.getBoundingClientRect()
+                const button = triggerRef.current?.getBoundingClientRect()
+                if (next && shell && button) {
+                    setPlace({
+                        sideOffset: button.top - shell.top + 6,
+                        alignOffset: shell.left - button.left,
+                        width: shell.width,
+                    })
+                }
+                setOpen(next)
+            }}
+        >
+            {keyHints ? (
+                <ComposerTip title={t("chat.chatComposer.add")} align="start">
+                    {menuTrigger}
+                </ComposerTip>
+            ) : (
+                menuTrigger
+            )}
+            <DropdownMenuContent
+                ref={focusFirstRow}
+                side="top"
+                align="start"
+                sideOffset={place.sideOffset}
+                alignOffset={place.alignOffset}
+                style={{width: place.width || undefined}}
+                onCloseAutoFocus={returnFocus}
+                className="max-h-none"
             >
-                {keyHints ? (
-                    <Tooltip>
-                        <TooltipTrigger asChild>{menuTrigger}</TooltipTrigger>
-                        <TooltipContent>{t("chat.chatComposer.add")}</TooltipContent>
-                    </Tooltip>
-                ) : (
-                    menuTrigger
-                )}
-                <DropdownMenuContent
-                    ref={focusFirstRow}
-                    side="top"
-                    align="start"
-                    sideOffset={place.sideOffset}
-                    alignOffset={place.alignOffset}
-                    style={{width: place.width || undefined}}
-                    onCloseAutoFocus={returnFocus}
-                    className="max-h-none"
-                >
-                    {groups.map((group, index) => (
-                        <Fragment key={group[0].key}>
-                            {index > 0 ? (
-                                <DropdownMenuSeparator className="bg-border-muted" />
-                            ) : null}
-                            {group.map((row) => (
-                                <DropdownMenuItem
-                                    key={row.key}
-                                    disabled={row.disabled}
-                                    onSelect={() => pickRow(row)}
-                                    // The pointer leaving keeps the row active, so the fill, ↑ ↓ and ↵ agree.
-                                    onPointerLeave={(event) => event.preventDefault()}
-                                    className={rowClass}
-                                >
-                                    {rowBody(row)}
-                                </DropdownMenuItem>
-                            ))}
-                        </Fragment>
-                    ))}
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </TooltipProvider>
+                {groups.map((group, index) => (
+                    <Fragment key={group[0].key}>
+                        {index > 0 ? (
+                            <DropdownMenuSeparator className="my-1.5 bg-border-muted" />
+                        ) : null}
+                        {group.map((row) => (
+                            <DropdownMenuItem
+                                key={row.key}
+                                disabled={row.disabled}
+                                onSelect={() => pickRow(row)}
+                                // The pointer leaving keeps the row active, so the fill, ↑ ↓ and ↵ agree.
+                                onPointerLeave={(event) => event.preventDefault()}
+                                className={rowClass}
+                            >
+                                {rowBody(row)}
+                            </DropdownMenuItem>
+                        ))}
+                    </Fragment>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
     )
 }

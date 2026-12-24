@@ -1,6 +1,5 @@
-import {useT} from "@agenta/i18n"
+import {formatLocale, useT} from "@agenta/i18n"
 import chatChatComposerCatalog from "@agenta/i18n/catalogs/chat.chatComposer"
-import {SimpleTooltip} from "@agenta/ui/composed"
 import {useIsTouch} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/ui"
 import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icons/react"
@@ -8,6 +7,8 @@ import {CircleNotch, FileImage, FileText, WarningCircle, X} from "@phosphor-icon
 import {formatBytes, isViewable, type AttachmentRejection} from "../assets/attachmentRules"
 import {fileKindLabel, truncateFileName} from "../assets/fileName"
 import type {StagedUpload as UploadFile} from "../model"
+
+import {ComposerTip} from "./composer/ComposerTip"
 
 /** The longest base name a card shows before "…" and the extension. */
 const NAME_MAX = 21
@@ -54,15 +55,18 @@ const ComposerAttachments = ({
                           : "done"
                 const retryable = state === "failed" && !!onRetry && (canRetry?.(f.uid) ?? true)
                 const percent = Math.round(f.percent ?? 0)
+                // The meta's parts sit apart with a gap, not a dot, as the board draws them.
                 const meta =
                     state === "uploading"
-                        ? t("chat.chatComposer.uploading", {percent})
+                        ? [t("chat.chatComposer.uploading"), formatPercent(percent)]
                         : state === "failed"
-                          ? // A retryable failure reads "Upload failed · Retry"; a refusal says why.
-                            !retryable && typeof f.error === "string"
-                              ? f.error
-                              : t("chat.chatComposer.uploadFailed")
-                          : `${fileKindLabel(f.name, type)} · ${formatBytes(file?.size ?? f.size ?? 0)}`
+                          ? // A retryable failure reads "Upload failed" and Retry; a refusal says why.
+                            [
+                                !retryable && typeof f.error === "string"
+                                    ? f.error
+                                    : t("chat.chatComposer.uploadFailed"),
+                            ]
+                          : [fileKindLabel(f.name, type), formatBytes(file?.size ?? f.size ?? 0)]
                 return (
                     <FileCard
                         key={f.uid}
@@ -89,7 +93,7 @@ const ComposerAttachments = ({
                     name={rejection.name}
                     state="failed"
                     percent={0}
-                    meta={rejection.reason}
+                    meta={[rejection.reason]}
                     touch={touch}
                     onRemove={() => onDismissRejection(index)}
                 />
@@ -112,7 +116,7 @@ function FileCard({
     name: string
     state: CardState
     percent: number
-    meta: string
+    meta: string[]
     isImage?: boolean
     touch: boolean
     onRemove: () => void
@@ -188,7 +192,7 @@ function CardText({
     onRetry,
 }: {
     name: string
-    meta: string
+    meta: string[]
     failed: boolean
     onRetry?: () => void
 }) {
@@ -200,12 +204,15 @@ function CardText({
             </span>
             <span
                 className={cn(
-                    "flex items-center gap-1.5 text-meta tabular-nums",
+                    "flex min-w-0 items-center gap-2 text-meta tabular-nums",
                     failed ? "text-destructive" : "text-muted-foreground",
                 )}
             >
-                <span className="truncate">{meta}</span>
-                {onRetry ? <span aria-hidden>·</span> : null}
+                {meta.map((part, index) => (
+                    <span key={index} className={index === 0 ? "truncate" : "shrink-0"}>
+                        {part}
+                    </span>
+                ))}
                 {onRetry ? (
                     <button
                         type="button"
@@ -256,7 +263,7 @@ function Mark({
     )
     if (!removable) return <span className={tile}>{face}</span>
     return (
-        <SimpleTooltip title={removeLabel}>
+        <ComposerTip title={removeLabel}>
             <button
                 type="button"
                 onClick={onRemove}
@@ -272,9 +279,13 @@ function Mark({
                     <X className="size-3.5 scale-60 transition-transform duration-fast group-hover/mark:scale-100 group-focus-visible/mark:scale-100 motion-reduce:transition-none" />
                 </span>
             </button>
-        </SimpleTooltip>
+        </ComposerTip>
     )
 }
+
+/** "62%" in the reader's own style ("62 %" in German). */
+const formatPercent = (percent: number): string =>
+    new Intl.NumberFormat(formatLocale() ?? "en-US", {style: "percent"}).format(percent / 100)
 
 /** An image file, by its type or, before the type is known, its name. */
 const isImageFile = (f: UploadFile): boolean => {

@@ -34,7 +34,9 @@ describe("the file cards", () => {
         stubWindow()
         draw()
         expect(screen.getByText("quarterly-financial-r….pdf")).toBeTruthy()
-        expect(screen.getByText(/^PDF · 2\.\d MB$/)).toBeTruthy()
+        // The board sets kind and size apart with a gap, not a dot.
+        expect(screen.getByText("PDF")).toBeTruthy()
+        expect(screen.getByText(/^2\.\d MB$/)).toBeTruthy()
     })
 
     it("reports the upload as a progress bar", () => {
@@ -42,13 +44,18 @@ describe("the file cards", () => {
         draw()
         const bar = screen.getByRole("progressbar", {name: "notes.md"})
         expect(bar.getAttribute("aria-valuenow")).toBe("42")
-        expect(screen.getByText("Uploading · 42%")).toBeTruthy()
+        expect(screen.getByText("Uploading")).toBeTruthy()
+        expect(screen.getByText("42%")).toBeTruthy()
     })
 
     it("draws a failed upload and a refused file as failed cards, with a retry on the upload", () => {
         stubWindow()
         const {onRetry, onDismissRejection} = draw()
         expect(screen.getByText("Too large · max 10 MB")).toBeTruthy()
+        // "Upload failed" and Retry, with no dot between (upload-retry).
+        expect(screen.getByRole("button", {name: "Retry"}).parentElement?.textContent).toBe(
+            "Upload failedRetry",
+        )
         fireEvent.click(screen.getByRole("button", {name: "Retry"}))
         expect(onRetry).toHaveBeenCalledWith("c")
         fireEvent.click(screen.getByRole("button", {name: "Remove movie.mov"}))

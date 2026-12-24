@@ -171,7 +171,7 @@ export const ChatComposer = ({
         uploads,
     } = attachments
     const viewStaged = useStagedFilesViewer(files)
-    // A failed or refused file holds the send until it is removed; the shell shows the error edge.
+    // A failed or refused file holds the send until it is removed; the shell border stays neutral.
     const fileFailed =
         features.attachments &&
         (files.some((file) => file.status === "error") || rejections.length > 0)

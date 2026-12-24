@@ -1,6 +1,8 @@
 import {pushToTalkLabel} from "@agenta/shared/utils"
-import {Button, Kbd, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {Microphone} from "@phosphor-icons/react"
+
+import {ComposerTip} from "./ComposerTip"
 
 /** Starts dictation. */
 export function MicButton({
@@ -32,16 +34,8 @@ export function MicButton({
     )
     if (!keyTip) return button
     return (
-        <TooltipProvider delayDuration={400}>
-            <Tooltip>
-                <TooltipTrigger asChild>{button}</TooltipTrigger>
-                <TooltipContent>
-                    <span className="flex items-center gap-1.5">
-                        {label}
-                        <Kbd>{pushToTalkLabel()}</Kbd>
-                    </span>
-                </TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+        <ComposerTip title={label} keys={[pushToTalkLabel()]}>
+            {button}
+        </ComposerTip>
     )
 }

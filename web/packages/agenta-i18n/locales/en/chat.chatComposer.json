@@ -36,6 +36,6 @@
     "uploadFailed": "Upload failed",
     "uploadFiles": "Upload files",
     "uploadFilesHint": "PDF, images, text, code",
-    "uploading": "Uploading · {{percent}}%",
+    "uploading": "Uploading",
     "verbSwitch": "switch"
 }
