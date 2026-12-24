@@ -838,6 +838,16 @@ describe("the row a refused name belongs to", () => {
         ).toBe("mcp-1")
     })
 
+    it("keeps the case of the path, which a server may tell apart", () => {
+        const upper = row({data: {route: {base_url: "https://mcp.acme.test/MCP"}}})
+        expect(
+            adoptableEndpoint([upper], {name: "Acme", url: "https://mcp.acme.test/mcp"}),
+        ).toBeNull()
+        expect(
+            adoptableEndpoint([upper], {name: "Acme", url: "https://MCP.acme.test/MCP/"})?.id,
+        ).toBe("mcp-1")
+    })
+
     it("compares names the way the API refuses them", () => {
         // The refusal this answers is the API's, which compares normalized names, so matching
         // the raw string would leave the dead end in place for exactly the names it refuses.
