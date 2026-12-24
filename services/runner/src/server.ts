@@ -104,6 +104,7 @@ import {
   SUBSCRIPTION_LOGIN_PROVIDER,
 } from "./subscription-login-attempts.ts";
 import {
+  assertProvidersSandboxed,
   assertRunnerToken,
   loadRunnerConfig,
   replaceRunnerConfig,
@@ -191,7 +192,7 @@ import {
   whenAborted,
   type KillSessionSandboxes,
 } from "./engines/sandbox_agent/kill-by-label.ts";
-import { endAbandonedTurn, noteTurnScope, runAdmittedTurn } from "./metering/turn-admission.ts";
+import { endAbandonedTurn, noteTurnScope, runOnSandboxProvider } from "./metering/turn-admission.ts";
 
 /** How long a shutdown waits for interrupted turns to write their terminal records. */
 const SHUTDOWN_TURN_END_BUDGET_MS = 10_000;
@@ -508,20 +509,10 @@ const keepaliveEngines: Record<KeepaliveProviderName, KeepaliveEngine> = {
   inprocess: makeKeepaliveEngine(inProcessDeps),
 };
 
-const runAgent: RunAgent = async (request, emit, signal, options) => {
-  const sandbox = resolveSandboxProviderId(request);
-  const traits = sandboxProviderTraits(sandbox);
-  // The result names the provider that ran, so the caller's trace shows it.
-  if (!traits.commandsInRemoteSandbox) {
-    return { ...(await dispatchRun(request, emit, signal, options)), sandbox };
-  }
-  // A turn that may run a sandbox on the platform's provider account starts only while the
-  // caller's wallet can spend and its organization runs fewer turns than its plan allows.
-  const result = await runAdmittedTurn(request, resolveTurnId(request), emit, () =>
+const runAgent: RunAgent = (request, emit, signal, options) =>
+  runOnSandboxProvider(request, () => resolveTurnId(request), emit, () =>
     dispatchRun(request, emit, signal, options),
   );
-  return { ...result, sandbox };
-};
 
 function logSandboxRouting(message: string): void {
   process.stderr.write(`${message}\n`);
@@ -2235,6 +2226,14 @@ if (isEntrypoint(import.meta.url)) {
   // (provider defaults) must not depend on an auth secret. So it is asserted here, at the one
   // boundary that exposes the HTTP surface, and nowhere else.
   assertRunnerToken(runnerConfig.server.token);
+  try {
+    assertProvidersSandboxed(runnerConfig.providers);
+  } catch (error) {
+    process.stderr.write(
+      `[sandbox-agent] refusing to start: event=unsandboxed_provider_refused providers=${JSON.stringify(runnerConfig.providers.enabled.join(","))} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED\n`,
+    );
+    throw error;
+  }
   if (runnerConfig.providers.enabled.includes(INPROCESS)) {
     const { assertInProcessEnvironment } = await import("./engines/inprocess/index.ts");
     runnerConfig = replaceRunnerConfig(

@@ -2,5 +2,6 @@
     "callbackUrl": "URL de rappel",
     "copyField": "Copier {{label}}",
     "verifyToken": "Jeton de vérification",
+    "verifyTokenHidden": "Le jeton n'est affiché qu'une seule fois, lorsque vous connectez le numéro. Pour obtenir un nouveau jeton, déconnectez le numéro puis reconnectez-le.",
     "webhookHint": "Dans votre application Meta, ouvrez WhatsApp > Configuration, collez ces deux valeurs, puis abonnez-vous au champ <code>messages</code>."
 }

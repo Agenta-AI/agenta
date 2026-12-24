@@ -142,7 +142,7 @@ DENIED = (
 def routes(monkeypatch):
     state = SimpleNamespace()
 
-    def _wire(*, allowed=True, listing=None, project=None):
+    def _wire(*, allowed=True, listing=None, project=None, person=True):
         default_project = uuid4()
         state.default_project = default_project
         state.access = AsyncMock(return_value=allowed)
@@ -154,6 +154,9 @@ def routes(monkeypatch):
         monkeypatch.setattr(memberships_module, "_memberships_service", service)
         monkeypatch.setattr(projects_router, "check_action_access", state.access)
         monkeypatch.setattr(projects_router, "check_project_limit", AsyncMock())
+        monkeypatch.setattr(
+            projects_router, "check_organization_write", AsyncMock(return_value=person)
+        )
         monkeypatch.setattr(
             projects_router.db_manager,
             "get_default_project_id_from_workspace",
@@ -188,6 +191,19 @@ async def test_viewer_cannot_create_a_project(routes):
     assert (error.value.status_code, error.value.detail) == (403, DENIED)
     assert state.access.await_args.kwargs["permission"] == Permission.CREATE_WORKSPACE
     assert state.access.await_args.kwargs["project_id"] == str(state.default_project)
+    state.create.assert_not_awaited()
+
+
+async def test_service_key_cannot_create_a_project(routes):
+    state = routes(person=False)
+
+    with pytest.raises(HTTPException) as error:
+        await projects_router.create_project(
+            request=_context(),
+            payload=projects_router.CreateProjectRequest(name="New", make_default=True),
+        )
+
+    assert (error.value.status_code, error.value.detail) == (403, DENIED)
     state.create.assert_not_awaited()
 
 
@@ -501,3 +517,57 @@ async def test_organization_scope_is_403_for_anyone_else(
 
     assert raised.value.status_code == 403
     fetch.assert_not_awaited()
+
+
+# -- organization writes with the real person check -------------------------------------
+
+
+@pytest.fixture
+def real_org_write(routes, monkeypatch):
+    """The routes, with the real check_organization_write instead of the stub."""
+    from oss.src.core.access.permissions.service import check_organization_write
+
+    state = routes()
+    monkeypatch.setattr(
+        projects_router, "check_organization_write", check_organization_write
+    )
+    return state
+
+
+def _as(kind: str, credential: str):
+    from oss.src.core.access.context import set_request_access
+    from oss.tests.pytest.utils.principals import make_envelope, make_request_access
+
+    return set_request_access(
+        make_request_access(
+            envelope=make_envelope(kind=kind, principal_id=uuid4()),
+            credential_kind=credential,
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "kind,credential",
+    [
+        ("service_account", "api_key"),
+        ("api_key", "api_key"),
+        ("human", "run_credential"),
+    ],
+)
+async def test_only_a_person_creates_a_project(real_org_write, kind, credential):
+    from oss.src.core.access.context import reset_request_access
+
+    token = _as(kind, credential)
+    try:
+        with pytest.raises(HTTPException) as error:
+            await projects_router.create_project(
+                request=_context(),
+                payload=projects_router.CreateProjectRequest(
+                    name="New", make_default=True
+                ),
+            )
+    finally:
+        reset_request_access(token)
+
+    assert (error.value.status_code, error.value.detail) == (403, DENIED)
+    real_org_write.create.assert_not_awaited()

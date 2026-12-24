@@ -228,6 +228,8 @@ export interface SessionExecutionOptions {
     headers?: Record<string, string>
     /** Project ID used to append `project_id` query param on invocation URLs */
     projectId?: string
+    /** Run the saved revision by its reference: the body carries no configuration */
+    byReference?: boolean
 }
 
 /**

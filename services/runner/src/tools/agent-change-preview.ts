@@ -11,6 +11,7 @@
  * with the proposed values alone. That is the opposite of the `@ag.file` manifest, which fails
  * the gate closed, because the call here carries every value inline and the card can show them.
  */
+import { describeToolFailure } from "./failure-log.ts";
 import type { ResolvedToolSpec, RunContext } from "../protocol.ts";
 import { callAgentaTool } from "./callback.ts";
 import { applyContextBindings, stripEphemeralArgs } from "./direct.ts";
@@ -86,7 +87,7 @@ export function buildAgentChangePreviewFetcher(input: {
     } catch (error) {
       input.log?.(
         `[HITL] approval preview unavailable tool=${spec.name}: ` +
-          `${error instanceof Error ? error.message : String(error)}`,
+          describeToolFailure(error),
       );
       return undefined;
     }

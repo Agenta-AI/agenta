@@ -1,5 +1,4 @@
 from typing import Any, Dict, Optional, Tuple
-from json import loads, decoder
 from uuid import UUID
 from datetime import datetime, timezone
 from dateutil.relativedelta import relativedelta
@@ -312,14 +311,17 @@ class BillingRouter:
 
         # DOESN'T REQUIRE 'organization_id'
         self.admin_router.add_api_route(
-            "/usage/report",
-            self.report_usage,
+            "/usage/report/unlock",
+            self.unlock_report_usage,
             methods=["POST"],
         )
 
-        self.admin_router.add_api_route(
-            "/usage/report/unlock",
-            self.unlock_report_usage,
+        # MAINTENANCE ROUTER: only the scheduled jobs call it.
+        self.maintenance_router = APIRouter()
+
+        self.maintenance_router.add_api_route(
+            "/usage/report",
+            self.report_usage,
             methods=["POST"],
         )
 
@@ -353,51 +355,52 @@ class BillingRouter:
         self,
         request: Request,
     ):
-        # No-op if Stripe is unavailable (disabled or failed to load)
-        stripe = _load_stripe()
-        if stripe is None:
+        # Billing is off when Stripe is not configured: acknowledge and do nothing.
+        if not env.stripe.enabled:
             return JSONResponse(
                 status_code=status.HTTP_200_OK,
                 content={"status": "ok", "message": "Stripe not configured"},
             )
 
-        payload = await request.body()
-        stripe_event = None
-
-        try:
-            stripe_event = loads(payload)
-        except decoder.JSONDecodeError:
+        # Configured but not loadable: refuse, so Stripe delivers the event again.
+        stripe = _load_stripe()
+        if stripe is None:
+            log.error(
+                "[billing] Stripe is configured but failed to load; event refused"
+            )
             return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content={"status": "error", "message": "Payload extraction failed"},
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "error", "message": "Stripe unavailable"},
             )
 
-        try:
-            stripe_event = stripe.Event.construct_from(
-                stripe_event,
-                stripe.api_key,
+        # With Stripe on, every event must carry a valid signature. Without a
+        # secret nothing can be verified, so the event is refused, not trusted.
+        if not (env.stripe.webhook_secret or "").strip():
+            log.error("[billing] Stripe webhook secret not set; event refused")
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "error", "message": "Webhook not configured"},
             )
-        except ValueError as e:
-            log.error("Could not construct stripe event: %s", e)
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid payload",
-            ) from e
+
+        payload = await request.body()
 
         try:
-            sig_header = request.headers.get("stripe-signature")
-
-            if env.stripe.webhook_secret:
-                stripe_event = stripe.Webhook.construct_event(
-                    payload,
-                    sig_header,
-                    env.stripe.webhook_secret,
-                )
+            stripe_event = stripe.Webhook.construct_event(
+                payload,
+                request.headers.get("stripe-signature"),
+                env.stripe.webhook_secret,
+            )
         except stripe.error.SignatureVerificationError as e:
             log.error("Webhook signature verification failed: %s", e)
             return JSONResponse(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 content={"status": "error", "message": "Signature verification failed"},
+            )
+        except ValueError:
+            log.error("[billing] Stripe webhook payload unreadable; event refused")
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"status": "error", "message": "Payload extraction failed"},
             )
 
         metadata = None
@@ -628,7 +631,7 @@ class BillingRouter:
 
             # Scoped to process_event alone. An EventException from
             # _grant_period_credits above reports OUR misconfiguration (an
-            # unsigned webhook, an unwired wallets service) and must stay a 500
+            # unwired wallets service) and must stay a 500
             # so it keeps showing up as our failure, not the caller's.
             try:
                 subscription = await self.subscription_service.process_event(
@@ -652,8 +655,7 @@ class BillingRouter:
                     content={"status": "skip", "message": "Stale subscription event"},
                 )
             except (EventException, SwitchException) as e:
-                # The reason stays in the log, not the body: this endpoint
-                # answers an unauthenticated caller when no webhook secret is set.
+                # Keep internal billing details out of the response.
                 log.warn(
                     "Rejecting stripe event: %s | event=%s | organization=%s | %s",
                     stripe_event.type,
@@ -718,9 +720,6 @@ class BillingRouter:
         if billing_reason not in _PERIOD_BILLING_REASONS:
             return
 
-        if not env.stripe.webhook_secret:
-            raise EventException("Monthly credits need a verified Stripe webhook")
-
         # A trial or fully discounted period is not paid for and gets no credits.
         if not (_stripe_get(invoice, "total") or 0) > 0:
             return
@@ -754,14 +753,6 @@ class BillingRouter:
         metadata: Any,
         session: Any,
     ) -> JSONResponse:
-        # Without a webhook secret the event is unsigned, and anyone could post one.
-        if not env.stripe.webhook_secret:
-            log.error("[billing] [wallets] top-up event unsigned; no credit")
-            return JSONResponse(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                content={"status": "error", "message": "Webhook not verified"},
-            )
-
         session_id = _stripe_get(session, "id")
 
         # Checkout takes cards only, which settle before the session completes. An
@@ -857,6 +848,13 @@ class BillingRouter:
         plan: str,
         success_url: str,
     ):
+        # Without a secret no payment event can be verified, so no payment starts.
+        if env.stripe.enabled and not (env.stripe.webhook_secret or "").strip():
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={"status": "error", "message": "Webhook not configured"},
+            )
+
         # No-op if Stripe is unavailable (disabled or failed to load)
         stripe = _load_stripe()
         if stripe is None:
@@ -974,7 +972,7 @@ class BillingRouter:
         if (
             not env.wallets.enabled
             or _load_stripe() is None
-            or not env.stripe.webhook_secret
+            or not (env.stripe.webhook_secret or "").strip()
         ):
             return "unavailable", None
 

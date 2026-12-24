@@ -8,6 +8,10 @@ import {
   KNOWN_SANDBOX_PROVIDER_IDS,
   loadRunnerConfig,
   providerNotEnabledMessage,
+  isSandboxedProvider,
+  RunnerConfigError,
+  unsandboxedProvidersMessage,
+  UNSANDBOXED_RUN_REFUSED_MESSAGE,
   type RunnerConfig,
   type RunnerDaytonaConfig,
   type SandboxProviderId,
@@ -212,6 +216,21 @@ export function buildSandboxProvider(
     !config.providers.enabled.includes(sandboxId as SandboxProviderId)
   ) {
     throw new Error(providerNotEnabledMessage(sandboxId, config.providers.enabled));
+  }
+
+  // A known provider that runs agent commands on this host (local) is refused when the operator
+  // turned AGENTA_UNSANDBOXED_CODE_ALLOWED off. The plan gate refuses first; this layer covers
+  // any caller without a plan.
+  if (
+    (KNOWN_SANDBOX_PROVIDER_IDS as readonly string[]).includes(sandboxId) &&
+    !isSandboxedProvider(sandboxId) &&
+    !config.providers.unsandboxedCodeAllowed
+  ) {
+    process.stderr.write(
+      `[sandbox-agent] provider refused: event=unsandboxed_provider_refused provider=${JSON.stringify(sandboxId)} setting=AGENTA_UNSANDBOXED_CODE_ALLOWED detail=${JSON.stringify(unsandboxedProvidersMessage([sandboxId]))}\n`,
+    );
+    // The error can reach the person who started the run, so it names no setting.
+    throw new RunnerConfigError(UNSANDBOXED_RUN_REFUSED_MESSAGE);
   }
 
   if (sandboxId === "daytona") {

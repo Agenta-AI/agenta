@@ -336,10 +336,10 @@ def test_the_oauth_attempt_sweep_keeps_running_while_the_plane_is_off(
     # wants its abandoned attempts expired rather than kept forever.
     _, router = mcp_router_client
     mcp_gateway(False)
-    admin_paths = {route.path for route in router.admin_router.routes}
+    maintenance_paths = {route.path for route in router.maintenance_router.routes}
 
-    assert "/mcps/oauth/attempts/sweep" in admin_paths
-    assert router.admin_router.dependencies == []
+    assert "/mcps/oauth/attempts/sweep" in maintenance_paths
+    assert router.maintenance_router.dependencies == []
 
 
 @pytest.mark.asyncio

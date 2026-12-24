@@ -17,7 +17,7 @@ vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     const list = atom({data: [] as {id: string}[], isPending: true, isError: false})
     listAtom.current = list
-    return {agentWorkflowsListQueryStateAtom: list, SAVE_AS_TEMPLATE_MESSAGE: ""}
+    return {agentWorkflowsListQueryStateAtom: list}
 })
 vi.mock("@agenta/entity-ui/agent", () => ({useAgentActions: () => ({})}))
 vi.mock("@agenta/playground-ui/agent-version-history", async () => {

@@ -90,9 +90,9 @@ class EventsRetentionRouter:
     ):
         self.events_retention_service = events_retention_service
 
-        self.admin_router = APIRouter()
+        self.maintenance_router = APIRouter()
 
-        self.admin_router.add_api_route(
+        self.maintenance_router.add_api_route(
             "/flush",
             self.flush,
             methods=["POST"],

@@ -105,9 +105,13 @@ export function useLazyDriveTree(
         [entries, drives],
     )
     // A drive's folder is the drive's own, never the cwd's: a cwd listing that does not name it
-    // (no turn ran yet) must not drop what the drive's own subscription loaded.
+    // (no turn ran yet) must not drop what the drive's own subscription loaded. The home drive's
+    // `agent-files/` fold too, or it vanishes whenever the cwd root lands after the home root.
     const pinned = useRef(new Set<string>())
-    pinned.current = new Set(driveDirs.length ? [DRIVES_DIR, ...driveDirs] : [])
+    pinned.current = new Set([
+        ...(homeMount ? [AGENT_FILES_DIR] : []),
+        ...(driveDirs.length ? [DRIVES_DIR, ...driveDirs] : []),
+    ])
 
     // Per-directory results, accumulated. A key insight: React reconciles the subscribers by path
     // KEY, so re-deriving the array each render never remounts a stable directory's query.

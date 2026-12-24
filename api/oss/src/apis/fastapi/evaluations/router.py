@@ -146,12 +146,12 @@ class EvaluationsRouter:
 
         self.router = APIRouter()
 
-        self.admin_router = APIRouter()
+        self.maintenance_router = APIRouter()
 
-        # ADMIN EVALUATION REFRESH ---------------------------------------------
+        # MAINTENANCE EVALUATION REFRESH ---------------------------------------
 
-        # POST /api/evaluations/runs/refresh
-        self.admin_router.add_api_route(
+        # POST /api/admin/evaluations/runs/refresh
+        self.maintenance_router.add_api_route(
             path="/runs/refresh",
             methods=["POST"],
             endpoint=self.refresh_runs,

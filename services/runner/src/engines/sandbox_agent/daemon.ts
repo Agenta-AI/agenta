@@ -123,6 +123,10 @@ export const KNOWN_SANDBOX_ENV_VARS = [
   "E2B_API_KEY",
 ] as const;
 
+// The runner's own credentials (never a harness concern), cleared on every run for the same
+// reason as KNOWN_SANDBOX_ENV_VARS. The runner reads its token in its own process only.
+export const RUNNER_SECRET_ENV_VARS = ["AGENTA_RUNNER_TOKEN"] as const;
+
 /**
  * Provider family -> the env vars a run against that family may inherit. Least privilege within a
  * run (RUN-SEC-1): a run that declared an OpenAI model has no business seeing the sidecar's
@@ -292,6 +296,7 @@ export function buildDaemonEnv(
   // Force-blank sandbox infra creds on every run (see KNOWN_SANDBOX_ENV_VARS doc): the underlying
   // spawn inherits process.env first, so an absent key here would NOT stop the leak.
   for (const key of KNOWN_SANDBOX_ENV_VARS) env[key] = "";
+  for (const key of RUNNER_SECRET_ENV_VARS) env[key] = "";
 
   // Managed run: clear (inherit no provider keys); the caller applies only the resolved
   // `plan.modelEnvironment`. Non-managed run: keep only the DECLARED provider's own keys so its

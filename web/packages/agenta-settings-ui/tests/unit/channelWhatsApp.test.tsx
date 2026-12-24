@@ -345,13 +345,13 @@ describe("WhatsApp actions", () => {
 })
 
 describe("WhatsApp manage panel", () => {
-    const renderPanel = async (overrides = {}) =>
+    const renderPanel = async (overrides = {}, connection: ChannelConnection = CONNECTED) =>
         act(async () =>
             root.render(
                 <ChannelManagePanel
                     agentName="QA"
                     agentId="agent"
-                    connection={CONNECTED}
+                    connection={connection}
                     onConnectHere={async () => {}}
                     onDisconnect={async () => {}}
                     actions={{...NOOP_ACTIONS, ...overrides}}
@@ -372,6 +372,16 @@ describe("WhatsApp manage panel", () => {
         expect(container.textContent).not.toContain("Telegram")
         expect(byTestId("channels-behavior-group")).toBeNull()
         expect(readAudience).not.toHaveBeenCalled()
+    })
+
+    it("shows a masked verify token without a copy button, and says how to get a new one", async () => {
+        await renderPanel({}, {...CONNECTED, webhookVerifyToken: "****"})
+        const field = byTestId("channels-whatsapp-verify-token") as HTMLInputElement | null
+        expect(field?.value).toBe("****")
+        expect(field?.parentElement?.querySelector("button")).toBeNull()
+        expect(container.textContent).toContain("shown only once")
+        const url = byTestId("channels-whatsapp-webhook-url") as HTMLInputElement | null
+        expect(url?.parentElement?.querySelector("button")).not.toBeNull()
     })
 
     it("replaces the access token alone, keeping the stored app secret", async () => {

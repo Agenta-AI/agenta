@@ -313,8 +313,9 @@ export async function runToolMcpStdio(
     let message: any;
     try {
       message = JSON.parse(trimmed);
-    } catch (err) {
-      log(`parse error: ${(err as Error).message}`);
+    } catch {
+      // Not the parser's message: it quotes the line, which can hold a call's arguments.
+      log(`parse error: line of ${trimmed.length} characters is not JSON`);
       output.write(
         `${JSON.stringify({
           jsonrpc: "2.0",

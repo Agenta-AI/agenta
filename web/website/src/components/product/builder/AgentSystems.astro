@@ -1,0 +1,55 @@
+---
+// "Build the whole system": one card per business process, picked with the blog's
+// CategoryFilter pills. The island flips [data-filter] on #pb-systems; the rules below
+// show the matching card. Without JavaScript the first card shows.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import { AGENT_SYSTEMS } from "../../../lib/productBuilder";
+
+const names = AGENT_SYSTEMS.map((s) => s.name);
+const css = names
+  .map(
+    (n) =>
+      `#pb-systems[data-filter=${JSON.stringify(n)}] > .pb-sys-b:not([data-category=${JSON.stringify(n)}]){display:none}`,
+  )
+  .join("\n");
+---
+
+<div class="pbx">
+  <section class="nsec pb-systems" data-screen-label="Agent systems">
+    <header class="nhd">
+      <Badge>Agent systems</Badge>
+      <h2>Build the whole system, not one agent</h2>
+      <p class="pp-sub">
+        Real operations span intake, checks, approvals and follow-ups. Describe the
+        end-to-end process and the Builder builds a coordinated team of agents that
+        hand work off cleanly.
+      </p>
+    </header>
+    <div class="pp-pills">
+      <CategoryFilter categories={names} targetId="pb-systems" label="Business processes" client:visible />
+    </div>
+    <div id="pb-systems" data-filter={names[0]}>
+      {
+        AGENT_SYSTEMS.map((sys) => (
+          <div class="fg fg-tray pb-sys-b" data-category={sys.name}>
+            <div class="fg-tray-h">
+              <h3>{sys.name}</h3>
+              <span class="fg-lbl">{sys.sub}</span>
+            </div>
+            <ol class="fg-flow">
+              {sys.agents.map((ag) => (
+                <li class="fg-card">
+                  <b>{ag.name}</b>
+                  <p>{ag.desc}</p>
+                  {ag.approval && <span class="fg-pill">Asks for approval</span>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+  <style set:html={css}></style>
+</div>

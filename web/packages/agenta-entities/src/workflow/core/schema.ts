@@ -515,6 +515,23 @@ export function parseWorkflowKeyFromUri(uri: string | null | undefined): string 
 }
 
 /**
+ * Does the URI name the managed agent? The services also accept the short forms `agent`,
+ * `builtin:agent` and `agenta:builtin:agent`, so this reads the same parts as their `parse_uri`.
+ */
+export function isAgentUri(uri: unknown): boolean {
+    if (typeof uri !== "string") return false
+    const parts = uri.split(":")
+    if (parts.length > 4) return false
+    const [provider, kind, key] =
+        parts.length === 1
+            ? ["agenta", "builtin", parts[0]]
+            : parts.length === 2
+              ? ["agenta", ...parts]
+              : parts
+    return provider === "agenta" && kind === "builtin" && key === "agent"
+}
+
+/**
  * Build a URI from key components.
  *
  * Example: `buildWorkflowUri("auto_exact_match")` → `"agenta:builtin:auto_exact_match:v0"`

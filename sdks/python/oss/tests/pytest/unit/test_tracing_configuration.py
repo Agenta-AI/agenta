@@ -1,11 +1,18 @@
 """The root span records a workflow's configuration; an agent run records only its model."""
 
 import json
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any, Dict
 from unittest.mock import Mock, patch
+
+import pytest
+from pydantic import BaseModel, SecretStr, model_serializer
 
 from agenta.sdk.contexts.tracing import TracingContext, tracing_context_manager
 from agenta.sdk.decorators.tracing import instrument
 from agenta.sdk.engines.tracing.spans import CustomSpan
+from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowRequestData
 
 
 def _root_span_attributes(parameters):
@@ -107,3 +114,111 @@ def test_prompt_root_span_keeps_configuration(mock_ag):
 
     assert any(key.startswith("ag.meta.configuration.prompt") for key in attributes)
     assert _configuration(attributes) == parameters
+
+
+@patch("agenta.sdk.decorators.tracing.ag")
+def test_a_custom_redactor_gets_the_request_in_its_own_type(mock_ag):
+    mock_ag.tracing.redact = None
+    seen = []
+
+    def redact(name, field, io):
+        seen.append(type(io["request"]))
+        return io
+
+    parameters = {"url": "https://a.example.com", "headers": {"K": "stored-value"}}
+    request = WorkflowInvokeRequest(data=WorkflowRequestData(parameters=parameters))
+
+    recorded = instrument(redact=redact)._redact(
+        name="run", field="inputs", io={"request": request}
+    )
+
+    assert seen == [WorkflowInvokeRequest]
+    assert "stored-value" not in str(recorded)
+    assert "****" in str(recorded)
+
+
+class _Kind(Enum):
+    KEY = "stored-value"
+
+
+class _Connection(BaseModel):
+    headers: Dict[Any, Any]
+
+
+@dataclass
+class _Server:
+    headers: Any
+
+
+class _Unknown:
+    def __repr__(self):
+        return "stored-value"
+
+
+class _Broken(BaseModel):
+    @model_serializer
+    def _dump(self):
+        raise ValueError("stored-value")
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        _Connection(headers={1: "stored-value"}),
+        _Connection(headers={"K": b"stored-value"}),
+        _Connection(headers={"K": _Kind.KEY}),
+        _Connection(headers={"K": ["stored-value"]}),
+        _Connection(headers={"K": SecretStr("stored-value")}),
+        (_Connection(headers={"K": "stored-value"}),),
+        {"servers": (_Server(headers={"K": "stored-value"}),)},
+        _Server(headers=(("K", "stored-value"),)),
+        _Server(headers="K: stored-value"),
+        _Unknown(),
+        _Broken(),
+    ],
+)
+@pytest.mark.parametrize("field", ["parameters", "revision"])
+@patch("agenta.sdk.decorators.tracing.ag")
+def test_a_value_of_any_type_is_masked_and_keeps_the_other_inputs(
+    mock_ag, field, value
+):
+    mock_ag.tracing.redact = None
+
+    recorded = instrument()._redact(
+        name="run", field="inputs", io={field: value, "question": "visible"}
+    )
+
+    assert "stored-value" not in repr(recorded)
+    assert field in recorded
+    assert recorded["question"] == "visible"
+
+
+@patch("agenta.sdk.decorators.tracing.ag")
+def test_ordinary_configuration_is_recorded_as_it_is(mock_ag):
+    mock_ag.tracing.redact = None
+    parameters = {"model": "x", "stop": ["a"], "limit": 5, "ratio": 0.5, "on": True}
+
+    recorded = instrument()._redact(
+        name="run", field="inputs", io={"parameters": parameters}
+    )
+
+    assert recorded == {"parameters": parameters}
+
+
+@patch("agenta.sdk.decorators.tracing.ag")
+def test_root_span_configuration_masks_header_values(mock_ag):
+    mock_ag.tracing.redact = None
+    parameters = {
+        "target": {
+            "url": "https://hooks.example.com",
+            "headers": {"X-Api-Key": "stored-value", "Accept": "text/plain"},
+        }
+    }
+
+    attributes = _root_span_attributes(parameters)
+
+    assert "stored-value" not in str(attributes)
+    assert _configuration(attributes)["target"]["headers"] == {
+        "X-Api-Key": "****",
+        "Accept": "text/plain",
+    }

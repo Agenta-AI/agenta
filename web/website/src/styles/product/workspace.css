@@ -1,0 +1,878 @@
+/* Team workspace page (/product/team-workspace). Reuses the landing grid (control.css),
+   the shared product layout (product.css) and the designer figure kit (figures.css);
+   this file adds only what the page draws on top of them. */
+
+.ptw .tw-white,
+.ptw .tw-white .nc {
+  background: var(--lp-surface);
+}
+.ptw .tw-problem,
+.ptw .tw-problem .nc {
+  background: var(--lp-surface-3);
+}
+.ptw .tw-problem .ntx {
+  padding: 36px 32px 0;
+}
+.ptw .tw-problem .pp-vis {
+  padding: 28px 32px 36px;
+}
+
+/* ── shared parts: people, files, logo tiles, wires ─────────── */
+.ptw .fg {
+  --fg-wire: color-mix(in srgb, var(--fg-ink) 26%, transparent);
+}
+.ptw [hidden] {
+  display: none !important;
+}
+.ptw .fg-ic.ink {
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+  box-shadow: none;
+}
+.ptw .tw-person,
+.ptw .tw-file {
+  display: block;
+  flex: none;
+}
+.ptw .tw-lt {
+  width: 32px;
+  height: 32px;
+  background: var(--fg-card);
+}
+.ptw .tw-lt.xl {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.ptw .tw-fts,
+.ptw .tw-lts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ptw .tw-w {
+  flex: 1 1 14px;
+  min-width: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--fg-ink) 28%, transparent);
+}
+.ptw .tw-fan {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+.ptw .tw-fan path {
+  fill: none;
+  stroke: var(--fg-wire);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ptw .tw-fn {
+  font: 400 13px / 18px var(--font-mono);
+}
+.ptw .fg-h {
+  flex-wrap: wrap;
+}
+
+/* ── hero: the contrast, side by side ───────────────────────── */
+.ptw .tw-vs {
+  width: min(1040px, 100%);
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 24px;
+  align-items: stretch;
+}
+.ptw .tw-vs-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ptw .tw-vs-t {
+  padding: 0 2px 2px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--fg-sub);
+}
+.ptw .tw-vs-col:last-child .tw-vs-t {
+  color: var(--fg-ink);
+}
+.ptw .tw-solo {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 12px 18px;
+}
+.ptw .tw-solo .tw-fts {
+  flex-wrap: nowrap;
+  width: 112px;
+}
+.ptw .tw-hub {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto;
+  align-items: stretch;
+  padding: 28px;
+}
+.ptw .tw-hub-side {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+.ptw .tw-hub-core {
+  position: relative;
+  align-self: center;
+  display: grid;
+  justify-items: center;
+}
+.ptw .tw-core {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+  box-shadow: 0 10px 20px -8px rgb(36 36 36 / 0.45);
+}
+.ptw .tw-hub-core b {
+  position: absolute;
+  top: calc(100% + 8px);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ptw .tw-grp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ptw .tw-hub-side.two .tw-lts {
+  max-width: 222px;
+}
+
+/* ── the problem: three quiet figures ───────────────────────── */
+.ptw .tw-conf {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ptw .tw-conf-r,
+.ptw .tw-leak-r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ptw .tw-conf .fg-say {
+  align-self: auto;
+  color: var(--fg-ink);
+  font-weight: 500;
+}
+.ptw .tw-leak {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ptw .tw-leak .tw-fts,
+.ptw .tw-leak .tw-lts {
+  flex-wrap: nowrap;
+}
+.ptw .tw-leak-q {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed color-mix(in srgb, var(--fg-ink) 22%, transparent);
+  color: var(--fg-ink);
+}
+.ptw .tw-leak-q b {
+  font-weight: 500;
+}
+.ptw .tw-lost {
+  display: flex;
+  flex-direction: column;
+}
+.ptw .tw-lost > .fg-card {
+  display: flex;
+  flex-direction: column;
+  width: 82%;
+}
+.ptw .tw-lost > .fg-card:first-child {
+  padding-bottom: 40px;
+}
+.ptw .tw-lost > .fg-card + .fg-card {
+  margin: -26px 0 0 18%;
+  background: var(--lp-surface-3);
+}
+.ptw .tw-lost .fg-h {
+  margin-bottom: 10px;
+}
+.ptw .tw-lost .fg-reply {
+  margin-top: 0;
+}
+
+/* ── company brain: sources, one brain, agents ──────────────── */
+.ptw .tw-brain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px auto 56px minmax(0, 1fr);
+  align-items: stretch;
+  padding: 8px 0 28px;
+}
+.ptw .tw-brain-side {
+  display: grid;
+  grid-auto-rows: 1fr;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.ptw .tw-brain-side.l {
+  justify-items: end;
+}
+.ptw .tw-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.ptw .tw-brain .tw-core {
+  width: 88px;
+  height: 88px;
+  border-radius: 24px;
+}
+
+/* ── chat, as the app draws it: a request, a reply, the composer ── */
+.ptw .tw-chatui .fg-reply {
+  margin-top: 12px;
+}
+.ptw .tw-comp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  background: var(--fg-tray);
+  color: var(--fg-sub);
+}
+.ptw .tw-comp i {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+}
+.ptw .fg-ask > .lift.tw-chatui p,
+.ptw .fg-ask > .lift.tw-chat p {
+  margin-top: 0;
+  font-size: 14.5px;
+  line-height: 21px;
+}
+.ptw .fg-ask > .lift.tw-chatui p.fg-reply {
+  margin-top: 12px;
+}
+.ptw .tw-setup > .fg-behind {
+  background: var(--fg-tray);
+  box-shadow: none;
+  opacity: 1;
+}
+.ptw .tw-setup > .fg-behind .fg-row b {
+  font-weight: 400;
+  color: color-mix(in srgb, var(--fg-ink) 70%, transparent);
+}
+.ptw .tw-hand > * {
+  width: min(300px, 74%);
+}
+.ptw .tw-hand > :first-child {
+  padding-bottom: 46px;
+}
+.ptw .tw-hand > :nth-child(2) {
+  margin: -30px 0 0 26%;
+}
+.ptw .tw-filepill {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  vertical-align: 1px;
+}
+.ptw .tw-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+}
+.ptw .tw-marks svg {
+  display: block;
+}
+.ptw .fg-text.tw-big {
+  font-size: 16px;
+  line-height: 25px;
+}
+.ptw .tw-kv-top {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--fg-line);
+}
+.ptw .tw-kv-top > div {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── chat rows with people: one icon column, text on one left edge ── */
+.ptw .tw-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ptw .tw-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ptw .tw-msg > div {
+  min-width: 0;
+}
+.ptw .tw-msg > .fg-ic {
+  width: 26px;
+  height: 26px;
+}
+.ptw .tw-msg p {
+  font-size: 14.5px;
+  line-height: 21px;
+}
+
+/* ── a document page with a comment over its corner ─────────── */
+.ptw .tw-docfig > .tw-page {
+  margin: 0 14% -44px 0;
+  padding: 18px 20px 62px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ptw .tw-page h4 {
+  margin: 2px 0;
+  font:
+    400 21px / 26px "GT Alpina",
+    serif;
+  color: var(--fg-ink);
+}
+.ptw .tw-page mark {
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--fg-tray);
+  box-shadow: inset 0 -1.5px 0 var(--fg-ink);
+  color: var(--fg-ink);
+  font-weight: 500;
+}
+.ptw .tw-page .tw-dim {
+  color: var(--fg-sub);
+}
+.ptw .tw-docfig > .lift {
+  margin-left: 30%;
+}
+
+/* ── media ──────────────────────────────────────────────────── */
+.ptw .tw-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 190px;
+  border-radius: 12px;
+  background: var(--fg-tray);
+  overflow: hidden;
+}
+.ptw .tw-play {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+}
+.ptw .tw-play svg {
+  fill: currentColor;
+}
+.ptw .tw-media-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ptw .tw-media-bar .fg-pill {
+  background: var(--fg-card);
+}
+.ptw .tw-media-rows {
+  margin-top: 12px;
+}
+
+/* ── channels, as logos ─────────────────────────────────────── */
+.ptw .pp-vis.tw-mid {
+  justify-content: center;
+}
+.ptw .tw-chs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 14px;
+}
+.ptw .tw-ch {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 64px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-sub);
+}
+.ptw .tw-ch[hidden] {
+  display: none;
+}
+.ptw .tw-ch-t {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 16px;
+  color: var(--fg-ink);
+}
+
+/* ── coworkers: copy on the page, one figure of its own shape per coworker ── */
+.ptw .tw-paper,
+.ptw .tw-paper .nc {
+  background: var(--lp-surface-3);
+}
+.ptw .tw-cow .pp-panel {
+  align-items: center;
+  gap: 56px;
+  padding: 8px 40px 0;
+}
+.ptw .tw-cow .pp-panel-tx {
+  padding: 0;
+}
+.ptw .tw-cow .pp-panel-stage {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.ptw .tw-cow .pp-panel-stage > .fg {
+  width: min(420px, 100%);
+  margin: 0 auto;
+}
+.ptw .tw-cow .pp-panel-stage > .fg-card {
+  padding: 20px;
+}
+.ptw .tw-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 22px 0 6px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--lp-line-soft);
+  font-size: 13.5px;
+  line-height: 19px;
+}
+.ptw .tw-meta > div {
+  display: flex;
+  gap: 8px;
+}
+.ptw .tw-meta dt {
+  flex: none;
+  min-width: 68px;
+  color: var(--lp-mut);
+}
+.ptw .tw-meta dd {
+  margin: 0;
+  font-weight: 500;
+  color: var(--lp-text);
+}
+.ptw .tw-src {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--fg-line);
+}
+/* memo: one page that fades out, a second page behind it */
+.ptw .tw-memo {
+  position: relative;
+  padding: 0 0 0 18px;
+}
+.ptw .tw-memo::before {
+  content: "";
+  position: absolute;
+  inset: 14px 26px 30px 0;
+  border-radius: 16px;
+  background: var(--fg-card);
+  box-shadow: var(--fg-ring);
+  opacity: 0.6;
+  transform: rotate(-2.5deg);
+}
+.ptw .tw-memo .tw-page {
+  -webkit-mask-image: linear-gradient(#000 62%, transparent);
+  mask-image: linear-gradient(#000 62%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px 44px;
+}
+.ptw .tw-memo .tw-page h4 {
+  font-size: 26px;
+  line-height: 32px;
+}
+.ptw .tw-acct strong {
+  font-size: 52px;
+  line-height: 56px;
+}
+.ptw .tw-acct .tw-src .fg-lbl {
+  margin-right: 2px;
+}
+.ptw .fg-text.tw-quote {
+  font:
+    400 24px / 34px "GT Alpina",
+    serif;
+}
+.ptw .fg-text.tw-quote .fg-pill {
+  height: 28px;
+  font: 500 14px / 1 var(--font-sans);
+  vertical-align: 4px;
+}
+.ptw .tw-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ptw .tw-board > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.ptw .tw-board b {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg-sub);
+}
+.ptw .tw-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 11;
+  border-radius: 10px;
+  background: var(--fg-tray);
+}
+.ptw .tw-frame i {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--lp-ink-bg);
+  color: var(--lp-surface);
+}
+.ptw .tw-frame svg {
+  fill: currentColor;
+}
+
+/* ── security band: four figures, four shapes ───────────────── */
+.ptw .tw-safe .pp-vis {
+  min-height: 240px;
+}
+.ptw .tw-seal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  color: #fff;
+}
+.ptw .tw-seal-o {
+  flex: none;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.5),
+    inset 0 0 0 7px #413f3e,
+    inset 0 0 0 8px rgb(255 255 255 / 0.22);
+}
+.ptw .tw-seal-o b {
+  font:
+    400 32px / 36px "GT Alpina",
+    serif;
+}
+.ptw .tw-seal-o span {
+  font-size: 14px;
+  color: #bcbcbc;
+}
+.ptw .tw-seal ul {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.ptw .tw-seal li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ptw .tw-seal li svg {
+  color: #bcbcbc;
+}
+.ptw .tw-regions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 190px));
+  justify-content: center;
+  gap: 16px;
+}
+.ptw .tw-region {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 22px 22px 20px;
+  border-radius: 16px;
+}
+.ptw .tw-region strong {
+  font:
+    400 44px / 48px "GT Alpina",
+    serif;
+}
+.ptw .tw-region span {
+  font-size: 14px;
+  color: var(--fg-sub);
+}
+.ptw .tw-region.off {
+  color: #fff;
+  outline: 1px dashed rgb(255 255 255 / 0.32);
+  outline-offset: -1px;
+}
+.ptw .tw-region.off span {
+  color: #bcbcbc;
+}
+.ptw .tw-region-ck {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #242424;
+  color: #fff;
+}
+.ptw .tw-term {
+  width: min(400px, 100%);
+  margin: 0 auto;
+  padding: 22px 24px;
+  border-radius: 16px;
+  background: var(--carbon-1000, #0b0a0c);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  font: 400 14px / 26px var(--font-mono);
+  color: #fff;
+  text-align: left;
+}
+.ptw .tw-term p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ptw .tw-term i,
+.ptw .tw-term .dim {
+  font-style: normal;
+  color: #bcbcbc;
+}
+.ptw .tw-term .ok {
+  margin-top: 10px;
+}
+.ptw .tw-term .dim {
+  padding-left: 24px;
+}
+.ptw .tw-access {
+  width: min(400px, 100%);
+  margin: 0 auto;
+  padding: 18px 20px;
+}
+
+@media (max-width: 1100px) {
+  .ptw .ngrid.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ptw .tw-node {
+    font-size: 13px;
+  }
+  .ptw .tw-brain {
+    grid-template-columns: minmax(0, 1fr) 32px auto 32px minmax(0, 1fr);
+  }
+}
+@media (max-width: 860px) {
+  .ptw .tw-problem .ntx {
+    padding: 28px 20px 0;
+  }
+  .ptw .tw-problem .pp-vis {
+    padding: 20px 20px 28px;
+  }
+  .ptw .tw-vs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    text-align: left;
+  }
+  .ptw .tw-hub {
+    padding: 22px 14px 34px;
+  }
+  .ptw .tw-core {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+  }
+  .ptw .tw-core .pp-mask {
+    width: 26px !important;
+    height: 26px !important;
+  }
+  .ptw .tw-hub-side.two .tw-lts {
+    max-width: 108px;
+  }
+  .ptw .tw-hub-side.two .tw-fts {
+    max-width: 100px;
+  }
+  .ptw .tw-solo {
+    padding: 12px;
+  }
+  /* company brain turns upright: sources, the brain, agents */
+  .ptw .tw-brain {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding: 0 0 8px;
+  }
+  .ptw .tw-brain .tw-fan {
+    width: 1px;
+    height: 22px;
+    background: var(--fg-wire);
+  }
+  .ptw .tw-brain .tw-fan path {
+    display: none;
+  }
+  .ptw .tw-brain .tw-hub-core b {
+    position: static;
+    margin: 8px 0 6px;
+  }
+  .ptw .tw-brain .tw-core {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+  }
+  .ptw .tw-brain-side.l {
+    margin-bottom: 6px;
+  }
+  .ptw .tw-brain-side.r {
+    margin-top: 6px;
+  }
+  .ptw .tw-brain-side {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    align-items: start;
+    width: 100%;
+    gap: 8px;
+  }
+  .ptw .tw-node {
+    flex-direction: column;
+    gap: 6px;
+    white-space: normal;
+    text-align: center;
+    line-height: 17px;
+  }
+  .ptw .tw-brain-side.l .tw-node {
+    flex-direction: column-reverse;
+  }
+  .ptw .tw-brain-side.l {
+    justify-items: center;
+  }
+  .ptw .tw-brain-side.r {
+    justify-items: center;
+  }
+  .ptw .fg-ask > .fg-behind {
+    margin-right: 8%;
+  }
+  .ptw .fg-ask > .lift,
+  .ptw .tw-docfig > .lift {
+    margin-left: 12%;
+  }
+  .ptw .tw-docfig > .tw-page {
+    margin-right: 6%;
+  }
+  .ptw .tw-hand > * {
+    width: 84%;
+  }
+  .ptw .tw-hand > :nth-child(2) {
+    margin-left: 16%;
+  }
+  .ptw .tw-cow .pp-panel {
+    gap: 28px;
+    padding: 0;
+  }
+  .ptw .tw-cow .pp-panel-stage {
+    padding: 0;
+    box-shadow: none;
+  }
+  .ptw .tw-cow .pp-panel-stage > .fg {
+    width: 100%;
+  }
+  .ptw .fg-text.tw-quote {
+    font-size: 21px;
+    line-height: 31px;
+  }
+  .ptw .tw-safe .pp-vis {
+    min-height: 0;
+  }
+  .ptw .tw-seal {
+    gap: 20px;
+    justify-content: flex-start;
+  }
+  .ptw .tw-seal-o {
+    width: 112px;
+    height: 112px;
+  }
+  .ptw .tw-seal-o b {
+    font-size: 25px;
+    line-height: 28px;
+  }
+  .ptw .tw-seal ul {
+    font-size: 14px;
+    gap: 10px;
+  }
+  .ptw .tw-regions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ptw .tw-region {
+    padding: 16px;
+  }
+  .ptw .tw-term {
+    padding: 18px;
+    font-size: 13px;
+  }
+  .ptw .tw-chs {
+    gap: 14px 10px;
+  }
+}

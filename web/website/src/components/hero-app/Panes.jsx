@@ -70,7 +70,14 @@ const SUGGEST_HOME = [
   ["Optimize an agent", "Test it, then try a cheaper or faster model"],
 ];
 
-function CardFoot({ state, saves, onApprove, onDeny, onReset, savedLine }) {
+export function CardFoot({
+  state,
+  saves,
+  onApprove,
+  onDeny,
+  onReset,
+  savedLine,
+}) {
   if (state === "approved")
     return (
       <div className="ccst">
@@ -735,7 +742,7 @@ export function FilesPane({ a, s }) {
 
 export const POLICIES = ["Allow", "Allow reads", "Ask", "Deny"];
 
-function Acc({ icon, title, sum, add, open, onToggle, children }) {
+export function Acc({ icon, title, sum, add, open, onToggle, children }) {
   return (
     <div className={cx("acc", open && "open")}>
       <div
@@ -767,7 +774,7 @@ function Acc({ icon, title, sum, add, open, onToggle, children }) {
   );
 }
 
-const Irow = ({ icon, name, sub }) => (
+export const Irow = ({ icon, name, sub }) => (
   <div className="irow" role="button" tabIndex={0}>
     <span className="hx-irowmark">{icon}</span>
     <div className="grow" style={{ minWidth: 0 }}>

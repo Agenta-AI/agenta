@@ -14,15 +14,19 @@ const data = JSON.parse(
   readFileSync(join(root, "src", "data", "templates.json"), "utf8"),
 );
 
+// Apps that only the Builder tour shows (src/components/hero-app/BuilderTour.jsx).
+const TOUR_SLUGS = ["odoo"];
+
 const slugs = [
-  ...new Set(
-    data.templates.flatMap((template) =>
+  ...new Set([
+    ...data.templates.flatMap((template) =>
       template.connections.flatMap((connection) => [
         connection.primary?.slug,
         ...(connection.alternatives ?? []),
       ]),
     ),
-  ),
+    ...TOUR_SLUGS,
+  ]),
 ].filter((slug) => typeof slug === "string" && SLUG.test(slug));
 
 const missing = slugs.filter(

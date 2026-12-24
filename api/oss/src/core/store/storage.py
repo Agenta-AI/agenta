@@ -300,10 +300,11 @@ class ObjectStore:
             are S3 API calls, NOT distinct IAM actions — geesefs uploads multipart, but those
             names are invalid in an AWS policy and would be rejected). Only Abort and
             ListMultipartUploadParts exist as their own actions.
-          - BktMeta: GetBucketLocation + ListBucketMultipartUploads, UNCONDITIONED. These
-            are bucket-level preflights (the S3 client issues GetBucketLocation on first use);
-            they carry no `s3:prefix`, so gating them on one denies the preflight and aborts
-            every op. They leak only region / in-progress upload ids, not object data.
+          - BktMeta: GetBucketLocation, UNCONDITIONED. It is a bucket-level preflight (the S3
+            client issues it on first use) and carries no `s3:prefix`, so gating it on one
+            denies the preflight and aborts every op. It gives only the region.
+            ListBucketMultipartUploads is not granted: it takes no prefix condition, and a
+            mount does not use it (geesefs runs with `--no-expire-multipart`).
           - BktListScoped: ListBucket narrowed by `s3:prefix` — the only op where the prefix
             condition is both populated and load-bearing.
         Isolation is enforced by ObjRW's prefix-scoped ARN; a cross-prefix write is denied at
@@ -343,10 +344,7 @@ class ObjectStore:
                     {
                         "Sid": "BktMeta",
                         "Effect": "Allow",
-                        "Action": [
-                            "s3:GetBucketLocation",
-                            "s3:ListBucketMultipartUploads",
-                        ],
+                        "Action": ["s3:GetBucketLocation"],
                         "Resource": [f"arn:aws:s3:::{bucket}"],
                     },
                     {
@@ -550,24 +548,35 @@ class ObjectStore:
         *,
         bucket: str,
         prefix: str,
+        max_keys: Optional[int] = None,
     ) -> "tuple[List[StoreObject], List[str]]":
         """One directory LEVEL under `prefix` (delimiter `/`): the immediate file objects, plus the
         immediate subdirectory prefixes (full keys ending in `/`). Lets a caller descend the tree and
         prune whole subtrees (a gitignored `node_modules`) WITHOUT enumerating their contents — the
         `recursive=True` flat listing has no way to exclude a prefix, so a mount full of dependency
-        files must otherwise be scanned in its entirety."""
+        files must otherwise be scanned in its entirety.
+
+        With `max_keys`, the listing stops pulling from the store once it holds that many entries,
+        so a level with 50,000 objects costs at most `max_keys` of them. The prefix's own
+        empty-folder marker is skipped then, so it never spends the budget."""
         client = self._client()
         files: List[StoreObject] = []
         subdirs: List[str] = []
+        if max_keys is not None and max_keys <= 0:
+            return files, subdirs
         async for obj in client.list_objects(bucket, prefix=prefix, recursive=False):
             if obj is None:
                 continue
             name = obj.object_name
+            if max_keys is not None and name == prefix:
+                continue
             # A common-prefix (subdir) or an explicit empty-folder marker both end in `/`.
             if getattr(obj, "is_dir", False) or name.endswith("/"):
                 subdirs.append(name)
-                continue
-            files.append(_store_object(obj, key=name))
+            else:
+                files.append(_store_object(obj, key=name))
+            if max_keys is not None and len(files) + len(subdirs) >= max_keys:
+                break
         return files, subdirs
 
     async def get_object(

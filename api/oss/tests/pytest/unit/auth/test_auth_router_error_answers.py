@@ -127,11 +127,21 @@ def test_sso_callback_looks_up_the_provider_in_the_organization_of_the_slug(
 def test_sso_callback_log_fields_are_encoded_and_capped(client, sso, events):
     long_slug = "a" * 500
 
-    client.get(f"/api/auth/sso/callback/{long_slug}/okta%1B%0A%20reason=none")
+    client.get(f"/api/auth/sso/callback/{long_slug}/okta%C2%85%20reason=none")
 
     [(_, _, fields)] = events
     assert fields["organization_slug"] == "a" * 128
-    assert fields["provider_slug"] == "okta%1B%0A%20reason%3Dnone"
+    assert fields["provider_slug"] == "okta%C2%85%20reason%3Dnone"
+
+
+def test_sso_callback_with_a_control_character_stops_before_the_route(
+    client, sso, events
+):
+    response = client.get("/api/auth/sso/callback/acme/okta%1B%0A%20reason=none")
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": "This request is not valid."}
+    assert events == []
 
 
 def test_sso_callback_logs_why_it_refused(client, sso, events):

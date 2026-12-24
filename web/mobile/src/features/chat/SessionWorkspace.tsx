@@ -28,7 +28,6 @@ export const SessionWorkspace = ({
     linkAgentId = agentId,
     autoUpdateRevision = false,
     agentHidden = false,
-    canSend = true,
     sessionId,
     workspaceId,
     projectId,
@@ -51,8 +50,6 @@ export const SessionWorkspace = ({
     autoUpdateRevision?: boolean
     /** The session's agent is one the reader cannot see (a private agent). */
     agentHidden?: boolean
-    /** False when the reader may not send here: the header drops what only a sender uses. */
-    canSend?: boolean
     sessionId: string
     workspaceId: string
     projectId: string
@@ -130,7 +127,6 @@ export const SessionWorkspace = ({
                                 onUpdate={pinRevision}
                                 autoUpdate={autoUpdateRevision}
                                 agentHidden={agentHidden}
-                                canSend={canSend}
                                 workspaceId={workspaceId}
                                 projectId={projectId}
                             />

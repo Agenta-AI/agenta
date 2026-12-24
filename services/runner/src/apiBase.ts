@@ -116,14 +116,20 @@ export function isOwnApiEndpoint(url: string | undefined): boolean {
     return false;
   }
   if (target.username || target.password) return false;
+  return ownApiBasePaths(target.origin).length > 0;
+}
+
+export function ownApiBasePaths(origin: string): string[] {
   const publicBase = envApiUrl("AGENTA_API_URL");
   const internal = envApiUrl("AGENTA_API_INTERNAL_URL");
-  const origins: string[] = [];
+  const paths: string[] = [];
   try {
-    if (publicBase) origins.push(...publicApiOrigins(new URL(publicBase)));
+    const base = publicBase && new URL(publicBase);
+    if (base && publicApiOrigins(base).includes(origin)) paths.push(trimBase(base.pathname));
   } catch {}
   try {
-    if (internal) origins.push(new URL(internal).origin);
+    const base = internal && new URL(internal);
+    if (base && base.origin === origin) paths.push(trimBase(base.pathname));
   } catch {}
-  return origins.includes(target.origin);
+  return paths;
 }

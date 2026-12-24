@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy.exc import IntegrityError
 
+from oss.src.core.channels.redaction import ONE_TIME_DATA_KEYS
 from oss.src.core.channels.dtos import (
     channel_agent_references,
     ChannelAgent,
@@ -443,6 +444,7 @@ class ChannelsService:
             project_id=project_id,
             user_id=user_id,
             connection=ChannelConnectionEdit(**edit),
+            reconnect=True,
         )
         if reconnected is None:
             raise ChannelConnectionNotFound(connection_id=existing_connection.id)
@@ -768,9 +770,13 @@ class ChannelsService:
         user_id: UUID,
         #
         connection: ChannelConnectionEdit,
+        #
+        reconnect: bool = False,
     ) -> Optional[ChannelConnection]:
         """Rename, re-slug, rotate credentials. `channel`/`external_key`
-        never move -- rotation re-verifies but leaves the identity alone."""
+        never move -- rotation re-verifies but leaves the identity alone.
+        `reconnect` marks data this service composed for a new connect, which
+        carries newly minted one-time values."""
 
         existing = await self.channels_dao.fetch_connection(
             project_id=project_id,
@@ -786,7 +792,9 @@ class ChannelsService:
             if edited.get("delivery_url") != stored.get("delivery_url"):
                 validate_bridge_delivery_url(connection.data)
 
-        connection = _layer_connection_edit(existing=existing, edit=connection)
+        connection = _layer_connection_edit(
+            existing=existing, edit=connection, reconnect=reconnect
+        )
 
         rotated_credentials = bool(connection.credentials)
         if connection.credentials:
@@ -3469,13 +3477,22 @@ def _with_stored_credential_reference(
 
 
 def _layer_connection_edit(
-    *, existing: ChannelConnection, edit: ChannelConnectionEdit
+    *,
+    existing: ChannelConnection,
+    edit: ChannelConnectionEdit,
+    reconnect: bool = False,
 ) -> ChannelConnectionEdit:
     """The edit the DAO writes: the stored row with the sent fields laid over
     it. `data` merges key by key, so a rename keeps the credential reference
-    and the locator; `flags` merges field by field."""
+    and the locator; `flags` merges field by field. One-time keys are
+    taken only from a reconnect, never from a caller's edit."""
     sent = edit.model_dump(exclude_unset=True)
     existing_data = existing.data if isinstance(existing.data, dict) else {}
+    sent_data = {
+        key: value
+        for key, value in (edit.data or {}).items()
+        if reconnect or key not in ONE_TIME_DATA_KEYS
+    }
     merged = {
         "id": existing.id,
         "slug": existing.slug,
@@ -3484,7 +3501,7 @@ def _layer_connection_edit(
         "tags": existing.tags,
         "meta": existing.meta,
         "data": _with_stored_credential_reference(
-            {**existing_data, **(edit.data or {})}, existing_data
+            {**existing_data, **sent_data}, existing_data
         )
         if "data" in sent
         else dict(existing_data),
