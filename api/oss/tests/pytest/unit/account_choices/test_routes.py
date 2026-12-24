@@ -55,7 +55,7 @@ def _app(state, router) -> TestClient:
         request.state.user_id = str(state["person"])
         request.state.organization_id = str(state["organization"])
         request.state.project_id = str(state["project"])
-        if state["credential"] == "run_credential":
+        if state["credential"] == "run_credential" and state.get("grant", True):
             request.state.token_grants = (SECRET_RESOLVE_GRANT,)
         envelope = make_envelope(
             kind=state["kind"],
@@ -317,3 +317,34 @@ async def test_secrets_resolve_serves_two_items_on_one_secret_and_needs_view_sec
     state["allowed"] = False
     response = client.post("/secrets/resolve", json={"item_keys": [TOKEN_KEY]})
     assert response.status_code == 403
+
+
+async def test_secrets_resolve_masks_values_for_a_run_without_the_grant(
+    state, vault_world
+):
+    client, vault, _ = vault_world
+    secret = await vault.create_personal_secret(
+        organization_id=state["organization"],
+        user_id=state["person"],
+        create_secret_dto=CreateSecretDTO.model_validate(
+            {
+                "header": {"name": "GitHub"},
+                "secret": {
+                    "kind": "custom_secret",
+                    "data": {"secret": {"format": "text", "content": "ghp-value"}},
+                },
+                "write_only": False,
+            }
+        ),
+    )
+    state["credential"] = "run_credential"
+    state["grant"] = False
+    state["run_accounts"] = run_accounts_from_claim(
+        [{"item_key": TOKEN_KEY, "secret_id": str(secret.id)}]
+    )
+
+    response = client.post("/secrets/resolve", json={"item_keys": [TOKEN_KEY]})
+
+    assert response.status_code == 200, response.text
+    assert response.json()["count"] == 1
+    assert "ghp-value" not in response.text

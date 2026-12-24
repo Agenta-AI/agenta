@@ -34,6 +34,8 @@ The chart refuses to install until these are set. Generate each key with
 ```yaml
 agenta:
   authKey: "..."
+  adminKey: "..."
+  maintenanceKey: "..."
   cryptKey: "..."
   servicesInternalKey: "..."
   runnerToken: "..."
@@ -50,19 +52,29 @@ The public URLs are derived from `ingress.host`. Set `agenta.webUrl`,
 `agenta.apiUrl` and `agenta.servicesUrl` only if you route them somewhere else.
 
 Instead of the keys and the password you can pre-create one Secret and set
-`secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`,
-`AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and `POSTGRES_PASSWORD`, and
-`SUPERTOKENS_API_KEY` with the bundled SuperTokens core.
+`secrets.existingSecret`. It must hold `AGENTA_AUTH_KEY`, `AGENTA_MAINTENANCE_KEY`,
+`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN` and
+`POSTGRES_PASSWORD`, and `SUPERTOKENS_API_KEY` with the bundled SuperTokens core. The
+admin key needs a second Secret that holds only `AGENTA_ADMIN_KEY`; name it in
+`secrets.existingAdminKeySecret`. Only the api reads it.
 With the bundled PostgreSQL you must point the subchart at the same Secret:
 
 ```yaml
 secrets:
   existingSecret: agenta
+  existingAdminKeySecret: agenta-admin-key
 global:
   postgresql:
     auth:
       existingSecret: agenta
+postgresql:
+  auth:
+    usePasswordFiles: false
 ```
+
+By default the PostgreSQL pod mounts the whole Secret as files. With
+`usePasswordFiles: false` it reads only `POSTGRES_PASSWORD`. Changing this setting
+restarts the PostgreSQL pod.
 
 ## An external PostgreSQL
 
@@ -466,6 +478,13 @@ same pods. A namespace-wide allow policy, which is a common way to start, still
 lets its own sources in. These policies take nothing away from one that is
 already there. Check what else selects the store pods before you count the store
 as locked down.
+
+With `networkPolicy.enabled` the chart also renders a policy for the api pods. The
+api's public port stays open to every source. Its private port (`api.privatePort`,
+default 8001), which serves the admin routes and the routes of the scheduled jobs,
+takes connections only from the cron pods of this release. `extraIngressFrom` does
+not apply to that port. `kubectl port-forward` to the Service `<fullname>-api-private`
+does not pass through the pod network, so the policy does not block it.
 
 Read the policies back before you trust them. A cluster whose CNI does not
 implement NetworkPolicy accepts the objects and ignores them, with no event and

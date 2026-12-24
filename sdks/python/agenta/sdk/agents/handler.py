@@ -95,6 +95,7 @@ from agenta.sdk.models.workflows import (
     WorkflowInvokeRequestFlags,
     WorkflowServiceRequest,
 )
+from agenta.sdk.utils.header_masking import stored_values
 from agenta.sdk.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
@@ -691,6 +692,12 @@ def make_agent_handler(composition: Optional[AgentComposition] = None):
                     credential.value
                     for server in resolved_mcp
                     for credential in server.credentials
+                ),
+                # A connection's literal headers: the API returns them masked.
+                *(
+                    value
+                    for server in resolved_mcp
+                    for value in stored_values(server.headers)
                 ),
                 # A hosted subscription login is secret-bearing but rides its own block, not
                 # `credentials`, so seed its tokens here or they stay loggable.

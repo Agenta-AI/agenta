@@ -304,6 +304,22 @@ apply_ci_license_key() {
     printf "CI license key applied to every service that runs API code.\n"
 }
 
+# The acceptance suites create about 1000 accounts per run through the admin
+# route, which is also the default hourly limit of that route, and two runs can
+# share one preview. Raise the limit in the clone only; the limit stays on.
+# Only the API serves the admin route.
+apply_preview_signup_limit() {
+    local svc_id
+    svc_id="$(clone_service_id api)"
+    [ -n "$svc_id" ] || return 1
+    rw_graphql \
+        'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_AUTH_TOTAL_SIGNUPS_ADMIN_PER_WINDOW: "10000"}}}')" \
+        >/dev/null || return 1
+    printf "Admin sign-up limit for test runs applied to the API.\n"
+}
+
 # A write-only vault connection can be resolved only by the trusted platform
 # runtime. Give API and Services one ephemeral shared proof before deploy; do
 # not reuse the admin key and do not expose this proof to any other service.
@@ -392,6 +408,28 @@ apply_supertokens_core_key() {
         FORCE_DEPLOY_SERVICES="supertokens ${SUPERTOKENS_KEY_SERVICES[*]}"
         printf "New SuperTokens core key applied to the core and to every service that reads it.\n"
     fi
+}
+
+# The API refuses to start without the keys of its admin and maintenance routes.
+# Each preview gets its own two values, on the api service only, so no preview
+# shares them with the template or with another preview.
+apply_ci_private_port_keys() {
+    command -v openssl >/dev/null 2>&1 || {
+        printf "missing required command: openssl\n" >&2
+        return 1
+    }
+    local admin_key maintenance_key svc_id
+    admin_key="$(openssl rand -hex 32)" || return 1
+    maintenance_key="$(openssl rand -hex 32)" || return 1
+
+    svc_id="$(clone_service_id api)"
+    [ -n "$svc_id" ] || return 1
+    rw_graphql \
+        'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg a "$admin_key" --arg m "$maintenance_key" \
+            '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_API_PRIVATE_PORT: "8001", AGENTA_ADMIN_KEY: $a, AGENTA_MAINTENANCE_KEY: $m}}}')" \
+        >/dev/null || return 1
+    printf "Admin and maintenance keys applied to the API.\n"
 }
 
 # The clone copies the live template, which can lag template.json until
@@ -820,8 +858,10 @@ main() {
         apply_ci_keys || die "could not apply the CI auth and crypt keys to the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
         apply_supertokens_core_key || die "could not apply the SuperTokens core key to the clone"
+        apply_ci_private_port_keys || die "could not apply the admin and maintenance keys to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"
+        apply_preview_signup_limit || die "could not apply the admin sign-up limit to the clone"
         apply_template_alembic_config || die "could not apply the template alembic config to the clone"
         remove_services_platform_vars || die "could not remove the settings services does not read from the clone"
         t_created=$(( $(now) - t0 ))

@@ -10,7 +10,7 @@ reference-resolution logic.
 from __future__ import annotations
 
 import uuid as _uuid_mod
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
@@ -143,6 +143,7 @@ from oss.src.core.accounts.dtos import (
     AdminSimpleAccountsOrganizationsTransferOwnershipResponse,
     AdminStructuredError,
     AdminUserCreate,
+    AdminUserIdentityCreate,
     AdminUserIdentityRead,
     AdminUserRead,
     AdminWorkspaceCreate,
@@ -239,6 +240,15 @@ def _sign_in_address(email: str) -> str:
     """The address a login made for `email` signs in with: the sign-in recipes strip
     and lowercase it (`parse_auth_info`)."""
     return email.strip().lower()
+
+
+def _identity_addresses(identities: Iterable[AdminUserIdentityCreate]) -> List[str]:
+    """The addresses that the e-mail identities sign in with."""
+    return [
+        _sign_in_address(identity.email or identity.subject)
+        for identity in identities
+        if identity.email or identity.subject
+    ]
 
 
 async def _count_admin_signup(email: str) -> None:
@@ -690,24 +700,29 @@ class PlatformAdminAccountsService:
         *,
         dto: AdminAccountsCreate,
     ) -> AdminAccountsResponse:
+        # Each new address counts on the admin sign-up path, over all callers: the
+        # users, and the e-mail identities, whose first sign-in makes a user. All are
+        # counted before the first one is made, so a refusal makes nothing.
+        new_emails = [user_create.email for user_create in (dto.users or {}).values()]
+        if dto.options and dto.options.create_identities:
+            new_emails += _identity_addresses((dto.user_identities or {}).values())
+        for email in dict.fromkeys(new_emails):
+            await _count_admin_signup(email)
+
+        return await self._create_counted_accounts(dto=dto)
+
+    async def _create_counted_accounts(
+        self,
+        *,
+        dto: AdminAccountsCreate,
+    ) -> AdminAccountsResponse:
+        """Create the accounts of `dto`. The caller has counted the sign-ups."""
         options = dto.options or AdminAccountCreateOptions()
         tracker = _Tracker()
         account = AdminAccountRead()
         errors: List[AdminStructuredError] = []
 
         # 1. Users
-        # Each new address counts on the admin sign-up path, over all callers: the
-        # users, and the e-mail identities, whose first sign-in makes a user. All are
-        # counted before the first one is made, so a refusal makes nothing.
-        new_emails = [user_create.email for user_create in (dto.users or {}).values()]
-        if options.create_identities:
-            new_emails += [
-                _sign_in_address(identity.email or identity.subject)
-                for identity in (dto.user_identities or {}).values()
-                if identity.email or identity.subject
-            ]
-        for email in dict.fromkeys(new_emails):
-            await _count_admin_signup(email)
         for user_ref, user_create in (dto.users or {}).items():
             user_db = await _db_get_or_create_user(
                 user_create.email,
@@ -1073,11 +1088,22 @@ class PlatformAdminAccountsService:
         workspaces, projects, memberships, and API keys), then
         delete the user records.
         """
-        dry_run = bool(dto.dry_run)
         deleted = AdminDeletedEntities()
 
         target = dto.target
         user_ids: List[UUID] = []
+
+        # A preview names users by id only and resolves no e-mail selector.
+        if dto.dry_run and target.user_emails:
+            log.warning(
+                "[admin] account delete preview refused",
+                reason="email_selectors",
+                email_selectors=len(target.user_emails),
+            )
+            raise AdminValidationError(
+                "A dry run takes user ids, not e-mail addresses.",
+                details={"path": "target.user_emails"},
+            )
 
         # Resolve user IDs from user_ids or user_emails
         for uid in target.user_ids or []:
@@ -1114,7 +1140,7 @@ class PlatformAdminAccountsService:
                 raise AdminWorkspaceIsOrganizationError(str(wid))
         project_ids: List[UUID] = [UUID(pid) for pid in (target.project_ids or [])]
 
-        if dry_run:
+        if dto.dry_run:
             # Report what would be deleted without writing
             deleted.organizations = [AdminDeletedEntity(id=str(oid)) for oid in org_ids]
             deleted.projects = [AdminDeletedEntity(id=str(pid)) for pid in project_ids]
@@ -1196,6 +1222,20 @@ class PlatformAdminAccountsService:
         """
         global_options = dto.options or AdminAccountCreateOptions()
         result = AdminSimpleAccountsResponse()
+
+        # Check and count every account before the first one is made, so that an
+        # existing user or a sign-up limit makes nothing.
+        new_emails: List[str] = []
+        for entry in dto.accounts.values():
+            if entry.user.email in new_emails or await _db_get_user_by_email(
+                entry.user.email
+            ):
+                raise AdminUserAlreadyExistsError(entry.user.email)
+            new_emails.append(entry.user.email)
+        for entry in dto.accounts.values():
+            new_emails += _identity_addresses(entry.user_identities or [])
+        for email in dict.fromkeys(new_emails):
+            await _count_admin_signup(email)
 
         for account_ref, entry in dto.accounts.items():
             existing = await _db_get_user_by_email(entry.user.email)
@@ -1356,7 +1396,7 @@ class PlatformAdminAccountsService:
                 )
             }
 
-        return await self.create_accounts(dto=graph_dto)
+        return await self._create_counted_accounts(dto=graph_dto)
 
     async def delete_simple_accounts(
         self,
@@ -1370,7 +1410,12 @@ class PlatformAdminAccountsService:
         for _ref, entry in dto.accounts.items():
             user_ref = entry.user
             if user_ref.id:
-                await self.delete_user(user_id=user_ref.id)
+                try:
+                    await self.delete_user(user_id=user_ref.id)
+                except AdminUserNotFoundError:
+                    # Each account commits on its own: a repeat of a batch that failed
+                    # partway skips the accounts that are already deleted.
+                    continue
             elif user_ref.email:
                 user = await _db_get_user_by_email(user_ref.email)
                 if user:

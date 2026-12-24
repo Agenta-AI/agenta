@@ -752,6 +752,7 @@ export async function executeStepForSessionWithExecutionItems(
                         references: stageReferences,
                         links: stageLinks,
                         projectId,
+                        byReference: node.depth === 0 && perSession?.byReference,
                     })
                     if (!stageExecutionItem) {
                         throw new Error(`Failed to build execution item for ${stageRunnableId}`)
@@ -847,6 +848,7 @@ export async function executeStepForSessionWithExecutionItems(
                     repetitions: 1,
                     inputValues: nodeInputs2,
                     projectId: perSession2?.projectId ?? projectId,
+                    byReference: perSession2?.byReference,
                 })
                 if (!repetitionItem) break
 

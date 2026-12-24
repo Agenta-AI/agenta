@@ -51,6 +51,13 @@ baseline.
 
 ## PR preview environments (CI)
 
+Railway previews use one API port. The preview script leaves the test-stack settings
+off. To test private routes on an isolated preview, set both
+`AGENTA_TEST_STACK_ENABLED=true` and `AGENTA_API_PRIVATE_ROUTES_ON_PUBLIC_PORT_ENABLED=true`
+on the `api` service and redeploy it. The API refuses to start with public access
+enabled if the marker is missing or Stripe uses a live key. Keep both settings off
+in production.
+
 A PR preview is one Railway **environment** cloned from a pre-built template
 environment inside a single shared project (~15 API calls, under a minute per
 cycle; design: issue #5650). The template itself is code:
@@ -234,6 +241,11 @@ export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
 export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
 export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 ```
+
+`configure.sh` also sets `AGENTA_ADMIN_KEY` and `AGENTA_MAINTENANCE_KEY`, the keys of
+the API's admin and maintenance routes, on the `api` service only. It keeps the values
+the environment has and creates new ones for a fresh environment. Export them only
+when you want to choose the values yourself.
 
 `configure.sh` creates the bundled mount store credentials on a fresh Railway
 project and reuses them on later deployments. You can provide

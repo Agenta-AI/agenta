@@ -48,8 +48,6 @@ interface SessionHeaderProps {
     onUpdate: (revisionId: string) => void
     autoUpdate: boolean
     agentHidden: boolean
-    /** False when the reader may not send here: no Export agent (it sends a request). */
-    canSend: boolean
     workspaceId: string
     projectId: string
 }
@@ -65,7 +63,6 @@ export const SessionHeader = ({
     onUpdate,
     autoUpdate,
     agentHidden,
-    canSend,
     workspaceId,
     projectId,
 }: SessionHeaderProps) => {
@@ -224,8 +221,6 @@ export const SessionHeader = ({
                         phone
                         agentId={agentId}
                         name={name}
-                        sessionId={sessionId}
-                        canSend={canSend && Boolean(entityId)}
                         projectId={projectId}
                         base={base}
                         phoneTrigger={moreButton}
@@ -255,14 +250,7 @@ export const SessionHeader = ({
             ) : agentId ? (
                 // shrink-[4]: the agent name gives way first; no gap, the name button's 8px padding spaces it from the tile.
                 <div className="flex min-w-24 shrink-[4] items-center overflow-hidden">
-                    <AgentMenu
-                        agentId={agentId}
-                        name={name}
-                        sessionId={sessionId}
-                        canSend={canSend && Boolean(entityId)}
-                        projectId={projectId}
-                        base={base}
-                    />
+                    <AgentMenu agentId={agentId} name={name} projectId={projectId} base={base} />
                 </div>
             ) : (
                 <span className="truncate text-label">{name}</span>

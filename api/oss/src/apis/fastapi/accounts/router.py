@@ -7,9 +7,14 @@ convert HTTP models to service calls and map domain errors to
 HTTP responses.
 """
 
-from fastapi import APIRouter, status
+from typing import NoReturn, Optional
+
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import JSONResponse, Response
 
+from oss.src.apis.fastapi.shared.api_key_audit import log_api_key_delete_refused
+from oss.src.core.access.api_keys import ApiKeyStatesUnavailable
+from oss.src.utils.cancellation import finishes_before_cancel
 from oss.src.utils.exceptions import (
     BadRequestException,
     ConflictException,
@@ -57,6 +62,26 @@ from oss.src.apis.fastapi.accounts.models import (
 )
 
 
+def _key_states_unavailable(
+    request: Request,
+    exc: ApiKeyStatesUnavailable,
+    *,
+    target_kind: str,
+    target_id: Optional[str],
+    target_ids: Optional[dict] = None,
+) -> NoReturn:
+    """A delete that deleted nothing, because the refusals of its keys could not be
+    written into the cache."""
+
+    log_api_key_delete_refused(
+        request, target_kind=target_kind, target_id=target_id, target_ids=target_ids
+    )
+    raise HTTPException(
+        status_code=503,
+        detail="The delete could not be completed right now. Try again later.",
+    ) from exc
+
+
 def _handle_admin_error(exc: AdminError) -> None:
     """Convert a domain AdminError to the appropriate HTTP exception."""
     if isinstance(
@@ -94,13 +119,13 @@ class PlatformAdminAccountsRouter:
         accounts_service: PlatformAdminAccountsService,
     ):
         self.accounts_service = accounts_service
-        self.router = APIRouter()
+        self.admin_router = APIRouter()
 
         # ------------------------------------------------------------------
         # Account graph
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/accounts/",
             self.create_accounts,
             methods=["POST"],
@@ -110,7 +135,7 @@ class PlatformAdminAccountsRouter:
             summary="Create accounts",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/accounts/",
             self.delete_accounts,
             methods=["DELETE"],
@@ -124,7 +149,7 @@ class PlatformAdminAccountsRouter:
         # Simple account
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/",
             self.create_simple_accounts,
             methods=["POST"],
@@ -134,7 +159,7 @@ class PlatformAdminAccountsRouter:
             summary="Create simple accounts",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/",
             self.delete_simple_accounts,
             methods=["DELETE"],
@@ -146,7 +171,7 @@ class PlatformAdminAccountsRouter:
         # Simple users
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/users/",
             self.create_user,
             methods=["POST"],
@@ -156,7 +181,7 @@ class PlatformAdminAccountsRouter:
             summary="Create users",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/users/{user_id}",
             self.delete_user,
             methods=["DELETE"],
@@ -170,7 +195,7 @@ class PlatformAdminAccountsRouter:
         # Simple user identities
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/users/identities/",
             self.create_user_identity,
             methods=["POST"],
@@ -180,7 +205,7 @@ class PlatformAdminAccountsRouter:
             summary="Create user identities",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/users/{user_id}/identities/{identity_id}",
             self.delete_user_identity,
             methods=["DELETE"],
@@ -194,7 +219,7 @@ class PlatformAdminAccountsRouter:
         # Simple organizations
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/organizations/",
             self.create_organization,
             methods=["POST"],
@@ -204,7 +229,7 @@ class PlatformAdminAccountsRouter:
             summary="Create organizations",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/organizations/{organization_id}",
             self.delete_organization,
             methods=["DELETE"],
@@ -218,7 +243,7 @@ class PlatformAdminAccountsRouter:
         # Simple organization memberships
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/organizations/memberships/",
             self.create_organization_membership,
             methods=["POST"],
@@ -228,7 +253,7 @@ class PlatformAdminAccountsRouter:
             summary="Create organization memberships",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/organizations/{organization_id}/memberships/{membership_id}",
             self.delete_organization_membership,
             methods=["DELETE"],
@@ -242,7 +267,7 @@ class PlatformAdminAccountsRouter:
         # Simple workspaces
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/workspaces/",
             self.create_workspace,
             methods=["POST"],
@@ -252,7 +277,7 @@ class PlatformAdminAccountsRouter:
             summary="Create workspaces",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/workspaces/{workspace_id}",
             self.delete_workspace,
             methods=["DELETE"],
@@ -266,7 +291,7 @@ class PlatformAdminAccountsRouter:
         # Simple workspace memberships
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/workspaces/memberships/",
             self.create_workspace_membership,
             methods=["POST"],
@@ -276,7 +301,7 @@ class PlatformAdminAccountsRouter:
             summary="Create workspace memberships",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/workspaces/{workspace_id}/memberships/{membership_id}",
             self.delete_workspace_membership,
             methods=["DELETE"],
@@ -290,7 +315,7 @@ class PlatformAdminAccountsRouter:
         # Simple projects
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/projects/",
             self.create_project,
             methods=["POST"],
@@ -300,7 +325,7 @@ class PlatformAdminAccountsRouter:
             summary="Create projects",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/projects/{project_id}",
             self.delete_project,
             methods=["DELETE"],
@@ -314,7 +339,7 @@ class PlatformAdminAccountsRouter:
         # Simple project memberships
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/projects/memberships/",
             self.create_project_membership,
             methods=["POST"],
@@ -324,7 +349,7 @@ class PlatformAdminAccountsRouter:
             summary="Create project memberships",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/projects/{project_id}/memberships/{membership_id}",
             self.delete_project_membership,
             methods=["DELETE"],
@@ -338,7 +363,7 @@ class PlatformAdminAccountsRouter:
         # Simple API keys
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/api-keys/",
             self.create_api_key,
             methods=["POST"],
@@ -348,7 +373,7 @@ class PlatformAdminAccountsRouter:
             summary="Create API keys",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/api-keys/{api_key_id}",
             self.delete_api_key,
             methods=["DELETE"],
@@ -362,7 +387,7 @@ class PlatformAdminAccountsRouter:
         # RPC actions (no trailing slash)
         # ------------------------------------------------------------------
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/reset-password",
             self.reset_password,
             methods=["POST"],
@@ -370,7 +395,7 @@ class PlatformAdminAccountsRouter:
             summary="Reset user password",
         )
 
-        self.router.add_api_route(
+        self.admin_router.add_api_route(
             "/simple/accounts/transfer-ownership",
             self.transfer_ownership,
             methods=["POST"],
@@ -399,6 +424,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_accounts(
         self,
@@ -427,6 +453,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_simple_accounts(
         self,
@@ -452,6 +479,7 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_user(
         self,
@@ -512,9 +540,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_organization(
         self,
+        request: Request,
         organization_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -524,6 +554,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="organization", target_id=organization_id
+            )
 
     # ------------------------------------------------------------------
     # Simple organization memberships
@@ -632,9 +666,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_project(
         self,
+        request: Request,
         project_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -642,6 +678,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="project", target_id=project_id
+            )
 
     # ------------------------------------------------------------------
     # Simple project memberships
@@ -690,9 +730,11 @@ class PlatformAdminAccountsRouter:
         except AdminError as exc:
             _handle_admin_error(exc)
 
+    @finishes_before_cancel()
     @intercept_exceptions()
     async def delete_api_key(
         self,
+        request: Request,
         api_key_id: str,
     ) -> AdminDeleteResponse:
         try:
@@ -700,6 +742,10 @@ class PlatformAdminAccountsRouter:
             return AdminDeleteResponse.from_dto(result)
         except AdminError as exc:
             _handle_admin_error(exc)
+        except ApiKeyStatesUnavailable as exc:
+            _key_states_unavailable(
+                request, exc, target_kind="api_key", target_id=api_key_id
+            )
 
     # ------------------------------------------------------------------
     # RPC actions

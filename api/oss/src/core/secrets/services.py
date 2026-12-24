@@ -254,12 +254,12 @@ def may_send_secret_to(
     """Whether a caller may make the platform send `secret` to `url`.
 
     Sending a stored value to an address the caller chooses shows them the value. So it
-    is allowed only when the caller could know the value already: they may read it (a
-    readable secret and the permission to view secrets), they typed it (`value_set_by`),
-    or `url` is the address the secret was saved with.
+    is allowed only when the caller could know the value already: they typed it
+    (`value_set_by`), or `url` is the address the secret was saved with.
+
+    `can_view_secrets` grants nothing: no user-facing read returns a stored value
+    (`redaction._projected`), so the permission to view secrets is not a way to know one.
     """
-    if can_view_secrets and not secret.write_only:
-        return True
     if user_id is not None and secret.value_set_by == user_id:
         return True
     saved_url = _provider_url(secret.data)

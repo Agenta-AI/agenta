@@ -1,3 +1,4 @@
+from urllib.parse import unquote
 from typing import Any, Dict, List, Optional
 from re import compile as re_compile
 from uuid import UUID
@@ -19,8 +20,9 @@ from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
 from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.middlewares.access_log import client_text
+from oss.src.middlewares.prefix import AMBIGUOUS_RAW_PATH
 from oss.src.utils.logging import get_module_logger
-from oss.src.utils.caching import get_cache, set_cache
+from oss.src.utils.caching import delete_cache_many_if_equal, get_cache, set_cache
 from oss.src.utils.context import (
     AuthContext,
     AuthScope,
@@ -38,6 +40,7 @@ from oss.src.utils.exceptions import (
 )
 
 from oss.src.core.auth.service import AuthService
+from oss.src.core.auth.api_key_refusals import refuse_api_key
 from oss.src.core.access.api_keys import (
     API_KEY_STATE_NAMESPACE,
     api_key_state_cache_key,
@@ -70,6 +73,7 @@ from oss.src.core.access.principals import (
 from oss.src.core.account_choices.claims import run_accounts_from_claim
 from oss.src.core.access.types import InvalidRunClaims
 from oss.src.core.memberships.service import get_memberships_service
+from oss.src.middlewares.private_port import log_refused_admin_call
 
 log = get_module_logger(__name__)
 
@@ -247,6 +251,7 @@ _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
 _SECRET_LEEWAY = 30  # seconds
+_RUN_CONFIGURATION_DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def _configured_secret_key() -> Optional[str]:
@@ -497,7 +502,9 @@ async def auth_middleware(request: Request, call_next):
         return JSONResponse(status_code=400, content={"detail": exc.errors()})
 
     except HTTPException as exc:
-        if exc.status_code == 401:
+        # A 429 raised before the auth checks pass is the limit on refused API keys: the
+        # key is not valid, and the status of the access line shows the limit.
+        if exc.status_code in (401, 429):
             _refuse(request, RefusalReason.INVALID_CREDENTIAL)
         elif exc.status_code == 403:
             _refuse(request, RefusalReason.FORBIDDEN)
@@ -509,7 +516,8 @@ async def auth_middleware(request: Request, call_next):
         if exc.status_code >= 500:
             log.error("%s: %s", exc.status_code, exc.detail)
         elif 400 <= exc.status_code < 500:
-            if exc.status_code in [401]:
+            # A 429 here is the refused-key limit, logged once per refusal already.
+            if exc.status_code in [401, 429]:
                 log.debug(
                     "[auth] unauthorized",
                     status_code=exc.status_code,
@@ -525,7 +533,11 @@ async def auth_middleware(request: Request, call_next):
                 # An admin refusal is logged where it is raised (`_refuse_admin`).
                 log.warn("%s: %s", exc.status_code, exc.detail)
 
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail},
+            headers=exc.headers,
+        )
 
     except ValueError as exc:
         _refuse(request, RefusalReason.BAD_REQUEST)
@@ -706,6 +718,25 @@ def _run_session_id_from_claim(value: Any) -> Optional[str]:
     return value
 
 
+def _run_configuration_digest_from_claim(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _RUN_CONFIGURATION_DIGEST_RE.fullmatch(value):
+        raise ValueError("run_configuration_digest must be a SHA-256 in lowercase hex")
+    return value
+
+
+def runs_signed_configuration(request: Request, *, digest: Optional[str]) -> bool:
+    """Whether `digest` is the one the presenting run credential carries (its
+    `run_configuration_digest` claim). False for every other caller, and for a credential
+    without the claim."""
+
+    signed = getattr(request.state, "run_configuration_digest", None)
+    if not isinstance(signed, str) or not signed or not digest:
+        return False
+    return hmac.compare_digest(signed.encode(), digest.encode())
+
+
 def run_session_id_of_request(request: Request) -> Optional[str]:
     """The session the presenting run credential runs in (its `run_session_id` claim).
     None for every caller that is not an agent run, for a run the mint could not bind
@@ -799,8 +830,36 @@ def _envelope_from_secret_claims(auth_context: dict) -> Optional[RunEnvelope]:
     return envelope
 
 
+_MAX_PATH_DECODE_PASSES = 8
+
+
+def _path_is_ambiguous(request: Request) -> bool:
+    if AMBIGUOUS_RAW_PATH.search(request.scope.get("raw_path") or b""):
+        return True
+
+    path = request.scope.get("path") or ""
+    for _ in range(_MAX_PATH_DECODE_PASSES):
+        if any(segment in (".", "..") for segment in path.split("/")):
+            return True
+        if AMBIGUOUS_RAW_PATH.search(path.encode("utf-8", "surrogateescape")):
+            return True
+        decoded = unquote(path)
+        if decoded == path:
+            return False
+        path = decoded
+    return True
+
+
 async def _check_authentication_token(request: Request):
     try:
+        if _path_is_ambiguous(request):
+            log.warning(
+                "[auth] ambiguous path refused",
+                path=client_text(request.scope.get("path") or "", 256),
+                method=request.method,
+            )
+            raise HTTPException(status_code=400, detail="This address is not valid.")
+
         if request.url.path.startswith(_PUBLIC_ENDPOINTS):
             return
 
@@ -922,14 +981,10 @@ async def verify_access_token(
 
 
 def _refuse_admin(request: Request, reason: str) -> HTTPException:
-    """Log a refused admin call and return the standard 404 of a path no route claims.
-    `reason` is a fixed literal; the event never carries the credential."""
+    """Log a refused admin call and return the standard 404 of a path no route claims."""
 
-    # The path comes from the request: `client_text` reads at most 256 characters of
-    # it and writes them so that they cannot add a field or a line.
-    log.info(
-        "[auth] admin call refused",
-        path=client_text(request.url.path, 256),
+    log_refused_admin_call(
+        path=request.url.path,
         method=request.method,
         reason=reason,
     )
@@ -1317,6 +1372,14 @@ async def verify_bearer_token(
                     request.state.workspace_id = None
                     request.state.organization_id = None
                     request.state.organization_name = None
+                    # A person, but with no authority: that needs an organization.
+                    _set_principal_state(
+                        request,
+                        principal=PrincipalRef(
+                            kind=PrincipalKind.HUMAN, id=UUID(str(user_id))
+                        ),
+                        credential_kind=RequestCredentialKind.BEARER_SESSION,
+                    )
                     return
                 # Not cached: a cached denial would also refuse the two reads above.
                 _deny("membership", "no organization membership")
@@ -1559,12 +1622,13 @@ async def verify_apikey_token(
     creator.
 
     The state is cached under the key's stored hash (`core.access.api_keys`), so a key
-    delete clears it: neither principal record goes away with the key."""
+    delete replaces it with a refusal: neither principal record goes away with the key.
+    A refused key is counted and logged by `refuse_api_key`."""
 
     try:
         hashed_key = hashed_key_of_token(apikey_token)
         if hashed_key is None:
-            raise UnauthorizedException()
+            await refuse_api_key(request, token=apikey_token)
         cache_key = api_key_state_cache_key(hashed_key)
 
         state = await get_cache(
@@ -1577,11 +1641,25 @@ async def verify_apikey_token(
             and not state.get("deny")
             and _principal_from_state(state.get("principal")) is None
         ):
+            # An entry of an older pod. Remove it, or the write below, which only fills
+            # an empty entry, never replaces it.
+            await delete_cache_many_if_equal(
+                namespace=API_KEY_STATE_NAMESPACE, keys=[cache_key], value=state
+            )
+            state = None
+
+        if state is not None and state.get("deny") and state.get("attempt"):
+            # A delete that has not reported its commit. The database says whether the
+            # key still exists. The entry stays, so a valid state is not cached here.
             state = None
 
         if state is not None:
             if state.get("deny") or _api_key_expired(state.get("expires_at")):
-                raise UnauthorizedException()
+                await refuse_api_key(
+                    request,
+                    token=apikey_token,
+                    project_id=state.get("project_id"),
+                )
 
             _set_api_key_request_state(request, state)
             return
@@ -1597,7 +1675,7 @@ async def verify_apikey_token(
                 value={"deny": True},
             )
 
-            raise UnauthorizedException()
+            await refuse_api_key(request, token=apikey_token)
 
         apikey_project_db = await db_manager.get_project_by_id(
             project_id=str(api_key_obj.project_id),
@@ -1631,10 +1709,13 @@ async def verify_apikey_token(
             "expires_at": expires_at.isoformat() if expires_at else None,
         }
 
+        # Only where no entry exists: a key delete that committed after the read above
+        # wrote a refusal there, and this state must not replace it.
         await set_cache(
             namespace=API_KEY_STATE_NAMESPACE,
             key=cache_key,
             value=state,
+            nx=True,
         )
 
         _set_api_key_request_state(request, state)
@@ -1656,6 +1737,10 @@ async def verify_apikey_token(
                 is_active=api_key_obj.created_by_id is not None,
                 expires_at=expires_at,
             )
+
+    except HTTPException:
+        # A refusal (`refuse_api_key` logs its own), not an error.
+        raise
 
     except Exception as exc:
         log.error(exc)
@@ -1773,6 +1858,16 @@ async def verify_secret_token(
             )
         except ValueError as exc:
             raise DecodeError("Secret token carries an invalid run session.") from exc
+        try:
+            request.state.run_configuration_digest = (
+                _run_configuration_digest_from_claim(
+                    auth_context.get("run_configuration_digest")
+                )
+            )
+        except ValueError as exc:
+            raise DecodeError(
+                "Secret token carries an invalid run configuration digest."
+            ) from exc
         try:
             request.state.run_deadline_at = _run_deadline_at_from_claim(
                 auth_context.get("run_deadline_at")
@@ -1959,6 +2054,7 @@ async def sign_secret_token(
     run_accounts: Optional[List[dict]] = None,
     run_agent_id: Optional[UUID] = None,
     run_session_id: Optional[str] = None,
+    run_configuration_digest: Optional[str] = None,
 ):
     """Mint a secret token. `expires_in` overrides the default lifetime, in seconds.
 
@@ -1980,6 +2076,12 @@ async def sign_secret_token(
     to. Pass only the value `bind_run_session` returned, or the claim of the run
     credential being renewed. Written only when set; `run_session_id_of_request` reads
     it.
+
+    `run_configuration_digest` is the digest of the saved agent revision the run
+    executes. Pass it only from the invoke that read the revision from the database. A
+    renewal never copies it: the service checks it once, with the credential the invoke
+    signed, before the run starts. Written only when set; `runs_signed_configuration`
+    compares it.
 
     `envelope` is required: every run credential carries its principal, authority and
     run context as claims (`principal`, `restrictions`, `authority`, `run`, `sender`,
@@ -2086,6 +2188,11 @@ async def sign_secret_token(
 
         if run_session_id is not None:
             auth_context["run_session_id"] = run_session_id
+
+        if run_configuration_digest is not None:
+            auth_context["run_configuration_digest"] = (
+                _run_configuration_digest_from_claim(run_configuration_digest)
+            )
 
         auth_context.update(envelope_to_claims(envelope=envelope))
 

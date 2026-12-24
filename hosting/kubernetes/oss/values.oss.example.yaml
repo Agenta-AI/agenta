@@ -18,10 +18,25 @@ agenta:
 
   # --- Secrets (REPLACE in production!) ---
   authKey: "replace-me"
+  # The two keys of the API's private port (admin routes, routes of the scheduled jobs).
+  adminKey: "replace-me"
+  maintenanceKey: "replace-me"
   cryptKey: "replace-me"
   servicesInternalKey: "replace-me"
   runnerToken: "replace-me"
   insecureEgressAllowed: false
+
+  # --- User code outside a sandbox ---
+  # This example runs agent commands with the runner's local provider and code
+  # evaluators with the local code runner, inside the runner and services pods.
+  # That code can read those pods' environment and reach the cluster network.
+  # This suits an install where everyone who can create agents or evaluators is
+  # trusted. Otherwise uncomment the line below and run that code in Daytona
+  # (agentRunner.providers.enabled: [daytona],
+  # agentRunner.providers.default: daytona and
+  # agenta.services.code.sandboxRunner: daytona). With false, both pods refuse
+  # to start with a local setting.
+  # unsandboxedCodeAllowed: false
 
 # ================================================================== #
 # === Images ===
@@ -207,13 +222,16 @@ agenta:
 # gatewayCredentials:
 #   ttlSeconds: 43200
 
-# A single-team install: let a custom provider such as Ollama, or an MCP server,
-# on a private address or over plain http work. The chart default leaves this
-# unset (false). Set it to false, or remove it, when people you do not trust can
-# create custom providers or MCP connections: true lets them make the API call
+# The gateway's outbound guard stays on: a custom provider such as Ollama, or an
+# MCP server, on a private address or over plain http is refused. To reach one
+# known internal server, keep this false and list its hostname in
+# mcpGateway.hostAllowlist. Set it to true only when you trust every user who can
+# create a custom provider or an MCP connection: true lets them make the API call
 # addresses inside your network.
+# To save and test such a custom provider, also set agenta.insecureEgressAllowed
+# to true, under the same condition.
 gatewayEgress:
-  insecureAllowed: true
+  insecureAllowed: false
 
 # ================================================================== #
 # === identity — OIDC providers ===

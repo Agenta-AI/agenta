@@ -5,8 +5,10 @@ from fastapi import Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 
 from oss.src.utils.env import env
+from oss.src.core.cost_limits.service import cost_limits_enabled
 from oss.src.utils.logging import get_module_logger
 from oss.src.middlewares.auth import require_admin
+from oss.src.middlewares.private_port import PrivateApp
 
 from oss.src.dbs.postgres.shared.engine import (
     get_transactions_engine,
@@ -232,6 +234,23 @@ def extend_main(app: FastAPI):
         include_in_schema=False,
     )
 
+    # Served while either the wallet or the cost limits are on. With both off there is no
+    # limit to apply: the runner gets a 404 and runs the turn.
+    if env.wallets.enabled or cost_limits_enabled():
+        app.include_router(
+            router=wallets_router.admission_router,
+            prefix="/wallets",
+            tags=["Wallets"],
+        )
+
+    app.include_router(
+        router=billing_router.maintenance_router,
+        prefix="/admin/billing",
+        dependencies=[Depends(require_admin)],
+        tags=["Admin"],
+        include_in_schema=False,
+    )
+
     # Absent, not refused, while the wallet is off: every route here is then a 404.
     if env.wallets.enabled:
         app.include_router(
@@ -241,7 +260,7 @@ def extend_main(app: FastAPI):
         )
 
     app.include_router(
-        router=spans_retention_router.admin_router,
+        router=spans_retention_router.maintenance_router,
         prefix="/admin/spans",
         dependencies=[Depends(require_admin)],
         tags=["Admin"],
@@ -249,7 +268,7 @@ def extend_main(app: FastAPI):
     )
 
     app.include_router(
-        router=events_retention_router.admin_router,
+        router=events_retention_router.maintenance_router,
         prefix="/admin/events",
         dependencies=[Depends(require_admin)],
         tags=["Admin"],
@@ -257,7 +276,7 @@ def extend_main(app: FastAPI):
     )
 
     app.include_router(
-        router=records_retention_router.admin_router,
+        router=records_retention_router.maintenance_router,
         prefix="/admin/records",
         dependencies=[Depends(require_admin)],
         tags=["Admin"],
@@ -281,6 +300,15 @@ def extend_main(app: FastAPI):
     # --------------------------------------------------------------------------
 
     return app
+
+
+def mount_private_routes(private_app: PrivateApp) -> None:
+    """Mount the billing and retention routes of the private port, each in its class."""
+    private_app.mount_admin_routes(billing_router, "/admin/billing")
+    private_app.mount_maintenance_routes(billing_router, "/admin/billing")
+    private_app.mount_maintenance_routes(spans_retention_router, "/admin/spans")
+    private_app.mount_maintenance_routes(events_retention_router, "/admin/events")
+    private_app.mount_maintenance_routes(records_retention_router, "/admin/records")
 
 
 def extend_app_schema(app: FastAPI):

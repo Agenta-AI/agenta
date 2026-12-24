@@ -6,6 +6,8 @@ import agenta as ag
 from agenta.sdk.engines.running.handlers import completion_v0
 from agenta.sdk.types import PromptTemplate
 
+from oss.src import forward_user_runs_enabled
+
 
 class CompletionConfig(BaseModel):
     prompt: PromptTemplate = Field(
@@ -29,7 +31,7 @@ async def _completion(
 
 
 def create_completion_app():
-    app = ag.create_app()
+    app = ag.create_app(forward_user_runs=forward_user_runs_enabled())
     routed = ag.workflow(uri="agenta:builtin:completion:v0")(_completion)
     ag.route("/", app=app)(routed)
     return app

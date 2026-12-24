@@ -1,0 +1,168 @@
+---
+// The hero: ProductHero with the docs and GitHub buttons, and a deploy terminal in
+// place of the app tour. The terminal has one tab per way to deploy; the Coding agent
+// tab copies its prompt, the others open their guide.
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import { DEPLOY_TABS, GITHUB_REPO, SELF_HOST_DOCS } from "../../../lib/productSelfHost";
+
+interface Props {
+  stars: string;
+}
+const { stars } = Astro.props;
+const first = DEPLOY_TABS[0];
+---
+
+<ProductHero
+  badge="Self-host"
+  title="Self-host Agenta on your servers"
+  subtitle="MIT-licensed open source. Run agents and automations for your team or your clients on your infrastructure, with every product feature included."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={SELF_HOST_DOCS} external>Read self-hosting docs</Button>
+    <Button variant="outline" href={GITHUB_REPO} external class="sh-star">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"></path></svg>
+      <span>Star on GitHub</span>
+      <span class="sh-star-n">{stars}</span>
+    </Button>
+  </Fragment>
+
+  <div slot="demo" class="sh-term" data-term>
+    <div class="sh-term-bar">
+      <span class="sh-term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div class="sh-term-tabs" role="tablist" aria-label="Self-host deployment commands">
+        {
+          DEPLOY_TABS.map((tab, i) => (
+            <button
+              type="button"
+              role="tab"
+              id={`sh-term-tab-${tab.id}`}
+              aria-controls={`sh-term-pane-${tab.id}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              tabindex={i === 0 ? 0 : -1}
+              data-term-tab={tab.id}
+            >
+              {tab.label}
+            </button>
+          ))
+        }
+      </div>
+      <div class="sh-term-act">
+        <button type="button" class="sh-term-btn" data-term-copy hidden={!first.copy}>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+          <span data-term-copy-label aria-live="polite">Copy prompt</span>
+        </button>
+        <a
+          class="sh-term-btn"
+          data-term-guide
+          href={first.guide ?? DEPLOY_TABS.find((t) => t.guide)?.guide}
+          target="_blank"
+          rel="noopener"
+          hidden={!!first.copy}
+        >
+          <span>Open guide</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        </a>
+      </div>
+    </div>
+    <div class="sh-term-body">
+      {
+        DEPLOY_TABS.map((tab, i) => (
+          <div
+            class:list={["sh-term-pane", i === 0 && "on"]}
+            role="tabpanel"
+            id={`sh-term-pane-${tab.id}`}
+            aria-labelledby={`sh-term-tab-${tab.id}`}
+            tabindex="0"
+            data-term-pane={tab.id}
+            data-copy={tab.copy}
+            data-guide={tab.guide}
+          >
+            {tab.lines.map((line) =>
+              line.kind === "comment" ? (
+                <div class="ln c">{line.text}</div>
+              ) : line.kind === "output" ? (
+                <div class="ln o">{line.text}</div>
+              ) : (
+                <div class="ln">
+                  <span class="p" aria-hidden="true">{line.prompt}</span>
+                  <span class="t">{line.text}</span>
+                </div>
+              ),
+            )}
+            <div class="ln" aria-hidden="true">
+              <span class="p">$</span>
+              <span class="cur" />
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</ProductHero>
+
+<script>
+  for (const term of document.querySelectorAll<HTMLElement>("[data-term]")) {
+    const tabs = [...term.querySelectorAll<HTMLButtonElement>("[data-term-tab]")];
+    const panes = [...term.querySelectorAll<HTMLElement>("[data-term-pane]")];
+    const copyBtn = term.querySelector<HTMLButtonElement>("[data-term-copy]");
+    const copyLabel = term.querySelector<HTMLElement>("[data-term-copy-label]");
+    const guide = term.querySelector<HTMLAnchorElement>("[data-term-guide]");
+    let copyText = panes[0]?.dataset.copy ?? "";
+    let timer = 0;
+
+    const select = (index: number, focus = false) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panes.forEach((pane, i) => pane.classList.toggle("on", i === index));
+      const pane = panes[index];
+      copyText = pane.dataset.copy ?? "";
+      if (copyBtn) copyBtn.hidden = !copyText;
+      if (guide) {
+        guide.hidden = !pane.dataset.guide;
+        if (pane.dataset.guide) guide.href = pane.dataset.guide;
+      }
+      // On narrow screens the tab row scrolls: bring the picked tab into view.
+      const row = tabs[index].parentElement;
+      const tab = tabs[index];
+      if (row && row.scrollWidth > row.clientWidth) {
+        const left = tab.offsetLeft - row.offsetLeft;
+        if (left < row.scrollLeft || left + tab.offsetWidth > row.scrollLeft + row.clientWidth)
+          row.scrollTo({ left: left - 8, behavior: "smooth" });
+      }
+      if (focus) tab.focus();
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => select(i));
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === "ArrowRight" ? (i === last ? 0 : i + 1)
+          : event.key === "ArrowLeft" ? (i === 0 ? last : i - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+
+    copyBtn?.addEventListener("click", async () => {
+      let text = "Copied";
+      try {
+        await navigator.clipboard.writeText(copyText);
+      } catch {
+        text = "Copy failed";
+      }
+      if (copyLabel) copyLabel.textContent = text;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (copyLabel) copyLabel.textContent = "Copy prompt";
+      }, 1600);
+    });
+  }
+</script>

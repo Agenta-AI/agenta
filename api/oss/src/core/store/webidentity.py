@@ -40,52 +40,21 @@ def _b64u_uint(value: int) -> str:
     return urlsafe_b64encode(value.to_bytes(length, "big")).rstrip(b"=").decode()
 
 
-# LOCAL-DEV FALLBACK ONLY — never for production. The web-identity signing key MUST be the
-# same across every API replica: SeaweedFS fetches one JWKS (from one load-balanced api:8000)
-# and validates tokens minted by any replica against it, so a per-process key desyncs and fails
-# validation intermittently. This constant gives every local replica the same key with zero
-# config. Preview/live set AGENTA_STORE_JWT_PRIVATE_KEY (a real private RSA key) and this value
-# is never used there. It is not a secret to protect — it only signs local dev store creds.
-_LOCAL_DEV_PRIVATE_KEY_PEM = """-----BEGIN PRIVATE KEY-----
-MIIEuwIBADANBgkqhkiG9w0BAQEFAASCBKUwggShAgEAAoIBAQCs7M4qrEmbwyS1
-HrsX0AvVPBz0sNiON7N1IK7PDIoEy4u0Oo3OsGzL1KsymLOvmbO5wn588dwsS4WO
-VBz0vo+vTybqbYDRSTDF3LZxoZp/KBv9QIj6Chl7k3+sYVAzKKobgWSNPAxuMKT6
-OfdH1Sz9TBuiDrDw3J/yV4anuJ0MYzFxFKW6dPYlFBgivjNt/5kgximI6tKJPuxx
-RW+SQcUjScL4r8VlveZiZG0HAqlMUBHnQjSl9DqDbD37q5ZvVcZh2qVXtFQshD3S
-e78Hn+cWIdo2L37jto27pj1HD4er9UaW4qixQuPMJOeLicPuAQEUstsQIaiJ0zlA
-kkFUUt03AgMBAAECgf8B4bZcm/EMigDJ98J/JGj8jZiefrvchyxadVwD5MObt3a7
-bQxCjvIN2Au7uBI8e4H5KBJc2/vANn/iHuOffQWlh0lAjPB+exaMx36idMRL5xGL
-eRYEffMSLlHZ6cd1onulGh7HIYS392HUMqi1DRzLpNGDloDEHjTD7lR2fsKkciId
-E5Y8zz4LSeeVw7dAX1EN2kh8ZyarhJK38YoTyvTkSL7B8uQr4+7sbZJcBIa1ywED
-1EhYyB9VMHTXGHhLaATiMoEJZ6V6ppOqAA5Vik70v4UPfOxUYrBwrTaGXs2UeMOE
-59bfqjKiBnkLFWbZbaVEp15MiO5P/dKH03j4VPUCgYEA8Qyn+pXpyXA4WI8pRigE
-tOvjwdD/0IK6dPt325Lo1oA2NMVRUHvsXT5Ioeo6eNTuDndnvuebKiqDHnHzN5Lx
-ip2+4OUyX5sqWH8Oz1X3iRpY/vtmTr5xZ/GpkAiss9DbMzt/T1AJrcHRI8fJ4d+O
-DBM6hXvQsgkvBDKIFb+68KsCgYEAt6Z7EZCGdTvZ5XBYdabngfDQij3Kua7KBda8
-cUNIr7rmJ+Z4KDj12+IVqiGx4HROVrpCZZENIBTiPaXDQZJuy8p7bUzt19iCtLVf
-Rx73Kc80GsPrgowvuRf1KyMJnVjTGsH6MpVaBvxkTd9ieKFZKyeZvGIhlPDMU9kD
-UgJ3PaUCgYBVBa3KSU5o6tg1BGn+gOcIGZwAJQPWPAYgdQJVxH+0CQ0Vl/OSe+Nn
-ECz2T3PIYvKEz8EcKP0l5lDRUEgFdiMUTYeiM7WM22IYTNigcSYaidySM4Jmi+3c
-R/UTBLxFwIlQjM/e3dBMJWzrPfELZprnz3B43K9D3NFknZ46baI2eQKBgQCYOGyP
-rXxVVauRCmK3+gSv5pvjyb3r1F3tIwUE2GE6Dy9P6S61IClg/O86Gj2mrqB0MGRy
-bR009zpjIK9L/YTKc+WEPhxyKSqFgEQd3iO9ytoESVo+1dWElMAI5jzE5+fqqNep
-77M0USUOitbC5/HR3DwIMkpleoXSBfFDm3mcZQKBgFElA0qBXmsqFBr4MlrNSeIX
-WbTqgeV3L0rOrcWqZ2nKDy0nlPeeUwHTChImj/VCs7l/b7dSuHyJ+G6W71giregI
-x9ynTUjATZJkc4QQqTGFXyW2os6XNmYfLsKj3+X9UW7O8yp/HsN6cb5tOkFEzwSx
-0ovFkz1uTHyFmoDG8e1Q
------END PRIVATE KEY-----"""
-
-
 @lru_cache(maxsize=1)
 def _private_key() -> rsa.RSAPrivateKey:
-    """The RSA key signing web-identity tokens.
-
-    Preview/live set `AGENTA_STORE_JWT_PRIVATE_KEY` (PEM), shared across replicas. With it
-    unset (local dev only) the local-dev fallback key is used — same across replicas, never
-    ephemeral, so SeaweedFS's one cached JWKS validates tokens from every API process.
-    """
-    pem = env.store.jwt_private_key or _LOCAL_DEV_PRIVATE_KEY_PEM
+    """The RSA key signing web-identity tokens: `AGENTA_STORE_JWT_PRIVATE_KEY` (PEM), the same
+    on every API replica, because the store caches one JWKS and checks tokens from each one."""
+    pem = (env.store.jwt_private_key or "").strip()
+    if not pem:
+        raise RuntimeError(
+            "AGENTA_STORE_JWT_PRIVATE_KEY is required for the bundled store."
+        )
     return serialization.load_pem_private_key(pem.encode(), password=None)
+
+
+def jwt_key_missing() -> bool:
+    """True when no web-identity key is set. The API refuses to start the bundled store then."""
+    return not (env.store.jwt_private_key or "").strip()
 
 
 def role_arn() -> str:

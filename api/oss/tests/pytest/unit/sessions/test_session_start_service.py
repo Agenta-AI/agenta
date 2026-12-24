@@ -22,6 +22,7 @@ from oss.src.core.workflows.types import (
     ParentRunExpired,
     WorkflowDetachedStartFailed,
     WorkflowDetachedStartNeverSent,
+    WorkflowSandboxRefused,
     WorkflowServiceUrlMissing,
 )
 from oss.src.core.access.dtos import Decision, DecisionReason
@@ -553,6 +554,22 @@ async def test_every_never_sent_failure_releases_the_claim(start_error, expected
     workflows.invoke_workflow_detached.side_effect = start_error
 
     with pytest.raises(expected):
+        await _service(
+            inputs=inputs, executions=executions, workflows=workflows
+        ).start_once(**_args())
+
+    assert inputs.claimed is False
+
+
+@pytest.mark.asyncio
+async def test_sandbox_refusal_releases_claim_without_requesting_retry():
+    inputs = _ClaimFlag()
+    executions = AsyncMock()
+    executions.fetch_execution.return_value = None
+    workflows = AsyncMock()
+    workflows.invoke_workflow_detached.side_effect = WorkflowSandboxRefused()
+
+    with pytest.raises(WorkflowSandboxRefused):
         await _service(
             inputs=inputs, executions=executions, workflows=workflows
         ).start_once(**_args())

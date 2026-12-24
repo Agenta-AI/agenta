@@ -1,0 +1,18 @@
+---
+// Hero: ProductHero with Start free + Visit Trust Center and no demo figure; the trust
+// strip follows directly.
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import { START_FREE, TRUST_CENTER } from "../../../lib/productSecurity";
+---
+
+<ProductHero
+  badge="Security and governance"
+  title="Agent governance that keeps your team in control."
+  subtitle="Approve sensitive actions before they run, keep access scoped to each user, and protect your data on SOC 2 Type II cloud or your own servers."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={TRUST_CENTER} external>Visit Trust Center</Button>
+  </Fragment>
+</ProductHero>

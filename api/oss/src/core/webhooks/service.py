@@ -7,6 +7,7 @@ from uuid import UUID
 import httpx
 import uuid_utils.compat as uuid
 
+from oss.src.core.secrets.headers import restore_data_header_values
 from oss.src.core.secrets.dtos import (
     CreateSecretDTO,
     SecretDTO,
@@ -20,7 +21,9 @@ from oss.src.core.secrets.services import VaultService
 from oss.src.core.shared.dtos import Status, Windowing
 from oss.src.core.webhooks.delivery import (
     PreparedWebhookRequestError,
+    delivery_error,
     format_webhook_response_body,
+    mask_delivery_for_read,
     prepare_webhook_request,
     send_webhook_request,
 )
@@ -44,6 +47,25 @@ from oss.src.utils.crypting import encrypt
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
+
+
+def _check_authorization_destination(
+    existing: WebhookSubscription,
+    subscription: Union[WebhookSubscriptionCreate, WebhookSubscriptionEdit],
+) -> None:
+    # Only authorization mode sends the raw value to the receiver.
+    if (
+        subscription.data.auth_mode == "authorization"
+        and not subscription.secret
+        and (
+            not existing.secret_id
+            or existing.data.auth_mode != "authorization"
+            or existing.data.url != subscription.data.url
+        )
+    ):
+        raise WebhookAuthorizationSecretRequiredError(
+            message="Enter a secret to authorize this webhook destination."
+        )
 
 
 class WebhooksService:
@@ -100,9 +122,9 @@ class WebhooksService:
         #
         secret: Optional[str],
     ) -> WebhookSubscription:
-        subscription.secret = secret
-
-        return subscription
+        # A copy, so the value stays on this one response and never on an object a DAO
+        # or a cache may hand out again.
+        return subscription.model_copy(update={"secret": secret})
 
     # --- subscriptions ------------------------------------------------------- #
 
@@ -114,6 +136,8 @@ class WebhooksService:
         #
         subscription: WebhookSubscriptionCreate,
     ) -> WebhookSubscription:
+        # A new row has no stored value a mask could stand for, so a mask is refused.
+        subscription = restore_data_header_values(subscription, stored=None)
         auth_mode = subscription.data.auth_mode if subscription.data else None
 
         if auth_mode == "authorization" and not subscription.secret:
@@ -137,11 +161,9 @@ class WebhooksService:
                         ),
                     ),
                 ),
-                # Opted out of the write-only default on purpose. A signing secret is a
-                # SHARED secret: the subscriber verifies our signature with the same
-                # value, and when we generated it here that response is the only place
-                # they can ever read it. Redacting it would ship a subscription nobody
-                # can verify.
+                # A signing secret is a SHARED secret: the subscriber verifies our
+                # signature with the same value. The create response below is the one
+                # place the caller reads it; no vault or subscription read returns it.
                 write_only=False,
             ),
         )
@@ -184,11 +206,16 @@ class WebhooksService:
                     subscription_id=str(subscription_id),
                 )
 
+            _check_authorization_destination(existing, subscription)
             if not secret_value and existing.secret_id:
                 secret_value = await self._resolve_secret(
                     project_id=project_id,
                     secret_id=existing.secret_id,
                 )
+
+        # Reads mask the header values; a test of a stored row keeps its values, under
+        # the same address only. A test of a draft has none, so a mask is refused.
+        subscription = restore_data_header_values(subscription, stored=existing)
 
         if auth_mode == "authorization" and not secret_value:
             raise WebhookAuthorizationSecretRequiredError()
@@ -277,6 +304,7 @@ class WebhooksService:
                 body=format_webhook_response_body(
                     response,
                     resolved_ip=prepared.resolved_ip,
+                    request_headers=prepared.request_headers,
                 ),
             )
 
@@ -303,7 +331,11 @@ class WebhooksService:
                     subscription_id=effective_subscription_id,
                     event_id=event_id,
                     status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(update={"error": f"Timeout: {exc}"}),
+                    data=prepared.data.model_copy(
+                        update={
+                            "error": delivery_error(exc, prepared, prefix="Timeout: ")
+                        }
+                    ),
                 )
             )
         except Exception as exc:
@@ -315,7 +347,9 @@ class WebhooksService:
                     subscription_id=effective_subscription_id,
                     event_id=event_id,
                     status=Status(code="0", message="failed"),
-                    data=prepared.data.model_copy(update={"error": str(exc)}),
+                    data=prepared.data.model_copy(
+                        update={"error": delivery_error(exc, prepared)}
+                    ),
                 )
             )
 
@@ -332,20 +366,8 @@ class WebhooksService:
             subscription_id=subscription_id,
         )
 
-        if result is None:
-            return None
-
-        if result.secret_id:
-            secret_value = await self._resolve_secret(
-                project_id=project_id,
-                secret_id=result.secret_id,
-            )
-
-            result = self._with_secret(
-                subscription=result,
-                secret=secret_value,
-            )
-
+        # The signing secret is returned once, by the call that set it. A read carries
+        # only `secret_id`; deliveries and tests resolve the value server side.
         return result
 
     async def query_subscriptions(
@@ -381,6 +403,10 @@ class WebhooksService:
         if existing is None:
             return None
 
+        _check_authorization_destination(existing, subscription)
+        # Reads mask the header values; a form sends the masks back to keep the values.
+        subscription = restore_data_header_values(subscription, stored=existing)
+
         secret_id = None
 
         if subscription.secret is not None:
@@ -415,8 +441,7 @@ class WebhooksService:
                                 ),
                             ),
                         ),
-                        # Same shared-secret reasoning as the create path: a subscription
-                        # that first gets a secret on edit must stay verifiable.
+                        # Same as the create path; the edit response returns the value.
                         write_only=False,
                     ),
                 )
@@ -433,19 +458,10 @@ class WebhooksService:
             return None
 
         if subscription.secret is not None:
+            # The caller's own new value, returned once like on create.
             return self._with_secret(
                 subscription=result,
                 secret=subscription.secret,
-            )
-
-        if result.secret_id:
-            secret_value = await self._resolve_secret(
-                project_id=project_id,
-                secret_id=result.secret_id,
-            )
-            result = self._with_secret(
-                subscription=result,
-                secret=secret_value,
             )
 
         return result
@@ -472,45 +488,14 @@ class WebhooksService:
         subscription_id: UUID,
         is_active: bool,
     ) -> Optional[WebhookSubscription]:
-        """Full-PUT toggle of the play/pause switch; touches only is_active."""
-        existing = await self.dao.fetch_subscription(
-            project_id=project_id,
-            subscription_id=subscription_id,
-        )
-
-        if existing is None:
-            return None
-
-        edit = WebhookSubscriptionEdit(
-            id=existing.id,
-            name=existing.name,
-            description=existing.description,
-            tags=existing.tags,
-            meta=existing.meta,
-            data=existing.data,
-            flags=existing.flags.model_copy(update={"is_active": is_active}),
-        )
-
-        result = await self.dao.edit_subscription(
+        """The play/pause switch: changes only is_active, in one locked row update."""
+        return await self.dao.set_subscription_active(
             project_id=project_id,
             user_id=user_id,
-            subscription=edit,
+            #
+            subscription_id=subscription_id,
+            is_active=is_active,
         )
-
-        if result is None:
-            return None
-
-        if result.secret_id:
-            secret_value = await self._resolve_secret(
-                project_id=project_id,
-                secret_id=result.secret_id,
-            )
-            result = self._with_secret(
-                subscription=result,
-                secret=secret_value,
-            )
-
-        return result
 
     # --- deliveries --------------------------------------------------------- #
 
@@ -521,11 +506,13 @@ class WebhooksService:
         #
         delivery_id: UUID,
     ) -> Optional[WebhookDelivery]:
-        return await self.dao.fetch_delivery(
+        delivery = await self.dao.fetch_delivery(
             project_id=project_id,
             #
             delivery_id=delivery_id,
         )
+
+        return mask_delivery_for_read(delivery) if delivery is not None else None
 
     async def create_delivery(
         self,
@@ -551,10 +538,11 @@ class WebhooksService:
         #
         windowing: Optional[Windowing] = None,
     ) -> List[WebhookDelivery]:
-        return await self.dao.query_deliveries(
+        deliveries = await self.dao.query_deliveries(
             project_id=project_id,
             #
             delivery=delivery,
             #
             windowing=windowing,
         )
+        return [mask_delivery_for_read(row) for row in deliveries]

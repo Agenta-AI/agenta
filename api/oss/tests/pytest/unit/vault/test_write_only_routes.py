@@ -6,6 +6,7 @@ middleware: requests with the `x-test-grant` header carry the secret-resolve gra
 platform runtime); requests without it are ordinary user principals (session/ApiKey).
 """
 
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -232,15 +233,16 @@ def _create_custom_secret(client, write_only=None, content="readable-custom-valu
     return response.json()
 
 
-def test_create_with_explicit_false_keeps_todays_response(harness):
+def test_create_with_explicit_false_returns_no_value(harness):
     client = harness
 
     created = _create_custom_secret(client, write_only=False)
 
-    assert created["write_only"] is False
-    assert created["data"]["secret"]["content"] == "readable-custom-value"
+    assert "content" not in created["data"]["secret"]
+    assert created["write_only"] is True
     assert created["value_status"]["configured"] is True
-    assert "preview" not in created["value_status"]
+    assert created["value_status"]["preview"] == "rea****ue"
+    assert "readable-custom-value" not in json.dumps(created)
 
 
 def test_read_is_redacted_for_users_and_plaintext_for_the_grant(harness):
@@ -331,14 +333,35 @@ def test_write_only_cannot_be_disabled_over_the_api(harness):
     assert "cannot be updated" in response.text
 
 
-def test_readable_secret_lists_with_its_value_as_today(harness):
+def test_readable_secret_is_masked_on_every_user_read(harness):
     client = harness
-    _create_custom_secret(client, write_only=False)
+    created = _create_custom_secret(client, write_only=False)
 
-    (secret,) = client.get("/secrets/").json()
+    listed = client.get("/secrets/")
+    read = client.get(f"/secrets/{created['id']}")
+    by_slug = client.get(f"/secrets/{created['slug']}")
+    updated = client.put(
+        f"/secrets/{created['id']}", json={"header": {"name": "Renamed"}}
+    )
 
-    assert secret["data"]["secret"]["content"] == "readable-custom-value"
-    assert secret["write_only"] is False
+    for response in (listed, read, by_slug, updated):
+        assert response.status_code == 200, response.text
+        assert "readable-custom-value" not in response.text
+    (secret,) = listed.json()
+    assert secret["value_status"]["configured"] is True
+    assert secret["write_only"] is True
+
+
+def test_readable_secret_reaches_the_grant_in_full(harness):
+    client = harness
+    created = _create_custom_secret(client, write_only=False)
+
+    runtime_read = client.get(f"/secrets/{created['id']}", headers=GRANT)
+    (runtime_listed,) = client.get("/secrets/", headers=GRANT).json()
+
+    assert runtime_read.json()["data"]["secret"]["content"] == "readable-custom-value"
+    assert runtime_read.json()["write_only"] is False
+    assert runtime_listed["data"]["secret"]["content"] == "readable-custom-value"
 
 
 def test_delete_still_works(harness):

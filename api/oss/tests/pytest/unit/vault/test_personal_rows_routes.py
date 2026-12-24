@@ -142,6 +142,29 @@ def test_a_person_creates_lists_reads_edits_and_deletes_their_own_secret(world):
     assert client.get("/secrets/?scope=user").json() == []
 
 
+def test_a_readable_personal_secret_is_masked_on_every_read(world):
+    client = world["client"]
+    created = client.post(
+        "/secrets/", json={**_custom(slug="readable"), "write_only": False}
+    )
+    assert created.status_code == 200, created.text
+    secret_id = created.json()["id"]
+
+    responses = [
+        created,
+        client.get("/secrets/?scope=user"),
+        client.get(f"/secrets/{secret_id}?scope=user"),
+        client.get("/secrets/readable?scope=user"),
+        client.put(
+            f"/secrets/{secret_id}?scope=user", json={"header": {"name": "Renamed"}}
+        ),
+    ]
+
+    for response in responses:
+        assert response.status_code == 200, response.text
+        assert VALUE not in response.text
+
+
 def test_another_person_never_sees_or_changes_the_row(world):
     client = world["client"]
     created = client.post("/secrets/", json=_custom()).json()

@@ -1,3 +1,5 @@
+import {quoteCsvCell} from "@agenta/shared/utils"
+
 /** The slice of a hast table the chat's table chrome reads. */
 export interface HastNode {
     type: string
@@ -138,13 +140,10 @@ export const toMarkdown = (model: TableModel): string => {
     return [line(model.markdown.header), rule, ...model.markdown.rows.map(line)].join("\n")
 }
 
-// A spreadsheet runs a cell that starts with = + - @ (or their full-width forms) as a formula;
-// a plain number is left alone.
-const defuse = (text: string) =>
-    /^[=+\-@\t\r＝＋－＠]/.test(text) && !/^[-+]?[\d.,]*%?$/.test(text) ? `'${text}` : text
-
 const csvField = (raw: string) => {
-    const text = defuse(raw)
+    const text = /^[+-](?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?|\.\d+)%?$/.test(raw)
+        ? raw
+        : quoteCsvCell(raw)
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 

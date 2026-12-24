@@ -13,7 +13,8 @@
  * headers + project come from the real `executionHeadersAtom` / `projectIdAtom`.
  */
 import {createStore, type PrimitiveAtom} from "jotai"
-import {describe, expect, it, beforeEach, vi} from "vitest"
+import {queryClientAtom} from "jotai-tanstack-query"
+import {afterEach, describe, expect, it, beforeEach, vi} from "vitest"
 
 vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     const actual = (await importOriginal()) as any
@@ -43,12 +44,13 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
     }
 })
 
+import {projectPermissionQueryKey} from "@agenta/entities/access"
 import {
     workflowAgentTemplateOverlayAtomFamily,
     workflowBuildKitUiStateAtomFamily,
     workflowMolecule,
 } from "@agenta/entities/workflow"
-import {projectIdAtom} from "@agenta/shared/state"
+import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
 
 import {
     applyBuildKitOverlay,
@@ -653,6 +655,114 @@ describe("buildAgentRequest", () => {
         const refs = req!.requestBody.references as any
         expect(refs.application_variant.id).toBe(REAL_VARIANT)
         expect(refs).not.toHaveProperty("application_revision")
+    })
+
+    it("sends a clean committed revision by pinned reference, with no data.parameters", async () => {
+        // A viewer may run a saved revision as saved. Inline parameters are an edit to the
+        // services container, which asks for edit_workflows, so a clean run must not send them.
+        seed(store, "e", {
+            config: {temperature: 0.9},
+            data: {
+                id: REAL_REV,
+                version: 3,
+                workflow_id: REAL_APP,
+                workflow_variant_id: REAL_VARIANT,
+            },
+        })
+        const req = await buildAgentRequest("e", [], {sessionId: "s1", store})
+        const data = req!.requestBody.data as any
+        expect(data).not.toHaveProperty("parameters")
+        const refs = req!.requestBody.references as any
+        expect(refs.application_revision.id).toBe(REAL_REV)
+    })
+
+    it("keeps a clean committed run inline when pruning changes the saved config", async () => {
+        // Pruning drops blank entries (and normalizes tool shapes): the services would load the
+        // saved copy without that, so such a run stays inline.
+        seed(store, "e", {
+            config: {temperature: 0.9, agent: {mcps: [{}]}},
+            data: {
+                id: REAL_REV,
+                version: 3,
+                workflow_id: REAL_APP,
+                workflow_variant_id: REAL_VARIANT,
+            },
+        })
+        const req = await buildAgentRequest("e", [], {sessionId: "s1", store})
+        expect((req!.requestBody.data as any).parameters).toBeDefined()
+    })
+
+    it("keeps a dirty draft inline for the editor's playground", async () => {
+        seed(store, "e", {
+            isDirty: true,
+            config: {temperature: 0.9},
+            data: {
+                id: REAL_REV,
+                version: 3,
+                workflow_id: REAL_APP,
+                workflow_variant_id: REAL_VARIANT,
+            },
+        })
+        const req = await buildAgentRequest("e", [], {sessionId: "s1", store})
+        expect((req!.requestBody.data as any).parameters).toBeDefined()
+    })
+
+    it("keeps a clean committed run inline when the secret setup tool is added", async () => {
+        seed(store, "e", {
+            config: {temperature: 0.9},
+            data: {
+                id: REAL_REV,
+                version: 3,
+                workflow_id: REAL_APP,
+                workflow_variant_id: REAL_VARIANT,
+            },
+        })
+        const req = await buildAgentRequest("e", [], {sessionId: "s1", store, secretSetup: true})
+        expect((req!.requestBody.data as any).parameters).toBeDefined()
+    })
+
+    describe("a person's edit permission, with the options the chat always sends", () => {
+        const CHAT_OPTS = {sessionId: "s1", secretSetup: true}
+        const SAVED = {
+            id: REAL_REV,
+            version: 3,
+            workflow_id: REAL_APP,
+            workflow_variant_id: REAL_VARIANT,
+        }
+        const answerEditCheck = (allowed: boolean) => {
+            store
+                .get(queryClientAtom)
+                .setQueryData(projectPermissionQueryKey("proj-123", "edit_workflows"), allowed)
+            store.set(sessionAtom, true)
+        }
+        // The default client is shared by every store in this file.
+        afterEach(() => createStore().get(queryClientAtom).clear())
+
+        it.each([
+            ["as saved", {temperature: 0.9}],
+            ["with a saved config that pruning would change", {agent: {mcps: [{}]}}],
+        ])("runs a saved revision by reference without it: %s", async (_name, config) => {
+            answerEditCheck(false)
+            seed(store, "e", {config, data: SAVED})
+            const req = await buildAgentRequest("e", [], {...CHAT_OPTS, store})
+            expect(req!.requestBody.data).not.toHaveProperty("parameters")
+            expect((req!.requestBody.references as any).application_revision.id).toBe(REAL_REV)
+        })
+
+        it("keeps unsaved edits inline without it, so the services refuse them", async () => {
+            answerEditCheck(false)
+            seed(store, "e", {isDirty: true, config: {temperature: 0.9}, data: SAVED})
+            const req = await buildAgentRequest("e", [], {...CHAT_OPTS, store})
+            expect((req!.requestBody.data as any).parameters.temperature).toBe(0.9)
+            expect(req!.requestBody.references).not.toHaveProperty("application_revision")
+        })
+
+        it("keeps the secret setup tool for an editor", async () => {
+            answerEditCheck(true)
+            seed(store, "e", {config: {temperature: 0.9}, data: SAVED})
+            const req = await buildAgentRequest("e", [], {...CHAT_OPTS, store})
+            expect(JSON.stringify(req!.requestBody.data)).toContain("__ag__request_secret")
+        })
     })
 
     it("puts project_id + application_id in the URL QUERY, never the body", async () => {

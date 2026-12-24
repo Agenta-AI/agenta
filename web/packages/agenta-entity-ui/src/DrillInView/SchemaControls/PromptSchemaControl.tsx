@@ -522,6 +522,7 @@ export const PromptSchemaControl = memo(function PromptSchemaControl({
                 tokens={stableVariables}
                 loadingFallback="static"
                 viewModes={["text", "markdown"]}
+                maxPasteChars={Number.POSITIVE_INFINITY}
             />
 
             {/* Tools list */}

@@ -138,6 +138,48 @@ class WebhooksDAO(WebhooksDAOInterface):
                 subscription_dbe=subscription_dbe,
             )
 
+    async def set_subscription_active(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        subscription_id: UUID,
+        is_active: bool,
+    ) -> Optional[WebhookSubscription]:
+        """Change only the active flag, on a locked row, so a toggle never writes back an
+        address or mode that a concurrent edit replaced."""
+        async with self.engine.session() as session:
+            stmt = (
+                select(WebhookSubscriptionDBE)
+                .where(
+                    WebhookSubscriptionDBE.id == subscription_id,
+                    WebhookSubscriptionDBE.project_id == project_id,
+                )
+                .with_for_update()
+            )
+
+            result = await session.execute(stmt)
+
+            subscription_dbe = result.scalar_one_or_none()
+
+            if not subscription_dbe:
+                return None
+
+            subscription_dbe.flags = {
+                **(subscription_dbe.flags or {}),
+                "is_active": is_active,
+            }
+            subscription_dbe.updated_by_id = user_id
+
+            await session.commit()
+
+            await session.refresh(subscription_dbe)
+
+            return map_subscription_dbe_to_dto(
+                subscription_dbe=subscription_dbe,
+            )
+
     async def delete_subscription(
         self,
         *,

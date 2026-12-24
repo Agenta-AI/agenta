@@ -5,9 +5,13 @@
  */
 export {
     checkProjectPermission,
-    fetchProjectPermission,
     projectPermissionQueryKey,
     projectPermissionQueryPrefix,
 } from "./api"
 
-export {canViewSpansAtom, canViewSpansPendingAtom, projectPermissionAtomFamily} from "./state"
+export {
+    canViewSpansAtom,
+    canViewSpansPendingAtom,
+    projectPermissionAtomFamily,
+    projectPermissionDeniedAtomFamily,
+} from "./state"

@@ -1,7 +1,7 @@
 """Every bundled SuperTokens core gets its key as API_KEYS, from the value the API reads.
 
-The core image reads its key from API_KEYS. The API, the workers and cron read
-SUPERTOKENS_API_KEY. In the Compose files, the core and every caller get the key from the
+The core image reads its key from API_KEYS. Only the API calls the core in Compose.
+It reads SUPERTOKENS_API_KEY. In the Compose files, the core and every caller get the key from the
 same interpolation, so a shell value cannot give them different keys, and Compose stops
 when the key is unset or empty. The Railway template
 and configure script use one shared value. The Helm chart has its own rendered test.
@@ -34,8 +34,7 @@ _REQUIRED = {
 _LOCAL_OVERRIDE = re.compile(r"docker-compose\.[^.]+\.[^.]+\.local\.yml")
 
 
-# The services that call the SuperTokens core.
-_COMPOSE_CALLERS = ("api", "worker-streams", "worker-queues", "cron")
+_BACKGROUND_SERVICES = ("worker-streams", "worker-queues", "cron")
 _KEY_SOURCE = "${SUPERTOKENS_API_KEY:?SUPERTOKENS_API_KEY is required}"
 
 
@@ -66,10 +65,14 @@ def test_core_reads_api_keys_from_the_variable_the_api_reads():
         # Compose fills these from the shell or the --env-file file, the same source
         # for the core and for every caller. An env_file value would lose to a shell
         # value on the core side only.
-        for name in _COMPOSE_CALLERS:
-            assert _environment(services[name]).get("SUPERTOKENS_API_KEY") == (
-                _KEY_SOURCE
-            ), (relative, name)
+        assert (
+            _environment(services["api"]).get("SUPERTOKENS_API_KEY") == _KEY_SOURCE
+        ), relative
+        for name in _BACKGROUND_SERVICES:
+            assert "SUPERTOKENS_API_KEY" not in _environment(services[name]), (
+                relative,
+                name,
+            )
 
 
 def test_railway_template_gives_the_core_and_its_callers_one_key():
@@ -282,12 +285,17 @@ def _compose_keys(tmp_path, relative: str, shell: dict) -> dict:
     )
     assert result.returncode == 0, result.stderr
     services = json.loads(result.stdout)["services"]
-    keys = {
-        name: services[name]["environment"].get("SUPERTOKENS_API_KEY")
-        for name in _COMPOSE_CALLERS
+    # Include values inherited from env_file and extends.
+    for name, service in services.items():
+        environment = service.get("environment") or {}
+        if name != "api":
+            assert not environment.get("SUPERTOKENS_API_KEY"), (relative, name)
+        if name != "supertokens":
+            assert not environment.get("API_KEYS"), (relative, name)
+    return {
+        "api": services["api"]["environment"].get("SUPERTOKENS_API_KEY"),
+        "supertokens": services["supertokens"]["environment"].get("API_KEYS"),
     }
-    keys["supertokens"] = services["supertokens"]["environment"].get("API_KEYS")
-    return keys
 
 
 def _has_docker_compose() -> bool:

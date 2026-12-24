@@ -296,7 +296,6 @@ export const ChatScreen = ({
             linkAgentId={resolvedAgentId}
             autoUpdateRevision={autoUpdateRevision}
             agentHidden={agentHidden}
-            canSend={access.canSend}
             sessionId={sessionId}
             workspaceId={workspaceId}
             projectId={projectId}

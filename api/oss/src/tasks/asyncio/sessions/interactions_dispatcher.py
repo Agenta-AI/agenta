@@ -40,6 +40,7 @@ from oss.src.core.access.dtos import (
 )
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.principals import resumed_envelope
+from agenta.sdk.engines.running.utils import has_pinned_revision_reference
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.types import AccessDenied, MissingEnvelope
 from oss.src.core.sessions.interactions.dtos import (
@@ -63,7 +64,6 @@ from oss.src.core.sessions.interactions.service import (
 from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.core.sharing.admission import APPROVAL_RESUME_BOUNDARY, RunAdmission
-from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.workflows.dtos import (
     WorkflowServiceRequest,
     WorkflowServiceRequestData,
@@ -532,9 +532,9 @@ class InteractionsDispatcher:
                 control_command_id=control_command_id,
                 continuation_execution_id=continuation_execution_id,
             )
-        except AdmissionDenied:
-            # The principal may no longer run the session or the agent: terminal, as
-            # a refused recheck above.
+        except AccessDenied:
+            # The principal may no longer run the session or the agent, or may not
+            # resume this configuration: terminal, as a refused recheck above.
             await self._refuse_response(
                 project_id=project_id,
                 interaction=interaction,
@@ -607,7 +607,25 @@ class InteractionsDispatcher:
             )
             for interaction_id, answer in interaction_answers
         ]
-        interaction, first_answer = resolved[0]
+        # A turn can hold rows of several people, in the order they were created. The
+        # resume runs with one person's authority, so the configuration and references
+        # come only from a row that was asked under that same authority.
+        own = next(
+            (
+                (item, answer)
+                for item, answer in resolved
+                if item.run_envelope is not None
+                and item.run_envelope.authority == envelope.authority
+            ),
+            None,
+        )
+        if own is None:
+            raise AccessDenied(
+                decision=Decision(
+                    allowed=False, reason=DecisionReason.RESTRICTED_BY_AUTHORITY
+                )
+            )
+        interaction, first_answer = own
 
         data: Optional[SessionInteractionData] = interaction.data
         references = await resolve_interaction_references(
@@ -619,6 +637,27 @@ class InteractionsDispatcher:
         selector = (
             data.selector.model_dump(mode="json") if data and data.selector else None
         )
+        # Inline parameters are an edit to the services container, which asks the run's
+        # principal for `edit_workflows`. A principal who may only run resumes the exact
+        # revision the turn ran, by its pinned reference. Without one, the resume could
+        # run a newer revision, so it is refused before anything is written.
+        resume_by_reference = False
+        if data and data.parameters:
+            try:
+                await get_access_service().require(
+                    envelope=envelope, action=Permission.EDIT_WORKFLOWS
+                )
+            except AccessDenied as denial:
+                if not has_pinned_revision_reference(references):
+                    raise AccessDenied(
+                        decision=denial.decision,
+                        message=(
+                            "This approval cannot be resumed: the agent revision it ran "
+                            "is not recorded, and you do not have permission to edit "
+                            "workflows. Start a new message instead."
+                        ),
+                    ) from denial
+                resume_by_reference = True
         answer_records: List[SessionRecordEvent] = []
         if all(_is_agent_interaction_answer(item, answer) for item, answer in resolved):
             records: List[SessionRecord] = []
@@ -654,7 +693,7 @@ class InteractionsDispatcher:
         # it and the run continues under the gated turn's own config instead of the referenced
         # variant's HEAD revision. References still ride along (attribution + the fallback for a
         # pre-change row, which has no parameters and keeps today's hydrating body verbatim).
-        parameters = data.parameters if data else None
+        parameters = data.parameters if data and not resume_by_reference else None
 
         invoke_request = WorkflowServiceRequest(
             references=references,
