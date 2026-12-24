@@ -11,6 +11,7 @@
 import {createElement, type ReactNode} from "react"
 
 import {
+    ApprovalLostError,
     ApprovalNotPendingError,
     fetchSessionSnapshot,
     querySessionTranscript,
@@ -732,7 +733,7 @@ describe("server-owned client-tool answers", () => {
     // Next error overlay reading "This approval is no longer pending. Refresh and retry." and
     // production got a silently dead approval. The mobile dock has always read it as settled.
     it("treats an answer for an already-settled gate as settled, not as a failure", async () => {
-        respondAnswer.mockRejectedValue(new ApprovalNotPendingError())
+        respondAnswer.mockRejectedValue(new ApprovalNotPendingError(undefined, true))
         const store = createStore()
         const sessionId = nextSessionId()
         markSessionFresh(sessionId)
@@ -750,6 +751,24 @@ describe("server-owned client-tool answers", () => {
 
         expect(result.current.error).toBeUndefined()
         expect(result.current.turns.at(-1)?.status.showError).not.toBe(true)
+        expect(result.current.runStatus).not.toBe("error")
+    })
+
+    it("never counts an answer with no saved row as landed", async () => {
+        respondAnswer.mockRejectedValue(new ApprovalLostError())
+        const sessionId = nextSessionId()
+        markSessionFresh(sessionId)
+        const {result} = mount(createStore(), "rev-1", sessionId)
+
+        await act(async () => {
+            await expect(
+                result.current.sendToolOutput({
+                    toolName: "request_input",
+                    toolCallId: "questionnaire",
+                    output: {action: "accept"},
+                }),
+            ).rejects.toBeInstanceOf(ApprovalLostError)
+        })
         expect(result.current.runStatus).not.toBe("error")
     })
 

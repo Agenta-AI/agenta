@@ -1096,6 +1096,7 @@ export const LiveConversation = ({
             ? [
                   {
                       key: approvalKey,
+                      asks: pendingApprovals.map((approval) => approval.approvalId),
                       kind: "approval" as const,
                       name: approvalIdentity.name,
                       mark: approvalIdentity.mark,
@@ -1121,6 +1122,7 @@ export const LiveConversation = ({
             const name = child.name ?? tDock("chat.dock.untitledSession")
             return {
                 key: `session:${child.sessionId}`,
+                asks: child.approvals.map((approval) => approval.approvalId),
                 kind: "session-approval" as const,
                 name,
                 mark: sessionMark,
@@ -1164,6 +1166,7 @@ export const LiveConversation = ({
         })),
         ...elicits.queue.map((meta) => ({
             key: `question:${meta.toolCallId}`,
+            asks: meta.settled ? [] : [meta.toolCallId],
             kind: "question" as const,
             name: agentName ?? tDock("chat.dock.statusQuestion"),
             mark: agentMark,

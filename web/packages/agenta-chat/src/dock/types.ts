@@ -26,6 +26,8 @@ export interface DockEntry {
     mark: ReactNode
     /** The waiting status, on the edge and in the region's label ("Needs approval"). */
     status: string
+    /** The ids of the requests it asks for now. After an answer, new ones open the dock again. */
+    asks?: readonly string[]
     /** The dock itself: a renderer that draws a `DockShell`. */
     render: () => ReactNode
 }

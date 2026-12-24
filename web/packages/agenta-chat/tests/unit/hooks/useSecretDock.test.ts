@@ -30,6 +30,21 @@ describe("useSecretDock", () => {
         expect(result.current.requests.map((meta) => meta.toolCallId)).toEqual(["call_1"])
     })
 
+    it("keeps a shown request that leaves the transcript for a moment", () => {
+        const user = {id: "u1", role: "user", parts: [{type: "text", text: "go"}]}
+        const parked = turn(secretPart(), renderPart("call_1"))
+        const {result, rerender} = renderHook(
+            ({messages}: {messages: unknown[]}) =>
+                useSecretDock({messages: messages as UIMessage[], onOutput: vi.fn()}),
+            {initialProps: {messages: [user, ...parked]}},
+        )
+        rerender({messages: [user]})
+        expect(result.current.requests.map((meta) => meta.toolCallId)).toEqual(["call_1"])
+        const output = {status: "cancelled"}
+        rerender({messages: [user, ...turn(secretPart({state: "output-available", output}))]})
+        expect(result.current.requests).toEqual([])
+    })
+
     it("stays closed while disabled", () => {
         const {result} = renderHook(() =>
             useSecretDock({

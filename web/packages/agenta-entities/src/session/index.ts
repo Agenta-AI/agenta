@@ -188,6 +188,7 @@ export {
     ApprovalNotResumedError,
     isApprovalLostError,
     isApprovalNotPendingError,
+    isRequestEndedError,
     isApprovalNotResumedError,
     respondInteractionAnswerAtom,
     respondInteractionAnswersAtom,

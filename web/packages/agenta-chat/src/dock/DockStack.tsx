@@ -32,9 +32,20 @@ interface SlotState {
     failure: string | null
     working: boolean
     activity: string | null
+    /** The requests the last answer was for. */
+    asked: readonly string[]
+    /** Counts reopenings: a new request gets a new dock, not the values of the last one. */
+    round: number
 }
 
-const IDLE: SlotState = {phase: "open", failure: null, working: false, activity: null}
+const IDLE: SlotState = {
+    phase: "open",
+    failure: null,
+    working: false,
+    activity: null,
+    asked: [],
+    round: 0,
+}
 
 /** Matches `--duration-base` and `--ease-out`: the Web Animations API takes no CSS variables. */
 const SWAP_HEIGHT = {duration: 200, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)"}
@@ -106,16 +117,29 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
     const seen = useRef<Set<string>>(new Set())
     useLayoutEffect(() => {
         const keys = ordered.map((entry) => entry.key)
-        const arrived = keys.filter((key) => !seen.current.has(key))
+        // Answered, and now it asks only for requests that the answer did not cover.
+        const reopened = ordered.flatMap(({key, asks}) => {
+            const {phase, asked} = stateOf(key)
+            const isNew = asks?.length && !asks.some((id) => asked.includes(id))
+            return phase !== "open" && isNew ? [key] : []
+        })
+        const arrived = keys.filter((key) => !seen.current.has(key) || reopened.includes(key))
         seen.current = new Set(keys)
         const last = shownBefore.current
         if (last && !keys.includes(last.entry.key) && !reducedMotion()) setLeaving(last)
         // Forget the state of requests that left.
         setStates((prev) => {
             const kept = Object.fromEntries(
-                Object.entries(prev).filter(([key]) => keys.includes(key)),
+                Object.entries(prev)
+                    .filter(([key]) => keys.includes(key))
+                    .map(([key, state]) => [
+                        key,
+                        reopened.includes(key) ? {...IDLE, round: state.round + 1} : state,
+                    ]),
             )
-            return Object.keys(kept).length === Object.keys(prev).length ? prev : kept
+            return reopened.length === 0 && Object.keys(kept).length === Object.keys(prev).length
+                ? prev
+                : kept
         })
         if (arrived.length === 0) return
         const working =
@@ -223,7 +247,11 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                 focusAfterAnswer.current = Boolean(
                     frontRef.current?.contains(document.activeElement),
                 )
-                patch(entry.key, {phase: reducedMotion() ? "folded" : "folding", failure: null})
+                patch(entry.key, {
+                    phase: reducedMotion() ? "folded" : "folding",
+                    failure: null,
+                    asked: entry.asks ?? [],
+                })
                 try {
                     const result = await run()
                     if (result === false) throw new Error()
@@ -344,7 +372,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         const isFront = entry.key === front?.key
                         return (
                             <div
-                                key={entry.key}
+                                key={`${entry.key}:${state.round}`}
                                 ref={isFront ? frontRef : undefined}
                                 hidden={!isFront || leaving !== null}
                                 inert={!isFront || state.phase !== "open"}

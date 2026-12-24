@@ -636,6 +636,7 @@ export const SecretDockBody = ({
         const binding = subject.binding
         return (
             <EndedSecretDock
+                canAnswer={access.kind === "can-answer"}
                 title={title}
                 meta={headerMeta}
                 tag={t("chat.secretDock.tagAddedElsewhere")}

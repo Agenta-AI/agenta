@@ -21,8 +21,8 @@ import {
     invalidateSessionLivenessQueries,
     fetchSessionInteractionStatesAtom,
     interactionStatesFromWatchEvent,
-    isApprovalNotPendingError,
-    isSettledInteractionConflict,
+    isApprovalLostError,
+    isRequestEndedError,
     respondInteractionAnswerAtom,
     respondInteractionAnswersAtom,
     resumeSessionContinuationAtom,
@@ -989,18 +989,12 @@ export const useAgentConversation = ({
                     },
                 })
             } catch (error) {
-                // A transcript reloaded after an approved gate replays its tool output, and the
-                // gate the first submit settled is not pending any more. The answer is already in;
-                // only this second submit is redundant. Nothing caught it before, so the rejection
-                // reached no handler at all: dev showed the Next error overlay and production got
-                // a silently dead approval. The mobile dock has always read it this way.
-                // Two ways to learn the same thing. The local guard finds no pending row; the
-                // server answers 409 when the row moved on underneath the decision, and says
-                // WHICH conflict in the body's code. Status alone would swallow
-                // `execution_mismatch`, which is the interaction belonging to a different
-                // execution, and that one the reader has to see.
-                const settled =
-                    isApprovalNotPendingError(error) || isSettledInteractionConflict(error)
+                // Only the server can say that the request is over; a missing row is no answer.
+                if (isApprovalLostError(error)) {
+                    settle({recoverable: false})
+                    throw error
+                }
+                const settled = isRequestEndedError(error)
                 if (!settled) stampRunError(parseAgentRunError(error))
                 settle({recoverable: false})
                 return settled

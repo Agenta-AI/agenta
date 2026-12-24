@@ -8,6 +8,7 @@
  * separate name-lookup bug kept the widget from mounting during `input-streaming`. Fixing that bug
  * armed this one, so these cases are the regression net.
  */
+import {ApprovalLostError} from "@agenta/entities/session"
 import {act, renderHook} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {describe, expect, it, vi} from "vitest"
@@ -118,6 +119,72 @@ describe("queue", () => {
         }
     })
 
+    describe("a shown question that leaves the transcript without an end", () => {
+        const user = {id: "u1", role: "user", parts: [{type: "text", text: "ASK"}]}
+        const saved = {id: "a1", role: "assistant", parts: [toolPart(), renderPart("call_1")]}
+        // The live copy of the same call, drawn behind the saved one when its frames come late.
+        const liveCopy = {
+            id: "live-preview-turn-1",
+            role: "assistant",
+            parts: [{...toolPart(), type: "dynamic-tool", toolName: "shell"}],
+        }
+        const show = (first: unknown[]) =>
+            renderHook(
+                ({messages}: {messages: unknown[]}) =>
+                    useElicitationDock({messages: messages as UIMessage[]}),
+                {initialProps: {messages: first}},
+            )
+
+        it.each([
+            ["the live copy lands behind the saved one", [user, saved, liveCopy]],
+            ["the row of the sent message lands last", [user, saved, user]],
+            ["a new transcript does not hold the call yet", [user]],
+            ["its input is empty again", [user, {...saved, parts: [toolPart({input: {}})]}]],
+            [
+                "its input streams again",
+                [user, {...saved, parts: [toolPart({state: "input-streaming", input: undefined})]}],
+            ],
+        ])("stays open when %s", (_name, gap) => {
+            vi.useFakeTimers()
+            try {
+                const {result, rerender} = show([user, saved])
+                rerender({messages: gap})
+                act(() => void vi.advanceTimersByTime(5000))
+                expect(result.current.queue).toHaveLength(1)
+                expect(result.current.queue[0]).toMatchObject({
+                    toolCallId: "call_1",
+                    input: GOOD_INPUT,
+                })
+                expect(result.current.queue[0].settled).toBe(false)
+                rerender({messages: [user, saved]})
+                expect(result.current.queue).toHaveLength(1)
+            } finally {
+                vi.useRealTimers()
+            }
+        })
+
+        it("closes with no claim of an answer when the server cancelled it", () => {
+            const {result, rerender} = show([user, saved])
+            const ended = toolPart({
+                state: "output-available",
+                output: {agenta_interaction_ended: true},
+            })
+            rerender({messages: [user, {...saved, parts: [ended]}]})
+            expect(result.current.queue).toEqual([])
+        })
+
+        it("leaves with the turn that a rewind removed, or that a newer turn replaced", () => {
+            const rewound = show([user, saved])
+            rewound.rerender({messages: []})
+            expect(rewound.result.current.queue).toEqual([])
+
+            const replaced = show([user, saved])
+            const reply = {id: "a2", role: "assistant", parts: [{type: "text", text: "Hi"}]}
+            replaced.rerender({messages: [user, saved, {...user, id: "u2"}, reply]})
+            expect(replaced.result.current.queue).toEqual([])
+        })
+    })
+
     it("keeps a call answered here listed until the transcript retires it", async () => {
         const onOutput = vi.fn(() => Promise.resolve(true))
         const {result, rerender} = renderHook(
@@ -189,6 +256,16 @@ describe("host-driven dismiss", () => {
             await result.current.dismiss().catch(() => undefined)
         })
         expect(onOutput).toHaveBeenCalledTimes(2)
+    })
+
+    it("lets the message out over a question that the server has no row for", async () => {
+        const onOutput = vi.fn(() => Promise.reject(new ApprovalLostError()))
+        const {result} = renderHook(() =>
+            useElicitationDock({messages: turn(toolPart(), renderPart("call_1")), onOutput}),
+        )
+        await act(async () => {
+            await expect(result.current.dismiss()).resolves.toBeUndefined()
+        })
     })
 
     it("treats a handler that reports `false` as a failed write, and re-arms", async () => {

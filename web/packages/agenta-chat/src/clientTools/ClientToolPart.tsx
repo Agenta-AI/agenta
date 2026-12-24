@@ -21,8 +21,8 @@ import UnhandledClientTool from "./UnhandledClientTool"
 /**
  * Settle a parked client tool; await durable submission when the host owns it. Resolves `false`
  * when the write did not land and the gate is still open — the host reports the failure itself,
- * so the promise does not reject, but a caller that must know (the card's spinner, a message
- * steering in behind the settle) reads it here.
+ * but a caller that must know (the card's spinner, a message steering in behind the settle) reads
+ * it here. Rejects with `ApprovalLostError` when the request has no saved row to answer.
  */
 export type ClientToolOutputHandler = (args: {
     toolName: string

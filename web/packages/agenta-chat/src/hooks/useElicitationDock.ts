@@ -1,7 +1,7 @@
 /**
  * The question requests waiting in this chat, as the dock stack lists them: one `QuestionDock`
- * per call. An unrenderable payload never shows: it settles unseen. A call answered in another
- * window stays a short while with `settled: true`, so its dock can say so before it closes.
+ * per call. An unrenderable payload never shows: it settles unseen. A call that the transcript
+ * says was answered elsewhere stays a short while with `settled: true`, so its dock can say so.
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
@@ -24,6 +24,7 @@ import {
 import type {ClientToolMeta} from "../skin"
 
 import {discardElicitationDraft} from "./useElicitationStepper"
+import {requestEnd, useHeldRequests} from "./useHeldRequests"
 import {useSettlingIds} from "./useSettlingIds"
 
 /** One empty list, so a dock that is off gives the same value at each update. */
@@ -149,19 +150,32 @@ export const useElicitationDock = ({
         }
     }, [front, degradedEarlierInTurn, onOutput, retryTick])
 
-    // `pending` through a ref: the host calls `dismiss` from a send handler with a stale closure.
-    const pendingRef = useRef(pending)
-    pendingRef.current = pending
+    const renderable = useMemo(
+        () =>
+            pending.filter(
+                (meta) => payloadArrived(meta) && parseElicitationPayload(meta.input).ok,
+            ),
+        [pending],
+    )
+    const live = useHeldRequests(messages, enabled, renderable)
+    const waiting = useMemo(() => {
+        const ids = new Set(live.map((meta) => meta.toolCallId))
+        return [...live, ...pending.filter((meta) => !ids.has(meta.toolCallId))]
+    }, [live, pending])
+
+    // Through a ref: the host calls `dismiss` from a send handler with a stale closure.
+    const waitingRef = useRef(waiting)
+    waitingRef.current = waiting
     const {
         settlingIds,
         dismissedIds,
         settle,
         dismiss: dismissAll,
-    } = useSettlingIds(pending, onOutput)
+    } = useSettlingIds(waiting, onOutput)
 
     const dismiss = useCallback(async () => {
         const dismissed = await dismissAll(
-            pendingRef.current,
+            waitingRef.current,
             () =>
                 buildDeclineResult(
                     "The user sent a chat message instead of answering.",
@@ -173,22 +187,17 @@ export const useElicitationDock = ({
         for (const meta of dismissed) discardElicitationDraft(meta.toolCallId)
     }, [dismissAll])
 
-    const live = useMemo(
-        () =>
-            pending.filter(
-                (meta) => payloadArrived(meta) && parseElicitationPayload(meta.input).ok,
-            ),
-        [pending],
-    )
-
-    // A shown call that left without an answer from here was answered elsewhere.
+    // A shown call that was answered, but not here, was answered elsewhere.
     const [lost, setLost] = useState<ClientToolMeta[]>([])
     const shownRef = useRef<ClientToolMeta[]>([])
     const lostTimers = useRef(new Set<ReturnType<typeof setTimeout>>())
     useEffect(() => {
         const still = new Set(live.map((meta) => meta.toolCallId))
         const gone = shownRef.current.filter(
-            (meta) => !still.has(meta.toolCallId) && !settlingIds.has(meta.toolCallId),
+            (meta) =>
+                !still.has(meta.toolCallId) &&
+                !settlingIds.has(meta.toolCallId) &&
+                requestEnd(messages, meta.toolCallId) === "answered",
         )
         shownRef.current = live
         if (!enabled || gone.length === 0) return
@@ -199,16 +208,19 @@ export const useElicitationDock = ({
             setLost((prev) => prev.filter((meta) => !ids.has(meta.toolCallId)))
         }, LOST_MS)
         lostTimers.current.add(timer)
-    }, [live, settlingIds, enabled])
+    }, [live, messages, settlingIds, enabled])
     useEffect(() => {
         const timers = lostTimers.current
         return () => timers.forEach(clearTimeout)
     }, [])
 
-    const queue = useMemo(
-        () => [...lost, ...live.filter((meta) => !dismissedIds.has(meta.toolCallId))],
-        [lost, live, dismissedIds],
-    )
+    const queue = useMemo(() => {
+        const ids = new Set(live.map((meta) => meta.toolCallId))
+        return [
+            ...lost.filter((meta) => !ids.has(meta.toolCallId)),
+            ...live.filter((meta) => !dismissedIds.has(meta.toolCallId)),
+        ]
+    }, [lost, live, dismissedIds])
 
     return {
         open: queue.length > 0,

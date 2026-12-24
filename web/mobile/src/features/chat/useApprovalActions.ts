@@ -1,9 +1,10 @@
 import {useCallback, useRef} from "react"
 
 import {
+    ApprovalLostError,
     ApprovalNotPendingError,
     ApprovalNotResumedError,
-    isInteractionConflict,
+    isRequestEndedError,
     queryInteractions,
     respondInteraction,
     type SessionInteraction,
@@ -39,9 +40,18 @@ const answerTurn = async (
         return {resumes: result?.execution?.state !== "recoverable"}
     } catch (error) {
         // Someone (another tab, the owner) answered first: the request is gone, not failed.
-        if (isInteractionConflict(error)) throw new ApprovalNotPendingError()
+        if (isRequestEndedError(error)) throw new ApprovalNotPendingError(undefined, true)
         throw error
     }
+}
+
+/** Why no step can be answered: the server ended them all, or it has no row for one. */
+const nothingToAnswer = async (sessionId: string, projectId: string, tokens: string[]) => {
+    const all = await queryInteractions({sessionId, projectId})
+    if (!all) return new Error("The requests of this chat could not be read. Try again.")
+    const rows = selectApprovalRows(all, tokens)
+    const ended = rows.length === tokens.length && rows.every((row) => row.status !== "pending")
+    return ended ? new ApprovalNotPendingError(undefined, true) : new ApprovalLostError()
 }
 
 /**
@@ -66,11 +76,13 @@ export const useApprovalActions = ({
             let resumes = true
             try {
                 // Never answer a stale gate: re-read the actionable rows.
-                const rows = selectApprovalRows(
-                    await queryInteractions({sessionId, projectId, actionableOnly: true}),
-                    tokens,
-                )
-                if (rows.length === 0) throw new ApprovalNotPendingError()
+                const actionable = await queryInteractions({
+                    sessionId,
+                    projectId,
+                    actionableOnly: true,
+                })
+                const rows = selectApprovalRows(actionable, tokens)
+                if (rows.length === 0) throw await nothingToAnswer(sessionId, projectId, tokens)
                 const byTurn = new Map<string, SessionInteraction[]>()
                 for (const row of rows) {
                     const key = row.turn_id ?? ""

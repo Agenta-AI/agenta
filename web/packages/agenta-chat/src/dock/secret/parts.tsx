@@ -43,6 +43,7 @@ export const EndedSecretDock = ({
     tag,
     line,
     answer,
+    canAnswer,
     outcome,
 }: {
     title: string
@@ -50,9 +51,11 @@ export const EndedSecretDock = ({
     tag: string
     line: string
     answer: () => unknown
+    /** Off for a viewer who may not answer: the request then waits for one who may. */
+    canAnswer: boolean
     outcome: string
 }) => {
-    useSelfClose(true, answer, outcome)
+    useSelfClose(canAnswer, answer, outcome)
     return <DockShell mark={<SecretMark />} title={title} meta={meta} ended={{tag, line}} />
 }
 

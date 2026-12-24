@@ -158,10 +158,10 @@ export const ChangeDock = ({
               onPress: () => void answer(true),
           }
     const footer = useAccessFooter(access, empty ? [primary, dontSave] : [dontSave, primary])
-    // A viewer who cannot answer only sees it close; the owner's dock tells the builder.
+    // For a viewer who cannot answer it stays until the owner's dock has told the builder.
     useSelfClose(
-        Boolean(ended),
-        lost || !footer.canAnswer ? () => true : () => Promise.all(denyFailing()),
+        lost || (Boolean(ended) && footer.canAnswer),
+        lost ? () => true : () => Promise.all(denyFailing()),
         ended?.tag ?? "",
     )
 

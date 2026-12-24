@@ -1,6 +1,6 @@
 import {useId, useMemo, useRef, useState} from "react"
 
-import {isApprovalNotPendingError, isApprovalNotResumedError} from "@agenta/entities/session"
+import {isApprovalNotResumedError, isRequestEndedError} from "@agenta/entities/session"
 import {useT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
 import {DockBanner, DockRow, useDockPhone, type DockRowState} from "@agenta/ui/dock"
@@ -136,9 +136,7 @@ const StepsDock = ({
             if (isApprovalNotResumedError(error)) return
             setRow(
                 gate.approvalId,
-                isApprovalNotPendingError(error) && !deadEnd
-                    ? {answer: "elsewhere"}
-                    : {failed: true},
+                isRequestEndedError(error) ? {answer: "elsewhere"} : {failed: true},
             )
         }
     }

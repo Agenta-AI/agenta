@@ -12,6 +12,7 @@ import type {ClientToolOutputHandler} from "../clientTools/ClientToolPart"
 import {getPendingSecretInteractions} from "../clientTools/secretInteractions"
 import type {ClientToolMeta} from "../skin"
 
+import {useHeldRequests} from "./useHeldRequests"
 import {useSettlingIds} from "./useSettlingIds"
 
 /** One empty list, so a dock that is off gives the same value at each update. */
@@ -48,10 +49,11 @@ export const useSecretDock = ({
     enabled = true,
     onOutput,
 }: UseSecretDockArgs): SecretDockState => {
-    const pending = useMemo(
+    const found = useMemo(
         () => (enabled ? getPendingSecretInteractions(messages) : NONE),
         [messages, enabled],
     )
+    const pending = useHeldRequests(messages, enabled, found)
     const {
         settlingIds,
         dismissedIds,

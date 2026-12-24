@@ -450,6 +450,7 @@ const ReplayScreen = ({
             ? [
                   {
                       key: approvalKey,
+                      asks: pendingApprovals.map((approval) => approval.approvalId),
                       kind: "approval",
                       name: approvalIdentity.name,
                       mark: approvalIdentity.mark,

@@ -77,10 +77,10 @@ export const ConnectionDock = ({
         void answerConnected()
     }, [phase, answerConnected])
 
-    // Connected somewhere else: say so, then answer for the user.
+    // Connected somewhere else: say so, then answer for a user who may answer.
     const lost = flow.connectedElsewhere
     useSelfClose(
-        lost,
+        lost && access.kind === "can-answer",
         () =>
             settle({
                 toolName: meta.toolName,

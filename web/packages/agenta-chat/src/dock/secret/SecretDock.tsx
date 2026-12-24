@@ -68,6 +68,7 @@ export const SecretDock = (props: SecretDockProps) => {
     if (!request) {
         return (
             <EndedSecretDock
+                canAnswer={props.access.kind === "can-answer"}
                 title={title}
                 meta={headerMeta}
                 tag={t("chat.secretDock.tagCancelled")}
@@ -164,6 +165,7 @@ const OtherAgentSecretDock = ({
     if (missing) {
         return (
             <EndedSecretDock
+                canAnswer={props.access.kind === "can-answer"}
                 title={title}
                 meta={headerMeta}
                 tag={t("chat.secretDock.tagNotFound")}

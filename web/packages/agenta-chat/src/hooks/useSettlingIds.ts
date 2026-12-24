@@ -1,5 +1,7 @@
 import {useCallback, useEffect, useRef, useState} from "react"
 
+import {isApprovalLostError} from "@agenta/entities/session"
+
 import type {ClientToolOutputHandler} from "../clientTools/ClientToolPart"
 import type {ClientToolMeta} from "../skin"
 
@@ -40,6 +42,8 @@ export const useSettlingIds = (pending: ClientToolMeta[], onOutput?: ClientToolO
                 return landed
             } catch (error) {
                 forget([args.toolCallId])
+                // Its message speaks of approvals; `false` gives the dock its own words.
+                if (isApprovalLostError(error)) return false
                 throw error
             }
         },
@@ -66,13 +70,19 @@ export const useSettlingIds = (pending: ClientToolMeta[], onOutput?: ClientToolO
             setDismissedIds((prev) => new Set([...prev, ...ids]))
             try {
                 const landed = await Promise.all(
-                    targets.map((meta) =>
-                        onOutput({
-                            toolName: meta.toolName,
-                            toolCallId: meta.toolCallId,
-                            output: output(meta),
-                        }),
-                    ),
+                    targets.map(async (meta) => {
+                        try {
+                            return await onOutput({
+                                toolName: meta.toolName,
+                                toolCallId: meta.toolCallId,
+                                output: output(meta),
+                            })
+                        } catch (error) {
+                            // No saved row to decline: the message must still go out.
+                            if (isApprovalLostError(error)) return true
+                            throw error
+                        }
+                    }),
                 )
                 if (landed.some((result) => result === false)) throw new Error(failure)
                 return targets

@@ -18,6 +18,7 @@ import {
     type ConnectRequest,
 } from "../clientTools/connectInteractions"
 
+import {useHeldRequests} from "./useHeldRequests"
 import {useSettlingIds} from "./useSettlingIds"
 
 /** One empty list, so a dock that is off gives the same value at each update. */
@@ -53,10 +54,11 @@ export const useConnectionDock = ({
     enabled = true,
     onOutput,
 }: UseConnectionDockArgs): ConnectionDockState => {
-    const pending = useMemo(
+    const found = useMemo(
         () => (enabled ? getPendingConnectInteractions(messages) : NONE),
         [messages, enabled],
     )
+    const pending = useHeldRequests(messages, enabled, found)
 
     // The group keeps each answered app until the docks empty; the next ask starts a new count.
     const groupRef = useRef<string[]>([])

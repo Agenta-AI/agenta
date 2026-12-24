@@ -299,7 +299,7 @@ describe("docks that close on their own", () => {
 
     it("an approval answered elsewhere ends, then leaves after 2s without another call", async () => {
         const respond = vi.fn(async () => {
-            throw new ApprovalNotPendingError()
+            throw new ApprovalNotPendingError(undefined, true)
         })
         setup({approvals: [step("a1")], respond})
         fireEvent.click(button("Approve")!)
@@ -336,6 +336,14 @@ describe("an answer that cannot continue the run", () => {
         setup({approvals: [step("a1")], respond: rejecting(new ApprovalLostError())})
         fireEvent.click(button("Approve")!)
         await waitFor(() => expect(screen.getByText(LOST)).toBeTruthy())
+        expect(screen.queryByText(/in another place/)).toBeNull()
+        expect(slot().hasAttribute("inert")).toBe(false)
+    })
+
+    it("stays open on a refusal that does not say the request ended", async () => {
+        setup({approvals: [step("a1")], respond: rejecting(new ApprovalNotPendingError())})
+        fireEvent.click(button("Approve")!)
+        await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy())
         expect(screen.queryByText(/in another place/)).toBeNull()
         expect(slot().hasAttribute("inert")).toBe(false)
     })

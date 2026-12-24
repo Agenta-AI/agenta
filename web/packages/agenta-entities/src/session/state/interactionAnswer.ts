@@ -1,11 +1,16 @@
 import {projectIdAtom} from "@agenta/shared/state"
-import {atom} from "jotai"
+import type {QueryClient} from "@tanstack/react-query"
+import {atom, type Setter} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 
-import {respondInteraction, resumeSessionContinuation} from "../api/api"
+import {
+    isSettledInteractionConflict,
+    respondInteraction,
+    resumeSessionContinuation,
+} from "../api/api"
 
 import {
-    fetchSessionInteractionStatesAtom,
+    readSessionInteractionStatesAtom,
     sessionInteractionRowsQueryKey,
     type SessionInteractionRowStates,
 } from "./interactionStatus"
@@ -24,7 +29,11 @@ export const APPROVAL_NOT_PENDING = "approval_not_pending"
 export class ApprovalNotPendingError extends Error {
     readonly code = APPROVAL_NOT_PENDING
 
-    constructor(message = "This approval is no longer pending. Refresh and retry.") {
+    constructor(
+        message = "This approval is no longer pending. Refresh and retry.",
+        /** The server said that the request was answered or cancelled. */
+        readonly ended = false,
+    ) {
         super(message)
         this.name = "ApprovalNotPendingError"
     }
@@ -34,6 +43,11 @@ export const isApprovalNotPendingError = (error: unknown): boolean =>
     typeof error === "object" &&
     error !== null &&
     (error as {code?: unknown}).code === APPROVAL_NOT_PENDING
+
+/** The server says that the request is over: only then may a dock close without an answer from here. */
+export const isRequestEndedError = (error: unknown): boolean =>
+    (isApprovalNotPendingError(error) && (error as {ended?: unknown}).ended === true) ||
+    isSettledInteractionConflict(error)
 
 /** The gate has no saved row, so nobody can answer it: only a new message continues the chat. */
 export class ApprovalLostError extends ApprovalNotPendingError {
@@ -56,6 +70,32 @@ const rowForToolCall = (states: SessionInteractionRowStates, toolCallId: string)
         if (state.toolCallId === toolCallId) return state
     }
     return states.get(toolCallId) ?? null
+}
+
+/** The runner saves a row without waiting, so an answer can come first. */
+const MISSING_ROW_WAITS_MS = [0, 300, 700, 1500]
+
+/** The saved row of each call. Reads again for a short time while one is missing. */
+const readRows = async (
+    set: Setter,
+    queryClient: QueryClient,
+    queryKey: readonly unknown[],
+    sessionId: string,
+    toolCallIds: string[],
+) => {
+    const read = async () => {
+        const states = await set(readSessionInteractionStatesAtom, sessionId)
+        return toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
+    }
+    let rows = await read()
+    for (const wait of MISSING_ROW_WAITS_MS) {
+        if (rows.every((row) => row?.id)) break
+        if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+        await queryClient.invalidateQueries({queryKey})
+        rows = await read()
+    }
+    if (rows.some((row) => !row?.id)) throw new ApprovalLostError()
+    return rows as NonNullable<(typeof rows)[number]>[]
 }
 
 /**
@@ -101,17 +141,10 @@ export const respondInteractionAnswerAtom = atom(
 
         const queryClient = get(queryClientAtom)
         const rowsQueryKey = sessionInteractionRowsQueryKey(projectId, sessionId)
-        let states = await set(fetchSessionInteractionStatesAtom, sessionId)
-        let row = rowForToolCall(states, toolCallId)
-        if (!row) {
-            await queryClient.invalidateQueries({queryKey: rowsQueryKey})
-            states = await set(fetchSessionInteractionStatesAtom, sessionId)
-            row = rowForToolCall(states, toolCallId)
-        }
-        if (!row?.id) throw new ApprovalLostError()
+        const [row] = await readRows(set, queryClient, rowsQueryKey, sessionId, [toolCallId])
 
         const result = await respondInteraction({
-            interactionId: row.id,
+            interactionId: row.id as string,
             projectId,
             answer,
             expectedExecutionId: row.turnId,
@@ -150,16 +183,7 @@ export const respondInteractionAnswersAtom = atom(
 
         const queryClient = get(queryClientAtom)
         const rowsQueryKey = sessionInteractionRowsQueryKey(projectId, sessionId)
-        let states = await set(fetchSessionInteractionStatesAtom, sessionId)
-        let rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
-        if (rows.some((row) => !row?.id)) {
-            await queryClient.invalidateQueries({queryKey: rowsQueryKey})
-            states = await set(fetchSessionInteractionStatesAtom, sessionId)
-            rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
-        }
-        if (rows.some((row) => !row?.id)) throw new ApprovalLostError()
-
-        const resolvedRows = rows as NonNullable<(typeof rows)[number]>[]
+        const resolvedRows = await readRows(set, queryClient, rowsQueryKey, sessionId, toolCallIds)
         const executionIds = new Set(resolvedRows.map((row) => row.turnId).filter(Boolean))
         // A pause cancels older turns' approvals, so a second execution means some are gone.
         if (executionIds.size !== 1) {

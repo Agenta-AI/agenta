@@ -5,7 +5,8 @@
 import {act, cleanup, fireEvent, screen, waitFor} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const {handleCreate, findBySlug, endpoints, journeys} = vi.hoisted(() => ({
+const {handleCreate, findBySlug, endpoints, journeys, connected} = vi.hoisted(() => ({
+    connected: {rows: [] as unknown[]},
     handleCreate: vi.fn(),
     findBySlug: vi.fn(async (): Promise<unknown> => null),
     endpoints: [] as Record<string, unknown>[],
@@ -24,7 +25,7 @@ vi.mock("@agenta/entities/gatewayTool", async (importOriginal) => ({
         findBySlug,
         invalidate: vi.fn(),
     }),
-    useToolIntegrationConnections: () => ({connections: [], isLoading: false}),
+    useToolIntegrationConnections: () => ({connections: connected.rows, isLoading: false}),
 }))
 vi.mock("@agenta/entity-ui/secretProvider", () => ({
     providerIconFor: () => () => null,
@@ -102,6 +103,7 @@ const fakePopup = () => ({closed: false, location: {href: ""}, close: vi.fn()})
 
 beforeEach(() => {
     endpoints.length = 0
+    connected.rows = []
     journeys.length = 0
     handleCreate.mockReset()
     findBySlug.mockReset()
@@ -115,6 +117,40 @@ beforeEach(() => {
 afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
+})
+
+describe("an app connected in another place", () => {
+    it.each([
+        ["can-answer", 1],
+        ["read-only", 0],
+        ["checking", 0],
+    ])("a viewer with access %s sends %d answers", async (kind, answers) => {
+        vi.useFakeTimers()
+        try {
+            const settle = vi.fn(async () => true)
+            const entries = () => [
+                dockEntry("call-1", () => (
+                    <ConnectionDock
+                        meta={metaFor({integration: "github", slug: "github"})}
+                        settle={settle}
+                        agentShared={false}
+                        personalAccounts
+                        canConnect
+                        access={{kind, line: "Waiting for Maya."} as never}
+                    />
+                )),
+            ]
+            const {rerenderDocks} = renderDocks(entries())
+            connected.rows = [
+                {slug: "github", flags: {is_active: true, is_valid: true}, status: "ACTIVE"},
+            ]
+            rerenderDocks(entries())
+            await act(async () => vi.advanceTimersByTime(2500))
+            expect(settle).toHaveBeenCalledTimes(answers)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
 })
 
 describe("ProviderKeyDock", () => {

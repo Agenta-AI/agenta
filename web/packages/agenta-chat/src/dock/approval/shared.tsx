@@ -2,8 +2,8 @@ import {useState, type ReactNode} from "react"
 
 import {
     isApprovalLostError,
-    isApprovalNotPendingError,
     isApprovalNotResumedError,
+    isRequestEndedError,
 } from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import approvalDockCatalog from "@agenta/i18n/catalogs/chat.approvalDock"
@@ -32,7 +32,7 @@ export const useLostRequest = () => {
         try {
             await run()
         } catch (error) {
-            if (isApprovalNotPendingError(error) && !isApprovalLostError(error)) setLost(true)
+            if (isRequestEndedError(error)) setLost(true)
             throw error
         }
     }

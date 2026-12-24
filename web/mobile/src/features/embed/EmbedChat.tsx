@@ -119,6 +119,7 @@ export const EmbedChat = ({
                             entries={[
                                 {
                                     key: approvalKey,
+                                    asks: approvals.map((approval) => approval.approvalId),
                                     kind: "approval",
                                     name: approvalIdentity.name,
                                     mark: approvalIdentity.mark,

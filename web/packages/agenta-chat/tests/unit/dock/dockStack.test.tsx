@@ -68,6 +68,21 @@ describe("DockStack", () => {
         expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("typed")
     })
 
+    it("opens again, with fresh values, for a request that came just after the answer", async () => {
+        const asking = (...asks: string[]) => [{...entry("Slack"), asks}]
+        const {rerenderDocks} = renderDocks(asking("A"))
+        fireEvent.change(screen.getByLabelText("Slack value"), {target: {value: "typed"}})
+        await act(async () => void fireEvent.click(screen.getByRole("button", {name: "Approve"})))
+        fireEvent.animationEnd(slotOf("Slack"))
+
+        rerenderDocks(asking("A", "B"))
+        expect(slotOf("Slack").hasAttribute("inert")).toBe(true)
+        rerenderDocks(asking("B"))
+        expect(slotOf("Slack").hasAttribute("inert")).toBe(false)
+        expect(slotOf("Slack").hidden).toBe(false)
+        expect((screen.getByLabelText("Slack value") as HTMLInputElement).value).toBe("")
+    })
+
     it("folds out the front dock when the host takes it away, as a composer send does", () => {
         const {rerenderDocks} = renderDocks([entry("Slack")])
         rerenderDocks([])

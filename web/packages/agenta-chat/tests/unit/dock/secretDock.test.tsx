@@ -514,6 +514,18 @@ describe("docks that close on their own", () => {
         expect(output()).toMatchObject({status: "error", error: "invalid_request"})
     })
 
+    it("answers nothing for a viewer who may not answer", async () => {
+        state.target = {data: undefined, isSuccess: true, isError: false}
+        vi.useFakeTimers()
+        await mount({
+            input: {...input, agent: "support-bot"},
+            access: {kind: "read-only", line: "Waiting for Maya."},
+        })
+        await act(async () => vi.advanceTimersByTime(2500))
+        expect(settle).not.toHaveBeenCalled()
+        expect(screen.getByText("No agent matches support-bot.")).toBeTruthy()
+    })
+
     it("answers agent_not_found for an unknown agent", async () => {
         state.target = {data: undefined, isSuccess: true, isError: false}
         vi.useFakeTimers()
