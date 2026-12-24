@@ -2,7 +2,7 @@ import type {ToolUIPart} from "ai"
 import {describe, expect, it} from "vitest"
 
 import type {RenderItem} from "../../../src/model/renderModel"
-import {findSuggestedReplies} from "../../../src/model/suggestedReplies"
+import {findSuggestedReplies, repliesNotShown} from "../../../src/model/suggestedReplies"
 
 const part = (over: Record<string, unknown> = {}): ToolUIPart =>
     ({
@@ -82,5 +82,22 @@ describe("findSuggestedReplies", () => {
 
     it("offers nothing for a turn without tools", () => {
         expect(findSuggestedReplies([text(0, "Answer")])).toBeNull()
+    })
+})
+
+describe("repliesNotShown", () => {
+    it("leaves out a reply with the words of a title, whatever its case and end marks", () => {
+        const replies = ["connect a channel!!", "Make it shorter.", "Share access now"]
+        expect(repliesNotShown(replies, ["Connect a channel", "Share access"])).toEqual([
+            "Make it shorter.",
+            "Share access now",
+        ])
+    })
+
+    it("reads a very long run of marks in linear time", () => {
+        const long = `${"!".repeat(300_000)}a`
+        const start = performance.now()
+        expect(repliesNotShown([long], ["Test it"])).toEqual([long])
+        expect(performance.now() - start).toBeLessThan(500)
     })
 })

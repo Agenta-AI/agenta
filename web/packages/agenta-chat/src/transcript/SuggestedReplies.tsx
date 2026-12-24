@@ -7,7 +7,7 @@ import {Button, MenuGlide} from "@agenta/ui/ui"
 import {ArrowBendDownRight, X} from "@phosphor-icons/react"
 import {AnimatePresence, motion, MotionConfig} from "motion/react"
 
-import {findSuggestedReplies, type RenderItem} from "../model"
+import {findSuggestedReplies, repliesNotShown, type RenderItem} from "../model"
 
 import {AnswerRow} from "./AnswerRow"
 import {useTranscriptFeatures} from "./features"
@@ -22,12 +22,6 @@ const LEAVE = {
     transition: {duration: 0.2, ease: [0.2, 0.8, 0.2, 1] as const},
 }
 
-const plainWords = (text: string) =>
-    text
-        .trim()
-        .replace(/[.!]+$/, "")
-        .toLowerCase()
-
 /** The replies the agent offers under its last answer: a tap sends one, ✕ takes them away. */
 export const SuggestedReplies = ({
     items,
@@ -41,8 +35,7 @@ export const SuggestedReplies = ({
     const {suggestions} = useTranscriptFeatures()
     const {onReply} = useTranscriptHost()
     const offer = useMemo(() => findSuggestedReplies(items), [items])
-    const titles = new Set(shown.map(plainWords))
-    const replies = offer?.replies.filter((reply) => !titles.has(plainWords(reply))) ?? []
+    const replies = offer ? repliesNotShown(offer.replies, shown) : []
     // The call the person answered or closed: a new call shows its replies again.
     const [closedCallId, setClosedCallId] = useState<string | null>(null)
     // Read at tap time: the fading list keeps the props it had when it was closed.

@@ -39,3 +39,17 @@ export const findSuggestedReplies = (
     const replies = toolOutputRecord((part as {output?: unknown}).output)?.replies
     return isReplyList(replies) ? {toolCallId: part.toolCallId, replies} : null
 }
+
+/** The words without the marks at the end. A loop: `/[.!]+$/` is slow on many marks in a row. */
+const plainWords = (text: string): string => {
+    const words = text.trim()
+    let end = words.length
+    while (end > 0 && (words[end - 1] === "." || words[end - 1] === "!")) end--
+    return words.slice(0, end).toLowerCase()
+}
+
+/** The replies that do not repeat a title already on screen. */
+export const repliesNotShown = (replies: readonly string[], shown: readonly string[]): string[] => {
+    const titles = new Set(shown.map(plainWords))
+    return replies.filter((reply) => !titles.has(plainWords(reply)))
+}
