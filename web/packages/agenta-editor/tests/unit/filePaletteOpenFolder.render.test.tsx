@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * A folder row in the `@` list opens to what it holds: → on the keyboard, or its open button.
+ * A folder row in the `@` list opens to what it holds: → or Tab on the keyboard, or its open button.
  */
 import {createRef} from "react"
 
@@ -66,12 +66,12 @@ describe("a folder in the @ list", () => {
         expect(screen.getByRole("listbox").parentElement?.textContent).toContain("→open")
     })
 
-    it("opens with →, which types its path after @ and keeps the list open", async () => {
+    it.each(["ArrowRight", "Tab"])("opens with %s and keeps the list open", async (key) => {
         const {onQueryChange, ref, view} = setup()
         await typeAt(ref)
         const field = view.container.querySelector<HTMLElement>('[contenteditable="true"]')!
         await act(async () => {
-            fireEvent.keyDown(field, {key: "ArrowRight"})
+            fireEvent.keyDown(field, {key})
         })
         expect(field.textContent).toBe("@docs/")
         expect(onQueryChange).toHaveBeenLastCalledWith("docs/")

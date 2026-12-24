@@ -21,6 +21,7 @@ import {
     $getSelection,
     $isRangeSelection,
     $isTextNode,
+    $onUpdate,
     BLUR_COMMAND,
     COMMAND_PRIORITY_CRITICAL,
     KEY_ARROW_DOWN_COMMAND,
@@ -28,6 +29,7 @@ import {
     KEY_ARROW_UP_COMMAND,
     KEY_ENTER_COMMAND,
     KEY_ESCAPE_COMMAND,
+    KEY_TAB_COMMAND,
     type LexicalNode,
 } from "lexical"
 import {createPortal} from "react-dom"
@@ -258,9 +260,11 @@ export function CommandPalettePlugin({
                     : undefined
             replaceRun(text, chip)
             close()
-            item.onSelect?.()
+            // After the edit lands: it takes focus back, which would close a menu opened here.
+            const {onSelect} = item
+            if (onSelect) editor.update(() => $onUpdate(onSelect))
         },
-        [active, close, replaceRun, run?.query],
+        [active, close, editor, replaceRun, run?.query],
     )
 
     // Types the row's query after the trigger, so the list shows what the row holds.
@@ -323,6 +327,18 @@ export function CommandPalettePlugin({
                     if (!activeItem) return false
                     event?.preventDefault()
                     select(activeItem)
+                    return true
+                },
+                COMMAND_PRIORITY_CRITICAL,
+            ),
+            editor.registerCommand(
+                KEY_TAB_COMMAND,
+                (event) => {
+                    // Shift+Tab still leaves the field.
+                    if (!activeItem || event.shiftKey) return false
+                    event.preventDefault()
+                    if (activeItem.openQuery) openRow(activeItem)
+                    else select(activeItem)
                     return true
                 },
                 COMMAND_PRIORITY_CRITICAL,
