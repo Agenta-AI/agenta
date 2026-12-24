@@ -674,6 +674,8 @@ export function buildPromptBlocks(
   return blocks;
 }
 
+export class AttachmentTimeoutError extends Error {}
+
 export async function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
@@ -684,7 +686,7 @@ export async function withTimeout<T>(
       operation,
       new Promise<T>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("attachment restore timed out")),
+          () => reject(new AttachmentTimeoutError("attachment restore timed out")),
           timeoutMs,
         );
       }),

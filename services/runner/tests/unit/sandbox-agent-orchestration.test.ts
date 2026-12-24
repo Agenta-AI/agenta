@@ -958,6 +958,26 @@ describe("runSandboxAgent orchestration", () => {
       ]);
     });
 
+    it("after one write timed out, the turn does not try the next image", async () => {
+      vi.stubEnv("AGENTA_ATTACHMENTS_RESTORE_TIMEOUT_MS", "20");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const { calls, deps, request, writes } = stalledWrite();
+      (request.messages![0].content as any[]).push({
+        type: "image",
+        uri: "data:image/png;base64,BAUG",
+      });
+      const result = await runSandboxAgent(request, undefined, undefined, deps);
+
+      assert.equal(result.ok, true);
+      assert.equal(writes.count, 1);
+      const undelivered = "[attached file: image.png - could not be delivered]\n";
+      assert.deepEqual(calls.promptBlocks, [
+        { type: "text", text: `${undelivered.repeat(2)}inspect this` },
+      ]);
+    });
+
     it("a run limit ends the turn with its own error, before the prompt", async () => {
       const { calls, deps, request, started } = stalledWrite();
       let trip!: (reason: string, kind: string, limitMs: number) => void;

@@ -64,6 +64,7 @@ import { buildAgentChangePreviewFetcher } from "../../tools/agent-change-preview
 import { invalidateContinuity } from "./environment.ts";
 import { createHarnessTracePort } from "./harness-trace-port.ts";
 import {
+  AttachmentTimeoutError,
   attachmentCapabilityGate,
   buildPromptBlocks,
   collectAttachmentRefs,
@@ -762,6 +763,9 @@ export async function runTurn(
           : [];
       const legacyImages = collectLegacyInlineImages(current.message);
       const nativeLegacyImages = [];
+      // Storage that let one write time out is not tried again this turn, so several images cost one
+      // timeout, not one each.
+      let imageWriteTimedOut = false;
       for (const image of legacyImages) {
         const bytes = Buffer.from(image.data, "base64");
         const gate = attachmentCapabilityGate({
@@ -788,6 +792,9 @@ export async function runTurn(
           const ref = inlineImageRef(image.mimeType, bytes);
           try {
             if (!usable) throw new Error("no image data");
+            if (imageWriteTimedOut) {
+              throw new Error("an earlier image write timed out");
+            }
             await withinTurn(() =>
               withTimeout(
                 materializeWorkingCopy(env.sandbox, plan, ref, bytes),
@@ -796,6 +803,7 @@ export async function runTurn(
             );
             resolved.push({ ref, gate, inline: true });
           } catch (error) {
+            imageWriteTimedOut ||= error instanceof AttachmentTimeoutError;
             resolved.push({
               ref,
               gate: { ...gate, outcome: "failed", reasonCode: "materialize_failed" },
