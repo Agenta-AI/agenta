@@ -187,6 +187,54 @@ export interface AutosizeTextareaProps extends TextareaProps {
     onPressEnter?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
 }
 
+/** The styles that decide how tall a textarea's text lays out. */
+const MEASURED_STYLES = [
+    "box-sizing",
+    "width",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "letter-spacing",
+    "word-spacing",
+    "line-height",
+    "text-indent",
+    "text-transform",
+    "white-space",
+    "word-break",
+    "overflow-wrap",
+    "tab-size",
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width",
+    "border-top-style",
+    "border-right-style",
+    "border-bottom-style",
+    "border-left-style",
+]
+
+let measurer: HTMLTextAreaElement | null = null
+
+/** Measures in an off-screen copy: shrinking the live box would clamp its scroll parent. */
+const contentHeight = (el: HTMLTextAreaElement, cs: CSSStyleDeclaration): number => {
+    if (!measurer || !measurer.isConnected) {
+        measurer = document.createElement("textarea")
+        measurer.setAttribute("aria-hidden", "true")
+        measurer.tabIndex = -1
+        measurer.style.cssText =
+            "position:absolute;top:0;left:-9999px;visibility:hidden;pointer-events:none;height:0;min-height:0;max-height:none;overflow:hidden"
+        document.body.appendChild(measurer)
+    }
+    for (const name of MEASURED_STYLES) measurer.style.setProperty(name, cs.getPropertyValue(name))
+    measurer.value = el.value
+    return measurer.scrollHeight
+}
+
 export function AutosizeTextarea({
     autoSize = true,
     onPressEnter,
@@ -198,10 +246,14 @@ export function AutosizeTextarea({
     ...props
 }: AutosizeTextareaProps) {
     const innerRef = React.useRef<HTMLTextAreaElement | null>(null)
+    // Primitives, so an inline `autoSize={{…}}` does not re-measure on every render.
+    const enabled = Boolean(autoSize)
+    const minRows = typeof autoSize === "object" ? autoSize.minRows : undefined
+    const maxRows = typeof autoSize === "object" ? autoSize.maxRows : undefined
 
     const resize = React.useCallback(() => {
         const el = innerRef.current
-        if (!el || !autoSize) return
+        if (!el || !enabled) return
         const cs = getComputedStyle(el)
         // border-box: scrollHeight covers content+padding but not borders, so add those
         // back, and express row clamps as rows*line-height + padding + borders (antd's
@@ -209,17 +261,29 @@ export function AutosizeTextarea({
         const borders = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth)
         const chrome = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + borders
         const lineHeight = parseFloat(cs.lineHeight) || 20
-        el.style.height = "auto"
-        let height = el.scrollHeight + borders
-        if (typeof autoSize === "object") {
-            if (autoSize.minRows) height = Math.max(height, autoSize.minRows * lineHeight + chrome)
-            if (autoSize.maxRows) height = Math.min(height, autoSize.maxRows * lineHeight + chrome)
-        }
-        el.style.height = `${height}px`
-        el.style.overflowY = typeof autoSize === "object" && autoSize.maxRows ? "auto" : "hidden"
-    }, [autoSize])
+        let height = contentHeight(el, cs) + borders
+        if (minRows) height = Math.max(height, minRows * lineHeight + chrome)
+        if (maxRows) height = Math.min(height, maxRows * lineHeight + chrome)
+        const next = `${height}px`
+        if (el.style.height !== next) el.style.height = next
+        el.style.overflowY = maxRows ? "auto" : "hidden"
+    }, [enabled, minRows, maxRows])
 
     React.useLayoutEffect(resize, [resize, props.value])
+
+    // A new width rewraps the text, also when a box mounted hidden first gets one.
+    React.useEffect(() => {
+        const el = innerRef.current
+        if (!el || !enabled || typeof ResizeObserver === "undefined") return
+        let width = el.offsetWidth
+        const observer = new ResizeObserver(() => {
+            if (el.offsetWidth === width) return
+            width = el.offsetWidth
+            resize()
+        })
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [enabled, resize])
 
     return (
         <Textarea
