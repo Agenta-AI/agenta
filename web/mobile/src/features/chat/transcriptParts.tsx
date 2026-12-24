@@ -1,5 +1,7 @@
 import {McpNoticeCard, TurnClientTool, type TranscriptParts} from "@agenta/chat/transcript"
 
+import {NextStepsBlock} from "../builder-page/NextStepsBlock"
+
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChildSessionLink} from "./ChildSessionLink"
 import {SavedAgentChanges} from "./SavedAgentChanges"
@@ -14,4 +16,5 @@ export const TRANSCRIPT_PARTS: TranscriptParts = {
     ClientTool: TurnClientTool,
     McpNotice: McpNoticeCard,
     SessionLink: ChildSessionLink,
+    NextSteps: NextStepsBlock,
 }

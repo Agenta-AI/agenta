@@ -26,6 +26,7 @@ import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {followAction} from "./followBuilder"
+import type {PaneTabRequest} from "./nextSteps"
 import {PaneDrives} from "./PaneDrives"
 import {PaneNewSessionButton} from "./PaneNewSessionButton"
 import {PaneSessionList} from "./PaneSessionList"
@@ -56,6 +57,8 @@ export const AgentPane = ({
     following = true,
     sessionRequest = null,
     onSessionRequestDone,
+    tabRequest = null,
+    onTabRequestDone,
 }: {
     agentId: string
     /** The tool call of the builder's latest save of this agent in this visit; the pane follows it. */
@@ -76,6 +79,9 @@ export const AgentPane = ({
     sessionRequest?: PaneSessionRequest | null
     /** The request was handled (shown, or marked with a dot). */
     onSessionRequestDone?: () => void
+    /** A pane tab of this agent to show (a next steps row). */
+    tabRequest?: PaneTabRequest | null
+    onTabRequestDone?: () => void
 }) => {
     const t = useT(builderPageCatalog, agentLayoutPanelCatalog)
     const [tab, setTab] = useState<PaneTab>("agent")
@@ -90,6 +96,7 @@ export const AgentPane = ({
     // The Sessions pane tab's dot: the builder started a test session the pane did not show.
     const [sessionsDot, setSessionsDot] = useState(false)
     // Each request with focus bumps it, so the session's composer takes the focus.
+    const [focusKey, setFocusKey] = useState<number | null>(null)
     // A view open inside a tab (a channel's manage view) puts its back link in the header.
     const [paneBack, setPaneBack] = useState<PaneBack | null>(null)
     // The Sessions tab opens on its latest session; its back link shows the whole list.
@@ -140,17 +147,18 @@ export const AgentPane = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [builderSaveToolCallId])
 
-    // A session to show: "View" shows it; a new test session follows the rule above
+    // A session to show: "View" and "Test it" show it; a new test session follows the rule above
     // (target Sessions), else Sessions gets a dot.
     useEffect(() => {
         // The page passes only a request of this agent.
         if (!sessionRequest) return
         onSessionRequestDone?.()
-        const {session, follow} = sessionRequest
+        const {session, focus, follow} = sessionRequest
         const showing =
             tab === "sessions" &&
             !sessionsList &&
-            sessionPick.session?.session_id === session.session_id
+            Boolean(session) &&
+            sessionPick.session?.session_id === session?.session_id
         const action = follow
             ? followAction({
                   paneTab: showing ? "session" : "other",
@@ -165,14 +173,24 @@ export const AgentPane = ({
         if (action === "none") return
         void (async () => {
             if (guardRef.current && !(await guardRef.current.stack.closeAll())) return
-            sessionPick.show(session)
+            if (session) sessionPick.show(session)
+            else sessionPick.startNew()
             setTab("sessions")
             setSessionsList(false)
             setSessionsDot(false)
+            if (focus) setFocusKey(Date.now())
         })()
         // Only a new request is handled; the pane on screen is read at that moment.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionRequest])
+
+    useEffect(() => {
+        if (!tabRequest || tabRequest.agentId !== agentId) return
+        onTabRequestDone?.()
+        void openTab(tabRequest.tab)
+        // Only a new request is handled.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tabRequest])
 
     const markLabel = t("builder.page.changedByBuilder")
     const sectionMarks = useMemo<SectionMarks | null>(
@@ -238,6 +256,7 @@ export const AgentPane = ({
                 agentId={agentId}
                 projectId={projectId}
                 workspaceId={workspaceId}
+                focusKey={focusKey}
             />
         )
 

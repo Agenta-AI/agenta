@@ -107,5 +107,13 @@
     "homeFilesLine": "このチャットのファイル",
     "homeSettingsLine": "モデルプロバイダー",
     "swapWithChat": "チャットと入れ替える",
-    "openAgentInNewTab": "{{agent}} を新しいタブで開く"
+    "openAgentInNewTab": "{{agent}} を新しいタブで開く",
+    "nextSteps": "次のステップ",
+    "testIt": "テストする",
+    "testItLine": "このチャットの横で {{agent}} の新しいセッションを開きます",
+    "openAgent": "エージェントを開く",
+    "openAgentBeside": "チャットの横にエージェントを開きます",
+    "stepConnectChannel": "チャネルを接続",
+    "stepShareAccess": "アクセスを共有",
+    "stepConnectApp": "アプリを接続"
 }

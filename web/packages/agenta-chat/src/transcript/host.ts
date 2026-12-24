@@ -36,6 +36,11 @@ export interface TranscriptParts {
     McpNotice?: ComponentType<{notices: readonly McpServerNotice[]}>
     /** Names another session and links it. */
     SessionLink?: ComponentType<{sessionId: string}>
+    /** The Builder's next steps, over the suggested replies: `children` gets the titles it shows. */
+    NextSteps?: ComponentType<{
+        parts: readonly unknown[]
+        children: (shown: readonly string[]) => ReactNode
+    }>
 }
 
 /** What a turn reads from its trace. */

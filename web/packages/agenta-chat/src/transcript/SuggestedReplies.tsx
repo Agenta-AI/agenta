@@ -21,17 +21,33 @@ const LEAVE = {
     transition: {duration: 0.2, ease: [0.2, 0.8, 0.2, 1] as const},
 }
 
+const plainWords = (text: string) =>
+    text
+        .trim()
+        .replace(/[.!]+$/, "")
+        .toLowerCase()
+
 /** The replies the agent offers under its last answer: a tap sends one, ✕ takes them away. */
-export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
+export const SuggestedReplies = ({
+    items,
+    shown = [],
+}: {
+    items: readonly RenderItem[]
+    /** Titles of the rows above: a reply with the same words is left out. */
+    shown?: readonly string[]
+}) => {
     const t = useT(chatSuggestedRepliesCatalog)
     const {suggestions} = useTranscriptFeatures()
     const {onReply} = useTranscriptHost()
     const offer = useMemo(() => findSuggestedReplies(items), [items])
+    const titles = new Set(shown.map(plainWords))
+    const replies = offer?.replies.filter((reply) => !titles.has(plainWords(reply))) ?? []
     // The call the person answered or closed: a new call shows its replies again.
     const [closedCallId, setClosedCallId] = useState<string | null>(null)
     // Read at tap time: the fading list keeps the props it had when it was closed.
     const handled = useRef<string | null>(null)
-    const open = suggestions && onReply && offer && offer.toolCallId !== closedCallId
+    const open =
+        suggestions && onReply && offer && replies.length > 0 && offer.toolCallId !== closedCallId
     const listRef = useRef<HTMLDivElement>(null)
     const close = (callId: string) => {
         // The list goes away under the focus: its turn takes it, so Tab goes on from there.
@@ -57,7 +73,7 @@ export const SuggestedReplies = ({items}: {items: readonly RenderItem[]}) => {
                         className="ag-turn-end relative -mx-2 flex flex-col pr-8"
                     >
                         <MenuGlide rest={false} hover />
-                        {offer.replies.map((reply, at) => (
+                        {replies.map((reply, at) => (
                             // The model may repeat a reply; the position is the stable key.
                             <button
                                 key={at}

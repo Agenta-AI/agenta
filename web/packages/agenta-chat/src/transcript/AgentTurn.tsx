@@ -59,7 +59,14 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
     const features = useTranscriptFeatures()
     const host = useTranscriptHost()
     const {sessionId, onClientToolOutput, onRewind, traces} = host
-    const {RunFailure, AgentChanges, ClientTool, McpNotice, Files = AttachmentChips} = host.parts
+    const {
+        NextSteps,
+        RunFailure,
+        AgentChanges,
+        ClientTool,
+        McpNotice,
+        Files = AttachmentChips,
+    } = host.parts
     const {activity, signal, open, failure, silent, tracing, cut, watched} = useTurnState({
         turn,
         run,
@@ -183,6 +190,11 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
         [cut, activity.cut],
     )
 
+    const suggestedReplies = (shown?: readonly string[]) =>
+        turn && last && !open && !failed && cut === null ? (
+            <SuggestedReplies items={turn.items} shown={shown} />
+        ) : null
+
     return (
         <TurnFrame from="agent" arrives={arrives} live={last} watched={watched}>
             <StoppedCallContext.Provider value={cutCall}>
@@ -285,9 +297,11 @@ export const AgentTurn = ({turn, run, runId, runStartedAt, last, arrives}: Agent
                                 </p>
                             ) : null}
                         </TurnEnd>
-                        {last && !open && !failed && cut === null ? (
-                            <SuggestedReplies items={turn.items} />
-                        ) : null}
+                        {NextSteps && !open ? (
+                            <NextSteps parts={parts}>{suggestedReplies}</NextSteps>
+                        ) : (
+                            suggestedReplies()
+                        )}
                     </ResultMentionsProvider>
                 ) : null}
                 <TurnSlot

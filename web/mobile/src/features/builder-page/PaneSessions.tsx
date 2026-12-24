@@ -1,10 +1,11 @@
-import {useState} from "react"
+import {useEffect, useRef, useState} from "react"
 
 import {
     sessionLocalSettledAtAtomFamily,
     sessionMessagesAtom,
     sessionStatusAtomFamily,
 } from "@agenta/chat/state"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import type {SessionStream} from "@agenta/entities/session"
 import {sessionListQueryOptions} from "@agenta/entities/session"
 import {livePollInterval} from "@agenta/navigation"
@@ -15,6 +16,9 @@ import {AutomationRunConversation} from "../automations/AutomationRunConversatio
 import {mintBlankSession} from "../chat/useStartBlankSession"
 
 const PANE_SESSION_LIMIT = 50
+
+/** Frames to wait for the composer to mount before the focus gives up. */
+const FOCUS_FRAMES = 60
 
 /** One agent's latest sessions and the count of all of them, in one request. */
 export const paneSessionsQuery = (projectId: string, agentId: string) => {
@@ -94,13 +98,29 @@ export const PaneSessions = ({
     agentId,
     projectId,
     workspaceId,
+    focusKey = null,
 }: {
     pick: PaneSessionPick
     agentId: string
     projectId: string
     workspaceId: string
+    /** Each new value focuses the composer once it mounts ("Test it"). */
+    focusKey?: number | null
 }) => {
     const {session} = pick
+    const inputRef = useRef<RichChatInputHandle | null>(null)
+    useEffect(() => {
+        if (focusKey === null) return
+        let tries = 0
+        let frame = 0
+        const focus = () => {
+            const input = inputRef.current
+            if (input) input.focus()
+            else if (++tries < FOCUS_FRAMES) frame = requestAnimationFrame(focus)
+        }
+        frame = requestAnimationFrame(focus)
+        return () => cancelAnimationFrame(frame)
+    }, [focusKey])
     if (!session) return null
     return (
         <div className="h-full min-h-0" data-testid="pane-sessions">
@@ -111,6 +131,7 @@ export const PaneSessions = ({
                 workspaceId={workspaceId}
                 agentId={agentId}
                 withComposer
+                inputRef={inputRef}
             />
         </div>
     )

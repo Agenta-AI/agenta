@@ -11,8 +11,10 @@ import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
+import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
+import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
 import {OpenAgentContext, type OpenAgent} from "../builder-page/openAgent"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
@@ -48,7 +50,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
-import {swapToAgent} from "./swapToAgent"
+import {keepChatBesideAgent, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** The builder's agent is the platform's: its `/` commands are not the person's to change. */
@@ -210,6 +212,24 @@ export const BuilderChat = ({
                 : null,
         [builderSessionId, projectId, store, userId, workspaceId],
     )
+    // "Test it" is a new session on that page; a step opens the page that does it.
+    const nextSteps = useMemo<NextStepsActions | null>(() => {
+        if (!builderSessionId || !openAgent) return null
+        const base = `/w/${workspaceId}/p/${projectId}`
+        return {
+            testIt: (agent) => void openAgent(agent),
+            openStep: (agent, kind) => {
+                keepChatBesideAgent({
+                    store,
+                    userId,
+                    projectId,
+                    chatId: builderSessionId,
+                    agentId: agent.id,
+                })
+                void Router.push(nextStepPageHref(base, agent.id, kind))
+            },
+        }
+    }, [builderSessionId, openAgent, projectId, store, userId, workspaceId])
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
@@ -350,9 +370,11 @@ export const BuilderChat = ({
                 <BuilderChatContext.Provider value>
                     <ChildSessionsContext.Provider value={childSessions}>
                         <OpenAgentContext.Provider value={openAgent}>
-                            <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
-                                {body}
-                            </div>
+                            <NextStepsContext.Provider value={nextSteps}>
+                                <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
+                                    {body}
+                                </div>
+                            </NextStepsContext.Provider>
                         </OpenAgentContext.Provider>
                     </ChildSessionsContext.Provider>
                 </BuilderChatContext.Provider>

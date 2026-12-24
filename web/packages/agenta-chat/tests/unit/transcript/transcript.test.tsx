@@ -70,7 +70,14 @@ const agent = (parts: Part[], metadata: object = {}, id = "a1"): UIMessage => ({
 })
 
 const answers = vi.fn()
+const NEXT_STEPS = {titles: [] as string[]}
 const PARTS: TranscriptHost["parts"] = {
+    NextSteps: ({children}) => (
+        <>
+            {NEXT_STEPS.titles.length ? <nav>{NEXT_STEPS.titles.join()}</nav> : null}
+            {children(NEXT_STEPS.titles)}
+        </>
+    ),
     Answer: ({text: words}) => {
         answers(words)
         return <p>{words}</p>
@@ -165,6 +172,7 @@ const line = () =>
         .at(-1)?.parentElement ?? null
 
 beforeEach(() => {
+    NEXT_STEPS.titles = []
     store = createStore()
     answers.mockClear()
     onRewind.mockClear()
@@ -697,6 +705,18 @@ describe("how a turn ends", () => {
         fireEvent.click(reply)
         fireEvent.click(reply)
         expect(onReply).toHaveBeenCalledExactlyOnceWith("Post it")
+    })
+
+    it("puts the host's next steps over the replies, and repeats none of their titles", () => {
+        const offer = tool("suggest_replies", "output-available", {
+            output: {replies: ["connect a channel.", "Make it shorter"]},
+        })
+        NEXT_STEPS.titles = ["Connect a channel"]
+        show({messages: [user(ASK), agent([text(ANSWER), offer])]})
+        const reply = screen.getByRole("button", {name: "Make it shorter"})
+        const steps = screen.getByRole("navigation")
+        expect(steps.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+        expect(screen.queryByRole("button", {name: "connect a channel."})).toBeNull()
     })
 
     it("msg-suggested closes without sending", () => {
