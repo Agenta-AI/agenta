@@ -331,6 +331,13 @@ function settleClientToolPart(part: Part, row: SessionInteractionRowState): bool
     return false
 }
 
+/** The stored answer in each known form: `approved` (chat, widget, channels), `verdict` (runner), `outcome` (old rows). */
+function approvedOf(resolution: SessionInteractionRowState["resolution"]): boolean | undefined {
+    const word = resolution?.verdict ?? resolution?.outcome
+    if (word !== undefined) return word === "approved" || (word === "denied" ? false : undefined)
+    return typeof resolution?.approved === "boolean" ? resolution.approved : undefined
+}
+
 /**
  * An approval gate whose row is terminal. Approval rows always recorded their outcome correctly,
  * so they are trustworthy here. A verdict replays the real answer. A swept row proves only that
@@ -342,10 +349,10 @@ function settleClientToolPart(part: Part, row: SessionInteractionRowState): bool
 function settleApprovalPart(part: Part, row: SessionInteractionRowState): boolean {
     if (part.state !== "approval-requested") return false
 
-    const verdict = row.resolution?.verdict
-    if (verdict === "approved" || verdict === "denied") {
+    const approved = approvedOf(row.resolution)
+    if (approved !== undefined) {
         part.state = "approval-responded"
-        part.approval = {id: row.token, approved: verdict === "approved"}
+        part.approval = {id: row.token, approved}
         return true
     }
     if (row.status === "cancelled") {

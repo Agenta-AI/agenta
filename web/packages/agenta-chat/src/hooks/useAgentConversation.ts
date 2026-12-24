@@ -919,6 +919,7 @@ export const useAgentConversation = ({
         respond: handleApprovalResponse,
         respondAll: handleApprovalResponses,
     })
+    const {mustQueue} = approvals
     const pendingApprovalId = approvals.approvals[0]?.approvalId
     if (pendingApprovalId && approvalResponseOwnerRef.current !== pendingApprovalId) {
         approvalResponseOwnerRef.current = pendingApprovalId
@@ -1301,6 +1302,11 @@ export const useAgentConversation = ({
             {text, files, parts, executionText}: SendInput,
             options?: {after?: Promise<unknown>},
         ) => {
+            // A steer would cancel the run that carries an action the person approved.
+            if (mustQueue()) {
+                options?.after?.catch(() => undefined)
+                return send({text, files, parts, executionText}, options)
+            }
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1317,7 +1323,7 @@ export const useAgentConversation = ({
             )
             composerDraftBySession.delete(sessionId)
         },
-        [sessionId, steer],
+        [mustQueue, send, sessionId, steer],
     )
 
     const regenerateTurn = useCallback(

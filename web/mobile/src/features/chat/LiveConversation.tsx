@@ -763,15 +763,12 @@ export const LiveConversation = ({
         connects.requests.filter((request) => !connects.settlingIds.has(request.meta.toolCallId))
             .length +
         secrets.requests.filter((meta) => !secrets.settlingIds.has(meta.toolCallId)).length
-    // A message over open docks declines each of them, then follows into the resumed run.
+    // A message over open docks declines each of them, then steers into the resumed run.
     const steerOverDocks = async (input: Parameters<typeof conversation.steer>[0]) => {
         const open = parkedDocks.filter((dock) => dock.open)
         if (open.length === 0) return false
-        // A steer would cancel the run that carries an action the person approved.
-        const deliver = conversation.approvals.mustQueue() ? conversation.send : conversation.steer
-        const after = Promise.all(open.map((dock) => dock.dismiss()))
-        after.catch(() => undefined)
-        await deliver(input, {after})
+        const dismissed = Promise.all(open.map((dock) => dock.dismiss()))
+        await conversation.steer(input, {after: dismissed})
         return true
     }
     const parkedOnUser = conversation.hitlPending && (cardOpen || !answerInFlight)

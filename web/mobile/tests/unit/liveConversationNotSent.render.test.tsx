@@ -18,7 +18,6 @@ const engine = vi.hoisted(() => ({
     sendInFlight: false,
     checksLoading: false,
     pending: [] as {approvalId: string}[],
-    mustQueue: vi.fn(() => false),
     dismiss: vi.fn(() => Promise.resolve()),
     steer: vi.fn(() => Promise.resolve()),
     compose: null as ((message: {text: string; parts: never[]}) => Promise<void>) | null,
@@ -63,7 +62,6 @@ vi.mock("@agenta/chat/hooks", () => ({
                 respondOne: vi.fn(),
                 respondAll: vi.fn(),
                 dismiss: engine.dismiss,
-                mustQueue: engine.mustQueue,
             },
             sendToolOutput: vi.fn(),
             removeQueued: vi.fn(),
@@ -294,7 +292,6 @@ beforeEach(() => {
     engine.sendInFlight = false
     engine.checksLoading = false
     engine.pending = []
-    engine.mustQueue.mockReturnValue(false)
     engine.take.mockReturnValue(failed)
     store = createStore()
     host = document.createElement("div")
@@ -365,24 +362,11 @@ describe("a message that was not sent", () => {
 })
 
 describe("a message over an open approval", () => {
-    const sendOver = async (mustQueue: boolean) => {
+    it("denies the request, then steers", async () => {
         engine.pending = [{approvalId: "g1"}]
-        engine.mustQueue.mockReturnValue(mustQueue)
         await render()
         await act(async () => engine.compose?.({text: "go on", parts: []}))
         expect(engine.dismiss).toHaveBeenCalledOnce()
-    }
-
-    it("queues after the denial when an approved action waits: a steer would cancel its run", async () => {
-        await sendOver(true)
-        expect(engine.send).toHaveBeenCalledWith(expect.objectContaining({text: "go on"}), {
-            after: expect.any(Promise),
-        })
-        expect(engine.steer).not.toHaveBeenCalled()
-    })
-
-    it("steers when the message denies the request", async () => {
-        await sendOver(false)
         expect(engine.steer).toHaveBeenCalledOnce()
         expect(engine.send).not.toHaveBeenCalled()
     })

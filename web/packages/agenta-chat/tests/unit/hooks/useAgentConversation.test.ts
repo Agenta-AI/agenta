@@ -14,6 +14,7 @@ import {
     ApprovalNotPendingError,
     fetchSessionSnapshot,
     querySessionTranscript,
+    type SessionInteraction,
     type SessionRecord,
     type SessionSnapshot,
 } from "@agenta/entities/session"
@@ -23,15 +24,17 @@ import type {UIMessage} from "ai"
 import {createStore, Provider} from "jotai"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
-const {snapshotViaAtom, resumeContinuation, respondAnswer} = vi.hoisted(() => ({
+const {snapshotViaAtom, resumeContinuation, respondAnswer, respondAnswers} = vi.hoisted(() => ({
     snapshotViaAtom: vi.fn(),
     resumeContinuation: vi.fn(),
     respondAnswer: vi.fn(),
+    respondAnswers: vi.fn(),
 }))
 
 /** The session record log the records query answers with. Every send is durable now, so a turn's
  * content reaches the transcript from here once its run stream ends, never from that stream. */
 const recordLog = vi.hoisted(() => ({records: null as SessionRecord[] | null}))
+const rowLog = vi.hoisted(() => ({rows: [] as SessionInteraction[]}))
 
 vi.mock("@agenta/playground/agent-chat", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@agenta/playground/agent-chat")>()
@@ -58,7 +61,10 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
         revalidateSessionRecordsAtom: atom(null, () => {}),
         // The hydration seam's records fetch: "no server history" for these tests.
         fetchSessionRecordsAtom: atom(null, () => ({records: recordLog.records, refreshed: null})),
-        fetchSessionInteractionStatesAtom: atom(null, () => new Map()),
+        fetchSessionInteractionStatesAtom: atom(null, () =>
+            actual.interactionStatesFromRows(rowLog.rows),
+        ),
+        revalidateSessionInteractionsAtom: atom(null, () => {}),
         fetchSessionSnapshot: vi.fn(),
         querySessionTranscript: vi.fn(),
         fetchSessionSnapshotAtom: atom(null, (_get, _set, sessionId: string) =>
@@ -66,6 +72,7 @@ vi.mock("@agenta/entities/session", async (importOriginal) => {
         ),
         resumeSessionContinuationAtom: atom(null, () => resumeContinuation()),
         respondInteractionAnswerAtom: atom(null, (_get, _set, args) => respondAnswer(args)),
+        respondInteractionAnswersAtom: atom(null, (_get, _set, args) => respondAnswers(args)),
     }
 })
 
@@ -81,6 +88,7 @@ import {
     setSessionTurnId,
 } from "../../../src/state/sessionEphemera"
 import {sessionMessagesAtom, sessionStatusAtomFamily} from "../../../src/state/sessionMessages"
+import stored from "../fixtures/twoApprovalsStored.json"
 
 const sseBody = (text: string, finishReason?: string): string => {
     const chunks = [
@@ -218,6 +226,7 @@ beforeEach(() => {
     snapshotViaAtom.mockReset()
     snapshotViaAtom.mockResolvedValue(null)
     recordLog.records = null
+    rowLog.rows = []
     recordSequence = 0
     resumeContinuation.mockReset()
     resumeContinuation.mockResolvedValue(false)
@@ -768,5 +777,105 @@ describe("server-owned client-tool answers", () => {
             expect(last?.status.showError).toBe(true)
             expect(last?.status.errorText).toContain("Approval could not be submitted.")
         })
+    })
+})
+
+// Records and rows copied from the database of a running stack: one turn with two approvals.
+describe("a message over a turn with a stored approval", () => {
+    const [first, second] = stored.webRows as unknown as SessionInteraction[]
+    const pendingRow = (row: SessionInteraction) =>
+        ({
+            ...row,
+            status: "pending",
+            data: {request: row.data?.request},
+        }) as SessionInteraction
+    const answeredRow = (row: SessionInteraction, approved: boolean) =>
+        ({
+            ...row,
+            status: "responded",
+            data: {...row.data, resolution: {...row.data?.resolution, approved}},
+        }) as SessionInteraction
+
+    const open = async (rows: SessionInteraction[]) => {
+        // One session id per test: the chat of a session outlives its mount.
+        const sessionId = nextSessionId()
+        recordLog.records = stored.records.map((record) => ({
+            ...record,
+            session_id: sessionId,
+        })) as unknown as SessionRecord[]
+        rowLog.rows = rows
+        fetchMock.mockImplementation(async () => durableRunResponse())
+        respondAnswers.mockReset().mockResolvedValue({durable: true, recoverable: false})
+        const view = mount(createStore(), "rev-1", sessionId)
+        await waitFor(() => expect(view.result.current.messages).not.toHaveLength(0))
+        return view.result
+    }
+    const openGates = (result: Awaited<ReturnType<typeof open>>) =>
+        result.current.approvals.approvals.map((gate) => gate.approvalId)
+    const sendOverDock = async (result: Awaited<ReturnType<typeof open>>) => {
+        await act(async () => {
+            const after = result.current.approvals.dismiss()
+            await result.current.steer({text: "and now?"}, {after})
+        })
+        const [, init] = fetchMock.mock.calls.at(-1)!
+        return JSON.parse(String(init?.body)).on_busy
+    }
+    const answer = async (
+        result: Awaited<ReturnType<typeof open>>,
+        approved: boolean,
+        recoverable = false,
+    ) => {
+        respondAnswer.mockImplementation(async () => {
+            rowLog.rows = rowLog.rows.map((row) =>
+                row.token === first.token ? answeredRow(first, approved) : row,
+            )
+            return {durable: true, recoverable}
+        })
+        await act(async () => {
+            await result.current.approvals
+                .respondOne({id: first.token!, approved})
+                .catch(() => undefined)
+        })
+    }
+
+    it.each([
+        ["queues after an approval", true, "queue"],
+        ["steers after a denial", false, "steer"],
+    ])("%s, once the poll has read the stored row", async (_name, approved, policy) => {
+        const result = await open([pendingRow(first), pendingRow(second)])
+        expect(openGates(result)).toEqual([first.token, second.token])
+        await answer(result, approved)
+        await waitFor(() => expect(openGates(result)).toEqual([second.token]), {timeout: 4000})
+        expect(await sendOverDock(result)).toBe(policy)
+        expect(respondAnswers).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({toolCallIds: [second.token], approved: false}),
+        )
+    })
+
+    it("queues after a reload of a half approved turn", async () => {
+        const result = await open([answeredRow(first, true), pendingRow(second)])
+        expect(openGates(result)).toEqual([second.token])
+        expect(await sendOverDock(result)).toBe("queue")
+    })
+
+    it.each([
+        ["before the poll", false],
+        ["once the poll has read the stored row", true],
+    ])("queues after a saved approval that resumed nothing, %s", async (_name, polled) => {
+        const result = await open([pendingRow(first), answeredRow(second, false)])
+        await answer(result, true, true)
+        expect(openGates(result)).toEqual([first.token])
+        if (polled) await waitFor(() => expect(openGates(result)).toEqual([]), {timeout: 4000})
+        expect(await sendOverDock(result)).toBe("queue")
+        expect(respondAnswers).not.toHaveBeenCalled()
+    })
+
+    it("queues after an approval stored by the widget", async () => {
+        const rows = stored.widgetRows as unknown as SessionInteraction[]
+        const {resolution} = rows.find((row) => row.status === "responded")!.data!
+        expect(resolution).toEqual({approved: true})
+        const answered = {...first, status: "responded", data: {...first.data, resolution}}
+        const result = await open([answered as SessionInteraction, pendingRow(second)])
+        expect(await sendOverDock(result)).toBe("queue")
     })
 })

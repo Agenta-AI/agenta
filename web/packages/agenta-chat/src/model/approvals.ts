@@ -151,12 +151,12 @@ export const getLivePendingApprovals = (
     options?: {stopped?: boolean},
 ): PendingApproval[] => (options?.stopped ? [] : getPendingApprovals(messages))
 
-/** The last answer holds a tool that is approved and has not run yet. */
+/** The last answer holds a tool that is approved, or answered in an unknown way, and has not run. */
 export const hasApprovedUnrunTool = (messages: UIMessage[]): boolean => {
     const last = messages[messages.length - 1]
     if (last?.role !== "assistant") return false
     return last.parts.some((part) => {
         const tool = part as {state?: string; approval?: {approved?: boolean}}
-        return tool.state === "approval-responded" && tool.approval?.approved === true
+        return tool.state === "approval-responded" && tool.approval?.approved !== false
     })
 }
