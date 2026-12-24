@@ -19,7 +19,8 @@ export const CHAT_PROSE = [
     "[&_li]:py-0 [&_li+li]:mt-1",
     "[&_ul]:list-none [&_ul]:pl-0 [&_ul>li]:relative [&_ul>li]:pl-4 [&_ul>li]:before:absolute [&_ul>li]:before:left-0.5 [&_ul>li]:before:top-[calc(0.5lh_-_2.5px)] [&_ul>li]:before:size-[5px] [&_ul>li]:before:rounded-round [&_ul>li]:before:bg-foreground [&_ul>li:has(>input)]:pl-0 [&_ul>li:has(>input)]:before:hidden",
     "[&_li_ul]:my-1 [&_li_ul]:border-l [&_li_ul]:border-border-muted [&_li_ul]:pl-3.5 [&_li_ul>li]:pl-0 [&_li_ul>li]:before:hidden",
-    "[&_ol]:list-outside [&_ol]:pl-5 [&_ol>li]:marker:text-muted-foreground",
+    // The wrapper clips at the list's edge, so a list that can show "10." takes a wider indent.
+    "[&_ol]:list-outside [&_ol]:pl-5 [&_ol:is([start],:has(>li:nth-child(10)))]:pl-7 [&_ol>li]:marker:text-muted-foreground",
     "[&_blockquote]:my-0 [&_blockquote]:border-l [&_blockquote]:border-border-muted [&_blockquote]:pl-3 [&_blockquote]:not-italic [&_blockquote]:text-muted-foreground [&_blockquote_p]:text-muted-foreground",
     // A quiet break: the heading after it carries the section.
     "[&_hr]:my-0 [&_hr]:border-transparent",
