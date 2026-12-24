@@ -18,7 +18,6 @@ export const useStopRun = ({
     messages,
     sessionTurnId,
     stoppingTurnId,
-    stopStateLoading,
     hitlPending,
     streamingHere,
     working,
@@ -30,8 +29,6 @@ export const useStopRun = ({
     messages: UIMessage[]
     sessionTurnId?: string | null
     stoppingTurnId?: string | null
-    /** The first liveness read has not answered. */
-    stopStateLoading: boolean
     hitlPending: boolean
     /** This client streams the run. */
     streamingHere: boolean
@@ -57,7 +54,7 @@ export const useStopRun = ({
         currentTurnId: sessionTurnId ?? latestTurnId(messages),
         stoppingTurnId,
     })
-    const stopping = stoppingHere || serverStopping || (stopStateLoading && hitlPending)
+    const stopping = stoppingHere || serverStopping
     const settleParkedStop = useCallback(() => {
         if (stopWatchdogTimerRef.current) clearTimeout(stopWatchdogTimerRef.current)
         stopWatchdogTimerRef.current = null

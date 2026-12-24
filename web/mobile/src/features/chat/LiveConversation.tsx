@@ -226,7 +226,7 @@ export const LiveConversation = ({
     workspaceId: string
     /** Backend liveness (cross-device) — shows the running strip even when this device idles. */
     running: boolean
-    /** Initial liveness load and durable Stop ownership for remount recovery. */
+    /** The first liveness read has not answered: an idle run reads as Checking, never as Stopping. */
     stopStateLoading: boolean
     sessionTurnId?: string | null
     stoppingTurnId?: string | null
@@ -645,7 +645,6 @@ export const LiveConversation = ({
         messages: conversation.messages,
         sessionTurnId,
         stoppingTurnId,
-        stopStateLoading,
         hitlPending: conversation.hitlPending,
         streamingHere,
         working: showingTurnActivity || conversation.hitlPending,
