@@ -68,7 +68,9 @@ import {
   buildPromptBlocks,
   collectAttachmentRefs,
   collectLegacyInlineImages,
+  attachmentRestoreTimeoutMs,
   inlineImageRef,
+  withTimeout,
   materializeWorkingCopy,
   resolveCurrentTurnAttachments,
   restoreReferencedWorkingCopies,
@@ -787,7 +789,10 @@ export async function runTurn(
           try {
             if (!usable) throw new Error("no image data");
             await withinTurn(() =>
-              materializeWorkingCopy(env.sandbox, plan, ref, bytes),
+              withTimeout(
+                materializeWorkingCopy(env.sandbox, plan, ref, bytes),
+                attachmentRestoreTimeoutMs(),
+              ),
             );
             resolved.push({ ref, gate, inline: true });
           } catch (error) {
@@ -1670,6 +1675,9 @@ export async function runTurn(
           kind: decision.toolName,
           rawInput: decision.args,
         });
+        // The user already stopped this turn: leave the gate unanswered, so an approved tool does
+        // not run. The cancel below ends the parked prompt and closes the call as interrupted.
+        if (stoppedInImageWrite) continue;
         // A parked Pi dialog gate resumes on a FRESH turn whose relay and grant ledger are new;
         // grant the approved call here so the extension's execute record (written right after the
         // confirm resolves) passes the relay guard. Claude resumes grant too — harmlessly, no
@@ -1742,8 +1750,7 @@ export async function runTurn(
       }
     } else {
       promptStartedAtMs = Date.now();
-      // The harness never sees a message that was stopped during an image write. The rejection
-      // counts as an unsettled cancel, so the next turn replays the transcript, which has it.
+      // A Stop during an image write: there is nothing to send, only the cancel below.
       promptPromise = stoppedInImageWrite
         ? Promise.reject(new Error("stopped before the prompt"))
         : Promise.resolve(env.session.prompt(promptBlocks));
@@ -1933,7 +1940,9 @@ export async function runTurn(
         promptPromise,
         log: logger,
       });
-      cancelSettled = cancel.settled;
+      // The harness never saw a message that was stopped during an image write, so its session is
+      // no resume point: the next turn replays the transcript, which has the message.
+      cancelSettled = cancel.settled && !stoppedInImageWrite;
       // A settled cancel means the prompt already answered, so this read does not wait. The
       // frames of the cancel window keep their normal routing: a Stop honors real completions.
       if (cancel.settled && !plan.isPi) {

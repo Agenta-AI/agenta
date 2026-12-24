@@ -809,6 +809,23 @@ describe("runSandboxAgent orchestration", () => {
     assert.ok(logs.some((message) => message.includes("FAILED: no image data")));
   });
 
+  it("reports an image-only turn without data instead of rejecting it", async () => {
+    const { calls, deps } = fakeHarness({ capabilities: { images: true } });
+    const result = await runSandboxAgent(
+      {
+        harness: "pi_core",
+        messages: [{ role: "user", content: [{ type: "image", data: "" }] }],
+      },
+      undefined,
+      undefined,
+      deps,
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(calls.promptBlocks.length, 1);
+    assert.match(calls.promptBlocks[0].text, /could not be delivered/);
+  });
+
   it("does not report a remote image as an inline image that failed", async () => {
     const { calls, deps } = fakeHarness({ capabilities: { images: false } });
     const result = await runSandboxAgent(
@@ -922,6 +939,23 @@ describe("runSandboxAgent orchestration", () => {
       assert.equal(writes.count, 1);
       assert.equal(calls.promptBlocks, undefined);
       assert.equal(calls.sandboxDestroyed, 1);
+    });
+
+    it("a write that takes too long is reported, and the text is still sent", async () => {
+      vi.stubEnv("AGENTA_ATTACHMENTS_RESTORE_TIMEOUT_MS", "20");
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const { calls, deps, request } = stalledWrite();
+      const result = await runSandboxAgent(request, undefined, undefined, deps);
+
+      assert.equal(result.ok, true);
+      assert.deepEqual(calls.promptBlocks, [
+        {
+          type: "text",
+          text: "[attached file: image.png - could not be delivered]\ninspect this",
+        },
+      ]);
     });
 
     it("a run limit ends the turn with its own error, before the prompt", async () => {

@@ -12,6 +12,7 @@ import { envInt, envTimerMs } from "../../env.ts";
 import {
   currentUserTurn,
   isLegacyInlineImageBlock,
+  isUnreadableImageBlock,
   type AgentRunRequest,
   type AttachmentRef,
   type ChatMessage,
@@ -195,9 +196,8 @@ export function collectLegacyInlineImages(
   if (!message || !Array.isArray(message.content)) return [];
   const images: InlineImage[] = [];
   for (const block of message.content) {
-    if (block?.type !== "image") continue;
-    // A remote image is not inline. A block with neither data nor a link is an unreadable image.
-    if (!isLegacyInlineImageBlock(block) && block.uri) continue;
+    if (!isLegacyInlineImageBlock(block) && !isUnreadableImageBlock(block))
+      continue;
     if (typeof block.uri === "string" && block.uri.startsWith("data:")) {
       const parsed = parseDataUri(block.uri);
       if (parsed) {
@@ -674,7 +674,7 @@ export function buildPromptBlocks(
   return blocks;
 }
 
-async function withTimeout<T>(
+export async function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
 ): Promise<T> {
