@@ -25,6 +25,7 @@ import { join } from "node:path";
 
 import {
   signSessionMountCredentials,
+  isMounted,
   mountStorage,
   unmountStorage,
   mountpointFailureState,
@@ -643,6 +644,30 @@ describe("mountStorage without FUSE", () => {
     assert.ok(Date.now() - started < 1_000);
     assert.equal(checks, 0);
     assert.equal(logs.filter((l) => l.includes("no /dev/fuse")).length, 1);
+  });
+});
+
+describe("isMounted", () => {
+  it("gives up on a mountpoint whose listing never returns", async () => {
+    const bin = mkdtempSync(join(tmpdir(), "mount-probe-"));
+    const path = process.env.PATH;
+    try {
+      // `ls` hangs as it does on a geesefs mount whose store refuses connections. The background
+      // child keeps the pipe open after the kill, like an `ls` that SIGKILL cannot free.
+      writeFileSync(join(bin, "mountpoint"), "#!/bin/sh\nexit 0\n");
+      writeFileSync(join(bin, "ls"), "#!/bin/sh\nexec sleep 30\n");
+      chmodSync(join(bin, "mountpoint"), 0o755);
+      chmodSync(join(bin, "ls"), 0o755);
+      process.env.PATH = `${bin}:${path}`;
+      const logs: string[] = [];
+      const startedAt = Date.now();
+      assert.equal(await isMounted("/work/cwd", (m) => logs.push(m), 100), false);
+      assert.ok(Date.now() - startedAt < 3_000, "the probe waited for the stuck listing");
+      assert.match(logs.join("\n"), /treating as unmounted/);
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 });
 
