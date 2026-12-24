@@ -6,7 +6,7 @@
 import {useState} from "react"
 
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
-import {afterEach, beforeAll, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeAll, describe, expect, it} from "vitest"
 
 import {AutosizeTextarea} from "../../src/composed/controls/input-affix"
 
@@ -87,18 +87,16 @@ describe("AutosizeTextarea", () => {
     })
 
     it("empties and removes the copy also when the measure fails", () => {
-        render(<Notes />)
-        const box = screen.getByLabelText("notes")
-        const silent = vi.spyOn(console, "error").mockImplementation(() => undefined)
         measured.length = 0
         failMeasure = true
         try {
-            expect(() => fireEvent.change(box, {target: {value: "typed"}})).toThrow("no layout")
+            // On mount, React hands the error to render; in an event it would only reach the window.
+            expect(() => render(<Notes />)).toThrow("no layout")
         } finally {
             failMeasure = false
-            silent.mockRestore()
         }
         const copy = measured[0].el as HTMLTextAreaElement
+        expect(measured[0].text).toBe("line 1\nline 2")
         expect(copy.isConnected).toBe(false)
         expect(copy.value).toBe("")
     })
