@@ -328,11 +328,9 @@ describe("bridge-rewritten localhost ingest", () => {
   });
 
   it("admits a 127.0.0.1 base under either spelling of the local host", () => {
-    // `bridgeRewrittenBase` mirrors only `localhost`/`0.0.0.0`, so on its own a 127.0.0.1 base
-    // matches itself and nothing else. `isAgentaIngest` then folds every local-host spelling
-    // (#6392), which subsumes that mirror and admits the bridge form here too. The fold is
-    // host-spelling only: port and path still have to match exactly, which the two cases below
-    // this one pin.
+    // `parse_url` rewrites 127.0.0.1 in bridge mode and leaves it alone in host mode, so both
+    // endpoints can arrive. `isAgentaIngest` folds the host spelling only (#6392): port and path
+    // still have to match exactly, which the case below pins.
     vi.stubEnv("AGENTA_API_URL", "http://127.0.0.1:8480/api");
     const { lines, log } = withLog();
 

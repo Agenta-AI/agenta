@@ -88,3 +88,27 @@ def test_parse_url_schemeless_0000_bridge_mode(monkeypatch):
     """Verify schemeless 0.0.0.0 in bridge mode rewrites to host.docker.internal."""
     monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
     assert parse_url("0.0.0.0:8080/api") == "http://host.docker.internal:8080/api"
+
+
+def test_parse_url_ipv4_loopback_bridge_mode(monkeypatch):
+    """Verify 127.0.0.1 in bridge mode rewrites to host.docker.internal."""
+    monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
+    assert (
+        parse_url("http://127.0.0.1:8080/api") == "http://host.docker.internal:8080/api"
+    )
+    assert parse_url("127.0.0.1:8080/api") == "http://host.docker.internal:8080/api"
+
+
+def test_parse_url_ipv4_loopback_host_mode_and_unset_mode(monkeypatch):
+    """Verify 127.0.0.1 in host mode and unset mode remains unchanged."""
+    monkeypatch.setenv("DOCKER_NETWORK_MODE", "host")
+    assert parse_url("http://127.0.0.1:8080/api") == "http://127.0.0.1:8080/api"
+
+    monkeypatch.delenv("DOCKER_NETWORK_MODE", raising=False)
+    assert parse_url("http://127.0.0.1:8080/api") == "http://127.0.0.1:8080/api"
+
+
+def test_parse_url_only_rewrites_an_exact_local_host(monkeypatch):
+    """Verify a host that merely contains a local spelling is left alone."""
+    monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
+    assert parse_url("http://127.0.0.10:8080/api") == "http://127.0.0.10:8080/api"

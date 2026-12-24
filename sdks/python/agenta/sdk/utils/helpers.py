@@ -27,19 +27,15 @@ def parse_url(url: str) -> str:
     if "://" not in url:
         url = f"http://{url}"
 
-    if "localhost" not in url and "0.0.0.0" not in url:
+    # Compare the parsed host: a substring check would also match 127.0.0.10.
+    hostname = urlsplit(url).hostname
+    if hostname not in {"localhost", "127.0.0.1", "0.0.0.0"}:
         return url
 
     docker_network_mode = os.getenv("DOCKER_NETWORK_MODE")
 
     if docker_network_mode and docker_network_mode.lower() == "bridge":
-        return url.replace(
-            "localhost",
-            "host.docker.internal",
-        ).replace(
-            "0.0.0.0",
-            "host.docker.internal",
-        )
+        return url.replace(hostname, "host.docker.internal")
 
     if (
         not docker_network_mode
