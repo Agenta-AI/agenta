@@ -55,7 +55,7 @@ export const useApprovalActions = ({
 }: {
     sessionId: string
     projectId: string
-    /** Called when a submit ends, answered or failed. */
+    /** Called when a submit ends, answered or failed; not for a saved answer that resumes nothing. */
     onSettled?: () => void
 }): ApprovalResponder => {
     const onSettledRef = useRef(onSettled)
@@ -63,6 +63,7 @@ export const useApprovalActions = ({
 
     const submit = useCallback(
         async (tokens: string[], approved: boolean, reason?: string) => {
+            let resumes = true
             try {
                 // Never answer a stale gate: re-read the actionable rows.
                 const rows = selectApprovalRows(
@@ -75,14 +76,14 @@ export const useApprovalActions = ({
                     const key = row.turn_id ?? ""
                     byTurn.set(key, [...(byTurn.get(key) ?? []), row])
                 }
-                let resumes = true
                 for (const turnRows of byTurn.values()) {
                     const answered = await answerTurn(projectId, turnRows, approved, reason)
                     resumes &&= answered.resumes
                 }
                 if (!resumes) throw new ApprovalNotResumedError()
             } finally {
-                onSettledRef.current?.()
+                // A re-read drops the answered gate, and the notice on its dock with it.
+                if (resumes) onSettledRef.current?.()
             }
         },
         [sessionId, projectId],

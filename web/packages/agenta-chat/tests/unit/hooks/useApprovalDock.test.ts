@@ -147,14 +147,29 @@ describe("an answer that is saved but resumes nothing", () => {
             vi.fn().mockResolvedValue(saved),
             respondAll,
         )
+        expect(result.current.answersSaved()).toBe(false)
         await act(async () => {
             await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
         })
+        expect(result.current.answersSaved()).toBe(true)
         await act(async () => {
             await expect(result.current.dismiss()).resolves.toBeUndefined()
         })
         expect(respondAll).not.toHaveBeenCalled()
         expect(result.current.dismissedIds).toEqual(new Set(["g1"]))
+    })
+})
+
+describe("answersSaved", () => {
+    it("is false while one gate of the turn still waits for an answer", async () => {
+        const {result} = setup(
+            [userTurn, assistantWithGates("g1", "g2")],
+            vi.fn().mockResolvedValue({durable: true, recoverable: true}),
+        )
+        await act(async () => {
+            await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
+        })
+        expect(result.current.answersSaved()).toBe(false)
     })
 })
 

@@ -178,8 +178,11 @@ describe("a child session's approval in the calling chat", () => {
             execution: {id: "e1", state: "recoverable"},
         })
         await mount()
+        const invalidate = vi.spyOn(client, "invalidateQueries")
         await act(async () => button("Approve")!.click())
         await flush()
+        // A re-read would take the dock away with its notice.
+        expect(invalidate).not.toHaveBeenCalled()
         expect(host.textContent).toContain(
             "The answer is saved. Send your next message to retry the continuation.",
         )

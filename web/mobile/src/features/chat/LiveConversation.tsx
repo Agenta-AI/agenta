@@ -767,7 +767,13 @@ export const LiveConversation = ({
     const steerOverDocks = async (input: Parameters<typeof conversation.steer>[0]) => {
         const open = parkedDocks.filter((dock) => dock.open)
         if (open.length === 0) return false
+        const queues = approvalsOpen && conversation.approvals.answersSaved()
         const dismissed = Promise.all(open.map((dock) => dock.dismiss()))
+        // This send starts the saved approval again, and a steer would cancel that run.
+        if (queues) {
+            await dismissed
+            return false
+        }
         await conversation.steer(input, {after: dismissed})
         return true
     }

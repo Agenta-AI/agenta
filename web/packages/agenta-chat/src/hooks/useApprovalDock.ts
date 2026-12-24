@@ -34,6 +34,8 @@ export interface ApprovalDock {
     /** Deny every gate of this chat, from outside the dock: the host calls it when the user sends
      *  a message over the docks. Rejects when the denial fails. */
     dismiss: () => Promise<void>
+    /** Every open gate holds a saved answer: the next message must queue behind its run. */
+    answersSaved: () => boolean
 }
 
 /**
@@ -104,10 +106,19 @@ export const useApprovalDock = ({
     approvalsRef.current = approvals
     const settledIdsRef = useRef(settledIds)
     settledIdsRef.current = settledIds
+    const openIds = useCallback(
+        () =>
+            approvalsRef.current
+                .map((approval) => approval.approvalId)
+                .filter((id) => !settledIdsRef.current.has(id)),
+        [],
+    )
+    const answersSaved = useCallback(() => {
+        const ids = openIds()
+        return ids.length > 0 && ids.every((id) => savedIdsRef.current.has(id))
+    }, [openIds])
     const dismiss = useCallback(async () => {
-        const ids = approvalsRef.current
-            .map((approval) => approval.approvalId)
-            .filter((id) => !settledIdsRef.current.has(id))
+        const ids = openIds()
         if (ids.length === 0) return
         mark(ids, true)
         setDismissedIds(new Set(ids))
@@ -132,7 +143,7 @@ export const useApprovalDock = ({
             reopen()
             throw new Error(tNow("chat.messages.approvalNotResumed"))
         }
-    }, [onRespondAll, mark])
+    }, [onRespondAll, mark, openIds])
 
-    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss}
+    return {approvals, settledIds, dismissedIds, respondOne, respondAll, dismiss, answersSaved}
 }

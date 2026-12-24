@@ -17,6 +17,11 @@ const engine = vi.hoisted(() => ({
     setMarkdown: vi.fn(),
     sendInFlight: false,
     checksLoading: false,
+    pending: [] as {approvalId: string}[],
+    answersSaved: vi.fn(() => false),
+    dismiss: vi.fn(() => Promise.resolve()),
+    steer: vi.fn(() => Promise.resolve()),
+    compose: null as ((message: {text: string; parts: never[]}) => Promise<void>) | null,
 }))
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
 
@@ -57,7 +62,8 @@ vi.mock("@agenta/chat/hooks", () => ({
                 dismissedIds: new Set(),
                 respondOne: vi.fn(),
                 respondAll: vi.fn(),
-                dismiss: vi.fn(),
+                dismiss: engine.dismiss,
+                answersSaved: engine.answersSaved,
             },
             sendToolOutput: vi.fn(),
             removeQueued: vi.fn(),
@@ -72,7 +78,7 @@ vi.mock("@agenta/chat/hooks", () => ({
             voidPendingResume: vi.fn(),
             interactionChanged: vi.fn(),
             rewind: vi.fn(),
-            steer: vi.fn(),
+            steer: engine.steer,
             failedSends: engine.failedSends,
             takeFailedSend: engine.take,
             commitEdit: vi.fn(),
@@ -132,7 +138,7 @@ vi.mock("@agenta/chat/model", async (importOriginal) => ({
     isRunOpen: () => false,
     mergeAssistantRuns: (turns: unknown[]) => turns,
     getInteractionAvailability: () => ({approvals: true, parkedDocks: true}),
-    getLivePendingApprovals: () => [],
+    getLivePendingApprovals: () => engine.pending,
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
@@ -243,7 +249,14 @@ vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => nu
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
 vi.mock("@/features/chat/setupFailureRefresh", () => ({refreshOnSetupFailure: () => undefined}))
 vi.mock("@/features/chat/Composer", () => ({
-    Composer: ({inputRef}: {inputRef: {current: unknown}}) => {
+    Composer: ({
+        inputRef,
+        onSend,
+    }: {
+        inputRef: {current: unknown}
+        onSend: NonNullable<typeof engine.compose>
+    }) => {
+        engine.compose = onSend
         inputRef.current = {
             getMarkdown: () => "a draft",
             setMarkdown: engine.setMarkdown,
@@ -280,6 +293,8 @@ beforeEach(() => {
     engine.failedSends = [failed]
     engine.sendInFlight = false
     engine.checksLoading = false
+    engine.pending = []
+    engine.answersSaved.mockReturnValue(false)
     engine.take.mockReturnValue(failed)
     store = createStore()
     host = document.createElement("div")
@@ -346,6 +361,28 @@ describe("a message that was not sent", () => {
         expect(
             host.querySelector('[data-testid="task-retry"]')?.getAttribute("data-disabled"),
         ).toBe("true")
+    })
+})
+
+describe("a message over an open approval", () => {
+    const sendOver = async (saved: boolean) => {
+        engine.pending = [{approvalId: "g1"}]
+        engine.answersSaved.mockReturnValue(saved)
+        await render()
+        await act(async () => engine.compose?.({text: "go on", parts: []}))
+        expect(engine.dismiss).toHaveBeenCalledOnce()
+    }
+
+    it("queues when the answer is saved: a steer would cancel the approved run", async () => {
+        await sendOver(true)
+        expect(engine.send).toHaveBeenCalledWith(expect.objectContaining({text: "go on"}))
+        expect(engine.steer).not.toHaveBeenCalled()
+    })
+
+    it("steers when the message denies the request", async () => {
+        await sendOver(false)
+        expect(engine.steer).toHaveBeenCalledOnce()
+        expect(engine.send).not.toHaveBeenCalled()
     })
 })
 
