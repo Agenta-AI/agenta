@@ -6,7 +6,7 @@
 import {useState} from "react"
 
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
-import {afterEach, beforeAll, describe, expect, it} from "vitest"
+import {afterEach, beforeAll, describe, expect, it, vi} from "vitest"
 
 import {AutosizeTextarea} from "../../src/composed/controls/input-affix"
 
@@ -14,6 +14,7 @@ afterEach(cleanup)
 
 /** Every box that was measured, with its text and whether the session recording leaves it out. */
 const measured: {el: Element; text: string; kept: boolean}[] = []
+let failMeasure = false
 
 // A stand-in for layout: 20px per line of text.
 beforeAll(() => {
@@ -22,6 +23,7 @@ beforeAll(() => {
         get(this: HTMLTextAreaElement) {
             const kept = Boolean(this.closest(".ph-no-capture"))
             measured.push({el: this, text: this.value, kept})
+            if (failMeasure) throw new Error("no layout")
             return this.value.split("\n").length * 20
         },
     })
@@ -82,6 +84,23 @@ describe("AutosizeTextarea", () => {
         const [copy] = measured
         expect(copy).toMatchObject({text: "typed", kept: true})
         expect((copy.el as HTMLTextAreaElement).value).toBe("")
+    })
+
+    it("empties and removes the copy also when the measure fails", () => {
+        render(<Notes />)
+        const box = screen.getByLabelText("notes")
+        const silent = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        measured.length = 0
+        failMeasure = true
+        try {
+            expect(() => fireEvent.change(box, {target: {value: "typed"}})).toThrow("no layout")
+        } finally {
+            failMeasure = false
+            silent.mockRestore()
+        }
+        const copy = measured[0].el as HTMLTextAreaElement
+        expect(copy.isConnected).toBe(false)
+        expect(copy.value).toBe("")
     })
 
     it("never copies the text of a field that the session recording leaves out", () => {

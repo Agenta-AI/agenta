@@ -243,11 +243,13 @@ const contentHeight = (el: HTMLTextAreaElement, cs: CSSStyleDeclaration): number
     }
     for (const name of MEASURED_STYLES) measurer.style.setProperty(name, cs.getPropertyValue(name))
     document.body.appendChild(measurer)
-    measurer.value = el.value
-    const height = measurer.scrollHeight
-    measurer.value = ""
-    measurer.remove()
-    return height
+    try {
+        measurer.value = el.value
+        return measurer.scrollHeight
+    } finally {
+        measurer.value = ""
+        measurer.remove()
+    }
 }
 
 export function AutosizeTextarea({
