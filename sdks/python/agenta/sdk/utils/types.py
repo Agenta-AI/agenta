@@ -1468,9 +1468,10 @@ class _PermissionsSchema(BaseModel):
         default=_DEFAULT_PERMISSION_MODE,
         title="Permissions",
         description=(
-            "allow runs every tool without asking. ask requires approval for every tool. "
-            "deny refuses every tool. allow_reads runs read-hinted tools and asks for "
-            "everything else. Omitting this field applies allow_reads; the standard "
+            "Applies to a tool call when nothing more specific decides it, such as a "
+            "permission set on the tool or its MCP server. allow runs it without asking. "
+            "ask requires approval. deny refuses it. allow_reads runs read-hinted tools and "
+            "asks for everything else. Omitting this field applies allow_reads; the standard "
             "creation template sets it to allow."
         ),
     )
