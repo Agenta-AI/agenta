@@ -19,10 +19,17 @@ import {TooltipProvider} from "@agenta/ui/ui"
 import {DockSlotContext, type DockAnswerOptions, type DockArrival, type DockSlot} from "./slot"
 import {DOCK_ORDER, type DockEntry} from "./types"
 
-/** Each dock behind shows this much above the one in front of it, and is this much narrower a side. */
-const EDGE_STEP = 6
-const EDGE_INSET = 8
-/** A compact stack shows two edges at most; a wide one shows every edge. */
+/** Each card behind sits 10px higher and 2.5% of the stack's width narrower a side, per place. */
+const EDGE_STEP = 10
+const EDGE_INSET = 0.025
+/** Its line fades with its place: the border token mixed into the background. */
+const EDGE_LINE = [
+    "[&>:nth-child(1)]:[--border:color-mix(in_srgb,var(--dock-edge-line)_85%,var(--background))]",
+    "[&>:nth-child(2)]:[--border:color-mix(in_srgb,var(--dock-edge-line)_60%,var(--background))]",
+    "[&>:nth-child(3)]:[--border:color-mix(in_srgb,var(--dock-edge-line)_35%,var(--background))]",
+]
+/** Cards shown behind the front dock: three, two when compact. ⌥↓ still reaches every dock. */
+const MAX_EDGES = 3
 const PHONE_EDGES = 2
 
 type Phase = "open" | "folding" | "folded"
@@ -87,6 +94,24 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
 ) {
     const t = useT(chatDockCatalog)
     const [measured, measure] = useDockCompactWidth()
+    const [stack, setStack] = useState<HTMLDivElement | null>(null)
+    const [width, setWidth] = useState(0)
+    const stackRef = useCallback(
+        (element: HTMLDivElement | null) => {
+            measure(element)
+            setStack(element)
+        },
+        [measure],
+    )
+    useLayoutEffect(() => {
+        if (!stack) return
+        const read = () => setWidth(stack.getBoundingClientRect().width)
+        read()
+        if (typeof ResizeObserver === "undefined") return
+        const observer = new ResizeObserver(read)
+        observer.observe(stack)
+        return () => observer.disconnect()
+    }, [stack])
     const compactWindow = useDockPhone()
     const phone = measured ?? compactWindow
     const [states, setStates] = useState<Record<string, SlotState>>({})
@@ -287,14 +312,17 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
 
     const slots = useMemo(() => {
         const map = new Map<string, DockSlot>()
+        const open = ordered.filter((entry) => stateOf(entry.key).phase !== "folded")
         for (const entry of ordered) {
             const state = stateOf(entry.key)
+            const at = open.indexOf(entry)
             map.set(entry.key, {
                 key: entry.key,
                 name: entry.name,
                 status: entry.status,
                 front: entry.key === front?.key && state.phase === "open",
                 arrival: entry.key === front?.key ? arrival : "none",
+                place: open.length > 1 && at >= 0 ? {at: at + 1, count: open.length} : null,
                 failure: state.failure,
                 answer: answer(entry),
                 setWorking: (working) => {
@@ -320,14 +348,16 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
 
     if (ordered.length === 0 && !leaving) return null
 
-    const behind = waiting.filter((entry) => entry.key !== front?.key)
-    const edges = phone ? behind.slice(0, PHONE_EDGES) : behind
+    // The cards behind follow the front dock in order and go around: the nearest is the next one.
+    const at = waiting.findIndex((entry) => entry.key === front?.key)
+    const behind = at < 0 ? waiting : [...waiting.slice(at + 1), ...waiting.slice(0, at)]
+    const edges = behind.slice(0, phone ? PHONE_EDGES : MAX_EDGES)
 
     return (
         // The docks' key hints and segments carry their own tooltips, in every host.
         <TooltipProvider>
             <DockCompactProvider value={measured}>
-                <div ref={measure} className="relative shrink-0" data-dock-stack>
+                <div ref={stackRef} className="relative shrink-0" data-dock-stack>
                     {/* Before the front dock: Tab reaches the edges first (Spec, s-focus). */}
                     {leaving ? (
                         <div
@@ -346,7 +376,12 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                         </div>
                     ) : null}
                     {front && edges.length > 0 && !leaving ? (
-                        <div className="pointer-events-none absolute inset-x-0 top-0 z-10">
+                        <div
+                            className={cn(
+                                "pointer-events-none absolute inset-x-0 top-0 z-10 [--dock-edge-line:var(--border)]",
+                                EDGE_LINE,
+                            )}
+                        >
                             {edges.map((entry, index) => {
                                 const depth = index + 1
                                 const top = fresh.has(entry.key) ? 0 : -EDGE_STEP * depth
@@ -359,7 +394,7 @@ export const DockStack = forwardRef<DockStackHandle, DockStackProps>(function Do
                                             status: activity ?? entry.status,
                                         })}
                                         top={top}
-                                        inset={EDGE_INSET * depth}
+                                        inset={Math.round(width * EDGE_INSET * depth)}
                                         zIndex={edges.length - index}
                                         onSelect={() => bringForward(entry.key)}
                                     />

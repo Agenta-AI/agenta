@@ -538,7 +538,14 @@ export const QuestionDock = ({meta, settle, asker, access, mark}: QuestionDockPr
         </>
     ) : step ? (
         <>
-            <QuestionMessage text={form.message} />
+            {/* One question whose message only repeats it shows the question once. */}
+            <QuestionMessage
+                text={
+                    steps.length === 1 && form.message.trim() === step.label.trim()
+                        ? ""
+                        : form.message
+                }
+            />
             <QuestionLabel step={step} clamp={phone} />
             {rows.length > 0 ? (
                 <OptionList

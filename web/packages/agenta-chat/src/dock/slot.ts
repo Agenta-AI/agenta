@@ -24,6 +24,8 @@ export interface DockSlot {
     /** The dock in front: it alone takes keys and shows key tooltips. */
     front: boolean
     arrival: DockArrival
+    /** Its place among the waiting docks ("2 of 6"), when more than one waits. */
+    place: {at: number; count: number} | null
     /** The last answer failed; the dock came back with this banner. */
     failure: string | null
     /**

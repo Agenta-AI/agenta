@@ -41,6 +41,20 @@ const SheetDock = () => {
     )
 }
 
+const DismissDock = () => {
+    const slot = useDockSlot()
+    return (
+        <DockShell
+            mark={<span />}
+            title={slot.name}
+            actions={[
+                {label: "Skip", role: "dismiss", variant: "ghost", onPress: () => {}},
+                {label: "Send answer", role: "primary", onPress: () => {}},
+            ]}
+        />
+    )
+}
+
 const entries = (keys: string[]) =>
     keys.map((key) => dockEntry(key, () => <SheetDock />, {name: key}))
 
@@ -73,12 +87,53 @@ describe("dock layout from the stack's own width", () => {
         expect(screen.queryByRole("button", {name: "More options"})).toBeNull()
     })
 
-    it("starts the header meta with a middle dot", () => {
+    it("sets the header meta after the name with an 8px gap and no separator", () => {
         phoneWindow(false)
         stackWidth(800)
         render(<DockStack entries={entries(["A"])} />)
         const meta = screen.getByText("another session")
-        expect(meta.parentElement!.textContent).toBe("· another session")
+        expect(meta.textContent).toBe("another session")
+        expect(meta.parentElement!.className).toContain("gap-2")
+        expect(meta.parentElement!.textContent).toBe("Aanother session")
+    })
+
+    it("draws the dismiss as a plain ghost button in the foreground color", () => {
+        phoneWindow(false)
+        stackWidth(800)
+        render(<DockStack entries={[dockEntry("A", () => <DismissDock />, {name: "A"})]} />)
+        expect(screen.getByRole("button", {name: "Skip"}).className).not.toContain(
+            "text-muted-foreground",
+        )
+    })
+
+    it("shows three cards behind at most, 10px higher and 2.5% narrower a side per place, with a fading line", () => {
+        phoneWindow(false)
+        stackWidth(800)
+        render(<DockStack entries={entries(["A", "B", "C", "D", "E", "F"])} />)
+        const cards = screen.getAllByRole("button", {name: /^Bring forward/})
+        expect(cards).toHaveLength(3)
+        expect(cards.map((card) => card.dataset.top)).toEqual(["-10", "-20", "-30"])
+        expect(cards.map((card) => card.style.left)).toEqual(["20px", "40px", "60px"])
+        expect(cards[2].style.height).toContain("30px")
+        const lines = cards[0].parentElement!.className
+        for (const mix of ["_85%", "_60%", "_35%"]) expect(lines).toContain(mix)
+    })
+
+    it("puts the dock after the front one nearest, goes around, and says the front dock's place", () => {
+        phoneWindow(false)
+        stackWidth(800)
+        render(<DockStack entries={entries(["A", "B", "C", "D"])} />)
+        expect(screen.getByRole("heading", {name: /^A ?, 1 of 4$/})).toBeTruthy()
+        fireEvent.click(screen.getByRole("button", {name: /^Bring forward: C,/}))
+        const names = screen
+            .getAllByRole("button", {name: /^Bring forward/})
+            .map((card) => card.getAttribute("aria-label"))
+        expect(names).toEqual([
+            "Bring forward: D, Needs approval",
+            "Bring forward: A, Needs approval",
+            "Bring forward: B, Needs approval",
+        ])
+        expect(screen.getByRole("heading", {name: /^C ?, 3 of 4$/})).toBeTruthy()
     })
 
     it("opens the ··· bottom sheet on a phone, with the dock's name, meta, a close and switch rows", () => {

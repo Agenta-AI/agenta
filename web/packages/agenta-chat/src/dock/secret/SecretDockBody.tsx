@@ -691,7 +691,7 @@ export const SecretDockBody = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     title={url}
-                    className="break-all text-link underline"
+                    className="break-words text-link underline"
                 >
                     {shortUrl(url)}
                 </a>
@@ -702,12 +702,12 @@ export const SecretDockBody = ({
                         variant="secondary"
                         aria-label={t("chat.secretDock.renameVariable", {envVar: text})}
                         onClick={() => setEditingEnv(true)}
-                        className="h-auto whitespace-normal break-all rounded-sm px-1 align-baseline font-mono text-code-sm font-normal text-foreground"
+                        className="h-auto whitespace-normal break-words rounded-sm px-1 align-baseline font-mono text-code-sm font-medium text-foreground"
                     >
                         {text}
                     </Button>
                 ) : (
-                    <code className="break-all rounded-sm bg-secondary px-1 font-mono text-code-sm">
+                    <code className="break-words rounded-sm bg-secondary px-1 font-mono text-code-sm font-medium">
                         {text}
                     </code>
                 ),

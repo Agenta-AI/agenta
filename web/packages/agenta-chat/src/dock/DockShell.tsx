@@ -177,11 +177,6 @@ export const DockShell = ({
                 }
                 disabled={action.disabled}
                 onClick={action.onPress}
-                className={cn(
-                    action.variant === "ghost" &&
-                        action.role === "dismiss" &&
-                        "text-muted-foreground",
-                )}
             >
                 {action.icon}
                 {action.label}
@@ -215,18 +210,22 @@ export const DockShell = ({
             <AutoHeight easing="out" anchor="bottom">
                 <header className={cn("flex min-h-11 items-center gap-2 px-3 pb-1.5 pt-2.5", swap)}>
                     <span className="flex shrink-0 items-center">{mark}</span>
-                    <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
                         <h3
                             data-dock-heading
                             tabIndex={-1}
                             className="m-0 min-w-0 truncate text-label font-medium text-foreground outline-none"
                         >
                             {title}
+                            {slot.front && slot.place ? (
+                                <span className="sr-only">
+                                    {`, ${t("chat.dock.place", slot.place)}`}
+                                </span>
+                            ) : null}
                         </h3>
                         {meta && !(phone && sheetItems.length > 0) ? (
                             <span className="min-w-0 shrink truncate text-meta text-muted-foreground">
-                                <span aria-hidden>{"· "}</span>
-                                <span>{meta}</span>
+                                {meta}
                             </span>
                         ) : null}
                     </span>

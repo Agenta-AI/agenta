@@ -2,7 +2,7 @@
     "accessChecking": "Vérification de qui peut répondre",
     "accessUnknown": "Impossible de vérifier qui peut répondre.",
     "answerFailed": "Votre réponse n’a pas été transmise, donc l’agent attend toujours. Réessayez.",
-    "bringForward": "Mettre au premier plan : {{name}} · {{status}}",
+    "bringForward": "Mettre au premier plan : {{name}}, {{status}}",
     "more": "Plus d’options",
     "outcome": "{{outcome}} : {{name}}",
     "region": "{{status}} : {{name}}",
@@ -14,5 +14,6 @@
     "statusSession": "D’une autre session",
     "statusSignIn": "Connexion requise",
     "tryAgain": "Réessayer",
-    "untitledSession": "Session sans titre"
+    "untitledSession": "Session sans titre",
+    "place": "{{at}} sur {{count}}"
 }

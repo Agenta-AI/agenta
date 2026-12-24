@@ -106,7 +106,7 @@ describe("DockStack", () => {
         rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
         expect(slotOf("Question").hidden).toBe(false)
         expect(
-            screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"}),
+            screen.getByRole("button", {name: "Bring forward: Slack, Needs approval"}),
         ).toBeTruthy()
 
         const other = renderDocks([entry("Notion", undefined, "question")])
@@ -122,9 +122,9 @@ describe("DockStack", () => {
         const {rerenderDocks} = renderDocks([entry("Question", undefined, "question")])
         screen.getByLabelText("Question value").focus()
         rerenderDocks([entry("Question", undefined, "question"), entry("Slack")])
-        const edge = screen.getByRole("button", {name: "Bring forward: Slack · Needs approval"})
+        const edge = screen.getByRole("button", {name: "Bring forward: Slack, Needs approval"})
         expect(edge.dataset.top).toBe("0")
-        await waitFor(() => expect(edge.dataset.top).toBe("-6"))
+        await waitFor(() => expect(edge.dataset.top).toBe("-10"))
         expect(edge.childElementCount).toBe(0)
         expect(edge.textContent).toBe("")
     })
@@ -148,7 +148,7 @@ describe("DockStack", () => {
         expect(hidden("hello later")).toBe(true)
         fireEvent.click(
             screen.getByRole("button", {
-                name: "Bring forward: 1 queued message · Waits for your answer",
+                name: "Bring forward: 1 queued message, Waits for your answer",
             }),
         )
         expect(hidden("hello later")).toBe(false)
@@ -190,22 +190,22 @@ describe("DockStack", () => {
         expect(screen.getByRole("button", {name: /Bring forward: queue/})).toBeTruthy()
     })
 
-    it("shows every waiting dock as a plain edge that lifts on hover and comes forward on click", () => {
+    it("shows three waiting docks as plain cards that lift on hover and come forward on click", () => {
         renderDocks(["A", "B", "C", "D", "E", "F"].map((key) => entry(key)))
         const edges = screen.getAllByRole("button", {
-            name: /^Bring forward: [B-F] · Needs approval$/,
+            name: /^Bring forward: [B-F], Needs approval$/,
         })
-        expect(edges).toHaveLength(5)
+        expect(edges).toHaveLength(3)
         fireEvent.mouseEnter(edges[0])
         fireEvent.focus(edges[0])
-        expect(edges[0].dataset.top).toBe("-6")
+        expect(edges[0].dataset.top).toBe("-10")
         expect(edges[0].textContent).toBe("")
         // Ends where the front dock starts, so it never covers that dock's top border.
-        expect(edges[0].style.height).toContain("6px")
+        expect(edges[0].style.height).toContain("10px")
         expect(edges[0].className).toContain("hover:[--lift:4px]")
         expect(edges[0].className).toContain("focus-ring")
-        fireEvent.click(edges[4])
-        expect(slotOf("F").hidden).toBe(false)
+        fireEvent.click(edges[2])
+        expect(slotOf("D").hidden).toBe(false)
         expect(slotOf("A").hidden).toBe(true)
     })
 

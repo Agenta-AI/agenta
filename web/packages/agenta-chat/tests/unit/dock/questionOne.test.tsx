@@ -32,6 +32,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("one pick-one question", () => {
+    it("shows the question once when the agent's message only repeats it", () => {
+        renderQuestion({...ENV, message: "Environment"})
+
+        expect(screen.getAllByText("Environment")).toHaveLength(1)
+    })
+
     it("shows the asker, the rows with their description, and no Send button", () => {
         renderQuestion(ENV)
 
