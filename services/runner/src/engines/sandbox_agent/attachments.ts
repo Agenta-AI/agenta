@@ -195,7 +195,9 @@ export function collectLegacyInlineImages(
   if (!message || !Array.isArray(message.content)) return [];
   const images: InlineImage[] = [];
   for (const block of message.content) {
-    if (!isLegacyInlineImageBlock(block)) continue;
+    if (block?.type !== "image") continue;
+    // A remote image is not inline. A block with neither data nor a link is an unreadable image.
+    if (!isLegacyInlineImageBlock(block) && block.uri) continue;
     if (typeof block.uri === "string" && block.uri.startsWith("data:")) {
       const parsed = parseDataUri(block.uri);
       if (parsed) {
@@ -231,12 +233,14 @@ const INLINE_IMAGE_EXTENSIONS = new Map([
 
 /**
  * A working-copy reference for an inline image, which arrives without an id or a filename.
- * The id is a UUID built from the content hash, so sending the same image again reuses its file.
+ * The id is a UUID built from the hash of the decoded bytes, so sending the same image again
+ * reuses its file.
  */
-export function inlineImageRef(image: InlineImage): AttachmentRef {
-  const mediaType = mediaBase(image.mimeType);
+export function inlineImageRef(mimeType: string, bytes: Buffer): AttachmentRef {
+  const mediaType = mediaBase(mimeType);
   const hash = createHash("sha256")
-    .update(mediaType + "\n" + image.data)
+    .update(mediaType + "\n")
+    .update(bytes)
     .digest("hex");
   const extension = INLINE_IMAGE_EXTENSIONS.get(mediaType);
   return {
@@ -249,7 +253,7 @@ export function inlineImageRef(image: InlineImage): AttachmentRef {
     ].join("-"),
     filename: extension ? "image." + extension : "image",
     mediaType,
-    size: Buffer.from(image.data, "base64").byteLength,
+    size: bytes.byteLength,
   };
 }
 

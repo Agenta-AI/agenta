@@ -518,17 +518,17 @@ export async function runTurn(
       : undefined;
     limitStopSettled = endedAs === "cancelled";
   };
-  /** Wait for `work`, or throw once a Stop or a run limit ends the turn before it settles. */
-  const withinTurn = async <T>(work: Promise<T>): Promise<T> => {
+  /** Do `work`, or throw once a Stop or a run limit ends the turn before it starts or settles. */
+  const withinTurn = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (signal?.aborted || runLimitReason) throw new Error("the turn ended first");
     let onAbort: (() => void) | undefined;
     const turnEnded = new Promise<never>((_resolve, reject) => {
       onAbort = () => reject(new Error("the turn ended first"));
-      if (signal?.aborted) onAbort();
-      else signal?.addEventListener("abort", onAbort, { once: true });
+      signal?.addEventListener("abort", onAbort, { once: true });
       void runLimitTripped.then(onAbort);
     });
     try {
-      return await Promise.race([work, turnEnded]);
+      return await Promise.race([work(), turnEnded]);
     } finally {
       if (onAbort) signal?.removeEventListener("abort", onAbort);
     }
@@ -740,6 +740,7 @@ export async function runTurn(
     }
 
     let promptBlocks: AcpPromptBlock[] = [{ type: "text", text: turnText }];
+    let stoppedInImageWrite = false;
     if (!opts.resume) {
       const current = currentUserTurn(request);
       const refs = collectAttachmentRefs(current.message);
@@ -782,10 +783,10 @@ export async function runTurn(
         } else {
           // Same fallback as an uploaded attachment: put the file in the workspace and name it in
           // the prompt, so the model can still read it.
-          const ref = inlineImageRef(image);
+          const ref = inlineImageRef(image.mimeType, bytes);
           try {
             if (!usable) throw new Error("no image data");
-            await withinTurn(
+            await withinTurn(() =>
               materializeWorkingCopy(env.sandbox, plan, ref, bytes),
             );
             resolved.push({ ref, gate, inline: true });
@@ -802,9 +803,13 @@ export async function runTurn(
             );
           }
           // A tripped limit ends the turn here, as it does while the prompt runs. A Stop goes on to
-          // the prompt race below, which ends the turn as cancelled.
+          // the prompt race below, which ends the turn as cancelled without sending the prompt.
           if (runLimitReason) {
             throw runLimitPublicError ?? new Error(runLimitReason);
+          }
+          if (signal?.aborted) {
+            stoppedInImageWrite = true;
+            break;
           }
         }
         logger(
@@ -1737,7 +1742,11 @@ export async function runTurn(
       }
     } else {
       promptStartedAtMs = Date.now();
-      promptPromise = Promise.resolve(env.session.prompt(promptBlocks));
+      // The harness never sees a message that was stopped during an image write. The rejection
+      // counts as an unsettled cancel, so the next turn replays the transcript, which has it.
+      promptPromise = stoppedInImageWrite
+        ? Promise.reject(new Error("stopped before the prompt"))
+        : Promise.resolve(env.session.prompt(promptBlocks));
       promptPromise.catch(() => {});
     }
     // A user Stop aborts `signal`. That abort does NOT reach the harness: the signal is handed to
