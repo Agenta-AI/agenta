@@ -2,13 +2,14 @@
     "badAnswer": "Resposta ruim",
     "copied": "Copiado",
     "copy": "Copiar",
-    "editAndRerun": "Editar e executar de novo",
+    "editMessage": "Editar mensagem",
     "goodAnswer": "Boa resposta",
-    "rerunTurn": "Executar este turno de novo",
-    "saveFailed": "Não foi possível salvar seu feedback. Tente de novo.",
+    "saveFailed": "Não salvo",
     "send": "Enviar",
     "skip": "Pular",
-    "tryAgain": "Tentar de novo",
+    "runAgain": "Executar novamente",
     "viewTrace": "Ver rastreamento",
-    "whyPrompt": "Quer dizer por quê? (opcional)"
+    "whyPrompt": "Quer dizer por quê? (opcional)",
+    "whatWorked": "O que funcionou bem?",
+    "whatBetter": "O que deveria melhorar?"
 }

@@ -1,3 +1,5 @@
 {
+    "askAdmin": "Nenhum modelo está configurado para este agente. Peça a um administrador do espaço de trabalho para adicionar um.",
+    "noModel": "Nenhum modelo está configurado para este agente.",
     "setUp": "Configurar"
 }

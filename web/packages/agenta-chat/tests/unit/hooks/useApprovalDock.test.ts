@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-import {ApprovalNotPendingError, type SessionInteractionRowStates} from "@agenta/entities/session"
+import {
+    ApprovalNotPendingError,
+    isApprovalNotResumedError,
+    type SessionInteractionRowStates,
+} from "@agenta/entities/session"
 import {act, renderHook} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {describe, expect, it, vi} from "vitest"
@@ -34,124 +38,39 @@ const settledAssistant: UIMessage = {
     parts: [{type: "text", text: "done"}],
 } as UIMessage
 
-const setup = (messages: UIMessage[]) => {
-    const respond = vi.fn()
+const setup = (
+    messages: UIMessage[],
+    respond = vi.fn().mockResolvedValue(undefined),
+    respondAll = vi.fn().mockResolvedValue(undefined),
+) => {
     const view = renderHook(
-        (props: {messages: UIMessage[]}) => useApprovalDock({messages: props.messages, respond}),
+        (props: {messages: UIMessage[]}) =>
+            useApprovalDock({messages: props.messages, respond, respondAll}),
         {initialProps: {messages}},
     )
-    return {respond, ...view}
+    return {respond, respondAll, ...view}
 }
 
+const ids = (approvals: {approvalId: string}[]) => approvals.map((a) => a.approvalId)
+
 describe("useApprovalDock", () => {
-    it("is closed with no pending gates", () => {
-        const {result} = setup([userTurn, settledAssistant])
-        expect(result.current.open).toBe(false)
-        expect(result.current.current).toBeNull()
-        expect(result.current.count).toBe(0)
-        // respond on an empty dock is a no-op.
-        act(() => {
-            result.current.respond(true)
-        })
-        expect(result.current.responding).toBe(false)
-    })
-
-    it("extracts the paused turn's gates: first is current, count covers the batch", () => {
+    it("lists the paused turn's gates in transcript order", () => {
         const {result} = setup([userTurn, assistantWithGates("g1", "g2", "g3")])
-        expect(result.current.open).toBe(true)
-        expect(result.current.count).toBe(3)
-        expect(result.current.current?.approvalId).toBe("g1")
-        expect(result.current.current?.toolName).toBe("send_email")
+        expect(ids(result.current.approvals)).toEqual(["g1", "g2", "g3"])
+        expect(setup([userTurn, settledAssistant]).result.current.approvals).toEqual([])
     })
 
-    it("respond answers the current gate once and latches until the gate changes", () => {
-        const {result, rerender, respond} = setup([userTurn, assistantWithGates("g1", "g2")])
-        act(() => {
-            result.current.respond(true)
-        })
-        expect(respond).toHaveBeenCalledTimes(1)
-        expect(respond).toHaveBeenCalledWith({id: "g1", approved: true})
-        expect(result.current.responding).toBe(true)
-        // A second click while responding is swallowed.
-        act(() => {
-            result.current.respond(false)
-        })
-        expect(respond).toHaveBeenCalledTimes(1)
-        // The SDK settles g1 → the next gate slides in and responding resets.
-        rerender({messages: [userTurn, assistantWithGates("g2")]})
-        expect(result.current.current?.approvalId).toBe("g2")
-        expect(result.current.responding).toBe(false)
-        act(() => {
-            result.current.respond(false)
-        })
-        expect(respond).toHaveBeenCalledWith({id: "g2", approved: false})
-    })
-
-    it("approveAll fans out to every gate and freezes the shown set while they settle", () => {
-        const {result, rerender, respond} = setup([userTurn, assistantWithGates("g1", "g2")])
-        act(() => {
-            result.current.approveAll()
-        })
-        expect(respond).toHaveBeenCalledTimes(2)
-        expect(respond).toHaveBeenNthCalledWith(1, {id: "g1", approved: true})
-        expect(respond).toHaveBeenNthCalledWith(2, {id: "g2", approved: true})
-        // g1 settles first — the card must NOT step to "1 of 1"; the shown set stays frozen.
-        rerender({messages: [userTurn, assistantWithGates("g2")]})
-        expect(result.current.count).toBe(2)
-        expect(result.current.current?.approvalId).toBe("g1")
-        expect(result.current.responding).toBe(true)
-        // All settle → the dock closes in one step.
-        rerender({messages: [userTurn, settledAssistant]})
-        expect(result.current.open).toBe(false)
-    })
-
-    it("approveAll uses one batch response when the host supports it", () => {
-        const respond = vi.fn()
-        const respondAll = vi.fn()
-        const {result} = renderHook(() =>
-            useApprovalDock({
-                messages: [userTurn, assistantWithGates("g1", "g2")],
-                respond,
-                respondAll,
-            }),
-        )
-
-        act(() => result.current.approveAll())
-
-        expect(respond).not.toHaveBeenCalled()
-        expect(respondAll).toHaveBeenCalledOnce()
-        expect(respondAll).toHaveBeenCalledWith({ids: ["g1", "g2"], approved: true})
-    })
-
-    it("keeps the last card latched while closed so a leave transition has content", () => {
-        const {result, rerender} = setup([userTurn, assistantWithGates("g1")])
-        expect(result.current.current?.approvalId).toBe("g1")
-        rerender({messages: [userTurn, settledAssistant]})
-        expect(result.current.open).toBe(false)
-        // The latched gate is still available for the closing animation frame.
-        expect(result.current.current?.approvalId).toBe("g1")
-    })
-
-    it("closes when the continuation reaches a terminal record", () => {
+    it("drops a gate whose continuation reached a terminal record", () => {
         const terminal = {
             ...assistantWithGates("g1"),
             metadata: {
-                approvalContinuation: {
-                    sourceExecutionId: "source-turn",
-                    executionId: "continuation-turn",
-                    state: "done",
-                    approvalIds: ["g1"],
-                },
+                approvalContinuation: {state: "done", approvalIds: ["g1"]},
             },
         } as UIMessage
-
-        const {result} = setup([userTurn, terminal])
-
-        expect(result.current.open).toBe(false)
+        expect(setup([userTurn, terminal]).result.current.approvals).toEqual([])
     })
 
-    it("closes when another reader resolves the interaction row", () => {
-        const pending = assistantWithGates("g1")
+    it("drops a gate another reader resolved", () => {
         const rows: SessionInteractionRowStates = new Map([
             [
                 "g1",
@@ -163,178 +82,194 @@ describe("useApprovalDock", () => {
                 },
             ],
         ])
-        const reconciled = reconcileInteractionRowStates([pending], rows)
-        const {result} = setup(reconciled)
-
-        expect(result.current.open).toBe(false)
+        const reconciled = reconcileInteractionRowStates([assistantWithGates("g1")], rows)
+        expect(setup(reconciled).result.current.approvals).toEqual([])
     })
 
-    it("moves from sending to answered only after the response promise resolves", async () => {
-        let accept: (() => void) | undefined
-        const respond = vi.fn(
-            () =>
-                new Promise<void>((resolve) => {
-                    accept = resolve
-                }),
-        )
-        const {result} = renderHook(() =>
-            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
-        )
+    it("keeps an answered gate listed and marks it in flight until the transcript drops it", async () => {
+        let accept!: () => void
+        const respond = vi.fn(() => new Promise<void>((resolve) => (accept = resolve)))
+        const {result, rerender} = setup([assistantWithGates("g1")], respond)
 
-        act(() => result.current.respond(true))
-        expect(result.current.responding).toBe(true)
-        expect(result.current.answered).toBe(false)
+        let done!: Promise<void>
+        act(() => {
+            done = result.current.respondOne({id: "g1", approved: true, reason: "why"})
+        })
+        expect(respond).toHaveBeenCalledWith({id: "g1", approved: true, reason: "why"})
+        expect(ids(result.current.approvals)).toEqual(["g1"])
+        expect(result.current.settledIds.has("g1")).toBe(true)
 
-        await act(async () => accept?.())
-        expect(result.current.answered).toBe(true)
-        expect(result.current.errorText).toBeNull()
+        await act(async () => {
+            accept()
+            await done
+        })
+        rerender({messages: [settledAssistant]})
+        expect(result.current.settledIds.size).toBe(0)
     })
 
-    it("re-arms the pending decision and shows an error when submission fails", async () => {
-        const respond = vi.fn(() => Promise.reject(new Error("Network unavailable")))
-        const {result} = renderHook(() =>
-            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
+    it("rejects when an answer fails and clears the in-flight mark", async () => {
+        const respondAll = vi.fn().mockRejectedValue(new Error("Network unavailable"))
+        const {result} = setup([assistantWithGates("g1", "g2")], undefined, respondAll)
+        await act(async () => {
+            await expect(
+                result.current.respondAll({ids: ["g1", "g2"], approved: true}),
+            ).rejects.toThrow("Network unavailable")
+        })
+        expect(respondAll).toHaveBeenCalledWith({ids: ["g1", "g2"], approved: true})
+        expect(result.current.settledIds.size).toBe(0)
+    })
+})
+
+describe("an answer that is saved but resumes nothing", () => {
+    const saved = {durable: true, recoverable: true}
+
+    it("rejects one answer and a batch, and clears the in-flight marks", async () => {
+        const {result} = setup(
+            [assistantWithGates("g1", "g2")],
+            vi.fn().mockResolvedValue(saved),
+            vi.fn().mockResolvedValue(saved),
         )
-
-        await act(async () => result.current.respond(false))
-
-        expect(result.current.responding).toBe(false)
-        expect(result.current.answered).toBe(false)
-        expect(result.current.errorText).toBe("Network unavailable")
-        act(() => result.current.respond(false))
-        expect(respond).toHaveBeenCalledTimes(2)
+        await act(async () => {
+            await expect(result.current.respondOne({id: "g1", approved: true})).rejects.toSatisfy(
+                isApprovalNotResumedError,
+            )
+            await expect(
+                result.current.respondAll({ids: ["g1", "g2"], approved: true}),
+            ).rejects.toSatisfy(isApprovalNotResumedError)
+        })
+        expect(result.current.settledIds.size).toBe(0)
     })
 
-    it("says the approval was lost when it has no saved row to answer", async () => {
-        // The runner never saved the gate's row, so a refresh cannot bring it back.
-        const respond = vi.fn(() => Promise.reject(new ApprovalNotPendingError()))
-        const {result} = renderHook(() =>
-            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
+    it("lets the next message out without a second answer to the saved gate", async () => {
+        const respondAll = vi.fn().mockRejectedValue(new Error("409"))
+        const {result} = setup(
+            [userTurn, assistantWithGates("g1")],
+            vi.fn().mockResolvedValue(saved),
+            respondAll,
         )
+        expect(result.current.mustQueue()).toBe(false)
+        await act(async () => {
+            await result.current.respondOne({id: "g1", approved: true}).catch(() => undefined)
+        })
+        expect(result.current.mustQueue()).toBe(true)
+        await act(async () => {
+            await expect(result.current.dismiss()).resolves.toBeUndefined()
+        })
+        expect(respondAll).not.toHaveBeenCalled()
+        expect(result.current.dismissedIds).toEqual(new Set(["g1"]))
+    })
+})
 
-        await act(async () => result.current.respond(true))
+describe("mustQueue", () => {
+    const halfApproved = (): UIMessage => {
+        const message = assistantWithGates("g1", "g2")
+        const [first, ...rest] = message.parts
+        const answered = {
+            ...first,
+            state: "approval-responded",
+            approval: {id: "g1", approved: true},
+        }
+        return {...message, parts: [answered, ...rest]} as UIMessage
+    }
 
-        expect(result.current.responding).toBe(false)
-        expect(result.current.errorText).toBe(
-            "This approval was lost. Send a new message to continue.",
-        )
+    it("is true once one gate of the turn is approved, before and after the transcript has it", async () => {
+        const {result, respondAll, rerender} = setup([userTurn, assistantWithGates("g1", "g2")])
+        expect(result.current.mustQueue()).toBe(false)
+        await act(() => result.current.respondOne({id: "g1", approved: true}))
+        expect(result.current.mustQueue()).toBe(true)
+        rerender({messages: [userTurn, halfApproved()]})
+        expect(result.current.mustQueue()).toBe(true)
+        await act(() => result.current.dismiss())
+        expect(respondAll).toHaveBeenCalledExactlyOnceWith({ids: ["g2"], approved: false})
     })
 
-    it("preserves a recoverable durable response for the shared card", async () => {
-        const respond = vi.fn(() => Promise.resolve({durable: true, recoverable: true}))
-        const {result} = renderHook(() =>
-            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
-        )
-
-        await act(async () => result.current.respond(true))
-
-        expect(result.current.answered).toBe(true)
-        expect(result.current.recoverable).toBe(true)
+    it("is true after a reload of a half approved turn", () => {
+        expect(setup([userTurn, halfApproved()]).result.current.mustQueue()).toBe(true)
     })
 
-    it("does not apply a late recoverable result to the next interaction", async () => {
-        let resolveFirst: ((value: {durable: boolean; recoverable: boolean}) => void) | undefined
-        const respond = vi.fn(
-            () =>
-                new Promise<{durable: boolean; recoverable: boolean}>((resolve) => {
-                    resolveFirst = resolve
-                }),
-        )
-        const {result, rerender} = renderHook(
-            (props: {messages: UIMessage[]}) =>
-                useApprovalDock({messages: props.messages, respond}),
-            {initialProps: {messages: [assistantWithGates("g1")]}},
-        )
+    it("is false when the other gate was denied, or its approval failed", async () => {
+        const denied = setup([userTurn, assistantWithGates("g1", "g2")])
+        await act(() => denied.result.current.respondOne({id: "g1", approved: false}))
+        expect(denied.result.current.mustQueue()).toBe(false)
 
-        act(() => result.current.respond(true))
-        rerender({messages: [assistantWithGates("g2")]})
-        await act(async () => resolveFirst?.({durable: true, recoverable: true}))
-
-        expect(result.current.current?.approvalId).toBe("g2")
-        expect(result.current.answered).toBe(false)
-        expect(result.current.recoverable).toBe(false)
+        const failed = setup(
+            [userTurn, assistantWithGates("g1", "g2")],
+            vi.fn().mockRejectedValue(new Error("offline")),
+        )
+        await act(async () => {
+            await failed.result.current
+                .respondOne({id: "g1", approved: true})
+                .catch(() => undefined)
+        })
+        expect(failed.result.current.mustQueue()).toBe(false)
     })
 })
 
 describe("host-driven dismiss", () => {
-    // A chat message sent over a pending approval replaces it: every shown gate is denied, then
-    // the host steers the message into the resumed run.
-    it("denies every shown gate in one write and closes the dock", async () => {
-        const respond = vi.fn()
-        const respondAll = vi.fn().mockResolvedValue(undefined)
-        const {result} = renderHook(() =>
-            useApprovalDock({
-                messages: [userTurn, assistantWithGates("g1", "g2")],
-                respond,
-                respondAll,
-            }),
-        )
-
+    // A chat message sent over a pending approval replaces it: every gate is denied first.
+    it("denies every gate of this chat in one write", async () => {
+        const {result, respond, respondAll} = setup([userTurn, assistantWithGates("g1", "g2")])
         await act(async () => {
             await result.current.dismiss()
         })
-
         expect(respondAll).toHaveBeenCalledExactlyOnceWith({ids: ["g1", "g2"], approved: false})
         expect(respond).not.toHaveBeenCalled()
-        expect(result.current.open).toBe(false)
+        expect(result.current.settledIds).toEqual(new Set(["g1", "g2"]))
     })
 
-    it("gives the gates back and lets the failure through when the denial fails", async () => {
-        const respond = vi.fn().mockRejectedValue(new Error("offline"))
-        const {result} = renderHook(() =>
-            useApprovalDock({messages: [userTurn, assistantWithGates("g1")], respond}),
+    it("marks the gates dismissed at once, while the denial is still out", () => {
+        const respondAll = vi.fn(() => new Promise<void>(() => undefined))
+        const {result} = setup(
+            [userTurn, assistantWithGates("g1", "g2")],
+            undefined,
+            respondAll as never,
         )
+        act(() => {
+            void result.current.dismiss()
+        })
+        expect(result.current.dismissedIds).toEqual(new Set(["g1", "g2"]))
+    })
 
+    it("never marks a gate answered in its own dock as dismissed", async () => {
+        const {result} = setup([userTurn, assistantWithGates("g1")])
+        await act(async () => {
+            await result.current.respondOne({id: "g1", approved: true})
+        })
+        expect(result.current.dismissedIds.size).toBe(0)
+    })
+
+    it("lets the failure through and clears the marks when the denial fails", async () => {
+        const respondAll = vi.fn().mockRejectedValue(new Error("offline"))
+        const {result} = setup([userTurn, assistantWithGates("g1")], undefined, respondAll)
         await act(async () => {
             await expect(result.current.dismiss()).rejects.toThrow("offline")
         })
-
-        expect(respond).toHaveBeenCalledExactlyOnceWith({id: "g1", approved: false})
-        expect(result.current.open).toBe(true)
+        expect(result.current.dismissedIds.size).toBe(0)
+        expect(result.current.settledIds.size).toBe(0)
     })
 
-    it("lets a new message through over a lost approval and closes the dock", async () => {
-        // "Send a new message to continue" must work: a gate with no saved row has nothing to deny.
+    it("lets a new message through over a gate with no saved row", async () => {
         const respondAll = vi.fn().mockRejectedValue(new ApprovalNotPendingError())
-        const {result} = renderHook(() =>
-            useApprovalDock({
-                messages: [userTurn, assistantWithGates("g1")],
-                respond: vi.fn(),
-                respondAll,
-            }),
-        )
-
+        const {result} = setup([userTurn, assistantWithGates("g1")], undefined, respondAll)
         await act(async () => {
             await expect(result.current.dismiss()).resolves.toBeUndefined()
         })
-
-        expect(result.current.open).toBe(false)
     })
 
-    it("gives the gates back instead of letting a message steer into a run that will not resume", async () => {
-        // A recoverable denial is recorded, but nothing resumes until the user sends again.
+    it("refuses to steer into a run that will not resume", async () => {
         const respondAll = vi.fn().mockResolvedValue({durable: true, recoverable: true})
-        const {result} = renderHook(() =>
-            useApprovalDock({
-                messages: [userTurn, assistantWithGates("g1")],
-                respond: vi.fn(),
-                respondAll,
-            }),
-        )
-
+        const {result} = setup([userTurn, assistantWithGates("g1")], undefined, respondAll)
         await act(async () => {
             await expect(result.current.dismiss()).rejects.toThrow("didn't resume")
         })
-
-        expect(result.current.open).toBe(true)
-        expect(result.current.recoverable).toBe(true)
+        expect(result.current.settledIds.size).toBe(0)
     })
 
     it("does nothing when no gate is pending", async () => {
-        const {result, respond} = setup([userTurn, settledAssistant])
+        const {result, respondAll} = setup([userTurn, settledAssistant])
         await act(async () => {
             await result.current.dismiss()
         })
-        expect(respond).not.toHaveBeenCalled()
+        expect(respondAll).not.toHaveBeenCalled()
     })
 })

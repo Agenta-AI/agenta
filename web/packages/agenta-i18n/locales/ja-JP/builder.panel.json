@@ -9,7 +9,7 @@
     "backToChat": "チャットに戻る",
     "question": "{{agent}} の何を変更しますか？",
     "intro": "変更、テスト、仕組みの説明ができます。",
-    "placeholder": "変更、テスト、説明を依頼",
+    "placeholder": "変更を依頼",
     "recentChats": "最近のチャット",
     "viewAll": "すべて表示",
     "searchChats": "チャットを検索…",

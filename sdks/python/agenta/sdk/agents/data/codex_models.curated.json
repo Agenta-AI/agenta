@@ -21,6 +21,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-6.2 Sol",
+      "tagline": "Go-to for coding",
       "description": "OpenAI's go-to model for coding and everyday agent work.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 4}
     },
@@ -39,6 +40,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-6.2 Astra",
+      "tagline": "Most capable",
       "description": "OpenAI's most capable model, for complex coding and professional work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
@@ -57,6 +59,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-6.1 Terra",
+      "tagline": "Efficient mid tier",
       "description": "Efficient mid tier between Sol and Luna, tuned for visual understanding and computer use.",
       "ratings": {"cost": 4, "intelligence": 3, "speed": 4}
     },
@@ -75,6 +78,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-6.1 Sol",
+      "tagline": "Previous Sol, lower cost",
       "description": "The previous Sol generation: near-Astra performance for complex work at a lower cost.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
@@ -93,6 +97,7 @@
       "context_window": 272000,
       "modalities": ["text", "image"],
       "label": "GPT-6 Astra",
+      "tagline": "Previous Astra",
       "description": "The previous Astra generation, for difficult coding, reasoning, research, and computer-use work.",
       "ratings": {"cost": 1, "intelligence": 5, "speed": 2}
     },
@@ -111,6 +116,7 @@
       "context_window": 272000,
       "modalities": ["text", "image"],
       "label": "GPT-6 Sol",
+      "tagline": "Earlier Sol",
       "description": "An earlier Sol generation for coding and everyday agent work.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     },
@@ -129,6 +135,7 @@
       "context_window": 272000,
       "modalities": ["text", "image"],
       "label": "GPT-6 Luna",
+      "tagline": "Fast and affordable",
       "description": "OpenAI's fast, affordable model for easier, high-volume tasks.",
       "ratings": {"cost": 5, "intelligence": 3, "speed": 5}
     },
@@ -146,6 +153,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-5.6 Sol",
+      "tagline": "Previous strongest tier",
       "description": "The previous generation's strongest reasoning tier for agentic coding.",
       "ratings": {"cost": 2, "intelligence": 5, "speed": 3}
     },
@@ -163,6 +171,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-5.6 Terra",
+      "tagline": "Previous balanced tier",
       "description": "The previous generation's balanced tier: strong capability at lower latency than Sol.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 4}
     },
@@ -180,6 +189,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-5.6 Luna",
+      "tagline": "Previous fastest tier",
       "description": "The previous generation's fastest, cheapest tier for high-volume or latency-sensitive work.",
       "ratings": {"cost": 5, "intelligence": 3, "speed": 5}
     },
@@ -197,6 +207,7 @@
       "context_window": 1050000,
       "modalities": ["text", "image"],
       "label": "GPT-5.5",
+      "tagline": "Prior generation",
       "description": "The prior Codex generation, still capable for everyday coding tasks.",
       "ratings": {"cost": 3, "intelligence": 4, "speed": 3}
     }

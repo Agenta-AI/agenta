@@ -49,8 +49,11 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
     const form = useSecretAttachForm({
         open: true,
         revisionId: writer.revisionId,
+        request: params.request,
         bindings,
         editingBinding: editing,
+        initialMode: params.initialMode,
+        defaultOwner: params.owner ?? "user",
         dirty: agentDirty,
         disabled: writer.readOnly || !canEditSecrets,
         canCreateSecret: canEditSecrets,
@@ -109,7 +112,7 @@ const SecretAttachViewBody = ({params, target, nav}: ViewProps<SecretAttachViewP
                     {t("entityUi.agentSecrets.needPermission")}
                 </div>
             ) : null}
-            <SecretAttachFields form={form} agentDirty={agentDirty} />
+            <SecretAttachFields form={form} request={params.request} agentDirty={agentDirty} />
             {editing && committed && canEditSecrets && !writer.readOnly ? (
                 <RemoveFromAgentFooter onClick={() => setConfirming(true)} />
             ) : null}

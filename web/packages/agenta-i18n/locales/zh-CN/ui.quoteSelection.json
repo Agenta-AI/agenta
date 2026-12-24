@@ -7,5 +7,7 @@
     "quoteAdded": "已添加引用。已附加 {{count}} 条。",
     "reply": "回复",
     "replyToSelection": "回复所选部分",
-    "sendNow": "立即发送"
+    "sendNow": "立即发送",
+    "agentReply": "Agent 回复",
+    "askAboutPart": "就这部分提问"
 }

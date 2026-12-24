@@ -1,11 +1,5 @@
-/**
- * Which parked `request_connection` calls the run is currently blocked on.
- *
- * Lifted out of the oss dock so /m and oss read the SAME set. It returns every pending
- * connect on the paused turn, not just the first: a turn can park several browser-fulfilled client
- * tools at once (see `useConnectFlow`'s per-flow popup naming, and the all-settled resume rule in
- * @agenta/playground `agentShouldResumeAfterApproval`), and the dock stacks them.
- */
+/** Which `request_connection` calls the paused turn holds, and which dock answers each one. */
+import {parseGatewayTarget, type GatewayTarget} from "@agenta/entity-ui/clientTools"
 import {buildRenderMap, isPendingClientToolInteraction} from "@agenta/playground/agent-chat"
 import type {ToolUIPart, UIMessage} from "ai"
 
@@ -16,6 +10,19 @@ import {clientToolMeta} from "./meta"
 /** Whether this client-tool meta is the connect interaction (the registry's two dispatch axes). */
 const isConnectInteraction = (meta: ClientToolMeta): boolean =>
     meta.renderKind === "connect" || meta.toolName === "request_connection"
+
+/**
+ * One parked connection and the dock that answers it: an app sign-in (`ConnectionDock`), or a
+ * provider key for a gateway target (`ProviderKeyDock`). A call carrying both is a gateway target.
+ */
+export type ConnectRequest =
+    | {kind: "app"; meta: ClientToolMeta}
+    | {kind: "provider-key"; meta: ClientToolMeta; target: GatewayTarget}
+
+export const connectRequestOf = (meta: ClientToolMeta): ConnectRequest => {
+    const target = parseGatewayTarget(meta.input)
+    return target ? {kind: "provider-key", meta, target} : {kind: "app", meta}
+}
 
 /**
  * The parked connect interactions the run is blocked on, in the order the agent asked for them.
@@ -35,26 +42,4 @@ export const getPendingConnectInteractions = (messages: UIMessage[]): ClientTool
         if (isConnectInteraction(meta)) pending.push(meta)
     }
     return pending
-}
-
-/**
- * EVERY connect call on the paused turn — settled ones included — in the order the agent asked.
- * The dock's progress dots need the whole batch in a stable order: the pending set alone loses a
- * connection the moment it settles, and reordering it (the user pulling a card forward) would walk
- * the dots around.
- */
-export const getConnectInteractions = (messages: UIMessage[]): ClientToolMeta[] => {
-    const last = messages[messages.length - 1]
-    if (!last || last.role !== "assistant") return []
-    const parts = last.parts ?? []
-    const renderMap = buildRenderMap(parts as {type?: string; data?: unknown}[])
-    const batch: ClientToolMeta[] = []
-    for (const part of parts) {
-        const type = (part as {type?: string}).type
-        if (typeof type !== "string" || !(type.startsWith("tool-") || type === "dynamic-tool"))
-            continue
-        const meta = clientToolMeta(part as ToolUIPart, renderMap)
-        if (isConnectInteraction(meta)) batch.push(meta)
-    }
-    return batch
 }

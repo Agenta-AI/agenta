@@ -106,6 +106,7 @@ def test_catalog_ships_platform_builder_ops():
         "wait_for_sessions",
         "cancel_session",
         "set_wakeup",
+        "suggest_replies",
     }
 
 

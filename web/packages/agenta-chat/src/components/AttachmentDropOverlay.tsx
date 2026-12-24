@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import chatAttachmentDropOverlayCatalog from "@agenta/i18n/catalogs/chat.attachmentDropOverlay"
-import {DownloadSimple} from "@phosphor-icons/react"
+import {UploadSimple} from "@phosphor-icons/react"
 
 export interface AttachmentDropOverlayProps {
     /** A drag carrying files is over the target. */
@@ -25,13 +25,14 @@ export const AttachmentDropOverlay = ({
     const t = useT(chatAttachmentDropOverlayCatalog)
     if (!active) return null
     return (
+        // A neutral layer with a dashed outline inset 5px; at the limit the title is muted, not red.
         <div
-            className={`pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed ${
-                atMax ? "border-destructive bg-destructive/10" : "border-warning bg-warning/10"
-            } ${className ?? ""}`}
+            className={`ag-drop pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-0.5 rounded-[inherit] bg-background outline-dashed outline-[1.5px] -outline-offset-[5px] outline-foreground/40 ${className ?? ""}`}
         >
-            <DownloadSimple size={24} className={atMax ? "text-destructive" : "text-foreground"} />
-            <span className={`text-label ${atMax ? "text-destructive" : "text-foreground"}`}>
+            <span
+                className={`flex items-center gap-1.5 text-label font-medium ${atMax ? "text-muted-foreground" : "text-foreground"}`}
+            >
+                <UploadSimple size={14} aria-hidden />
                 {atMax
                     ? t("chat.attachmentDropOverlay.limitReached")
                     : t("chat.attachmentDropOverlay.dropToAttach")}

@@ -1,4 +1,9 @@
 {
     "connectLeaveDescription": "変更を保存してこのプロジェクトでサーバーを接続しますか？それとも破棄しますか？",
-    "removedState": "この MCP サーバーはもうエージェントにありません。"
+    "removedState": "この MCP サーバーはもうエージェントにありません。",
+    "fixTitle": "MCP サーバー",
+    "fixNotSetUp": "このプロジェクトでは未設定です",
+    "fixDidNotConnect": "接続できませんでした",
+    "fixConnected": "接続済み",
+    "fixTryAgain": "再試行"
 }

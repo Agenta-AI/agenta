@@ -1,13 +1,14 @@
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {Button} from "@agenta/ui/ui"
+import {CaretDown, Lightbulb, Robot, Sparkle} from "@phosphor-icons/react"
 
 import {AgentPicker} from "./AgentPicker"
 import type {PageKey} from "./ideas"
 import type {AgentRef} from "./paneAgent"
 
-// The kit's small outline button, muted until hovered.
-const buttonClass = "shrink-0 text-muted-foreground hover:text-foreground"
+// The kit's small outline button: foreground text with a 14px muted icon.
+const buttonClass = "shrink-0 [&_svg]:text-muted-foreground"
 
 /** The quick actions that put a ready request in the composer, with no agent to pick. */
 const READY: {label: PageKey; request: PageKey}[] = [
@@ -34,7 +35,7 @@ export const PageQuickActions = ({
     return (
         <div
             // A narrow chat column shows one row that scrolls sideways.
-            className="flex flex-wrap justify-center gap-1.5 @max-content-sm/builder-chat:flex-nowrap @max-content-sm/builder-chat:justify-start @max-content-sm/builder-chat:overflow-x-auto @max-content-sm/builder-chat:[scrollbar-width:none]"
+            className="flex flex-wrap justify-center gap-2 @max-content-sm/builder-chat:flex-nowrap @max-content-sm/builder-chat:justify-start @max-content-sm/builder-chat:overflow-x-auto @max-content-sm/builder-chat:[scrollbar-width:none]"
             data-testid="builder-page-quick-actions"
         >
             {READY.map((action) => (
@@ -45,6 +46,7 @@ export const PageQuickActions = ({
                     className={buttonClass}
                     onClick={() => onFill(t(action.request))}
                 >
+                    <Sparkle size={14} aria-hidden />
                     {t(action.label)}
                 </Button>
             ))}
@@ -55,11 +57,14 @@ export const PageQuickActions = ({
                 }}
                 trigger={
                     <Button variant="outline" size="sm" className={buttonClass}>
+                        <Robot size={14} aria-hidden />
                         {t("builder.page.quickOptimize")}
+                        <CaretDown size={12} aria-hidden />
                     </Button>
                 }
             />
             <Button variant="outline" size="sm" className={buttonClass} onClick={onMoreIdeas}>
+                <Lightbulb size={14} aria-hidden />
                 {t("builder.page.moreIdeas")}
             </Button>
         </div>

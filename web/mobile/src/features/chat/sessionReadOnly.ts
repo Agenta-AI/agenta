@@ -1,4 +1,3 @@
-import {refusedSendRejections, SendRefusedError} from "@agenta/chat/model"
 import type {SessionSharingState} from "@agenta/entities/sharing"
 
 import {sharingCopy} from "@/lib/sharingCopy"
@@ -56,43 +55,39 @@ export const sessionAccessKnown = ({
     failed: boolean
 }): boolean => fresh || (loaded && !failed)
 
-/** The notice text for a reason. `owner` is the owner's display name. */
-export const sessionReadOnlyText = (reason: SessionReadOnlyReason, owner: string): string => {
+/** The notice for a reason: why (muted), then what to do (foreground), when someone can act. */
+export const sessionReadOnlyText = (
+    reason: SessionReadOnlyReason,
+    owner: string,
+): {text: string; ask: string | null} => {
     switch (reason) {
         case "private_agent":
-            return sharingCopy.composerPrivateAgent
+            return {
+                text: sharingCopy.composerPrivateAgent,
+                ask: sharingCopy.composerPrivateAgentAsk,
+            }
         case "role_view_only":
-            return sharingCopy.composerRoleViewOnly
+            return {text: sharingCopy.composerRoleViewOnly, ask: sharingCopy.composerRoleAsk}
         case "no_owner":
-            return sharingCopy.composerNoOwner
+            return {text: sharingCopy.composerNoOwner, ask: null}
         case "owner_left":
-            return sharingCopy.composerOwnerLeft(owner)
+            return {text: sharingCopy.composerOwnerLeft(owner), ask: null}
         case "viewer":
-            return sharingCopy.composerViewer(owner)
+            return {text: sharingCopy.composerRoleViewOnly, ask: sharingCopy.composerViewer(owner)}
         case "access_unknown":
-            return sharingCopy.composerAccessUnknown
+            return {text: sharingCopy.composerAccessUnknown, ask: null}
     }
 }
 
 /** What a read-only chat hands its composer slot and its approval dock. */
 export interface SessionReadOnly {
     reason: SessionReadOnlyReason
+    /** Why the reader cannot send. */
+    text: string
+    /** What the reader can do about it, in the foreground; null when no one can be asked. */
+    ask: string | null
+    /** The whole notice as one sentence pair. */
     notice: string
     /** Under a read-only approval card; null when no one is known to be able to answer. */
     approvalNote: string | null
 }
-
-/**
- * A send the server refused at admission: the sender may still read this chat but may no longer
- * run its agent (the agent went private, or its owner changed). The composer is only on screen
- * for someone the chat let send, so an access refusal here is about the agent.
- */
-export const isAgentAccessRefusal = (error: unknown): boolean =>
-    error instanceof SendRefusedError &&
-    (error.refusalCode === "access_denied" || error.status === 403 || error.status === 404)
-
-/** The composer's rejection row for a send; the sharing case has its own sentence. */
-export const sendRefusalRejections = (error: unknown): ReturnType<typeof refusedSendRejections> =>
-    isAgentAccessRefusal(error)
-        ? [{name: sharingCopy.refusedSubject, reason: sharingCopy.refusedNoAgentAccess}]
-        : refusedSendRejections(error)

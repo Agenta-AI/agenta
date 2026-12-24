@@ -93,6 +93,31 @@ export const describeCreateAgentSubscription = (
     }
 }
 
+/** The first lines of a file's text, for the message box. */
+const contentLines = (content: unknown): string =>
+    typeof content === "string"
+        ? content
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .slice(0, CONTENT_LINES)
+              .join("\n")
+        : ""
+
+/** `write_drive`: the file and what it will hold; the path alone tells the person nothing. */
+export const describeWriteDrive = (input: unknown): ApprovalPreview | null => {
+    const path = stringField(input, "path")
+    if (!path) return null
+    if (stringField(input, "action") === "delete") {
+        return {sentence: tNow("chat.approvalCard.deleteVolumeFile", {path}), items: []}
+    }
+    const lines = contentLines(asRecord(input)?.text)
+    return {
+        sentence: tNow("chat.approvalCard.writeVolumeFile", {path}),
+        items: lines ? [{title: tNow("chat.approvalCard.itemContent"), detail: lines}] : [],
+    }
+}
+
 export const describeWriteAgentFile = (
     input: unknown,
     _manifest?: unknown,
@@ -103,16 +128,7 @@ export const describeWriteAgentFile = (
     const agentRef = stringField(input, "agent")
     const path = stringField(input, "path")
     if (!agentRef || !path) return null
-    const content = asRecord(input)?.content
-    const lines =
-        typeof content === "string"
-            ? content
-                  .split("\n")
-                  .map((line) => line.trim())
-                  .filter(Boolean)
-                  .slice(0, CONTENT_LINES)
-                  .join("\n")
-            : ""
+    const lines = contentLines(asRecord(input)?.content)
     return {
         sentence: tNow("chat.approvalCard.writeAgentFile", {
             agent: agentLabel(agentName, agentRef),

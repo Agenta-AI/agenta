@@ -18,18 +18,31 @@ import {
     isProtocolRelativeHref,
     withExplicitRelativeLinks,
 } from "@agenta/entity-ui/drive"
+import {WebImage} from "@agenta/entity-ui/drive"
 import {createT, textVersionAtom} from "@agenta/i18n"
 import chatChatMarkdownCatalog from "@agenta/i18n/catalogs/chat.chatMarkdown"
+import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {useSettledValue} from "@agenta/shared/hooks"
+import {cn} from "@agenta/ui/ui"
 import type {CodeHighlighterPlugin} from "@streamdown/code"
+import type {MathPlugin} from "@streamdown/math"
 import {useAtomValue} from "jotai"
 import {
     defaultRehypePlugins,
+    defaultRemarkPlugins,
     Streamdown,
     type Components,
     type IconMap,
     type ThemeInput,
 } from "streamdown"
+
+import {toMentionLinks} from "../assets/userMentions"
+import {
+    MENTION_TAG,
+    MentionElement,
+    rehypeResultMentions,
+    useResultMentions,
+} from "../transcript/changes/resultMentions"
 
 import {
     ChatAnchor,
@@ -44,16 +57,13 @@ import {
 } from "./chatMarkdownPlugins"
 import {ChatTable, ChatTableCell} from "./ChatTable"
 import type {HastNode as TableHastNode} from "./chatTableModel"
-import {
-    MENTION_TAG,
-    MentionElement,
-    rehypeResultMentions,
-    useResultMentions,
-} from "./resultMentions"
+import {DIFF_RENDERERS} from "./DiffFence"
+import {remarkAsTyped} from "./remarkAsTyped"
 
 export type {ChatMarkdownLinkResolver, UseChatMarkdownLinkResolver} from "./ChatAnchor"
 
 const tNow = createT(chatChatMarkdownCatalog)
+const tCopy = createT(chatTurnFooterCatalog)
 
 /** Publishes a resolver to {@link chatMarkdownComponents} outside a full `ChatMarkdown` render. */
 export const ChatMarkdownLinkResolverProvider = LinkResolverContext.Provider
@@ -252,7 +262,10 @@ const sameBlock = (
     )
 }
 
-/** Streamdown's paragraph (a lone image or code block unwrapped) plus its follow-ups. */
+const isImage = (child: unknown): boolean =>
+    isValidElement(child) && (child.props as {node?: HastNode} | null)?.node?.tagName === "img"
+
+/** Streamdown's paragraph (a lone code block unwrapped, pictures in a row) plus its follow-ups. */
 const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
     const kids = (Array.isArray(children) ? children : [children]).filter(
         (child) => child != null && child !== "",
@@ -260,7 +273,19 @@ const Paragraph = memo(({node, children, ...rest}: BlockProps<"p">) => {
     if (kids.length === 1 && isValidElement(kids[0])) {
         const props = kids[0].props as {node?: HastNode}
         const tag = props.node?.tagName
-        if (tag === "img" || (tag === "code" && "data-block" in props)) return <>{children}</>
+        if (tag === "code" && "data-block" in props) return <>{children}</>
+    }
+    const images = kids.filter(isImage)
+    if (images.length) {
+        const words = kids.some((kid) => !isImage(kid) && (typeof kid !== "string" || kid.trim()))
+        return words ? (
+            // A picture card is a block: no paragraph can hold it.
+            <div className={rest.className}>{children}</div>
+        ) : (
+            <div className={cn("grid gap-2", images.length > 1 && "@[608px]:grid-cols-2")}>
+                {images}
+            </div>
+        )
     }
     return (
         <>
@@ -275,7 +300,7 @@ Paragraph.displayName = "ChatMarkdownParagraph"
 const ListItem = memo(
     ({node, children, className, ...rest}: BlockProps<"li">) => (
         <li
-            className={["py-1 [&>p]:inline", className].filter(Boolean).join(" ")}
+            className={["[&>p]:inline", className].filter(Boolean).join(" ")}
             data-streamdown="list-item"
             {...rest}
         >
@@ -338,6 +363,7 @@ export const chatMarkdownComponents: Components = {
         </ChatAnchor>
     ),
     p: Paragraph,
+    img: ({src, alt}) => <WebImage src={typeof src === "string" ? src : undefined} alt={alt} />,
     li: ListItem,
     table: ({node, children}) => (
         <ChatTable node={node as TableHastNode | undefined}>{children}</ChatTable>
@@ -417,27 +443,20 @@ const rehypeHttpsOnly = () => (tree: HttpsOnlyNode) => {
 
 const MD_REHYPE_PLUGINS_HTTPS_ONLY = [...MD_REHYPE_PLUGINS, rehypeHttpsOnly]
 
-/** One Shiki theme whose colors are theme variables (code-* in theme.config.ts), so it follows light and dark. */
+/** One Shiki theme whose colors are theme variables (code-* in theme.config.ts), so it follows
+ * light and dark. It colors only keywords, names and comments; the rest is the text color. */
 const codeTheme = (type: "light" | "dark"): ThemeInput => ({
     name: `agenta-${type}`,
     type,
-    colors: {"editor.foreground": "var(--foreground)", "editor.background": "var(--background)"},
+    colors: {"editor.foreground": "var(--foreground)", "editor.background": "var(--muted)"},
     tokenColors: [
         {
-            scope: ["comment", "punctuation.definition.comment", "punctuation", "meta.brace"],
+            scope: ["comment", "punctuation.definition.comment"],
             settings: {foreground: "var(--muted-foreground)"},
         },
         {
-            scope: ["keyword", "storage", "storage.type", "storage.modifier", "keyword.operator"],
+            scope: ["keyword", "storage", "storage.type", "storage.modifier"],
             settings: {foreground: "var(--code-keyword)"},
-        },
-        {
-            scope: ["string", "string.quoted", "markup.inline.raw", "markup.fenced_code"],
-            settings: {foreground: "var(--code-string)"},
-        },
-        {
-            scope: ["constant", "constant.numeric", "constant.language", "variable.other.constant"],
-            settings: {foreground: "var(--code-number)"},
         },
         {
             scope: [
@@ -447,18 +466,9 @@ const codeTheme = (type: "light" | "dark"): ThemeInput => ({
                 "entity.name.class",
                 "entity.name.tag",
                 "support.class",
+                "support.type.property-name",
             ],
             settings: {foreground: "var(--code-function)"},
-        },
-        {
-            scope: [
-                "variable.parameter",
-                "meta.object-literal.key",
-                "support.type.property-name",
-                "entity.other.attribute-name",
-                "variable.other.property",
-            ],
-            settings: {foreground: "var(--code-property)"},
         },
     ],
 })
@@ -466,17 +476,30 @@ const SHIKI_THEMES: [ThemeInput, ThemeInput] = [codeTheme("light"), codeTheme("d
 
 /**
  * Fence languages the model writes that Shiki knows under another id. `bundledLanguagesInfo`
- * carries Shiki's own aliases (`sh` → `bash`), but not these, and an unknown id highlights as
- * plain text — an `env` fence rendered every line in one colour.
+ * carries Shiki's own aliases, but not these. A command has no syntax colors: every shell
+ * language draws as plain text.
  */
 const LANGUAGE_ALIASES: Record<string, string> = {
     env: "dotenv",
     ".env": "dotenv",
-    shell: "bash",
-    zsh: "bash",
-    console: "bash",
     yml: "yaml",
     jsonc: "json",
+    ...Object.fromEntries(
+        [
+            "bash",
+            "sh",
+            "shell",
+            "shellscript",
+            "zsh",
+            "fish",
+            "console",
+            "shellsession",
+            "powershell",
+            "ps1",
+            "bat",
+            "cmd",
+        ].map((language) => [language, "text"]),
+    ),
 }
 const aliasLanguage = <T extends string>(language: T): T =>
     (LANGUAGE_ALIASES[language.trim().toLowerCase()] ?? language) as T
@@ -497,18 +520,30 @@ const codePlugin = lazyMarkdownPlugin(async (): Promise<CodeHighlighterPlugin> =
     }
 })
 
-/** KaTeX math ($$…$$), loaded like Shiki on the first message that needs it. */
-const mathPlugin = lazyMarkdownPlugin(() => import("@streamdown/math").then((m) => m.math))
+/** KaTeX math ($$…$$), loaded like Shiki. MathML only: the browser draws it with no stylesheet. */
+const mathPlugin = lazyMarkdownPlugin(async (): Promise<MathPlugin> => {
+    const {math} = await import("@streamdown/math")
+    if (!Array.isArray(math.rehypePlugin)) return math
+    const [plugin, options] = math.rehypePlugin
+    return {...math, rehypePlugin: [plugin, {...options, output: "mathml"}]}
+})
+
+const REMARK_PLUGINS = Object.values(defaultRemarkPlugins)
+const AS_TYPED_REMARK_PLUGINS = [...REMARK_PLUGINS, remarkAsTyped]
 
 /** Copy button on fences; tables draw their own chrome (`ChatTable`), mermaid none. */
 const MD_CONTROLS = {code: {copy: true, download: false}, mermaid: false, table: false} as const
+/** Inside a card that has its own Copy, a fence has none. */
+const NO_CONTROLS = {code: false, mermaid: false, table: false} as const
 
 export interface ChatMarkdownProps {
     content: string
-    /** Typography + token layer owned by the host surface (antd on desktop, shadcn on mobile). */
+    /** Typography and token classes the host owns. */
     baseClassName: string
     /** Per-call-site tweak appended after `baseClassName`. */
     className?: string
+    /** A fence's own Copy; off where the text sits in a card that copies it already. */
+    codeControls?: boolean
     /** Text is still growing or still being revealed: keep incomplete-markdown healing on. */
     streaming?: boolean
     /** Without it, code spans and relative links render plain. */
@@ -517,10 +552,14 @@ export interface ChatMarkdownProps {
     icons?: Partial<IconMap>
     /** For remote content: a link or image that is not an absolute https URL renders blocked. */
     httpsOnly?: boolean
+    /** A user turn: tags and line breaks stay as typed, and mentions draw as the composer's chips. */
+    asTyped?: boolean
+    /** With `asTyped`: the skills of the agent, the only `/name` words that draw as chips. */
+    skills?: ReadonlySet<string>
 }
 
 /**
- * Shared agent-chat markdown renderer for desktop and mobile. Presentational only — the typing
+ * The agent chat's markdown renderer. Presentational only — the typing
  * reveal (`useTypewriter`) stays with each host so it is never applied twice.
  *
  * Sanitization is Streamdown's default rehype pipeline (`rehype-raw → rehype-sanitize (GitHub
@@ -533,13 +572,19 @@ const ChatMarkdown = ({
     content,
     baseClassName,
     className,
+    codeControls = true,
     streaming = false,
     useLinkResolver,
     icons,
     httpsOnly = false,
+    asTyped = false,
+    skills,
 }: ChatMarkdownProps) => {
     const [claims] = useState(() => new FollowUpClaims())
     const needs = detectMarkdownPlugins(content)
+    // A text that streamed here keeps its blocks: one tree at the end would drop a selection in it.
+    const [streamed, setStreamed] = useState(streaming)
+    if (streaming && !streamed) setStreamed(true)
     const math = useLazyMarkdownPlugin(mathPlugin, needs.math)
     const code = useLazyMarkdownPlugin(codePlugin, needs.code)
     // The blocked-link words are read when the tree is built: a new language builds it again.
@@ -554,7 +599,12 @@ const ChatMarkdown = ({
             ? ([...base, [rehypeResultMentions, {mentions: list}]] as typeof base)
             : [...base]
     }, [httpsOnly, mentionKey, textVersion])
-    const plugins = useMemo(() => ({math, code}), [math, code])
+    const plugins = useMemo(() => ({math, code, renderers: DIFF_RENDERERS}), [math, code])
+    // The fence's Copy names itself in the reader's language.
+    const translations = useMemo(
+        () => ({copyCode: tCopy("chat.turnFooter.copy"), copied: tCopy("chat.turnFooter.copied")}),
+        [textVersion],
+    )
     return (
         <LinkResolverContext.Provider value={useLinkResolver ?? null}>
             <FollowUpClaimsContext.Provider value={claims}>
@@ -564,19 +614,21 @@ const ChatMarkdown = ({
                         .join(" ")}
                     components={chatMarkdownComponents}
                     rehypePlugins={rehypePlugins}
+                    remarkPlugins={asTyped ? AS_TYPED_REMARK_PLUGINS : REMARK_PLUGINS}
                     plugins={plugins}
-                    // Finished blocks are memoized on their text, so a plugin or mention that lands
-                    // after them only takes effect on a new tree.
-                    key={`${Boolean(math)}:${Boolean(code)}:${mentionKey}`}
-                    controls={MD_CONTROLS}
+                    // Finished blocks are memoized on their text, so maths or a mention that lands
+                    // after them only takes effect on a new tree. A fence reads its colours itself.
+                    key={`${Boolean(math)}:${mentionKey}`}
+                    controls={codeControls ? MD_CONTROLS : NO_CONTROLS}
                     icons={icons}
+                    translations={translations}
                     shikiTheme={SHIKI_THEMES}
                     lineNumbers={false}
-                    mode={streaming ? "streaming" : "static"}
+                    mode={streamed ? "streaming" : "static"}
                     parseIncompleteMarkdown={streaming}
                     animated={false}
                 >
-                    {content}
+                    {asTyped ? toMentionLinks(content, skills) : content}
                 </Streamdown>
             </FollowUpClaimsContext.Provider>
         </LinkResolverContext.Provider>

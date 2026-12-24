@@ -1,16 +1,15 @@
 {
     "cancel": "Annuler",
-    "couldNotIdentifyRun": "Impossible d’identifier l’exécution à arrêter. Veuillez réessayer.",
-    "couldNotLoadEarlier": "Impossible de charger les messages précédents de cette session.",
-    "couldNotStopRun": "Impossible d’arrêter l’exécution. Elle est peut-être encore en cours.",
-    "peekApproval": "En attente de votre approbation",
-    "peekChildApproval": "Une autre session a besoin de votre approbation",
-    "peekQuestion": "Une question pour vous",
-    "peekSecret": "Un secret est nécessaire",
-    "peekSetup": "Vos comptes doivent être configurés",
-    "rewindAnyway": "Revenir quand même",
-    "rewindBody": "Revenir en arrière supprime les messages après ce point. Ce que l’agent a déjà fait n’est pas annulé : {{tools}}.",
-    "rewindTitle": "Revenir en arrière dans ce chat ?",
-    "runAlreadyFinished": "Cette exécution était déjà terminée. La session exécute autre chose maintenant.",
-    "tryAgain": "Réessayer"
+    "couldNotLoadEarlier": "Impossible de charger les messages précédents.",
+    "runAgain": "Relancer",
+    "runAgainReply": "Relancer à partir de cette réponse ?",
+    "runAgainMessage": "Relancer à partir de ce message ?",
+    "removedAfter_one": "Le message suivant est supprimé.",
+    "removedAfter_many": "Les {{count}} messages suivants sont supprimés.",
+    "removedAfter_other": "Les {{count}} messages suivants sont supprimés.",
+    "repliesRemoved": "Les réponses suivantes sont supprimées.",
+    "notUndone": "Relancer n’annule pas ce que l’agent a déjà fait : {{tools}}.",
+    "tryAgain": "Réessayer",
+    "stopUnanswered": "Le serveur n’a pas répondu. Réessaie.",
+    "stopNewerRun": "La réponse que vous avez arrêtée était déjà terminée. Voici la suivante."
 }

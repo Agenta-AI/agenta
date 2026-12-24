@@ -34,6 +34,14 @@ export const getMessageTraceId = (message: UIMessage): string | undefined => {
     return tracePart.data.traceId || parseTraceIdFromUrl(tracePart.data.url)
 }
 
+/** Every trace of a message, oldest first. One that paused and resumed has several. */
+export const getMessageTraceIds = (message: UIMessage): readonly string[] => {
+    const all = (message.metadata as {traceIds?: readonly string[]} | undefined)?.traceIds
+    if (all?.length) return all
+    const only = getMessageTraceId(message)
+    return only ? [only] : []
+}
+
 /**
  * A run failure stamped onto an assistant turn's metadata (FE-side, when the stream errors —
  * see AgentChatPanel). The backend doesn't always record the error on the trace, but useChat

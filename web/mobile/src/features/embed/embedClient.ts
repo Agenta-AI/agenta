@@ -18,15 +18,24 @@ const conversationsSchema = z.object({conversations: z.array(conversationSchema)
 const conversationReadSchema = z.object({
     records: z.array(sessionRecordSchema),
     pending_choice: z
-        .object({choices: z.array(z.object({label: z.string(), token: z.string()}))})
+        .object({
+            choices: z.array(z.object({label: z.string(), token: z.string()})),
+            interaction_token: z.string().nullish(),
+        })
         .nullish(),
     unstarted_turns: z.number(),
 })
 
 export type EmbedConversation = z.infer<typeof conversationSchema>
+/** The one step the server takes an answer for, and the token of each answer. */
+export interface EmbedChoice {
+    /** The step's approval id; null when the server did not name it. */
+    approvalId: string | null
+    tokens: string[]
+}
 interface EmbedConversationRead {
     records: SessionRecord[]
-    choiceTokens: string[]
+    choice: EmbedChoice | null
     /** Messages that got no turn (refused or failed to start): the records cannot show them. */
     unstartedTurns: number
 }
@@ -124,7 +133,12 @@ export const createEmbedClient = ({
             const body = conversationReadSchema.parse(await response.json())
             return {
                 records: body.records,
-                choiceTokens: body.pending_choice?.choices.map((choice) => choice.token) ?? [],
+                choice: body.pending_choice
+                    ? {
+                          approvalId: body.pending_choice.interaction_token ?? null,
+                          tokens: body.pending_choice.choices.map((choice) => choice.token),
+                      }
+                    : null,
                 unstartedTurns: body.unstarted_turns,
             }
         },

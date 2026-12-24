@@ -8,5 +8,7 @@
     "reasonNotFound": "Introuvable dans ce projet",
     "reasonNotShared": "Non partagé avec ce projet",
     "reasonSignInExpired": "Connexion expirée",
-    "reasonTurnedOff": "Désactivé"
+    "reasonTurnedOff": "Désactivé",
+    "actionReconnect": "Reconnecter",
+    "actionSetUp": "Configurer"
 }

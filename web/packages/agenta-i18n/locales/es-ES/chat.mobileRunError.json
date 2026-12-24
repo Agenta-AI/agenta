@@ -12,7 +12,6 @@
     "higherPlanRaises": "Un plan superior aumenta este límite.",
     "keyHeadline": "El proveedor del modelo rechazó {{key}}.",
     "keyRemedy": "Revisa la clave en los ajustes del agente y vuelve a intentarlo.",
-    "messageNotSent": "Mensaje no enviado",
     "modelKey": "la clave del modelo",
     "openAiProviders": "Abrir proveedores de IA",
     "openProvider": "Abrir {{provider}}",
@@ -26,7 +25,6 @@
     "rateRemedy": "Espera un momento y vuelve a intentarlo.",
     "reconnectSubscription": "Vuelve a conectar tu suscripción",
     "replaceRejectedKey": "Sustituye la clave que rechazó el proveedor.",
-    "runStopped": "Ejecución detenida",
     "seePlans": "Ver planes",
     "signInAgain": "Vuelve a iniciar sesión o pega un token nuevo.",
     "topUpAtProvider": "Recarga en el proveedor o cambia la clave.",
@@ -35,5 +33,6 @@
     "updateKey": "Actualizar clave",
     "upgradeAndKey": "Mejora tu plan o añade tu propia clave de proveedor para seguir.",
     "upgradeToContinue": "Mejora tu plan para seguir.",
-    "useOwnKey": "Usa tu propia clave de proveedor"
+    "useOwnKey": "Usa tu propia clave de proveedor",
+    "askOwner": "Pide a un propietario de este proyecto que revise la clave."
 }

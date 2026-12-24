@@ -1,4 +1,12 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
+import {
+    useCallback,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactNode,
+} from "react"
 
 import {CONFIG_REVEAL_TTL_MS, configPaneRevealRequestAtom} from "@agenta/chat/state"
 import {
@@ -212,6 +220,26 @@ export const AgentLayoutBody = ({
         const panel = panelRef.current
         if (panel && !panel.contains(document.activeElement)) panel.focus({preventScroll: true})
     }, [])
+    // A resize that lays the panel over the conversation hands the panel the focus it would strand.
+    const conversationRef = useRef<HTMLDivElement>(null)
+    const conversationInert = mode === "overlay" && content !== null
+    useLayoutEffect(() => {
+        if (!conversationInert) return
+        if (conversationRef.current?.contains(document.activeElement)) focusPanel()
+    }, [conversationInert, focusPanel])
+    // What opened the panel from inside the conversation, such as a file card.
+    const openerRef = useRef<HTMLElement | null>(null)
+    const panelOpen = content !== null
+    useLayoutEffect(() => {
+        if (!panelOpen) return
+        const focused = document.activeElement
+        openerRef.current =
+            focused instanceof HTMLElement && conversationRef.current?.contains(focused)
+                ? focused
+                : null
+        // On a phone the panel covers the conversation, so the focus goes with it.
+        if (phone && openerRef.current) requestAnimationFrame(focusPanel)
+    }, [panelOpen, phone, focusPanel])
     const toggle = useCallback(
         async (clicked: PanelContent) => {
             // A content this screen cannot show (a hidden agent, no builder yet) is not offered.
@@ -228,12 +256,18 @@ export const AgentLayoutBody = ({
         if (!(await confirmLeave("close"))) return false
         const was = content
         setContent(null)
-        // Escape or Close at the root: focus goes back to the header icon that opened it.
+        // Escape or Close at the root: focus goes back to the file card or header icon that opened it.
         // After the commit: on a phone the header is inert until the panel closes.
         if (was)
-            requestAnimationFrame(() =>
-                document.getElementById(`agent-panel-icon-${was}`)?.focus({preventScroll: true}),
-            )
+            requestAnimationFrame(() => {
+                const opener = openerRef.current?.isConnected ? openerRef.current : null
+                // A phone's header has one menu for every panel.
+                const back =
+                    opener ??
+                    document.getElementById(`agent-panel-icon-${was}`) ??
+                    document.getElementById("agent-panel-more")
+                back?.focus({preventScroll: true})
+            })
         return true
     }, [confirmLeave, content, setContent])
 
@@ -444,6 +478,9 @@ export const AgentLayoutBody = ({
                             "flex min-h-0 min-w-0 flex-1 flex-col",
                             mode === "full" && open && "hidden",
                         )}
+                        ref={conversationRef}
+                        // Under an overlay panel the conversation takes no focus or typing; the header stays live.
+                        inert={conversationInert}
                     >
                         {conversation}
                     </div>
