@@ -644,9 +644,15 @@ def test_notes_advise_the_policies_only_when_they_are_off() -> None:
     for notes in (off, on):
         assert "bundled Redis is running without a password" in notes
         assert "`redisDurable.password` in your values file." in notes
-    for text in ("Any pod in the cluster", "`networkPolicy.enabled: true`"):
+    for text in ("Any pod in the cluster can connect", "`networkPolicy.enabled: true`"):
         assert text in off, off
         assert text not in on, on
+    # The chart cannot know whether the cluster enforces the policies.
+    assert "If the network plugin of the cluster\nenforces NetworkPolicy" in off, off
+    exposure = (
+        "does not\nenforce NetworkPolicy, any pod in the cluster can connect to it."
+    )
+    assert exposure in on, on
 
 
 def main() -> int:

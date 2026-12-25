@@ -73,12 +73,15 @@ https://docs.agenta.ai/self-host/upgrades/v0.100.3-migration
 NOTE: bundled Redis is running without a password (the default). This is
 fine for local/dev clusters where pod-to-pod traffic is trusted (Redis
 is ClusterIP-only).
-{{- if not $networkPolicy.enabled }} Any pod in the cluster can connect to it.{{ end }}
+{{- if $networkPolicy.enabled }} If the network plugin of the cluster does not
+enforce NetworkPolicy, any pod in the cluster can connect to it.
+{{- else }} Any pod in the cluster can connect to it.
+{{- end }}
 For shared or production clusters, set `redisVolatile.password` and
 `redisDurable.password` in your values file.
 {{- if not $networkPolicy.enabled }} Also set
-`networkPolicy.enabled: true`, so that only the pods that use Redis can
-connect to it.
+`networkPolicy.enabled: true`. If the network plugin of the cluster
+enforces NetworkPolicy, only the pods that use Redis can then connect to it.
 {{- end }}
 {{- end }}
 
