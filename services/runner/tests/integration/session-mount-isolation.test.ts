@@ -6,11 +6,7 @@
  * in a mount namespace of its own, so nothing stays mounted on the host.
  */
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  mkdtempSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
@@ -75,12 +71,16 @@ describe.skipIf(!canMount)("two local sessions at the same time", () => {
     const sessionFile = join(dir, "session.sh");
     writeFileSync(sessionFile, SESSION);
     chmodSync(sessionFile, 0o755);
+    // The sessions run as `nobody`, who may not be able to enter the folder of this checkout.
+    const prelude = join(dir, "session-mount-namespace.sh");
+    copyFileSync(PRELUDE, prelude);
+    chmodSync(prelude, 0o755);
     const env = {
       ROOT: join(dir, "mounts"),
       SYNC: join(dir, "sync"),
       BIN: join(dir, "bin"),
       SESSION_FILE: sessionFile,
-      PRELUDE,
+      PRELUDE: prelude,
     };
     const argv = [
       ...inNamespace,
