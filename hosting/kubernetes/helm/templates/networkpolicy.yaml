@@ -123,26 +123,26 @@ spec:
 {{- $dnsRules = $egress.dnsRules }}
 {{- end }}
 {{- $blocked := concat (include "agenta.networkPolicy.defaultBlockedCidrs" . | fromYamlArray) (default list $egress.extraBlockedCidrs) }}
-{{- range $source := list "services" "runner" }}
-{{- if hasKey $table $source }}
+{{- range $caller := list "services" "runner" }}
+{{- if hasKey $table $caller }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "agenta.fullname" $ }}-{{ $source }}-egress
+  name: {{ include "agenta.fullname" $ }}-{{ $caller }}-egress
   labels:
     {{- include "agenta.labels" $ | nindent 4 }}
-    app.kubernetes.io/component: {{ $source }}
+    app.kubernetes.io/component: {{ $caller }}
 spec:
   podSelector:
     matchLabels:
       {{- include "agenta.selectorLabels" $ | nindent 6 }}
-      app.kubernetes.io/component: {{ $source }}
+      app.kubernetes.io/component: {{ $caller }}
   policyTypes:
     - Egress
   egress:
     {{- range $target := $table }}
-    {{- if has $source $target.callers }}
+    {{- if has $caller $target.callers }}
     - to:
         {{- include "agenta.networkPolicy.peer" (dict "root" $ "component" $target.component) | nindent 8 }}
       ports:
@@ -158,7 +158,7 @@ spec:
             cidr: 0.0.0.0/0
             except:
               {{- toYaml $blocked | nindent 14 }}
-    {{- with get (default dict $egress.extraRules) $source }}
+    {{- with get (default dict $egress.extraRules) $caller }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
 {{- end }}

@@ -708,6 +708,12 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- end -}}
 {{- end }}
 
+{{/* "true" when the argument is a port number in plain digits, else "false". */}}
+{{- define "agenta.isPortNumber" -}}
+{{- $port := toString . -}}
+{{- and (regexMatch "^[1-9][0-9]{0,4}$" $port) (le (int $port) 65535) -}}
+{{- end }}
+
 {{/* ================================================================
    The api's private port (admin and maintenance routes).
 
@@ -726,10 +732,13 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- define "agenta.validatePrivatePort" -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- $api := default dict .Values.api -}}
-{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" (include "agenta.api.privatePort" .))) (gt (include "agenta.api.privatePort" . | int) 65535) -}}
+{{- if ne (include "agenta.isPortNumber" (include "agenta.api.privatePort" .)) "true" -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must be a port number.\n" (include "agenta.api.privatePort" .)) -}}
 {{- end -}}
-{{- if eq (include "agenta.api.privatePort" . | int) (include "agenta.api.port" . | int) -}}
+{{- /* The manifests hold api.port without quotes, so compare what YAML reads there. For
+       example, "8001 " with a space at the end is the port 8001. */ -}}
+{{- $publicPort := (printf "port: %s" (include "agenta.api.port" .) | fromYaml).port | toString -}}
+{{- if eq (include "agenta.api.privatePort" .) $publicPort -}}
 {{- fail (printf "\n\nCONFIGURATION ERROR: api.privatePort (%s) must differ from api.port. The private port serves the admin and maintenance routes and must not be the port that the Ingress exposes.\n" (include "agenta.api.privatePort" .)) -}}
 {{- end -}}
 {{- /* No Ingress of the chart may route to the private port. The ingress values take
@@ -793,8 +802,9 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- end -}}
 
 {{/* ================================================================
-   networkPolicy.enabled is the parent switch: a value of the group that
-   does nothing without it stops the render.
+   networkPolicy.enabled is the parent switch. egress.enabled and
+   ingressControllerFrom stop the render without it. extraIngressFrom does
+   not: it has no effect then.
 
    The egress switch also needs two addresses inside the release. A
    runner outside the release needs the public api address in each run
@@ -837,10 +847,9 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
 {{- fail "\n\nCONFIGURATION ERROR: networkPolicy.ingressControllerFrom needs networkPolicy.enabled: true. Set both, or remove networkPolicy.ingressControllerFrom.\n" -}}
 {{- end -}}
 {{- if $networkPolicy.enabled -}}
-{{- range $name, $target := include "agenta.networkPolicy.callers" . | fromYaml -}}
-{{- $port := $target.port | toString -}}
-{{- if or (not (regexMatch "^[1-9][0-9]{0,4}$" $port)) (gt (int $port) 65535) -}}
-{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.enabled needs a port number from 1 to 65535 for each pod that a policy covers, and the port of %s is empty or not such a number. Correct the port value of that component, or remove it to use the default.\n" $name) -}}
+{{- range $target := include "agenta.networkPolicy.callers" . | fromYaml -}}
+{{- if ne (include "agenta.isPortNumber" $target.port) "true" -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.enabled needs a port number from 1 to 65535 for each pod that a policy covers, and %s is empty or not such a number. Correct %s, or remove it to use the default.\n" $target.portValue $target.portValue) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

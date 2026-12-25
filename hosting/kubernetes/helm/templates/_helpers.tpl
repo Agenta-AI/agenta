@@ -2331,10 +2331,11 @@ AGENTA_ADMIN_KEY
 
    agenta.networkPolicy.callers is the table of who connects to whom
    inside the release, and the only copy of it: per target the
-   component, the port and the components that call it. Every row gets an
-   ingress policy that admits its callers. The egress policies allow the
-   targets that name the services pods or the runner pods as a caller. A
-   target that the chart does not deploy has no row.
+   component, the port, the chart value that sets the port and the
+   components that call it. Every row gets an ingress policy that admits
+   its callers. The egress policies allow the targets that name the
+   services pods or the runner pods as a caller. A target that the chart
+   does not deploy has no row.
 
    `sources` names the networkPolicy value whose entries the row admits
    next to its callers. A row with `sources: ingressControllerFrom` is a
@@ -2347,6 +2348,7 @@ AGENTA_ADMIN_KEY
 redis-volatile:
   component: redis-volatile
   port: {{ include "agenta.redisVolatile.port" . }}
+  portValue: redisVolatile.port
   {{- /* alembic: two migrations take a lock. */}}
   callers: [api, worker-queues, worker-streams, alembic]
   sources: extraIngressFrom
@@ -2355,6 +2357,7 @@ redis-volatile:
 redis-durable:
   component: redis-durable
   port: {{ include "agenta.redisDurable.port" . }}
+  portValue: redisDurable.port
   callers: [api, worker-queues, worker-streams]
   sources: extraIngressFrom
 {{- end }}
@@ -2362,6 +2365,7 @@ redis-durable:
 seaweedfs:
   component: seaweedfs
   port: {{ include "agenta.seaweedfs.port" . }}
+  portValue: store.seaweedfs.port
   callers: [api, worker-queues, worker-streams, runner]
   sources: extraIngressFrom
 {{- end }}
@@ -2369,18 +2373,21 @@ seaweedfs:
 supertokens:
   component: supertokens
   port: {{ include "agenta.supertokens.port" . }}
+  portValue: supertokens.port
   callers: [api, test-connection]
 {{- end }}
 {{- if eq (include "agenta.agentRunner.enabled" .) "true" }}
 runner:
   component: runner
   port: {{ include "agenta.agentRunner.port" . }}
+  portValue: agentRunner.port
   callers: [services, api, worker-queues]
 {{- end }}
 {{- if eq (include "agenta.services.enabled" .) "true" }}
 services:
   component: services
   port: {{ include "agenta.services.port" . }}
+  portValue: services.port
   callers: [api, worker-queues, worker-streams]
   sources: ingressControllerFrom
 {{- end }}
@@ -2388,17 +2395,20 @@ services:
 api:
   component: api
   port: {{ include "agenta.api.port" . }}
+  portValue: api.port
   {{- /* seaweedfs: it reads the signing keys of the store tokens. */}}
   callers: [services, runner, cron, web-mobile, seaweedfs, test-connection]
   sources: ingressControllerFrom
 api-private:
   component: api
   port: {{ include "agenta.api.privatePort" . }}
+  portValue: api.privatePort
   callers: [cron]
 {{- end }}
 web-mobile:
   component: web-mobile
   port: {{ include "agenta.webMobile.port" . }}
+  portValue: webMobile.port
   callers: [test-connection]
   sources: ingressControllerFrom
 {{- end }}
