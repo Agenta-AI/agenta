@@ -47,7 +47,7 @@ import type { SessionEnvironment } from "../../src/engines/sandbox_agent/runtime
 
 const DAEMON = "/opt/sandbox-agent/bin/sandbox-agent";
 const CWD = `${LOCAL_DURABLE_MOUNT_ROOT}/mounts/proj-1/mount-abc`;
-const AGENT_CWD = `${CWD}-agent`;
+const DRIVE = `${CWD}-drive-reports`;
 /** A stand-in for the real script, so the decision tests never depend on the file on disk. */
 const SCRIPT = "/pkg/scripts/session-mount-namespace.sh";
 
@@ -56,9 +56,9 @@ const plan = (
 ) =>
   planSessionMountNamespace({
     daemonBinary: DAEMON,
-    mountedCwd: CWD,
-    agentMountedPath: undefined,
-    isDaytona: false,
+    driveOnRunner: true,
+    cwd: CWD,
+    drivePaths: [],
     scriptPath: SCRIPT,
     scriptExists: () => true,
     // Injected, because the real probe measures the HOST the tests run on: CI and a developer's
@@ -90,19 +90,39 @@ describe("planSessionMountNamespace: the isolated run", () => {
     assert.equal(result.env[SESSION_MOUNT_KEEP_PATHS_ENV_VAR], CWD);
   });
 
-  it("keeps the agent mount too, space-separated, when the run has one", () => {
+  it("keeps every drive of the run too, space-separated", () => {
     // The script splits this list on whitespace, so the separator is a wire format between the
     // two files rather than a formatting choice.
-    const result = plan({ agentMountedPath: AGENT_CWD });
+    const result = plan({ drivePaths: [DRIVE, `${CWD}-agent`] });
     assert.ok(result);
     assert.equal(
       result.env[SESSION_MOUNT_KEEP_PATHS_ENV_VAR],
-      `${CWD} ${AGENT_CWD}`,
+      `${CWD} ${DRIVE} ${CWD}-agent`,
+    );
+  });
+
+  it("isolates a run on a scratch folder, whose drives are mounted beside it in /tmp", () => {
+    // A run without a session folder used to be left on the runner's own view, where it could read
+    // and delete every drive on the deployment.
+    const scratch = "/tmp/agenta-sandbox-agent-x1";
+    const result = plan({
+      cwd: scratch,
+      drivePaths: [`${scratch}-drive-reports`],
+    });
+    assert.ok(result);
+    assert.equal(result.isolates, true);
+    assert.equal(
+      result.env[SESSION_MOUNT_ROOT_ENV_VAR],
+      `${LOCAL_DURABLE_MOUNT_ROOT}/mounts`,
+    );
+    assert.equal(
+      result.env[SESSION_MOUNT_KEEP_PATHS_ENV_VAR],
+      `${scratch}-drive-reports`,
     );
   });
 
   it("writes exactly the four variables the script reads", () => {
-    const result = plan({ agentMountedPath: AGENT_CWD });
+    const result = plan({ drivePaths: [DRIVE] });
     assert.ok(result);
     assert.deepEqual(Object.keys(result.env).sort(), [
       SESSION_DAEMON_BINARY_ENV_VAR,
@@ -162,8 +182,8 @@ function assertWrappedWithoutIsolation(
 }
 
 describe("planSessionMountNamespace: the run this runner does not wrap at all", () => {
-  it("leaves a Daytona run alone, sandbox and daemon both remote", () => {
-    assert.equal(plan({ isDaytona: true }), null);
+  it("leaves a run alone when its commands run in a remote sandbox", () => {
+    assert.equal(plan({ driveOnRunner: false }), null);
   });
 
   it("leaves the run alone when no daemon binary was resolved", () => {
@@ -209,50 +229,29 @@ describe("planSessionMountNamespace: every isolation refusal still strips capabi
   // The runner holds CAP_SYS_ADMIN on every local session so that it CAN isolate. An agent that
   // inherited it could unmount the cover, so the capability strip is not optional even when the
   // mount view is left alone — which is why each case below returns a plan rather than null.
-  it("refuses to isolate when there is no committed durable cwd", () => {
-    // An ephemeral scratch cwd is not under the shared root and is shared with nobody, so there is
-    // nothing to hide and nothing to bind back.
-    assertWrappedWithoutIsolation(
-      plan({ mountedCwd: undefined }),
-      "an ephemeral cwd still needs the capability strip",
-    );
-  });
-
-  it("refuses to isolate on a relative cwd", () => {
-    assertWrappedWithoutIsolation(
-      plan({ mountedCwd: "mounts/proj-1/mount-abc" }),
-      "a relative cwd still needs the capability strip",
-    );
-  });
-
   it("refuses a cwd containing a space rather than binding the wrong path", () => {
     // The script splits the keep list on whitespace. `/var/lib/agenta/mounts/p 1/m` would arrive
     // as two paths, and the second bind would target a directory this session does not own.
     assertWrappedWithoutIsolation(
       plan({
-        mountedCwd: `${LOCAL_DURABLE_MOUNT_ROOT}/mounts/proj 1/mount-abc`,
+        cwd: `${LOCAL_DURABLE_MOUNT_ROOT}/mounts/proj 1/mount-abc`,
       }),
       "a spaced cwd must not be isolated",
     );
   });
 
-  it("refuses when the AGENT path contains whitespace, not just the cwd", () => {
+  it("refuses when a DRIVE path contains whitespace, not just the cwd", () => {
     assertWrappedWithoutIsolation(
-      plan({ agentMountedPath: `${AGENT_CWD}\tstray` }),
-      "a whitespaced agent mount must not be isolated",
+      plan({ drivePaths: [`${DRIVE}\tstray`] }),
+      "a whitespaced drive must not be isolated",
     );
   });
 
-  it("refuses a cwd whose derived root would be `/`", () => {
-    // Covering `/` with a tmpfs inside the namespace would take the whole filesystem away from the
-    // daemon, including the binary it is about to exec.
+  it("refuses a cwd whose derived root would hold the runner's own state", () => {
+    // Two segments up from here is /var/lib/agenta itself, where runner-state lives.
     assertWrappedWithoutIsolation(
-      plan({ mountedCwd: "/mounts/mount-abc" }),
-      "a two-segment cwd must not be isolated",
-    );
-    assertWrappedWithoutIsolation(
-      plan({ mountedCwd: "/mount-abc" }),
-      "a one-segment cwd must not be isolated",
+      plan({ cwd: `${LOCAL_DURABLE_MOUNT_ROOT}/mounts/mount-abc` }),
+      "a cwd that is too shallow must not be isolated",
     );
   });
 });
@@ -292,9 +291,8 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
     const environment = {
       sessionId: "sess-1",
       mountCreds: CREDENTIALS,
-      agentMountCreds: undefined,
+      drives: [],
       mountedCwd: CWD,
-      agentMountedPath: undefined,
       runAgentDir: undefined,
       durableCwdSafeToDelete: false,
       runtimeRemount: undefined,
@@ -312,6 +310,7 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
         signs += 1;
         return CREDENTIALS;
       },
+      signMountBySlug: async () => null,
       signAgentMount: async () => null,
       daytonaPiDir: "/home/sandbox/.pi",
     };
@@ -320,6 +319,7 @@ describe("ENOTCONN: an isolated daemon is rebuilt, never remounted in place", ()
       environment,
       plan: {
         isDaytona: false,
+        driveOnRunner: true,
         harness: "claude",
         workspace: { cwd: CWD },
         prompt: { appendSystemPrompt: undefined, hasSystemPrompt: false },
@@ -389,16 +389,10 @@ describe("required isolation policy", () => {
       /Required local mount isolation/,
     );
   });
-  it("passes the required policy into the namespace builder", () => {
-    assert.equal(
-      plan({ isolationPolicy: "required" })?.env.AGENTA_RUNNER_MOUNT_ISOLATION,
-      "required",
-    );
-  });
-  it("does not impose local isolation requirements on Daytona", () => {
+  it("does not impose local isolation requirements on a remote sandbox", () => {
     assert.equal(
       plan({
-        isDaytona: true,
+        driveOnRunner: false,
         isolationPolicy: "required",
         canIsolate: () => false,
       }),

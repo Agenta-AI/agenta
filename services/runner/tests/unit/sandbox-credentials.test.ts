@@ -72,6 +72,9 @@ describe("sandbox credentials", () => {
       "AGENTA_AGENT_FUTURE_CONTROL",
       "SANDBOX_AGENT_COMMAND",
       "PI_CODING_AGENT_FUTURE",
+      "AGENTA_SESSION_MOUNT_ISOLATION",
+      "LD_PRELOAD",
+      "LD_AUDIT",
     ]) {
       assert.equal(materializeSandboxCredentials(request(name)).ok, false, name);
     }

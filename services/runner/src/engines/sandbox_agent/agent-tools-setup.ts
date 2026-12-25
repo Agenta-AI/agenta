@@ -55,6 +55,11 @@ import {
   type AgentToolsCachePlan,
 } from "./agent-tools-cache.ts";
 import { shellQuote, type SandboxExec } from "./mount.ts";
+import {
+  SESSION_DAEMON_BINARY_ENV_VAR,
+  withoutAmbientCapabilities,
+  type SessionMountNamespacePlan,
+} from "./session-mount-namespace.ts";
 
 export const AGENT_TOOLS_DIR_NAME = ".tools";
 export const AGENT_TOOLS_SETUP_NAME = "setup.sh";
@@ -210,13 +215,23 @@ export function agentToolsSetupEnv(
  * its own process group so a timeout or an abort kills the whole tree (an installer the script
  * started included), TERM first, KILL after a grace period. The env is exactly what the caller
  * passes: the allowlist, never `process.env`.
+ *
+ * The script ends in the agent owner's `setup.sh`, so it gets the same confinement as the session's
+ * daemon: `namespace` is the daemon's own plan, with the shell in the daemon's place.
  */
-export const localAgentToolsExec: AgentToolsSetupExec = {
+export const localAgentToolsExecIn = (
+  namespace: SessionMountNamespacePlan | null,
+): AgentToolsSetupExec => ({
   run: ({ script, cwd, env, timeoutMs, signal }) =>
     new Promise((resolve, reject) => {
-      const child = spawn("sh", ["-c", script], {
+      const shell = namespace
+        ? { command: namespace.binaryPath, args: ["-c", script] }
+        : withoutAmbientCapabilities("sh", ["-c", script]);
+      const child = spawn(shell.command, shell.args, {
         cwd,
-        env,
+        env: namespace
+          ? { ...env, ...namespace.env, [SESSION_DAEMON_BINARY_ENV_VAR]: "/bin/sh" }
+          : env,
         detached: true,
         stdio: "ignore",
       });
@@ -257,7 +272,10 @@ export const localAgentToolsExec: AgentToolsSetupExec = {
         finish(() => resolve({ exitCode: code ?? (sig ? 143 : 1) })),
       );
     }),
-};
+});
+
+/** On the runner's own mount view. Only for a script that runs no agent code (`relinkAgentTools`). */
+export const localAgentToolsExec = localAgentToolsExecIn(null);
 
 /** Remote provider: run inside the sandbox through its process runner. */
 export function remoteAgentToolsExec(

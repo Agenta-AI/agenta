@@ -127,7 +127,7 @@ import { agentToolsCacheFor } from "./agent-tools-cache.ts";
 import {
   AGENT_TOOLS_DIR_NAME,
   agentToolsLocalDir,
-  localAgentToolsExec,
+  localAgentToolsExecIn,
   remoteAgentToolsExec,
   removeAgentToolsLocalDir,
   runAgentToolsSetup,
@@ -852,16 +852,14 @@ async function acquireEnvironmentOnce(
       await activateHomeDriveGuidance();
       throwIfAcquireAborted(signal);
     }
-    // Per-session mount isolation, decided AFTER both mounts and BEFORE the freeze. Both halves
-    // of that position are load-bearing: the script binds mountpoints that must already exist, and
-    // the four variables it reads are daemon env, which `freezeDaemonEnv` closes to writes. The
-    // COMMITTED paths are what it plans against — a mount that failed leaves them unset, and
-    // binding a path that was never mounted is exactly the mis-bind the plan refuses to make.
+    // Per-session mount isolation, decided AFTER the mounts and BEFORE the freeze. Both halves of
+    // that position are load-bearing: the script binds mountpoints that must already exist, and
+    // the variables it reads are daemon env, which `freezeDaemonEnv` closes to writes.
     const mountNamespacePlan = planSessionMountNamespace({
       daemonBinary: binaryPath,
-      mountedCwd: ctx.env.mountedCwd,
-      agentMountedPath: ctx.env.agentMountedPath,
-      isDaytona: plan.isDaytona,
+      driveOnRunner: plan.driveOnRunner,
+      cwd: plan.workspace.cwd,
+      drivePaths: environment.drives.flatMap((d) => d.mountedPath ?? []),
     });
     if (mountNamespacePlan) {
       for (const [name, value] of Object.entries(mountNamespacePlan.env)) {
@@ -869,12 +867,10 @@ async function acquireEnvironmentOnce(
       }
       // Tell the ENOTCONN repair path that an in-place remount can no longer reach this daemon.
       environment.daemonMountNamespaceIsolated = mountNamespacePlan.isolates;
-      // The script's own fail-open warning goes to the daemon's stderr, which the sandbox-agent
-      // library does not surface, so this line is the ONLY place an operator learns that a
-      // boundary they rely on is not being enforced. Say it per run, where it is actionable.
+      // The ONLY place an operator learns that a boundary they rely on is not being enforced.
       logger(
         mountNamespacePlan.isolates
-          ? `per-session mount isolation ON: the daemon sees only its own drive, with ` +
+          ? `per-session mount isolation ON: the daemon sees only its own drives, with ` +
               `${mountNamespacePlan.env[SESSION_MOUNT_ROOT_ENV_VAR]} covered`
           : `per-session mount isolation OFF: ${mountNamespacePlan.isolationSkipped}`,
       );
@@ -1468,7 +1464,7 @@ async function acquireEnvironmentOnce(
         },
         plan.isDaytona
           ? remoteAgentToolsExec(environment.sandbox)
-          : localAgentToolsExec,
+          : localAgentToolsExecIn(mountNamespacePlan),
         {
           log: logger,
           signal,
