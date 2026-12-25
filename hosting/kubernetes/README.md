@@ -592,6 +592,8 @@ Check these points before you set the value:
   request.
 - The entry must match the address that the pod sees. Some network setups replace the source
   address with the node's address first.
+- Write the narrowest range that covers the source, here and in `extraIngressFrom`. The chart
+  refuses some notations that mean every address, but it does not check how wide a range is.
 - An `ipBlock` that contains the pod range or the node range admits every pod or every node.
   Some network plugins do not match an `ipBlock` against pod addresses at all.
 - A monitoring system in another namespace, or a runner outside the release that calls the
