@@ -67,17 +67,21 @@ https://docs.agenta.ai/self-host/upgrades/v0.100.3-migration
 ╚══════════════════════════════════════════════════════════════════════╝
 {{- end }}
 
+{{- $networkPolicy := default dict $values.networkPolicy }}
 {{- if or (and (eq (include "agenta.redisVolatile.enabled" .) "true") (not $redisVolatile.password)) (and (eq (include "agenta.redisDurable.enabled" .) "true") (not $redisDurable.password)) }}
 
 NOTE: bundled Redis is running without a password (the default). This is
 fine for local/dev clusters where pod-to-pod traffic is trusted (Redis
-is ClusterIP-only), but exposes the cache/queue to any pod in the cluster.
+is ClusterIP-only).
+{{- if not $networkPolicy.enabled }} Any pod in the cluster can connect to it.{{ end }}
 For shared or production clusters, set `redisVolatile.password` and
-`redisDurable.password` in your values file, and consider adding a
-NetworkPolicy restricting access to the agenta pods.
+`redisDurable.password` in your values file.
+{{- if not $networkPolicy.enabled }} Also set
+`networkPolicy.enabled: true`, so that only the pods that use Redis can
+connect to it.
+{{- end }}
 {{- end }}
 
-{{- $networkPolicy := default dict $values.networkPolicy }}
 {{- if and $networkPolicy.enabled (not $networkPolicy.ingressControllerFrom) }}
 
 NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "agenta.api.port" . }}, the services port {{ include "agenta.services.port" . }} and the web-mobile port {{ include "agenta.webMobile.port" . }} accept connections from every source.

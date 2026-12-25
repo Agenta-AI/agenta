@@ -638,6 +638,17 @@ def test_notes_name_the_open_ports() -> None:
     assert start not in render_notes(REAL_KEY_ARGS)
 
 
+def test_notes_advise_the_policies_only_when_they_are_off() -> None:
+    off = render_notes(REAL_KEY_ARGS)
+    on = render_notes([*REAL_KEY_ARGS, "--set", "networkPolicy.enabled=true"])
+    for notes in (off, on):
+        assert "bundled Redis is running without a password" in notes
+        assert "`redisDurable.password` in your values file." in notes
+    for text in ("Any pod in the cluster", "`networkPolicy.enabled: true`"):
+        assert text in off, off
+        assert text not in on, on
+
+
 def main() -> int:
     tests = [
         value

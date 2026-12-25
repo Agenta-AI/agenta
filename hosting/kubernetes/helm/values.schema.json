@@ -2256,7 +2256,7 @@
     },
     "networkPolicyCidr": {
       "type": "string",
-      "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0. An IPv4 address inside an IPv6 address, such as ::ffff:10.0.0.0/96, is refused, because it can be read as every IPv4 address. Write the IPv4 range instead.",
+      "description": "An address range. Kubernetes reads every range with the prefix /0 as every address, so /0 is accepted only in 0.0.0.0/0 and ::/0. IPv4 in dotted notation inside an IPv6 address and ranges that start with ::ffff: are refused, because they can be read as every IPv4 address. Write the IPv4 range instead. The width of any other range is not checked, so write the narrowest range that covers the address.",
       "anyOf": [
         {
           "enum": [
