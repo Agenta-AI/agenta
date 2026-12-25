@@ -341,6 +341,7 @@ networkPolicy:
 `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it does not.
 The switch needs an internal API address on the services pods, and `agenta.apiInternalUrl` sets one.
 The render stops when the services pods have none.
+The chart checks only that the pods get an address. The policy admits the API Service of the release, as in the example. For another address on a private range or in another namespace, add a rule in `networkPolicy.egress.extraRules.services`.
 
 The two pods can then connect only to the pods they call, to the cluster's name server and to
 internet addresses. They cannot connect to other private addresses, such as Redis, PostgreSQL, other

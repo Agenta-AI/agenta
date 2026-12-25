@@ -2466,8 +2466,9 @@ web-mobile:
 
 {{- /* "true" when the services pod gets an internal API address, else "false". This reads the
        same sources in the same order as the env list in services-deployment.yaml, and the last
-       entry wins: agenta.servicesCommonEnv, services.env, services.extraEnv. Only a literal
-       value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
+       entry wins: agenta.servicesCommonEnv, services.env, services.extraEnv. It reads the first
+       list before agenta.secretAccess.filter, which never drops a literal entry of this name.
+       Only a literal value counts: the render cannot see what a valueFrom entry resolves to. */ -}}
 {{- define "agenta.services.hasApiInternalUrl" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $services := default dict $values.services -}}

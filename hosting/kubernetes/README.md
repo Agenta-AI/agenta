@@ -621,7 +621,11 @@ agenta:
 
 `<fullname>` is the release name when it contains `agenta`, and `<release>-agenta` when it
 does not. The egress policies need an internal api address on the services pods, and
-`agenta.apiInternalUrl` sets one.
+`agenta.apiInternalUrl` sets one. The chart checks only that the pods get an address. The policy
+admits the api Service of the release on its public port, as in the example. For another
+address on a private range or in another namespace, add a rule in
+`networkPolicy.egress.extraRules.services`. Without it, the calls from the services pods to the
+api fail.
 
 The chart then renders one egress policy for the services pods and one for the runner pods.
 Each one allows:
@@ -681,8 +685,8 @@ These routes go through the release's own Ingress and can need a rule too:
 
 - a bundled file store that you publish through an Ingress (`store.endpointUrl`): the runner
   mounts it at the public address;
-- a services pod or runner pod whose own `env` or `extraEnv` sets `AGENTA_API_INTERNAL_URL` to
-  the public address.
+- a services pod or runner pod that gets the public address as `AGENTA_API_INTERNAL_URL`, from
+  `agenta.apiInternalUrl` or from its own `env` or `extraEnv`.
 
 A cluster with another name server replaces `dnsRules`. For a node-local cache at a fixed
 address:
