@@ -28,6 +28,7 @@ PORTS = {
     "redis-durable": {"redis": 6381},
     "seaweedfs": {"s3": 8333},
     "web-mobile": {"http": 3000},
+    "primary": {"tcp-postgresql": 5432},
 }
 IPS = {component: f"10.0.0.{index}" for index, component in enumerate(PORTS, 1)}
 ALLOWED = {
@@ -39,6 +40,7 @@ ALLOWED = {
 }
 # The ports that stay open without networkPolicy.ingressControllerFrom.
 SERVED = [(IPS["api"], 8000), (IPS["services"], 80), (IPS["web-mobile"], 3000)]
+STATEFUL = ("redis-durable", "seaweedfs", "primary")
 METADATA = "169.254.169.254"
 API_SELECTOR = "app.kubernetes.io/instance=agenta,app.kubernetes.io/component=api"
 
@@ -61,12 +63,17 @@ class FakeCluster:
         cut_off: bool = False,
         no_policy: tuple = (),
         own_policies: tuple = (),
+        postgresql: bool = False,
+        not_ready: tuple = (),
+        scaled_to_zero: tuple = (),
         blocked: tuple = ("10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"),
     ) -> None:
         self.mode = mode
         self.opened = opened
         self.dead = dead
-        self.missing = missing
+        self.missing = missing if postgresql else (*missing, "primary")
+        self.not_ready = not_ready
+        self.scaled_to_zero = scaled_to_zero
         self.endpoint = endpoint
         self.api_services = api_services
         self.broken_probe = broken_probe
@@ -80,7 +87,9 @@ class FakeCluster:
 
     def items(self, kind: str, *args: str) -> list[dict]:
         if kind == "networkpolicies":
-            charts = [(name, "Ingress") for name in PORTS if name != "cron"]
+            charts = [
+                (name, "Ingress") for name in PORTS if name not in ("cron", "primary")
+            ]
             if not self.closed:
                 charts.remove(("services", "Ingress"))
                 charts.remove(("web-mobile", "Ingress"))
@@ -94,8 +103,16 @@ class FakeCluster:
                 ),
                 *(self.policy(*key) for key in charts if key not in self.no_policy),
             ]
-        if kind == "pods":
-            return [self.pod(name) for name in PORTS if name not in self.missing]
+        if kind.startswith("pods"):
+            names = [name for name in PORTS if name not in self.missing]
+            found = [
+                self.pod(name) for name in names if name not in self.scaled_to_zero
+            ]
+            for name in names:
+                workload = "StatefulSet" if name in STATEFUL else "Deployment"
+                if f"{workload.lower()}s" in kind.split(","):
+                    found.append({"kind": workload, "metadata": self.metadata(name)})
+            return found
         if kind == "services":
             assert API_SELECTOR in args, args
             return [{"metadata": {"name": "agenta-api"}}] * self.api_services
@@ -117,33 +134,38 @@ class FakeCluster:
         blocked = self.blocked if blocked is None else blocked
         internet = {"ipBlock": {"cidr": "0.0.0.0/0", "except": [*blocked]}}
         return {
-            "metadata": {
-                "name": f"{name}-{component}-{direction}".lower(),
-                "labels": {
-                    "app.kubernetes.io/name": "agenta",
-                    "app.kubernetes.io/instance": "agenta",
-                    "app.kubernetes.io/component": component,
-                },
-            },
+            "kind": "NetworkPolicy",
+            "metadata": self.metadata(
+                component, f"{name}-{component}-{direction}".lower()
+            ),
             "spec": {"policyTypes": [direction], "egress": [{"to": [internet]}]},
         }
 
     @staticmethod
-    def pod(component: str) -> dict:
+    def metadata(component: str, name: str = "") -> dict:
+        return {
+            "name": name or component,
+            "labels": {
+                "app.kubernetes.io/name": "agenta",
+                "app.kubernetes.io/instance": "agenta",
+                "app.kubernetes.io/component": component,
+            },
+        }
+
+    def pod(self, component: str) -> dict:
         ports = [
             {"name": name, "containerPort": port}
             for name, port in PORTS[component].items()
         ]
+        ready = "False" if component in self.not_ready else "True"
         return {
-            "metadata": {
-                "name": component,
-                "labels": {"app.kubernetes.io/component": component},
-            },
+            "kind": "Pod",
+            "metadata": self.metadata(component),
             "spec": {"nodeName": "node", "containers": [{"ports": ports}]},
             "status": {
                 "podIP": IPS[component],
                 "hostIP": "10.9.0.1",
-                "conditions": [{"type": "Ready", "status": "True"}],
+                "conditions": [{"type": "Ready", "status": ready}],
             },
         }
 
@@ -375,7 +397,6 @@ def test_two_policies_for_one_component_exit_2() -> None:
             f"CANNOT RUN: more than one {direction.lower()} policy has the labels of the "
             f"{component} pods: own-{component}-{direction.lower()}, agenta-{component}",
             own_policies=((component, direction),),
-            opened=((component, "10.96.0.9"),),
         )
 
 
@@ -419,16 +440,84 @@ def test_only_a_component_that_is_not_deployed_is_skipped() -> None:
     check(
         "ingress",
         2,
-        "--not-deployed names redis-durable, but the release has an ingress policy",
+        "--not-deployed names redis-durable, but the release has the NetworkPolicy "
+        "agenta-redis-durable-ingress",
         missing=("redis-durable",),
         options=options,
     )
+
+
+def test_a_deployed_component_without_a_ready_pod_is_not_skipped() -> None:
+    for component, workload in (
+        ("redis-volatile", "Deployment"),
+        ("redis-durable", "StatefulSet"),
+    ):
+        for changes, kind in (
+            ({}, "Pod"),
+            ({"not_ready": (component,)}, "Pod"),
+            ({"scaled_to_zero": (component,)}, workload),
+        ):
+            check(
+                "ingress",
+                2,
+                f"--not-deployed names {component}, but the release has the {kind} "
+                f"{component}",
+                no_policy=((component, "Ingress"),),
+                options=("--not-deployed", component),
+                **changes,
+            )
+
+
+def test_an_option_that_is_written_twice_keeps_every_value() -> None:
+    names = ("redis-durable", "seaweedfs")
+    ranges = ("8.8.8.0/24", "34.1.2.0/24")
+    for option, (first, second), text, changes in (
+        (
+            "--not-deployed",
+            names,
+            "0 failed, 0 unproven, 2 skipped",
+            {"missing": names, "no_policy": tuple((n, "Ingress") for n in names)},
+        ),
+        (
+            "--extra-blocked-cidrs",
+            ranges,
+            "runner -> kubernetes endpoint: must refuse, and answers",
+            {
+                "blocked": (),
+                "endpoint": "8.8.8.8",
+                "opened": (("runner", "8.8.8.8"),),
+            },
+        ),
+    ):
+        cluster = FakeCluster("egress", **changes)
+        once = run_script(cluster, "egress", "set", (option, first, second))
+        twice = run_script(cluster, "egress", "set", (option, first, option, second))
+        assert once == twice, twice[1]
+        assert text in twice[1], twice[1]
+
+
+def test_postgresql_is_checked_on_request() -> None:
+    note = "The bundled PostgreSQL is not checked, because --postgresql is not set."
+    for deployed in (True, False):
+        check("ingress", 0, note, postgresql=deployed)
     check(
         "ingress",
-        2,
-        "--not-deployed names redis-durable, but the release has a pod of it",
-        no_policy=(("redis-durable", "Ingress"),),
-        options=options,
+        0,
+        *(
+            f"OK        {source} -> postgresql: refuses"
+            for source in ("runner", "services", "outside")
+        ),
+        options=("--postgresql",),
+        postgresql=True,
+    )
+    check(
+        "ingress",
+        1,
+        "FAILED    runner -> postgresql: must refuse, and answers",
+        "1 failed, 0 unproven, 0 skipped",
+        options=("--postgresql",),
+        postgresql=True,
+        opened=(("runner", IPS["primary"]),),
     )
 
 
@@ -526,6 +615,23 @@ def test_a_policy_without_its_blocked_ranges_is_a_failure() -> None:
             blocked=(),
             options=options,
         )
+
+
+def test_a_stated_range_must_be_in_both_egress_policies() -> None:
+    check(
+        "egress",
+        1,
+        "FAILED    runner: the egress policy does not block 34.1.0.0/16",
+        "FAILED    services: the egress policy does not block 34.1.0.0/16",
+        "2 failed, 0 unproven, 0 skipped",
+        options=("--extra-blocked-cidrs", "34.1.0.0/16", "34.1.2.0/24", "8.8.8.8/32"),
+    )
+    check(
+        "ingress",
+        0,
+        "--extra-blocked-cidrs is not used, because --mode is not egress.",
+        options=("--extra-blocked-cidrs", "34.1.0.0/16"),
+    )
 
 
 def test_the_policy_adds_to_what_the_control_plane_check_expects() -> None:
