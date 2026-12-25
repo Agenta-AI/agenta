@@ -400,6 +400,15 @@ def test_only_a_component_that_is_not_deployed_is_skipped() -> None:
     options = ("--not-deployed", "redis-durable")
     check(
         "ingress",
+        1,
+        "FAILED    redis-durable: the release has no ingress policy. If the release does "
+        "not deploy it, add it to --not-deployed",
+        "1 failed, 1 unproven, 0 skipped",
+        missing=("redis-durable",),
+        no_policy=(("redis-durable", "Ingress"),),
+    )
+    check(
+        "ingress",
         0,
         "SKIPPED   redis-durable: not deployed, as --not-deployed says",
         "0 failed, 0 unproven, 1 skipped",

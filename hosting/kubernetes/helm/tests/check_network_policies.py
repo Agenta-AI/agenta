@@ -363,7 +363,14 @@ def check_policies_exist(
                 )
         elif not exists:
             checks.failed += 1
-            checks.line("FAILED", f"{component}: the release has no ingress policy")
+            hint = (
+                ". If the release does not deploy it, add it to --not-deployed"
+                if component in OPTIONAL
+                else ""
+            )
+            checks.line(
+                "FAILED", f"{component}: the release has no ingress policy{hint}"
+            )
 
 
 def blocks(policy: dict, address: str) -> bool:
@@ -419,13 +426,8 @@ def check_ingress(
             checks.skipped += 1
             checks.line("SKIPPED", f"{name}: not deployed, as --not-deployed says")
         elif name not in deployed:
-            hint = (
-                ". If the release does not deploy it, add it to --not-deployed"
-                if name in OPTIONAL
-                else ""
-            )
             checks.unproven += 1
-            checks.line("UNPROVEN", f"{name}: the release has no ready pod of it{hint}")
+            checks.line("UNPROVEN", f"{name}: the release has no ready pod of it")
 
     refused_to_both = ["redis-volatile", "redis-durable", "postgresql"]
     refused = {
