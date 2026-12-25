@@ -14,6 +14,7 @@ export function attachmentFiles(objects: ObjectStore): AttachmentFiles {
     materialize: async (path, bytes) => {
       // A copy already there may hold the user's or the agent's edits: keep it.
       if (await exists(path.relative)) return "exists";
+      if ((await objects.list(path.relative)).length > 0) throw new Error("attachment path is not a file");
       await objects.put(path.relative, Buffer.from(bytes));
       return "written";
     },

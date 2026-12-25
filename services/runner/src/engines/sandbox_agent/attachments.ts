@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   lstatSync,
   linkSync,
@@ -12,6 +12,7 @@ import { envInt, envTimerMs } from "../../env.ts";
 import {
   currentUserTurn,
   isLegacyInlineImageBlock,
+  isUnreadableImageBlock,
   type AgentRunRequest,
   type AttachmentRef,
   type ChatMessage,
@@ -61,9 +62,12 @@ export interface ResolvedAttachment {
   bytes?: Uint8Array;
   path?: AttachmentPath;
   gate: AttachmentGate;
+  /** An image that arrived inline in the message, so it was never stored anywhere before. */
+  inline?: boolean;
 }
 
 export interface InlineImage {
+  /** Base64. Empty when the message carried an image whose data cannot be read. */
   data: string;
   mimeType: string;
 }
@@ -172,7 +176,8 @@ export function collectAttachmentRefs(
 }
 
 function parseDataUri(uri: string): InlineImage | null {
-  const match = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(uri);
+  // Parameters such as `;name=a.png` may stand between the type and `;base64`.
+  const match = /^data:([^;,]*)(?:;[^;,]*)*?(;base64)?,(.*)$/s.exec(uri);
   if (!match) return null;
   const mimeType = match[1] || "image/png";
   try {
@@ -191,7 +196,8 @@ export function collectLegacyInlineImages(
   if (!message || !Array.isArray(message.content)) return [];
   const images: InlineImage[] = [];
   for (const block of message.content) {
-    if (!isLegacyInlineImageBlock(block)) continue;
+    if (!isLegacyInlineImageBlock(block) && !isUnreadableImageBlock(block))
+      continue;
     if (typeof block.uri === "string" && block.uri.startsWith("data:")) {
       const parsed = parseDataUri(block.uri);
       if (parsed) {
@@ -199,8 +205,9 @@ export function collectLegacyInlineImages(
         continue;
       }
     }
+    let parsed: InlineImage | null = null;
     if (typeof block.data === "string" && block.data.length > 0) {
-      const parsed = block.data.startsWith("data:")
+      parsed = block.data.startsWith("data:")
         ? parseDataUri(block.data)
         : {
             data: block.data,
@@ -209,10 +216,45 @@ export function collectLegacyInlineImages(
                 ? block.mimeType
                 : "image/png",
           };
-      if (parsed) images.push(parsed);
     }
+    // Keep an unreadable image, without data, so the turn can say that it was not delivered.
+    images.push(parsed ?? { data: "", mimeType: "image/png" });
   }
   return images;
+}
+
+const INLINE_IMAGE_EXTENSIONS = new Map([
+  ["image/png", "png"],
+  ["image/jpeg", "jpg"],
+  ["image/gif", "gif"],
+  ["image/webp", "webp"],
+  ["image/svg+xml", "svg"],
+]);
+
+/**
+ * A working-copy reference for an inline image, which arrives without an id or a filename.
+ * The id is a UUID built from the hash of the decoded bytes, so sending the same image again
+ * reuses its file.
+ */
+export function inlineImageRef(mimeType: string, bytes: Buffer): AttachmentRef {
+  const mediaType = mediaBase(mimeType);
+  const hash = createHash("sha256")
+    .update(mediaType + "\n")
+    .update(bytes)
+    .digest("hex");
+  const extension = INLINE_IMAGE_EXTENSIONS.get(mediaType);
+  return {
+    attachmentId: [
+      hash.slice(0, 8),
+      hash.slice(8, 12),
+      "8" + hash.slice(13, 16),
+      "8" + hash.slice(17, 20),
+      hash.slice(20, 32),
+    ].join("-"),
+    filename: extension ? "image." + extension : "image",
+    mediaType,
+    size: bytes.byteLength,
+  };
 }
 
 export function validateRef(
@@ -269,6 +311,10 @@ export function unavailableAttachmentMention(ref: AttachmentRef): string {
   return "[attached file: " + filename + " - no longer available]";
 }
 
+function undeliveredInlineImageMention(ref: AttachmentRef): string {
+  return "[attached file: " + ref.filename + " - could not be delivered]";
+}
+
 function fileSystemError(error: unknown): NodeJS.ErrnoException {
   return error as NodeJS.ErrnoException;
 }
@@ -294,6 +340,11 @@ function rejectLocalSymlinks(paths: readonly string[]): void {
   }
 }
 
+/** A copy that is already there is kept with its edits, but only a file can be that copy. */
+function assertExistingFile(isFile: boolean): void {
+  if (!isFile) throw new Error("attachment path is not a file");
+}
+
 function localMaterialize(
   path: AttachmentPath,
   bytes: Uint8Array,
@@ -317,7 +368,10 @@ function localMaterialize(
       return "written";
     } catch (error) {
       const code = fileSystemError(error).code;
-      if (code === "EEXIST") return "exists";
+      if (code === "EEXIST") {
+        assertExistingFile(lstatSync(path.absolute).isFile());
+        return "exists";
+      }
       if (
         code !== "EPERM" &&
         code !== "ENOSYS" &&
@@ -333,6 +387,7 @@ function localMaterialize(
         return "written";
       } catch (fallbackError) {
         if (fileSystemError(fallbackError).code === "EEXIST") {
+          assertExistingFile(lstatSync(path.absolute).isFile());
           return "exists";
         }
         throw fallbackError;
@@ -389,10 +444,16 @@ async function daytonaMaterialize(
   await sandbox.mkdirFs({ path: path.directory });
 
   // Daytona has no exclusive create; this check-then-write race is accepted.
+  let existing: unknown;
   try {
-    await sandbox.statFs({ path: path.absolute });
-    return "exists";
+    existing = (await sandbox.statFs({ path: path.absolute })) ?? {};
   } catch {}
+  if (existing) {
+    assertExistingFile(
+      (existing as { entryType?: unknown }).entryType !== "directory",
+    );
+    return "exists";
+  }
 
   await sandbox.writeFsFile(
     { path: path.absolute },
@@ -586,11 +647,14 @@ export function buildPromptBlocks(
     blocks.push({ type: "image", data: image.data, mimeType: image.mimeType });
   }
 
-  const mentions = resolved.map((attachment) =>
-    attachment.gate.outcome === "failed"
-      ? unavailableAttachmentMention(attachment.ref)
-      : attachmentMention(attachment.ref),
-  );
+  const mentions = resolved.map((attachment) => {
+    if (attachment.gate.outcome !== "failed") {
+      return attachmentMention(attachment.ref);
+    }
+    return attachment.inline
+      ? undeliveredInlineImageMention(attachment.ref)
+      : unavailableAttachmentMention(attachment.ref);
+  });
   let text = turnText;
   if (mentions.length > 0) {
     const renderedMentions = mentions.join("\n");
@@ -610,7 +674,9 @@ export function buildPromptBlocks(
   return blocks;
 }
 
-async function withTimeout<T>(
+export class AttachmentTimeoutError extends Error {}
+
+export async function withTimeout<T>(
   operation: Promise<T>,
   timeoutMs: number,
 ): Promise<T> {
@@ -620,7 +686,7 @@ async function withTimeout<T>(
       operation,
       new Promise<T>((_, reject) => {
         timer = setTimeout(
-          () => reject(new Error("attachment restore timed out")),
+          () => reject(new AttachmentTimeoutError("attachment restore timed out")),
           timeoutMs,
         );
       }),

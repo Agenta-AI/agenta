@@ -62,6 +62,17 @@ describe("currentUserTurn", () => {
     }
   });
 
+  it("admits an image block without data, but not a remote image", () => {
+    const hasInlineMedia = (block: Record<string, unknown>) =>
+      currentUserTurn({
+        messages: [{ role: "user", content: [{ type: "image", ...block }] }],
+      } as AgentRunRequest).hasInlineMedia;
+
+    assert.equal(hasInlineMedia({}), true);
+    assert.equal(hasInlineMedia({ data: "", mimeType: "image/png" }), true);
+    assert.equal(hasInlineMedia({ uri: "https://example.com/a.png" }), false);
+  });
+
   it("marks an approval-resume tail as a tool envelope, not a fresh turn", () => {
     const turn = currentUserTurn({
       messages: [

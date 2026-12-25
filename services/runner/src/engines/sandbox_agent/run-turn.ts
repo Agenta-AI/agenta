@@ -66,10 +66,15 @@ import { buildAgentChangePreviewFetcher } from "../../tools/agent-change-preview
 import { invalidateContinuity } from "./environment.ts";
 import { createHarnessTracePort } from "./harness-trace-port.ts";
 import {
+  AttachmentTimeoutError,
   attachmentCapabilityGate,
   buildPromptBlocks,
   collectAttachmentRefs,
   collectLegacyInlineImages,
+  attachmentRestoreTimeoutMs,
+  inlineImageRef,
+  withTimeout,
+  materializeWorkingCopy,
   resolveCurrentTurnAttachments,
   restoreReferencedWorkingCopies,
   type AcpPromptBlock,
@@ -518,6 +523,21 @@ export async function runTurn(
       : undefined;
     limitStopSettled = endedAs === "cancelled";
   };
+  /** Do `work`, or throw once a Stop or a run limit ends the turn before it starts or settles. */
+  const withinTurn = async <T>(work: () => Promise<T>): Promise<T> => {
+    if (signal?.aborted || runLimitReason) throw new Error("the turn ended first");
+    let onAbort: (() => void) | undefined;
+    const turnEnded = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(new Error("the turn ended first"));
+      signal?.addEventListener("abort", onAbort, { once: true });
+      void runLimitTripped.then(onAbort);
+    });
+    try {
+      return await Promise.race([work(), turnEnded]);
+    } finally {
+      if (onAbort) signal?.removeEventListener("abort", onAbort);
+    }
+  };
   runLimits.onTrip((reason, kind, limitMs) => {
     runLimitReason = reason;
     runLimitKind = kind;
@@ -725,6 +745,7 @@ export async function runTurn(
     }
 
     let promptBlocks: AcpPromptBlock[] = [{ type: "text", text: turnText }];
+    let stoppedInImageWrite = false;
     if (!opts.resume) {
       const current = currentUserTurn(request);
       const refs = collectAttachmentRefs(current.message);
@@ -744,7 +765,11 @@ export async function runTurn(
           : [];
       const legacyImages = collectLegacyInlineImages(current.message);
       const nativeLegacyImages = [];
+      // Storage that let one write time out is not tried again this turn, so several images cost one
+      // timeout, not one each.
+      let imageWriteTimedOut = false;
       for (const image of legacyImages) {
+        const bytes = Buffer.from(image.data, "base64");
         const gate = attachmentCapabilityGate({
           acpAgent: plan.acpAgent,
           provider: request.modelConnection?.provider,
@@ -758,13 +783,60 @@ export async function runTurn(
               ? request.modelCapabilities
               : (request.modelCapabilities ?? { inputModalities: ["image"] }),
           mediaType: image.mimeType,
-          byteLength: Buffer.from(image.data, "base64").byteLength,
+          byteLength: bytes.byteLength,
         });
-        if (gate.outcome === "native") nativeLegacyImages.push(image);
+        const usable = bytes.byteLength > 0;
+        let failure: string | undefined;
+        if (usable && gate.outcome === "native") {
+          nativeLegacyImages.push(image);
+        } else {
+          // Same fallback as an uploaded attachment: put the file in the workspace and name it in
+          // the prompt, so the model can still read it.
+          const ref = inlineImageRef(image.mimeType, bytes);
+          try {
+            if (!usable) throw new Error("no image data");
+            if (imageWriteTimedOut) {
+              throw new Error("an earlier image write timed out");
+            }
+            await withinTurn(() =>
+              withTimeout(
+                materializeWorkingCopy(env.sandbox, plan, ref, bytes),
+                attachmentRestoreTimeoutMs(),
+              ),
+            );
+            resolved.push({ ref, gate, inline: true });
+          } catch (error) {
+            failure = usable ? "materialize_failed" : "no_image_data";
+            imageWriteTimedOut ||= error instanceof AttachmentTimeoutError;
+            resolved.push({
+              ref,
+              gate: { ...gate, outcome: "failed", reasonCode: "materialize_failed" },
+              inline: true,
+            });
+            logger(
+              `[attachments] legacy inline image workspace copy FAILED: ${String(
+                error instanceof Error ? error.message : error,
+              ).slice(0, 120)}`,
+            );
+          }
+          // A tripped limit ends the turn here, as it does while the prompt runs. A Stop goes on to
+          // the prompt race below, which ends the turn as cancelled without sending the prompt.
+          if (runLimitReason) {
+            throw runLimitPublicError ?? new Error(runLimitReason);
+          }
+          if (signal?.aborted) {
+            stoppedInImageWrite = true;
+            break;
+          }
+        }
         logger(
           `[attachments] legacy inline image delivery=${
-            gate.outcome === "native" ? "native" : "degraded"
-          } reason=${gate.reasonCode}`,
+            failure
+              ? "failed"
+              : gate.outcome === "native"
+                ? "native"
+                : "degraded"
+          } reason=${failure ?? gate.reasonCode}`,
         );
       }
       promptBlocks = buildPromptBlocks(
@@ -1615,6 +1687,9 @@ export async function runTurn(
           kind: decision.toolName,
           rawInput: decision.args,
         });
+        // The user already stopped this turn: leave the gate unanswered, so an approved tool does
+        // not run. The cancel below ends the parked prompt and closes the call as interrupted.
+        if (stoppedInImageWrite) continue;
         // A parked Pi dialog gate resumes on a FRESH turn whose relay and grant ledger are new;
         // grant the approved call here so the extension's execute record (written right after the
         // confirm resolves) passes the relay guard. Claude resumes grant too — harmlessly, no
@@ -1687,7 +1762,10 @@ export async function runTurn(
       }
     } else {
       promptStartedAtMs = Date.now();
-      promptPromise = Promise.resolve(env.session.prompt(promptBlocks));
+      // A Stop during an image write: there is nothing to send, only the cancel below.
+      promptPromise = stoppedInImageWrite
+        ? Promise.reject(new Error("stopped before the prompt"))
+        : Promise.resolve(env.session.prompt(promptBlocks));
       promptPromise.catch(() => {});
     }
     // A user Stop aborts `signal`. That abort does NOT reach the harness: the signal is handed to
@@ -1874,7 +1952,9 @@ export async function runTurn(
         promptPromise,
         log: logger,
       });
-      cancelSettled = cancel.settled;
+      // The harness never saw a message that was stopped during an image write, so its session is
+      // no resume point: the next turn replays the transcript, which has the message.
+      cancelSettled = cancel.settled && !stoppedInImageWrite;
       // A settled cancel means the prompt already answered, so this read does not wait. The
       // frames of the cancel window keep their normal routing: a Stop honors real completions.
       if (cancel.settled && !plan.isPi) {
