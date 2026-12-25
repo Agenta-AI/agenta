@@ -25,6 +25,10 @@
           "type": "string",
           "description": "Public services URL. Emitted as AGENTA_SERVICES_URL."
         },
+        "servicesInternalUrl": {
+          "type": "string",
+          "description": "Address at which the API and the workers call the services container. Empty uses the services Service of this release, or servicesUrl when services.enabled is false. Set it to the value of servicesUrl to use the public route. Emitted as AGENTA_SERVICES_INTERNAL_URL."
+        },
         "apiUrl": {
           "type": "string",
           "description": "Public API URL. Emitted as AGENTA_API_URL."
