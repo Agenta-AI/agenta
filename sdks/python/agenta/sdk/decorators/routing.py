@@ -2,6 +2,7 @@
 
 import asyncio
 import warnings
+from contextlib import aclosing
 import httpx
 from http.cookiejar import CookieJar
 from os import getenv
@@ -926,16 +927,18 @@ async def forward_user_invoke(
 
 def _ndjson_stream(aiter: AsyncGenerator[Any, None]):
     async def gen():
-        async for chunk in aiter:
-            yield dumps(chunk, ensure_ascii=False) + "\n"
+        async with aclosing(aiter):
+            async for chunk in aiter:
+                yield dumps(chunk, ensure_ascii=False) + "\n"
 
     return gen()
 
 
 def _sse_stream(aiter: AsyncGenerator[Any, None]):
     async def gen():
-        async for chunk in aiter:
-            yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
+        async with aclosing(aiter):
+            async for chunk in aiter:
+                yield "data: " + dumps(chunk, ensure_ascii=False) + "\n\n"
 
     return gen()
 
