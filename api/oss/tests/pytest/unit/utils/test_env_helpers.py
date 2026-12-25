@@ -270,7 +270,7 @@ def test_validate_required_env_vars_passes_with_real_keys(monkeypatch):
         "http://10.0.0.5:8080",
         "http://[fd00::5]:8080",
         # The public address counts as unset, so it is not checked.
-        " localhost/services/ ",
+        "localhost/services/",
     ],
 )
 def test_a_good_services_internal_url_starts(monkeypatch, value):

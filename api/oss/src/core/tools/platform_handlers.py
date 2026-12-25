@@ -263,6 +263,7 @@ async def handle_test_run(
     effective_timeout_ms = min(timeout_ms, TEST_RUN_SERVER_TIMEOUT_CEILING_MS)
     response = await _invoke_child_workflow(
         workflows_service=workflows_service,
+        project_id=project_id,
         service_url=service_url,
         credentials=credentials,
         request=workflow_request,
@@ -403,6 +404,7 @@ async def _build_test_workflow_request(
 async def _invoke_child_workflow(
     *,
     workflows_service: WorkflowsService,
+    project_id: UUID,
     service_url: str,
     credentials: str,
     request: WorkflowServiceRequest,
@@ -424,7 +426,9 @@ async def _invoke_child_workflow(
             target_headers,
             extensions,
             mounts,
-        ) = await WorkflowsService._open_service(url=url, headers=headers)
+        ) = await WorkflowsService._open_service(
+            url=url, headers=headers, project_id=project_id
+        )
     except EgressRefusedError as e:
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
@@ -448,10 +452,7 @@ async def _invoke_child_workflow(
                 extensions=extensions,
             )
     except httpx.TimeoutException as e:
-        if isinstance(e, httpx.ConnectTimeout):
-            WorkflowsService._log_connect_failure(
-                url=url, target_url=target_url, error=e
-            )
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=504,
@@ -459,10 +460,7 @@ async def _invoke_child_workflow(
             )
         )
     except httpx.HTTPError as e:
-        if isinstance(e, httpx.ConnectError):
-            WorkflowsService._log_connect_failure(
-                url=url, target_url=target_url, error=e
-            )
+        WorkflowsService._log_connect_failure(url=url, target_url=target_url, error=e)
         return WorkflowServiceBatchResponse(
             status=WorkflowServiceStatus(
                 code=502, message=f"test_run invoke failed: {e}"

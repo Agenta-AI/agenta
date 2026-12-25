@@ -1181,7 +1181,8 @@ class AgentaConfig(BaseModel):
     web_url: str = os.getenv("AGENTA_WEB_URL") or "http://localhost"
     services_url: str = os.getenv("AGENTA_SERVICES_URL") or "http://localhost/services"
     # Where the API and the workers dial the services container. `services_url` is the
-    # address for browsers. Read it through `internal_services_url` (utils/helpers.py).
+    # address for browsers. The address in force is
+    # `effective_services_internal_url` (utils/helpers.py).
     services_internal_url: str | None = (
         os.getenv("AGENTA_SERVICES_INTERNAL_URL", "").strip() or None
     )

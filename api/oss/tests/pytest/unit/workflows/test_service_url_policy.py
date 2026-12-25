@@ -334,6 +334,7 @@ async def test_a_refused_child_invoke_answers_400_without_dialling(monkeypatch):
     with _through(httpx.MockTransport(handle)):
         response = await _invoke_child_workflow(
             workflows_service=WorkflowsService(workflows_dao=AsyncMock()),
+            project_id=uuid4(),
             service_url="https://10.0.0.5/agent/v0",
             credentials="Secret tok",
             request=WorkflowServiceRequest(),

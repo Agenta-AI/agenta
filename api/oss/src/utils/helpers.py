@@ -127,17 +127,17 @@ def parse_url(url: str) -> str:
     )
 
 
-def internal_services_url() -> Optional[str]:
+def effective_services_internal_url() -> Optional[str]:
     """The internal address of the services container, without a trailing slash.
 
     None when `AGENTA_SERVICES_INTERNAL_URL` is unset or equal to `AGENTA_SERVICES_URL`.
     The calls to the services container then use the public address.
     """
     internal = env.agenta.services_internal_url
-    if not internal or not internal.strip():
+    if not internal:
         return None
 
-    internal = internal.strip().rstrip("/")
+    internal = internal.rstrip("/")
     if internal == env.agenta.services_url.strip().rstrip("/"):
         return None
     return internal
@@ -352,8 +352,8 @@ _HOST_PATTERN = re.compile(rb"[A-Za-z0-9._-]+|[0-9A-Fa-f:.]+")
 
 
 def _internal_url_problem(value: str) -> Optional[str]:
-    """The rule that `value` breaks as an internal address, or None. The text never
-    contains the value, which can hold a password."""
+    """The rule that `value` breaks as an internal address, or None. The text names the
+    rule and never contains the value."""
     try:
         url = httpx.URL(value)
     except httpx.InvalidURL:
@@ -379,7 +379,7 @@ def _internal_url_problem(value: str) -> Optional[str]:
 def validate_services_internal_url():
     """Stop startup on a bad `AGENTA_SERVICES_INTERNAL_URL`, so it does not fail later on
     the first call to the services container."""
-    internal = internal_services_url()
+    internal = effective_services_internal_url()
     if internal is None:
         return
 
@@ -390,7 +390,7 @@ def validate_services_internal_url():
     raise RuntimeError(
         f"AGENTA_SERVICES_INTERNAL_URL {problem}. Set it to the address at which the API "
         "and the workers reach the services container, for example http://services:8080, "
-        "or leave it empty to use AGENTA_SERVICES_URL."
+        "or set it to the value of AGENTA_SERVICES_URL to use the public address."
     )
 
 

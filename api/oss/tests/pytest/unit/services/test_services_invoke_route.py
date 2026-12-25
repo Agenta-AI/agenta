@@ -522,7 +522,7 @@ def _build_invoke_app(
 
     services_router = ServicesRouter(
         workflows_service=workflows_service,
-        client_factory=client_factory and (lambda _target_url: client_factory()),
+        client_factory=client_factory,
     )
     app.include_router(services_router.router, prefix="/services")
 
@@ -555,7 +555,7 @@ def _build_real_middleware_invoke_app(*, client_factory, workflows_service=None)
 
     services_router = ServicesRouter(
         workflows_service=workflows_service,
-        client_factory=client_factory and (lambda _target_url: client_factory()),
+        client_factory=client_factory,
     )
     app.include_router(services_router.router, prefix="/services")
     app.add_middleware(ApiPrefixStripMiddleware, routes=lambda: app.routes)
@@ -1423,7 +1423,7 @@ def no_proxy_environment(monkeypatch):
         ("http://services:9090/base/", ("services", 9090), "/base/agent/v0/invoke"),
         # The public address as the internal address counts as unset.
         (
-            f" {SERVICES_BASE_URL}/ ",
+            f"{SERVICES_BASE_URL}/",
             ("services.internal", 8080),
             "/services/agent/v0/invoke",
         ),
@@ -1500,7 +1500,9 @@ async def test_invoke_does_not_retry_a_failed_dial_on_the_public_address(
     monkeypatch, no_proxy_environment, caplog
 ):
     _setup_access_verdict(monkeypatch)
-    monkeypatch.setattr(env.agenta, "services_internal_url", "http://services:9090")
+    monkeypatch.setattr(
+        env.agenta, "services_internal_url", "http://agenta-internal:9090"
+    )
     dialled = []
 
     async def _refuse(self, host, port, *args, **kwargs):
@@ -1516,8 +1518,9 @@ async def test_invoke_does_not_retry_a_failed_dial_on_the_public_address(
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Services unavailable."}
-    assert dialled == [("services", 9090)]
+    assert dialled == [("agenta-internal", 9090)]
     assert caplog.text.count("The API cannot reach the services container") == 1
+    assert "host=agenta-internal port=9090 " in caplog.text
     assert "query-marker" not in caplog.text
     assert "Secret " not in caplog.text
 

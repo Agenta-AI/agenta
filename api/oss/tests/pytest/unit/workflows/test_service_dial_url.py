@@ -6,6 +6,7 @@ public address.
 """
 
 import logging
+from uuid import UUID
 from unittest.mock import AsyncMock
 
 import httpcore
@@ -28,6 +29,7 @@ from oss.tests.pytest.utils.connections import recorded_connections
 PUBLIC = "http://agenta.example.com/services"
 INTERNAL = "http://services:8080"
 CREDENTIAL = "Secret credential-marker"
+PROJECT_ID = UUID("019d952f-0000-0000-0000-000000000000")
 WARNING = "The API cannot reach the services container"
 PROXY_NAMES = ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY")
 
@@ -44,19 +46,27 @@ def _addresses(monkeypatch):
 
 async def _batch(service_url):
     return await WorkflowsService._post_service_json(
-        url=f"{service_url}/invoke", credentials=CREDENTIAL, payload={}
+        url=f"{service_url}/invoke",
+        credentials=CREDENTIAL,
+        payload={},
+        project_id=PROJECT_ID,
     )
 
 
 async def _detached(service_url):
     return await WorkflowsService._stream_service_started(
-        url=f"{service_url}/invoke", credentials=CREDENTIAL, payload={}, run_id="run"
+        url=f"{service_url}/invoke",
+        credentials=CREDENTIAL,
+        payload={},
+        run_id="run",
+        project_id=PROJECT_ID,
     )
 
 
 async def _child(service_url):
     return await _invoke_child_workflow(
         workflows_service=WorkflowsService(workflows_dao=AsyncMock()),
+        project_id=PROJECT_ID,
         service_url=service_url,
         credentials=CREDENTIAL,
         request=WorkflowServiceRequest(),
@@ -77,6 +87,10 @@ CALLERS = pytest.mark.parametrize("call", [_batch, _detached, _child])
         (f"{PUBLIC}/", INTERNAL),
         (f"{PUBLIC}/agent/v0/invoke", f"{INTERNAL}/agent/v0/invoke"),
         (f"{PUBLIC}?x=1", f"{INTERNAL}?x=1"),
+        # Only the path loses a trailing slash.
+        (f"{PUBLIC}/agent/v0/", f"{INTERNAL}/agent/v0"),
+        (f"{PUBLIC}/agent/v0?next=/folder/", f"{INTERNAL}/agent/v0?next=/folder/"),
+        (f"{PUBLIC}/agent/v0?next=//", f"{INTERNAL}/agent/v0?next=//"),
         # The public prefix is removed once.
         (f"{PUBLIC}/services/agent/v0", f"{INTERNAL}/services/agent/v0"),
         ("http://AGENTA.example.com:80/services/agent/v0", f"{INTERNAL}/agent/v0"),
@@ -86,13 +100,13 @@ def test_a_platform_url_moves_to_the_internal_address(url, expected):
     assert service_dial_url(url) == expected
 
 
-@pytest.mark.parametrize("internal", [None, "", "  "])
+@pytest.mark.parametrize("internal", [None, ""])
 def test_an_unset_setting_returns_the_url(monkeypatch, internal):
     monkeypatch.setattr(env.agenta, "services_internal_url", internal)
     url = f"{PUBLIC}/agent/v0/invoke"
 
     assert service_dial_url(url) == url
-    assert service_dial_mounts(url) == {}
+    assert service_dial_mounts() == {}
 
 
 @pytest.mark.parametrize(
@@ -120,7 +134,29 @@ def test_a_route_that_would_continue_the_host_raises():
     with pytest.raises(ValueError) as raised:
         service_dial_url(url)
 
-    assert "other.example" not in str(raised.value)
+    assert str(raised.value) == "The route does not start with a slash."
+
+
+def test_a_result_on_another_host_raises(monkeypatch):
+    # An address without a host, which the start check refuses. The route has a valid form,
+    # so only the comparison of the result with the setting applies.
+    monkeypatch.setattr(env.agenta, "services_internal_url", "http://")
+
+    with pytest.raises(ValueError) as raised:
+        service_dial_url(f"{PUBLIC}//other.example/agent")
+
+    assert str(raised.value) == (
+        "The route changes the host of the internal services address."
+    )
+
+
+@pytest.mark.parametrize("character", ["\t", "\n", "\r"])
+def test_a_url_that_the_http_client_does_not_accept_raises(character):
+    url = f"{PUBLIC}/agent{character}/v0"
+    assert WorkflowsService._is_platform_service_url(url)
+
+    with pytest.raises(httpx.InvalidURL):
+        service_dial_url(url)
 
 
 # --- the final request -------------------------------------------------------- #
@@ -172,11 +208,15 @@ async def test_the_request_keeps_its_path_and_query_and_reaches_the_configured_h
 
 
 @CALLERS
-async def test_a_url_that_would_change_the_host_is_refused_and_nothing_is_sent(
-    monkeypatch, call
+@pytest.mark.parametrize(
+    "url",
+    [f"{PUBLIC};@other.example?x=url-marker", f"{PUBLIC}/url-marker\n/agent"],
+)
+async def test_a_url_that_cannot_move_is_refused_and_logged_and_nothing_is_sent(
+    monkeypatch, caplog, call, url
 ):
     async with recorded_connections(monkeypatch) as connections:
-        url = f"{PUBLIC};@other.example?x="
+        caplog.set_level(logging.WARNING)
         if call is _child:
             response = await call(url)
             assert response.status.code == 400
@@ -189,7 +229,14 @@ async def test_a_url_that_would_change_the_host_is_refused_and_nothing_is_sent(
             text = str(raised.value)
 
     assert "other.example" not in text
+    assert "url-marker" not in text
     assert connections.dialled == []
+
+    assert caplog.text.count("A workflow service URL was refused") == 1
+    assert "reason=the service URL is not valid" in caplog.text
+    assert f"project_id={PROJECT_ID}" in caplog.text
+    for absent in ("other.example", "url-marker", "credential-marker"):
+        assert absent not in caplog.text
 
 
 @CALLERS
@@ -260,6 +307,22 @@ async def test_the_internal_address_is_dialled_without_the_outbound_proxy(
 
 
 @CALLERS
+@pytest.mark.parametrize(
+    "proxy", ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]
+)
+async def test_an_https_internal_address_is_dialled_without_the_outbound_proxy(
+    monkeypatch, call, proxy
+):
+    _set_proxy(monkeypatch, proxy)
+    monkeypatch.setattr(env.agenta, "services_internal_url", "https://services:8443")
+    dialled = _refuse_connections(monkeypatch, httpcore.ConnectError)
+
+    await _failed_call(call, f"{PUBLIC}/agent/v0")
+
+    assert dialled == [("services", 8443)]
+
+
+@CALLERS
 @PROXIES
 async def test_a_tenant_url_keeps_the_outbound_proxy(monkeypatch, call, proxy):
     _set_proxy(monkeypatch, proxy)
@@ -305,7 +368,7 @@ async def test_the_public_address_as_internal_address_counts_as_unset(
     )
 
     seen = []
-    for internal in (None, f" {public}/ "):
+    for internal in (None, f"{public}/"):
         monkeypatch.setattr(env.agenta, "services_internal_url", internal)
         async with recorded_connections(monkeypatch) as connections:
             await call(service_url)
@@ -343,7 +406,10 @@ async def _failed_call(call, url):
 @pytest.mark.parametrize("error", [httpcore.ConnectError, httpcore.ConnectTimeout])
 @pytest.mark.parametrize(
     ("internal", "host", "port"),
-    [(INTERNAL, "services", 8080), (None, "agenta.example.com", 80)],
+    [
+        ("http://agenta-internal:9090", "agenta-internal", 9090),
+        (None, "agenta.example.com", None),
+    ],
 )
 async def test_a_failed_dial_is_logged_once_and_not_retried(
     monkeypatch, caplog, call, error, internal, host, port
@@ -354,9 +420,9 @@ async def test_a_failed_dial_is_logged_once_and_not_retried(
     with caplog.at_level(logging.WARNING):
         await _failed_call(call, f"{PUBLIC}/agent/v0?token=query-marker")
 
-    assert dialled == [(host, port)]
+    assert dialled == [(host, port or 80)]
     assert caplog.text.count(WARNING) == 1
-    assert host in caplog.text
+    assert f"host={host} port={port} " in caplog.text
     assert error.__name__ in caplog.text
     assert "query-marker" not in caplog.text
     assert "credential-marker" not in caplog.text

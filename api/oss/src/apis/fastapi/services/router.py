@@ -256,12 +256,12 @@ def build_services_request(
     )
 
 
-def _default_client_factory(target_url: str) -> httpx.AsyncClient:
+def _default_client_factory() -> httpx.AsyncClient:
     return httpx.AsyncClient(
         timeout=httpx.Timeout(connect=30.0, read=None, write=30.0, pool=30.0),
         follow_redirects=False,
         cookies=no_cookie_jar(),
-        mounts=service_dial_mounts(target_url),
+        mounts=service_dial_mounts(),
     )
 
 
@@ -430,7 +430,7 @@ class ServicesRouter:
         self,
         *,
         workflows_service: Optional[WorkflowsService] = None,
-        client_factory: Optional[Callable[[str], httpx.AsyncClient]] = None,
+        client_factory: Optional[Callable[[], httpx.AsyncClient]] = None,
     ) -> None:
         self.workflows_service = workflows_service
         self._client_factory = client_factory or _default_client_factory
@@ -482,7 +482,7 @@ class ServicesRouter:
             session_id=session_id,
         )
 
-        client = self._client_factory(target_url)
+        client = self._client_factory()
         handed_off = False
         upstream_response: Optional[httpx.Response] = None
         send_task: Optional[asyncio.Task[httpx.Response]] = None
