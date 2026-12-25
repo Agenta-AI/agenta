@@ -38,6 +38,8 @@ BASE_ARGS = [
     "--set",
     "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
     "--set",
+    "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
+    "--set",
     "agenta.servicesInternalKey=test-services-internal-key",
     "--set",
     "agenta.runnerToken=test-runner-token",

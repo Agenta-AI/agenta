@@ -26,6 +26,7 @@ BASE_VALUES = (
     "agenta.cryptKey=test-crypt-key",
     "agenta.adminKey=test-admin-key-0123456789abcdef0123",  # gitleaks:allow
     "agenta.maintenanceKey=test-maintenance-key-0123456789abcdef",  # gitleaks:allow
+    "agenta.secretTokenKey=test-secret-token-key-0123456789abcdef",  # gitleaks:allow
     "agenta.servicesInternalKey=test-services-internal-key",
     "agenta.runnerToken=test-runner-token",
     "postgres.password=test-postgres-password",
