@@ -32,10 +32,19 @@ def parse_url(url: str) -> str:
     if hostname not in {"localhost", "127.0.0.1", "0.0.0.0"}:
         return url
 
+    # Replace only the host, not the same text in the user info or the path.
+    rewritten = re.sub(
+        rf"(://(?:[^/?#]*@)?){re.escape(hostname)}",
+        r"\1host.docker.internal",
+        url,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
     docker_network_mode = os.getenv("DOCKER_NETWORK_MODE")
 
     if docker_network_mode and docker_network_mode.lower() == "bridge":
-        return url.replace(hostname, "host.docker.internal", 1)
+        return rewritten
 
     if (
         not docker_network_mode

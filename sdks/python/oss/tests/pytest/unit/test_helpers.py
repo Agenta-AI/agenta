@@ -121,3 +121,7 @@ def test_parse_url_keeps_a_local_host_name_in_the_path(monkeypatch):
         parse_url("http://127.0.0.1:8080/proxy/127.0.0.1/api")
         == "http://host.docker.internal:8080/proxy/127.0.0.1/api"
     )
+    assert (
+        parse_url("http://127.0.0.1:pw@127.0.0.1:8080/api")
+        == "http://127.0.0.1:pw@host.docker.internal:8080/api"
+    )
