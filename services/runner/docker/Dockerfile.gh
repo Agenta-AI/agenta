@@ -40,11 +40,27 @@ RUN sh /tmp/install-agent-tools.sh && rm /tmp/install-agent-tools.sh
 # tini: the init process the ENTRYPOINT below runs, see there.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates fuse libnss-unknown tini \
+        ca-certificates fuse libcap2-bin libnss-unknown tini \
     && rm -rf /var/lib/apt/lists/* \
     && echo "user_allow_other" >> /etc/fuse.conf \
     && sed -i -E "s/^(passwd|group):(.*)/\1:\2 unknown/" /etc/nsswitch.conf \
     && grep -E "^(passwd|group):.* unknown$" /etc/nsswitch.conf
+
+# Take the setuid bit off mount/umount. The runner starts each local session's agent daemon inside
+# its own mount namespace, and it holds an AMBIENT CAP_SYS_ADMIN to do so (runner-entrypoint.sh)
+# rather than running as root. Exec'ing a setuid binary CLEARS the ambient capability set, so
+# `mount` would lose the very capability it needs and fail with "must be superuser". Stripped of
+# the bit it runs as an ordinary binary and the ambient capability carries through.
+# This removes privilege rather than adding it: the setuid helper exists only to serve non-root
+# callers, and in this image the agent is the non-root caller. fusermount keeps its bit — geesefs
+# needs it to mount every durable session drive.
+RUN chmod u-s /usr/bin/mount /usr/bin/umount
+
+# The runner's way to CAP_SYS_ADMIN without a root start: see scripts/runner-entrypoint.sh. Only
+# `+p`, not `+ep`: with the effective bit the kernel refuses to run the file at all in a container
+# that lacks the capability.
+RUN cp /usr/bin/setpriv /usr/local/bin/setpriv-sys-admin \
+    && setcap cap_sys_admin+p /usr/local/bin/setpriv-sys-admin
 
 # geesefs static binary (FUSE-over-S3) for the durable cwd. Pinned release; arch-matched.
 ARG GEESEFS_VERSION=v0.43.0
@@ -168,12 +184,15 @@ RUN node_modules/.bin/tsx scripts/patch-codex-acp-approvals.ts
 # unlistable and `pki/` keeps its own 0700. Everything under `sandbox-agent/` is already 0755.
 RUN chmod a+x /home/node/.local/share
 
-# Run under tini so orphaned grandchildren get reaped. Without it `tsx` is PID 1, and a `pi` or
-# `pi-acp` whose parent exits is re-parented to it and stays a zombie for the life of the pod (seen
-# on Kubernetes, where nothing else adds an init). tini forwards SIGTERM to its child only, so the runner
-# still drains its turns before its own children stop. `-s` makes tini a subreaper, so it also works
-# under compose's `init: true`, where Docker's own init is PID 1.
-ENTRYPOINT ["tini", "-s", "--"]
+# runner-entrypoint.sh hands the runner an AMBIENT CAP_SYS_ADMIN, which it needs to start each local
+# session in its own mount namespace. The runner stays `node`, or the uid of a `user:` override.
+#
+# The runner runs under tini so orphaned grandchildren get reaped. Without it `tsx` is PID 1, and
+# a `pi` or `pi-acp` whose parent exits is re-parented to it and stays a zombie for the life of the
+# pod (seen on Kubernetes, where nothing else adds an init). tini forwards SIGTERM to its child only,
+# so the runner still drains its turns before its own children stop. `-s` makes tini a subreaper, so
+# it also works under compose's `init: true`, where Docker's own init is PID 1.
+ENTRYPOINT ["/app/scripts/runner-entrypoint.sh", "tini", "-s", "--"]
 
 # Call the local tsx binary directly to avoid pnpm/corepack HOME writes when the
 # container runs as a non-root host uid.

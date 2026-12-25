@@ -485,6 +485,7 @@ services:
             AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM: ${AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM:-}
             AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES: ${AGENTA_RUNNER_DAYTONA_AUTODELETE_MINUTES:-}
             AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS: ${AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS:-}
+            AGENTA_RUNNER_MOUNT_ISOLATION: ${AGENTA_RUNNER_MOUNT_ISOLATION:-}
             AGENTA_RUNNER_LIVE_FRAMES: ${AGENTA_RUNNER_LIVE_FRAMES:-true}
             # The API's wallet switch, mirrored: on, the runner asks the wallet before a Daytona
             # turn and reports its sandbox seconds; off, it only asks for admission.

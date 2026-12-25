@@ -626,6 +626,7 @@ Set on the `runner` service.
 | `AGENTA_RUNNER_LOG_LEVEL` | Log verbosity | `silent` | no | `agentRunner.logLevel` |
 | `AGENTA_RUNNER_REPLICA_ID` | Runner identity: the platform binds each turn to one runner by this id | Random per process when unset | no | Chart-managed (the pod name) |
 | `AGENTA_RUNNER_REPLICA_ADDRESS` | URL that reaches this runner directly, where the platform sends Stop for its turns | Empty (use `AGENTA_RUNNER_INTERNAL_URL`) | no | Chart-managed (`http://<pod IP>:<port>`) |
+| `AGENTA_RUNNER_MOUNT_ISOLATION` | Local provider only. `auto` hides other sessions' files from each local session and, on a host that does not allow it, runs without that protection and logs it. `required` refuses the run instead | `auto` | no | `agentRunner.env.AGENTA_RUNNER_MOUNT_ISOLATION` |
 | `AGENTA_RUNNER_SHUTDOWN_WAIT_SECONDS` | Seconds a stopping runner lets its running turns finish before it cancels them | `0` | no | `agentRunner.shutdownWaitSeconds` (default: the grace period minus 100 with `RollingUpdate`, `0` with `Recreate`) |
 
 Every variable on this page treats an empty value as unset, so leaving a line blank selects the
