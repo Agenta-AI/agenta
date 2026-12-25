@@ -249,6 +249,8 @@ def _run_service(api, runner, proxy, **settings) -> dict:
         TEST_REVISION_ID=REVISION_ID,
         AGENTA_RUNNER_INTERNAL_URL=f"http://localhost:{runner.port}",
         AGENTA_RUNNER_TOKEN="runner-token",
+        # A slow machine must not cut off the read that gives the address of the runner pod.
+        AGENTA_AGENT_SESSION_CONTEXT_TIMEOUT="60",
         # litellm otherwise downloads its price list at import.
         LITELLM_LOCAL_MODEL_COST_MAP="true",
         AGENTA_API_KEY="process-key",
