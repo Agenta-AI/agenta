@@ -77,6 +77,12 @@ For shared or production clusters, set `redisVolatile.password` and
 NetworkPolicy restricting access to the agenta pods.
 {{- end }}
 
+{{- $networkPolicy := default dict $values.networkPolicy }}
+{{- if and $networkPolicy.enabled (not $networkPolicy.ingressControllerFrom) }}
+
+NOTE: networkPolicy.ingressControllerFrom is empty, so the api port {{ include "agenta.api.port" . }}, the services port {{ include "agenta.services.port" . }} and the web-mobile port {{ include "agenta.webMobile.port" . }} accept connections from every source.
+{{- end }}
+
 {{- if eq (include "agenta.ingress.enabled" .) "true" }}
 
 NOTE: ingress.enabled=true assumes a cluster-installed Ingress controller.

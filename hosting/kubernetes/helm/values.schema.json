@@ -1567,18 +1567,72 @@
     "networkPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "description": "NetworkPolicy for the bundled data stores. The bundled PostgreSQL is not covered: the Bitnami subchart renders its own policy, which allows every source by default, and policies are additive, so a narrower one from this chart would take nothing away. Restrict it with postgresql.primary.networkPolicy.allowExternal and .extraIngress instead.",
+      "description": "NetworkPolicies for the pods of the release. The bundled PostgreSQL is not covered: the Bitnami subchart renders its own policy, which allows every source by default, and policies are additive, so a narrower one from this chart would take nothing away. Restrict it with postgresql.primary.networkPolicy.allowExternal and .extraIngress instead. A cluster whose network plugin does not implement NetworkPolicy ignores these objects.",
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Default false. When true, the chart renders one NetworkPolicy per bundled data store it deploys (the volatile Redis, the durable Redis, SeaweedFS). Each one lets in only pods of this release, in the same namespace, on that store's port, and denies every other ingress to those pods. Policies are additive, so that deny holds only while no other policy selects the same pods. Egress is left alone. A cluster whose CNI does not implement NetworkPolicy ignores these objects."
+          "description": "Default false. The parent switch of the group. When true, the bundled stores, the runner, SuperTokens and the api's private port accept connections only from the pods of this release that call them, in the same namespace, on the listed port. The public port of the api, the services port and the web-mobile port stay open to every source until ingressControllerFrom is set. Policies are additive, so another policy that selects the same pods can still let its own sources in."
         },
         "extraIngressFrom": {
           "type": "array",
-          "description": "Extra `from:` entries added to every store policy, in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a client the release does not own, such as the Google Cloud load balancer health checker on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
+          "description": "More `from:` entries for the policies of the bundled data stores only (the volatile Redis, the durable Redis, SeaweedFS), in the shape the NetworkPolicy spec uses (podSelector, namespaceSelector, ipBlock). Use it for a pod of your own that uses a store, or for the Google Cloud load balancer health checker on 130.211.0.0/22 and 35.191.0.0/16 when a store is published through an Ingress.",
           "items": {
             "type": "object",
             "additionalProperties": true
+          }
+        },
+        "ingressControllerFrom": {
+          "type": "array",
+          "description": "Where the Ingress controller or the load balancer connects from, as NetworkPolicy peers. Empty (the default): the public port of the api, the services port and the web-mobile port accept every source. One entry or more: these three ports accept only the entries and the pods of the release that call them. The list must cover the forwarded requests and the health checks. Needs networkPolicy.enabled.",
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "egress": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Egress policies for the services pods and the runner pods.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Default false. When true, the services pods and the runner pods open connections only to the pods they call, to the name server, to internet addresses and to the destinations in extraRules. Needs networkPolicy.enabled, the chart's own runner, and an internal api address for the services pods (agenta.apiInternalUrl)."
+            },
+            "dnsRules": {
+              "type": "array",
+              "description": "Egress rules for the cluster's name server. A value replaces the default: port 53, UDP and TCP, to the pods labelled k8s-app kube-dns or node-local-dns in the namespace kube-system.",
+              "items": {
+                "$ref": "#/$defs/networkPolicyEgressRule"
+              }
+            },
+            "extraRules": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "More egress rules, per pod. Use them for destinations on private addresses.",
+              "properties": {
+                "services": {
+                  "type": "array",
+                  "description": "More egress rules for the services pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                },
+                "runner": {
+                  "type": "array",
+                  "description": "More egress rules for the runner pods.",
+                  "items": {
+                    "$ref": "#/$defs/networkPolicyEgressRule"
+                  }
+                }
+              }
+            },
+            "extraBlockedCidrs": {
+              "type": "array",
+              "description": "More IPv4 ranges that the internet rule refuses, for example a pod range or a control plane on internet addresses. IPv6 ranges are refused: the rule covers IPv4 only, and the cluster rejects a policy that mixes them.",
+              "items": {
+                "type": "string",
+                "pattern": "^((25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])/([1-9]|[12][0-9]|3[0-2])$"
+              }
+            }
           }
         }
       }
@@ -2149,6 +2203,64 @@
     "priorityClassName": {
       "type": "string",
       "description": "Name of an existing PriorityClass for this workload's pods. Unset leaves the cluster default, usually priority 0."
+    },
+    "networkPolicyPeer": {
+      "type": "object",
+      "description": "One NetworkPolicy peer. It names at least one selector or an ipBlock, because Kubernetes gives an empty peer no meaning.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "podSelector": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "namespaceSelector": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "ipBlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cidr"
+          ],
+          "properties": {
+            "cidr": {
+              "type": "string"
+            },
+            "except": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "networkPolicyEgressRule": {
+      "type": "object",
+      "description": "One complete NetworkPolicy egress rule. `to` is required: Kubernetes reads a missing or empty `to` as every address.",
+      "required": [
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/networkPolicyPeer"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
     }
   }
 }

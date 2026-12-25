@@ -791,3 +791,41 @@ agenta.unsandboxedCodeAllowed or agenta.sandboxRequired.
   {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/* ================================================================
+   networkPolicy.enabled is the parent switch: a value of the group that
+   does nothing without it stops the render.
+
+   The egress switch also needs two addresses inside the release. A
+   runner outside the release needs the public api address in each run
+   request, so the services pod cannot have an internal one. Without an
+   internal api address, the services pod calls the api through the
+   release's own Ingress, and the policy can block that route.
+   ================================================================ */}}
+{{- define "agenta.validateNetworkPolicy" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $networkPolicy := default dict $values.networkPolicy -}}
+{{- $services := default dict $values.services -}}
+{{- if (default dict $networkPolicy.egress).enabled -}}
+{{- if not $networkPolicy.enabled -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs networkPolicy.enabled: true. Set both, or remove networkPolicy.egress.enabled.\n" -}}
+{{- end -}}
+{{- if eq (include "agenta.services.enabled" .) "true" -}}
+{{- $runnerSetting := "" -}}
+{{- range $services.extraEnv -}}
+{{- if eq .name "AGENTA_RUNNER_INTERNAL_URL" -}}{{- $runnerSetting = "services.extraEnv sets AGENTA_RUNNER_INTERNAL_URL" -}}{{- end -}}
+{{- end -}}
+{{- if hasKey (default dict $services.env) "AGENTA_RUNNER_INTERNAL_URL" -}}{{- $runnerSetting = "services.env sets AGENTA_RUNNER_INTERNAL_URL" -}}{{- end -}}
+{{- if (default dict $values.agentRunner).externalUrl -}}{{- $runnerSetting = "agentRunner.externalUrl is set" -}}{{- end -}}
+{{- if $runnerSetting -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled does not support a runner outside this release, and %s. Such a runner needs the public api address in each run request, so the services pods must call the api through the Ingress, and the egress policy can block that route. Remove networkPolicy.egress.enabled, or use the runner of this chart.\n" $runnerSetting) -}}
+{{- end -}}
+{{- if not (include "agenta.services.hasApiInternalUrl" .) -}}
+{{- fail (printf "\n\nCONFIGURATION ERROR: networkPolicy.egress.enabled needs an internal api address for the services pods (AGENTA_API_INTERNAL_URL). Without it they call the api through the Ingress, and the egress policy can block that route. Set agenta.apiInternalUrl, for example to http://%s-api:%s.\n" (include "agenta.fullname" .) (include "agenta.api.port" .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $networkPolicy.ingressControllerFrom (not $networkPolicy.enabled) -}}
+{{- fail "\n\nCONFIGURATION ERROR: networkPolicy.ingressControllerFrom needs networkPolicy.enabled: true. Set both, or remove networkPolicy.ingressControllerFrom.\n" -}}
+{{- end -}}
+{{- end }}
