@@ -32,7 +32,8 @@ the release has no ready pod of it.
 
 Exit codes:
   0  no check failed and none is unproven
-  1  a check failed
+  1  a check failed. A rule of your own in extraRules or dnsRules that covers a checked
+     address makes its check fail too, although the policy works as written.
   2  the script could not run, or could not finish
   3  no check failed, but at least one is unproven
 """
@@ -44,6 +45,7 @@ import ipaddress
 import json
 import subprocess
 import sys
+import traceback
 
 TIMEOUT_SECONDS = 4
 OUTSIDE_POD = "outside"
@@ -313,7 +315,11 @@ def blocks(policy: dict, address: str) -> bool:
         for cidr in peer["ipBlock"].get("except", [])
     ]
     # The rule lists only IPv4, so it leaves out every IPv6 address.
-    return ip.version == 6 or any(ip in ipaddress.ip_network(cidr) for cidr in blocked)
+    return ip.version == 6 or any(
+        # Kubernetes accepts a range such as 34.1.2.3/24.
+        ip in ipaddress.ip_network(cidr, strict=False)
+        for cidr in blocked
+    )
 
 
 def check_ingress(checks: Checks, closed: bool, postgresql: bool) -> None:
@@ -441,7 +447,9 @@ def check_egress(
         ):
             checks.refuses(source, name, host, port, "api", protocol)
         # A control plane with an internet address stays open, unless the operator lists
-        # its range in extraBlockedCidrs. So the policy itself says what to expect.
+        # its range in extraBlockedCidrs. So the exceptions of the internet rule say what to
+        # expect. They do not include a rule of the operator in extraRules or dnsRules: when
+        # one covers this address, the check fails although the policy works as written.
         egress = policy_of(policies, source, "Egress")
         if egress and blocks(egress, endpoint):
             checks.refuses(
@@ -531,12 +539,16 @@ def main(arguments: list[str] | None = None) -> int:
         finished = True
     except CannotRun as error:
         print(f"CANNOT RUN: {error}", file=sys.stderr)
+    except Exception:
+        # Python itself would exit with 1, the code of a failed check.
+        traceback.print_exc()
+        print("CANNOT RUN: unexpected error, see above", file=sys.stderr)
     finally:
         if created:
-            subprocess.run(
-                [*cluster.command, "delete", "namespace", outside, "--wait=false"],
-                check=False,
-            )
+            try:
+                cluster.run("delete", "namespace", outside, "--wait=false")
+            except CannotRun as error:
+                print(f"Delete the namespace {outside}: {error}", file=sys.stderr)
 
     print(
         f"{checks.failed} failed, {checks.unproven} unproven, {checks.skipped} skipped"
@@ -549,4 +561,9 @@ def main(arguments: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        code = main()
+    except OSError:
+        # The reader of the output went away, so nobody has the counts.
+        code = 2
+    raise SystemExit(code)

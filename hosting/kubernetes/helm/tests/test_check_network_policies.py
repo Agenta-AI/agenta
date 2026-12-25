@@ -43,8 +43,6 @@ API_SELECTOR = "app.kubernetes.io/instance=agenta,app.kubernetes.io/component=ap
 class FakeCluster:
     """A release whose policies work. Each argument breaks or changes one thing."""
 
-    command = ["true"]
-
     def __init__(
         self,
         mode: str,
@@ -54,6 +52,9 @@ class FakeCluster:
         endpoint: str = "10.96.0.9",
         api_services: int = 1,
         broken_probe: str = "",
+        public_status: str = "200",
+        closed: bool = True,
+        delete_fails: bool = False,
     ) -> None:
         self.mode = mode
         self.opened = opened
@@ -62,6 +63,9 @@ class FakeCluster:
         self.endpoint = endpoint
         self.api_services = api_services
         self.broken_probe = broken_probe
+        self.public_status = public_status
+        self.closed = closed
+        self.delete_fails = delete_fails
 
     def items(self, kind: str, *args: str) -> list[dict]:
         if kind == "networkpolicies":
@@ -71,6 +75,7 @@ class FakeCluster:
                 for direction in directions
                 for component in ("api", "services", "runner")
                 if (component, direction) != ("api", "Egress")
+                and (self.closed or (component, direction) != ("services", "Ingress"))
             ]
         if kind == "pods":
             return [self.pod(name) for name in PORTS if name not in self.missing]
@@ -87,7 +92,7 @@ class FakeCluster:
 
     @staticmethod
     def policy(component: str, direction: str) -> dict:
-        blocked = ["10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24"]
+        blocked = ["10.0.0.0/8", "100.64.0.0/10", "8.8.8.0/24", "34.1.2.3/24"]
         internet = {"ipBlock": {"cidr": "0.0.0.0/0", "except": blocked}}
         return {
             "metadata": {
@@ -127,11 +132,13 @@ class FakeCluster:
             )
         if args[:2] == ("get", "pod"):
             return "10.5.0.9"
+        if args[0] == "delete" and self.delete_fails:
+            raise script.CannotRun("no right to delete")
         if args[0] != "exec":
             return ""
         source = args[3]
         if args[-1] in ("verify", "insecure"):
-            return "200"
+            return self.public_status
         host, port = args[-4], int(args[-3])
         if host == self.broken_probe:
             raise script.CannotRun("the pod is gone")
@@ -164,8 +171,10 @@ def run_script(cluster: FakeCluster | None, mode: str) -> tuple[int, str]:
     return code, output.getvalue()
 
 
-def check(mode: str, code: int, *texts: str, **changes: object) -> None:
-    got, output = run_script(FakeCluster(mode, **changes), mode)
+def check(
+    mode: str, code: int, *texts: str, release_mode: str = "", **changes: object
+) -> None:
+    got, output = run_script(FakeCluster(release_mode or mode, **changes), mode)
     assert got == code, output
     for text in texts:
         assert text in output, output
@@ -183,6 +192,48 @@ def test_an_open_store_exits_1() -> None:
         "FAILED    services -> redis-volatile: must refuse, and answers",
         "1 failed, 0 unproven, 0 skipped",
         opened=(("services", IPS["redis-volatile"]),),
+    )
+
+
+def test_a_target_that_must_answer_and_does_not_exits_1() -> None:
+    check(
+        "egress",
+        1,
+        "FAILED    runner -> internet address: must answer, and does not",
+        "2 failed, 0 unproven, 0 skipped",
+        dead=("1.1.1.1",),
+    )
+    check(
+        "ingress",
+        1,
+        "FAILED    runner -> api public port: must answer, and does not",
+        "FAILED    services -> api public port: must answer, and does not",
+        dead=(IPS["api"],),
+    )
+
+
+def test_a_failing_public_address_exits_1() -> None:
+    check(
+        "ingress",
+        1,
+        "/api/health: must answer, got 502",
+        "3 failed, 0 unproven, 0 skipped",
+        public_status="502",
+    )
+
+
+def test_open_ingress_ports_are_named_and_not_checked() -> None:
+    check(
+        "ingress",
+        0,
+        "networkPolicy.ingressControllerFrom is empty",
+        "0 failed, 0 unproven, 0 skipped",
+        closed=False,
+        opened=tuple(
+            (source, IPS[target])
+            for source in ("outside", "runner")
+            for target in ("services", "web-mobile")
+        ),
     )
 
 
@@ -215,7 +266,45 @@ def test_a_late_stop_exits_2_and_keeps_the_counts() -> None:
     )
 
 
+def test_an_unexpected_error_exits_2_and_keeps_the_counts() -> None:
+    check(
+        "egress",
+        2,
+        "ValueError",
+        "CANNOT RUN: unexpected error",
+        "1 failed, 0 unproven, 0 skipped",
+        opened=(("services", IPS["redis-volatile"]),),
+        endpoint="not-an-address",
+    )
+
+
+def test_a_namespace_that_stays_is_named() -> None:
+    check(
+        "ingress",
+        0,
+        "Delete the namespace agenta-policy-check: no right to delete",
+        "0 failed, 0 unproven, 0 skipped",
+        delete_fails=True,
+    )
+
+
+def test_the_mode_must_fit_the_release() -> None:
+    check(
+        "ingress",
+        2,
+        "--mode ingress needs a namespace without egress policies",
+        release_mode="egress",
+    )
+    check(
+        "egress",
+        2,
+        "--mode egress needs networkPolicy.egress.enabled: true",
+        release_mode="ingress",
+    )
+
+
 def test_the_script_cannot_run() -> None:
+    check("ingress", 2, "no ready pod for: runner", missing=("runner",))
     check("egress", 2, "found 2 api Services, expected one", api_services=2)
     check("egress", 2, "found 0 api Services, expected one", api_services=0)
 
@@ -233,8 +322,8 @@ def test_the_script_cannot_run() -> None:
 
 
 def test_the_policy_decides_what_the_control_plane_check_expects() -> None:
-    # A shared address and an address from extraBlockedCidrs: both must refuse.
-    for endpoint in ("100.64.0.5", "8.8.8.8"):
+    # A shared address and two from extraBlockedCidrs, one in a range with host bits.
+    for endpoint in ("100.64.0.5", "8.8.8.8", "34.1.2.99"):
         check(
             "egress",
             1,
