@@ -1088,8 +1088,9 @@ def override_emailpassword_apis(
         if email is not None and is_input_email(email):
             auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
             assert auth_info is not None
-            user_id = await get_user_with_email(auth_info.email)
-            if user_id is not None:
+            user = await get_user_with_email(auth_info.email)
+            if user is not None and user.uid:
+                user_id = str(user.uid)
                 supertokens_user = await get_user_from_supertokens(user_id)
                 if supertokens_user is not None:
                     login_method = next(
