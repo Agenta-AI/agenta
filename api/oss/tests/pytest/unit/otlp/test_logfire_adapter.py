@@ -708,6 +708,49 @@ class TestAttributeMapUpdates:
 
         assert features.metrics["unit.tokens.cache_read"] == 2304
 
+    @pytest.mark.parametrize("name", ["cache_creation", "cache_write"])
+    def test_cache_write_tokens_mapped(self, adapter, name):
+        bag = _make_bag({f"gen_ai.usage.{name}.input_tokens": 3000})
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.metrics["unit.tokens.cache_creation"] == 3000
+
+    @pytest.mark.parametrize(
+        "five_minutes, one_hour, ttl",
+        [
+            (0, 3000, "1h"),
+            (3000, 0, None),
+            # One marker covers the whole span, so a mix keeps the 5-minute default.
+            (1000, 2000, None),
+        ],
+    )
+    def test_anthropic_cache_write_ttl(self, adapter, five_minutes, one_hour, ttl):
+        prefix = "anthropic.usage.cache_creation"
+        bag = _make_bag(
+            {
+                "gen_ai.usage.cache_write.input_tokens": five_minutes + one_hour,
+                f"{prefix}.ephemeral_5m_input_tokens": five_minutes,
+                f"{prefix}.ephemeral_1h_input_tokens": one_hour,
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.meta.get("usage.cache_write_ttl") == ttl
+
+    def test_reported_cache_write_ttl_wins(self, adapter):
+        bag = _make_bag(
+            {
+                "agenta.usage.cache_write_ttl": "5m",
+                "anthropic.usage.cache_creation.ephemeral_1h_input_tokens": 3000,
+            }
+        )
+        features = SpanFeatures()
+        adapter.process(bag, features)
+
+        assert features.meta["usage.cache_write_ttl"] == "5m"
+
     def test_reported_cost_mapped(self, adapter):
         """A harness or gateway that measured the real cost reports it here."""
         bag = _make_bag({"gen_ai.usage.cost": 0.004242})
