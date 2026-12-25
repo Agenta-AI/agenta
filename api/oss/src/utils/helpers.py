@@ -107,12 +107,12 @@ def parse_url(url: str) -> str:
         return url
 
     if is_bridge_mode:
-        return url.replace(hostname, "host.docker.internal")
+        return url.replace(hostname, "host.docker.internal", 1)
 
     if docker_network_mode == "host":
         return url
 
-    return url.replace(hostname, "host.docker.internal")
+    return url.replace(hostname, "host.docker.internal", 1)
 
 
 def warn_deprecated_env_vars():

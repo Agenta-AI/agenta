@@ -67,3 +67,12 @@ def test_parse_url_keeps_ipv4_loopback_in_host_mode(monkeypatch):
         parse_url("http://127.0.0.1:8080/openapi.json")
         == "http://127.0.0.1:8080/openapi.json"
     )
+
+
+def test_parse_url_keeps_a_local_host_name_in_the_path(monkeypatch):
+    monkeypatch.setattr(env.docker, "network_mode", "bridge")
+
+    assert (
+        parse_url("http://127.0.0.1:8080/proxy/127.0.0.1/api")
+        == "http://host.docker.internal:8080/proxy/127.0.0.1/api"
+    )

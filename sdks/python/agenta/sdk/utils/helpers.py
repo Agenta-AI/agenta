@@ -35,7 +35,7 @@ def parse_url(url: str) -> str:
     docker_network_mode = os.getenv("DOCKER_NETWORK_MODE")
 
     if docker_network_mode and docker_network_mode.lower() == "bridge":
-        return url.replace(hostname, "host.docker.internal")
+        return url.replace(hostname, "host.docker.internal", 1)
 
     if (
         not docker_network_mode

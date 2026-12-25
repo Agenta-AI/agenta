@@ -112,3 +112,12 @@ def test_parse_url_only_rewrites_an_exact_local_host(monkeypatch):
     """Verify a host that merely contains a local spelling is left alone."""
     monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
     assert parse_url("http://127.0.0.10:8080/api") == "http://127.0.0.10:8080/api"
+
+
+def test_parse_url_keeps_a_local_host_name_in_the_path(monkeypatch):
+    """Verify only the host is rewritten, not the same text in the path."""
+    monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
+    assert (
+        parse_url("http://127.0.0.1:8080/proxy/127.0.0.1/api")
+        == "http://host.docker.internal:8080/proxy/127.0.0.1/api"
+    )
